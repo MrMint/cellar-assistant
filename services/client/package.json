@@ -2,6 +2,9 @@
   "name": "@cellar-assistant/client",
   "version": "0.0.0",
   "private": true,
+  "engines": {
+    "node": ">=26.13.1 <27.0.0"
+  },
   "scripts": {
     "build": "node scripts/copy-maplibre-worker.mjs && bun run --bun next build",
     "build:node": "node scripts/copy-maplibre-worker.mjs && next build",
