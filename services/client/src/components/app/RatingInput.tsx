@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   formatRating,
@@ -37,9 +37,12 @@ export type RatingInputProps = {
  * tap the filled stars pop in turn (SPEC § Movements 11; under reduced
  * motion the values change only). All behaviour is ux/rating's `useStarRatingInput`: ten
  * native radios named "3.5 stars, Good+", 44 pt star targets, tap a star for
- * that many and again for the half below, arrows by halves, Home/End, and no
- * commit on pointer-leave or hover — a thumb sliding across the stars to
- * scroll sets nothing (`touch-action: manipulation`, never `none`).
+ * that many and again for the half below, slide sideways across the stars
+ * (finger or mouse) to sweep the value half a star at a time with a tick per
+ * step, arrows by halves, Home/End, and no commit on hover. The row is
+ * `touch-action: pan-y` (never `none`), so a vertical swipe over the stars
+ * still scrolls the page and sets nothing, and `data-vaul-no-drag` so a
+ * sideways sweep inside a sheet does not move the sheet.
  */
 export function RatingInput({
   value,
@@ -54,19 +57,32 @@ export function RatingInput({
     current,
     radioRef,
     onKeyDown,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+    dragging,
     onStarClick,
     onRadioChange,
     clear,
   } = useStarRatingInput({
     value,
     onChange: (next) => {
-      feedback("tick");
+      // A drag already ticked on reaching this value; the release only pops.
+      if (lastTick.current !== next) feedback("tick");
+      lastTick.current = null;
       setPops((n) => n + 1);
       onChange(next);
+    },
+    onPreview: (next) => {
+      lastTick.current = next;
+      feedback("tick");
     },
     onClear,
     disabled,
   });
+  /* The value the last drag tick was for, so its release does not tick twice. */
+  const lastTick = useRef<number | null>(null);
   /* Each commit the person makes pops the filled stars once (0: none yet). */
   const [pops, setPops] = useState(0);
   const fractions = starFractions(current);
@@ -86,8 +102,14 @@ export function RatingInput({
         role="radiogroup"
         aria-label={label}
         aria-disabled={disabled || undefined}
+        data-vaul-no-drag=""
+        data-dragging={dragging ? "" : undefined}
         onKeyDown={onKeyDown}
-        className="inline-flex touch-manipulation"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        className="touch-none-select inline-flex touch-pan-y"
       >
         {RATING_STARS.map((star, i) => (
           // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard path is the two radios inside, handled on the group.
@@ -141,7 +163,7 @@ export function RatingInput({
       )}
       <p className="t-cap m-0 basis-full text-ink-2">
         {current === null
-          ? "Tap a star to rate"
+          ? "Tap or slide across the stars to rate"
           : `${formatRating(current)} · ${word ?? ""}${
               Number.isInteger(current) ? " — tap again for a half" : ""
             }`}
