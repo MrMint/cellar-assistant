@@ -1,10 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { createContext, useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { notify } from "@/components/app/notify";
 import { formatKitScore } from "@/components/app/parts/Stars";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import {
@@ -12,7 +12,7 @@ import {
   SetFavoriteMutation,
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
-import { unwrapResult } from "@/lib/api/result";
+import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import type { ListBottle } from "./model";
 
@@ -40,20 +40,145 @@ export const CellarListMyReviewQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** What a key write changed on one item, shown before the server says so. */
+type Override = {
+  value: boolean | number;
+  /** Which write set it: a later write's answer never settles an earlier. */
+  token: number;
+  /** The write landed: the next page read from the server replaces it. */
+  settled: boolean;
+};
+
+type Field = "favorite" | "rating";
+
+/**
+ * The list's overlay, for a tile's own heart: once the heart's write lands,
+ * the tile records it here too, so F on that bottle reads what the heart
+ * shows rather than the page's value from before the tap. Null outside a
+ * `CellarList` (a tile elsewhere keeps only its own optimistic state).
+ */
+export const ListOverlayContext = createContext<Pick<
+  ListOverlay,
+  "set" | "settle"
+> | null>(null);
+
+export type ListOverlay = {
+  /** The page's bottles, with every key write in flight or landed drawn. */
+  bottles: readonly ListBottle[];
+  /** Draw `value` for the item at once; returns the write's token. */
+  set: (itemId: string, field: Field, value: boolean | number) => number;
+  /** The write landed: keep drawing it until the page reads again. */
+  settle: (itemId: string, field: Field, token: number) => void;
+  /** The write failed: draw what the page says again. */
+  drop: (itemId: string, field: Field, token: number) => void;
+};
+
+const overrideKey = (itemId: string, field: Field) => `${itemId}:${field}`;
+
+/**
+ * The list's optimistic layer for the desktop keys (polish performance § 3).
+ * F and 1 to 5 change the tile in the frame they are pressed; a refusal puts
+ * it back. A write that landed is drawn until the server's page arrives (the
+ * background refresh), which then replaces it, so nothing flickers back in
+ * between. Favourite and rating belong to the item, so every tile of it
+ * changes.
+ */
+export function useListOverlay(given: readonly ListBottle[]): ListOverlay {
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, Override>>(
+    () => new Map(),
+  );
+  const [seen, setSeen] = useState(given);
+  if (seen !== given) {
+    // A new page from the server: what landed is in it now. Writes still in
+    // flight stay drawn (React's "adjust state on a prop change", in render).
+    setSeen(given);
+    const kept = new Map<string, Override>();
+    overrides.forEach((override, key) => {
+      if (!override.settled) kept.set(key, override);
+    });
+    if (kept.size !== overrides.size) setOverrides(kept);
+  }
+  const tokens = useRef(0);
+
+  const set = useCallback(
+    (itemId: string, field: Field, value: boolean | number) => {
+      tokens.current += 1;
+      const token = tokens.current;
+      setOverrides((current) =>
+        new Map(current).set(overrideKey(itemId, field), {
+          value,
+          token,
+          settled: false,
+        }),
+      );
+      return token;
+    },
+    [],
+  );
+  const finish = useCallback(
+    (itemId: string, field: Field, token: number, keep: boolean) => {
+      setOverrides((current) => {
+        const key = overrideKey(itemId, field);
+        const override = current.get(key);
+        if (override === undefined || override.token !== token) return current;
+        const next = new Map(current);
+        if (keep) next.set(key, { ...override, settled: true });
+        else next.delete(key);
+        return next;
+      });
+    },
+    [],
+  );
+  const settle = useCallback(
+    (itemId: string, field: Field, token: number) =>
+      finish(itemId, field, token, true),
+    [finish],
+  );
+  const drop = useCallback(
+    (itemId: string, field: Field, token: number) =>
+      finish(itemId, field, token, false),
+    [finish],
+  );
+
+  const bottles = useMemo(() => {
+    if (overrides.size === 0) return given;
+    return given.map((bottle) => {
+      const favorite = overrides.get(overrideKey(bottle.itemId, "favorite"));
+      const rating = overrides.get(overrideKey(bottle.itemId, "rating"));
+      if (favorite === undefined && rating === undefined) return bottle;
+      return {
+        ...bottle,
+        ...(typeof favorite?.value === "boolean"
+          ? { favorite: favorite.value }
+          : {}),
+        ...(typeof rating?.value === "number" ? { rating: rating.value } : {}),
+      };
+    });
+  }, [given, overrides]);
+
+  return { bottles, set, settle, drop };
+}
+
 /**
  * The desktop list's F and 1 to 5 on the selected bottle (F-144, KIT § 3
  * keys): favourite (sets the opposite of what the tile shows, never flips
- * blind) and rate. Each answers with feedback and a toast, and the list is
- * read again so the tile shows it. The selected bottle's own review is read
- * while it is selected, so a rating updates it rather than adding a second;
- * a key pressed before that read answers is ignored.
+ * blind) and rate. Each draws its answer at once through the list's
+ * `overlay`, then answers with a toast, and puts the tile back if the write
+ * is refused; the page re-reads in the background. The selected bottle's own
+ * review is read while it is selected, so a rating updates it rather than
+ * adding a second; a review this hook added is remembered by id, since
+ * graphcache has no updater linking it to the item. A key pressed before that
+ * read answers is ignored.
  */
-export function useBottleKeyWrites(selected: ListBottle | undefined): {
+export function useBottleKeyWrites(
+  selected: ListBottle | undefined,
+  overlay: Pick<ListOverlay, "set" | "settle" | "drop">,
+): {
   favourite: (bottle: ListBottle) => void;
   rate: (bottle: ListBottle, score: number) => void;
 } {
-  const router = useRouter();
-  const [mine, reread] = useQuery({
+  const refresh = useBackgroundRefresh();
+  const [mine] = useQuery({
     query: CellarListMyReviewQuery,
     variables: {
       type: selected?.type ?? "WINE",
@@ -65,36 +190,48 @@ export function useBottleKeyWrites(selected: ListBottle | undefined): {
   const [, setFavorite] = useMutation(SetFavoriteMutation);
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateReview] = useMutation(UpdateItemReviewMutation);
+  const { set, settle, drop } = overlay;
+  /**
+   * Reviews added here, by item: their id, or the add still in flight (a
+   * second key press waits on it and updates, rather than adding twice).
+   */
+  const added = useRef(new Map<string, Promise<string | null>>());
 
   const favourite = useCallback(
     (bottle: ListBottle) => {
       const next = !bottle.favorite;
       feedback("tick");
+      const token = set(bottle.itemId, "favorite", next);
       void setFavorite({
         itemId: bottle.itemId,
         type: bottle.type,
         favorited: next,
       }).then((response) => {
-        const result = unwrapResult(
-          response.data?.setFavorite,
-          "SetFavoritePayload",
-        );
+        const result =
+          response.error !== undefined
+            ? {
+                ok: false as const,
+                error: failureFromTransport(response.error),
+              }
+            : unwrapResult(response.data?.setFavorite, "SetFavoritePayload");
         if (!result.ok) {
+          drop(bottle.itemId, "favorite", token);
           notify("Couldn't update your favourites", {
             tone: "error",
             description: result.error.message,
           });
           return;
         }
+        settle(bottle.itemId, "favorite", token);
         notify(
           next
             ? `Favourited · ${bottle.name}`
             : `Unfavourited · ${bottle.name}`,
         );
-        router.refresh();
+        refresh();
       });
     },
-    [setFavorite, router],
+    [setFavorite, set, settle, drop, refresh],
   );
 
   const rate = useCallback(
@@ -102,46 +239,58 @@ export function useBottleKeyWrites(selected: ListBottle | undefined): {
       const item = unwrapResult(mine.data?.item, "QueryItemSuccess");
       if (!item.ok || item.data.data.id !== bottle.itemId) return;
       feedback("tick");
-      const reviewId = item.data.data.myReview?.id ?? null;
+      const token = set(bottle.itemId, "rating", score);
+      const read = item.data.data.myReview?.id ?? null;
       void (async () => {
-        const saved =
-          reviewId === null
-            ? unwrapResult(
-                (
-                  await addReview({
-                    itemId: bottle.itemId,
-                    type: bottle.type,
-                    input: { reviewId: crypto.randomUUID(), score },
-                  })
-                ).data?.addItemReview,
-                "ItemReview",
-              )
-            : unwrapResult(
-                (
-                  await updateReview({
-                    itemId: bottle.itemId,
-                    type: bottle.type,
-                    reviewId,
-                    input: { score },
-                  })
-                ).data?.updateItemReview,
-                "ItemReview",
-              );
-        if (!saved.ok) {
+        const known = (await added.current.get(bottle.itemId)) ?? read;
+        let refusal: string | null = null;
+        if (known === null) {
+          const reviewId = crypto.randomUUID();
+          const adding = addReview({
+            itemId: bottle.itemId,
+            type: bottle.type,
+            input: { reviewId, score },
+          }).then((response) => {
+            const result = unwrapResult(
+              response.data?.addItemReview,
+              "ItemReview",
+            );
+            if (result.ok) return reviewId;
+            refusal = result.error.message;
+            return null;
+          });
+          added.current.set(bottle.itemId, adding);
+          if ((await adding) === null) added.current.delete(bottle.itemId);
+        } else {
+          const result = unwrapResult(
+            (
+              await updateReview({
+                itemId: bottle.itemId,
+                type: bottle.type,
+                reviewId: known,
+                input: { score },
+              })
+            ).data?.updateItemReview,
+            "ItemReview",
+          );
+          if (!result.ok) refusal = result.error.message;
+        }
+        if (refusal !== null) {
+          drop(bottle.itemId, "rating", token);
           notify("Couldn't save your rating", {
             tone: "error",
-            description: saved.error.message,
+            description: refusal,
           });
           return;
         }
+        settle(bottle.itemId, "rating", token);
         notify(`Rated ${formatKitScore(score)} · ${bottle.name}`, {
           tone: "success",
         });
-        reread({ requestPolicy: "network-only" });
-        router.refresh();
+        refresh();
       })();
     },
-    [mine.data, reread, addReview, updateReview, router],
+    [mine.data, set, settle, drop, addReview, updateReview, refresh],
   );
 
   return { favourite, rate };

@@ -48,8 +48,6 @@ interface CellarItemsPageProps {
  * meaning, and asks your other cellars too ("Lagavulin is in Bar Cart").
  * Under "Finished" the list is the diary.
  */
-export const dynamic = "force-dynamic";
-
 /** One cellar header read per request, for the page and its title (X21). */
 const loadCellarInfo = cache((cellarId: string) =>
   apiServerQuery(GetCellarInfoQuery, { cellarId }),

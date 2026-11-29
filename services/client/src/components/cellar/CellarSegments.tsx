@@ -11,8 +11,12 @@ export type CellarSegment = "cellars" | "bar";
  *
  * Links, not a `SegmentedControl`: each segment is a page with its own URL,
  * Back and deep link, so it is navigation (`aria-current`), not a radio
- * choice inside one page. It wears the segmented control's look so the two
- * read as the same kind of switch.
+ * choice inside one page (and this stays a server component). It wears the
+ * segmented control's exact classes (`app/SegmentedControl.tsx`, KIT § 2-3:
+ * the 46 card strip with an edge, 44 `t-head` segments at r7, the current
+ * one `bg-sel` in ink, the rest ink-3, the act-ink inset outline on focus),
+ * so the two are the same switch to the eye (visual audit 7). Change one,
+ * change both.
  *
  * X04 grows this into the cellar switcher plus Collection · Open · Finished ·
  * Bar; until then it is the two pages that exist.
@@ -38,7 +42,7 @@ export function CellarSegments({
       aria-label="Cellars or Your bar"
       data-slot="cellar-segments"
       className={cn(
-        "flex w-full items-stretch gap-0.5 rounded-md bg-surface-2 p-0.5 sm:max-w-80",
+        "inline-flex h-[46px] w-full items-stretch rounded-md border border-edge bg-card sm:max-w-80",
         className,
       )}
     >
@@ -51,10 +55,8 @@ export function CellarSegments({
             underline="none"
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-[10px] px-3 font-medium text-sm outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              active
-                ? "bg-surface-3 text-ink-1 shadow-sm"
-                : "text-ink-2 hover:text-ink-1 active:bg-surface-3",
+              "t-head flex h-11 min-w-0 flex-1 items-center justify-center rounded-segment px-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2",
+              active ? "bg-sel text-ink" : "text-ink-3",
             )}
           >
             {segment.label}

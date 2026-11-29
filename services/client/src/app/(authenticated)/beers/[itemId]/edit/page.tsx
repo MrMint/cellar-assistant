@@ -4,8 +4,6 @@ import { ItemEditPage, itemEditMetadata } from "@/components/item/ItemEditPage";
  * `/beers/[itemId]/edit` — new-only, kept (decision 2), with the restored
  * form (`components/item/ItemForm.tsx`).
  */
-export const dynamic = "force-dynamic";
-
 export function generateMetadata({
   params,
 }: {

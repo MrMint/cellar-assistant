@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { Page } from "@/components/app/Page";
 import { InviteHero } from "@/components/share/InviteHero";
 import { InviteView } from "@/components/share/InviteView";
@@ -12,7 +13,17 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 import { invitePath } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
 
-export const dynamic = "force-dynamic";
+/**
+ * Cache Components still prerenders this segment's shell; `false` only opts
+ * it out of the static-shell and instant-navigation validation (bundled docs:
+ * route-segment-config/instant.md, "Disabling static shell validation").
+ * Needed for the dynamic-param routes under it: nuqs's NavigationSpy and
+ * Speed Insights (root layout) call useParams/usePathname inside their own
+ * Suspense, but the build's check does not see those boundaries in the
+ * component stack and fails the route. `lib/dev-checks/segment-config.test.ts`
+ * pins the three segments that carry it.
+ */
+export const instant = false;
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -48,7 +59,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * why there is nothing to do), inside the app shell. A link that
  * was reset or never existed is the invite's own not-found page.
  */
-export default async function InvitePage({ params }: Props) {
+async function InvitePageContent({ params }: Props) {
   const { token: raw } = await params;
   const token = raw;
   const viewer = await getOptionalServerUser();
@@ -86,5 +97,16 @@ export default async function InvitePage({ params }: Props) {
         />
       </Page>
     </AppShell>
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function InvitePage(
+  props: Parameters<typeof InvitePageContent>[0],
+) {
+  return (
+    <Suspense fallback={null}>
+      <InvitePageContent {...props} />
+    </Suspense>
   );
 }

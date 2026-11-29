@@ -7,11 +7,10 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
 import { ICON_STROKE, People, Place, Recipe } from "@/components/app/icons";
 import { ActivityItem } from "@/components/app/parts/ActivityItem";
+import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { InviteFriendButton } from "@/components/friend/InviteFriendButton";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
 import type { ApiFailure, ApiResult } from "@/lib/api/result";
 import { formatDistance } from "@/lib/items/distance";
@@ -175,16 +174,11 @@ export function FriendsFeed({
         </p>
       )}
       {feed.hasNextPage && (
-        <Button
-          variant="quiet"
-          className="self-center"
+        <ShowMore
+          pending={loading}
           disabled={!feed.canLoadMore}
-          aria-busy={loading || undefined}
           onClick={() => void feed.loadMore()}
-        >
-          {loading && <Spinner />}
-          Show more
-        </Button>
+        />
       )}
     </section>
   );

@@ -4,6 +4,7 @@ import { type ReactNode, useId, useMemo } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Cellar } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { ShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { sectionPageSize } from "@/components/cellar-api/pagination";
 import {
@@ -11,13 +12,11 @@ import {
   type SectionKey,
 } from "@/components/common/CollectionSection";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import type { FragmentOf } from "@/lib/api/graphql";
 import type { ApiFailure } from "@/lib/api/result";
 import { unwrapResult } from "@/lib/api/result";
 import { type Page, pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
-import { useScrollPositionRestore } from "@/utilities/hooks";
 import { CellarSegments } from "./CellarSegments";
 import { type CellarIndexCardFragment, GetCellarIndexQuery } from "./fragments";
 import { CellarIndexCard } from "./list/CellarIndexCard";
@@ -93,7 +92,8 @@ function CellarSectionList({
   section: SectionKey;
   seed: CellarSectionSeed;
   userId: string;
-  onBeforeNavigate: () => void;
+  /** Unused since the shell restores scroll on Back (`app/scroll-restore.ts`). */
+  onBeforeNavigate?: () => void;
 }) {
   const headingId = useId();
   const list = usePagedConnection({
@@ -145,17 +145,12 @@ function CellarSectionList({
         </ul>
       )}
       {list.canLoadMore && (
-        <Button
-          variant="quiet"
-          className="self-center"
-          disabled={list.status === "loadingMore"}
-          aria-busy={list.status === "loadingMore" || undefined}
+        <ShowMore
+          pending={list.status === "loadingMore"}
           onClick={() => void list.loadMore()}
         >
-          {list.status === "loadingMore" && <Spinner aria-hidden />}
-          Show more
           <span className="sr-only"> in {title}</span>
-        </Button>
+        </ShowMore>
       )}
     </section>
   );
@@ -166,10 +161,8 @@ function CellarSectionList({
  * the Cellars · Your bar segment, then Yours, From friends and Discover.
  */
 export function Cellars({ userId, sections }: CellarsProps) {
-  const { sentinelRef, saveScrollPosition } = useScrollPositionRestore();
   return (
     <div className="flex flex-col gap-6">
-      <div ref={sentinelRef} hidden />
       <header className="flex min-h-11 items-center justify-between gap-3">
         <h1 className="t-title m-0 text-ink">Cellars</h1>
         <Button asChild variant="outline">
@@ -183,7 +176,6 @@ export function Cellars({ userId, sections }: CellarsProps) {
           section={section}
           seed={sections[section]}
           userId={userId}
-          onBeforeNavigate={saveScrollPosition}
         />
       ))}
     </div>

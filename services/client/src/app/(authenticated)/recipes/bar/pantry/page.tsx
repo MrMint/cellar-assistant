@@ -14,8 +14,6 @@ export const metadata: Metadata = { title: "Pantry" };
  * thirty toggles, separate from cellars. Bottles in your cellars count
  * automatically.
  */
-export const dynamic = "force-dynamic";
-
 export default async function BarPantryPage() {
   const data = await apiServerQuery(BarPantryQuery, {});
   const result = unwrapResult(data.barPantry, "BarPantry");

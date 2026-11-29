@@ -13,8 +13,6 @@ export const metadata: Metadata = { title: "Map" };
  * → `getServerUser().id`; the id only gates the tier-list filter query — no
  * request names whose map to draw.
  */
-export const dynamic = "force-dynamic";
-
 export default async function MapPage() {
   const [user, cachedLocation] = await Promise.all([
     getServerUser(),

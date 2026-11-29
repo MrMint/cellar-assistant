@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 import { loadSharedItem } from "@/components/share/loaders";
 import {
   NOT_SHARED_METADATA,
@@ -14,8 +15,6 @@ import { isNotFound } from "@/lib/api/result";
 import { canonicalPath, itemTypeOfSegment } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
 import { displayItemName } from "@/utilities/smart-title-case";
-
-export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ segment: string; itemId: string }> };
 
@@ -54,7 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * (`src/proxy.ts` rewrites it here): catalog facts, a public photo and the
  * everyone score — never a review, a cellar or anything of a person's.
  */
-export default async function SharedItemPage({ params }: Props) {
+async function SharedItemPageContent({ params }: Props) {
   const { segment, itemId } = await params;
   const type = itemTypeOfSegment(segment);
   if (type === null) notFound();
@@ -85,5 +84,16 @@ export default async function SharedItemPage({ params }: Props) {
         scoreCount={item.scoreCount}
       />
     </ShareFrame>
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function SharedItemPage(
+  props: Parameters<typeof SharedItemPageContent>[0],
+) {
+  return (
+    <Suspense fallback={null}>
+      <SharedItemPageContent {...props} />
+    </Suspense>
   );
 }

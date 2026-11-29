@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { brandsRedirectHref } from "@/components/brand/redirect";
 
 /**
@@ -9,13 +10,22 @@ import { brandsRedirectHref } from "@/components/brand/redirect";
  */
 export const metadata: Metadata = { title: "Brands" };
 
-export const dynamic = "force-dynamic";
-
-export default async function BrandsPage({
+async function BrandsPageContent({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}): Promise<null> {
   const { q } = await searchParams;
   redirect(brandsRedirectHref(q));
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function BrandsPage(
+  props: Parameters<typeof BrandsPageContent>[0],
+) {
+  return (
+    <Suspense fallback={null}>
+      <BrandsPageContent {...props} />
+    </Suspense>
+  );
 }

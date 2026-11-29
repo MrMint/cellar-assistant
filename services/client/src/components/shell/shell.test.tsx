@@ -81,6 +81,8 @@ describe("BoundaryError", () => {
     const html = render(<BoundaryError error={error} retry={() => {}} />);
     assert.ok(html.includes("Couldn't load this page"));
     assert.ok(html.includes("Try again"));
+    // An installed PWA has no browser chrome: a way home (touch audit 9).
+    assert.match(html, /<a href="\/"[^>]*>Go home<\/a>/);
     assert.ok(html.includes("Reference: abc123"));
     // Never the error's own message.
     assert.ok(!html.includes("secret internals"));

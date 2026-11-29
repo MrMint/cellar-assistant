@@ -584,7 +584,7 @@ function NoteAndTags({
                       add(suggestion.tag);
                     }}
                     aria-label={`Add ${suggestion.tag} (from “${suggestion.evidence}”)`}
-                    className="relative inline-flex h-9 items-center gap-1 rounded-full border border-edge border-dashed bg-raised px-3 font-medium text-ink text-sm transition-transform duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] active:scale-97 motion-reduce:active:scale-100"
+                    className="relative inline-flex h-9 items-center gap-1 rounded-full border border-edge border-dashed bg-raised px-3 t-cap font-medium text-ink transition-transform duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] active:scale-97 motion-reduce:active:scale-100"
                   >
                     <Add aria-hidden className="size-3.5" />
                     {suggestion.tag}
@@ -601,7 +601,7 @@ function NoteAndTags({
                       ...shown.map((suggestion) => suggestion.tag),
                     ]);
                   }}
-                  className="relative inline-flex h-9 items-center px-2 text-ink-3 text-sm underline-offset-2 after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:underline"
+                  className="relative inline-flex h-9 items-center px-2 t-cap text-ink-3 underline-offset-2 after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:underline"
                 >
                   Not these
                 </button>
@@ -620,7 +620,7 @@ function NoteAndTags({
           <ul aria-label="Your tags" className="flex flex-wrap gap-2">
             {draft.tags.map((tag) => (
               <li key={tag}>
-                <span className="inline-flex h-9 items-center gap-1 rounded-full bg-ink pr-1 pl-3 font-medium text-background text-sm">
+                <span className="inline-flex h-9 items-center gap-1 rounded-full bg-ink pr-1 pl-3 t-cap font-medium text-background">
                   {tag}
                   <button
                     type="button"

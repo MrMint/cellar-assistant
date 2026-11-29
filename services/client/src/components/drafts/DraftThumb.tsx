@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -11,11 +12,14 @@ export function DraftThumb({
   imageUrl,
   glyph,
   className,
+  sizes = "72px",
 }: {
   /** The presigned URL, or null for none. */
   imageUrl?: string | null;
   glyph: ReactNode;
   className?: string;
+  /** The rendered width for `next/image`: the largest thumb is 72 px. */
+  sizes?: string;
 }) {
   const url = imageUrl ?? null;
   return (
@@ -27,13 +31,9 @@ export function DraftThumb({
       )}
     >
       {url !== null ? (
-        // Presigned and short-lived: not for the image optimiser's cache.
-        // biome-ignore lint/performance/noImgElement: a presigned file URL
-        <img
-          src={url}
-          alt=""
-          className="absolute inset-0 size-full object-cover"
-        />
+        // One stable presigned URL per object per window, so it can go
+        // through the optimiser (`imagesConfig` in next.config.mjs).
+        <Image src={url} alt="" fill sizes={sizes} className="object-cover" />
       ) : (
         glyph
       )}

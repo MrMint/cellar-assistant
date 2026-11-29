@@ -39,6 +39,23 @@ let pendingPopKind: TransitionKind | null = null;
 /** The viewer's reduced-motion preference, kept by `RouteTransition`. */
 let reducedMotion = false;
 
+export type NavigationType = "push" | "replace" | "traverse";
+
+/**
+ * The kind of the router navigation in flight, for the shell's scroll
+ * restore (`scroll-restore.ts`): a traversal puts the old position back, a
+ * push starts at the top. Recorded for every kind, consumed once by the
+ * location change it caused.
+ */
+let lastNavigation: NavigationType | null = null;
+
+/** The kind of the navigation that just landed, once; null if none. */
+export function takeNavigationType(): NavigationType | null {
+  const kind = lastNavigation;
+  lastNavigation = null;
+  return kind;
+}
+
 /** Say what the next history pop is (`useNavigate().back`). */
 export function expectPop(kind: TransitionKind): void {
   pendingPopKind = kind;
@@ -68,8 +85,9 @@ export function setTraverseReducedMotion(reduced: boolean): void {
  */
 export function onRouterTransitionStart(
   url: string,
-  navigationType: "push" | "replace" | "traverse",
+  navigationType: NavigationType,
 ): void {
+  lastNavigation = navigationType;
   if (navigationType !== "traverse" || typeof window === "undefined") return;
   const to = new URL(url, window.location.href).pathname;
   const types = transitionTypesFor(takePopKind(to), motionEnv(reducedMotion));

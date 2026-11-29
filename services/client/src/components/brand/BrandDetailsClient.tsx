@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { ShowMore as AppShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import {
@@ -49,15 +48,11 @@ function ShowMore<TRow>({
       {list.failure !== null && <ApiError error={list.failure} title={title} />}
       {list.hasNextPage && (
         <div className="mt-4">
-          <Button
-            variant="quiet"
-            aria-busy={loading}
-            disabled={loading || !list.canLoadMore}
+          <AppShowMore
+            pending={loading}
+            disabled={!list.canLoadMore}
             onClick={loadMore}
-          >
-            {loading && <Spinner aria-hidden />}
-            Show more
-          </Button>
+          />
         </div>
       )}
     </>

@@ -14,6 +14,7 @@
  */
 
 import { PanelLeft as PreviewGlyph, QrCode as QrGlyph } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "urql";
@@ -45,12 +46,15 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { absoluteUrl, canonicalPath } from "@/lib/share/routes";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 
 export type ListSharePreview = {
   listType: string;
   itemCount: number;
   ownerName: string | null;
   photoUrl: string | null;
+  /** The first entry's stored ThumbHash, when it is an item photo. */
+  photoPlaceholder?: string | null;
   top: { id: string; name: string; band: number }[];
 };
 
@@ -99,7 +103,7 @@ function PreviewCard({
   return (
     <div
       data-slot="list-share-preview"
-      className="keep-dark flex min-h-44 overflow-hidden rounded-lg border border-edge bg-bg text-ink"
+      className="keep-dark flex min-h-44 overflow-hidden rounded-lg border border-edge bg-background text-ink"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-4">
         <p className="t-cap m-0 text-ink-2">{rankedKind(preview.listType)}</p>
@@ -133,12 +137,18 @@ function PreviewCard({
         </p>
       </div>
       {preview.photoUrl !== null && (
-        // biome-ignore lint/performance/noImgElement: a presigned file URL that expires; the optimiser would cache it under a key that stops working.
-        <img
-          src={preview.photoUrl}
-          alt=""
-          className="w-[38%] shrink-0 object-cover"
-        />
+        // The photo fills its 38% column at the card's height; the text
+        // sets that height, so the card no longer grows when it loads.
+        <div className="relative w-[38%] shrink-0">
+          <Image
+            src={preview.photoUrl}
+            alt=""
+            fill
+            sizes="(min-width: 900px) 200px, 38vw"
+            placeholder={getNextPlaceholder(preview.photoPlaceholder)}
+            className="object-cover"
+          />
+        </div>
       )}
     </div>
   );
@@ -264,6 +274,9 @@ export function ListShareSheet({
             null
           );
         })(),
+        photoPlaceholder:
+          list.data.items.edges[0]?.node.item?.images.edges[0]?.node
+            .placeholder ?? null,
         top: list.data.items.edges.map(({ node }) => ({
           id: node.id,
           name: node.item?.name ?? node.place?.name ?? "",

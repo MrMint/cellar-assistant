@@ -18,7 +18,17 @@ mock.module("@/components/app/kit-gallery", () => ({
   KitGallery: () => null,
 }));
 
-const { default: KitPage } = await import("./page");
+const { default: KitPageRoute } = await import("./page");
+/**
+ * The default export is the Suspense boundary (Cache Components); the
+ * request-time body is its one child, rendered here directly.
+ */
+const KitPage = () => {
+  const boundary = KitPageRoute() as {
+    props: { children: { type: () => Promise<unknown> } };
+  };
+  return boundary.props.children.type();
+};
 const { kitPageEnabled } = await import("./enabled");
 
 const saved = process.env.CELLAR_KIT_PAGE;

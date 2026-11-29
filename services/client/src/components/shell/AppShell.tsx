@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { AppShell as AppChrome } from "@/components/app/AppShell";
 import { ShellViewerProvider } from "@/components/app/overlays/ShellViewer";
 import { InstallPwaDialog } from "@/components/common/InstallPwaDialog";
@@ -16,30 +17,40 @@ import { ModalPointerGuard } from "./ModalPointerGuard";
  * the shell there too, a signed-in viewer on a dead link keeps the tab bar
  * (D24) instead of landing on a bare page with no way back.
  *
- * The viewer is passed in for the tab bar's Me avatar (KIT § 2) and its
- * friend-request badge; Edit profile and Sign out live on the `/me` hub (D1).
+ * It renders nothing that depends on the request, so it is part of every
+ * route's static shell (Cache Components): the tab bar and rail paint on a
+ * cold launch before the session resolves. The viewer's name and picture for
+ * the Me avatar (KIT § 2) arrive later through `viewerFeed`, a
+ * `ShellViewerFeed` the `(authenticated)` layout streams in behind its own
+ * Suspense boundary; until then the avatar is the neutral one, at the same
+ * size. Edit profile and Sign out live on the `/me` hub (D1).
  */
 export function AppShell({
   children,
-  viewer,
+  viewerFeed,
 }: {
   children: React.ReactNode;
-  /** The signed-in person, for the Me avatar; omitted on the root not-found. */
-  viewer?: { displayName?: string | null; avatarUrl?: string | null };
+  /** Streams the signed-in viewer to the Me avatar; omitted on the not-found pages. */
+  viewerFeed?: React.ReactNode;
 }) {
   return (
     <ApiUrqlProvider>
-      <ShellViewerProvider
-        displayName={viewer?.displayName}
-        avatarUrl={viewer?.avatarUrl}
-      >
+      <ShellViewerProvider>
         <AppChrome>{children}</AppChrome>
+        {viewerFeed}
       </ShellViewerProvider>
-      <InstallPwaDialog />
+      {/* Both read the pathname, which is unknown while a dynamic route's
+          shell prerenders, so each streams in its own boundary (Cache
+          Components). Neither draws anything until it has something to say. */}
+      <Suspense fallback={null}>
+        <InstallPwaDialog />
+      </Suspense>
       <ModalPointerGuard />
       {/* X10: polls the viewer's AI work while it runs and toasts what
           finishes, wherever the person has gone. */}
-      <AiJobWatcher />
+      <Suspense fallback={null}>
+        <AiJobWatcher />
+      </Suspense>
     </ApiUrqlProvider>
   );
 }

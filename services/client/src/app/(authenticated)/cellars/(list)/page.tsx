@@ -18,8 +18,6 @@ export const metadata: Metadata = { title: "Cellars" };
  * request) and run in parallel. A section that fails renders its error in
  * place; the other two still render.
  */
-export const dynamic = "force-dynamic";
-
 const SECTIONS: readonly SectionKey[] = ["MINE", "FRIENDS", "DISCOVER"];
 
 const EMPTY_PAGE = { rows: [], endCursor: null, hasNextPage: false };

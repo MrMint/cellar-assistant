@@ -1,7 +1,14 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/lib/utils";
 import { mainContentProps } from "./main-content";
 import { isCaptureRoute } from "./nav";
@@ -13,6 +20,7 @@ import { PullIndicator } from "./overlays/PullIndicator";
 import { usePointerDownPrefetch } from "./prefetch";
 import { RouteTransition } from "./RouteTransition";
 import { SideRail } from "./SideRail";
+import { useShellScrollRestore } from "./scroll-restore";
 import { TabBar } from "./TabBar";
 import { useNavigate } from "./useNavigate";
 
@@ -71,8 +79,79 @@ export function contentLayout(pathname: string): {
  * (`RouteTransition`), so a push slides it, Back slides it back and a tab
  * switch crossfades it, while the rail and the tab bar — outside it, and
  * anchored by name in `app/view-transitions.css` — stay put.
+ *
+ * Static shell (Cache Components). The chrome reads the pathname, and on a
+ * route with dynamic params (`/wines/[itemId]`, `/cellars/[cellarId]/items`)
+ * the pathname is unknown while Next prerenders the route's shell, so
+ * `usePathname` suspends there. The chrome therefore sits in a Suspense
+ * boundary whose fallback is `ShellFrame`: the same frame (rail, padded
+ * scroller, tab bar) without the route-dependent parts, so a cold load of a
+ * dynamic URL still paints the frame at once and the real chrome streams in
+ * with no data wait. Routes with a known pathname (`/`, `/cellars`,
+ * `/search`, `/map`) prerender the whole chrome. In the browser the
+ * pathname is always known, so client navigation never shows the fallback.
+ * `useSearchParams` suspends on every route while prerendering, so its one
+ * read (the scroll-restore key) is a leaf in its own boundary.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<ShellFrame />}>
+      <RoutedShell>{children}</RoutedShell>
+    </Suspense>
+  );
+}
+
+/** The outer element's classes; the frame and the chrome share them. */
+const SHELL_CLASS =
+  "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row";
+
+/**
+ * The chrome's frame while the pathname is unknown (prerendering a dynamic
+ * route, above): the rail's and the tab bar's surfaces at their sizes, and
+ * an empty padded scroller. Decorative; the real chrome replaces it.
+ */
+export function ShellFrame() {
+  return (
+    <div
+      data-slot="app-shell-frame"
+      className={cn(
+        SHELL_CLASS,
+        "max-md:mb-[calc(-1*env(safe-area-inset-bottom))]",
+      )}
+    >
+      <div
+        aria-hidden
+        className="hidden w-22 shrink-0 border-hair border-r bg-surface-1 md:flex"
+      />
+      <div className="min-h-0 min-w-0 flex-1 p-4" />
+      <div
+        aria-hidden
+        className="shrink-0 border-hair border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      >
+        <div className="h-16" />
+      </div>
+    </div>
+  );
+}
+
+/** Back and Forward put the scroller where that page was (perf audit 7). */
+function ScrollRestore({
+  scrollerRef,
+  pathname,
+}: {
+  scrollerRef: RefObject<HTMLElement | null>;
+  pathname: string;
+}) {
+  const search = useSearchParams()?.toString() ?? "";
+  useShellScrollRestore(
+    scrollerRef,
+    pathname,
+    search === "" ? "" : `?${search}`,
+  );
+  return null;
+}
+
+function RoutedShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
   useNavHistoryTracker();
   usePointerDownPrefetch();
@@ -105,7 +184,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       data-slot="app-shell"
       onKeyDown={onKeyDown}
       className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row",
+        SHELL_CLASS,
         // Phones: reclaim the bottom safe area the root layout pads, so the
         // tab bar's glass runs under the home indicator. It has to be this
         // element: the shell clips (overflow-hidden), so a negative margin
@@ -142,6 +221,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <PullIndicator state={pull} />
       {tabBar && <TabBar className="md:hidden" />}
       <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+      {/* A push starts at the top; Back and Forward restore (perf audit 7). */}
+      <Suspense fallback={null}>
+        <ScrollRestore scrollerRef={scrollerRef} pathname={pathname} />
+      </Suspense>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { MainContent } from "@/components/app/main-content";
 import { AppShell } from "@/components/shell/AppShell";
 import { NotFoundMessage } from "@/components/shell/NotFoundMessage";
@@ -14,8 +15,19 @@ export const metadata: Metadata = { title: "Not found" };
  *
  * Signed out, `src/proxy.ts` has normally redirected to `/sign-in` before
  * this runs; the bare message is for a cookie whose session has ended.
+ *
+ * Which of the two depends on the session, a request-time read, so it sits
+ * behind Suspense (Cache Components: no request data outside a boundary).
  */
-export default async function NotFound() {
+export default function NotFound() {
+  return (
+    <Suspense fallback={null}>
+      <NotFoundBody />
+    </Suspense>
+  );
+}
+
+async function NotFoundBody() {
   const user = await getOptionalServerUser();
   if (user === null)
     return (

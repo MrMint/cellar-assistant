@@ -51,7 +51,7 @@ export function Shelves({
               </Button>
             )}
           </div>
-          <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none]">
+          <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 -mt-1 py-1 [scrollbar-width:none]">
             {shelf.bottles.map((bottle) => (
               <div
                 key={bottle.key}

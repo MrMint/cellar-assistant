@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { SignUpApiClient } from "@/components/auth/SignUpApiClient";
 import { readPasswordMode } from "@/lib/auth/password-mode";
 import { getOptionalServerUser } from "@/utilities/auth-server";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "Sign up" };
  * a shared link who signs up instead — by password or through a provider —
  * still ends up on that link.
  */
-export default async function SignUp({
+async function SignUpContent({
   searchParams,
 }: {
   searchParams: Promise<{ returnTo?: string }>;
@@ -29,5 +30,14 @@ export default async function SignUp({
 
   return (
     <SignUpApiClient returnTo={returnTo} passwordMode={readPasswordMode()} />
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function SignUp(props: Parameters<typeof SignUpContent>[0]) {
+  return (
+    <Suspense fallback={null}>
+      <SignUpContent {...props} />
+    </Suspense>
   );
 }

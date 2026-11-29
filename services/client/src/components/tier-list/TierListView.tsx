@@ -38,7 +38,7 @@ import {
   DragOverlay,
   type DragStartEvent,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   type UniqueIdentifier,
   useDroppable,
@@ -95,7 +95,7 @@ import { Scrubber, type ScrubberBand } from "@/components/app/parts/Scrubber";
 import { formatScore } from "@/components/app/Score";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
-import { spring } from "@/lib/motion";
+import { gesture, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useTierListActions } from "./actions";
 import {
@@ -291,7 +291,7 @@ const EntryRow = memo(function EntryRow({
             {...listeners}
             // dnd-kit's attributes give the handle a role but no name.
             aria-label={`Reorder ${item.name}`}
-            className="flex w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="flex w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
           >
             <Arrange aria-hidden className="size-5" />
           </button>
@@ -550,17 +550,22 @@ export function TierListView({
     }
   }, [canEdit]);
 
-  const pointerSensor = useSensor(PointerSensor, {
-    activationConstraint: { distance: 8 },
+  // A mouse drags at once, past the claim distance; a finger arms after a
+  // 250 ms hold within the tap slop (SPEC 18). Mouse + Touch, never Pointer +
+  // Touch: PointerSensor also hears touches, so that pair could both start on
+  // one iPhone touch (touch audit 8), and one PointerSensor with the hold
+  // delay would make a desktop drag wait 250 ms. The handle is `touch-none`,
+  // so iOS never claims the hold for a scroll.
+  const mouseSensor = useSensor(MouseSensor, {
+    activationConstraint: { distance: gesture.slopPx },
   });
-  // SPEC 18: the row arms after a 250 ms hold.
   const touchSensor = useSensor(TouchSensor, {
-    activationConstraint: { delay: 250, tolerance: 5 },
+    activationConstraint: { delay: gesture.armMs, tolerance: gesture.slopPx },
   });
   const keyboardSensor = useSensor(KeyboardSensor, {
     coordinateGetter: sortableKeyboardCoordinates,
   });
-  const sensors = useSensors(pointerSensor, touchSensor, keyboardSensor);
+  const sensors = useSensors(mouseSensor, touchSensor, keyboardSensor);
 
   const bandMapRef = useRef(bandMap);
   bandMapRef.current = bandMap;

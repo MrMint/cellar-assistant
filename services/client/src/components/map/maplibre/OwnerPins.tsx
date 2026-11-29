@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Marker } from "react-map-gl/maplibre";
 import { BAND_FILL } from "@/components/app/parts/Rank";
 import { feedback } from "@/lib/feedback";
@@ -54,10 +55,13 @@ export function OwnerPins({
                 )}
               >
                 {pin.photo !== null ? (
-                  // biome-ignore lint/performance/noImgElement: a presigned photo inside a MapLibre marker, sized by CSS; next/image adds nothing here.
-                  <img
+                  // The 30 px disc inside the ring: the optimiser's smallest
+                  // width, not the photo's full original.
+                  <Image
                     src={pin.photo}
                     alt=""
+                    width={30}
+                    height={30}
                     className="size-full rounded-full bg-raised object-cover"
                   />
                 ) : (

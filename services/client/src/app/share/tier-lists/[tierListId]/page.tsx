@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 import { loadSharedTierList, nodesOf } from "@/components/share/loaders";
 import {
   NOT_SHARED_METADATA,
@@ -11,8 +12,6 @@ import { ShareFrame } from "@/components/share/ShareFrame";
 import { isNotFound } from "@/lib/api/result";
 import { canonicalPath } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
-
-export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ tierListId: string }> };
 
@@ -37,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * else — FRIENDS, PRIVATE, missing — is the one not-found page (D24). A
  * signed-in viewer who opens `/share/…` directly goes to the real page.
  */
-export default async function SharedTierListPage({ params }: Props) {
+async function SharedTierListPageContent({ params }: Props) {
   const { tierListId } = await params;
   const canonical = canonicalPath({ kind: "tier-list", id: tierListId });
   if ((await getOptionalServerUser()) !== null) redirect(canonical);
@@ -65,5 +64,16 @@ export default async function SharedTierListPage({ params }: Props) {
         moreCount={Math.max(0, (list.entries.totalCount ?? 0) - entries.length)}
       />
     </ShareFrame>
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function SharedTierListPage(
+  props: Parameters<typeof SharedTierListPageContent>[0],
+) {
+  return (
+    <Suspense fallback={null}>
+      <SharedTierListPageContent {...props} />
+    </Suspense>
   );
 }

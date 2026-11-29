@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import type { MouseEvent } from "react";
+import { type MouseEvent, useCallback, useContext } from "react";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
@@ -12,6 +12,7 @@ import { itemTypeTokens } from "@/components/app/TypeChip";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type ListBottle, noteDateLabel, openBadge } from "./model";
+import { ListOverlayContext } from "./rate";
 import { useFavorite } from "./useFavorite";
 
 export type TileSelect = "pointer" | "keyboard" | null;
@@ -80,7 +81,25 @@ export function ListTile({
   anchor = true,
 }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
-  const favourite = useFavorite(bottle.itemId, bottle.type, bottle.favorite);
+  const overlay = useContext(ListOverlayContext);
+  const itemId = bottle.itemId;
+  const recordFavourite = useCallback(
+    (favorited: boolean) => {
+      if (overlay === null) return;
+      overlay.settle(
+        itemId,
+        "favorite",
+        overlay.set(itemId, "favorite", favorited),
+      );
+    },
+    [overlay, itemId],
+  );
+  const favourite = useFavorite(
+    bottle.itemId,
+    bottle.type,
+    bottle.favorite,
+    recordFavourite,
+  );
   const glyph = itemTypeTokens[bottle.type].glyph;
   return (
     <div
@@ -91,7 +110,9 @@ export function ListTile({
       data-selected={selected ?? undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
-        "relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
+        // `touch-none-select`: no iOS link callout or text selection over a
+        // hold to peek (touch audit 12), as the row tile has.
+        "touch-none-select relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && "col-span-2",
         selectionClass(selected),
         // Desktop hover (KIT § 3): the edge brightens to dash, the photo 1.03.

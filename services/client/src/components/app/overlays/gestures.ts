@@ -48,6 +48,46 @@ export const pullDistance = (dy: number): number =>
 export const pullArmed = (dy: number): boolean =>
   pullDistance(dy) >= gesture.pullPx;
 
+const OWNED_TOUCH_ACTIONS = new Set(["none", "pan-x", "pan-y"]);
+const SCROLLING_OVERFLOW = new Set(["auto", "scroll", "overlay"]);
+
+/**
+ * Whether a touch that starts on `target` belongs to something inside the
+ * shell rather than to the shell's own gestures (pull to refresh, edge swipe
+ * back). It walks from `target` up to, but not including, `stop`, and yields
+ * to the first element that owns its touches: one marked
+ * `data-vaul-no-drag`, a `[role=slider]`, one whose computed `touch-action`
+ * is `none`, `pan-x` or `pan-y` (a drag surface such as the scrubber, the
+ * pour level or a tier row's handle), or a horizontal scroller (a shelf,
+ * a chip row, the type picker).
+ */
+export function touchOwnedWithin(
+  target: EventTarget | null,
+  stop: Element | null,
+): boolean {
+  if (typeof window === "undefined") return false;
+  let node: Element | null =
+    target instanceof Element
+      ? target
+      : target instanceof Node
+        ? target.parentElement
+        : null;
+  while (node !== null && node !== stop) {
+    if (node.hasAttribute("data-vaul-no-drag")) return true;
+    if (node.getAttribute("role") === "slider") return true;
+    const style = window.getComputedStyle(node);
+    if (OWNED_TOUCH_ACTIONS.has(style.touchAction)) return true;
+    if (
+      SCROLLING_OVERFLOW.has(style.overflowX) &&
+      node.scrollWidth > node.clientWidth
+    ) {
+      return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 type Track = { x: number; y: number; t: number; claimed: boolean };
 
 /** px/ms between two samples of a drag. */
@@ -81,6 +121,7 @@ export function useEdgeSwipeBack(
       const touch = event.touches[0];
       if (event.touches.length !== 1 || touch === undefined) return;
       if (!startsEdgeSwipe(touch.clientX)) return;
+      if (touchOwnedWithin(event.target, el)) return;
       start = {
         x: touch.clientX,
         y: touch.clientY,
@@ -194,6 +235,7 @@ export function usePullToRefresh(
       const touch = event.touches[0];
       if (busy || event.touches.length !== 1 || touch === undefined) return;
       if (el.scrollTop > 0) return;
+      if (touchOwnedWithin(event.target, el)) return;
       startY = touch.clientY;
       claimed = false;
       armed = false;

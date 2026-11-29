@@ -16,8 +16,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser } from "@/utilities/auth-server";
 
 export const metadata: Metadata = { title: "Me" };
-export const dynamic = "force-dynamic";
-
 /**
  * `/me` — the Me tab's hub (Shell-Me): Lists (Loved, Want to try, your
  * tier lists, Top rated, Taste profile), People (requests to answer,

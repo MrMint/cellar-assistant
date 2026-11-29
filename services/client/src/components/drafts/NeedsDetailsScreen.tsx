@@ -10,12 +10,11 @@ import { Add, ChevronRight, Success } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { Page } from "@/components/app/Page";
+import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import { FinishOneSheet } from "./FinishOneSheet";
 import type { LoadedDraft } from "./load";
@@ -404,7 +403,7 @@ export function NeedsDetailsScreen({
           <div
             role="toolbar"
             aria-label="Filter by what is missing"
-            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+            className="-mx-4 -mt-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]"
           >
             <FilterChip
               selected={filter === null}
@@ -477,15 +476,7 @@ export function NeedsDetailsScreen({
           </ul>
 
           {cursor !== null && (
-            <Button
-              variant="outline"
-              onClick={loadMore}
-              disabled={loadingMore}
-              className={cn("self-center")}
-            >
-              {loadingMore ? <Spinner aria-hidden className="size-4" /> : null}
-              Show more
-            </Button>
+            <ShowMore pending={loadingMore} onClick={loadMore} />
           )}
         </>
       )}

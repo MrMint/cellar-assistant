@@ -29,7 +29,7 @@ export function SharedNotFound() {
     setHere(`${window.location.pathname}${window.location.search}`);
   }, []);
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       {/* ShareFrame's top bar, without its Sign in: the message's own
           button is the one way on (Shell-Entry, shared-list-gone). */}
       <header className="flex min-h-14 flex-none items-center gap-2 border-b border-hair px-4">

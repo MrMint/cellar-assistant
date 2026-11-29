@@ -16,8 +16,6 @@ import { getServerUser } from "@/utilities/auth-server";
 
 export const metadata: Metadata = { title: "Home" };
 
-export const dynamic = "force-dynamic";
-
 /**
  * `/` — Home (the Landing and Shell-Home boards; L22: there is no signed-out
  * landing). Every landing comes here: sign-in, sign-up and the installed

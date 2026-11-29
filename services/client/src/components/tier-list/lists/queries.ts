@@ -43,6 +43,7 @@ export const ListCardFragment = graphql(`
               edges {
                 node {
                   id
+                  placeholder
                   file {
                     id
                     url
@@ -229,6 +230,7 @@ export const ListShareQuery = graphql(
                     edges {
                       node {
                         id
+                        placeholder
                         file {
                           id
                           url

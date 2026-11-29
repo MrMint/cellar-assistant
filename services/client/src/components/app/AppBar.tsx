@@ -161,10 +161,15 @@ export function AppBar({
   }, [sheetOpen, runPending]);
   // Read after mount: sessionStorage does not exist on the server, and a
   // Back that appeared only on the client would be a hydration mismatch.
-  const [hasHistory, setHasHistory] = useState(false);
+  // `null` until then: unknown.
+  const [hasHistory, setHasHistory] = useState<boolean | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-read on every route change.
   useEffect(() => setHasHistory(canGoBack()), [pathname]);
-  const showBack = !root && (parent !== undefined || hasHistory);
+  const showBack = !root && (parent !== undefined || hasHistory === true);
+  // Until history is known, a page with no `parent` keeps Back's 44 px slot,
+  // so the title does not jump right when Back appears after hydration
+  // (visual audit 12). Only a cold deep link then gives the slot back.
+  const reserveBack = !root && !showBack && hasHistory === null;
 
   const goBack = () => {
     if (canGoBack()) navigate.back();
@@ -229,6 +234,13 @@ export function AppBar({
           >
             <Back />
           </BarButton>
+        )}
+        {reserveBack && (
+          <span
+            aria-hidden
+            data-slot="app-bar-back-slot"
+            className={cn("size-11 shrink-0", !photo && "-ml-3")}
+          />
         )}
         {/* Over a photo the title is for screen readers only, but the spacer
             stays in flow so the ⋯ sits at the right (F-47). */}

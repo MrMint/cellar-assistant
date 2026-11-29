@@ -14,9 +14,6 @@ import { getOptionalServerUser } from "@/utilities/auth-server";
  * every refusal is the same 404 (`recap-image.ts`). Rendered per request and
  * never cached: it is private data, not a public asset.
  */
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-
 export async function GET(
   request: Request,
   {

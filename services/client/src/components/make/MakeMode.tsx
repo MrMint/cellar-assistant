@@ -340,9 +340,11 @@ const StepTimer = ({
         </Button>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+        {/* Full width, scaled from the left: transform, not `width`
+            (visual audit 9). The track's own rounding clips the ends. */}
         <div
-          className="h-full rounded-full bg-ink-2 transition-[width] duration-(--ca-dur-short) ease-linear motion-reduce:transition-none"
-          style={{ width: `${Math.round(left * 100)}%` }}
+          className="h-full origin-left bg-ink-2 transition-transform duration-(--ca-dur-short) ease-linear motion-reduce:transition-none"
+          style={{ transform: `scaleX(${Math.round(left * 1000) / 1000})` }}
         />
       </div>
     </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ICON_STROKE, People } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { MainContent } from "@/components/app/main-content";
@@ -15,7 +16,16 @@ const COPY = {
 };
 
 /** A reset or mistyped invite link — the same words for both. */
-export default async function InviteNotFound() {
+/** The session decides the message, so it streams (Cache Components). */
+export default function InviteNotFound() {
+  return (
+    <Suspense fallback={null}>
+      <InviteNotFoundBody />
+    </Suspense>
+  );
+}
+
+async function InviteNotFoundBody() {
   const viewer = await getOptionalServerUser();
   const message = (
     <ShellMessage

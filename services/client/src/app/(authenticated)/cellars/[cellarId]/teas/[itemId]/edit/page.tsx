@@ -7,8 +7,6 @@ import {
  * `/cellars/[cellarId]/teas/[itemId]/edit` — the bottle's item, in the
  * restored form. `[itemId]` is the bottle (decision 1).
  */
-export const dynamic = "force-dynamic";
-
 export function generateMetadata({
   params,
 }: {

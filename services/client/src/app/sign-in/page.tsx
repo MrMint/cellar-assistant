@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { SignInApiClient } from "@/components/auth/SignInApiClient";
 import { readPasswordMode } from "@/lib/auth/password-mode";
 import { getOptionalServerUser } from "@/utilities/auth-server";
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: "Sign in" };
  * form: signing in a second time would mint a second session row for no reason,
  * and `returnTo` is where they were actually trying to go.
  */
-export default async function SignIn({
+async function SignInContent({
   searchParams,
 }: {
   searchParams: Promise<{ returnTo?: string }>;
@@ -29,5 +30,14 @@ export default async function SignIn({
 
   return (
     <SignInApiClient returnTo={returnTo} passwordMode={readPasswordMode()} />
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function SignIn(props: Parameters<typeof SignInContent>[0]) {
+  return (
+    <Suspense fallback={null}>
+      <SignInContent {...props} />
+    </Suspense>
   );
 }

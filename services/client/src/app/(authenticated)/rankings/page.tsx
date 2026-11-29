@@ -9,8 +9,6 @@ export const metadata: Metadata = { title: "Top rated" };
  * build a reviewer uuid list; `Query.rankings` resolves the scope server-side
  * (`components/ranking/fragments.ts`), so there is nothing to pass down.
  */
-export const dynamic = "force-dynamic";
-
 export default function Rankings() {
   return <RankingsClient />;
 }

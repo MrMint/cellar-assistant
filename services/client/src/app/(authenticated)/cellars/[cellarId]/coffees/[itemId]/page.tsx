@@ -8,8 +8,6 @@ import {
  * `cellar_items.id` again (decision 1). The old `CellarCoffeeDetails`, restored
  * as the shared `CellarItemPage`; an item id redirects to its bottle.
  */
-export const dynamic = "force-dynamic";
-
 export function generateMetadata({
   params,
 }: {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 import { loadSharedRecipe, nodesOf } from "@/components/share/loaders";
 import {
   NOT_SHARED_METADATA,
@@ -11,8 +12,6 @@ import { ShareFrame } from "@/components/share/ShareFrame";
 import { isNotFound } from "@/lib/api/result";
 import { canonicalPath } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
-
-export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ recipeId: string }> };
 
@@ -36,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * Which recipes may be shared is the API's to say (`canShareRecipeAnonymously`
  * — every recipe until D22 gives recipes a privacy column).
  */
-export default async function SharedRecipePage({ params }: Props) {
+async function SharedRecipePageContent({ params }: Props) {
   const { recipeId } = await params;
   const canonical = canonicalPath({ kind: "recipe", id: recipeId });
   if ((await getOptionalServerUser()) !== null) redirect(canonical);
@@ -65,5 +64,16 @@ export default async function SharedRecipePage({ params }: Props) {
         instructions={nodesOf(recipe.instructions)}
       />
     </ShareFrame>
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function SharedRecipePage(
+  props: Parameters<typeof SharedRecipePageContent>[0],
+) {
+  return (
+    <Suspense fallback={null}>
+      <SharedRecipePageContent {...props} />
+    </Suspense>
   );
 }

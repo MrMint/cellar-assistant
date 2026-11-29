@@ -11,7 +11,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   forwardRef,
-  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -19,7 +18,7 @@ import {
 } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { spring, tween } from "@/lib/motion";
+import { gesture, spring, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { usePlaceDetails } from "../hooks/usePlaceDetails";
 import type { ViewportInsets } from "../hooks/useViewportInsets";
@@ -87,17 +86,23 @@ export const PlaceDetailsDrawer = forwardRef<
   PlaceDetailsDrawerRef,
   PlaceDetailsDrawerProps
 >(function PlaceDetailsDrawer({ place, open, onClose, userId, insets }, ref) {
-  const [dragStartY, setDragStartY] = useState<number | null>(null);
-  const [dragCurrentY, setDragCurrentY] = useState<number | null>(null);
+  // One drag at a time, from the handle, on pointer events only: a touch
+  // and the mouse events synthesised after it can no longer both drive it.
+  const dragRef = useRef<{
+    id: number;
+    startY: number;
+    lastY: number;
+    lastT: number;
+    velocity: number;
+    moved: boolean;
+  } | null>(null);
+  const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
   const isDesktop = useMediaQuery("(min-width: 769px)");
   const hasSidebar = useMediaQuery("(min-width: 600px)");
   const [drawerState, setDrawerState] = useState<DrawerState>("half");
-  const [dragVelocity, setDragVelocity] = useState(0);
-  const [lastDragTime, setLastDragTime] = useState(0);
   const drawerRef = useRef<HTMLDivElement>(null);
-  const justDraggedRef = useRef(false);
 
   useImperativeHandle(ref, () => ({
     collapse: () => setDrawerState("collapsed"),
@@ -165,137 +170,66 @@ export const PlaceDetailsDrawer = forwardRef<
     }
   }, [open]);
 
-  const finalizeDrag = useCallback(() => {
-    if (isDragging) {
-      justDraggedRef.current = true;
-      setTimeout(() => {
-        justDraggedRef.current = false;
-      }, 100);
-    }
+  // ── Drag handle (pointer events, captured) ──────────────────────────
 
-    if (dragStartY !== null && dragCurrentY !== null) {
-      const dragDistance = dragCurrentY - dragStartY;
-      const velocity = Math.abs(dragVelocity);
-      const nextState = resolveNextState(dragDistance, velocity, drawerState);
-
-      if (nextState === "close") {
-        onClose();
-      } else {
-        setDrawerState(nextState);
-      }
-    }
-
-    setDragStartY(null);
-    setDragCurrentY(null);
-    setIsDragging(false);
-    setDragVelocity(0);
-  }, [
-    isDragging,
-    dragStartY,
-    dragCurrentY,
-    dragVelocity,
-    drawerState,
-    onClose,
-  ]);
-
-  // ── Touch handlers (for drag handle) ────────────────────────────────
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    setDragStartY(e.touches[0].clientY);
-    setDragCurrentY(e.touches[0].clientY);
-    setIsDragging(false);
-    setLastDragTime(Date.now());
-    setDragVelocity(0);
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (dragStartY === null) return;
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current !== null || e.button !== 0) return;
     e.preventDefault();
-    const currentY = e.touches[0].clientY;
-    const now = Date.now();
-    const timeDiff = now - lastDragTime;
-    if (dragCurrentY !== null && timeDiff > 0) {
-      setDragVelocity((currentY - dragCurrentY) / timeDiff);
-    }
-    setDragCurrentY(currentY);
-    setIsDragging(true);
-    setLastDragTime(now);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      id: e.pointerId,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastT: e.timeStamp,
+      velocity: 0,
+      moved: false,
+    };
   };
 
-  const handleTouchEnd = () => finalizeDrag();
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (drag === null || drag.id !== e.pointerId) return;
+    const offset = e.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.abs(offset) < gesture.slopPx) return;
+      drag.moved = true;
+      setIsDragging(true);
+    }
+    const dt = e.timeStamp - drag.lastT;
+    if (dt > 0) drag.velocity = (e.clientY - drag.lastY) / dt;
+    drag.lastY = e.clientY;
+    drag.lastT = e.timeStamp;
+    setDragOffset(offset);
+  };
 
-  // ── Mouse handlers ──────────────────────────────────────────────────
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setDragStartY(e.clientY);
-    setDragCurrentY(e.clientY);
+  const endDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    cancelled: boolean,
+  ) => {
+    const drag = dragRef.current;
+    if (drag === null || drag.id !== e.pointerId) return;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     setIsDragging(false);
-    setLastDragTime(Date.now());
-    setDragVelocity(0);
-    e.preventDefault();
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (dragStartY === null) return;
-    const currentY = e.clientY;
-    const now = Date.now();
-    const timeDiff = now - lastDragTime;
-    if (dragCurrentY !== null && timeDiff > 0) {
-      setDragVelocity((currentY - dragCurrentY) / timeDiff);
+    setDragOffset(0);
+    if (cancelled) return;
+    if (!drag.moved) {
+      // A tap on the handle steps the drawer: half ↔ full, collapsed → half.
+      setDrawerState(drawerState === "half" ? "full" : "half");
+      return;
     }
-    setDragCurrentY(currentY);
-    setIsDragging(true);
-    setLastDragTime(now);
-  };
-
-  const handleMouseUp = useCallback(() => {
-    finalizeDrag();
-  }, [finalizeDrag]);
-
-  // Global mouse event handlers for drag continuation
-  useEffect(() => {
-    if (isDragging) {
-      const handleGlobalMouseMove = (e: MouseEvent) => {
-        if (dragStartY === null) return;
-        const currentY = e.clientY;
-        const now = Date.now();
-        const timeDiff = now - lastDragTime;
-        if (dragCurrentY !== null && timeDiff > 0) {
-          setDragVelocity((currentY - dragCurrentY) / timeDiff);
-        }
-        setDragCurrentY(currentY);
-        setLastDragTime(now);
-      };
-      const handleGlobalMouseUp = () => handleMouseUp();
-
-      document.addEventListener("mousemove", handleGlobalMouseMove);
-      document.addEventListener("mouseup", handleGlobalMouseUp);
-      return () => {
-        document.removeEventListener("mousemove", handleGlobalMouseMove);
-        document.removeEventListener("mouseup", handleGlobalMouseUp);
-      };
-    }
-  }, [isDragging, dragStartY, dragCurrentY, lastDragTime, handleMouseUp]);
-
-  const getDragOffset = () => {
-    if (!isDragging || dragStartY === null || dragCurrentY === null) return 0;
-    return dragCurrentY - dragStartY;
-  };
-
-  // Simple touch tap handler for drawer state toggling
-  const handleTouchTap = (e: React.TouchEvent) => {
-    if (justDraggedRef.current) return;
-    const target = e.target as HTMLElement;
-    const isInteractiveElement = target.closest(
-      'button, input, select, textarea, a, [role="button"]',
+    const nextState = resolveNextState(
+      e.clientY - drag.startY,
+      Math.abs(drag.velocity),
+      drawerState,
     );
-    const isDragHandle = target.closest("[data-drag-handle]");
-    if (isDragHandle && !isInteractiveElement) {
-      if (drawerState === "full") setDrawerState("half");
-      else if (drawerState === "collapsed") setDrawerState("half");
-      else setDrawerState("full");
-    }
+    if (nextState === "close") onClose();
+    else setDrawerState(nextState);
   };
+
+  const getDragOffset = () => (isDragging ? dragOffset : 0);
 
   if (!place) return null;
 
@@ -396,8 +330,12 @@ export const PlaceDetailsDrawer = forwardRef<
       {open && (
         <motion.div
           initial={{ y: "100%", opacity: 0 }}
+          // A downward drag moves the drawer with the finger, on transform.
+          // The snap heights stay a `height` spring: a full-height drawer
+          // translated down to "half" would push the bottom of its scroller
+          // below the tab bar, out of reach (visual audit 9).
           animate={{
-            y: 0,
+            y: Math.max(0, getDragOffset()),
             opacity: 1,
             height: getDragAdjustedHeight(drawerState, getDragOffset()),
           }}
@@ -420,7 +358,6 @@ export const PlaceDetailsDrawer = forwardRef<
             ref={drawerRef}
             data-drawer-content
             className="pointer-events-auto flex h-full cursor-default flex-col overflow-hidden p-0"
-            onTouchEnd={handleTouchTap}
           >
             {/* Drag handle: a pointer-only grip, hidden from assistive tech
                 (the drawer's own controls do the keyboard work). */}
@@ -428,15 +365,13 @@ export const PlaceDetailsDrawer = forwardRef<
               aria-hidden
               data-drag-handle
               className={cn(
-                "group flex w-full touch-none select-none items-center justify-center py-3",
+                "group flex h-11 w-full shrink-0 touch-none select-none items-center justify-center",
                 isDragging ? "cursor-grabbing" : "cursor-grab",
               )}
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={(e) => endDrag(e, false)}
+              onPointerCancel={(e) => endDrag(e, true)}
             >
               <div
                 className={cn(

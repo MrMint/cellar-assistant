@@ -417,7 +417,9 @@ export function BottomSheet({
           <DrawerHeader
             className={cn("px-4 pt-3 pb-2", hideTitle && "sr-only")}
           >
-            <DrawerTitle className="t-title text-left">{title}</DrawerTitle>
+            <DrawerTitle className="t-title wrap-break-word text-left">
+              {title}
+            </DrawerTitle>
             {description !== undefined && (
               <DrawerDescription className="t-body text-left text-ink-2">
                 {description}

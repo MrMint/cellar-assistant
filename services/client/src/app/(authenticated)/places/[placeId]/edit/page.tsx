@@ -15,8 +15,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * the place page is. A shared place is no longer editable here and goes back
  * to its page.
  */
-export const dynamic = "force-dynamic";
-
 interface EditPlacePageProps {
   params: Promise<{ placeId: string }>;
 }

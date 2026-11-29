@@ -196,7 +196,7 @@ export function NearbyPlaces({
       />
       <fieldset
         aria-label="Place type filters"
-        className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden"
+        className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 -my-1 py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden"
       >
         {PLACE_TYPE_FILTERS.map(({ id, label, glyph }) => {
           // The type's own glyph, in the chip's ink: a filter is state,

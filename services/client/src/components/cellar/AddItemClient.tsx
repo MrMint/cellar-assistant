@@ -90,7 +90,7 @@ export function AddItemClient({
 
   return (
     <div className="flex flex-col gap-8">
-      <h2 className="t-title text-ink">
+      <h2 className="t-title text-balance wrap-break-word text-ink">
         {cellarId ? `Add an item to ${cellarName}` : "Add an item"}
       </h2>
       {cellarId && !canAdd && (

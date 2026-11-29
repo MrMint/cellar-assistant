@@ -34,7 +34,7 @@ const Toaster = ({ style, toastOptions, ...props }: ToasterProps) => {
         classNames: {
           toast:
             "t-body !min-h-12 !rounded-md !border !border-toast-edge !bg-toast !py-3 !text-toast-ink !shadow-pop",
-          title: "truncate",
+          title: "line-clamp-2",
           description: "t-cap !text-ink-2",
           actionButton:
             "t-head !h-11 !min-w-11 !bg-transparent !px-2 !text-toast-act",

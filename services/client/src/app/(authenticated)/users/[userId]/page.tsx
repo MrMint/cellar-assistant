@@ -16,8 +16,6 @@ import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser } from "@/utilities/auth-server";
 
-export const dynamic = "force-dynamic";
-
 /**
  * The tab title names nobody: a title is the one part of a page that outlives
  * it (history, the tab strip), and the name is already the page's heading.

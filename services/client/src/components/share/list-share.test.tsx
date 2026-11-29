@@ -45,7 +45,10 @@ describe("ListShareBody", () => {
     assert.match(text, /by Test · 6 places/);
     assert.match(text, /#1 Kettle (&amp;|&) Kiln Coffee/);
     assert.match(text, /#3 Copper Still Cocktail Room/);
-    assert.match(html, /src="https:\/\/files\.example\/kiln\.jpg"/);
+    assert.match(
+      html,
+      /src="\/_next\/image\?url=https%3A%2F%2Ffiles\.example%2Fkiln\.jpg&amp;w=\d+/,
+    );
     assert.match(text, /Copy link/);
     assert.match(text, /Show code/);
   });

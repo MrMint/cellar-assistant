@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { PublicRating } from "@/components/app/parts/Stars";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import {
@@ -100,11 +101,15 @@ export function SharedItemView({
     <>
       <div className="relative -mx-4 -mt-4 flex h-85 items-center justify-center overflow-hidden bg-raised md:mx-0 md:mt-0 md:rounded-lg">
         {imageUrl !== null ? (
-          // biome-ignore lint/performance/noImgElement: a presigned file URL that expires; the optimiser would cache it under a key that stops working.
-          <img
+          // The page's hero and its largest paint: fetched first, not lazily.
+          <Image
             src={imageUrl}
             alt={title}
-            className="absolute inset-0 size-full object-contain"
+            fill
+            sizes="(min-width: 900px) 600px, 100vw"
+            loading="eager"
+            fetchPriority="high"
+            className="object-contain"
           />
         ) : (
           <span className="flex h-3/4 w-1/2 flex-col items-center justify-center gap-2 rounded-lg border border-edge bg-card p-3 text-center">

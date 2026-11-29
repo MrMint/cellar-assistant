@@ -63,7 +63,7 @@ export function BrandTypeChip({
       data-slot="brand-type-chip"
       className={cn(
         "inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium",
-        size === "sm" ? "h-6 px-2 text-xs" : "h-7 px-2.5 text-sm",
+        size === "sm" ? "t-micro h-6 px-2" : "t-cap h-7 px-2.5",
         tone,
         className,
       )}

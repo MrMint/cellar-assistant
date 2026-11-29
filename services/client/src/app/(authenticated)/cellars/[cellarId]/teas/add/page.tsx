@@ -9,8 +9,6 @@ export const metadata: Metadata = { title: "Add a tea" };
  * a bottle (with its display photo) once it exists. The cellar is read first
  * (`PinnedCellarCapture`), so the success sheet names it.
  */
-export const dynamic = "force-dynamic";
-
 export default async function AddTea({
   params,
   searchParams,

@@ -68,7 +68,7 @@ export function MapShell({
       )}
     >
       {/* Desktop: the list column beside the map. */}
-      <div className="hidden h-full w-[min(45%,800px)] min-w-[400px] shrink-0 flex-col gap-4 border-edge border-r bg-bg px-6 pt-5 md:flex">
+      <div className="hidden h-full w-[min(45%,800px)] min-w-[400px] shrink-0 flex-col gap-4 border-edge border-r bg-background px-6 pt-5 md:flex">
         <Skeleton className="h-7 w-40 rounded-xs" />
         <SearchPill />
         <ListBlocks rows={6} />

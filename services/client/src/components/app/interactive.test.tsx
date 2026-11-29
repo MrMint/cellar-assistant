@@ -1118,6 +1118,79 @@ describe("RatingInput", () => {
     );
   });
 
+  /** A row of stars 200 px wide at x 0, and a pointer event at `x`, `y`. */
+  const sweep = async (
+    type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+    x: number,
+    y = 10,
+  ) => {
+    const group = container.querySelector<HTMLElement>('[role="radiogroup"]');
+    assert.ok(group);
+    group.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 200,
+        height: 44,
+        right: 200,
+        bottom: 44,
+      }) as DOMRect;
+    group.setPointerCapture = () => {};
+    await act(async () => {
+      group.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          pointerId: 1,
+          isPrimary: true,
+          button: 0,
+        }),
+      );
+    });
+  };
+  const filled = () =>
+    [...container.querySelectorAll("[data-fraction]")].map((el) =>
+      Number(el.getAttribute("data-fraction")),
+    );
+
+  test("slide across the stars: they fill to the finger, release commits", async () => {
+    await render(<Harness initial={null} />);
+    await sweep("pointerdown", 30);
+    await sweep("pointermove", 50);
+    assert.equal(out(), "none", "nothing commits mid-drag");
+    await sweep("pointermove", 130);
+    assert.deepEqual(filled().slice(0, 4), [1, 1, 1, 0.5], "previews 3.5");
+    await sweep("pointerup", 130);
+    assert.equal(out(), "3.5");
+    // The click the drag ends in is not also a tap on a star.
+    await click(container.querySelector('[data-star="4"]'));
+    assert.equal(out(), "3.5");
+    // …but the next real tap is.
+    await sweep("pointerdown", 150);
+    await sweep("pointerup", 150);
+    await click(container.querySelector('[data-star="4"]'));
+    assert.equal(out(), "4");
+  });
+
+  test("a vertical swipe over the stars is a scroll and sets nothing", async () => {
+    await render(<Harness initial={2} />);
+    await sweep("pointerdown", 30, 10);
+    await sweep("pointermove", 34, 40);
+    await sweep("pointermove", 180, 60);
+    await sweep("pointerup", 180, 60);
+    assert.equal(out(), "2");
+  });
+
+  test("a cancelled drag (the browser took it) drops the preview", async () => {
+    await render(<Harness initial={2} />);
+    await sweep("pointerdown", 30);
+    await sweep("pointermove", 190);
+    await sweep("pointercancel", 190);
+    assert.equal(out(), "2");
+    assert.deepEqual(filled(), [1, 1]);
+  });
+
   test("Clear rating resets", async () => {
     await render(<Harness initial={2} />);
     const clear = [...container.querySelectorAll("button")].find(

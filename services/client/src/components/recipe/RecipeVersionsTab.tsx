@@ -153,6 +153,8 @@ export const RecipeVersionsTab = ({
                     // biome-ignore lint/performance/noImgElement: a free-form URL; next/image would need its host allowlisted.
                     <img
                       src={recipe.image_url}
+                      loading="lazy"
+                      decoding="async"
                       alt=""
                       className="absolute inset-0 size-full object-cover"
                     />

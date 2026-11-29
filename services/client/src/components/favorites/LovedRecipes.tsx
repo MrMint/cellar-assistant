@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { ICON_STROKE, Love, Recipe } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { InsetSection, ListRow, Page } from "@/components/app/Page";
+import { ShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { RecipeLoveButton } from "@/components/recipe/RecipeLoveButton";
 import { Button } from "@/components/ui/button";
@@ -126,14 +127,10 @@ export function LovedRecipes({
         )
       )}
       {list.canLoadMore && (
-        <Button
-          variant="secondary"
+        <ShowMore
+          pending={list.status === "loadingMore"}
           onClick={() => void list.loadMore()}
-          disabled={list.status === "loadingMore"}
-          aria-busy={list.status === "loadingMore" || undefined}
-        >
-          {list.status === "loadingMore" ? "Loading…" : "Show more"}
-        </Button>
+        />
       )}
     </Page>
   );
