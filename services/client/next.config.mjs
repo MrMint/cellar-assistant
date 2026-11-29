@@ -248,9 +248,38 @@ const nextConfig = {
   // React Strict Mode is enabled by default in Next.js 15 development mode
   reactStrictMode: false,
   // Allow larger body sizes for server actions (file uploads)
+  // The React Compiler memoises components and hooks automatically, so a
+  // state change re-renders only what reads it (the shell's per-touchmove
+  // pull-to-refresh state, long lists, the item page). Next runs it only on
+  // files with JSX or hooks (bundled docs: 05-config/01-next-config-js/
+  // reactCompiler.md). A component whose Rules-of-React break the compiler
+  // can see is left uncompiled; one it cannot see (a mutation it misses)
+  // could render stale, which is what the e2e run is for. `"use no memo"`
+  // opts a file out.
+  reactCompiler: true,
   experimental: {
     serverActions: {
       bodySizeLimit: "10mb",
+    },
+    // The client router cache for dynamic pages (every page here is
+    // `force-dynamic`). Next 16's default is 0 s, so a tab you left ten
+    // seconds ago re-renders on the server when you tap it again; 30 s reuses
+    // the RSC payload instead, and the revisit is instant
+    // (node_modules/next/dist/docs/01-app/03-api-reference/05-config/
+    // 01-next-config-js/staleTimes.md). It applies to force-dynamic pages:
+    // `dynamic` is the TTL "when the page is neither statically generated nor
+    // fully prefetched". Back/Forward already reuse the cache whatever this
+    // says. A plain `router.refresh()` clears the *current* route only, so
+    // the post-write refresh (`useBackgroundRefresh`, used by the common
+    // writes) goes through the `invalidatePages` Server Action instead:
+    // `revalidatePath("/", "layout")` purges the whole client cache, so a
+    // tab revisited after a write never shows its pre-write state. Writes
+    // still on a plain `router.refresh()` (rarer ones) can leave another
+    // page up to 30 s stale until pulled to refresh. `static` stays at its
+    // 5 min default (it also governs how long a prefetched `loading.tsx`
+    // shell is reused).
+    staleTimes: {
+      dynamic: 30,
     },
   },
   images: imagesConfig(),
