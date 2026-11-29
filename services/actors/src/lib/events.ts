@@ -163,6 +163,12 @@ export const EVENTS = {
     severity: ["INFO"],
     attributes: ["recipes", "groups"],
   },
+  // `MaintenanceActor.backfillImagePlaceholders` (the operator's
+  // `backfill-placeholders`) — how many ThumbHash generations it enqueued.
+  "maintenance.placeholder_backfill_scheduled": {
+    severity: ["INFO"],
+    attributes: ["images"],
+  },
   // Two emitters, one name: the keep-alive's arming (`lib/keep-alive.ts`)
   // and the watchdog reminder's own failure (`MaintenanceActor`).
   "maintenance.reminder_armed": { severity: ["INFO"], attributes: [] },

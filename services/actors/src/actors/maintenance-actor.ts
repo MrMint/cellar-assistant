@@ -131,6 +131,7 @@
 import {
   type ActorCategory,
   type Ctx,
+  itemActorId,
   SEARCH_PHOTO_KIND,
   SEARCH_PHOTO_TTL_MS,
   ValidationError,
@@ -140,10 +141,12 @@ import { ActorBase } from "../lib/actor-base.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { deliveryOf } from "../lib/delivery.ts";
 import { requirePrivileged } from "../lib/guards.ts";
+import { ARCS } from "../lib/item-arcs.ts";
 import type { KeepAlive } from "../lib/keep-alive.ts";
 import { enqueueOutbox, enqueueOutboxOnce } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { type Event, emit } from "../lib/telemetry.ts";
+import { THUMBHASH_PREFIX } from "../lib/thumbhash-format.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { MaintenanceActorDescriptor } from "./maintenance-actor-descriptor.ts";
 
@@ -535,6 +538,20 @@ export type RecipeMetaBackfillSchedule = {
   readonly nextAfterGroup: string | null;
 };
 
+/** What one `backfillImagePlaceholders` call scheduled. */
+export type ImagePlaceholderBackfillSchedule = {
+  /** `ItemActor.generatePlaceholder` rows enqueued. */
+  readonly images: number;
+  readonly limit: number;
+  /**
+   * Where the next call picks up (`after`), or `null` once the scan has
+   * reached the end. A keyset for the same reason as the recipe backfill's:
+   * a photo `sharp` cannot decode keeps no ThumbHash for ever, and
+   * re-selecting from the start would hand it back on every run.
+   */
+  readonly nextAfter: string | null;
+};
+
 /** The default and the ceiling for one backfill call's batch. */
 export const RECIPE_BACKFILL_DEFAULT_LIMIT = 500;
 export const RECIPE_BACKFILL_MAX_LIMIT = 5_000;
@@ -556,6 +573,19 @@ export type MaintenanceActorInterface = {
     ctx: Ctx,
     payload?: Record<string, unknown>,
   ): Promise<RecipeMetaBackfillSchedule>;
+  /**
+   * `system`/admin only (`bun scripts/operator.ts backfill-placeholders`).
+   * Enqueues `ItemActor.generatePlaceholder` for up to `limit` item images
+   * whose `placeholder` is not a ThumbHash — null since the 2026-10
+   * migration, or a legacy plaiceholder data URL from before it — after the
+   * payload's `after` image id, in id order. `nextAfter` is the next call's
+   * cursor (`null`: done). Each delivery skips an image that already has one,
+   * so a repeat is harmless.
+   */
+  backfillImagePlaceholders(
+    ctx: Ctx,
+    payload?: Record<string, unknown>,
+  ): Promise<ImagePlaceholderBackfillSchedule>;
   reapOrphanFiles(
     ctx: Ctx,
     payload?: Record<string, unknown>,
@@ -826,6 +856,72 @@ export class MaintenanceActor
   /* ---------------------------------------------------------------------- */
   /* X14: the recipe-meta backfill                                           */
   /* ---------------------------------------------------------------------- */
+
+  async backfillImagePlaceholders(
+    ctx: Ctx,
+    payload: Record<string, unknown> = {},
+  ): Promise<ImagePlaceholderBackfillSchedule> {
+    requirePrivileged(
+      ctx,
+      "MaintenanceActor.backfillImagePlaceholders is system/admin only",
+    );
+    const requested = payload.limit ?? RECIPE_BACKFILL_DEFAULT_LIMIT;
+    if (
+      typeof requested !== "number" ||
+      !Number.isInteger(requested) ||
+      requested < 1 ||
+      requested > RECIPE_BACKFILL_MAX_LIMIT
+    ) {
+      throw new ValidationError(
+        `limit must be an integer from 1 to ${RECIPE_BACKFILL_MAX_LIMIT}`,
+      );
+    }
+    const limit = requested;
+    const rawAfter = payload.after;
+    if (
+      rawAfter !== undefined &&
+      rawAfter !== null &&
+      (typeof rawAfter !== "string" || !isUuid(rawAfter))
+    ) {
+      throw new ValidationError("after must be an item image id");
+    }
+    const after = typeof rawAfter === "string" ? rawAfter.toLowerCase() : null;
+
+    const rows = await this.db.execute<Record<string, string | null>>(sql`
+      select * from public.item_image i
+      where (i.placeholder is null
+             or left(i.placeholder, ${THUMBHASH_PREFIX.length}) <> ${THUMBHASH_PREFIX})
+        and (${after}::uuid is null or i.id > ${after}::uuid)
+      order by i.id
+      limit ${limit}
+    `);
+    const ids = rows.rows.map((row) => String(row.id));
+
+    await this.tx(async (tx) => {
+      for (const row of rows.rows) {
+        const ref = ARCS.itemImage.requireRefOf(row, "column");
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["ItemActor.generatePlaceholder"],
+          { targetId: itemActorId(ref), payload: { imageId: String(row.id) } },
+          { attributeTo: ctx },
+        );
+      }
+    });
+
+    emit({
+      name: "maintenance.placeholder_backfill_scheduled",
+      severity: "INFO",
+      message: `MaintenanceActor scheduled ${ids.length} image placeholder(s)`,
+      attributes: { images: ids.length },
+    });
+    return {
+      images: ids.length,
+      limit,
+      // A full page may have more behind it; a short one is the end.
+      nextAfter: ids.length === limit ? (ids[ids.length - 1] ?? null) : null,
+    };
+  }
 
   async backfillRecipeMeta(
     ctx: Ctx,

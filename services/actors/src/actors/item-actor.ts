@@ -59,6 +59,8 @@ import type {
   DetachedItemImage,
   EmbedItemImagePayload,
   EmbedItemImageResult,
+  GenerateItemImagePlaceholderPayload,
+  GenerateItemImagePlaceholderResult,
   GenericItemDto,
   GenericItemKind,
   ItemActorInterface,
@@ -139,6 +141,10 @@ import {
   type EmbedImage,
 } from "../lib/embedding-client.ts";
 import {
+  daprPlaceholderOf,
+  type PlaceholderOf,
+} from "../lib/file-placeholder.ts";
+import {
   daprVerifyFile,
   requireVerifiedFile,
   type VerifyFile,
@@ -159,6 +165,7 @@ import {
 import { enqueueOutbox } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { loadSeenAt } from "../lib/seen-at.ts";
+import { isThumbHashPlaceholder } from "../lib/thumbhash-format.ts";
 import { requireUuid } from "../lib/uuid.ts";
 import {
   embeddingModel,
@@ -389,6 +396,7 @@ export class ItemActor
   readonly #verifyFile: VerifyFile;
   readonly #embed: EmbedDocument;
   readonly #embedImage: EmbedImage;
+  readonly #placeholderOf: PlaceholderOf;
   /**
    * F-148 (H-102): the reviews this activation deleted in the last
    * {@link REVIEW_RESTORE_WINDOW_MS}, by id — who wrote each and when, so an
@@ -412,11 +420,13 @@ export class ItemActor
     verifyFile: VerifyFile = daprVerifyFile,
     embed: EmbedDocument = daprEmbedDocument,
     embedImage: EmbedImage = daprEmbedStoredImage,
+    placeholderOf: PlaceholderOf = daprPlaceholderOf,
   ) {
     super(daprClient, id, db);
     this.#verifyFile = verifyFile;
     this.#embed = embed;
     this.#embedImage = embedImage;
+    this.#placeholderOf = placeholderOf;
   }
 
   protected async loadAggregate(id: string): Promise<ItemAggregate | null> {
@@ -1003,6 +1013,17 @@ export class ItemActor
         await this.#enqueueImageRegenerate(tx, ctx, aggregate.ref);
       }
       await this.#enqueueImageEmbed(tx, ctx, imageId);
+      // Its blurred stand-in, off the request path: a download and a resize
+      // are not worth making the upload wait for, and a photo `sharp` cannot
+      // read must not fail the attach.
+      if (!isThumbHashPlaceholder(input.placeholder)) {
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["ItemActor.generatePlaceholder"],
+          { targetId: this.key, payload: { imageId } },
+          { attributeTo: ctx },
+        );
+      }
     });
 
     await this.reload();
@@ -1208,6 +1229,59 @@ export class ItemActor
       imageId,
       skipped: false,
       reason: existing === undefined ? "first vector" : "embedding changed",
+    };
+  }
+
+  /**
+   * `system`, via the outbox (attach, or the operator's
+   * `backfill-placeholders`). Writes one image's ThumbHash
+   * (`../lib/image-placeholder.ts`) into `item_image.placeholder`, replacing
+   * nothing or a legacy plaiceholder data URL.
+   *
+   * The bytes are read and encoded by `FileActor.placeholder`, which owns the
+   * object, so this turn makes no outbound call (§8.5). Idempotent: an image
+   * that already has a ThumbHash skips before that call, so a redelivery
+   * costs nothing. A read that fails throws, so the outbox retries it; bytes
+   * the encoder cannot decode come back as `null` and are not retried, since a
+   * retry would read the same bytes — the image keeps whatever it had, and the
+   * client shows its tint until the photo arrives.
+   */
+  async generatePlaceholder(
+    ctx: Ctx,
+    payload: GenerateItemImagePlaceholderPayload,
+  ): Promise<GenerateItemImagePlaceholderResult> {
+    const aggregate = this.#requireItem();
+    requirePrivileged(
+      ctx,
+      `only a system or admin caller may generate a placeholder for ${this.key}`,
+    );
+    const imageId = requireUuid(payload?.imageId, "imageId");
+    const image = aggregate.images.find((row) => row.id === imageId);
+    if (image === undefined) {
+      return { imageId, skipped: true, reason: "image is not on this item" };
+    }
+    if (isThumbHashPlaceholder(image.placeholder)) {
+      return { imageId, skipped: true, reason: "placeholder is fresh" };
+    }
+
+    const encoded = await this.#placeholderOf(ctx, image.fileId);
+    const placeholder = encoded.placeholder;
+    if (placeholder === null) {
+      return { imageId, skipped: true, reason: encoded.reason };
+    }
+
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemImage)
+        .set({ placeholder })
+        .where(eq(itemImage.id, imageId));
+    });
+    await this.reload();
+    return {
+      imageId,
+      skipped: false,
+      reason:
+        image.placeholder === null ? "first placeholder" : "legacy replaced",
     };
   }
 

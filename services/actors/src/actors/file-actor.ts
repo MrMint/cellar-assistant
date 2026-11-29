@@ -153,6 +153,7 @@ import {
   FileActorDescriptor,
   type FileActorInterface,
   type FileDto,
+  type FilePlaceholder,
   ForbiddenError,
   type InternalFileActorInterface,
   type ReadTarget,
@@ -179,7 +180,8 @@ import {
   type FilesBinding,
   ObjectChangedError,
 } from "../lib/files-binding.ts";
-import { requireSignedIn } from "../lib/guards.ts";
+import { requirePrivileged, requireSignedIn } from "../lib/guards.ts";
+import { encodeImagePlaceholder } from "../lib/image-placeholder.ts";
 import {
   filesS3Config,
   MAX_UPLOAD_BYTES,
@@ -586,6 +588,46 @@ export class FileActor
       });
     }
     return ids.map((id) => signed.get(id) ?? null);
+  }
+
+  /**
+   * The ThumbHash of this image (`InternalFileActorInterface.placeholder`).
+   * `system`/admin only — its one caller is an outbox delivery — and only for
+   * a verified file, like every other read. The whole object is read through
+   * the binding's in-network GET (at most `MAX_UPLOAD_BYTES`, which `verify`
+   * already enforced), so the bytes never leave this actor.
+   */
+  async placeholder(ctx: Ctx): Promise<FilePlaceholder> {
+    requirePrivileged(
+      ctx,
+      `only a system or admin caller may read file ${this.key}'s placeholder`,
+    );
+    const aggregate = this.requireAggregate();
+    if (aggregate.file.verifiedAt === null) {
+      throw new ConflictError(`file ${this.key} is not verified yet`);
+    }
+    const bytes = await this.#binding.readHead(
+      aggregate.file.key,
+      MAX_UPLOAD_BYTES,
+    );
+    if (bytes.byteLength === 0) {
+      throw new ConflictError(
+        `file ${this.key}: the object store returned no bytes`,
+      );
+    }
+    try {
+      return {
+        placeholder: await encodeImagePlaceholder(bytes),
+        reason: "encoded",
+      };
+    } catch (error) {
+      return {
+        placeholder: null,
+        reason: `image could not be decoded: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
   }
 
   /** The half both read methods share, so neither can drift from the other. */

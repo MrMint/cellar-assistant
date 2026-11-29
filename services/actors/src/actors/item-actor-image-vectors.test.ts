@@ -20,7 +20,7 @@ import {
   userCtx,
 } from "@cellar-assistant/contracts";
 import { outbox } from "@cellar-assistant/db";
-import { and, eq, sql } from "@cellar-assistant/db/orm";
+import { and, eq, ne, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
@@ -81,6 +81,11 @@ const seedVerifiedFile = async (db: DbOrTx, userId: string) => {
   return id;
 };
 
+/**
+ * The embedding deliveries pending for `ref`. An attach also enqueues the
+ * image's placeholder, whatever the model; that is
+ * `item-actor-placeholder.test.ts`'s subject, so it is left out here.
+ */
 const pending = async (db: DbOrTx, ref: ItemRef) =>
   db
     .select({ method: outbox.method, payload: outbox.payload })
@@ -89,6 +94,7 @@ const pending = async (db: DbOrTx, ref: ItemRef) =>
       and(
         eq(outbox.targetActor, "ItemActor"),
         eq(outbox.targetId, itemActorId(ref)),
+        ne(outbox.method, "generatePlaceholder"),
       ),
     );
 

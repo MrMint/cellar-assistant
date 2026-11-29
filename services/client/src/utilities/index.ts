@@ -16,6 +16,7 @@
  *   availability bug (§7).
  */
 
+import { thumbHashToDataURL } from "thumbhash";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { formatEnum } from "./formatters";
 
@@ -59,16 +60,58 @@ export function formatItemVintage(
   return formatVintage(vintage);
 }
 
+/** The prefix `services/actors/src/lib/image-placeholder.ts` writes. */
+const THUMBHASH_PREFIX = "th:";
+
 /**
- * The old placeholders were bare base64 bodies (`png;base64,…`) that
- * `next/image` wanted prefixed. A value that already carries its scheme is
- * passed through rather than double-prefixed.
+ * Decoded ThumbHashes by stored value. A grid renders the same few dozen
+ * photos on every visit, and a decode is a small PNG encode, so it is done
+ * once per value per process; the bound keeps a long-lived server from
+ * collecting every photo it has ever served.
+ */
+const decoded = new Map<string, `data:image/${string}`>();
+const DECODED_MAX = 2_000;
+
+const thumbHashDataUrl = (
+  stored: string,
+): `data:image/${string}` | undefined => {
+  const cached = decoded.get(stored);
+  if (cached !== undefined) return cached;
+  let url: `data:image/${string}`;
+  try {
+    const hash = Uint8Array.from(
+      atob(stored.slice(THUMBHASH_PREFIX.length)),
+      (char) => char.charCodeAt(0),
+    );
+    url = thumbHashToDataURL(hash) as `data:image/${string}`;
+  } catch {
+    // A malformed hash is a missing placeholder, not a broken page.
+    return undefined;
+  }
+  if (decoded.size >= DECODED_MAX) decoded.clear();
+  decoded.set(stored, url);
+  return url;
+};
+
+/**
+ * What `next/image`'s `placeholder` wants from a stored `item_image.
+ * placeholder`. Three shapes reach it:
+ *
+ * - `th:<base64>` — a ThumbHash (everything the actor host writes now),
+ *   decoded to a PNG data URL here. This runs during the server render as
+ *   well, so the blur is in the first HTML and paints before any script.
+ * - `png;base64,…` — the pre-migration plaiceholder bodies `next/image`
+ *   wanted prefixed.
+ * - a full `data:image/…` URL, passed through rather than double-prefixed.
  */
 export const getNextPlaceholder = (
   placeholderDataUrl: string | undefined | null,
 ): `data:image/${string}` | undefined => {
   if (placeholderDataUrl === null || placeholderDataUrl === undefined) {
     return undefined;
+  }
+  if (placeholderDataUrl.startsWith(THUMBHASH_PREFIX)) {
+    return thumbHashDataUrl(placeholderDataUrl);
   }
   if (placeholderDataUrl.startsWith("data:image/")) {
     return placeholderDataUrl as `data:image/${string}`;

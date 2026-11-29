@@ -14,6 +14,7 @@
  * | `report` | `MaintenanceActor.reportDeadLetters`       | the dead-letter report now, rather than within the hour; prints it |
  * | `ack`    | `MaintenanceActor.acknowledgeDeadLetters`  | record a triage decision so the dead-letter alarm stops paging for those rows (only rows already `dead`; `--by` is required and stored) |
  * | `backfill-recipes` | `MaintenanceActor.backfillRecipeMeta` | X14: enqueue the per-recipe ingredient kind/role backfill and the per-group `base_spirit` backfill for cocktails (up to `--limit` each, default 500); prints what it scheduled and the cursors to continue from. Run it again with `--after-recipe <nextAfterRecipe> --after-group <nextAfterGroup>` until both print `null` |
+ * | `backfill-placeholders` | `MaintenanceActor.backfillImagePlaceholders` | enqueue a ThumbHash (`ItemActor.generatePlaceholder`) for up to `--limit` item images (default 500) with none — every photo since the 2026-10 migration, and the legacy plaiceholder data URLs before it; prints how many and the cursor. Run it again with `--after <nextAfter>` until that prints `null` |
  * | `reembed`| `VectorReembedJobActor(<id>).start`, then `progress` until terminal | re-embed every vector another embedding model made — run after a switch of embedding model, as after `gemini-embedding-2` — and every item vector made from an older `embeddingTextFor` format (N08's backfill: `--tables item_vectors`) |
  *
  *   bun scripts/operator.ts reembed [--batch-size N] [--max-vectors N]
@@ -146,6 +147,7 @@ const USAGE = [
   "       bun scripts/operator.ts ack --by <who> [--note <why>] [--ids <id,…>]",
   "                                   [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]",
   "       bun scripts/operator.ts backfill-recipes [--limit N] [--after-recipe <id>] [--after-group <id>]",
+  "       bun scripts/operator.ts backfill-placeholders [--limit N] [--after <id>]",
   "       bun scripts/operator.ts reembed [--batch-size N] [--max-vectors N]",
   "                                   [--tables item_vectors,recipe_vectors] [--poll-seconds 5] [--job-id <uuid>]",
 ].join("\n");
@@ -204,6 +206,24 @@ export const parseCommand = (argv: readonly string[]): OperatorCall => {
       const afterGroup = flags.get("after-group");
       if (afterGroup !== undefined) payload.afterGroup = afterGroup;
       return { ...call(MAINTENANCE, "backfillRecipeMeta"), payload };
+    }
+    case "backfill-placeholders": {
+      only(["limit", "after"]);
+      const payload: Record<string, unknown> = {};
+      const raw = flags.get("limit");
+      if (raw !== undefined) {
+        const limit = Number(raw);
+        if (!Number.isInteger(limit) || limit < 1) {
+          throw new UsageError(
+            `--limit must be a positive integer, got ${raw}`,
+          );
+        }
+        payload.limit = limit;
+      }
+      // The cursor the previous run printed (`nextAfter`).
+      const after = flags.get("after");
+      if (after !== undefined) payload.after = after;
+      return { ...call(MAINTENANCE, "backfillImagePlaceholders"), payload };
     }
     case "ack": {
       only(["by", "note", "ids", "target-actor", "method", "before"]);
