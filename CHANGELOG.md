@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.1.1](https://github.com/MrMint/cellar-assistant/compare/v1.1.0...v1.1.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **client:** blur every item photo in from its stored placeholder ([bc4f24d](https://github.com/MrMint/cellar-assistant/commit/bc4f24da38c884174ae6dd653ab7dbd74f229641))
+* **client:** blur every item photo in from its stored placeholder ([fac342e](https://github.com/MrMint/cellar-assistant/commit/fac342e6ddb15b0449cfb2f099f6986c1acb0623))
+
 ## [1.1.0](https://github.com/MrMint/cellar-assistant/compare/v1.0.1...v1.1.0) (2026-11-29)
 
 
