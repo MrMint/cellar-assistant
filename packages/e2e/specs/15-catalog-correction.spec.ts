@@ -149,6 +149,10 @@ test("the edit form: NV pressed, the brand in place, and a year round-trips", as
   await expect(primary).toHaveURL(new RegExp(`/wines/${wineId}$`), {
     timeout: 15_000,
   });
+  // The URL changes as soon as the route's loading skeleton shows; the page
+  // itself streams in after it, so wait for its text rather than reading the
+  // body the moment the URL matches.
+  await expect(primary.getByText(/\bNV\b/).first()).toBeVisible();
   expect(await bodyText(primary)).toMatch(/\bNV\b/);
 });
 

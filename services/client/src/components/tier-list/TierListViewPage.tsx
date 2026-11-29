@@ -15,7 +15,6 @@
  * A new entry lands in the band your own rating puts it in (`bandForScore`).
  */
 
-import { useRouter } from "next/navigation";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionBar } from "@/components/app/ActionBar";
@@ -49,6 +48,7 @@ import { ListShareSheet } from "@/components/share/ListShareSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { feedback } from "@/lib/feedback";
 import { type AddEntryCandidate, AddEntryModal } from "./AddEntryModal";
 import { useTierListActions } from "./actions";
@@ -147,7 +147,7 @@ export function TierListViewPage({
   const privacyInfo = privacyLabels[data.privacy] ?? privacyLabels.PRIVATE;
   const PrivacyIcon = privacyInfo.icon;
 
-  const router = useRouter();
+  const refresh = useBackgroundRefresh();
   const { addItemsToTierListAction, undoAction, redoAction } =
     useTierListActions();
   const [arranging, setArranging] = useState(false);
@@ -240,7 +240,7 @@ export function TierListViewPage({
             : `Still catching up with your last change. Try ${verb} again.`,
           { tone: "error", id: TIER_LIST_EDIT_TOAST },
         );
-        router.refresh();
+        refresh();
         return;
       }
       const result =
@@ -251,7 +251,7 @@ export function TierListViewPage({
       setStepping(false);
       if (!result.success) {
         notify(result.error, { tone: "error", id: TIER_LIST_EDIT_TOAST });
-        router.refresh();
+        refresh();
         return;
       }
       setHistory(result.history);
@@ -263,9 +263,9 @@ export function TierListViewPage({
         // only ever reverse what it announced.
         undo: () => void step(opposite, result.applied.seq),
       });
-      router.refresh();
+      refresh();
     },
-    [data.id, redoAction, router, seqToStep, setHistory, undoAction],
+    [data.id, redoAction, refresh, seqToStep, setHistory, undoAction],
   );
 
   // ⌘Z / ⇧⌘Z (Ctrl on other systems) while arranging, outside text fields
@@ -332,9 +332,9 @@ export function TierListViewPage({
         id: TIER_LIST_EDIT_TOAST,
         ...(editSeq === null ? {} : { undo: () => void step("undo", editSeq) }),
       });
-      router.refresh();
+      refresh();
     },
-    [addItemsToTierListAction, data.id, markEdited, router, step],
+    [addItemsToTierListAction, data.id, markEdited, refresh, step],
   );
 
   const handleEdited = useCallback(() => markEdited(), [markEdited]);

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { IconButton } from "@/components/app/IconButton";
@@ -13,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { UploadRejectedError, uploadFile } from "@/lib/api/files";
 import {
@@ -67,8 +67,8 @@ export type AddToCellarSheetProps = {
  *
  * Each bottle is its own `addItemToCellar` with a client-minted
  * `cellarItemId`, so a retry after a dropped response files the same bottles,
- * not more; Undo removes exactly those ids. `router.refresh()` re-reads
- * "Located in:", as the old page's revalidation did.
+ * not more; Undo removes exactly those ids. A background `refresh()`
+ * re-reads "Located in:", as the old page's revalidation did.
  */
 export const AddToCellarActions = (props: AddToCellarActionsProps) => {
   const [open, setOpen] = useState(false);
@@ -105,7 +105,7 @@ export const AddToCellarSheet = ({
   loadError = null,
   source,
 }: AddToCellarSheetProps) => {
-  const router = useRouter();
+  const refresh = useBackgroundRefresh();
   const [cellarId, setCellarId] = useState<string | null>(
     cellars?.[0]?.id ?? null,
   );
@@ -213,7 +213,7 @@ export const AddToCellarSheet = ({
         !unwrapResult(response.data?.removeItemFromCellar, "RemovedCellarItem")
           .ok,
     ).length;
-    router.refresh();
+    refresh();
     notify(
       failed === 0
         ? "Removed again"
@@ -252,7 +252,7 @@ export const AddToCellarSheet = ({
     if (!attached.ok) throw new Error(attached.error.message);
     setPhotoOpen(false);
     setRebuy(null);
-    router.refresh();
+    refresh();
     notify("Photo saved to your photos", { tone: "success" });
   };
 
@@ -307,7 +307,7 @@ export const AddToCellarSheet = ({
     minted.current = null;
     rememberCapturePrefs({ cellarId: target });
     setOpen(false);
-    router.refresh();
+    refresh();
     notify(addedMessage(filed.length, cellarName), {
       tone: "success",
       ...(refusal === null

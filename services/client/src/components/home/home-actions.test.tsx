@@ -232,6 +232,8 @@ describe("Drink soon", () => {
     const toast = toasts.at(-1);
     assert.equal(toast?.message, "Hazy s1 opened");
     toast?.options.onClose?.();
+    // The refresh runs in the background, a macrotask later (polish § 4).
+    await settle();
     assert.equal(refreshes, 1, "a dismissed toast still refreshes Home");
   });
 
