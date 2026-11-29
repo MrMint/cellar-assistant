@@ -54,7 +54,7 @@ export const CanonicalRecipeBadge = ({
       className={cn(
         "border-success/50 bg-success/10 text-success",
         BADGE_ICON_SIZE[size],
-        size === "lg" && "px-3 py-1 text-sm",
+        size === "lg" && "t-cap px-3 py-1",
       )}
     >
       {showIcon && <Verified aria-hidden />}

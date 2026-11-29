@@ -98,7 +98,7 @@ export const ItemImage = ({
         {picture}
         {/* A corner pill either way: over a LabelPlate a full-tile scrim
             would hide the very label it stands in for. */}
-        <span className="surface-glass absolute right-2 bottom-2 inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 font-medium text-ink-1 text-xs">
+        <span className="surface-glass absolute right-2 bottom-2 inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 t-cap font-medium text-ink-1">
           <Camera aria-hidden className="size-3.5" />
           {hasImage ? "Update photo" : "Add a photo"}
         </span>

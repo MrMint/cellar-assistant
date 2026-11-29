@@ -14,6 +14,9 @@
  *   the same control at 40 %;
  * - `destructive` is danger text + outline, with its trash glyph beside the
  *   word (KIT: only inside a confirm). No solid danger anywhere.
+ * - the sizes under 44 (`sm`, `xs`, `icon-sm`, `icon-xs`) draw as before but
+ *   carry a transparent `after:` hit area of at least 44 x 44 (touch audit
+ *   3), so a phone tap lands; a caller's own `after:inset` wins in `cn()`.
  * The press sound lives in `button.tsx` (`feedback("primary" | "press")`).
  */
 import { cva } from "class-variance-authority";
@@ -41,13 +44,14 @@ export const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4 py-0 has-[>svg]:px-3",
-        xs: "t-micro h-6 min-w-0 gap-1 rounded-sm px-2 has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "t-cap h-9 gap-1.5 px-3 font-semibold has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-4",
+        xs: "t-micro relative h-6 after:absolute after:-inset-2.5 min-w-0 gap-1 rounded-sm px-2 has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "t-cap relative h-9 after:absolute after:-inset-1 gap-1.5 px-3 font-semibold has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-4",
         lg: "h-12 px-6 has-[>svg]:px-5",
         icon: "size-11",
         "icon-xs":
-          "size-6 min-w-0 rounded-sm [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-9 min-w-0 [&_svg:not([class*='size-'])]:size-4",
+          "relative size-6 min-w-0 rounded-sm after:absolute after:-inset-2.5 [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm":
+          "relative size-9 min-w-0 after:absolute after:-inset-1 [&_svg:not([class*='size-'])]:size-4",
         "icon-lg": "size-12",
       },
     },

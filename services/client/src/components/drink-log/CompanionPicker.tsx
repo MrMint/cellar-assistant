@@ -87,6 +87,7 @@ export function CompanionPicker({
       ) : (
         <ul
           aria-label={heading ?? "Friends"}
+          data-vaul-no-drag=""
           className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1"
         >
           {friends.map((friend) => (

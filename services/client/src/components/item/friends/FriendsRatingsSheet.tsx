@@ -7,6 +7,8 @@ import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { feedback } from "@/lib/feedback";
 import {
   type FriendReview,
@@ -75,7 +77,7 @@ function FriendsRatingsSheet({
   itemId: string;
   itemType: ApiItemType;
 }) {
-  const [reviews] = useQuery({
+  const [reviews, reexecute] = useQuery({
     query: ItemFriendsRatingsQuery,
     variables: { itemId, type: itemType },
     pause: !open,
@@ -101,10 +103,36 @@ function FriendsRatingsSheet({
       onOpenChange={onOpenChange}
       title="Friends’ ratings"
     >
-      {rows === null ? (
-        <p className="t-body py-4 text-ink-2">
-          {failed ? "Couldn’t load your friends’ ratings." : "Loading…"}
-        </p>
+      {rows === null && failed ? (
+        <div className="flex flex-col items-start gap-2 py-4">
+          <p role="alert" className="t-body text-ink-2">
+            Couldn’t load your friends’ ratings.
+          </p>
+          <Button
+            variant="quiet"
+            className="-ml-2.5"
+            onClick={() => reexecute({ requestPolicy: "network-only" })}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : rows === null ? (
+        // Rows the height of the real ones, so the sheet does not jump when
+        // they arrive (visual audit 10).
+        <ul aria-busy className="-mx-4 flex flex-col">
+          <li className="sr-only">Loading your friends’ ratings…</li>
+          {[0, 1, 2].map((i) => (
+            <li
+              key={i}
+              aria-hidden
+              className="flex min-h-14 items-center gap-3 px-4"
+            >
+              <Skeleton className="size-10 shrink-0 rounded-full" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-24" />
+            </li>
+          ))}
+        </ul>
       ) : rows.length === 0 ? (
         <p className="t-body py-4 text-ink-2">No friends have rated it yet.</p>
       ) : (
@@ -114,7 +142,7 @@ function FriendsRatingsSheet({
               <Link
                 href={row.href}
                 onClick={() => feedback("tick")}
-                className="flex min-h-14 items-center gap-3 px-4 outline-none transition-colors duration-(--ca-dur-short) ease-standard focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-raised"
+                className="flex min-h-14 items-center gap-3 px-4 transition-colors duration-(--ca-dur-short) ease-standard focus-visible:-outline-offset-2 active:bg-raised"
               >
                 <UserAvatar
                   avatarUrl={row.avatarUrl}

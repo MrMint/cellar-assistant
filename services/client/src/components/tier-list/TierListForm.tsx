@@ -209,6 +209,7 @@ export function TierListForm({
             render={({ field: { onChange, value } }) => (
               <fieldset
                 aria-labelledby={`${fieldId}-kind`}
+                data-vaul-no-drag=""
                 className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 pt-0 pb-1 [scrollbar-width:none]"
               >
                 {LIST_KINDS.map((kind) => (

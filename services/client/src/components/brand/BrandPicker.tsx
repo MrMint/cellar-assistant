@@ -118,6 +118,14 @@ export function BrandPicker({
     term !== "";
   const activeOption = listOpen ? options[active] : undefined;
 
+  const pressingListRef = useRef(false);
+  // Cleared after the click that follows the pointerup has landed.
+  const releaseListPress = () => {
+    window.setTimeout(() => {
+      pressingListRef.current = false;
+    }, 0);
+  };
+
   const pick = (option: BrandOption) => {
     setInputValue(option.name);
     onChange(option.name);
@@ -192,7 +200,9 @@ export function BrandPicker({
                 setOpen(true);
               }}
               onFocus={() => setOpen(true)}
-              onBlur={() => setOpen(false)}
+              onBlur={() => {
+                if (!pressingListRef.current) setOpen(false);
+              }}
               onKeyDown={handleKeyDown}
             />
             {inputValue !== "" && !disabled && (
@@ -201,8 +211,10 @@ export function BrandPicker({
                   variant="ghost"
                   size="sm"
                   aria-label="Clear"
-                  // Keep focus in the box.
+                  // Keep focus in the box (pointerdown for iOS, touch
+                  // audit 11; mousedown for desktop browsers).
                   onMouseDown={(event) => event.preventDefault()}
+                  onPointerDown={(event) => event.preventDefault()}
                   onClick={clear}
                 >
                   <Close />
@@ -220,7 +232,16 @@ export function BrandPicker({
           // A press anywhere in the popover (an option, the list's
           // scrollbar) must not blur the box, which would close the list —
           // Joy's listbox did the same.
+          // iOS honours a cancelled pointerdown, not a cancelled mousedown
+          // (touch audit 11); the blur guard on the box covers a browser
+          // that blurs anyway.
           onMouseDown={(event) => event.preventDefault()}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            pressingListRef.current = true;
+          }}
+          onPointerUp={releaseListPress}
+          onPointerCancel={releaseListPress}
           onInteractOutside={(event) => {
             if (anchorRef.current?.contains(event.target as Node)) {
               event.preventDefault();
@@ -228,7 +249,7 @@ export function BrandPicker({
           }}
         >
           {options.length === 0 ? (
-            <div className="flex items-center gap-2 px-2 py-2 text-ink-2 text-sm">
+            <div className="t-body flex min-h-11 items-center gap-2 px-2 text-ink-2">
               <Spinner aria-hidden />
               Loading…
             </div>
@@ -250,11 +271,11 @@ export function BrandPicker({
                   onMouseEnter={() => setActive(index)}
                   onClick={() => pick(option)}
                   className={cn(
-                    "flex min-h-11 cursor-default items-center rounded-sm px-2 font-semibold text-sm",
+                    "t-head flex min-h-11 min-w-0 cursor-default items-center rounded-sm px-2",
                     index === active && "bg-accent text-accent-foreground",
                   )}
                 >
-                  {option.name}
+                  <span className="truncate">{option.name}</span>
                 </div>
               ))}
             </div>
@@ -262,7 +283,7 @@ export function BrandPicker({
         </PopoverContent>
       </Popover>
       {showNewBrandNote && (
-        <FieldDescription id={noteId}>
+        <FieldDescription id={noteId} className="break-words">
           “{trimmedInput}” will be added as a new brand.
         </FieldDescription>
       )}

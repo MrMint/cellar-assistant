@@ -255,7 +255,7 @@ export const RecipeGroupSearch = ({
           )}
         </h2>
 
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        <div className="-mx-4 -mt-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]">
           <FilterChip
             selected={filters.category !== "all"}
             aria-haspopup="dialog"

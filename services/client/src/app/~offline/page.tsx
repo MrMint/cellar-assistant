@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { ICON_STROKE, Offline } from "@/components/app/icons";
 import { MainContent } from "@/components/app/main-content";
+import { GoHomeLink } from "@/components/shell/BoundaryError";
 import { ShellMessage } from "@/components/shell/ShellMessage";
 import { describeBoundaryError } from "@/components/shell/shell-copy";
 import { Button } from "@/components/ui/button";
@@ -26,9 +27,12 @@ export default function OfflinePage() {
         copy={describeBoundaryError({ online: false })}
         icon={<Offline strokeWidth={ICON_STROKE} />}
         actions={
-          <Button variant="outline" onClick={() => window.location.reload()}>
-            Try again
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => window.location.reload()}>
+              Try again
+            </Button>
+            <GoHomeLink />
+          </>
         }
       />
     </MainContent>

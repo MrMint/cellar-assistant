@@ -93,6 +93,14 @@ export function GooglePlaceSearch({
     inputValue.length >= 2 &&
     (loading || options.length > 0);
 
+  const pressingListRef = useRef(false);
+  // Cleared after the click that follows the pointerup has landed.
+  const releaseListPress = () => {
+    window.setTimeout(() => {
+      pressingListRef.current = false;
+    }, 0);
+  };
+
   const select = (option: GoogleAutocompleteSuggestion) => {
     setInputValue(option.name);
     setFocused(false);
@@ -104,7 +112,13 @@ export function GooglePlaceSearch({
       shouldFilter={false}
       className="mb-2 h-auto overflow-visible bg-transparent **:data-[slot=command-input-wrapper]:h-11 **:data-[slot=command-input-wrapper]:rounded-md **:data-[slot=command-input-wrapper]:border **:data-[slot=command-input-wrapper]:border-input **:data-[slot=command-input-wrapper]:bg-input/30 **:data-[slot=command-input-wrapper]:focus-within:ring-[3px] **:data-[slot=command-input-wrapper]:focus-within:ring-ring/50"
     >
-      <Popover open={open}>
+      <Popover
+        open={open}
+        // A press outside closes it, whatever focus did.
+        onOpenChange={(next) => {
+          if (!next) setFocused(false);
+        }}
+      >
         <PopoverAnchor asChild>
           <div ref={anchorRef}>
             <CommandInput
@@ -118,7 +132,11 @@ export function GooglePlaceSearch({
                 setFocused(true);
               }}
               onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
+              // A press in the list (an option, its scrollbar) keeps the list
+              // up even if the browser blurs the box first.
+              onBlur={() => {
+                if (!pressingListRef.current) setFocused(false);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setFocused(false);
               }}
@@ -137,8 +155,16 @@ export function GooglePlaceSearch({
             }
           }}
           // A tap on an option must not blur the input first (the blur
-          // would close the list before the tap lands).
+          // would close the list before the tap lands). iOS honours a
+          // cancelled pointerdown, not a cancelled mousedown (touch audit
+          // 11); the blur guard above covers a browser that blurs anyway.
           onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            pressingListRef.current = true;
+          }}
+          onPointerUp={releaseListPress}
+          onPointerCancel={releaseListPress}
         >
           <CommandList>
             <CommandEmpty>

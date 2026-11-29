@@ -102,7 +102,9 @@ export function ResponsiveDialog({
         )}
       >
         <DialogHeader className={cn(hideTitle && "sr-only")}>
-          <DialogTitle className="t-title text-ink">{title}</DialogTitle>
+          <DialogTitle className="t-title wrap-break-word text-ink">
+            {title}
+          </DialogTitle>
           {description !== undefined ? (
             <DialogDescription className="t-body text-ink-2">
               {description}

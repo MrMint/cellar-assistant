@@ -268,10 +268,16 @@ export const ClientSearchInterface = ({
             type="button"
             aria-label="Clear search"
             // Keep focus in the box: a blur here would commit the old text
-            // a moment before clear commits "".
+            // a moment before clear commits "". iOS honours a cancelled
+            // pointerdown, not a cancelled mousedown (touch audit 11), and
+            // the mousedown stays for desktop browsers that focus on it.
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleClear}
-            {...press}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              press.onPointerDown(e);
+            }}
+            onPointerUp={press.onPointerUp}
             className="flex min-h-11 w-11 shrink-0 items-center justify-center text-glyph"
           >
             <Close aria-hidden strokeWidth={ICON_STROKE} className="size-5" />

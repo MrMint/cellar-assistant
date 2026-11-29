@@ -38,6 +38,7 @@ export function TypePicker({
       }}
       aria-label="What are you adding?"
       data-slot="type-picker"
+      data-vaul-no-drag=""
       className={cn(
         "-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         className,

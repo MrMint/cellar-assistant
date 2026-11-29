@@ -33,7 +33,7 @@ export function ScanStatusBadge({
       variant="secondary"
       data-tone={tone}
       className={cn(
-        "h-6 px-2.5 text-xs [&>svg]:size-3.5",
+        "t-micro h-6 px-2.5 [&>svg]:size-3.5",
         TONE_CLASS[tone],
         className,
       )}

@@ -26,7 +26,7 @@ export function AuthPage({ children }: { children: ReactNode }) {
   return (
     <main
       {...mainContentProps}
-      className="flex flex-1 justify-center bg-bg px-4 pt-10 pb-8 outline-none md:items-center md:py-12"
+      className="flex flex-1 justify-center bg-background px-4 pt-10 pb-8 outline-none md:items-center md:py-12"
     >
       {children}
     </main>

@@ -382,7 +382,9 @@ export function DiscoveryDashboard(_props: DiscoveryDashboardProps) {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-row items-center gap-2">
-                          <p className="t-head text-ink-1">{place.name}</p>
+                          <p className="t-head min-w-0 break-words text-ink-1">
+                            {place.name}
+                          </p>
                           {interaction.is_favorite && (
                             <Love
                               role="img"
@@ -472,7 +474,7 @@ export function DiscoveryDashboard(_props: DiscoveryDashboardProps) {
 /** A tab's count (the old Joy badge / chip). */
 function CountPill({ children }: { children: number }) {
   return (
-    <span className="tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 font-semibold text-ink-1 text-xs">
+    <span className="tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 t-micro text-ink-1">
       {children}
     </span>
   );
