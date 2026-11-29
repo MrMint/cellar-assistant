@@ -112,6 +112,12 @@ const expiresAt = (url: string, id: string): Promise<string> =>
     return String(rows[0]?.expires_at.toISOString());
   });
 
+/**
+ * Signs in and returns the session cookie **without** `session_data`, the
+ * cookie cache: what a browser sends once the cache's minute is up. These
+ * guards are the database path; the minute inside the cache, where they are
+ * not consulted, is `./cookie-cache.test.ts`'s.
+ */
 const signIn = async (auth: AuthInstance, email: string): Promise<string> => {
   const response = await auth.handler(
     new Request(`${BASE}/api/auth/sign-in/email`, {
@@ -123,7 +129,8 @@ const signIn = async (auth: AuthInstance, email: string): Promise<string> => {
   expect(response.status).toBe(200);
   return response.headers
     .getSetCookie()
-    .map((c) => c.split(";")[0])
+    .map((c) => c.split(";")[0] ?? "")
+    .filter((c) => !c.startsWith("better-auth.session_data="))
     .join("; ");
 };
 

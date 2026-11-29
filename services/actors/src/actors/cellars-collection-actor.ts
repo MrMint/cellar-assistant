@@ -75,6 +75,7 @@ import type {
 import {
   BOTTLE_SEARCH_RESULT_CAP,
   CellarsCollectionActorDescriptor,
+  COLLECTION_SECTIONS,
   ConflictError,
   ForbiddenError,
   ITEM_TYPES,
@@ -198,6 +199,29 @@ export class CellarsCollectionActor
 {
   static readonly category: ActorCategory =
     CellarsCollectionActorDescriptor.category;
+
+  /**
+   * `/cellars` asks for its three sections at once, and Dapr runs one turn at
+   * a time per actor id, so under the viewer's own id the three queued behind
+   * each other. This actor holds no state (`null` aggregate, nothing cached
+   * between turns), so the API may address one activation per section
+   * instead: `<viewerId>.<SECTION>` (`cellarsSectionActorId` in
+   * `services/api/src/schema/cellar.ts`), and the three run side by side.
+   *
+   * The check is still the viewer's: a sectioned key is accepted only when its
+   * viewer half is `ctx.viewerId`. The plain viewer id still works for every
+   * method.
+   */
+  protected override requireKey(ctx: Ctx): void {
+    const viewer = ctx.viewerId;
+    if (
+      viewer !== null &&
+      COLLECTION_SECTIONS.some((section) => this.key === `${viewer}.${section}`)
+    ) {
+      return;
+    }
+    super.requireKey(ctx);
+  }
 
   async list(
     ctx: Ctx,

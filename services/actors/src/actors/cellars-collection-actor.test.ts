@@ -140,6 +140,32 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
     });
   });
 
+  it("answers under a per-section key, for that key's viewer only", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const other = await seedUser(db);
+      const mine = await seedCellar(db, owner, "PRIVATE", "mine");
+      const sectioned = await activate(
+        createActor(CellarsCollectionActor, `${owner}.MINE`, db),
+      );
+      const page = await sectioned.list(
+        userCtx(owner),
+        pageArgs({ first: 5 }),
+        "MINE",
+      );
+      expect(page.entries.map((entry) => entry.node)).toEqual([mine]);
+      await expect(
+        sectioned.list(userCtx(other), pageArgs({ first: 5 }), "MINE"),
+      ).rejects.toThrow(/may only be called by that viewer/);
+      const unknown = await activate(
+        createActor(CellarsCollectionActor, `${owner}.EVERYONE`, db),
+      );
+      await expect(
+        unknown.list(userCtx(owner), pageArgs({ first: 5 }), "MINE"),
+      ).rejects.toThrow(/may only be called by that viewer/);
+    });
+  });
+
   it("pages by keyset and never re-reads a row", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);

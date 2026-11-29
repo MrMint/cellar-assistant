@@ -252,7 +252,21 @@ export type AuthConfig = {
    * tests wants; the tests switch it on to prove the keying.
    */
   rateLimitEnabled?: boolean;
+  /**
+   * How long better-auth's signed `session_data` cookie may answer a session
+   * read without Postgres — see `session.cookieCache` in `./auth.ts`.
+   * `undefined` is {@link SESSION_CACHE_SECONDS}; `0` turns the cache off.
+   */
+  sessionCacheSeconds?: number;
 };
+
+/**
+ * The cookie cache's lifetime, and so the longest a revoked session or a
+ * disabled user can go on being answered from a cookie the browser already
+ * holds. Short on purpose; the reasoning is at `session.cookieCache` in
+ * `./auth.ts`.
+ */
+export const SESSION_CACHE_SECONDS = 60;
 
 /**
  * E3 · the public origin, asserted rather than assumed.

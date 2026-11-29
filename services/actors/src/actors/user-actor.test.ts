@@ -3004,6 +3004,9 @@ describe("UserActor makes no external call (§2.1, B4 acceptance)", () => {
       // X27: `placeIsVisible`, a Drizzle read of `places` — guarded import by
       // import in `no-external-calls.test.ts`.
       "../lib/unshared-places.ts",
+      // `forgetFriendships`, after each `friends` write: drops this host's
+      // cached rows. Guarded import by import in `no-external-calls.test.ts`.
+      "../lib/visibility.ts",
       // Pure: validates a uuid and returns its canonical (lowercase) spelling.
       "../lib/uuid.ts",
       // Pure: the display-name rule (a regex, `node:crypto` for a handle).

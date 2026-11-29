@@ -327,6 +327,8 @@ const GUARDED: readonly Guarded[] = [
       "../lib/recipe-visibility.ts",
       // X18: `cellarOwnedBySql` for the Me hub's counts — guarded above.
       "../lib/cellar-ownership.ts",
+      // `forgetFriendships` after a `friends` write — guarded above.
+      "../lib/visibility.ts",
     ],
     sidecarTargets: [],
   },

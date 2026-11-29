@@ -36,6 +36,7 @@ import type {
   CellarItemSource,
   CellarSearchMeaning,
   CheckInDto,
+  CollectionSection,
   CollectionStatsDto,
   CreateCellarInput as CreateCellarInputType,
   DeletedCellar,
@@ -92,6 +93,19 @@ const CellarItemSortEnum = builder.enumType("CellarItemSort", {
     "cached list rather than issuing a query.",
   values: CELLAR_ITEM_SORTS,
 });
+
+/**
+ * `/cellars` asks for its three sections in parallel; under the viewer's
+ * one actor id they would run one turn after another. `CellarsCollectionActor`
+ * holds no state, so each section gets its own activation,
+ * `<viewerId>.<SECTION>`, which its `requireKey` accepts for that viewer
+ * only (`services/actors/src/actors/cellars-collection-actor.ts`). Belongs
+ * in `@cellar-assistant/contracts` beside `viewerCollectionActorId`.
+ */
+export const cellarsSectionActorId = (
+  viewerId: string,
+  section: CollectionSection,
+): string => `${viewerId}.${section}`;
 
 export const CellarItemStatusEnum = builder.enumType("CellarItemStatus", {
   description:
@@ -1007,12 +1021,15 @@ builder.queryField("myCellars", (t) =>
     resolve: async (_root, args, context) => {
       const viewerId = context.ctx.viewerId;
       if (viewerId === null) throw new ForbiddenError("sign in to see cellars");
+      const section = args.section ?? null;
       const page = await context
         .actor(
           CellarsCollectionActorDescriptor,
-          viewerCollectionActorId(viewerId),
+          section === null
+            ? viewerCollectionActorId(viewerId)
+            : cellarsSectionActorId(viewerId, section),
         )
-        .list(toPageArgs(args), args.section ?? null);
+        .list(toPageArgs(args), section);
       return connectionFromPage(page);
     },
   }),

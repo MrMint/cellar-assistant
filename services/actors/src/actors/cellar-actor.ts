@@ -135,6 +135,7 @@ import {
   ConflictError,
   compareDrinkSoon,
   type DrinkSoonDto,
+  declaredMethods,
   ForbiddenError,
   ITEM_TYPES,
   isCellarItemSource,
@@ -234,6 +235,26 @@ const requiredIso = (value: Date): string => value.toISOString();
 
 const sourceTypeOf = (value: string | null): CellarItemSource | null =>
   value !== null && isCellarItemSource(value) ? value : null;
+
+/**
+ * The declared methods that only read, which may skip the freshness probe
+ * inside its window (`CellarActor.PROBE_WINDOW_MS`). A method not named here
+ * probes on every call, so a new method is safe by default.
+ */
+const READ_METHODS: ReadonlySet<string> = new Set([
+  "get",
+  "items",
+  "item",
+  "bottleFor",
+  "bottlesOf",
+  "checkIns",
+  "checkInsOf",
+  "itemGroups",
+  "dashboard",
+  "drinkSoon",
+  "myLogsOf",
+  "nameMatches",
+] satisfies (keyof CellarActorInterface)[]);
 
 export class CellarActor
   extends EntityActorBase<CellarAggregate>
@@ -1107,7 +1128,7 @@ export class CellarActor
     });
     await this.reload();
     // The destination's activation, if it has one, notices on its next turn
-    // (`onActorMethodPre` below): its row count and newest `updated_at` moved.
+    // (`#freshen` below): its row count and newest `updated_at` moved.
     const [row] = await this.db
       .select()
       .from(cellarItems)
@@ -1241,21 +1262,64 @@ export class CellarActor
 
   /**
    * SV-B: `cellar_items` rows can now arrive from another activation — a
-   * bottle moved in from another cellar — and leave by the same route. The
-   * aggregate is loaded on activate (§2.1), so before each turn this compares
-   * the cached rows' count and newest `updated_at` with Postgres' and reloads
-   * on a difference. One indexed aggregate query per turn
+   * bottle moved in from another cellar — and leave by the same route, and the
+   * seed or a migration can write them with no actor at all. The aggregate is
+   * loaded on activate (§2.1), so before a method body runs, `#freshen`
+   * compares the cached rows' count and newest `updated_at` with Postgres' and
+   * reloads on a difference: one indexed aggregate query
    * (`idx_cellar_items_cellar_id`); every write path here stamps `updated_at`.
+   *
+   * That query used to run on every turn, in `onActorMethodPre`, and a cellar
+   * page makes several reads of one activation per request. Dapr does not tell
+   * `onActorMethodPre` which method it precedes (`ActorManager.callActorMethod`,
+   * `@dapr/dapr` 3.18.0), so the probe now runs from a wrapper on each
+   * declared method instead (the static block below), where the name is known.
+   *
+   * **Staleness bound.** A method in {@link READ_METHODS} skips the probe when
+   * the last one ran less than {@link PROBE_WINDOW_MS} ago, so a read can miss
+   * a change made *outside this activation* for at most that long. Changes
+   * this activation makes are never missed: every write reloads. Every other
+   * method — every write, and any method added later, by default — probes on
+   * every call, so a write never acts on rows older than its own turn.
    */
-  override async onActorMethodPre(): Promise<void> {
-    await super.onActorMethodPre();
+  static readonly PROBE_WINDOW_MS = 2_000;
+
+  /** `performance.now()` at the last probe, or `null` before the first. */
+  #probedAt: number | null = null;
+
+  static {
+    const prototype = CellarActor.prototype as unknown as Record<
+      string,
+      (this: CellarActor, ...args: unknown[]) => Promise<unknown>
+    >;
+    for (const name of declaredMethods(CellarActorDescriptor)) {
+      const original = prototype[name];
+      if (original === undefined) continue; // the registry reports it
+      const isRead = READ_METHODS.has(name);
+      prototype[name] = async function (this: CellarActor, ...args: unknown[]) {
+        await this.#freshen(isRead);
+        return original.apply(this, args);
+      };
+    }
+  }
+
+  async #freshen(isRead: boolean): Promise<void> {
     const aggregate = this.aggregate;
     if (aggregate === null) return;
+    const now = performance.now();
+    if (
+      isRead &&
+      this.#probedAt !== null &&
+      now - this.#probedAt < CellarActor.PROBE_WINDOW_MS
+    ) {
+      return;
+    }
     const result = await this.db.execute<{ n: number; at: number }>(sql`
       select count(*)::int as n,
              coalesce(floor(extract(epoch from max(updated_at)) * 1000), 0)::float8 as at
       from public.cellar_items where cellar_id = ${this.key}::uuid
     `);
+    this.#probedAt = now;
     const fresh = result.rows[0] as { n: number; at: number } | undefined;
     const cachedAt = aggregate.items.reduce(
       (latest, row) => Math.max(latest, row.updatedAt.getTime()),
@@ -1268,6 +1332,14 @@ export class CellarActor
     ) {
       await this.reload();
     }
+  }
+
+  /**
+   * Forget the last probe, so the next read probes too. For tests that write
+   * `cellar_items` behind the actor's back and read within the window.
+   */
+  expireFreshnessWindow(): void {
+    this.#probedAt = null;
   }
 
   /** Creator or co-owner. */

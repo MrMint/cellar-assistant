@@ -23,7 +23,7 @@ import { enqueueOutbox } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { starterCellarId } from "../lib/starter-cellar.ts";
 import { CLIENT_IP_HEADER, isVerifiedProxy } from "./client-ip.ts";
-import type { AuthConfig } from "./config.ts";
+import { type AuthConfig, SESSION_CACHE_SECONDS } from "./config.ts";
 import { type AuthDb, makeAuthDb } from "./db.ts";
 import {
   displayNameForNewUser,
@@ -285,6 +285,36 @@ export const createAuth = (config: AuthConfig, shared?: AuthDb) => {
         // attacker's account). A user imported in the 2026-10 migration
         // with an unverified email therefore signs in with their password and verifies the
         // address before OAuth will link — they are not locked out.
+      },
+    },
+
+    /**
+     * The cookie cache: a signed `session_data` cookie beside the session
+     * token, which answers `/get-session` and `/token` (whose
+     * `sessionMiddleware` reads through `getSession`) without a Postgres read
+     * while it is fresh. The Next server reads the session on every page
+     * render, so this is a query per render saved.
+     *
+     * What it costs, read from better-auth 1.7.28's `api/routes/session.mjs`:
+     * a cached answer skips the `session` row, so it also skips
+     * `databaseHooks.session.update.before` below, and `definePayload` sees
+     * the user as it was when the cookie was written. A revoked session, or a
+     * user disabled (whose rows the database deletes), therefore goes on being
+     * answered from a cookie the browser already holds for at most `maxAge`.
+     * That is why `maxAge` is a minute: well inside the 15-minute JWT that
+     * `services/api` already accepts without asking anyone, so the cache does
+     * not widen the window a revocation has to wait out. Sign-out is
+     * unaffected: `deleteSessionCookie` expires `session_data` with the token.
+     * `./cookie-cache.test.ts` pins all four.
+     *
+     * The token cookie still carries the session: a cached read checks that
+     * the cached session is the token's, and a cache miss re-reads the row and
+     * writes a fresh `session_data`.
+     */
+    session: {
+      cookieCache: {
+        enabled: (config.sessionCacheSeconds ?? SESSION_CACHE_SECONDS) > 0,
+        maxAge: config.sessionCacheSeconds ?? SESSION_CACHE_SECONDS,
       },
     },
 
