@@ -238,6 +238,7 @@ import { betterAuthProfileStore } from "../lib/profile-store.ts";
 import { visibleRecipeIds } from "../lib/recipe-visibility.ts";
 import { placeIsVisible, placeRefVisibleSql } from "../lib/unshared-places.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
+import { forgetFriendships } from "../lib/visibility.ts";
 
 export type FriendRow = typeof friends.$inferSelect;
 export type FriendRequestRow = typeof friendRequests.$inferSelect;
@@ -992,6 +993,7 @@ export class UserActor
       );
       return { inserted: rows.length > 0, outboxRowId: id };
     });
+    forgetFriendships(this.key, requesterId);
     await this.reload();
 
     return {
@@ -1041,6 +1043,7 @@ export class UserActor
         requestClosed: closed.length > 0,
       };
     });
+    forgetFriendships(this.key, friendId);
     await this.reload();
 
     return { ...result, outboxRowId: deliveryOf(ctx)?.outboxId ?? null };
@@ -1212,6 +1215,7 @@ export class UserActor
       );
       return rows.length > 0;
     });
+    forgetFriendships(this.key, friendId);
     await this.reload();
     return deleted;
   }
@@ -1267,6 +1271,7 @@ export class UserActor
         )
         .returning({ userId: friends.userId }),
     );
+    forgetFriendships(this.key, friendId);
     await this.reload();
     return deleted.length > 0;
   }
@@ -1418,6 +1423,7 @@ export class UserActor
         { attributeTo: ctx },
       );
     });
+    forgetFriendships(this.key, inviterId);
     await this.reload();
     return { friendId: inviterId, becameFriends: true };
   }

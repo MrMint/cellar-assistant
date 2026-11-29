@@ -128,6 +128,10 @@ describe("section (decision D2): Yours / From friends / Discover", () => {
       const list = calls.filter((c) => c.method === "list").at(-1);
       // args: [ctx, pageArgs, section]
       expect(list?.args[2]).toBe(expected);
+      // One activation per section, so /cellars' three run side by side.
+      expect(list?.actorId).toBe(
+        expected === null ? viewer.id : `${viewer.id}.${expected}`,
+      );
     }
   });
 

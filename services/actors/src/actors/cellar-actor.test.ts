@@ -2407,6 +2407,59 @@ describe.skipIf(skip)("CellarActor move (SV-B, MC-move)", () => {
     return result.rows[0] as { cellarId: string; location: string | null };
   };
 
+  describe("freshness probe window (CellarActor.PROBE_WINDOW_MS)", () => {
+    // Another activation moves a bottle in: the change this probe exists for.
+    // (A raw `update` would not show inside the test's one transaction: the
+    // `updated_at` trigger stamps `now()`, the transaction's start.)
+    const moveOneIn = async (
+      db: DbOrTx,
+      ctx: Ctx,
+      owner: string,
+      into: string,
+      wine: Awaited<ReturnType<typeof seedWine>>,
+    ) => {
+      const otherId = await seedCellar(db, { createdById: owner });
+      const other = await activate(newCellarActor(otherId, db));
+      const bottle = await other.addItem(ctx, { item: wine });
+      await other.updateItem(ctx, bottle.id, { cellarId: into });
+      return bottle.id;
+    };
+    const countIn = async (actor: CellarActor, ctx: Ctx) =>
+      (await actor.items(ctx, { page })).totalCount;
+
+    it("lets a read inside the window skip the probe, and probes again past it", async () => {
+      await withTestDb(async (db) => {
+        const { owner, actor, cellarId, wine } = await seedScenario(
+          db,
+          "PRIVATE",
+        );
+        const ctx = userCtx(owner, "r");
+        expect(await countIn(actor, ctx)).toBe(1);
+        await moveOneIn(db, ctx, owner, cellarId, wine);
+        // The bound, stated: a read this soon may miss an outside write.
+        expect(await countIn(actor, ctx)).toBe(1);
+        actor.expireFreshnessWindow();
+        expect(await countIn(actor, ctx)).toBe(2);
+      });
+    });
+
+    it("never lets a write skip the probe", async () => {
+      await withTestDb(async (db) => {
+        const { owner, actor, cellarId, wine } = await seedScenario(
+          db,
+          "PRIVATE",
+        );
+        const ctx = userCtx(owner, "r");
+        expect(await countIn(actor, ctx)).toBe(1);
+        const movedIn = await moveOneIn(db, ctx, owner, cellarId, wine);
+        // Inside the window, yet the write finds the bottle it has not cached.
+        const written = await actor.setItemPercentage(ctx, movedIn, 40);
+        expect(written).toMatchObject({ id: movedIn, cellarId });
+        expect(await countIn(actor, ctx)).toBe(2);
+      });
+    });
+  });
+
   it("moves the owner's bottle to another of their cellars, clears its shelf, keeps its logs", async () => {
     await withTestDb(async (db) => {
       const { owner, actor, itemId, cellarId } = await seedScenario(
@@ -2429,7 +2482,10 @@ describe.skipIf(skip)("CellarActor move (SV-B, MC-move)", () => {
       });
 
       expect((await actor.items(ctx, { page })).totalCount).toBe(0);
-      await dest.onActorMethodPre();
+      // Within the probe window a read of another activation may still be
+      // stale (`CellarActor.PROBE_WINDOW_MS`); past it, the move shows.
+      expect((await dest.items(ctx, { page })).totalCount).toBe(0);
+      dest.expireFreshnessWindow();
       const there = await dest.items(ctx, { page });
       expect(there.entries.map((e) => e.node.id)).toEqual([itemId]);
       // The log points at the bottle, not the cellar, so it follows it.

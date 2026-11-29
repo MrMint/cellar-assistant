@@ -1,0 +1,529 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cf2373a9-f899-4305-b701-cddd076eb9d6",
+  "prevIds": [
+    "45e220d6-eaa7-4d08-81b8-59fcb9fa65e8"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_items",
+        "idx_cellar_items_beer_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_items_beer_id",
+        "n|idx|public.idx_cellar_items_beer_id",
+        "e|idx|public.idx_cellar_items_beer_id",
+        "n|rel|public.idx_cellar_items_beer_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public",
+        "n|col|public.cellar_items.beer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_items",
+        "idx_cellar_items_coffee_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_items_coffee_id",
+        "n|idx|public.idx_cellar_items_coffee_id",
+        "e|idx|public.idx_cellar_items_coffee_id",
+        "n|rel|public.idx_cellar_items_coffee_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public",
+        "n|col|public.cellar_items.coffee_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_items",
+        "idx_cellar_items_spirit_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_items_spirit_id",
+        "n|idx|public.idx_cellar_items_spirit_id",
+        "e|idx|public.idx_cellar_items_spirit_id",
+        "n|rel|public.idx_cellar_items_spirit_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public",
+        "n|col|public.cellar_items.spirit_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_items",
+        "idx_cellar_items_wine_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_items_wine_id",
+        "n|idx|public.idx_cellar_items_wine_id",
+        "e|idx|public.idx_cellar_items_wine_id",
+        "n|rel|public.idx_cellar_items_wine_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public",
+        "n|col|public.cellar_items.wine_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_image",
+        "idx_item_image_beer_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_image_beer_id",
+        "n|idx|public.idx_item_image_beer_id",
+        "e|idx|public.idx_item_image_beer_id",
+        "n|rel|public.idx_item_image_beer_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_image",
+        "n|sch|public",
+        "n|col|public.item_image.beer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_image",
+        "idx_item_image_coffee_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_image_coffee_id",
+        "n|idx|public.idx_item_image_coffee_id",
+        "e|idx|public.idx_item_image_coffee_id",
+        "n|rel|public.idx_item_image_coffee_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_image",
+        "n|sch|public",
+        "n|col|public.item_image.coffee_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_image",
+        "idx_item_image_spirit_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_image_spirit_id",
+        "n|idx|public.idx_item_image_spirit_id",
+        "e|idx|public.idx_item_image_spirit_id",
+        "n|rel|public.idx_item_image_spirit_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_image",
+        "n|sch|public",
+        "n|col|public.item_image.spirit_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_image",
+        "idx_item_image_wine_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_image_wine_id",
+        "n|idx|public.idx_item_image_wine_id",
+        "e|idx|public.idx_item_image_wine_id",
+        "n|rel|public.idx_item_image_wine_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_image",
+        "n|sch|public",
+        "n|col|public.item_image.wine_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_reviews",
+        "idx_item_reviews_beer_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_reviews_beer_id",
+        "n|idx|public.idx_item_reviews_beer_id",
+        "e|idx|public.idx_item_reviews_beer_id",
+        "n|rel|public.idx_item_reviews_beer_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_reviews",
+        "n|sch|public",
+        "n|col|public.item_reviews.beer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_reviews",
+        "idx_item_reviews_coffee_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_reviews_coffee_id",
+        "n|idx|public.idx_item_reviews_coffee_id",
+        "e|idx|public.idx_item_reviews_coffee_id",
+        "n|rel|public.idx_item_reviews_coffee_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_reviews",
+        "n|sch|public",
+        "n|col|public.item_reviews.coffee_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_reviews",
+        "idx_item_reviews_spirit_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_reviews_spirit_id",
+        "n|idx|public.idx_item_reviews_spirit_id",
+        "e|idx|public.idx_item_reviews_spirit_id",
+        "n|rel|public.idx_item_reviews_spirit_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_reviews",
+        "n|sch|public",
+        "n|col|public.item_reviews.spirit_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_reviews",
+        "idx_item_reviews_wine_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_reviews_wine_id",
+        "n|idx|public.idx_item_reviews_wine_id",
+        "e|idx|public.idx_item_reviews_wine_id",
+        "n|rel|public.idx_item_reviews_wine_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_reviews",
+        "n|sch|public",
+        "n|col|public.item_reviews.wine_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "idx_cellar_items_beer_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "beer_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "idx_cellar_items_coffee_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "coffee_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "idx_cellar_items_spirit_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "spirit_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "idx_cellar_items_wine_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "wine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_image",
+        "name": "idx_item_image_beer_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "beer_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_image",
+        "name": "idx_item_image_coffee_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "coffee_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_image",
+        "name": "idx_item_image_spirit_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "spirit_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_image",
+        "name": "idx_item_image_wine_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "wine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_reviews",
+        "name": "idx_item_reviews_beer_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "beer_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_reviews",
+        "name": "idx_item_reviews_coffee_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "coffee_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_reviews",
+        "name": "idx_item_reviews_spirit_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "spirit_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_reviews",
+        "name": "idx_item_reviews_wine_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "wine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
