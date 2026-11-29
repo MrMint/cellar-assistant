@@ -6,7 +6,7 @@ import { useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { readFragment } from "@/lib/api/graphql";
-import { aiJobStore } from "./ai-job-store";
+import { type AiJobKick, aiJobStore } from "./ai-job-store";
 import {
   type AiJob,
   anyRunning,
@@ -91,12 +91,15 @@ export function AiJobWatcher() {
       else stop();
     };
 
-    const start = () => {
+    const start = ({ fresh }: AiJobKick) => {
       startedAt = Date.now();
       if (running) return;
       running = true;
       before = null;
-      void tick();
+      // A fresh kick (Home's server read just published these jobs): the
+      // first poll waits one interval instead of re-reading them now.
+      if (fresh) timer = setTimeout(tick, POLL_MS);
+      else void tick();
     };
 
     const unlisten = aiJobStore.listen(start);

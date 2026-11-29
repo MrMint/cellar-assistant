@@ -11,8 +11,6 @@ import { itemTypeFromSegment } from "@/components/item-api/itemTypes";
  * (`wines`); any other value is a 404, as before. No cellar is pinned, so
  * the draft card's "Into" row defaults to the last used (X05).
  */
-export const dynamic = "force-dynamic";
-
 /** X21: "Add a wine" — from the URL alone. */
 export async function generateMetadata({
   params,

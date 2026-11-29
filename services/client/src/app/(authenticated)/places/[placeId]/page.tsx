@@ -25,8 +25,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * go to `PlaceDetails` as its hero (X24), so they are drawn while the client
  * read is still on its way instead of after it.
  */
-export const dynamic = "force-dynamic";
-
 interface PlaceDetailsPageProps {
   params: Promise<{
     placeId: string;

@@ -18,8 +18,6 @@ export const metadata: Metadata = { title: "Want to try" };
  * `me` is null for a session that ended between the `(authenticated)`
  * layout's check and this read: a message, not a throw (as `/favorites`).
  */
-export const dynamic = "force-dynamic";
-
 export default async function WantToTryPage({
   searchParams,
 }: {

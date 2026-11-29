@@ -140,9 +140,11 @@ describe("the root layout wires it", () => {
     new URL("../../app/layout.tsx", import.meta.url),
     "utf8",
   );
-  test("<html> carries the cookie's choice but no data-theme, and the script is first in <head>", () => {
-    assert.match(layout, /readThemeChoice\(await cookies\(\)\)/);
-    assert.match(layout, /\{\.\.\.themeHtmlProps\(choice\)\}/);
+  // Cache Components: the root layout reads no cookie, so every route can
+  // prerender a static shell. The pre-paint script sets both attributes.
+  test("<html> carries no theme attribute and reads no cookie, and the script is first in <head>", () => {
+    assert.doesNotMatch(layout, /cookies\(/);
+    assert.doesNotMatch(layout, /themeHtmlProps/);
     assert.doesNotMatch(layout, /data-theme=/);
     assert.match(
       layout,

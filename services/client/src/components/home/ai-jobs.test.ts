@@ -267,6 +267,36 @@ describe("aiJobStore", () => {
     assert.equal(kicks, 2);
   });
 
+  test("a fresh kick (Home's own read) says so, so the first poll can wait", () => {
+    const store = createAiJobStore();
+    const seen: boolean[] = [];
+    store.listen(({ fresh }) => {
+      seen.push(fresh);
+    });
+    store.kick({ fresh: true });
+    store.kick();
+    assert.deepEqual(seen, [true, false]);
+  });
+
+  test("held kicks are fresh only if every one was", () => {
+    const fresh = createAiJobStore();
+    fresh.kick({ fresh: true });
+    let first: boolean | null = null;
+    fresh.listen((kick) => {
+      first ??= kick.fresh;
+    });
+    assert.equal(first, true);
+
+    const mixed = createAiJobStore();
+    mixed.kick({ fresh: true });
+    mixed.kick();
+    let held: boolean | null = null;
+    mixed.listen((kick) => {
+      held ??= kick.fresh;
+    });
+    assert.equal(held, false);
+  });
+
   test("publishing tells every subscriber", () => {
     const store = createAiJobStore();
     let told = 0;

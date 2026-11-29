@@ -27,8 +27,6 @@ import { parseTypesParam } from "@/utilities/types-param";
  * layout's check and this read: that is a message, not a throw (the old page
  * said "User not found").
  */
-export const dynamic = "force-dynamic";
-
 /** D27: favourites read "Loved" wherever a person sees them, the tab too. */
 export const metadata: Metadata = { title: "Loved" };
 

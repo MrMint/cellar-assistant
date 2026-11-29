@@ -37,8 +37,6 @@ export const metadata: Metadata = { title: "Recipes" };
  * the client. Signed-out viewers never reach this: the authenticated layout
  * redirects.
  */
-export const dynamic = "force-dynamic";
-
 const firstParam = (value: string | string[] | undefined): string =>
   (Array.isArray(value) ? value[0] : value) ?? "";
 

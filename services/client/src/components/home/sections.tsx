@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { ICON_STROKE, Ranked } from "@/components/app/icons";
 import { PersonRow } from "@/components/app/parts/PersonRow";
 import {
@@ -41,7 +41,6 @@ import {
   HomeFriendsRankedQuery,
   HomeInboxQuery,
   OPEN_BOTTLES_READ,
-  TO_CHECK_READ,
 } from "./queries";
 import { parseSeenCookie, SEEN_COOKIE_NAME } from "./seen-cookie";
 
@@ -51,7 +50,86 @@ import { parseSeenCookie, SEEN_COOKIE_NAME } from "./seen-cookie";
  * a section whose read fails renders nothing rather than an error over the
  * page — Home is a summary, and every row in it has a full page of its own
  * to show the error properly.
+ *
+ * Every read is a `cache()`d function, so one request reads each document
+ * once however many sections draw from it, and `preloadHome()` starts them
+ * all together from the page: without it the sections inside `NewPersonGate`
+ * would only start their reads once the stats read had answered. A failed
+ * read resolves to `null`/`undefined` (never rejects), so a preload nobody
+ * renders — a new person's Home has no Continue — is no unhandled rejection.
  */
+
+const readStats = cache(() =>
+  apiServerQuery(SearchCollectionStatsQuery)
+    .then((data) => data.me?.collectionStats)
+    .catch(() => undefined),
+);
+
+const readInbox = cache(() => apiServerQuery(HomeInboxQuery).catch(() => null));
+
+/** Continue, Drink soon's opened half and "n to check" share this one page. */
+const readOpenBottles = cache(() =>
+  apiServerQuery(HomeContinueQuery, { first: OPEN_BOTTLES_READ }).catch(
+    () => null,
+  ),
+);
+
+// L02: sealed bottles closing soon. Its failure costs only those rows.
+const readDrinkSoon = cache(() =>
+  apiServerQuery(HomeDrinkSoonQuery, { first: DRINK_SOON_READ }).catch(
+    () => null,
+  ),
+);
+
+const readFriendsRanked = cache(() =>
+  apiServerQuery(HomeFriendsRankedQuery, {
+    first: FRIENDS_RANKED_LIMIT,
+  }).catch(() => null),
+);
+
+const readFriendsFeed = cache(() =>
+  apiServerQuery(HomeFriendsFeedQuery, {
+    first: FEED_PAGE_SIZE,
+    after: null,
+  }).catch(() => null),
+);
+
+const readNearby = cache(async () => {
+  const cachedLocation = await getGeolocationFromCookie();
+  const initialPlaces: NearbyPlace[] | undefined = cachedLocation
+    ? await apiServerQuery(SearchNearbyPlacesQuery, {
+        location: {
+          lat: cachedLocation.latitude,
+          lng: cachedLocation.longitude,
+        },
+        categories: null,
+        limit: NEARBY_PLACES_LIMIT,
+        first: NEARBY_PLACES_LIMIT,
+      })
+        .then((data) =>
+          nearbyPlacesFromNodes(
+            data.me?.nearbyPlaces.edges.map((edge) => edge.node) ?? [],
+          ),
+        )
+        .catch(() => undefined)
+    : undefined;
+  return { cachedLocation, initialPlaces };
+});
+
+/**
+ * Start every Home read at once, before the page awaits anything. The
+ * sections then await promises already in flight; what each renders, and
+ * when it fails, is unchanged.
+ */
+export function preloadHome(): void {
+  void readStats();
+  void readInbox();
+  void readOpenBottles();
+  void readDrinkSoon();
+  void readFriendsRanked();
+  void readFriendsFeed();
+  void readNearby().catch(() => undefined);
+}
 
 /** "240 bottles", beside the greeting; nothing for a new person (CROSS-LOT 3). */
 export async function CollectionLine() {
@@ -64,11 +142,6 @@ export async function CollectionLine() {
     </p>
   );
 }
-
-const readStats = () =>
-  apiServerQuery(SearchCollectionStatsQuery)
-    .then((data) => data.me?.collectionStats)
-    .catch(() => undefined);
 
 /**
  * The new-person Home or the full one. Someone with no bottles yet gets the
@@ -94,10 +167,11 @@ export async function NewPersonGate({
 
 /** The AI tray and "Waiting on you". */
 export async function InboxSection() {
-  const [data, jar] = await Promise.all([
-    apiServerQuery(HomeInboxQuery, { toCheck: TO_CHECK_READ }).catch(
-      () => null,
-    ),
+  const [data, open, jar] = await Promise.all([
+    readInbox(),
+    // "n to check" names open bottles from Continue's page; if that read
+    // fails, the server's count still shows the row (F-123).
+    readOpenBottles(),
     cookies(),
   ]);
   if (data === null) return null;
@@ -152,7 +226,7 @@ export async function InboxSection() {
       requests={requests}
       needsDetails={data.needsDetailsCount}
       toCheck={toCheckFromNodes(
-        data.me?.openBottles.edges.map((edge) => edge.node) ?? [],
+        open?.me?.openBottles.edges.map((edge) => edge.node) ?? [],
         // F-123: the server's count, sealed bottles too (F-76).
         data.me?.unconfirmedBottleCount ?? 0,
       )}
@@ -165,13 +239,8 @@ export async function InboxSection() {
 /** Open (the rail and "Rate the n") and Drink soon (sealed, with Open). */
 export async function ContinueSectionServer() {
   const [data, soonData] = await Promise.all([
-    apiServerQuery(HomeContinueQuery, { first: OPEN_BOTTLES_READ }).catch(
-      () => null,
-    ),
-    // L02: sealed bottles closing soon. Its failure costs only those rows.
-    apiServerQuery(HomeDrinkSoonQuery, { first: DRINK_SOON_READ }).catch(
-      () => null,
-    ),
+    readOpenBottles(),
+    readDrinkSoon(),
   ]);
   const bottles = openBottlesFromNodes(
     data?.me?.openBottles.edges.map((edge) => edge.node) ?? [],
@@ -192,9 +261,7 @@ export async function ContinueSectionServer() {
 
 /** D1: friends' tier lists, a card of rows (Shell-Home "Friends ranked"). */
 export async function FriendsRankedSection() {
-  const data = await apiServerQuery(HomeFriendsRankedQuery, {
-    first: FRIENDS_RANKED_LIMIT,
-  }).catch(() => null);
+  const data = await readFriendsRanked();
   if (data === null) return null;
   const lists = unwrapResult(data.myTierLists, "TierListConnection");
   if (!lists.ok || lists.data.edges.length === 0) return null;
@@ -252,10 +319,7 @@ export async function FriendsRankedSection() {
 
 /** The Friends feed's first page; the rest pages in on the client. */
 export async function FriendsSection({ viewerId }: { viewerId: string }) {
-  const data = await apiServerQuery(HomeFriendsFeedQuery, {
-    first: FEED_PAGE_SIZE,
-    after: null,
-  }).catch(() => null);
+  const data = await readFriendsFeed();
   if (data === null) return null;
   const feed = data.me?.friendsFeed;
   const friends = unwrapResult(data.myFriends, "FriendConnection");
@@ -272,24 +336,7 @@ export async function FriendsSection({ viewerId }: { viewerId: string }) {
 
 /** Nearby, pre-read from the location cookie when there is one. */
 export async function NearbySectionServer() {
-  const cachedLocation = await getGeolocationFromCookie();
-  const initialPlaces: NearbyPlace[] | undefined = cachedLocation
-    ? await apiServerQuery(SearchNearbyPlacesQuery, {
-        location: {
-          lat: cachedLocation.latitude,
-          lng: cachedLocation.longitude,
-        },
-        categories: null,
-        limit: NEARBY_PLACES_LIMIT,
-        first: NEARBY_PLACES_LIMIT,
-      })
-        .then((data) =>
-          nearbyPlacesFromNodes(
-            data.me?.nearbyPlaces.edges.map((edge) => edge.node) ?? [],
-          ),
-        )
-        .catch(() => undefined)
-    : undefined;
+  const { cachedLocation, initialPlaces } = await readNearby();
   return (
     <NearbySection
       initialPlaces={initialPlaces}

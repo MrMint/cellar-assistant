@@ -17,6 +17,13 @@ import type { AiJob } from "./ai-jobs";
 
 type Listener = () => void;
 
+/**
+ * What a kick says. `fresh`: the kicker has just read the jobs itself (Home's
+ * server read) and published them, so the watcher's first poll can wait one
+ * interval instead of reading the same list again at once.
+ */
+export type AiJobKick = { readonly fresh: boolean };
+
 export type AiJobStore = {
   /** The latest jobs anyone has read, or null before the first. */
   getSnapshot(): readonly AiJob[] | null;
@@ -24,12 +31,12 @@ export type AiJobStore = {
   /** New jobs from a poll or a page's server read. */
   publish(jobs: readonly AiJob[]): void;
   /** Something started AI work: poll until it settles. */
-  kick(): void;
+  kick(options?: { fresh?: boolean }): void;
   /**
    * The watcher's side of {@link kick}: `onKick` runs for every kick from
    * now on, and once at once if one arrived before anyone was listening.
    */
-  listen(onKick: () => void): () => void;
+  listen(onKick: (kick: AiJobKick) => void): () => void;
   /**
    * Forget everything: the jobs and any held kick. The watcher calls it when
    * the signed-in shell goes away (sign-out), so the next person to sign in
@@ -41,8 +48,8 @@ export type AiJobStore = {
 export const createAiJobStore = (): AiJobStore => {
   let jobs: readonly AiJob[] | null = null;
   const listeners = new Set<Listener>();
-  const kickListeners = new Set<() => void>();
-  let heldKick = false;
+  const kickListeners = new Set<(kick: AiJobKick) => void>();
+  let heldKick: AiJobKick | null = null;
 
   return {
     getSnapshot: () => jobs,
@@ -56,25 +63,28 @@ export const createAiJobStore = (): AiJobStore => {
       jobs = next;
       for (const listener of Array.from(listeners)) listener();
     },
-    kick() {
+    kick(options) {
+      const kick: AiJobKick = { fresh: options?.fresh === true };
       if (kickListeners.size === 0) {
-        heldKick = true;
+        // Two held kicks are fresh only if both were.
+        heldKick = { fresh: kick.fresh && (heldKick?.fresh ?? true) };
         return;
       }
-      for (const onKick of Array.from(kickListeners)) onKick();
+      for (const onKick of Array.from(kickListeners)) onKick(kick);
     },
     listen(onKick) {
       kickListeners.add(onKick);
-      if (heldKick) {
-        heldKick = false;
-        onKick();
+      if (heldKick !== null) {
+        const held = heldKick;
+        heldKick = null;
+        onKick(held);
       }
       return () => {
         kickListeners.delete(onKick);
       };
     },
     reset() {
-      heldKick = false;
+      heldKick = null;
       jobs = null;
       for (const listener of Array.from(listeners)) listener();
     },
@@ -85,4 +95,5 @@ export const createAiJobStore = (): AiJobStore => {
 export const aiJobStore = createAiJobStore();
 
 /** For a page that just started AI work: the watcher takes it from here. */
-export const kickAiJobs = (): void => aiJobStore.kick();
+export const kickAiJobs = (options?: { fresh?: boolean }): void =>
+  aiJobStore.kick(options);

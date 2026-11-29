@@ -13,8 +13,6 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * may not add here gets the old `AddItemClient` note instead
  * (`PinnedCellarCapture`).
  */
-export const dynamic = "force-dynamic";
-
 export default async function Add({
   params,
   searchParams,

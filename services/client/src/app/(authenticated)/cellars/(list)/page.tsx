@@ -3,10 +3,10 @@ import { type CellarSectionSeed, Cellars } from "@/components/cellar/Cellars";
 import { GetCellarIndexQuery } from "@/components/cellar/fragments";
 import { sectionPageSize } from "@/components/cellar-api/pagination";
 import type { SectionKey } from "@/components/common/CollectionSection";
-import { ViewerQuery } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { toPage } from "@/lib/paging/paged-connection";
+import { getServerUser } from "@/utilities/auth-server";
 
 export const metadata: Metadata = { title: "Cellars" };
 
@@ -14,12 +14,13 @@ export const metadata: Metadata = { title: "Cellars" };
  * `/cellars` — Yours, From friends and Discover (decision D2, X11), each a
  * server-rendered first page of `myCellars(section:)`.
  *
- * All four reads share one token exchange (`getApiToken()` is `cache()`d per
- * request) and run in parallel. A section that fails renders its error in
- * place; the other two still render.
+ * The three section reads share one token exchange (`getApiToken()` is
+ * `cache()`d per request) and start together, beside the viewer's id, which
+ * comes from the session the `(authenticated)` layout already read
+ * (`getServerSession()` is `cache()`d per request): no GraphQL `me` read just
+ * for the id. A section that fails renders its error in place; the other two
+ * still render.
  */
-export const dynamic = "force-dynamic";
-
 const SECTIONS: readonly SectionKey[] = ["MINE", "FRIENDS", "DISCOVER"];
 
 const EMPTY_PAGE = { rows: [], endCursor: null, hasNextPage: false };
@@ -38,12 +39,12 @@ async function sectionSeed(section: SectionKey): Promise<CellarSectionSeed> {
 
 export default async function CellarsPage() {
   const [viewer, ...seeds] = await Promise.all([
-    apiServerQuery(ViewerQuery, {}),
+    getServerUser(),
     ...SECTIONS.map(sectionSeed),
   ]);
   const sections = Object.fromEntries(
     SECTIONS.map((section, index) => [section, seeds[index]]),
   ) as Record<SectionKey, CellarSectionSeed>;
 
-  return <Cellars userId={viewer.me?.id ?? ""} sections={sections} />;
+  return <Cellars userId={viewer.id} sections={sections} />;
 }

@@ -111,7 +111,11 @@ test("recipe → Make → steps → Made it → Undo", async ({ page }) => {
 
   // Step 1, then the timed step 2 with its countdown.
   await expect(page.getByText("Step 1 of 3")).toBeVisible();
-  await expect(page.getByText(STEPS[0] ?? "")).toBeVisible();
+  // The recipe page lists the same step text; Cache Components keeps that
+  // page mounted but hidden (Activity), so only the visible copy counts.
+  await expect(
+    page.getByText(STEPS[0] ?? "").filter({ visible: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Step 2 of 3")).toBeVisible();
   await expect(page.getByRole("timer")).toHaveText("0:30");

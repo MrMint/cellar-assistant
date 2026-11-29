@@ -734,8 +734,10 @@ describe("TabBar", () => {
     assert.match(shell?.className ?? "", /overflow-hidden/);
     assert.match(
       shell?.className ?? "",
-      /max-md:mb-\[calc\(-1\*env\(safe-area-inset-bottom\)\)\]/,
+      /max-md:has-\[\[data-shell-tabbar\]\]:mb-\[calc\(-1\*env\(safe-area-inset-bottom\)\)\]/,
     );
+    // The margin is keyed off the tab bar's marker (the shell reads no route).
+    assert.ok(shell?.querySelector("[data-shell-tabbar]"));
     assert.doesNotMatch(bar?.className ?? "", /\bmb-\[/);
     assert.match(bar?.className ?? "", /pb-\[env\(safe-area-inset-bottom\)\]/);
   });

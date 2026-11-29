@@ -10,8 +10,6 @@ export const metadata: Metadata = { title: "Add a place" };
  * the Add a place sheet over the live map (`/map?add=1`, FS-1), which is
  * also where the map's own Add a place opens it. The auth check is the group layout's.
  */
-export const dynamic = "force-dynamic";
-
 interface CreatePlacePageProps {
   /** `name`: N22's "Add it here" carries the searched name in. */
   searchParams: Promise<{

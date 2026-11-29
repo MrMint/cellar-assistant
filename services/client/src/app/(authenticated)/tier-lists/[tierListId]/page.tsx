@@ -31,8 +31,6 @@ const MAX_ENTRY_PAGES = 50;
  *   (`TierListItem.ownerReview`, X23).
  * - D4: `editHistory` (the owner's Undo / Redo) rides on the first page.
  */
-export const dynamic = "force-dynamic";
-
 /** The first page, once per request, for the page and its title (X21). */
 const loadFirstPage = cache((tierListId: string) =>
   apiServerQuery(GetTierListQuery, {

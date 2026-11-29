@@ -10,13 +10,12 @@ import {
   InboxSection,
   NearbySectionServer,
   NewPersonGate,
+  preloadHome,
 } from "@/components/home/sections";
 import { TodayHeader } from "@/components/home/TodayHeader";
 import { getServerUser } from "@/utilities/auth-server";
 
 export const metadata: Metadata = { title: "Home" };
-
-export const dynamic = "force-dynamic";
 
 /**
  * `/` — Home (the Landing and Shell-Home boards; L22: there is no signed-out
@@ -38,9 +37,13 @@ export const dynamic = "force-dynamic";
  *
  * A new person (no bottles yet) gets the hero empty state instead, and no
  * count that isn't theirs (CROSS-LOT 3). Each section streams in, and fails,
- * on its own (`components/home/sections`).
+ * on its own (`components/home/sections`); all their reads start at once
+ * (`preloadHome`), so the gate's stats read is not a hop in front of them.
  */
 export default async function Today() {
+  // Every section's read starts now, together, rather than once the session
+  // and then the new-person stats read have answered.
+  preloadHome();
   const user = await getServerUser();
   return (
     <Page wide className="pb-6">

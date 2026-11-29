@@ -12,7 +12,14 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 import { invitePath } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
 
-export const dynamic = "force-dynamic";
+/**
+ * Blocking, on purpose: the page reads the invite before any Suspense
+ * boundary, so a reset or unknown link answers a real 404 before anything
+ * streams (bundled docs 02-guides/streaming.md, "Status codes"). `false`
+ * opts the route out of Cache Components' static-shell validation, which a
+ * blocking route would otherwise fail (route-segment-config/instant.md).
+ */
+export const instant = false;
 
 type Props = { params: Promise<{ token: string }> };
 

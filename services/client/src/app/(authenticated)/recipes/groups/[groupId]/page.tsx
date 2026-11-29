@@ -27,8 +27,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * with none it is the original, under "No pick yet · Showing the original"
  * and a way to Vote on the versions page.
  */
-export const dynamic = "force-dynamic";
-
 /** One group read per request, for the page and its title (X21). */
 const loadRecipeGroup = cache((groupId: string) =>
   apiServerQuery(RecipeGroupPageQuery, { groupId }),

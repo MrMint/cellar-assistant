@@ -12,8 +12,6 @@ import { isNotFound } from "@/lib/api/result";
 import { canonicalPath } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
 
-export const dynamic = "force-dynamic";
-
 type Props = { params: Promise<{ tierListId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

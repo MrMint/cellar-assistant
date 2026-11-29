@@ -16,8 +16,6 @@ export const metadata: Metadata = { title: "Your bar" };
  * Read fresh on every visit: a bottle finished or a pantry toggle flipped a
  * moment ago has to show.
  */
-export const dynamic = "force-dynamic";
-
 export default async function BarPage() {
   const data = await apiServerQuery(YourBarQuery, {
     limit: BAR_SECTION_LIMIT,

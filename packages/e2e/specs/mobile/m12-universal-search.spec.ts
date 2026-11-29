@@ -143,7 +143,7 @@ test("typing shows your bottle and the item, each in its own section, and the bo
 
   // Thumb-sized rows: every row is at least 44 pt tall.
   const heights = await page
-    .locator("[data-search-row]")
+    .locator("[data-search-row]:visible")
     .evaluateAll((rows) =>
       rows.map((row) => row.getBoundingClientRect().height),
     );

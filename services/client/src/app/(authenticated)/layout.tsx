@@ -1,7 +1,19 @@
+import { Suspense } from "react";
+import { ShellViewerFeed } from "@/components/app/overlays/ShellViewer";
 import { AppShell } from "@/components/shell/AppShell";
 import { getServerUser } from "@/utilities/auth-server";
 
-export const dynamic = "force-dynamic";
+/**
+ * Cache Components still prerenders this segment's shell; `false` only opts
+ * it out of the static-shell and instant-navigation validation (bundled docs:
+ * route-segment-config/instant.md, "Disabling static shell validation").
+ * Needed for the dynamic-param routes under it: nuqs's NavigationSpy and
+ * Speed Insights (root layout) call useParams/usePathname inside their own
+ * Suspense, but the build's check does not see those boundaries in the
+ * component stack and fails the route. `lib/dev-checks/segment-config.test.ts`
+ * pins the three segments that carry it.
+ */
+export const instant = false;
 
 /**
  * The signed-in shell, and the one GraphQL client behind every page in it.
@@ -18,22 +30,47 @@ export const dynamic = "force-dynamic";
  * The markup is `AppShell`, shared with the root `not-found.tsx` so an
  * unmatched URL keeps the tab bar too. This group's own `not-found.tsx` and
  * `error.tsx` render inside it.
+ *
+ * **Static shell (Cache Components).** The layout itself awaits nothing, so
+ * the shell, the tab bar and rail, and each page's `loading.tsx` skeleton
+ * prerender and paint at once on a cold launch and on every navigation. The
+ * session is read inside `ViewerGate`, behind its own Suspense boundary
+ * (fallback: nothing; the Me avatar stays the neutral one, at the same size,
+ * until the feed speaks). A top-level await here would hold every page in the
+ * group behind the session read (bundled docs: 02-guides/
+ * authentication-with-cache-components.md, "Push dynamic access down").
+ *
+ * **The auth gate.** `proxy.ts` redirects a request with no session cookie
+ * before anything renders. A cookie whose session is no longer valid gets
+ * here, and `getServerUser()` in `ViewerGate` redirects it to `/sign-in`
+ * (carrying `returnTo`) as the boundary streams in. The pages' own reads go
+ * out with no token in that case, so nothing private renders meanwhile.
  */
-export default async function AuthenticatedLayout({
+export default function AuthenticatedLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // Server-side authentication check — redirects to /sign-in if not
-  // authenticated. The gate runs before any page in the group renders, and
-  // hands the shell the viewer's name and picture for the Me avatar.
-  const user = await getServerUser();
-
   return (
     <AppShell
-      viewer={{ displayName: user.displayName, avatarUrl: user.avatarUrl }}
+      viewerFeed={
+        <Suspense fallback={null}>
+          <ViewerGate />
+        </Suspense>
+      }
     >
       {children}
     </AppShell>
+  );
+}
+
+/** The session gate, and the viewer's name and picture for the Me avatar. */
+async function ViewerGate() {
+  const user = await getServerUser();
+  return (
+    <ShellViewerFeed
+      displayName={user.displayName}
+      avatarUrl={user.avatarUrl}
+    />
   );
 }

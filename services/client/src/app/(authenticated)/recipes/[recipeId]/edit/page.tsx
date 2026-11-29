@@ -15,8 +15,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * standard "doesn't exist or isn't shared with you" page (D24): a recipe they
  * can see but did not write is no more editable than one they cannot see.
  */
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = { title: "Edit recipe" };
 
 export default async function EditRecipePage({
