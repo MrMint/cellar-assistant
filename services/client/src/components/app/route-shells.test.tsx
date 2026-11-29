@@ -1,0 +1,141 @@
+/**
+ * The shared route shells (perf audit finding 1): each is a `LoadingShell`
+ * with its page's bar and no spinner, and every signed-in page that renders
+ * something has a `loading.tsx` at or above it, so a tap always swaps to a
+ * shell at once instead of freezing on the old page.
+ */
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ItemPageShell } from "@/components/item/ItemPageShell";
+import {
+  BrandShell,
+  FormPageShell,
+  ListPageShell,
+  RecapShell,
+  TierListShell,
+  TierListsShell,
+} from "./RouteShells";
+
+const html = (node: ReactNode) => renderToStaticMarkup(node);
+const SPINNER = /animate-spin|data-slot="spinner"/;
+
+describe("the shared route shells", () => {
+  const shells = [
+    ["item", <ItemPageShell key="i" />],
+    ["form", <FormPageShell key="f" label="the form" title="New list" />],
+    ["list", <ListPageShell key="l" label="friends" title="Friends" />],
+    ["tiles", <ListPageShell key="t" label="loved" body="tiles" />],
+    ["tier lists", <TierListsShell key="tl" />],
+    ["tier list", <TierListShell key="t1" />],
+    ["brand", <BrandShell key="b" />],
+    ["recap", <RecapShell key="r" />],
+  ] as const;
+
+  test("each is a LoadingShell with delayed blocks and no spinner", () => {
+    for (const [name, node] of shells) {
+      const out = html(node);
+      assert.match(out, /data-loading-shell=""/, name);
+      assert.match(out, /aria-busy="true"/, name);
+      assert.match(out, /data-slot="shell-blocks"/, name);
+      assert.doesNotMatch(out, SPINNER, name);
+    }
+  });
+
+  test("a static title is real text; a title from data is a block", () => {
+    const known = html(<ListPageShell label="friends" title="Friends" />);
+    assert.match(known, /<p class="t-title[^"]*">Friends<\/p>/);
+    const unknown = html(<FormPageShell label="the list" />);
+    assert.doesNotMatch(unknown, /t-title/);
+  });
+
+  test("the item shell has the hero's Back and More discs and the bleed photo", () => {
+    const out = html(<ItemPageShell />);
+    assert.match(out, /rounded-disc/);
+    assert.match(out, /-mx-4 -mt-4 h-\[300px\]/);
+    assert.match(out, /Loading the drink…/);
+  });
+});
+
+describe("loading boundaries", () => {
+  const app = fileURLToPath(
+    new URL("../../app/(authenticated)", import.meta.url),
+  );
+
+  /** Pages that only redirect, or the dev-only kit: no shell is drawn. */
+  const NO_SHELL = new Set([
+    "brands",
+    "cellars/[cellarId]",
+    "discoveries",
+    "kit",
+    "map/scans",
+    "recipes/ai-generator",
+    "users",
+  ]);
+
+  function pageDirs(dir: string): string[] {
+    const out: string[] = [];
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) out.push(...pageDirs(path));
+      else if (name === "page.tsx") out.push(dir);
+    }
+    return out;
+  }
+
+  const covered = (dir: string): boolean => {
+    for (let d = dir; d.startsWith(app) && d !== app; d = dirname(d)) {
+      if (existsSync(join(d, "loading.tsx"))) return true;
+    }
+    return false;
+  };
+
+  /** Route groups like `(home)` are not URL segments. */
+  const route = (dir: string) =>
+    relative(app, dir)
+      .split("/")
+      .filter((part) => !/^\(.*\)$/.test(part))
+      .join("/");
+
+  test("every signed-in page that renders has a loading.tsx at or above it", () => {
+    const missing = pageDirs(app)
+      .filter((dir) => !NO_SHELL.has(route(dir)))
+      .filter((dir) => !covered(dir))
+      .map(route);
+    assert.deepEqual(missing, []);
+  });
+
+  test("an edit page has its own form shell, not its item's", () => {
+    for (const type of [
+      "wines",
+      "beers",
+      "spirits",
+      "coffees",
+      "sakes",
+      "teas",
+    ]) {
+      assert.ok(
+        existsSync(join(app, type, "[itemId]", "edit", "loading.tsx")),
+        type,
+      );
+      assert.ok(
+        existsSync(
+          join(
+            app,
+            "cellars",
+            "[cellarId]",
+            type,
+            "[itemId]",
+            "edit",
+            "loading.tsx",
+          ),
+        ),
+        type,
+      );
+    }
+  });
+});

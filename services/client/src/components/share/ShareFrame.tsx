@@ -33,7 +33,7 @@ export function ShareFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <header className="flex min-h-14 flex-none items-center justify-between gap-3 border-b border-hair pr-1.5 pl-4">
         <span className="flex items-center gap-2">
           <span

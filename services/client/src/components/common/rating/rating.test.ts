@@ -9,6 +9,7 @@ import {
   normalizeRating,
   RATING_LABELS,
   RATING_VALUES,
+  ratingAtFraction,
   ratingForKey,
   ratingLabel,
   ratingOptionName,
@@ -135,6 +136,24 @@ describe("ratingForKey", () => {
         );
       }
     }
+  });
+});
+
+describe("ratingAtFraction", () => {
+  test("the left half of a star is its half, the right half the whole", () => {
+    assert.equal(ratingAtFraction(0.05), 0.5);
+    assert.equal(ratingAtFraction(0.15), 1);
+    assert.equal(ratingAtFraction(0.65), 3.5);
+    assert.equal(ratingAtFraction(0.7), 3.5);
+    assert.equal(ratingAtFraction(0.71), 4);
+    assert.equal(ratingAtFraction(0.99), 5);
+  });
+
+  test("past either end clamps; never unrated", () => {
+    assert.equal(ratingAtFraction(0), 0.5);
+    assert.equal(ratingAtFraction(-2), 0.5);
+    assert.equal(ratingAtFraction(3), 5);
+    assert.equal(ratingAtFraction(Number.NaN), 0.5);
   });
 });
 

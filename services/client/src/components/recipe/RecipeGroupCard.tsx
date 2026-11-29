@@ -59,6 +59,8 @@ export const RecipeGroupCard = memo<RecipeGroupCardProps>(
             // biome-ignore lint/performance/noImgElement: a free-form URL; next/image would need its host allowlisted.
             <img
               src={imageUrl}
+              loading="lazy"
+              decoding="async"
               alt=""
               className="absolute inset-0 size-full object-cover"
             />

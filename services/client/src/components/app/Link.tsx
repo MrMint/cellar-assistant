@@ -81,10 +81,13 @@ export function Link({
     <NextLink
       data-slot="link"
       className={cn(
-        "rounded-xs underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        // The app's one focus style, the act-ink outline (visual audit 14).
+        // A stretched link draws it inside its card (`-outline-offset-2`),
+        // so a horizontal scroller's clip cannot cut it (audit 13).
+        "rounded-xs underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2",
         UNDERLINE[underline],
         overlay &&
-          "after:absolute after:inset-0 after:content-[''] focus-visible:ring-0 focus-visible:after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50",
+          "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[inherit] focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2",
         className,
       )}
       {...props}

@@ -257,6 +257,10 @@ function RecapFrame({
     swiped.current = true;
     go(dx < 0 ? 1 : -1);
   };
+  /** The browser took the touch (a scroll): this press is no swipe. */
+  const onPointerCancel = () => {
+    downX.current = null;
+  };
   const tap = (step: 1 | -1) => () => {
     if (swiped.current) {
       swiped.current = false;
@@ -369,9 +373,10 @@ function RecapFrame({
             <Segments count={deck ? cards.length + 1 : 0} at={index} />
           </div>
           <div
-            className="relative flex min-h-0 flex-1 flex-col overflow-y-auto rounded-md border border-edge bg-card p-5 md:min-h-[560px] md:flex-none"
+            className="relative flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto rounded-md border border-edge bg-card p-5 md:min-h-[560px] md:flex-none"
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
           >
             {status === "loading" ? (
               <div className="flex flex-col gap-4" aria-hidden>

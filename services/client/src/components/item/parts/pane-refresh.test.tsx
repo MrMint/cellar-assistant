@@ -40,13 +40,18 @@ const callWith = (node: (refresh: () => void) => void, pane?: () => void) => {
 };
 
 describe("useRefreshAfterWrite (F-156)", () => {
-  test("on the page: the router's refresh", () => {
+  /** The router's refresh runs in the background, a macrotask later. */
+  const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("on the page: the router's refresh, in the background", async () => {
     refreshes = 0;
     callWith((refresh) => refresh());
+    assert.equal(refreshes, 0, "never inside the writer's own transition");
+    await later();
     assert.equal(refreshes, 1);
   });
 
-  test("in the pane: the router's refresh and the pane's query again", () => {
+  test("in the pane: the router's refresh and the pane's query again", async () => {
     refreshes = 0;
     let paneReads = 0;
     callWith(
@@ -55,8 +60,9 @@ describe("useRefreshAfterWrite (F-156)", () => {
         paneReads += 1;
       },
     );
+    assert.equal(paneReads, 1, "the pane's own query re-runs at once");
+    await later();
     assert.equal(refreshes, 1);
-    assert.equal(paneReads, 1);
   });
 });
 

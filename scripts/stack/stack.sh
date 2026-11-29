@@ -1553,6 +1553,13 @@ doctor_config() { # doctor_config FIX
         || d_fail "infra/.env created, but BETTER_AUTH_SECRET could not be generated (is openssl installed?)"
       say "created infra/.env from infra/.env.example with a generated BETTER_AUTH_SECRET"
       d_ok "infra/.env created (gitignored; value not printed)"
+      # Measured 2026-11-29: the shared lane's Postgres outlives any one
+      # worktree, so its `jwks` row can be encrypted under another
+      # worktree's secret. Sign-in then lands on "Couldn't load", with
+      # "Failed to decrypt private key" in the actor log.
+      d_cont "a new secret cannot decrypt a \`jwks\` row minted under another one. If sign-in then"
+      d_cont "fails with \"Failed to decrypt private key\" in the actor log, delete it (signs everyone out):"
+      d_cont "  shared lane:  docker exec cellar-stack-postgres-1 psql -U cellar -d cellar -c 'delete from jwks'"
     else
       d_fail "no infra/.env — the actor host exits on boot with \`[auth] BETTER_AUTH_SECRET is required\`"
       d_hint "dev:doctor -- --fix   (copies infra/.env.example and generates a secret)"

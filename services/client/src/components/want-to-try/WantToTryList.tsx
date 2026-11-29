@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { ICON_STROKE, Place, Recipe, WantToTry } from "@/components/app/icons";
 import { InsetSection, ListRow, Page } from "@/components/app/Page";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ApiError } from "@/components/cellar-api/ApiError";
@@ -219,14 +220,10 @@ export function WantToTryList({
         </div>
       )}
       {list.canLoadMore && (
-        <Button
-          variant="outline"
+        <ShowMore
+          pending={list.status === "loadingMore"}
           onClick={() => void list.loadMore()}
-          disabled={list.status === "loadingMore"}
-          aria-busy={list.status === "loadingMore" || undefined}
-        >
-          {list.status === "loadingMore" ? "Loading…" : "Show more"}
-        </Button>
+        />
       )}
     </Page>
   );

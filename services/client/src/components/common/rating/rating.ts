@@ -143,6 +143,18 @@ export function ratingForKey(
 }
 
 /**
+ * The value a drag points at, `fraction` being how far along the row of
+ * stars the pointer is (0 the left edge, 1 the right). The left half of a
+ * star is its half step, the right half the whole star, so the stars fill
+ * to the finger; the left edge and beyond is the minimum, never "unrated".
+ */
+export function ratingAtFraction(fraction: number): number {
+  const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
+  const halves = Math.ceil(f * RATING_MAX * 2);
+  return Math.min(RATING_MAX, Math.max(RATING_MIN, halves * RATING_STEP));
+}
+
+/**
  * How full each of the five stars is, 0–1. A half-step value fills halves
  * only; a display handed an average (4.25) gets the exact fraction.
  */

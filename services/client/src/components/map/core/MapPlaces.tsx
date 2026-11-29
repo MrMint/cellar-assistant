@@ -141,7 +141,7 @@ export function MapPlacesColumn(props: MapPlacesProps) {
     <aside
       data-slot="map-column"
       aria-label="Places"
-      className="flex h-full w-[min(45%,800px)] min-w-[400px] shrink-0 flex-col border-edge border-r bg-bg"
+      className="flex h-full w-[min(45%,800px)] min-w-[400px] shrink-0 flex-col border-edge border-r bg-background"
     >
       <div className="flex flex-col gap-4 border-hair border-b px-6 pt-5 pb-0">
         <div className="flex items-baseline gap-3">

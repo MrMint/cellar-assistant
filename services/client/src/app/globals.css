@@ -478,6 +478,9 @@
   }
   html {
     -webkit-tap-highlight-color: transparent;
+    /* No double-tap-to-zoom on taps (iOS Safari): steppers, stars, deck tap
+       zones and the tab bar respond at once. Pinch zoom stays. */
+    touch-action: manipulation;
     /* Was Joy's CssBaseline: greyscale antialiasing on macOS/iOS. */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -490,6 +493,17 @@
   body {
     background-color: var(--ca-bg);
     color: var(--ca-ink-1);
+    /* A pasted URL or a long unbroken name wraps instead of running past the
+       gutter at 390 px. Breaks only a word that cannot fit. */
+    overflow-wrap: break-word;
+  }
+  /* `touch-none-select` sits on whole sheets and cards; a field inside one
+     must still take a caret, a selection and a paste (iOS Safari). */
+  input,
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
   }
   /* No iOS focus zoom: inputs are never under 16px. */
   input,

@@ -43,7 +43,7 @@ describe("RatingInput markup", () => {
     assert.equal(r[1]?.label, "1 star, Bad");
     assert.equal(r[9]?.label, "5 stars, Outstanding");
     assert.ok(r.every((x) => !x.checked));
-    assert.match(html, /Tap a star to rate/);
+    assert.match(html, /Tap or slide across the stars to rate/);
   });
 
   test("nothing hides the control from VoiceOver or swallows a scroll", () => {
@@ -52,7 +52,9 @@ describe("RatingInput markup", () => {
     for (const m of html.matchAll(/<[a-z]+[^>]*aria-hidden="true"[^>]*>/g)) {
       assert.match(m[0], /^<svg |^<span[^>]*data-slot="star"/);
     }
-    assert.match(html, /\btouch-manipulation\b/);
+    // A vertical swipe over the stars is the page's scroll; sideways is a sweep.
+    assert.match(html, /\btouch-pan-y\b/);
+    assert.match(html, /role="radiogroup"[^>]*data-vaul-no-drag=""/);
     // `touch-none-select` is user-select only; `touch-none` would eat a scroll.
     assert.doesNotMatch(html, /\btouch-none(?![-\w])/);
     assert.doesNotMatch(html, /onpointerleave|onmouseleave/i);

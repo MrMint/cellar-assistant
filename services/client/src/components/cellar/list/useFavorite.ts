@@ -17,6 +17,8 @@ export function useFavorite(
   itemId: string,
   type: ApiItemType,
   value: boolean,
+  /** The server's answer to a landed write (the list's overlay records it). */
+  onLanded?: (favorited: boolean) => void,
 ): { on: boolean; set: (next: boolean) => void } {
   const [, setFavorite] = useMutation(SetFavoriteMutation);
   const commit = useCallback(
@@ -32,11 +34,13 @@ export function useFavorite(
         response.data?.setFavorite,
         "SetFavoritePayload",
       );
-      return result.ok
-        ? { ok: true as const, value: result.data.favorited }
-        : { ok: false as const, message: result.error.message };
+      if (!result.ok) {
+        return { ok: false as const, message: result.error.message };
+      }
+      onLanded?.(result.data.favorited);
+      return { ok: true as const, value: result.data.favorited };
     },
-    [setFavorite, itemId, type],
+    [setFavorite, itemId, type, onLanded],
   );
   const toggle = useOptimisticToggle({
     value,

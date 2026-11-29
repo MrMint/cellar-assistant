@@ -55,7 +55,7 @@ import {
   shelvesOf,
   stripCounts,
 } from "./model";
-import { useBottleKeyWrites } from "./rate";
+import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
 import { Shelves } from "./Shelves";
 
 export type CellarListProps = {
@@ -178,7 +178,7 @@ function BottlePane({
 export function CellarList({
   cellarId,
   cellarName,
-  bottles,
+  bottles: given,
   bottleCount,
   capped,
   search,
@@ -191,6 +191,14 @@ export function CellarList({
 }: CellarListProps) {
   const desktop = useMediaQuery(breakpointUp("md"));
   const navigate = useNavigate();
+  // The page's bottles with the keys' writes drawn before the server answers.
+  const overlay = useListOverlay(given);
+  const bottles = overlay.bottles;
+  const { set: overlaySet, settle: overlaySettle } = overlay;
+  const overlayWrites = useMemo(
+    () => ({ set: overlaySet, settle: overlaySettle }),
+    [overlaySet, overlaySettle],
+  );
   const [pending, startTransition] = useTransition();
 
   // Server state: a search and the Show segment fetch again.
@@ -273,7 +281,7 @@ export function CellarList({
   const [paneOpen, setPaneOpen] = useState(false);
   const paneBottle =
     selected === null ? undefined : byKey.get(selected)?.bottle;
-  const keyWrites = useBottleKeyWrites(paneBottle);
+  const keyWrites = useBottleKeyWrites(paneBottle, overlay);
 
   const onPeek = useCallback(
     (key: string) => {
@@ -383,238 +391,240 @@ export function CellarList({
   };
 
   return (
-    <div className="md:flex md:items-start" data-slot="cellar-list">
-      <div ref={gridRef} className="flex min-w-0 flex-1 flex-col gap-4">
-        <header
-          data-slot="cellar-list-top"
-          className="sticky -top-4 z-20 -mx-4 -mt-4 flex flex-col gap-3 border-hair border-b bg-background px-4 pt-3 pb-3"
-        >
-          <div className="flex min-h-11 items-center gap-2">
-            <Link
-              href="/cellars"
-              aria-label="Cellars"
-              className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-            >
-              <ChevronLeft aria-hidden className="size-6" />
-            </Link>
-            <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-baseline md:gap-2">
-              <h1 className="t-title m-0 line-clamp-2 break-words text-ink">
-                {cellarName}
-              </h1>
-              <span
-                className="t-cap tabular text-ink-2"
-                data-slot="cellar-list-count"
-              >
-                {bottlesLabel(bottleCount, capped)}
-              </span>
-            </div>
-            {canEdit && (
-              <Link
-                href={`/cellars/${cellarId}/edit`}
-                className="t-head flex h-11 min-w-11 items-center justify-center rounded-md px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-              >
-                Edit
-              </Link>
-            )}
-            <SegmentedControl
-              aria-label="View"
-              value={view}
-              onValueChange={setView}
-              options={VIEWS}
-              className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-            <SearchField
-              aria-label="Search this cellar"
-              placeholder={`Search ${cellarName}`}
-              defaultValue={search}
-              debounceTimeout={300}
-              searching={pending}
-              onDebounced={(value) =>
-                void setSearch(value.trim() === "" ? null : value)
-              }
-              className="min-w-0 flex-1 md:max-w-80 md:flex-none md:basis-80"
-            />
-            <ArrangeSheet
-              arrangement={arrangement}
-              onArrangementChange={setArrangement}
-              status={status}
-              onStatusChange={(next) =>
-                void setStatus(next === "in-cellar" ? null : next)
-              }
-              statusCounts={statusCounts}
-              onJump={openJump}
-              searching={searching}
-            />
-            {body === undefined && (
-              <CountFilters<"OPEN" | ApiItemType>
-                aria-label="Show only"
-                lead={counts.open}
-                cells={counts.kinds.map((kind) => ({
-                  ...kind,
-                  glyph: itemTypeTokens[kind.value].glyph,
-                }))}
-                value={filter}
-                onValueChange={setFilter}
-                className="max-md:basis-full md:min-w-0 md:flex-1"
-              />
-            )}
-          </div>
-        </header>
-
-        {needsDetails > 0 && (
-          <Link
-            href={`/needs-details?cellar=${cellarId}`}
-            data-slot="cellar-needs-details"
-            className="t-head flex min-h-11 items-center justify-between rounded-md border border-edge bg-card px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+    <ListOverlayContext.Provider value={overlayWrites}>
+      <div className="md:flex md:items-start" data-slot="cellar-list">
+        <div ref={gridRef} className="flex min-w-0 flex-1 flex-col gap-4">
+          <header
+            data-slot="cellar-list-top"
+            className="sticky -top-4 z-20 -mx-4 -mt-4 flex flex-col gap-3 border-hair border-b bg-background px-4 pt-3 pb-3"
           >
-            <span>Needs details</span>
-            <span className="t-cap tabular text-ink-2">
-              {needsDetailsLabel(needsDetails)}
-            </span>
-          </Link>
-        )}
+            <div className="flex min-h-11 items-center gap-2">
+              <Link
+                href="/cellars"
+                aria-label="Cellars"
+                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+              >
+                <ChevronLeft aria-hidden className="size-6" />
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-baseline md:gap-2">
+                <h1 className="t-title m-0 line-clamp-2 break-words text-ink">
+                  {cellarName}
+                </h1>
+                <span
+                  className="t-cap tabular text-ink-2"
+                  data-slot="cellar-list-count"
+                >
+                  {bottlesLabel(bottleCount, capped)}
+                </span>
+              </div>
+              {canEdit && (
+                <Link
+                  href={`/cellars/${cellarId}/edit`}
+                  className="t-head flex h-11 min-w-11 items-center justify-center rounded-md px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                >
+                  Edit
+                </Link>
+              )}
+              <SegmentedControl
+                aria-label="View"
+                value={view}
+                onValueChange={setView}
+                options={VIEWS}
+                className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+              <SearchField
+                aria-label="Search this cellar"
+                placeholder={`Search ${cellarName}`}
+                defaultValue={search}
+                debounceTimeout={300}
+                searching={pending}
+                onDebounced={(value) =>
+                  void setSearch(value.trim() === "" ? null : value)
+                }
+                className="min-w-0 flex-1 md:max-w-80 md:flex-none md:basis-80"
+              />
+              <ArrangeSheet
+                arrangement={arrangement}
+                onArrangementChange={setArrangement}
+                status={status}
+                onStatusChange={(next) =>
+                  void setStatus(next === "in-cellar" ? null : next)
+                }
+                statusCounts={statusCounts}
+                onJump={openJump}
+                searching={searching}
+              />
+              {body === undefined && (
+                <CountFilters<"OPEN" | ApiItemType>
+                  aria-label="Show only"
+                  lead={counts.open}
+                  cells={counts.kinds.map((kind) => ({
+                    ...kind,
+                    glyph: itemTypeTokens[kind.value].glyph,
+                  }))}
+                  value={filter}
+                  onValueChange={setFilter}
+                  className="max-md:basis-full md:min-w-0 md:flex-1"
+                />
+              )}
+            </div>
+          </header>
 
-        {body !== undefined ? (
-          body
-        ) : empty ? (
-          searching ? (
-            <NoMatch
-              title={noMatchTitle(search)}
-              action="Clear search"
-              onAction={clearSearch}
+          {needsDetails > 0 && (
+            <Link
+              href={`/needs-details?cellar=${cellarId}`}
+              data-slot="cellar-needs-details"
+              className="t-head flex min-h-11 items-center justify-between rounded-md border border-edge bg-card px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            >
+              <span>Needs details</span>
+              <span className="t-cap tabular text-ink-2">
+                {needsDetailsLabel(needsDetails)}
+              </span>
+            </Link>
+          )}
+
+          {body !== undefined ? (
+            body
+          ) : empty ? (
+            searching ? (
+              <NoMatch
+                title={noMatchTitle(search)}
+                action="Clear search"
+                onAction={clearSearch}
+              />
+            ) : (
+              <NoMatch
+                title={filter === "OPEN" ? "Nothing open" : "No bottle here"}
+                action="Show all"
+                onAction={() => setFilter(null)}
+              />
+            )
+          ) : shelves !== null ? (
+            <Shelves
+              shelves={shelves}
+              onSeeAll={(shelf) => {
+                feedback("tick");
+                setArrangement(shelf.seeAll.arrangement);
+                setFilter(shelf.seeAll.filter);
+              }}
+              onPeek={onPeek}
+              onOpen={desktop ? onOpen : undefined}
+              selectedKey={selected}
+              selectedBy={selectedBy}
             />
           ) : (
-            <NoMatch
-              title={filter === "OPEN" ? "Nothing open" : "No bottle here"}
-              action="Show all"
-              onAction={() => setFilter(null)}
+            <ListBody
+              sections={sections}
+              view={view}
+              onPeek={onPeek}
+              onOpen={desktop ? onOpen : undefined}
+              selectedKey={selected}
+              selectedBy={selectedBy}
             />
-          )
-        ) : shelves !== null ? (
-          <Shelves
-            shelves={shelves}
-            onSeeAll={(shelf) => {
-              feedback("tick");
-              setArrangement(shelf.seeAll.arrangement);
-              setFilter(shelf.seeAll.filter);
+          )}
+
+          {elsewhere}
+        </div>
+
+        {desktop && paneBottle !== undefined && (
+          <div className="sticky top-0 -my-4 -mr-4 ml-4 h-dvh shrink-0">
+            <BottlePane
+              bottle={paneBottle}
+              cellarId={cellarId}
+              open={paneOpen}
+              onClose={() => setPaneOpen(false)}
+              onPrevious={
+                (byKey.get(paneBottle.key)?.index ?? 0) > 0
+                  ? () => step(-1)
+                  : undefined
+              }
+              onNext={
+                (byKey.get(paneBottle.key)?.index ?? order.length) <
+                order.length - 1
+                  ? () => step(1)
+                  : undefined
+              }
+              onExpand={() => navigate.push(paneBottle.href)}
+            />
+          </div>
+        )}
+
+        {keysOn && (
+          <ListKeys
+            onMove={(key) => {
+              const move = moveOf(key);
+              if (move === null) return;
+              const grid = gridRef.current?.querySelector(
+                `[data-slot="cellar-grid"][data-view="tiles"] > section > div`,
+              );
+              const next = moveSelection(
+                order.map((b) => b.key),
+                selected,
+                move,
+                view === "rows" ? 1 : columnsOf(grid ?? null),
+              );
+              if (next !== null && next !== selected) feedback("tick");
+              select(next, "keyboard");
             }}
-            onPeek={onPeek}
-            onOpen={desktop ? onOpen : undefined}
-            selectedKey={selected}
-            selectedBy={selectedBy}
-          />
-        ) : (
-          <ListBody
-            sections={sections}
-            view={view}
-            onPeek={onPeek}
-            onOpen={desktop ? onOpen : undefined}
-            selectedKey={selected}
-            selectedBy={selectedBy}
+            onEnter={(event) => {
+              const target = event.target;
+              if (
+                target instanceof HTMLElement &&
+                target.closest(
+                  "button, a, [role=radio], [role=menuitemradio]",
+                ) !== null &&
+                target.closest(
+                  '[data-slot="cellar-list-tile"], [data-slot="cellar-list-row"]',
+                ) === null
+              ) {
+                target.click();
+                return;
+              }
+              if (selected === null) return;
+              feedback("press");
+              setPaneOpen(true);
+            }}
+            onClear={() => {
+              if (selected === null) return;
+              feedback("tick");
+              select(null, null);
+            }}
+            onOpenPage={() => {
+              if (paneBottle !== undefined) navigate.push(paneBottle.href);
+            }}
+            onToggleView={() => {
+              feedback("tick");
+              setView(view === "tiles" ? "rows" : "tiles");
+            }}
+            onFavourite={() => {
+              if (paneBottle !== undefined) keyWrites.favourite(paneBottle);
+            }}
+            onRate={(score) => {
+              if (paneBottle !== undefined) keyWrites.rate(paneBottle, score);
+            }}
           />
         )}
 
-        {elsewhere}
-      </div>
-
-      {desktop && paneBottle !== undefined && (
-        <div className="sticky top-0 -my-4 -mr-4 ml-4 h-dvh shrink-0">
-          <BottlePane
-            bottle={paneBottle}
-            cellarId={cellarId}
-            open={paneOpen}
-            onClose={() => setPaneOpen(false)}
-            onPrevious={
-              (byKey.get(paneBottle.key)?.index ?? 0) > 0
-                ? () => step(-1)
-                : undefined
-            }
-            onNext={
-              (byKey.get(paneBottle.key)?.index ?? order.length) <
-              order.length - 1
-                ? () => step(1)
-                : undefined
-            }
-            onExpand={() => navigate.push(paneBottle.href)}
-          />
-        </div>
-      )}
-
-      {keysOn && (
-        <ListKeys
-          onMove={(key) => {
-            const move = moveOf(key);
-            if (move === null) return;
-            const grid = gridRef.current?.querySelector(
-              `[data-slot="cellar-grid"][data-view="tiles"] > section > div`,
-            );
-            const next = moveSelection(
-              order.map((b) => b.key),
-              selected,
-              move,
-              view === "rows" ? 1 : columnsOf(grid ?? null),
-            );
-            if (next !== null && next !== selected) feedback("tick");
-            select(next, "keyboard");
+        <QuickLook
+          open={peek !== null}
+          onOpenChange={(open) => {
+            if (!open) setPeek(null);
           }}
-          onEnter={(event) => {
-            const target = event.target;
-            if (
-              target instanceof HTMLElement &&
-              target.closest(
-                "button, a, [role=radio], [role=menuitemradio]",
-              ) !== null &&
-              target.closest(
-                '[data-slot="cellar-list-tile"], [data-slot="cellar-list-row"]',
-              ) === null
-            ) {
-              target.click();
-              return;
-            }
-            if (selected === null) return;
-            feedback("press");
-            setPaneOpen(true);
-          }}
-          onClear={() => {
-            if (selected === null) return;
-            feedback("tick");
-            select(null, null);
-          }}
-          onOpenPage={() => {
-            if (paneBottle !== undefined) navigate.push(paneBottle.href);
-          }}
-          onToggleView={() => {
-            feedback("tick");
-            setView(view === "tiles" ? "rows" : "tiles");
-          }}
-          onFavourite={() => {
-            if (paneBottle !== undefined) keyWrites.favourite(paneBottle);
-          }}
-          onRate={(score) => {
-            if (paneBottle !== undefined) keyWrites.rate(paneBottle, score);
-          }}
+          items={peekItems}
+          index={peek ?? 0}
+          onIndexChange={setPeek}
         />
-      )}
-
-      <QuickLook
-        open={peek !== null}
-        onOpenChange={(open) => {
-          if (!open) setPeek(null);
-        }}
-        items={peekItems}
-        index={peek ?? 0}
-        onIndexChange={setPeek}
-      />
-      <JumpSheet
-        open={jumpOpen}
-        onOpenChange={setJumpOpen}
-        title={grouped ? "Jump to a maker" : "Jump to a letter"}
-        letters={letters}
-        onJump={jump}
-      />
-    </div>
+        <JumpSheet
+          open={jumpOpen}
+          onOpenChange={setJumpOpen}
+          title={grouped ? "Jump to a maker" : "Jump to a letter"}
+          letters={letters}
+          onJump={jump}
+        />
+      </div>
+    </ListOverlayContext.Provider>
   );
 }
 

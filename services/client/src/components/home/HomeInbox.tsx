@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
+  type Ref,
   useEffect,
   useMemo,
   useRef,
@@ -247,9 +248,9 @@ export function HomeInbox({
           />
           <ul
             aria-label="Waiting on you"
-            className="m-0 grid list-none grid-cols-1 gap-px overflow-hidden rounded-md border border-edge bg-rule p-0 md:grid-cols-2"
+            className="relative m-0 grid list-none grid-cols-1 gap-px overflow-hidden rounded-md border border-edge bg-rule p-0 md:grid-cols-2"
           >
-            <AnimatePresence initial={false}>
+            <AnimatePresence initial={false} mode="popLayout">
               {shown.map((item) => (
                 <Collapse key={item.id}>
                   <InboxRow
@@ -314,13 +315,26 @@ export const trayJobs = (
   return entries;
 };
 
-/** A row leaving the list collapses (design §4.7: removals, 160 ms). */
-function Collapse({ children }: { children: ReactNode }) {
+/**
+ * A row leaving the list fades (design §4.7: removals, 160 ms) while the rows
+ * after it move up into its place, on transform: the presence pops it out of
+ * the flow (`popLayout`, so the list is `relative`) and the siblings'
+ * `layout="position"` slides them. No `height` animation, which reflowed the
+ * whole of Home every frame of a dismissal (visual audit 9).
+ */
+function Collapse({
+  children,
+  ref,
+}: {
+  children: ReactNode;
+  ref?: Ref<HTMLLIElement>;
+}) {
   return (
     <motion.li
+      ref={ref}
       layout="position"
       initial={false}
-      exit={{ opacity: 0, height: 0 }}
+      exit={{ opacity: 0 }}
       transition={tween("short")}
       className="overflow-hidden bg-card"
     >
@@ -538,8 +552,8 @@ function AiJobTray({
       aria-live="polite"
       className="overflow-hidden rounded-md border border-edge bg-card"
     >
-      <ul className="m-0 flex list-none flex-col divide-y divide-rule p-0">
-        <AnimatePresence initial={false}>
+      <ul className="relative m-0 flex list-none flex-col divide-y divide-rule p-0">
+        <AnimatePresence initial={false} mode="popLayout">
           {shown.map(({ key, jobs: group }) => {
             const [job] = group;
             return (

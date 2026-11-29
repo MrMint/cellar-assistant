@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useMutation } from "urql";
 import { ICON_STROKE, Star } from "@/components/app/icons";
@@ -11,6 +10,7 @@ import { notify } from "@/components/app/notify";
 import { CellarTile } from "@/components/app/parts/CellarTile";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { Button } from "@/components/ui/button";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import {
   OpenCellarItemMutation,
   UpdateCellarItemMutation,
@@ -82,7 +82,7 @@ export function ContinueSection({
             title="Open"
             count={Math.max(total, bottles.length)}
           />
-          <ul className="-mx-4 m-0 flex list-none snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+          <ul className="-mx-4 m-0 flex list-none snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 -mt-1 py-1 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:px-0 [&::-webkit-scrollbar]:hidden">
             {rail.map(({ bottle, badge }) => (
               <li
                 key={bottle.id}
@@ -144,7 +144,7 @@ export function ContinueSection({
  * so it never matched the rows "Show more" reaches, nor dropped on an Open.
  */
 function DrinkSoon({ rows }: { rows: readonly SealedSoon[] }) {
-  const router = useRouter();
+  const refresh = useBackgroundRefresh();
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const [more, setMore] = useState(false);
   const [, openItem] = useMutation(OpenCellarItemMutation);
@@ -188,11 +188,11 @@ function DrinkSoon({ rows }: { rows: readonly SealedSoon[] }) {
           feedback("refuse");
           notify(`${row.name} is still open`, { tone: "error" });
         }
-        router.refresh();
+        refresh();
       },
       // Swiped away or timed out, Home reads again: the bottle joins Open.
-      onAutoClose: () => router.refresh(),
-      onClose: () => router.refresh(),
+      onAutoClose: () => refresh(),
+      onClose: () => refresh(),
     });
   };
 

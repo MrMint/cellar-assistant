@@ -36,7 +36,13 @@ function Plate({ thumb }: { thumb: RowThumb }) {
       return (
         <span className={well}>
           {/* biome-ignore lint/performance/noImgElement: a free-form URL; next/image would need its host allowlisted. */}
-          <img src={thumb.url} alt="" className="size-full object-cover" />
+          <img
+            src={thumb.url}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
         </span>
       );
     case "item":

@@ -4,9 +4,8 @@ import { useEffect, useRef } from "react";
 import { Link } from "@/components/app/Link";
 import { InsetSection } from "@/components/app/Page";
 import { Score } from "@/components/app/Score";
+import { ShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { unwrapResult } from "@/lib/api/result";
 import { toPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
@@ -132,16 +131,10 @@ export function FinishedDiary({
 
       {list.failure !== null && <ApiError error={list.failure} />}
       {list.hasNextPage && (
-        <Button
-          variant="ghost"
-          className="self-center"
-          disabled={list.status === "loadingMore"}
-          aria-busy={list.status === "loadingMore" || undefined}
+        <ShowMore
+          pending={list.status === "loadingMore"}
           onClick={() => void list.loadMore()}
-        >
-          {list.status === "loadingMore" && <Spinner aria-hidden />}
-          Show more
-        </Button>
+        />
       )}
     </div>
   );

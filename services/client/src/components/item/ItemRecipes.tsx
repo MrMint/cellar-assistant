@@ -79,6 +79,8 @@ export const ItemRecipes = ({
                   // biome-ignore lint/performance/noImgElement: a recipe's own image URL has no `remotePatterns` entry.
                   <img
                     src={recipe.image_url}
+                    loading="lazy"
+                    decoding="async"
                     alt={recipe.name}
                     width={48}
                     height={48}

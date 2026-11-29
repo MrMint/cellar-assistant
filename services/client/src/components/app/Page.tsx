@@ -161,7 +161,9 @@ export function PageHero({
       </div>
       <div className="flex flex-col gap-1.5 px-4 pt-1 pb-3">
         <div className="flex items-start gap-2">
-          <h1 className="t-title m-0 min-w-0 flex-1 text-ink">{title}</h1>
+          <h1 className="t-title m-0 min-w-0 flex-1 text-balance wrap-break-word text-ink">
+            {title}
+          </h1>
           {heart}
         </div>
         {meta !== undefined && <p className="t-cap m-0 text-ink-2">{meta}</p>}

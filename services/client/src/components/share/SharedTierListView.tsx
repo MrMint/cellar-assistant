@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { ICON_STROKE, Place } from "@/components/app/icons";
 import {
   type Band,
@@ -61,11 +62,13 @@ const isBand = (band: number): band is Band => band >= 1 && band <= 5;
 function Thumb({ entry }: { entry: SharedTierListEntryView }) {
   if (entry.imageUrl !== null) {
     return (
-      // biome-ignore lint/performance/noImgElement: a presigned file URL that expires; the optimiser would cache it under a key that stops working.
-      <img
+      // A stable presigned URL (one per object per window), so the
+      // optimiser's cache holds: `imagesConfig` in next.config.mjs.
+      <Image
         src={entry.imageUrl}
         alt=""
-        loading="lazy"
+        width={48}
+        height={48}
         className="size-12 shrink-0 rounded-md bg-raised object-cover"
       />
     );
@@ -176,7 +179,7 @@ export function SharedTierListView({
               data-band={group.band}
               className="flex flex-col"
             >
-              <h2 className="sticky top-0 z-10 m-0 flex min-h-11 items-center gap-2 bg-bg">
+              <h2 className="sticky top-0 z-10 m-0 flex min-h-11 items-center gap-2 bg-background">
                 {isBand(group.band) && <BandMarker band={group.band} />}
                 <span className="t-head flex-1 text-ink">{label}</span>
                 <span className="t-cap tabular text-ink-3">

@@ -20,12 +20,22 @@ const writes: { input?: unknown; reviewId?: string }[] = [];
 mock.module("urql", () => ({
   useMutation: () => [
     {},
-    async (variables: { input?: unknown; reviewId?: string }) => {
+    async (variables: {
+      input?: { score?: number; text?: string };
+      reviewId?: string;
+    }) => {
       writes.push(variables);
+      // The saved row echoes what was written, as the API's does.
+      const row = {
+        __typename: "ItemReview",
+        id: "r-1",
+        score: variables.input?.score,
+        text: variables.input?.text ?? null,
+      };
       return {
         data: {
-          addItemReview: { __typename: "ItemReview", id: "r-1" },
-          updateItemReview: { __typename: "ItemReview", id: "r-1" },
+          addItemReview: row,
+          updateItemReview: row,
           deleteItemReview: { __typename: "DeletedItemReview", id: "r-1" },
         },
       };
@@ -70,6 +80,8 @@ mock.module("../common/RichTextEditor", () => ({
 }));
 mock.module("../common/rich-text", () => ({
   plainTextFromRichText: (text: string) => text,
+  richTextFromReviewText: (text: unknown) =>
+    typeof text === "string" ? text : null,
 }));
 
 const { act } = await import("react");
@@ -154,6 +166,32 @@ describe("the rating editor (F-146)", () => {
       type: "BEER",
       reviewId: "r-1",
     });
+  });
+});
+
+describe("a save shows at once (polish § 4)", () => {
+  test("Save closes on the new score before the page has re-read", async () => {
+    await render(saved);
+    await click("Change your rating");
+    await click("pick 2");
+    await click("Save");
+    // No new `myReview` yet: the refresh runs in the background.
+    assert.ok(button("Change your rating"));
+    assert.equal(
+      document.querySelector('[data-testid="your-rating"] .t-score')
+        ?.textContent,
+      "2.0",
+    );
+  });
+
+  test("Remove rating shows Rate it at once, and the refreshed page takes over", async () => {
+    await render(saved);
+    await click("Change your rating");
+    await click("Remove rating");
+    assert.ok(button("Rate it"));
+    // The page arrives with a review again (another tab, say): it wins.
+    await render({ ...saved, score: 3 });
+    assert.ok(button("Change your rating"));
   });
 });
 

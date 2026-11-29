@@ -7,15 +7,20 @@ import { RatingInput } from "@/components/app/RatingInput";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { useRefreshAfterWrite } from "@/components/item/parts/pane-refresh";
 import { Button } from "@/components/ui/button";
+import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import {
   AddItemReviewMutation,
   DeleteItemReviewMutation,
+  ItemReviewFragment,
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { RichTextEditor } from "../common/RichTextEditor";
-import { plainTextFromRichText } from "../common/rich-text";
+import {
+  plainTextFromRichText,
+  richTextFromReviewText,
+} from "../common/rich-text";
 import { LoadingButton } from "../item/LoadingButton";
 
 export type AddReviewProps = {
@@ -50,12 +55,23 @@ export type AddReviewProps = {
  * - The text is stored as the editor's serialized state, as before
  *   (`JSON.stringify(editorState)`), so old and new rows read the same way.
  */
+type Review = NonNullable<AddReviewProps["myReview"]>;
+
 export const AddReview = ({
   itemId,
   type,
-  myReview = null,
+  myReview: given = null,
 }: AddReviewProps) => {
   const refreshAfterWrite = useRefreshAfterWrite();
+  // Polish § 4: what the last write saved, shown at once while the page
+  // re-reads in the background. It answers only for the `myReview` it was
+  // saved over; the refreshed page brings a new one, which takes over.
+  const [saved, setSaved] = useState<{
+    over: Review | null;
+    review: Review | null;
+  } | null>(null);
+  const myReview =
+    saved !== null && saved.over === given ? saved.review : given;
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   // F-146 / F-147: the editor's draft. It is seeded from the saved review
@@ -77,7 +93,8 @@ export const AddReview = ({
 
   const canSubmit = score !== undefined && score > 0;
 
-  const finish = () => {
+  const finish = (review: Review | null) => {
+    setSaved({ over: given, review });
     setOpen(false);
     refreshAfterWrite();
   };
@@ -101,6 +118,7 @@ export const AddReview = ({
           setError(result.error.message);
           return;
         }
+        finish(reviewOf(result.data));
       } else {
         const result = unwrapResult(
           (
@@ -117,8 +135,8 @@ export const AddReview = ({
           setError(result.error.message);
           return;
         }
+        finish(reviewOf(result.data));
       }
-      finish();
     });
   };
 
@@ -135,7 +153,7 @@ export const AddReview = ({
         setError(result.error.message);
         return;
       }
-      finish();
+      finish(null);
     });
   };
 
@@ -244,3 +262,13 @@ export const AddReview = ({
     </section>
   );
 };
+
+/** The saved row, as the form reads a review. */
+function reviewOf(data: FragmentOf<typeof ItemReviewFragment>): Review {
+  const row = readFragment(ItemReviewFragment, data);
+  return {
+    id: row.id,
+    score: row.score,
+    text: richTextFromReviewText(row.text),
+  };
+}

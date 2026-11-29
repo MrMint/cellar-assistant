@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext } from "react";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import type { PageQuery } from "../page-lists";
 
 /**
@@ -10,6 +10,8 @@ import type { PageQuery } from "../page-lists";
  * underneath but never the pane. The pane puts its query's re-run here, and
  * the item's own writers refresh through `useRefreshAfterWrite`, which does
  * both. On the item page there is no pane: it is the router's refresh alone.
+ * The router's refresh runs in the background (`useBackgroundRefresh`), so a
+ * writer's pending state ends when its write answers.
  */
 const PaneRefreshContext = createContext<(() => void) | null>(null);
 
@@ -17,12 +19,12 @@ export const PaneRefreshProvider = PaneRefreshContext.Provider;
 
 /** What a write in the item's sections calls once it has landed. */
 export function useRefreshAfterWrite(): () => void {
-  const router = useRouter();
+  const refresh = useBackgroundRefresh();
   const pane = useContext(PaneRefreshContext);
   return useCallback(() => {
-    router.refresh();
+    refresh();
     pane?.();
-  }, [router, pane]);
+  }, [refresh, pane]);
 }
 
 type QueryClient = {

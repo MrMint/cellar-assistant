@@ -110,7 +110,7 @@ export default async function RootLayout({
           <NuqsAdapter>
             <AppClientProviders>
               <FeedbackProvider>
-                <div className="flex h-dvh w-screen pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+                <div className="flex h-dvh w-full pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
                   {children}
                 </div>
               </FeedbackProvider>

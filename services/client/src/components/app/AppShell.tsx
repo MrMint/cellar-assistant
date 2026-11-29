@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { mainContentProps } from "./main-content";
@@ -13,6 +13,7 @@ import { PullIndicator } from "./overlays/PullIndicator";
 import { usePointerDownPrefetch } from "./prefetch";
 import { RouteTransition } from "./RouteTransition";
 import { SideRail } from "./SideRail";
+import { useShellScrollRestore } from "./scroll-restore";
 import { TabBar } from "./TabBar";
 import { useNavigate } from "./useNavigate";
 
@@ -82,6 +83,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // The installed app's gestures (standalone only; each hook checks).
   const scrollerRef = useRef<HTMLElement | null>(null);
+  // A push starts at the top; Back and Forward put the scroller where that
+  // page was (perf audit 7).
+  const search = useSearchParams()?.toString() ?? "";
+  useShellScrollRestore(
+    scrollerRef,
+    pathname,
+    search === "" ? "" : `?${search}`,
+  );
   const router = useRouter();
   const navigate = useNavigate();
   const [hasHistory, setHasHistory] = useState(false);

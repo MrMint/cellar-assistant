@@ -45,7 +45,7 @@
     "check:fix": "biome check --write .",
     "check:builds": "node scripts/check-blocked-builds.mjs",
     "update:all": "bun update --latest --interactive",
-    "stack:up": "docker compose -f infra/docker-compose.yml up -d",
+    "stack:up": "scripts/stack/shared-up.sh",
     "stack:down": "docker compose -f infra/docker-compose.yml down",
     "stack:logs": "docker compose -f infra/docker-compose.yml logs -f",
     "stack:client:build": "scripts/stack/client.sh build",

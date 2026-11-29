@@ -14,7 +14,6 @@ import { feedback } from "@/lib/feedback";
 import { type Page, pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { cn } from "@/lib/utils";
-import { useScrollPositionRestore } from "@/utilities/hooks";
 import { ListCard } from "./lists/ListCard";
 import { NewListSheet } from "./lists/ListSheets";
 import { type ListCardData, listsIndexQueryFor } from "./lists/queries";
@@ -87,12 +86,10 @@ function SectionError({
 function ListsSection({
   section,
   seed,
-  onBeforeNavigate,
   onNew,
 }: {
   section: SectionKey;
   seed: TierListSectionSeed;
-  onBeforeNavigate: () => void;
   onNew: () => void;
 }) {
   const headingId = useId();
@@ -145,7 +142,7 @@ function ListsSection({
         >
           {list.rows.map((row) => (
             <li key={row.id} className="min-w-0">
-              <ListCard list={row} mine={mine} onNavigate={onBeforeNavigate} />
+              <ListCard list={row} mine={mine} />
             </li>
           ))}
         </ul>
@@ -179,15 +176,14 @@ export function TierListsPage({
 }: {
   sections: Record<SectionKey, TierListSectionSeed>;
 }) {
-  // Back from a list lands where the index was.
-  const { sentinelRef, saveScrollPosition } = useScrollPositionRestore();
+  // Back from a list lands where the index was: the shell restores it
+  // (`app/scroll-restore.ts`).
   const [newOpen, setNewOpen] = useState(false);
   const mineEmpty =
     sections.MINE.page.rows.length === 0 && sections.MINE.failure === null;
   const openNew = () => setNewOpen(true);
   return (
     <div className="flex flex-col gap-6">
-      <div ref={sentinelRef} hidden />
       <header className="flex min-h-11 items-center justify-between gap-3">
         <h1 className="t-title m-0 text-ink">Lists</h1>
         {!mineEmpty && (
@@ -202,7 +198,6 @@ export function TierListsPage({
           key={section}
           section={section}
           seed={sections[section]}
-          onBeforeNavigate={saveScrollPosition}
           onNew={openNew}
         />
       ))}

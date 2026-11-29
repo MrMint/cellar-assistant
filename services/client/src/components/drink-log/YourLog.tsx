@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
@@ -390,11 +391,12 @@ function LogEntry({ row, onMore }: { row: DrinkLogRow; onMore?: () => void }) {
           )}
         </div>
         {row.photoUrl !== null && (
-          // biome-ignore lint/performance/noImgElement: a presigned URL that expires; next/image would cache it past its life
-          <img
+          <Image
             src={row.photoUrl}
             alt=""
-            className="size-11 shrink-0 rounded-sm object-cover"
+            width={44}
+            height={44}
+            className="size-11 shrink-0 rounded-sm bg-raised object-cover"
           />
         )}
         {onMore !== undefined && (
