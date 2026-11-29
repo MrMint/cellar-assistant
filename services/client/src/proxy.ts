@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { itemTypeFromSegment } from "./components/item-api/itemTypes";
 import { authOrigin } from "./lib/api/config";
 import { checkSession, SESSION_CHECKED_COOKIE } from "./lib/api/session-check";
 import {
@@ -19,6 +18,7 @@ import {
 } from "./lib/share/proxy-status";
 import {
   isPublicSharePath,
+  itemTypeOfSegment,
   publicPath,
   shareTargetOf,
 } from "./lib/share/routes";
@@ -99,7 +99,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     document &&
     addType !== undefined &&
     `/add/${addType}` !== UNAVAILABLE.addItem &&
-    itemTypeFromSegment(addType) === null
+    itemTypeOfSegment(addType) === null
   ) {
     return rewriteTo(request, UNAVAILABLE.addItem);
   }
