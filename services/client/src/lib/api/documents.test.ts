@@ -149,6 +149,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/search/recipe-spirit-chips.ts": recipeSpiritChips,
   "components/search/universal-search.ts": universalSearch,
   "components/share/queries.ts": shareQueries,
+  "lib/share/proxy-status.ts": await import("@/lib/share/proxy-status"),
   "components/taste/compare/queries.ts": tasteCompareQueries,
   "components/taste/queries.ts": tasteQueries,
   "components/tier-list/fragments.ts": tierListFragments,

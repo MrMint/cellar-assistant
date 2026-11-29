@@ -66,8 +66,12 @@ describe("loading boundaries", () => {
     new URL("../../app/(authenticated)", import.meta.url),
   );
 
-  /** Pages that only redirect, or the dev-only kit: no shell is drawn. */
+  /**
+   * Pages that only redirect, the dev-only kit, and the proxy's prerendered
+   * 404 page (`lib/share/proxy-status.ts`): no shell is drawn.
+   */
   const NO_SHELL = new Set([
+    "add/unavailable",
     "brands",
     "cellars/[cellarId]",
     "discoveries",

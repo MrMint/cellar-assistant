@@ -14,8 +14,10 @@ import { revalidatePath } from "next/cache";
  * current page in the action's own response (bundled docs:
  * 03-api-reference/04-functions/revalidatePath.md, "Revalidating all
  * data"), so it replaces the refresh rather than adding a second request.
- * There is no server-side data cache here (every page is force-dynamic), so
- * nothing else is invalidated. `completeSignOut` uses the same call.
+ * There is no server-side data cache here (Cache Components: no user data is
+ * under `"use cache"`, so every signed-in read runs per request), so nothing
+ * else is invalidated; under Partial Prefetching the call also refreshes the
+ * prefetched route shells. `completeSignOut` uses the same call.
  */
 export async function invalidatePages(): Promise<void> {
   revalidatePath("/", "layout");

@@ -2,19 +2,13 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { cookies } from "next/headers";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { SkipLink } from "@/components/app/SkipLink";
 import AppClientProviders from "@/components/providers/AppClientProviders";
 import { FeedbackProvider } from "@/components/providers/FeedbackProvider";
 import SerwistClientProvider from "@/components/providers/SerwistClientProvider";
 import { AppleSplashScreens } from "@/components/pwa/AppleSplashScreens";
-import {
-  readThemeChoice,
-  THEME_COLOR,
-  THEME_SCRIPT,
-  themeHtmlProps,
-} from "@/lib/theme";
+import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 // B05 route motion; after globals.css, and its own file (L26).
 import "./view-transitions.css";
@@ -30,29 +24,23 @@ const inter = Inter({
   display: "swap",
 });
 /**
- * The browser chrome follows the theme: one colour for Dark or Light, the
- * OS's for Phone. The pre-paint script rewrites them when the choice changes.
+ * The browser chrome follows the theme. Static, so the root layout reads no
+ * cookie and every route can prerender its shell (Cache Components): the
+ * tags carry the OS's pair (Phone, the default), and the pre-paint script
+ * rewrites both to the one colour for Dark or Light from the `theme` cookie
+ * before first paint, and again when the choice changes.
  */
-export async function generateViewport(): Promise<Viewport> {
-  const choice = readThemeChoice(await cookies());
-  return {
-    themeColor:
-      choice === "phone"
-        ? [
-            {
-              media: "(prefers-color-scheme: light)",
-              color: THEME_COLOR.light,
-            },
-            { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
-          ]
-        : THEME_COLOR[choice],
-    width: "device-width",
-    initialScale: 1,
-    maximumScale: 5,
-    userScalable: true,
-    viewportFit: "cover",
-  };
-}
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
+  ],
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   // X21: every route names itself ("Cellars · Cellar Assistant"), through its
@@ -77,25 +65,21 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const choice = readThemeChoice(await cookies());
   return (
     // The choice comes from the `theme` cookie (L9); THEME_SCRIPT sets
-    // data-theme from it before first paint (Phone resolves the OS's scheme;
-    // the precached offline page follows the cookie, L45). The server never
-    // renders data-theme: React would patch it back on every router.refresh()
-    // (CA-1). The script adds it before hydration, hence
+    // data-theme-choice and data-theme from it before first paint (Phone
+    // resolves the OS's scheme; the precached offline page follows the
+    // cookie, L45). The server renders neither: React would patch them back
+    // on every router.refresh() (CA-1), and reading the cookie here would
+    // make every route request-time, with no static shell (Cache
+    // Components). The script adds them before hydration, hence
     // suppressHydrationWarning.
-    <html
-      lang="en"
-      {...themeHtmlProps(choice)}
-      className={inter.variable}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
         <script
           // biome-ignore lint/security/noDangerouslySetInnerHtml: a constant built from our own tokens, no input.

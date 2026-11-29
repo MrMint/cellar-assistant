@@ -32,8 +32,12 @@ mock.module("urql", () => ({
 }));
 
 const { createRoot } = await import("react-dom/client");
-const { ShellViewerContext, ShellViewerProvider, useShellViewer } =
-  await import("./ShellViewer");
+const {
+  ShellViewerContext,
+  ShellViewerFeed,
+  ShellViewerProvider,
+  useShellViewer,
+} = await import("./ShellViewer");
 
 const twoPending = {
   myFriendRequests: {
@@ -89,6 +93,48 @@ describe("ShellViewerProvider", () => {
       "the context value is the same object before and after the read",
     );
     assert.equal(useShellViewerName(seen[0]), "Test User");
+  });
+
+  test("the feed's name and picture reach the Me avatar, and no page context changes", async () => {
+    const seen: unknown[] = [];
+    function Page() {
+      seen.push(useContext(ShellViewerContext));
+      return null;
+    }
+    let viewer: ReturnType<typeof useShellViewer> | undefined;
+    function MeTab() {
+      viewer = useShellViewer();
+      return null;
+    }
+    const shell = (feed: React.ReactNode) => (
+      <ShellViewerProvider>
+        <Page />
+        <MeTab />
+        {feed}
+      </ShellViewerProvider>
+    );
+    // The static shell: the layout's Suspense has not resolved yet.
+    await act(async () => root.render(shell(null)));
+    assert.equal(viewer?.displayName, undefined, "neutral avatar at first");
+    assert.equal(viewer?.avatarUrl, undefined);
+
+    // The session resolves and the feed streams in.
+    await act(async () =>
+      root.render(
+        shell(<ShellViewerFeed displayName="Test User" avatarUrl="/me.png" />),
+      ),
+    );
+    assert.equal(viewer?.displayName, "Test User");
+    assert.equal(viewer?.avatarUrl, "/me.png");
+
+    await act(async () => answer(twoPending));
+    assert.equal(viewer?.requests, 2, "the badge still counts");
+    assert.equal(viewer?.displayName, "Test User", "and the name stays");
+    assert.equal(
+      new Set(seen).size,
+      1,
+      "the feed and the read change no context the page sits under",
+    );
   });
 
   test("tests and the gallery can still pass requests through the context", async () => {

@@ -11,8 +11,6 @@ import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser } from "@/utilities/auth-server";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = { title: "Compare taste" };
 
 /**

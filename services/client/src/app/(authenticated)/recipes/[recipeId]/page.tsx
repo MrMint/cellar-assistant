@@ -4,8 +4,6 @@ import { RecipePage, recipePageMetadata } from "@/components/recipe/RecipePage";
  * `/recipes/[recipeId]` — `82450ad1:src/app/(authenticated)/recipes/[recipeId]/page.tsx`,
  * restored: `RecipeDetails` over one `recipe(id:)` read (`RecipePage`).
  */
-export const dynamic = "force-dynamic";
-
 export function generateMetadata({
   params,
 }: {

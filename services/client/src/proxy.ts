@@ -8,7 +8,20 @@ import {
 } from "./lib/api/session-cookie";
 import { REQUEST_PATH_HEADER, requestPathOf } from "./lib/auth/request-path";
 import { OFFLINE_PATH } from "./lib/pwa/offline";
-import { isPublicSharePath, publicRewriteFor } from "./lib/share/routes";
+import {
+  inviteExists,
+  inviteTokenOf,
+  isDocumentRequest,
+  shareExists,
+  shareTargetOfPublicPath,
+  UNAVAILABLE,
+} from "./lib/share/proxy-status";
+import {
+  isPublicSharePath,
+  itemTypeOfSegment,
+  publicPath,
+  shareTargetOf,
+} from "./lib/share/routes";
 import { HOME_PATH } from "./utilities/sanitize-return-to";
 
 /**
@@ -54,14 +67,43 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     path.startsWith("/sign-in") ||
     path.startsWith("/sign-up") ||
     path === OFFLINE_PATH ||
-    isPublicSharePath(path) ||
     path.includes(".") // Static files
   ) {
     return NextResponse.next();
   }
 
   const cookies = parseCookieHeader(request.headers.get("cookie"));
-  if (hasSessionCookie(cookies)) {
+  const signedIn = hasSessionCookie(cookies);
+  const document = isDocumentRequest(request.headers, request.method);
+
+  if (isPublicSharePath(path)) {
+    // A page load of a link that is gone answers a real 404 (D24).
+    if (document) {
+      const token = inviteTokenOf(path);
+      if (token !== null && (await inviteExists(token)) === false) {
+        return rewriteTo(request, UNAVAILABLE.invite);
+      }
+      // A signed-in viewer is redirected to the real page by the share
+      // page itself, where friends-only things are theirs to see.
+      const target = signedIn ? null : shareTargetOfPublicPath(path);
+      if (target !== null && (await shareExists(target)) === false) {
+        return rewriteTo(request, UNAVAILABLE.share);
+      }
+    }
+    return NextResponse.next();
+  }
+
+  // `/add/<type>` for a type that does not exist: decided from the URL alone.
+  const addType = /^\/add\/([^/]+)\/?$/.exec(path)?.[1];
+  if (
+    document &&
+    addType !== undefined &&
+    `/add/${addType}` !== UNAVAILABLE.addItem &&
+    itemTypeOfSegment(addType) === null
+  ) {
+    return rewriteTo(request, UNAVAILABLE.addItem);
+  }
+  if (signedIn) {
     // The path, for `getServerUser()`'s redirect if the session behind this
     // cookie turns out to be over (`lib/auth/request-path.ts`).
     const forwarded = new Headers(request.headers);
@@ -86,9 +128,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const publicPage = publicRewriteFor(path);
-  if (publicPage !== null) {
-    const target = new URL(publicPage, request.url);
+  const shared = shareTargetOf(path);
+  if (shared !== null) {
+    if (document && (await shareExists(shared)) === false) {
+      return rewriteTo(request, UNAVAILABLE.share);
+    }
+    const target = new URL(publicPath(shared), request.url);
     target.search = request.nextUrl.search;
     return NextResponse.rewrite(target);
   }
@@ -100,6 +145,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     signInUrl.searchParams.set("returnTo", returnTo);
   }
   return NextResponse.redirect(signInUrl);
+}
+
+/**
+ * Serve one of the pages that prerender as a 404, keeping the URL: under
+ * Cache Components a request-time `notFound()` can no longer change the
+ * status (`lib/share/proxy-status.ts`).
+ */
+function rewriteTo(request: NextRequest, path: string): NextResponse {
+  return NextResponse.rewrite(new URL(path, request.url));
 }
 
 export const config = {

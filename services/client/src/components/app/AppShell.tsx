@@ -1,7 +1,15 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/lib/utils";
 import { mainContentProps } from "./main-content";
 import { isCaptureRoute } from "./nav";
@@ -72,25 +80,121 @@ export function contentLayout(pathname: string): {
  * (`RouteTransition`), so a push slides it, Back slides it back and a tab
  * switch crossfades it, while the rail and the tab bar — outside it, and
  * anchored by name in `app/view-transitions.css` — stay put.
+ *
+ * Static shell (Cache Components). On a route with dynamic params
+ * (`/wines/[itemId]`) the pathname is unknown while Next prerenders the
+ * route's shell, and `usePathname` suspends there. So the frame and the
+ * scroller are rendered here without reading the route, with `{children}`
+ * directly inside them, and only the parts that do read it (the rail, the
+ * tab bar, the gestures, scroll restore) are Suspense leaves. Two things
+ * follow. A dynamic route's static shell is the frame, a stand-in rail and
+ * tab bar, and the page's own `loading.tsx` skeleton. And no boundary of the
+ * shell's sits above the page, so a layout that looks a row up before its
+ * `loading.tsx` (`cellars/[cellarId]/items`, `places/[placeId]`,
+ * `add/[itemType]`) still answers a missing row with a real 404 before
+ * anything streams (D24; bundled docs 02-guides/streaming.md, "Status
+ * codes"). In the browser the pathname is always known, so client
+ * navigation never shows the stand-ins.
+ *
+ * The route's layout (padding, clipping, the tab bar's safe-area margin) is
+ * CSS keyed off a marker the routed leaf renders (`data-shell-*`, read with
+ * `:has()`), so the unrouted frame needs no pathname for its classes; the
+ * default, with no marker yet, is the common padded, scrolling page.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  const { onKeyDown, keysOpen, setKeysOpen } = useShellKeys();
+  const scrollerRef = useRef<HTMLElement | null>(null);
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the app element hears the keys bubbling from inside it (KIT § 3); it is not a control.
+    <div
+      data-slot="app-shell"
+      onKeyDown={onKeyDown}
+      className={cn(
+        "group/shell relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row",
+        // Phones: reclaim the bottom safe area the root layout pads, so the
+        // tab bar's glass runs under the home indicator. It has to be this
+        // element: the shell clips (overflow-hidden), so a negative margin
+        // on the tab bar itself was cut off at the shell's edge. Nothing
+        // between the root layout and here may clip either. Without a tab
+        // bar (the search sheet, X10; capture, X06) there is no glass to run
+        // under it, so the root layout's padding keeps the content clear.
+        "max-md:has-[[data-shell-tabbar]]:mb-[calc(-1*env(safe-area-inset-bottom))]",
+      )}
+    >
+      <Suspense fallback={<RailFrame />}>
+        <RoutedRail />
+      </Suspense>
+      <RouteTransition>
+        <main
+          {...mainContentProps}
+          ref={scrollerRef}
+          data-app-scroller=""
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-x-hidden outline-none",
+            "p-4 group-has-[[data-shell-unpadded]]/shell:p-0",
+            "overflow-y-auto overscroll-y-contain",
+            "group-has-[[data-shell-clip]]/shell:flex group-has-[[data-shell-clip]]/shell:flex-col group-has-[[data-shell-clip]]/shell:overflow-y-hidden",
+          )}
+        >
+          <OfflineStrip />
+          {children}
+        </main>
+      </RouteTransition>
+      <Suspense fallback={<TabBarFrame />}>
+        <RoutedChrome scrollerRef={scrollerRef} />
+      </Suspense>
+      <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+    </div>
+  );
+}
+
+/** The rail's surface at its size, while the route is unknown. Decorative. */
+function RailFrame() {
+  return (
+    <div
+      aria-hidden
+      className="hidden w-22 shrink-0 border-hair border-r bg-surface-1 md:flex"
+    />
+  );
+}
+
+/** The tab bar's surface at its size, while the route is unknown. Decorative. */
+function TabBarFrame() {
+  return (
+    <div
+      aria-hidden
+      data-shell-tabbar=""
+      className="shrink-0 border-hair border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+    >
+      <div className="h-16" />
+    </div>
+  );
+}
+
+function RoutedRail() {
+  const pathname = usePathname() ?? "/";
+  return isFullScreenRoute(pathname) ? null : (
+    <SideRail className="hidden md:flex" />
+  );
+}
+
+/**
+ * Everything else that reads the route: the layout marker, the tab bar, the
+ * installed app's gestures (standalone only; each hook checks), and scroll
+ * restore.
+ */
+function RoutedChrome({
+  scrollerRef,
+}: {
+  scrollerRef: RefObject<HTMLElement | null>;
+}) {
   const pathname = usePathname() ?? "/";
   useNavHistoryTracker();
   usePointerDownPrefetch();
   const { padded, scrolls, tabBar } = contentLayout(pathname);
   const rail = !isFullScreenRoute(pathname);
-  const { onKeyDown, keysOpen, setKeysOpen } = useShellKeys();
 
-  // The installed app's gestures (standalone only; each hook checks).
-  const scrollerRef = useRef<HTMLElement | null>(null);
-  // A push starts at the top; Back and Forward put the scroller where that
-  // page was (perf audit 7).
-  const search = useSearchParams()?.toString() ?? "";
-  useShellScrollRestore(
-    scrollerRef,
-    pathname,
-    search === "" ? "" : `?${search}`,
-  );
   const router = useRouter();
   const navigate = useNavigate();
   const [hasHistory, setHasHistory] = useState(false);
@@ -107,50 +211,48 @@ export function AppShell({ children }: { children: ReactNode }) {
       return undefined;
     },
   });
+  // The pull drags the scroller, which is not this component's element.
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (el === null) return;
+    el.style.transform = pull.pull > 0 ? `translateY(${pull.pull}px)` : "";
+  }, [scrollerRef, pull.pull]);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the app element hears the keys bubbling from inside it (KIT § 3); it is not a control.
-    <div
-      data-slot="app-shell"
-      onKeyDown={onKeyDown}
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row",
-        // Phones: reclaim the bottom safe area the root layout pads, so the
-        // tab bar's glass runs under the home indicator. It has to be this
-        // element: the shell clips (overflow-hidden), so a negative margin
-        // on the tab bar itself was cut off at the shell's edge. Nothing
-        // between the root layout and here may clip either. Without a tab
-        // bar (the search sheet, X10; capture, X06) there is no glass to run
-        // under it, so the root layout's padding keeps the content clear.
-        tabBar && "max-md:mb-[calc(-1*env(safe-area-inset-bottom))]",
-      )}
-    >
-      {rail && <SideRail className="hidden md:flex" />}
-      <RouteTransition>
-        <main
-          {...mainContentProps}
-          ref={scrollerRef}
-          data-app-scroller=""
-          className={cn(
-            "min-h-0 min-w-0 flex-1 overflow-x-hidden outline-none",
-            padded && "p-4",
-            scrolls
-              ? "overflow-y-auto overscroll-y-contain"
-              : "flex flex-col overflow-y-hidden",
-          )}
-          style={
-            pull.pull > 0
-              ? { transform: `translateY(${pull.pull}px)` }
-              : undefined
-          }
-        >
-          <OfflineStrip />
-          {children}
-        </main>
-      </RouteTransition>
+    <>
+      <span
+        hidden
+        data-shell-layout=""
+        data-shell-unpadded={padded ? undefined : ""}
+        data-shell-clip={scrolls ? undefined : ""}
+      />
       <PullIndicator state={pull} />
-      {tabBar && <TabBar className="md:hidden" />}
-      <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
-    </div>
+      {tabBar && (
+        <div data-shell-tabbar="" className="contents">
+          <TabBar className="md:hidden" />
+        </div>
+      )}
+      {/* A push starts at the top; Back and Forward restore (perf audit 7). */}
+      <Suspense fallback={null}>
+        <ScrollRestore scrollerRef={scrollerRef} pathname={pathname} />
+      </Suspense>
+    </>
   );
+}
+
+/** Back and Forward put the scroller where that page was (perf audit 7). */
+function ScrollRestore({
+  scrollerRef,
+  pathname,
+}: {
+  scrollerRef: RefObject<HTMLElement | null>;
+  pathname: string;
+}) {
+  const search = useSearchParams()?.toString() ?? "";
+  useShellScrollRestore(
+    scrollerRef,
+    pathname,
+    search === "" ? "" : `?${search}`,
+  );
+  return null;
 }

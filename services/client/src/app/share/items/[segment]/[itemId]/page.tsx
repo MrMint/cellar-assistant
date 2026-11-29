@@ -15,8 +15,6 @@ import { canonicalPath, itemTypeOfSegment } from "@/lib/share/routes";
 import { getOptionalServerUser } from "@/utilities/auth-server";
 import { displayItemName } from "@/utilities/smart-title-case";
 
-export const dynamic = "force-dynamic";
-
 type Props = { params: Promise<{ segment: string; itemId: string }> };
 
 const load = async (segment: string, itemId: string) => {

@@ -18,8 +18,6 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * running in the background; `?photo=` carries in a photo taken elsewhere
  * (photo search's fallback, a label read that said "menu").
  */
-export const dynamic = "force-dynamic";
-
 const one = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
 

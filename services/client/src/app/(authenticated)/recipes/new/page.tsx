@@ -8,8 +8,6 @@ import {
  * `/recipes/new` (X15): `?from=photo|paste|type`, or the three choices.
  * The ＋ chooser's Recipe row and the Bar page's New recipe both lead here.
  */
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = { title: "New recipe" };
 
 const SOURCES = new Set(["photo", "paste", "type"]);

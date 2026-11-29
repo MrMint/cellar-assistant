@@ -17,8 +17,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * form whose save then failed. `updateCellar` is the authority; this gate is
  * the courtesy of not offering a form that cannot work.
  */
-export const dynamic = "force-dynamic";
-
 /** One edit read per request, for the page and its title (X21). */
 const loadCellarEdit = cache((cellarId: string) =>
   apiServerQuery(GetCellarEditQuery, { cellarId }),

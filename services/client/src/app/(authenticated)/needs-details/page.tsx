@@ -3,8 +3,6 @@ import { cellarParam, loadNeedsDetails } from "@/components/drafts/load";
 import { NeedsDetailsScreen } from "@/components/drafts/NeedsDetailsScreen";
 
 export const metadata: Metadata = { title: "Needs details" };
-export const dynamic = "force-dynamic";
-
 /**
  * `/needs-details` (K2; Capture-Place "To finish", CROSS-LOT "Needs
  * details"): the viewer's saved drafts of every kind. Home's row (H1) links

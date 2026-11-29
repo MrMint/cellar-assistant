@@ -22,8 +22,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * (writes are creator-only). Under the form, the kept new-only
  * `DeleteTierListButton`.
  */
-export const dynamic = "force-dynamic";
-
 /** One edit read per request, for the page and its title (X21). */
 const loadTierListEdit = cache((tierListId: string) =>
   apiServerQuery(GetTierListEditQuery, { id: tierListId }),

@@ -49,9 +49,15 @@ async function takeNavTypes(page: Page): Promise<string[]> {
   });
 }
 
-/** The first cellar's own page link on `/cellars`. */
+/**
+ * The first cellar's own page link on `/cellars`. Visible only: Cache
+ * Components keeps the last few routes mounted but hidden (Activity), so a
+ * hidden Home still holds bottle links under `main`.
+ */
 const firstCellar = (page: Page) =>
-  page.locator('main a[href^="/cellars/"]:not([href="/cellars/add"])').first();
+  page
+    .locator('main a[href^="/cellars/"]:not([href="/cellars/add"]):visible')
+    .first();
 
 /** Forward into a cellar, browser Back out, across two tabs and Back. */
 async function walk(page: Page): Promise<void> {
@@ -60,6 +66,10 @@ async function walk(page: Page): Promise<void> {
 
   await nav.getByRole("link", { name: "Cellar" }).click();
   await expect(page).toHaveURL(/\/cellars$/);
+  // The URL moves before the page swaps in: read the link off /cellars itself.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cellars" }),
+  ).toBeVisible();
 
   const cellar = firstCellar(page);
   const href = await cellar.getAttribute("href");
@@ -91,6 +101,10 @@ test("forward, back and tab switches each carry their kind", async ({
 
   await nav.getByRole("link", { name: "Cellar" }).click();
   await expect(page).toHaveURL(/\/cellars$/);
+  // The URL moves before the page swaps in: read the link off /cellars itself.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cellars" }),
+  ).toBeVisible();
   await expect.poll(() => takeNavTypes(page)).toEqual(["nav-tab"]);
 
   const cellar = firstCellar(page);

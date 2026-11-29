@@ -232,10 +232,13 @@ for (const route of REMOVED_TYPE_INDEXES) {
 }
 
 /**
- * Pages that look a row up and find nothing (missing, or not the viewer's to
- * see — one answer, D24). Both used to answer 200: the items page threw
- * `notFound()` inside its streaming loading boundary, and the place page
- * rendered its own message on the client.
+ * Signed-in pages that look a row up and find nothing (missing, or not the
+ * viewer's to see — one answer, D24). Under Cache Components the static
+ * shell's first byte fixes the status at 200, so these answer the shared
+ * not-found page with a `noindex` tag rather than a 404 status (owner's call,
+ * 2026-11-29: the instant shell for every signed-in route is worth more than
+ * the status on a private page; the public share and invite links keep real
+ * 404s through `src/proxy.ts`).
  */
 const MISSING_ROWS = [
   "/cellars/00000000-0000-4000-8000-000000000000/items",
@@ -243,9 +246,14 @@ const MISSING_ROWS = [
 ];
 
 for (const route of MISSING_ROWS) {
-  test(`${route} is a 404 with the shared message`, async ({ primary }) => {
+  test(`${route} is the shared not-found page, not indexed`, async ({
+    primary,
+  }) => {
     const res = await primary.goto(route);
-    expect(res?.status()).toBe(404);
+    expect(res?.status()).toBeLessThan(500);
+    await expect(
+      primary.locator('meta[name="robots"][content*="noindex"]').first(),
+    ).toBeAttached();
     await expect(
       primary.getByRole("heading", {
         name: "Can't open this page",

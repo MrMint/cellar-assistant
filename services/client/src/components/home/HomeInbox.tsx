@@ -143,7 +143,9 @@ export function HomeInbox({
   // watcher, which keeps the store (and so this list) current.
   useEffect(() => {
     aiJobStore.publish(initialJobs);
-    if (anyRunning(initialJobs)) kickAiJobs();
+    // `fresh`: this read is a moment old, so the watcher waits one interval
+    // before its first poll rather than reading the same jobs again at once.
+    if (anyRunning(initialJobs)) kickAiJobs({ fresh: true });
   }, [initialJobs]);
 
   const markSeen = (key: string) => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { KitGallery } from "@/components/app/kit-gallery";
 import { Page } from "@/components/app/Page";
 import { kitPageEnabled } from "./enabled";
@@ -16,12 +17,21 @@ export const metadata: Metadata = {
  * request and never baked into a prerender; then a 404 unless
  * `CELLAR_KIT_PAGE=1`.
  */
-export default async function KitPage() {
+async function KitPageContent() {
   await connection();
   if (!kitPageEnabled()) notFound();
   return (
     <Page>
       <KitGallery />
     </Page>
+  );
+}
+
+/** Request-time from the top, so it streams behind Suspense (Cache Components). */
+export default function KitPage() {
+  return (
+    <Suspense fallback={null}>
+      <KitPageContent />
+    </Suspense>
   );
 }

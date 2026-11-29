@@ -36,8 +36,6 @@ import { toPage } from "@/lib/paging/paged-connection";
  * fail, the page keeps what it has and "Show more" carries on from there.
  * Sub-brands and places page on the client ("Show more").
  */
-export const dynamic = "force-dynamic";
-
 /** The brand's first read, once per request, for the page and its title (X21). */
 const loadBrand = cache((brandId: string) =>
   apiServerQuery(BrandDetailQuery, {

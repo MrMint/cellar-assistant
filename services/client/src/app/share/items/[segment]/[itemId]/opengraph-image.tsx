@@ -20,10 +20,10 @@ export const contentType = "image/png";
 /**
  * Rendered per request, never cached as a static asset: a list made private,
  * or a photo taken down, must stop showing in previews at once — the page
- * itself is `force-dynamic` for the same reason.
+ * itself renders per request for the same reason. Nothing here is under
+ * `"use cache"`, and the image reads `params`, so with Cache Components it
+ * renders at request time (no segment config needed).
  */
-export const dynamic = "force-dynamic";
-
 /** The preview card for a shared item: its public photo, name and score. */
 export default async function Image({
   params,

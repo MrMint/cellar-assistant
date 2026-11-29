@@ -16,8 +16,6 @@ export const metadata: Metadata = { title: "Lists" };
  * server-rendered first page of `myTierLists(section:)`, read in parallel. A
  * section that fails renders its error in place.
  */
-export const dynamic = "force-dynamic";
-
 const SECTIONS: readonly SectionKey[] = ["MINE", "FRIENDS", "DISCOVER"];
 
 async function sectionSeed(section: SectionKey): Promise<TierListSectionSeed> {

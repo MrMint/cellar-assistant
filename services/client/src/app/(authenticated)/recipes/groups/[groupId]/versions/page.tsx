@@ -22,8 +22,6 @@ import { apiServerQuery } from "@/lib/api/urql-server";
  * (`RecipeVersionsTab`). Versions beyond the first 20
  * (`RECIPE_VERSIONS_PAGE_SIZE`) are counted, never shown as a total.
  */
-export const dynamic = "force-dynamic";
-
 /** One versions read per request, for the page and its title (X21). */
 const loadVersions = cache((groupId: string) =>
   apiServerQuery(RecipeVersionsPageQuery, { groupId }),

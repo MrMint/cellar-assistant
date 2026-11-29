@@ -257,27 +257,37 @@ const nextConfig = {
   // could render stale, which is what the e2e run is for. `"use no memo"`
   // opts a file out.
   reactCompiler: true,
+  // Cache Components: every route prerenders a static shell (the app frame,
+  // the tab bar, the route's `loading.tsx` skeleton) served at once, on a
+  // cold PWA launch and on every navigation, while the signed-in data
+  // streams in behind Suspense. Data is uncached by default, and nothing
+  // here puts user data under `"use cache"`. Partial Prefetching prefetches
+  // one App Shell per route instead of one prefetch per link (bundled docs:
+  // 05-config/01-next-config-js/cacheComponents.md, partialPrefetching.md).
+  // Neither allows `dynamic`/`revalidate`/`runtime` segment config;
+  // `lib/dev-checks/segment-config.test.ts` keeps it out.
+  cacheComponents: true,
+  partialPrefetching: true,
   experimental: {
     serverActions: {
       bodySizeLimit: "10mb",
     },
-    // The client router cache for dynamic pages (every page here is
-    // `force-dynamic`). Next 16's default is 0 s, so a tab you left ten
-    // seconds ago re-renders on the server when you tap it again; 30 s reuses
-    // the RSC payload instead, and the revisit is instant
-    // (node_modules/next/dist/docs/01-app/03-api-reference/05-config/
-    // 01-next-config-js/staleTimes.md). It applies to force-dynamic pages:
-    // `dynamic` is the TTL "when the page is neither statically generated nor
-    // fully prefetched". Back/Forward already reuse the cache whatever this
-    // says. A plain `router.refresh()` clears the *current* route only, so
-    // the post-write refresh (`useBackgroundRefresh`, used by the common
-    // writes) goes through the `invalidatePages` Server Action instead:
-    // `revalidatePath("/", "layout")` purges the whole client cache, so a
-    // tab revisited after a write never shows its pre-write state. Writes
-    // still on a plain `router.refresh()` (rarer ones) can leave another
-    // page up to 30 s stale until pulled to refresh. `static` stays at its
-    // 5 min default (it also governs how long a prefetched `loading.tsx`
-    // shell is reused).
+    // The client router cache. Under Partial Prefetching a route's static
+    // shell (its frame and `loading.tsx` skeleton) is prefetched as one App
+    // Shell and reused for `static` (5 min default). What streams in behind
+    // the Suspense boundaries, which is every signed-in read, is reused for
+    // `dynamic`: Next 16's default is 0 s, so a tab you left ten seconds ago
+    // would re-render on the server when you tap it again; 30 s reuses its
+    // RSC payload and the revisit is instant (bundled docs: 05-config/
+    // 01-next-config-js/staleTimes.md, 02-guides/prefetching.md).
+    // Back/Forward reuse the cache whatever this says. A plain
+    // `router.refresh()` clears the *current* route only, so the post-write
+    // refresh (`useBackgroundRefresh`) goes through the `invalidatePages`
+    // Server Action: `revalidatePath("/", "layout")` purges the client cache
+    // and refreshes the prefetched shells, so a tab revisited after a write
+    // never shows its pre-write state. Writes still on a plain
+    // `router.refresh()` (rarer ones) can leave another page up to 30 s
+    // stale until pulled to refresh.
     staleTimes: {
       dynamic: 30,
     },

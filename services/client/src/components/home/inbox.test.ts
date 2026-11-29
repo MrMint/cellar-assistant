@@ -11,7 +11,7 @@ import {
   NEEDS_DETAILS_HREF,
   toCheckFromNodes,
 } from "./inbox";
-import { HomeInboxQuery } from "./queries";
+import { HomeContinueQuery, HomeInboxQuery } from "./queries";
 
 const NOW = new Date("2026-11-27T12:00:00Z");
 const options = { now: NOW, timeZone: "UTC", locale: "en-US" };
@@ -91,6 +91,13 @@ describe("HomeInboxQuery", () => {
   });
   test("reads the server's n-to-check count over sealed bottles too (F-123, H-86)", () => {
     assert.match(source, /\bunconfirmedBottleCount\b/);
+  });
+  test("reads no open bottles of its own: Continue's one page serves both", () => {
+    assert.doesNotMatch(source, /\bopenBottles\b/);
+    assert.match(
+      print(HomeContinueQuery as never),
+      /openBottles[\s\S]*\bunconfirmedFields\b/,
+    );
   });
 });
 

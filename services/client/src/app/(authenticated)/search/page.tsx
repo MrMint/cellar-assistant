@@ -49,8 +49,6 @@ import { sectionFromParam } from "@/components/search/universal-search";
  * - **The rewrite's tabs** (brands, people, recipes): D10 restored them as
  *   sections of the one results page instead.
  */
-export const dynamic = "force-dynamic";
-
 interface SearchPageProps {
   searchParams: Promise<SearchParams>;
 }

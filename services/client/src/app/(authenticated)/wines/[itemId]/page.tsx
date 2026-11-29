@@ -4,8 +4,6 @@ import { ItemPage, itemPageMetadata } from "@/components/item/ItemPage";
  * `/wines/[itemId]` — the old `WineDetails` page, restored as the shared
  * `ItemPage` (`components/item/ItemPage.tsx`).
  */
-export const dynamic = "force-dynamic";
-
 export function generateMetadata({
   params,
 }: {

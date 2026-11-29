@@ -19,9 +19,11 @@ export const FEED_PAGE_SIZE = 20;
 export const FRIENDS_RANKED_LIMIT = 3;
 
 /**
- * Continue and Drink soon: the viewer's open bottles across their own
- * cellars (`me.openBottles`), with what the card draws and the style field
- * the drink-soon table reads (D29).
+ * The viewer's open bottles across their own cellars (`me.openBottles`), read
+ * **once** per Home render and shared (`readOpenBottles`, `sections.tsx`):
+ * Continue and Drink soon draw from it (what the card draws and the style
+ * field the drink-soon table reads, D29), and "n to check" in the inbox reads
+ * each item's `unconfirmedFields` from the same page.
  */
 export const HomeContinueQuery = graphql(`
   query HomeContinue($first: Int!) {
@@ -59,6 +61,8 @@ export const HomeContinueQuery = graphql(`
               type
               name
               country
+              # "n to check" (the inbox): the guessed fields never checked.
+              unconfirmedFields
               myReview {
                 __typename
                 id
@@ -165,20 +169,18 @@ export const AiJobsQuery = graphql(
   [AiJobFieldsFragment],
 );
 
-/** How many open bottles "n to check" looks through (`unconfirmedFields`). */
-export const TO_CHECK_READ = 100;
-
 /**
  * "Waiting on you" and the job tray: the AI work, menu matches to confirm
  * (the viewer's own scans, `myDiscoveries`), friend requests to answer, the
- * saved drafts that need details (MC-drafts, L41), the open bottles with a
- * guessed field never checked ("n to check", with the server's count over
- * sealed bottles too), and the AI and Places allowances, so "Limit reached"
- * can name which ran out and its reset (MC-quota, F-231).
+ * saved drafts that need details (MC-drafts, L41), the server's count of
+ * bottles with a guessed field never checked ("n to check", sealed bottles
+ * too; the open ones it names come from `HomeContinueQuery`'s page, not a
+ * second `openBottles` read), and the AI and Places allowances, so "Limit
+ * reached" can name which ran out and its reset (MC-quota, F-231).
  */
 export const HomeInboxQuery = graphql(
   `
-  query HomeInbox($toCheck: Int!) {
+  query HomeInbox {
     me {
       __typename
       id
@@ -188,22 +190,6 @@ export const HomeInboxQuery = graphql(
         edges {
           node {
             ...AiJobFields
-          }
-        }
-      }
-      openBottles(first: $toCheck) {
-        edges {
-          node {
-            __typename
-            id
-            cellarId
-            item {
-              __typename
-              id
-              type
-              name
-              unconfirmedFields
-            }
           }
         }
       }

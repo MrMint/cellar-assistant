@@ -3,9 +3,10 @@
  *
  * - A `theme` cookie holds the choice (`dark | light | phone`; unset is
  *   Phone, the default for a new visitor).
- * - The server renders `<html data-theme-choice>` from it (`readThemeChoice`,
- *   `themeHtmlProps`), and `THEME_SCRIPT`, inline at the top of `<head>`,
- *   sets `data-theme` from the cookie before first paint for every choice, so
+ * - The root layout is prerendered (Cache Components), so the server never
+ *   reads the cookie: `THEME_SCRIPT`, inline at the top of `<head>`, sets
+ *   both `data-theme-choice` and `data-theme` from the cookie before first
+ *   paint for every choice, so
  *   the precached offline page follows the person's theme too. For Phone it
  *   resolves `prefers-color-scheme` and follows its changes.
  * - The server never renders `data-theme` (CA-1). React patches every
