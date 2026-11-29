@@ -150,7 +150,11 @@ describe("rows", () => {
         }),
       ),
     ).rows;
-    assert.deepEqual(row?.thumb, { kind: "image", url: "https://x/y.jpg" });
+    assert.deepEqual(row?.thumb, {
+      kind: "image",
+      url: "https://x/y.jpg",
+      placeholder: null,
+    });
   });
 
   test("a failed item search is no rows, not an error", () => {

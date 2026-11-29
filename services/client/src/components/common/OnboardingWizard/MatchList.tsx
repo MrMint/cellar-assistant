@@ -2,6 +2,7 @@ import Image from "next/image";
 import { InsetSection, ListRow } from "@/components/app/Page";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { Button } from "@/components/ui/button";
+import { getNextPlaceholder } from "@/utilities";
 import type { ExistingItem } from "./adapter";
 
 /**
@@ -37,6 +38,7 @@ export function MatchList({
                 alt=""
                 width={80}
                 height={80}
+                placeholder={getNextPlaceholder(match.item.placeholder)}
                 className="size-10 rounded-md object-cover"
               />
             )

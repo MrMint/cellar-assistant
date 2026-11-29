@@ -51,6 +51,7 @@ export const listBottleFromNode = (
     maker: primaryBrandName(item) ?? null,
     style: styleWords(subtitleDescriptor(item)),
     photoUrl: cell.item.displayImageUrl ?? null,
+    photoPlaceholder: cell.item.placeholder ?? null,
     plate: cell.item.plate ?? null,
     rating: cell.item.myScore ?? null,
     publicScore: cell.item.score ?? null,

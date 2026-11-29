@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-
 import { useEffect, useState } from "react";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
@@ -18,6 +17,7 @@ import { failureFromTransport } from "@/lib/api/result";
 import type { Page as ListPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import {
   emptyCopy,
   WANT_TO_TRY_FILTERS,
@@ -45,6 +45,7 @@ function Thumbnail({ row }: { row: WantToTryRow }) {
           alt=""
           fill
           sizes="44px"
+          placeholder={getNextPlaceholder(row.imagePlaceholder)}
           className="object-cover"
         />
       </span>

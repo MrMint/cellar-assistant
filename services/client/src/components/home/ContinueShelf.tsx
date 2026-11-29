@@ -18,6 +18,7 @@ import {
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import { type OpenBottle, openVariables, type SealedSoon } from "./continue";
 import { openRail } from "./drink-soon";
 import { SectionHead } from "./HomeLayout";
@@ -100,6 +101,7 @@ export function ContinueSection({
                   style={bottle.styleName}
                   glyph={itemTypeTokens[bottle.type].glyph}
                   photoUrl={bottle.photoUrl}
+                  photoPlaceholder={bottle.placeholder}
                   plate={
                     <LabelPlate
                       type={bottle.type}
@@ -260,6 +262,7 @@ function Thumb({ row }: { row: SealedSoon }) {
           alt=""
           fill
           sizes="54px"
+          placeholder={getNextPlaceholder(row.placeholder)}
           className="object-cover"
         />
       ) : (

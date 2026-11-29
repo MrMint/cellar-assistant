@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import { type AppIcon, ICON_STROKE } from "../icons";
 import { formatKitScore, Stars } from "./Stars";
 
@@ -13,6 +14,11 @@ export type CellarTileProps = {
   glyph?: AppIcon;
   /** The photo, or `plate` (a `LabelPlate`) when there is none. */
   photoUrl?: string | null;
+  /**
+   * The photo's stored placeholder (`item_image.placeholder`: a ThumbHash or
+   * a legacy data URL), shown blurred while the photo loads.
+   */
+  photoPlaceholder?: string | null;
   plate?: ReactNode;
   /** The owner's rating; null draws empty stars and no score. */
   rating?: number | null;
@@ -40,6 +46,7 @@ export function CellarTile({
   style,
   glyph: Glyph,
   photoUrl,
+  photoPlaceholder,
   plate,
   rating,
   badge,
@@ -56,6 +63,7 @@ export function CellarTile({
           alt=""
           fill
           sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
+          placeholder={getNextPlaceholder(photoPlaceholder)}
           className="object-cover"
         />
       ) : (

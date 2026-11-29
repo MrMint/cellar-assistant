@@ -36,6 +36,7 @@ import { feedback } from "@/lib/feedback";
 import { pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import { useTypesFilterState } from "@/utilities/hooks";
 import {
   RANKING_KINDS,
@@ -340,6 +341,7 @@ function RankingRow({
               alt=""
               fill
               sizes="72px"
+              placeholder={getNextPlaceholder(item.placeholder)}
               className="object-cover"
             />
           ) : (

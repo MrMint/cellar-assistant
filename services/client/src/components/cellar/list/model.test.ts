@@ -33,6 +33,7 @@ const bottle = (over: Partial<ListBottle>): ListBottle => {
     maker: null,
     style: null,
     photoUrl: null,
+    photoPlaceholder: null,
     plate: null,
     rating: null,
     publicScore: null,

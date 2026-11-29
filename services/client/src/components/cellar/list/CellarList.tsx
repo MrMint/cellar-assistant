@@ -26,6 +26,7 @@ import {
 import { SearchField } from "@/components/shell/SearchField";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
+import { getNextPlaceholder } from "@/utilities";
 import type { CellarStatus } from "../cellarItemsQuery";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { type JumpLetter, JumpSheet } from "./JumpSheet";
@@ -144,6 +145,7 @@ function BottlePane({
             alt=""
             fill
             sizes="440px"
+            placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
             className="object-cover"
           />
         ) : (
@@ -360,6 +362,7 @@ export function CellarList({
                 alt=""
                 fill
                 sizes="100vw"
+                placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
                 className="object-cover"
               />
             ) : (

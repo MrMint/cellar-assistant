@@ -5,6 +5,7 @@ import { TumblerGlyph } from "@/components/app/parts/glyphs";
 import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { getNextPlaceholder } from "@/utilities";
 import type { RowThumb, SearchRow } from "../universal-search";
 
 const isItemType = (value: string): value is ApiItemType =>
@@ -26,6 +27,7 @@ function Plate({ thumb }: { thumb: RowThumb }) {
             alt=""
             fill
             sizes="54px"
+            placeholder={getNextPlaceholder(thumb.placeholder)}
             className="object-cover"
           />
         </span>

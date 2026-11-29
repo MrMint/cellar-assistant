@@ -122,6 +122,8 @@ export type WantToTryRow = {
   readonly description: string;
   readonly href: string;
   readonly imageUrl: string | null;
+  /** An item photo's stored placeholder, blurred while it loads. */
+  readonly imagePlaceholder: string | null;
   /** The item's type, for its glyph; `null` for a recipe or a place. */
   readonly itemType: ApiItemType | null;
   readonly savedAt: string;
@@ -169,6 +171,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
       ]),
       href: itemHref(item.type, item.id),
       imageUrl: item.images.edges[0]?.node.file?.url ?? null,
+      imagePlaceholder: item.images.edges[0]?.node.placeholder ?? null,
       itemType: item.type,
       savedAt: entry.savedAt as string,
     };
@@ -183,6 +186,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
       description: recipe.type === "food" ? "Recipe" : "Cocktail recipe",
       href: `/recipes/${recipe.id}`,
       imageUrl: recipe.imageUrl ?? null,
+      imagePlaceholder: null,
       itemType: null,
       savedAt: entry.savedAt as string,
     };
@@ -199,6 +203,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
     ]),
     href: `/places/${place.id}`,
     imageUrl: null,
+    imagePlaceholder: null,
     itemType: null,
     savedAt: entry.savedAt as string,
   };

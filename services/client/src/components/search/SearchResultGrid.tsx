@@ -15,7 +15,11 @@ export const rowFromResult = (item: SearchResultItem): SearchRow => ({
   href: itemHref(item.type, item.id),
   thumb:
     item.displayImageUrl !== undefined
-      ? { kind: "image", url: item.displayImageUrl }
+      ? {
+          kind: "image",
+          url: item.displayImageUrl,
+          placeholder: item.placeholder ?? null,
+        }
       : { kind: "item", itemType: item.type },
   score: item.score ?? null,
 });

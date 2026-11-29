@@ -486,6 +486,7 @@ export const HomeDrinkSoonQuery = graphql(`
               displayImage {
                 __typename
                 id
+                placeholder
                 file {
                   __typename
                   id

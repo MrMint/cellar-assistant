@@ -20,6 +20,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import { type LookRow, stepKey } from "../search-quick-look";
 
 // The pane bodies load when a pane first opens: a phone never needs them.
@@ -44,6 +45,7 @@ function PanePhoto({ row }: { row: LookRow }) {
         alt=""
         fill
         sizes="440px"
+        placeholder={getNextPlaceholder(row.thumb.placeholder)}
         className="object-cover"
       />
     );

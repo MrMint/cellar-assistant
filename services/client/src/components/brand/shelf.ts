@@ -23,6 +23,8 @@ export type BrandTile = {
   maker: string | null;
   style: string | null;
   photoUrl: string | null;
+  /** The photo's stored placeholder, blurred while it loads. */
+  photoPlaceholder: string | null;
   plate: LabelPlateData | null;
   rating: number | null;
   favorite: boolean;
@@ -55,6 +57,7 @@ export const brandTileFromLink = (
     maker: primaryBrandName(source) ?? null,
     style: subtitleDescriptor(source) ?? null,
     photoUrl: card.displayImageUrl ?? null,
+    photoPlaceholder: card.placeholder ?? null,
     plate: card.plate ?? null,
     rating: card.myScore ?? null,
     favorite: card.isFavorite ?? false,

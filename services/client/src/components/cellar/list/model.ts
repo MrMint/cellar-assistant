@@ -27,6 +27,8 @@ export type ListBottle = {
   maker: string | null;
   style: string | null;
   photoUrl: string | null;
+  /** The photo's stored placeholder, blurred while it loads. */
+  photoPlaceholder: string | null;
   plate: LabelPlateData | null;
   /** The owner's own rating, or null when not rated. */
   rating: number | null;

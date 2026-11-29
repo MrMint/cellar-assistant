@@ -69,6 +69,7 @@ export const WantToTryEntryFragment = graphql(`
           node {
             __typename
             id
+            placeholder
             file {
               __typename
               id

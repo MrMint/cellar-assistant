@@ -10,6 +10,7 @@ import { Heart } from "@/components/app/parts/Heart";
 import { PublicRating, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import { type ListBottle, noteDateLabel, openBadge } from "./model";
 import { useFavorite } from "./useFavorite";
 
@@ -112,6 +113,7 @@ export function ListTile({
         style={bottle.style}
         glyph={glyph}
         photoUrl={bottle.photoUrl}
+        photoPlaceholder={bottle.photoPlaceholder}
         plate={<BottlePlate bottle={bottle} />}
         rating={bottle.rating}
         badge={openBadge(bottle)}
@@ -173,6 +175,7 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
             alt=""
             fill
             sizes="64px"
+            placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
             className="object-cover"
           />
         ) : (

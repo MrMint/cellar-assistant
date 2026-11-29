@@ -113,6 +113,7 @@ const wineEntry = {
           node: {
             __typename: "ItemImage" as const,
             id: "img",
+            placeholder: "th:want-to-try-photo",
             file: {
               __typename: "File" as const,
               id: "f",
@@ -169,6 +170,7 @@ describe("wantToTryRowFromEntry", () => {
     assert.equal(row.description, "Wine · Italy");
     assert.equal(row.href, `/wines/${WINE}`);
     assert.equal(row.imageUrl, "https://files.test/b.jpg");
+    assert.equal(row.imagePlaceholder, "th:want-to-try-photo");
     assert.deepEqual(row.target, {
       kind: "ITEM",
       itemType: "WINE",
