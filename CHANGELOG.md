@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.2.0](https://github.com/MrMint/cellar-assistant/compare/v1.1.1...v1.2.0) (2026-11-29)
+
+
+### Features
+
+* **client:** drag-to-rate on touch, instant navigation and writes, iPhone and visual polish ([8d68982](https://github.com/MrMint/cellar-assistant/commit/8d68982a5c91b916a8851ffc54244e6ba18f97f8))
+* **client:** slide across the stars to rate, on touch as well as with a mouse ([1836bd9](https://github.com/MrMint/cellar-assistant/commit/1836bd9579c6deef7faedd157130ba8b8ff1a6ef))
+
+
+### Bug Fixes
+
+* **client:** touch, iPhone and visual polish ([31b9373](https://github.com/MrMint/cellar-assistant/commit/31b9373ce92bafa5f35a7e8a8a2ff1fe0cf9aab5))
+
+
+### Performance Improvements
+
+* **client:** instant navigation and writes that show at once ([67bc984](https://github.com/MrMint/cellar-assistant/commit/67bc984434245caf921323116e1aeda73bd59b46))
+* **client:** list and card images through next/image ([fa6bf08](https://github.com/MrMint/cellar-assistant/commit/fa6bf08a9ece6c814eee704021536721c42d425d))
+* **client:** turn on the React Compiler; drop unused recharts ([cb89bbf](https://github.com/MrMint/cellar-assistant/commit/cb89bbff45db62e63b7d96e37ccc0943693142d8))
+
 ## [1.1.1](https://github.com/MrMint/cellar-assistant/compare/v1.1.0...v1.1.1) (2026-11-29)
 
 
