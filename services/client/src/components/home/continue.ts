@@ -171,6 +171,8 @@ export type SealedSoon = {
   readonly name: string;
   readonly cellarId: string;
   readonly photoUrl: string | null;
+  /** The photo's stored placeholder, blurred while it loads. */
+  readonly placeholder: string | null;
   readonly past: boolean;
   /** "Sealed · ended Jun 2026", or "Sealed · your date: drink by …". */
   readonly line: string;
@@ -220,6 +222,7 @@ export const sealedSoonFromNodes = (
         title: vintage === undefined ? name : `${vintage} ${name}`,
         name,
         photoUrl: node.bottle.displayImage?.file.url ?? null,
+        placeholder: node.bottle.displayImage?.placeholder ?? null,
         past: node.urgency === "PAST",
         line,
         typical,

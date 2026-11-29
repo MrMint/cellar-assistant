@@ -3,6 +3,7 @@ import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { feedback } from "@/lib/feedback";
+import { getNextPlaceholder } from "@/utilities";
 import { cardCountLine, type IndexCard, type MosaicCell } from "./index-card";
 import { formatCount } from "./model";
 
@@ -35,6 +36,7 @@ function Mosaic({ cells }: { cells: readonly MosaicCell[] }) {
                 alt=""
                 fill
                 sizes="(min-width: 900px) 100px, 25vw"
+                placeholder={getNextPlaceholder(cell.photoPlaceholder)}
                 className="object-cover"
               />
             ) : (

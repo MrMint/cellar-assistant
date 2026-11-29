@@ -14,6 +14,8 @@ export type MosaicCell = {
   type: ApiItemType;
   name: string;
   photoUrl: string | null;
+  /** The photo's stored placeholder, blurred while it loads. */
+  photoPlaceholder: string | null;
   plate: LabelPlateData | null;
 };
 
@@ -82,6 +84,7 @@ export const indexCardFromNode = (
         type: cell.type,
         name: cell.item.name,
         photoUrl: cell.item.displayImageUrl ?? null,
+        photoPlaceholder: cell.item.placeholder ?? null,
         plate: cell.item.plate ?? null,
       };
     }),

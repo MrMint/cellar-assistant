@@ -28,6 +28,7 @@ import { failureFromTransport } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { type Page, toPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
+import { getNextPlaceholder } from "@/utilities";
 import { useTypesFilterState } from "@/utilities/hooks";
 import {
   type FavoriteGridRow,
@@ -86,6 +87,7 @@ function LovedTile({
       maker={item.subtitle}
       glyph={itemTypeTokens[type].glyph}
       photoUrl={item.displayImageUrl}
+      photoPlaceholder={item.placeholder}
       plate={
         <LabelPlate
           type={type}
@@ -136,6 +138,7 @@ function LovedPane({
             alt=""
             fill
             sizes="440px"
+            placeholder={getNextPlaceholder(item.placeholder)}
             className="object-cover"
           />
         ) : (

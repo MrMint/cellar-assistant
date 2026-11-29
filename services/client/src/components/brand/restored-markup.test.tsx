@@ -177,6 +177,7 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
       maker: "Demo Brewing",
       style: "Pale ale",
       photoUrl: null,
+      photoPlaceholder: null,
       plate: null,
       rating: null,
       favorite: false,

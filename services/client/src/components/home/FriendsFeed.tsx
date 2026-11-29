@@ -19,6 +19,7 @@ import { distance, tween } from "@/lib/motion";
 import type { Page } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import {
   FEED_FILTERS,
   type FeedBurst,
@@ -214,6 +215,7 @@ function Thumb({ burst }: { burst: FeedBurst }) {
           alt=""
           fill
           sizes="44px"
+          placeholder={getNextPlaceholder(first.itemPlaceholder)}
           className="object-cover"
         />
       ) : (

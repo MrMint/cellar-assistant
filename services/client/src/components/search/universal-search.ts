@@ -304,7 +304,12 @@ export type PersonRelation =
 /** What sits at the start of a row. */
 export type RowThumb =
   /** A stored photo: a presigned file URL, which `next/image` may load. */
-  | { readonly kind: "image"; readonly url: string }
+  | {
+      readonly kind: "image";
+      readonly url: string;
+      /** Its stored placeholder, blurred while it loads. */
+      readonly placeholder: string | null;
+    }
   /**
    * A free-form URL (`Recipe.imageUrl`): drawn as a plain `<img>`, since
    * `next/image` would need its host allowlisted — as `RecipeGroupCard` does.
@@ -428,7 +433,11 @@ const itemRowParts = (node: ItemCardNode) => {
     title: card.vintage ? `${card.name} ${card.vintage}` : card.name,
     thumb:
       card.displayImageUrl !== undefined
-        ? ({ kind: "image", url: card.displayImageUrl } as const)
+        ? ({
+            kind: "image",
+            url: card.displayImageUrl,
+            placeholder: card.placeholder ?? null,
+          } as const)
         : ({ kind: "item", itemType: card.type } as const),
   };
 };

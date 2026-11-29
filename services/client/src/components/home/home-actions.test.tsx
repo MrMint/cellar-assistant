@@ -191,6 +191,7 @@ const sealedRow = (id: string) => ({
   title: `Hazy ${id}`,
   name: `Hazy ${id}`,
   photoUrl: null,
+  placeholder: null,
   past: true,
   line: "Sealed · ended Jan 2026",
   typical: "Typical for IPA",

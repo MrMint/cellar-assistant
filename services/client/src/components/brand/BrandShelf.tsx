@@ -40,6 +40,7 @@ function BrandTileView({
         style={tile.style}
         glyph={itemTypeTokens[tile.type].glyph}
         photoUrl={tile.photoUrl}
+        photoPlaceholder={tile.photoPlaceholder}
         plate={
           <LabelPlate
             type={tile.type}

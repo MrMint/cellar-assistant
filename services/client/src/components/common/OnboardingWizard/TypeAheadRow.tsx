@@ -13,6 +13,7 @@ import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { Button } from "@/components/ui/button";
 import { readFragment } from "@/lib/api/graphql";
 import { feedback } from "@/lib/feedback";
+import { getNextPlaceholder } from "@/utilities";
 import type { ExistingItem } from "./adapter";
 import {
   type CatalogCandidate,
@@ -102,6 +103,7 @@ export function TypeAheadRow({
           alt=""
           width={96}
           height={96}
+          placeholder={getNextPlaceholder(match.item.placeholder)}
           className="size-12 shrink-0 rounded-md object-cover"
         />
       )}

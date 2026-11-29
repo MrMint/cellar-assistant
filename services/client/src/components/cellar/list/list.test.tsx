@@ -62,6 +62,7 @@ const bottle = (over: Partial<Bottle>): Bottle => {
     maker: null,
     style: null,
     photoUrl: null,
+    photoPlaceholder: null,
     plate: null,
     rating: null,
     publicScore: null,

@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import { type SearchResultItem, searchResultsFromNodes } from "./adapter";
 import { BARCODE_SEARCH_LIMIT, SearchBarcodeQuery } from "./queries";
 import { RetrySearchButton } from "./RetrySearchButton";
@@ -34,6 +35,7 @@ function BarcodeMatch({ item }: { item: SearchResultItem }) {
               alt=""
               fill
               sizes="(min-width: 768px) 480px, 100vw"
+              placeholder={getNextPlaceholder(item.placeholder)}
               className="object-cover"
             />
           ) : (
