@@ -561,6 +561,25 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
     enqueuedBy: [{ module: "actors/item-actor.ts", targetId: "self" }],
   }),
 
+  "ItemActor.generatePlaceholder": target(
+    ItemActorDescriptor,
+    "generatePlaceholder",
+    {
+      enqueuedBy: [
+        { module: "actors/item-actor.ts", targetId: "self" },
+        {
+          module: "actors/maintenance-actor.ts",
+          targetId: "derived",
+          note:
+            "`itemActorId(ref)` from the item column of an `item_image` row " +
+            "the backfill's own query selected (no ThumbHash). No caller " +
+            "input reaches this id; the delivery writes only that image's " +
+            "own `placeholder`.",
+        },
+      ],
+    },
+  ),
+
   "ItemActor.setBarcode": target(ItemActorDescriptor, "setBarcode", {
     enqueuedBy: [
       {

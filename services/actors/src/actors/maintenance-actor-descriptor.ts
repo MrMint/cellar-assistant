@@ -19,6 +19,7 @@ export const MaintenanceActorDescriptor: ActorDescriptor<MaintenanceActorInterfa
     category: "job",
     methods: {
       backfillRecipeMeta: {},
+      backfillImagePlaceholders: {},
       reapOrphanFiles: {},
       reportDeadLetters: {},
       acknowledgeDeadLetters: {},

@@ -88,6 +88,8 @@
         "express": "5.3.0",
         "minio": "8.0.7",
         "pg": "catalog:",
+        "sharp": "0.35.5",
+        "thumbhash": "0.1.1",
       },
       "devDependencies": {
         "@cellar-assistant/analysis": "workspace:*",
@@ -166,6 +168,7 @@
         "recharts": "3.11.1",
         "sonner": "2.0.8",
         "tailwind-merge": "3.7.1",
+        "thumbhash": "0.1.1",
         "uqr": "0.1.3",
         "urql": "5.0.4",
         "vaul": "1.1.2",
@@ -1548,6 +1551,8 @@
     "tapable": ["tapable@2.3.4", "", {}, "sha512-NHFiWnAbMJxNNpBwiO7jJVGDuqMxT9/oV8v57RR+fgBQShkJil5inGD8/xWy0hjLyHQyX1tu27QANhlz3KBqCg=="],
 
     "through2": ["through2@4.0.2", "", { "dependencies": { "readable-stream": "3" } }, "sha512-iOqSav00cVxEEICeD7TjLB1sueEL+81Wpzp2bY17uZjZN0pWZPuo4suZ/61VujxmqSGFfgOcNuTZ85QJwNZQpw=="],
+
+    "thumbhash": ["thumbhash@0.1.1", "", {}, "sha512-kH5pKeIIBPQXAOni2AiY/Cu/NKdkFREdpH+TLdM0g6WA7RriCv0kPLgP731ady67MhTAqrVG/4mnEeibVuCJcg=="],
 
     "tiny-invariant": ["tiny-invariant@1.3.3", "", {}, "sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg=="],
 

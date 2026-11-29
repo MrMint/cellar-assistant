@@ -135,6 +135,11 @@ const GUARDED: readonly Guarded[] = [
       // L10: `seenAt` — Drizzle reads composed with the policy's canSee*
       // rules, guarded below.
       "../lib/seen-at.ts",
+      // The image-placeholder seam: `FileActor.placeholder` reads and encodes
+      // the bytes, so this turn makes no download of its own. Guarded below.
+      "../lib/file-placeholder.ts",
+      // Pure: the `th:` prefix and its check — no image library. Guarded below.
+      "../lib/thumbhash-format.ts",
     ],
     // §8.5's "entity → FileActor, BudgetActor, EmbeddingActor,
     // BrandRegistryActor, BarcodeActor". `ItemActor` uses two of the five,
@@ -153,6 +158,20 @@ const GUARDED: readonly Guarded[] = [
     file: "../lib/file-verification.ts",
     imports: ["@cellar-assistant/contracts", "./internal-client.ts"],
     sidecarTargets: ["FileActor"],
+  },
+  {
+    // `ItemActor.generatePlaceholder`'s edge to `FileActor.placeholder`, in a
+    // module of its own for the same reason as `file-verification.ts` above.
+    file: "../lib/file-placeholder.ts",
+    imports: ["@cellar-assistant/contracts", "./internal-client.ts"],
+    sidecarTargets: ["FileActor"],
+  },
+  {
+    // The `th:` prefix and its predicate. Pure: no imports at all, so the
+    // actors that only check the format never load `sharp`.
+    file: "../lib/thumbhash-format.ts",
+    imports: [],
+    sidecarTargets: [],
   },
   {
     // The one `EmbeddingActor` adapter every caller defaults to. Deliberately

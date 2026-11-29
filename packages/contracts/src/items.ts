@@ -556,6 +556,22 @@ export type EmbedItemImagePayload = {
   readonly imageId: string;
 };
 
+/**
+ * What an `ItemActor.generatePlaceholder` outbox row carries. Enqueued by
+ * `attachImage` for the image it wrote, and by
+ * `MaintenanceActor.backfillImagePlaceholders` for an image with no ThumbHash.
+ */
+export type GenerateItemImagePlaceholderPayload = {
+  readonly imageId: string;
+};
+
+/** What `generatePlaceholder` reports back. `skipped`: nothing was written. */
+export type GenerateItemImagePlaceholderResult = {
+  readonly imageId: string;
+  readonly skipped: boolean;
+  readonly reason: string;
+};
+
 /** What `embedImage` reports back. `skipped`: already fresh, no model call. */
 export type EmbedItemImageResult = {
   readonly imageId: string;
@@ -697,6 +713,16 @@ export type ItemActorInterface = {
     ctx: Ctx,
     payload: EmbedItemImagePayload,
   ): Promise<EmbedItemImageResult>;
+  /**
+   * `system`/admin only, via the outbox: the blurred stand-in one of this
+   * item's images shows while it loads — a ThumbHash in `item_image.
+   * placeholder` (`services/actors/src/lib/image-placeholder.ts`). Idempotent:
+   * an image that already has one skips before any download.
+   */
+  generatePlaceholder(
+    ctx: Ctx,
+    payload: GenerateItemImagePlaceholderPayload,
+  ): Promise<GenerateItemImagePlaceholderResult>;
 
   /* The seventh key namespace. */
   getGeneric(ctx: Ctx): Promise<GenericItemDto>;
@@ -754,6 +780,9 @@ export const ItemActorDescriptor: ActorDescriptor<ItemActorInterface> = {
     // `EmbeddingActor.embedImage` (60s: one download and the model call) and
     // the turn around it.
     embedImage: { timeoutMs: 70_000 },
+    // `FileActor.placeholder` (30s: one object read and a resize), and the
+    // turn around it.
+    generatePlaceholder: { timeoutMs: 40_000 },
     getGeneric: {},
     createGeneric: {},
     updateGeneric: {},

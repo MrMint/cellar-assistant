@@ -168,6 +168,21 @@ export type InternalFileActorInterface = {
    * read), which must survive it. A row already gone is `false` too.
    */
   discardSearchPhoto(ctx: Ctx): Promise<DiscardedSearchPhoto>;
+  /**
+   * The blurred stand-in this image shows while it loads: a ThumbHash
+   * (`th:<base64>`, `services/actors/src/lib/image-placeholder.ts`) of the
+   * verified object's bytes. The caller is `ItemActor.generatePlaceholder`,
+   * which stores it; the bytes never leave this actor. `placeholder: null`
+   * when the bytes are not an image the encoder can read (`reason` says why)
+   * — an answer, not an error, since reading them again would not help.
+   */
+  placeholder(ctx: Ctx): Promise<FilePlaceholder>;
+};
+
+/** What `FileActor.placeholder` answers. */
+export type FilePlaceholder = {
+  readonly placeholder: string | null;
+  readonly reason: string;
 };
 
 export const FileActorDescriptor: ActorDescriptor<
@@ -191,5 +206,7 @@ export const FileActorDescriptor: ActorDescriptor<
   internalMethods: {
     presignReadInternal: {},
     discardSearchPhoto: {},
+    // One read of the whole object (at most MAX_UPLOAD_BYTES) and a resize.
+    placeholder: { timeoutMs: 30_000 },
   },
 };

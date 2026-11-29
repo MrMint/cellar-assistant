@@ -97,6 +97,7 @@ describe("operator: the command line", () => {
       ["report"],
       ["ack", "--by", "me"],
       ["backfill-recipes"],
+      ["backfill-placeholders"],
     ]) {
       expect(declaredMethods(MaintenanceActorDescriptor)).toContain(
         parseCommand(argv).method,
@@ -132,6 +133,28 @@ describe("operator: the command line", () => {
         "g-cursor",
       ]).payload,
     ).toEqual({ afterRecipe: "r-cursor", afterGroup: "g-cursor" });
+  });
+
+  it("turns backfill-placeholders' flags into the payload, and refuses a bad one", () => {
+    expect(parseCommand(["backfill-placeholders"])).toMatchObject({
+      method: "backfillImagePlaceholders",
+      payload: {},
+    });
+    expect(
+      parseCommand([
+        "backfill-placeholders",
+        "--limit",
+        "200",
+        "--after",
+        "i-cursor",
+      ]).payload,
+    ).toEqual({ limit: 200, after: "i-cursor" });
+    expect(() =>
+      parseCommand(["backfill-placeholders", "--limit", "0"]),
+    ).toThrow(UsageError);
+    expect(() =>
+      parseCommand(["backfill-placeholders", "--after-recipe", "x"]),
+    ).toThrow(UsageError);
   });
 
   it("turns ack's flags into the method's payload", () => {

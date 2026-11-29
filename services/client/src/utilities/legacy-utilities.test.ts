@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { rgbaToThumbHash } from "thumbhash";
 import {
   formatBeerStyle,
   formatEnum,
@@ -61,6 +62,21 @@ describe("utilities index (old @/utilities)", () => {
       "data:image/png;base64,AA",
     );
     assert.equal(getNextPlaceholder(null), undefined);
+  });
+
+  test("getNextPlaceholder decodes a stored ThumbHash to a PNG data URL", () => {
+    // A 4×3 orange image, hashed the way the actor host hashes a photo.
+    const rgba = new Uint8Array(4 * 3 * 4);
+    for (let i = 0; i < rgba.length; i += 4) rgba.set([230, 120, 30, 255], i);
+    const stored = `th:${btoa(String.fromCharCode(...rgbaToThumbHash(4, 3, rgba)))}`;
+    const url = getNextPlaceholder(stored);
+    assert.ok(url?.startsWith("data:image/png;base64,"), String(url));
+    assert.equal(getNextPlaceholder(stored), url, "cached, same value");
+    assert.equal(
+      getNextPlaceholder("th:%%%"),
+      undefined,
+      "a malformed hash is no placeholder, not a throw",
+    );
   });
 
   test("buildItemSubtitle joins brand and title-cased descriptor", () => {
