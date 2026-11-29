@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.1.0](https://github.com/MrMint/cellar-assistant/compare/v1.0.1...v1.1.0) (2026-11-29)
+
+
+### Features
+
+* restore blurred image placeholders with ThumbHash ([186f732](https://github.com/MrMint/cellar-assistant/commit/186f732401384ba9d82d1879e068c9e2ee965abe))
+* restore blurred image placeholders with ThumbHash ([3c1f415](https://github.com/MrMint/cellar-assistant/commit/3c1f415afa91d98c1541f46f0ac817f8942cd783))
+
+
+### Bug Fixes
+
+* **client:** pin Node in the client's package.json so Vercel builds on 26 ([8bcab84](https://github.com/MrMint/cellar-assistant/commit/8bcab848ae8fad6bfca996ac233c95774df2ec21))
+* **client:** pin Node in the client's package.json so Vercel builds on 26 ([4d5195d](https://github.com/MrMint/cellar-assistant/commit/4d5195d571c8d5accd115e93b792ece092c97210))
+
 ## [1.0.1](https://github.com/MrMint/cellar-assistant/compare/v1.0.0...v1.0.1) (2026-11-28)
 
 
