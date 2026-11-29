@@ -137,7 +137,10 @@ describe("SharedTierListView", () => {
   test("derived ranks, notes and photos", () => {
     assert.ok(html.indexOf("Beer a") < html.indexOf("Beer b"));
     assert.match(html, /“crisp”/);
-    assert.match(html, /src="https:\/\/files\.example\/a\.jpg"/);
+    assert.match(
+      html,
+      /src="\/_next\/image\?url=https%3A%2F%2Ffiles\.example%2Fa\.jpg&amp;w=\d+/,
+    );
     assert.match(html, />Corner Bar</);
     assert.match(html, /And 2 more/);
   });

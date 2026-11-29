@@ -112,6 +112,8 @@ export const BrandDetails = ({
                 // biome-ignore lint/performance/noImgElement: `logoUrl` is any producer's host, not routable through /_next/image.
                 <img
                   src={brand.logo_url}
+                  loading="lazy"
+                  decoding="async"
                   alt={`${brand.name} logo`}
                   className="size-full object-contain"
                 />

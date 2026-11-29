@@ -66,6 +66,8 @@ function BrandLogo({
         // biome-ignore lint/performance/noImgElement: external logos have no `remotePatterns` entry (see below).
         <img
           src={brand.logo_url}
+          loading="lazy"
+          decoding="async"
           alt={`${brand.name} logo`}
           width={size}
           height={size}

@@ -193,7 +193,7 @@ const MORE_NEW = {
   displayName: "Harbour Pale",
   draftFields: { name: "Harbour Pale" },
   imageId: "f-more",
-  imageUrl: "u/f-more",
+  imageUrl: "https://files.example/f-more.jpg",
 };
 
 const DRAFTS = [
@@ -520,7 +520,7 @@ describe("NeedsDetailsScreen", () => {
       false,
     );
     assert.equal(
-      document.querySelector('img[src="u/f-more"]') !== null,
+      document.querySelector('img[src*="files.example%2Ff-more.jpg"]') !== null,
       true,
       "a Show more row shows its photo",
     );

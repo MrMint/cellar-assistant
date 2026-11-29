@@ -37,7 +37,13 @@ const render = (node: ReactNode) =>
     ),
   );
 
-const entry = (id: string, band: number, position: number, url?: string) => ({
+const entry = (
+  id: string,
+  band: number,
+  position: number,
+  url?: string,
+  placeholder: string | null = null,
+) => ({
   id,
   band,
   position,
@@ -51,7 +57,15 @@ const entry = (id: string, band: number, position: number, url?: string) => ({
       edges:
         url === undefined
           ? []
-          : [{ node: { id: `img-${id}`, file: { id: `f-${id}`, url } } }],
+          : [
+              {
+                node: {
+                  id: `img-${id}`,
+                  placeholder,
+                  file: { id: `f-${id}`, url },
+                },
+              },
+            ],
     },
   },
   place: null,
@@ -83,6 +97,33 @@ const card = (overrides: Record<string, unknown> = {}) =>
 
 const now = new Date("2026-11-27T12:00:00Z");
 
+describe("ListCard: photo strip placeholder", () => {
+  const top = (placeholder: string | null) => ({
+    edges: [
+      {
+        node: entry("a", 5, 0, "https://files.example/a.jpg", placeholder),
+      },
+    ],
+  });
+
+  test("an item photo's stored placeholder blurs in under it", () => {
+    const html = render(
+      <ListCard list={card({ top: top("png;base64,AAAA") })} mine now={now} />,
+    );
+    assert.match(
+      html,
+      /background-image:url\(&quot;data:image\/png;base64,AAAA/,
+    );
+  });
+
+  test("no placeholder, no background", () => {
+    const html = render(
+      <ListCard list={card({ top: top(null) })} mine now={now} />,
+    );
+    assert.doesNotMatch(html, /background-image/);
+  });
+});
+
 describe("ListCard: yours (Social-Lists 01)", () => {
   const html = render(<ListCard list={card()} mine now={now} />);
 
@@ -96,7 +137,11 @@ describe("ListCard: yours (Social-Lists 01)", () => {
   });
 
   test("the photo strip: four cells, each with its rank chip", () => {
-    assert.match(html, /src="https:\/\/files\.example\/a\.jpg"/);
+    // Through the optimiser, at a strip cell's width.
+    assert.match(
+      html,
+      /src="\/_next\/image\?url=https%3A%2F%2Ffiles\.example%2Fa\.jpg&amp;w=\d+/,
+    );
     for (const rank of [1, 2, 3, 4]) {
       assert.match(html, new RegExp(`>#${rank}<`));
     }

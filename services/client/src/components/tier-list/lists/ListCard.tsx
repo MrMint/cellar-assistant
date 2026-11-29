@@ -6,6 +6,7 @@
  * it presses at .97 like every card.
  */
 
+import Image from "next/image";
 import {
   type AppIcon,
   ChevronRight,
@@ -25,6 +26,7 @@ import {
   ITEM_TYPES,
 } from "@/components/cellar-api/itemTypes";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import {
   type BandStrip as BandStripData,
   bandStripFromCounts,
@@ -85,6 +87,10 @@ const photoOf = (entry: TopEntry): string | null =>
   entry.place?.photos.edges[0]?.node.file?.url ??
   null;
 
+/** An item photo's stored ThumbHash; place photos carry none. */
+const placeholderOf = (entry: TopEntry): string | null =>
+  entry.item?.images.edges[0]?.node.placeholder ?? null;
+
 function StripCell({ entry, rank }: { entry: TopEntry; rank: number }) {
   const url = photoOf(entry);
   const type = entry.entryType;
@@ -92,12 +98,15 @@ function StripCell({ entry, rank }: { entry: TopEntry; rank: number }) {
   return (
     <div className="relative aspect-square overflow-hidden bg-raised">
       {url !== null ? (
-        // biome-ignore lint/performance/noImgElement: a presigned file URL that expires; the optimiser would cache it under a key that stops working.
-        <img
+        // A quarter of the card's width: about 90 px on a phone, never
+        // more than 200 (the smallest optimiser width) on a wide screen.
+        <Image
           src={url}
           alt=""
-          loading="lazy"
-          className="size-full object-cover"
+          fill
+          sizes="(min-width: 600px) 200px, 25vw"
+          placeholder={getNextPlaceholder(placeholderOf(entry))}
+          className="object-cover"
         />
       ) : (
         <span className="flex size-full items-center justify-center">
