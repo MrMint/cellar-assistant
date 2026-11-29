@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.3.0](https://github.com/MrMint/cellar-assistant/compare/v1.2.0...v1.3.0) (2026-11-29)
+
+
+### Features
+
+* **client:** Cache Components with an instant shell, real 404s for public links ([8b4a047](https://github.com/MrMint/cellar-assistant/commit/8b4a047d56ab47d2e1b670ae99fbe6c5909fb872))
+* **client:** Cache Components with an instant shell, real 404s for public links ([65aa639](https://github.com/MrMint/cellar-assistant/commit/65aa63973c66ee7f1d5940dd6801f8558b5fedb1))
+
+
+### Bug Fixes
+
+* **client:** proxy imports only alias-free modules ([99482f2](https://github.com/MrMint/cellar-assistant/commit/99482f23e807eb441968f70d9a5e8e7261886c5e))
+
+
+### Performance Improvements
+
+* **backend:** item FK indexes, session cookie cache, cheaper actor reads ([1a0c373](https://github.com/MrMint/cellar-assistant/commit/1a0c3731d1d89d70b5770494140f94c50a3f1699))
+* **backend:** item FK indexes, session cookie cache, cheaper actor reads ([940a1a1](https://github.com/MrMint/cellar-assistant/commit/940a1a1ffc1a2d251c4383983737a217caa3e696))
+
 ## [1.2.0](https://github.com/MrMint/cellar-assistant/compare/v1.1.1...v1.2.0) (2026-11-29)
 
 
