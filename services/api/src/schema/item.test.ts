@@ -209,7 +209,7 @@ describe("the Item interface resolves all six concrete types (§2.1)", () => {
       expect(calls[0]).toMatchObject({
         actorType: "ItemActor",
         actorId,
-        method: "get",
+        method: "card",
       });
       // §8.2: `ctx` first, already bound by the resolver.
       expect(calls[0]?.args[0]).toMatchObject({ viewerId: viewer.id });
@@ -743,7 +743,7 @@ describe("Item.favoriteCount / Item.myReview (UI parity G6, G7)", () => {
       testContext(invoke, viewer),
     );
     expect(result.data?.item).toMatchObject({ __typename: "ForbiddenError" });
-    expect(calls.map((call) => call.method)).toEqual(["get"]);
+    expect(calls.map((call) => call.method)).toEqual(["card"]);
   });
 });
 

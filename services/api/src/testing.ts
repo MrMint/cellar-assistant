@@ -15,11 +15,11 @@ import type {
 import {
   anonymousCtx,
   ITEM_CARD_LIST_CAP,
+  makeActorClient,
   pageArgs,
 } from "@cellar-assistant/contracts";
 import type { ViewerClaims } from "./auth/jwt.ts";
 import type { ApiContext } from "./context.ts";
-import { actorClientWithItemCards } from "./item-cards.ts";
 
 export type RecordedCall = {
   actorType: string;
@@ -113,5 +113,5 @@ export const testContext = (
             viewer.role === "admin" ? ("admin" as const) : ("user" as const),
           requestId: "req-test",
         };
-  return { ctx, viewer, ...actorClientWithItemCards(invoke, ctx) };
+  return { ctx, viewer, actor: makeActorClient(invoke, ctx) };
 };

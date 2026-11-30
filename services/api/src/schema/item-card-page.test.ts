@@ -1,29 +1,16 @@
 /**
- * The per-request `ItemActor.card` loader (`item-cards.ts`): what a list of
- * cards costs, when a list is served from the card and when it is not, and
- * that a write in the same request is never answered from a stale card.
+ * `ItemActor.card` through the `Item` loader: what a list of cards costs,
+ * when a list is served from the card and when it is not (`item-card-page.ts`),
+ * and that a write in the same mutation document is never answered from the
+ * card an earlier field loaded.
  */
-import type {
-  ActorDescriptor,
-  ActorInterface,
-  ActorInvoker,
-  ItemCardDto,
-} from "@cellar-assistant/contracts";
-import {
-  ItemActorDescriptor,
-  pageArgs,
-  UserActorDescriptor,
-  userCtx,
-} from "@cellar-assistant/contracts";
+import type { ItemCardDto } from "@cellar-assistant/contracts";
+import { pageArgs } from "@cellar-assistant/contracts";
 import { execute, parse } from "graphql";
 import { describe, expect, it } from "vitest";
-import {
-  actorClientWithItemCards,
-  forgettingItemWrites,
-  pageFromCard,
-} from "./item-cards.ts";
-import { schema } from "./schema/index.ts";
-import { stubSidecar, testContext } from "./testing.ts";
+import { stubSidecar, testContext } from "../testing.ts";
+import { schema } from "./index.ts";
+import { pageFromCard } from "./item-card-page.ts";
 
 const viewer = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -221,106 +208,67 @@ describe("pageFromCard", () => {
   });
 });
 
-describe("the card cache within one request", () => {
-  const ctx = userCtx(viewer.id, "req-test");
-  const KEY = `wine:${uuid(1)}`;
-
-  const counting = () => {
-    const calls: string[] = [];
-    const invoke = (async (
-      descriptor: ActorDescriptor<ActorInterface>,
-      actorId: string,
-      method: string,
-    ) => {
-      calls.push(`${descriptor.actorType}.${method} ${actorId}`);
-      return method === "card" ? cardFor(KEY, 1, 1) : {};
-    }) as unknown as ActorInvoker;
-    return { invoke, calls };
+describe("a mutation document and the Item loader", () => {
+  const id = uuid(1);
+  const review = {
+    id: "r1",
+    itemId: id,
+    itemType: "WINE" as const,
+    userId: viewer.id,
+    score: 4.5,
+    text: null,
+    createdAt: "2026-09-09T00:00:00.000Z",
+    updatedAt: "2026-09-09T00:00:00.000Z",
   };
 
-  it("fetches each item's card once, whatever the id's case", async () => {
-    const { invoke, calls } = counting();
-    const { itemCards } = actorClientWithItemCards(invoke, ctx);
-    await Promise.all([
-      itemCards.get(KEY),
-      itemCards.get(KEY),
-      itemCards.get(KEY.toUpperCase()),
-    ]);
-    expect(calls).toEqual([`ItemActor.card ${KEY}`]);
-  });
-
-  it("an ItemActor write forgets that item's card; a read does not", async () => {
-    const { invoke, calls } = counting();
-    const { actor, itemCards } = actorClientWithItemCards(invoke, ctx);
-    await itemCards.get(KEY);
-    await actor(ItemActorDescriptor, KEY).reviews(pageArgs());
-    await itemCards.get(KEY);
-    expect(calls.filter((c) => c.startsWith("ItemActor.card"))).toHaveLength(1);
-    // A mutation naming the item with an uppercase uuid still forgets it.
-    await actor(ItemActorDescriptor, KEY.toUpperCase()).addReview({
-      score: 4,
-      text: null,
-    } as never);
-    await itemCards.get(KEY);
-    expect(calls.filter((c) => c.startsWith("ItemActor.card"))).toHaveLength(2);
-  });
-
-  it("a write to another actor type forgets nothing", async () => {
-    const { invoke, calls } = counting();
-    const { actor, itemCards } = actorClientWithItemCards(invoke, ctx);
-    await itemCards.get(KEY);
-    await actor(UserActorDescriptor, KEY).favoriteStates([]);
-    await itemCards.get(KEY);
-    expect(calls.filter((c) => c.startsWith("ItemActor.card"))).toHaveLength(1);
-  });
-
-  it("a failed card is not cached", async () => {
-    let fail = true;
-    const invoke = (async () => {
-      if (fail) throw new Error("sidecar down");
-      return cardFor(KEY, 0, 0);
-    }) as unknown as ActorInvoker;
-    const { itemCards } = actorClientWithItemCards(invoke, ctx);
-    await expect(itemCards.get(KEY)).rejects.toThrow("sidecar down");
-    fail = false;
-    await expect(itemCards.get(KEY)).resolves.toMatchObject({
-      item: { id: uuid(1) },
+  it("the root item is one card call, no get", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemActor.card": (actorId) => cardFor(actorId, 1, 1),
     });
+    const result = await run(
+      `{ item(type: WINE, id: "${id}") { ... on QueryItemSuccess { data {
+           ${CARD_FIELDS}
+         } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls.map((c) => `${c.actorType}.${c.method}`)).toEqual([
+      "ItemActor.card",
+    ]);
   });
 
-  it("every write method on the descriptor is treated as one", () => {
-    const forgotten: string[] = [];
-    const invoke = forgettingItemWrites(
-      (async () => ({})) as unknown as ActorInvoker,
-      (id) => forgotten.push(id),
+  it("a write clears the item's loader key, so a later field reads fresh", async () => {
+    let reviewed = false;
+    const { invoke, calls } = stubSidecar({
+      "ItemActor.update": () => wine(id),
+      "ItemActor.addReview": () => {
+        reviewed = true;
+        return review;
+      },
+      "ItemActor.card": (actorId) => ({
+        ...cardFor(actorId, 0, 0),
+        myReview: reviewed ? review : null,
+      }),
+    });
+    const result = await run(
+      `mutation {
+         before: updateItem(type: WINE, itemId: "${id}", input: {}) {
+           ... on MutationUpdateItemSuccess { data { myReview { id } } }
+         }
+         review: addItemReview(type: WINE, itemId: "${id}", input: { score: 4.5 }) {
+           ... on ItemReview { id }
+         }
+         after: updateItem(type: WINE, itemId: "${id}", input: {}) {
+           ... on MutationUpdateItemSuccess { data { myReview { id } } }
+         }
+       }`,
+      testContext(invoke, viewer),
     );
-    const WRITES = [
-      "create",
-      "update",
-      "setBarcode",
-      "attachImage",
-      "detachImage",
-      "addReview",
-      "updateReview",
-      "deleteReview",
-      "linkBrand",
-      "unlinkBrand",
-      "replacePrimaryBrand",
-      "regenerateVector",
-      "embedImage",
-      "generatePlaceholder",
-      "createGeneric",
-      "updateGeneric",
-    ];
-    for (const method of Object.keys(ItemActorDescriptor.methods)) {
-      void (invoke as unknown as (...a: unknown[]) => unknown)(
-        ItemActorDescriptor,
-        `wine:${method}`,
-        method,
-      );
-    }
-    expect(forgotten.map((id) => id.slice("wine:".length)).sort()).toEqual(
-      [...WRITES].sort(),
-    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toMatchObject({
+      before: { data: { myReview: null } },
+      after: { data: { myReview: { id: "r1" } } },
+    });
+    expect(calls.filter((c) => c.method === "card")).toHaveLength(2);
   });
 });
