@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.3.1](https://github.com/MrMint/cellar-assistant/compare/v1.3.0...v1.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deploy:** stop recreating postgres on every Loki deploy; 10% Dapr trace sampling in prod ([9317d0f](https://github.com/MrMint/cellar-assistant/commit/9317d0f6751405bd4320776657747457e1997748))
+* **deploy:** stop recreating postgres on every Loki deploy; sample 10% of Dapr traces in prod ([b9fc55a](https://github.com/MrMint/cellar-assistant/commit/b9fc55ae34c54a8f29b75fb389cdc9e2985b7daf))
+
+
+### Performance Improvements
+
+* **api:** one ItemActor.card call per list card instead of five ([817dccc](https://github.com/MrMint/cellar-assistant/commit/817dcccbdd4249c2591b5d17a3b3761c27e54a98))
+* **api:** one ItemActor.card call per list card instead of five ([a2ca365](https://github.com/MrMint/cellar-assistant/commit/a2ca365e9ffac0a68d2566b1f6239b489de60064))
+
 ## [1.3.0](https://github.com/MrMint/cellar-assistant/compare/v1.2.0...v1.3.0) (2026-11-29)
 
 
