@@ -1,0 +1,25 @@
+# PRODUCTION Dapr Configuration, mounted over /dapr/config.yaml by
+# infra/docker-compose.prod.yml only. Everything but the sampling rate must
+# match config.yaml beside it (scripts/deploy/test/compose-hash-stability.sh
+# checks that); the dev lanes keep config.yaml at "1" because the actor
+# observability dashboard expects every trace there. 0.1 keeps one request in
+# ten: enough to find a slow call path in Tempo without exporting every span
+# of every request on a single host.
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: cellar-config
+spec:
+  tracing:
+    samplingRate: "0.1"
+    otel:
+      endpointAddress: "otel-lgtm:4318"
+      isSecure: false
+      protocol: http
+  metrics:
+    enabled: true
+  features:
+    # §8.5: reentrancy stays off. Dapr deadlocks an actor called back inside its
+    # own turn; cross-actor work goes through the outbox instead.
+    - name: ActorReentrancy
+      enabled: false
