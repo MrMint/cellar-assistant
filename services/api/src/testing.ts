@@ -9,8 +9,15 @@ import type {
   ActorDescriptor,
   ActorInterface,
   ActorInvoker,
+  CappedList,
+  Page,
 } from "@cellar-assistant/contracts";
-import { anonymousCtx, makeActorClient } from "@cellar-assistant/contracts";
+import {
+  anonymousCtx,
+  ITEM_CARD_LIST_CAP,
+  makeActorClient,
+  pageArgs,
+} from "@cellar-assistant/contracts";
 import type { ViewerClaims } from "./auth/jwt.ts";
 import type { ApiContext } from "./context.ts";
 
@@ -37,7 +44,11 @@ export const stubSidecar = (
     ...args: unknown[]
   ) => {
     calls.push({ actorType: descriptor.actorType, actorId, method, args });
-    const handler = handlers[`${descriptor.actorType}.${method}`];
+    const handler =
+      handlers[`${descriptor.actorType}.${method}`] ??
+      (descriptor.actorType === "ItemActor" && method === "card"
+        ? composedItemCard(handlers)
+        : undefined);
     if (handler === undefined) {
       throw new Error(`no stub for ${descriptor.actorType}.${method}`);
     }
@@ -45,6 +56,49 @@ export const stubSidecar = (
   }) as unknown as ActorInvoker;
   return { invoke, calls };
 };
+
+type Handlers = Record<
+  string,
+  (actorId: string, ...args: unknown[]) => unknown
+>;
+
+const CARD_PAGE = pageArgs({ first: ITEM_CARD_LIST_CAP });
+
+const cappedFrom = async (
+  handler: Handlers[string] | undefined,
+  actorId: string,
+  ctx: unknown,
+): Promise<CappedList<unknown>> => {
+  if (handler === undefined) return { nodes: [], totalCount: 0 };
+  const page = (await handler(actorId, ctx, CARD_PAGE)) as Page<unknown>;
+  const nodes = page.entries.map((entry) => entry.node);
+  return { nodes, totalCount: page.totalCount ?? nodes.length };
+};
+
+/**
+ * A test that stubs `ItemActor.get` (and perhaps `score`, `myReview`,
+ * `images`, `brands`) gets an `ItemActor.card` built from those handlers, so
+ * a suite written before `card` existed keeps describing the same data. Only
+ * the `card` call is recorded — that is the one the API now makes. A part with
+ * no handler is its empty answer; a missing `get` fails the way it always did.
+ */
+const composedItemCard =
+  (handlers: Handlers) =>
+  async (actorId: string, ctx: unknown): Promise<unknown> => {
+    const get = handlers["ItemActor.get"];
+    if (get === undefined) throw new Error("no stub for ItemActor.card");
+    const [item, score, myReview, images, brands] = await Promise.all([
+      get(actorId, ctx),
+      handlers["ItemActor.score"]?.(actorId, ctx) ?? {
+        average: null,
+        count: 0,
+      },
+      handlers["ItemActor.myReview"]?.(actorId, ctx) ?? null,
+      cappedFrom(handlers["ItemActor.images"], actorId, ctx),
+      cappedFrom(handlers["ItemActor.brands"], actorId, ctx),
+    ]);
+    return { item, score, myReview, images, brands };
+  };
 
 export const testContext = (
   invoke: ActorInvoker,

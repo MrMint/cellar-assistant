@@ -319,11 +319,12 @@ describe("Item.checkIns (§2.2 → projection, no entity actor to load)", () => 
     );
     expect(result.errors).toBeUndefined();
     expect(calls.filter((c) => c.method === "list")).toHaveLength(1);
-    // Two `ItemActor.get` calls, not three: one is the root `item` field,
-    // which resolves the actor directly, and the second is the DataLoader
-    // batching *both* check-ins' `item` — they share one key. A third would
-    // mean the loader was bypassed per row.
-    expect(calls.filter((c) => c.method === "get")).toHaveLength(2);
+    // One `ItemActor` call, not three: the root `item` field and *both*
+    // check-ins' `item` share one key in the `Item` loader. A second would
+    // mean the loader was bypassed.
+    expect(
+      calls.filter((c) => c.actorType === "ItemActor").map((c) => c.method),
+    ).toEqual(["card"]);
     // The collection is keyed by the viewer, and the item travels as an argument.
     const list = calls.find((c) => c.method === "list");
     expect(list?.actorId).toBe(viewer.id);

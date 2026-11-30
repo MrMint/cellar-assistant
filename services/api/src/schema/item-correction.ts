@@ -33,7 +33,12 @@ import {
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
-import { ItemBrandType, ItemInterface, ItemTypeEnum } from "./item.ts";
+import {
+  ItemBrandType,
+  ItemInterface,
+  ItemTypeEnum,
+  writeItem,
+} from "./item.ts";
 
 const ItemCorrectionType = builder
   .objectRef<ItemCorrectionSource>("ItemCorrection")
@@ -261,17 +266,15 @@ builder.mutationField("replaceItemBrand", (t) =>
       replacesBrandId: t.arg.id({ required: false }),
     },
     resolve: (_root, args, context): Promise<ItemBrandDto> =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .replacePrimaryBrand({
-          brandId: String(args.brandId),
-          replacesBrandId:
-            args.replacesBrandId === undefined || args.replacesBrandId === null
-              ? null
-              : String(args.replacesBrandId),
-        }),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).replacePrimaryBrand({
+        brandId: String(args.brandId),
+        replacesBrandId:
+          args.replacesBrandId === undefined || args.replacesBrandId === null
+            ? null
+            : String(args.replacesBrandId),
+      }),
   }),
 );

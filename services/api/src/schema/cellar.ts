@@ -64,6 +64,7 @@ import {
   CellarActorDescriptor,
   CellarsCollectionActorDescriptor,
   CheckInActorDescriptor,
+  cellarsSectionActorId,
   compareDrinkSoon,
   ForbiddenError,
   itemActorId,
@@ -93,19 +94,6 @@ const CellarItemSortEnum = builder.enumType("CellarItemSort", {
     "cached list rather than issuing a query.",
   values: CELLAR_ITEM_SORTS,
 });
-
-/**
- * `/cellars` asks for its three sections in parallel; under the viewer's
- * one actor id they would run one turn after another. `CellarsCollectionActor`
- * holds no state, so each section gets its own activation,
- * `<viewerId>.<SECTION>`, which its `requireKey` accepts for that viewer
- * only (`services/actors/src/actors/cellars-collection-actor.ts`). Belongs
- * in `@cellar-assistant/contracts` beside `viewerCollectionActorId`.
- */
-export const cellarsSectionActorId = (
-  viewerId: string,
-  section: CollectionSection,
-): string => `${viewerId}.${section}`;
 
 export const CellarItemStatusEnum = builder.enumType("CellarItemStatus", {
   description:

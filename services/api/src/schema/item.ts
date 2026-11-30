@@ -28,6 +28,7 @@ import type {
   GenericItemDto,
   GenericItemKind,
   ItemBrandDto,
+  ItemCardDto,
   ItemCheckInDto,
   ItemDto,
   ItemImageDto,
@@ -64,6 +65,7 @@ import type { ApiContext } from "../context.ts";
 import { Brand } from "./brand.ts";
 import { builder } from "./builder.ts";
 import { FileType } from "./file.ts";
+import { pageFromCard } from "./item-card-page.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
 
@@ -82,27 +84,68 @@ const TYPE_NAMES: Record<ItemType, string> = {
 };
 
 /**
+ * What an `Item` field resolves against: the row, plus — when it came through
+ * the `Item` loader — the item's whole `ItemActor.card`. A resolver that hands
+ * back a bare `ItemDto` (a mutation's own answer) has no card; its satellite
+ * fields load one through the same loader ({@link cardOf}).
+ */
+type ItemParent = ItemDto & { readonly card?: ItemCardDto };
+
+/**
  * One batch, N parallel actor calls. Each key is an `ItemActor` id
  * (`wine:<uuid>`); a per-key failure is returned as an `Error` rather than
  * thrown, so one missing item does not fail the whole list.
+ *
+ * Each call is `ItemActor.card`, not `get`: the card also carries `score`,
+ * `myReview` and the first images and brands, and the satellite fields below
+ * read them off the parent. A list card is one actor call instead of five, and
+ * the loader's own per-request memo is the only one there is.
  */
 const loadItems = async (
   keys: readonly string[],
   context: ApiContext,
-): Promise<readonly (ItemDto | Error)[]> =>
+): Promise<readonly (ItemParent | Error)[]> =>
   await Promise.all(
-    keys.map(async (key): Promise<ItemDto | Error> => {
+    keys.map(async (key): Promise<ItemParent | Error> => {
       const ref = parseItemActorId(key);
       if (ref === null) {
         return new ValidationError(`not an item id: ${key}`);
       }
       try {
-        return await context.actor(ItemActorDescriptor, itemActorId(ref)).get();
+        const card = await context
+          .actor(ItemActorDescriptor, itemActorId(ref))
+          .card();
+        return { ...card.item, card };
       } catch (cause) {
         return cause instanceof Error ? cause : new Error(String(cause));
       }
     }),
   );
+
+/**
+ * The card an `Item` field reads from: the parent's own, or — for a parent a
+ * resolver built without one — the `Item` loader's, which is one `card` call
+ * per item per request however many fields ask.
+ */
+const cardOf = async (
+  item: ItemParent,
+  context: ApiContext,
+): Promise<ItemCardDto> =>
+  item.card ??
+  (await ItemInterface.getDataloader(context).load(itemActorId(item))).card ??
+  (await context.actor(ItemActorDescriptor, itemActorId(item)).card());
+
+/**
+ * The `ItemActor` a mutation writes through. Clearing the `Item` loader's key
+ * first is what keeps a mutation document honest: its fields run in series in
+ * one request, so without it a later field could read the card an earlier one
+ * loaded — before this write.
+ */
+export const writeItem = (context: ApiContext, ref: ItemRef) => {
+  const key = itemActorId(ref);
+  ItemInterface.getDataloader(context).clear(key);
+  return context.actor(ItemActorDescriptor, key);
+};
 
 /* -------------------------------------------------------------------------- */
 /* The satellites: `item_reviews`, `item_image`, `item_brands`                 */
@@ -276,8 +319,8 @@ export const ItemInterface = builder.loadableInterface("Item", {
       description:
         "Computed in the actor from the loaded reviews — this is what " +
         "replaces the `_aggregate` calls (§2.1).",
-      resolve: (item, _args, context) =>
-        context.actor(ItemActorDescriptor, itemActorId(item)).score(),
+      resolve: async (item, _args, context) =>
+        (await cardOf(item, context)).score,
     }),
 
     friendsScore: t.field({
@@ -370,28 +413,16 @@ export const ItemInterface = builder.loadableInterface("Item", {
      * page's items into one batch of parallel calls (§1.5), the same fan-out
      * as the `Item` loader itself, and deduplicates repeats within a request.
      */
-    myReview: t.loadable({
+    myReview: t.field({
       type: ItemReviewType,
       nullable: true,
       description:
         "Your own newest review of this item, or null — including for an " +
         "anonymous viewer.",
-      resolve: (item) => itemActorId(item),
-      load: async (
-        keys: string[],
-        context: ApiContext,
-      ): Promise<(ItemReviewDto | null | Error)[]> => {
-        if (context.ctx.viewerId === null) return keys.map(() => null);
-        return await Promise.all(
-          keys.map(async (key) => {
-            try {
-              return await context.actor(ItemActorDescriptor, key).myReview();
-            } catch (cause) {
-              return cause instanceof Error ? cause : new Error(String(cause));
-            }
-          }),
-        );
-      },
+      resolve: async (item, _args, context) =>
+        context.ctx.viewerId === null
+          ? null
+          : (await cardOf(item, context)).myReview,
     }),
 
     images: t.field({
@@ -401,12 +432,14 @@ export const ItemInterface = builder.loadableInterface("Item", {
         "(`canSeeItemImage`). The item itself is public; only its images " +
         "are gated.",
       args: t.arg.connectionArgs(),
-      resolve: async (item, args, context) =>
-        connectionFromPage(
-          await context
-            .actor(ItemActorDescriptor, itemActorId(item))
-            .images(toPageArgs(args)),
-        ),
+      resolve: async (item, args, context) => {
+        const key = itemActorId(item);
+        const page = toPageArgs(args);
+        return connectionFromPage(
+          pageFromCard((await cardOf(item, context)).images, page) ??
+            (await context.actor(ItemActorDescriptor, key).images(page)),
+        );
+      },
     }),
 
     friendsReviews: t.field({
@@ -444,12 +477,14 @@ export const ItemInterface = builder.loadableInterface("Item", {
       description:
         "`item_brands` — which brands made this, and which is primary.",
       args: t.arg.connectionArgs(),
-      resolve: async (item, args, context) =>
-        connectionFromPage(
-          await context
-            .actor(ItemActorDescriptor, itemActorId(item))
-            .brands(toPageArgs(args)),
-        ),
+      resolve: async (item, args, context) => {
+        const key = itemActorId(item);
+        const page = toPageArgs(args);
+        return connectionFromPage(
+          pageFromCard((await cardOf(item, context)).brands, page) ??
+            (await context.actor(ItemActorDescriptor, key).brands(page)),
+        );
+      },
     }),
 
     /**
@@ -1127,13 +1162,12 @@ builder.queryField("item", (t) =>
       type: t.arg({ type: ItemTypeEnum, required: true }),
       id: t.arg.id({ required: true }),
     },
+    // Through the loader, so the item arrives with its card: one actor call
+    // for the page's whole header, not a `get` and then a `card`.
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.id) }),
-        )
-        .get(),
+      ItemInterface.getDataloader(context).load(
+        itemActorId({ type: args.type, id: String(args.id) }),
+      ),
   }),
 );
 
@@ -1225,9 +1259,9 @@ builder.mutationField("updateItem", (t) =>
     },
     resolve: async (_root, args, context) => {
       const ref: ItemRef = { type: args.type, id: String(args.itemId) };
-      const item = await context
-        .actor(ItemActorDescriptor, itemActorId(ref))
-        .update(patch(args.input, UPDATE_ITEM) satisfies UpdateItemInputType);
+      const item = await writeItem(context, ref).update(
+        patch(args.input, UPDATE_ITEM) satisfies UpdateItemInputType,
+      );
       const fields = args.confirmedFields ?? [];
       if (fields.length > 0) {
         // The update just passed the creator check, so a source is there;
@@ -1259,20 +1293,18 @@ builder.mutationField("attachItemImage", (t) =>
       input: t.arg({ type: AttachItemImageInput, required: true }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .attachImage({
-          fileId: String(args.input.fileId),
-          isPublic: args.input.isPublic ?? null,
-          placeholder: args.input.placeholder ?? null,
-          imageId:
-            args.input.imageId === undefined || args.input.imageId === null
-              ? null
-              : String(args.input.imageId),
-        } satisfies AttachItemImageInputType),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).attachImage({
+        fileId: String(args.input.fileId),
+        isPublic: args.input.isPublic ?? null,
+        placeholder: args.input.placeholder ?? null,
+        imageId:
+          args.input.imageId === undefined || args.input.imageId === null
+            ? null
+            : String(args.input.imageId),
+      } satisfies AttachItemImageInputType),
   }),
 );
 
@@ -1287,12 +1319,10 @@ builder.mutationField("detachItemImage", (t) =>
       imageId: t.arg.id({ required: true }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .detachImage(String(args.imageId)),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).detachImage(String(args.imageId)),
   }),
 );
 
@@ -1306,22 +1336,20 @@ builder.mutationField("addItemReview", (t) =>
       input: t.arg({ type: AddItemReviewInput, required: true }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .addReview({
-          score: args.input.score,
-          text:
-            args.input.text === undefined || args.input.text === null
-              ? null
-              : JSON.stringify(args.input.text),
-          reviewId:
-            args.input.reviewId === undefined || args.input.reviewId === null
-              ? null
-              : String(args.input.reviewId),
-        } satisfies AddItemReviewInputType),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).addReview({
+        score: args.input.score,
+        text:
+          args.input.text === undefined || args.input.text === null
+            ? null
+            : JSON.stringify(args.input.text),
+        reviewId:
+          args.input.reviewId === undefined || args.input.reviewId === null
+            ? null
+            : String(args.input.reviewId),
+      } satisfies AddItemReviewInputType),
   }),
 );
 
@@ -1337,18 +1365,16 @@ builder.mutationField("updateItemReview", (t) =>
       input: t.arg({ type: UpdateItemReviewInput, required: true }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .updateReview(
-          String(args.reviewId),
-          patch(
-            args.input,
-            UPDATE_ITEM_REVIEW,
-          ) satisfies UpdateItemReviewInputType,
-        ),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).updateReview(
+        String(args.reviewId),
+        patch(
+          args.input,
+          UPDATE_ITEM_REVIEW,
+        ) satisfies UpdateItemReviewInputType,
+      ),
   }),
 );
 
@@ -1363,12 +1389,10 @@ builder.mutationField("deleteItemReview", (t) =>
       reviewId: t.arg.id({ required: true }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .deleteReview(String(args.reviewId)),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).deleteReview(String(args.reviewId)),
   }),
 );
 
@@ -1387,15 +1411,13 @@ builder.mutationField("linkItemBrand", (t) =>
       isPrimary: t.arg.boolean({ required: false }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .linkBrand({
-          brandId: String(args.brandId),
-          isPrimary: args.isPrimary ?? null,
-        }),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).linkBrand({
+        brandId: String(args.brandId),
+        isPrimary: args.isPrimary ?? null,
+      }),
   }),
 );
 
@@ -1413,12 +1435,10 @@ builder.mutationField("unlinkItemBrand", (t) =>
       brandId: t.arg.id({ required: true }),
     },
     resolve: (_root, args, context) =>
-      context
-        .actor(
-          ItemActorDescriptor,
-          itemActorId({ type: args.type, id: String(args.itemId) }),
-        )
-        .unlinkBrand(String(args.brandId)),
+      writeItem(context, {
+        type: args.type,
+        id: String(args.itemId),
+      }).unlinkBrand(String(args.brandId)),
   }),
 );
 

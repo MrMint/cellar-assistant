@@ -158,6 +158,19 @@ export const isCollectionSection = (
   typeof value === "string" &&
   (COLLECTION_SECTIONS as readonly string[]).includes(value);
 
+/**
+ * One activation of `CellarsCollectionActor` per section, `<viewerId>.<SECTION>`.
+ * `/cellars` asks for its three sections in parallel, and under the viewer's
+ * one id they would run one turn after another; the actor holds no state, so
+ * each section may have its own. The actor's `requireKey` accepts exactly
+ * these keys, for that viewer only — both sides build them here so the format
+ * cannot drift.
+ */
+export const cellarsSectionActorId = (
+  viewerId: string,
+  section: CollectionSection,
+): string => `${viewerId}.${section}`;
+
 /* -------------------------------------------------------------------------- */
 /* CellarsCollectionActor(viewerId) — /cellars                                 */
 /* -------------------------------------------------------------------------- */

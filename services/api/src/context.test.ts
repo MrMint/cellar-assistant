@@ -296,7 +296,7 @@ describe("a malformed id, through the real resolver and the real invoker", () =>
       message: "ItemActor(sake:not-a-uuid) has no row",
     });
     expect(urls).toEqual([
-      `${SIDECAR}ItemActor/${encodeURIComponent("sake:not-a-uuid")}/method/get`,
+      `${SIDECAR}ItemActor/${encodeURIComponent("sake:not-a-uuid")}/method/card`,
     ]);
   });
 });

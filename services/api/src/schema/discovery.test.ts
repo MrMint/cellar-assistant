@@ -297,7 +297,7 @@ describe("Viewer.recentActivity (UI parity G31)", () => {
         .map((c) => c.actorId)
         .sort(),
     ).toEqual([FRIEND, viewer.id].sort());
-    expect(count("ItemActor", "get")).toHaveLength(1);
+    expect(count("ItemActor", "card")).toHaveLength(1);
     expect(count("TierListActor", "get")).toHaveLength(1);
     expect(count("CellarActor", "get")).toHaveLength(1);
     expect(count("PlaceActor", "get")).toHaveLength(1);

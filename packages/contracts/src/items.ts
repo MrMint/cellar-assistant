@@ -56,7 +56,7 @@ import {
   itemAttributeEntries,
   type Simplify,
 } from "./item-types.ts";
-import type { Page, PageArgs } from "./page.ts";
+import type { CappedList, Page, PageArgs } from "./page.ts";
 import type { SeenAtDto, SeenAtInput } from "./places.ts";
 import type { SharedItemDto } from "./share.ts";
 
@@ -253,6 +253,30 @@ export type ItemBrandDto = {
   readonly brandId: string;
   readonly isPrimary: boolean;
   readonly createdAt: string;
+};
+
+/**
+ * How many images and brands {@link ItemCardDto} carries. A card draws one
+ * image (`images(first: 1)`) and a few brands (`brands(first: 3)`); a page that
+ * asks for more than the card holds reads the list through `images`/`brands`
+ * instead, so the cap changes the cost of a page and never its answer.
+ */
+export const ITEM_CARD_LIST_CAP = 3;
+
+/**
+ * `ItemActor.card`: everything a list card needs from one item, in **one**
+ * actor call instead of five (`get`, `score`, `myReview`, `images`, `brands`).
+ * Each part is exactly what its own method answers for the same ctx — the
+ * images already filtered by `canSeeItemImage`, `myReview` `null` for a ctx
+ * that names nobody — and the two lists are the first
+ * {@link ITEM_CARD_LIST_CAP} rows with their true `totalCount`.
+ */
+export type ItemCardDto = {
+  readonly item: ItemDto;
+  readonly score: ItemScoreDto;
+  readonly myReview: ItemReviewDto | null;
+  readonly images: CappedList<ItemImageDto>;
+  readonly brands: CappedList<ItemBrandDto>;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -614,6 +638,12 @@ export type RegenerateVectorResult = {
 export type ItemActorInterface = {
   get(ctx: Ctx): Promise<ItemDto>;
   /**
+   * A list card's whole read in one call — {@link ItemCardDto}. The same
+   * checks as `get`, `score`, `myReview`, `images` and `brands`, applied to
+   * the same rows; no part of it is wider than its own method.
+   */
+  card(ctx: Ctx): Promise<ItemCardDto>;
+  /**
    * X17: the public share page's read. Catalog facts, the newest **public**
    * image and the everyone score — the same answer for every caller,
    * anonymous included. See `share.ts`.
@@ -746,6 +776,7 @@ export const ItemActorDescriptor: ActorDescriptor<ItemActorInterface> = {
   // direction a cost limit may err in).
   methods: {
     get: {},
+    card: {},
     getShared: {},
     create: { modelBacked: true },
     update: { modelBacked: true },

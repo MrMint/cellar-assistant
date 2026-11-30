@@ -698,7 +698,7 @@ describe("Brand.itemCount / Brand.itemLinks (G23, G24)", () => {
     expect(result.errors).toBeUndefined();
     expect(JSON.stringify(result.data)).toContain('"isPrimary":true');
     expect(
-      callsTo(calls, "get").filter((call) => call.actorType === "ItemActor"),
+      callsTo(calls, "card").filter((call) => call.actorType === "ItemActor"),
     ).toHaveLength(2);
   });
 });
