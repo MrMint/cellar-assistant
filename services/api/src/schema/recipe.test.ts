@@ -271,7 +271,7 @@ describe("RecipeIngredient", () => {
     const itemCalls = calls.filter((call) => call.actorType === "ItemActor");
     expect(
       itemCalls.map((call) => `${call.method} ${call.actorId}`).sort(),
-    ).toEqual([`get wine:${WINE_ID}`, `getGeneric generic:${GENERIC_ID}`]);
+    ).toEqual([`card wine:${WINE_ID}`, `getGeneric generic:${GENERIC_ID}`]);
   });
 });
 

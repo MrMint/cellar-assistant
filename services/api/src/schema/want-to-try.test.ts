@@ -141,10 +141,15 @@ describe("Viewer.wantToTry (X08)", () => {
     // Items and recipes share one batched call.
     const states = calls.filter((call) => call.method === "wantToTryStates");
     expect(states).toHaveLength(1);
-    expect(states[0]?.args[1]).toEqual([
-      { kind: "ITEM", item: { type: "WINE", id: WINE } },
-      { kind: "RECIPE", recipeId: RECIPE },
-    ]);
+    // Order within the batch is whichever loader resolved first; the actor
+    // answers by key, so it is not part of the contract.
+    expect(states[0]?.args[1]).toHaveLength(2);
+    expect(states[0]?.args[1]).toEqual(
+      expect.arrayContaining([
+        { kind: "ITEM", item: { type: "WINE", id: WINE } },
+        { kind: "RECIPE", recipeId: RECIPE },
+      ]),
+    );
   });
 
   it("passes null for omitted kinds, so it survives the wire", async () => {

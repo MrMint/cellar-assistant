@@ -352,7 +352,7 @@ describe("MenuItemMatch.item (G18)", () => {
     const result = await run(DOC, testContext(invoke, viewer));
     expect(result.errors).toBeUndefined();
     expect(
-      callsTo(calls, "get")
+      callsTo(calls, "card")
         .filter((call) => call.actorType === "ItemActor")
         .map((call) => call.actorId)
         .sort(),

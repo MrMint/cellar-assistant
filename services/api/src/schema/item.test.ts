@@ -176,7 +176,9 @@ describe("the Item interface resolves all six concrete types (§2.1)", () => {
     // entity calls — not a call per edge.
     expect(calls.filter((call) => call.method === "list")).toHaveLength(1);
     expect(
-      calls.filter((call) => call.method === "get").map((call) => call.actorId),
+      calls
+        .filter((call) => call.method === "card")
+        .map((call) => call.actorId),
     ).toEqual([...ACTOR_IDS]);
   });
 
@@ -220,7 +222,7 @@ describe("the Item interface resolves all six concrete types (§2.1)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("Item satellites are paged from the owning actor (§1.5)", () => {
-  it("score, images, reviews and brands are one actor call each", async () => {
+  it("score, images and brands share one card call; reviews is its own", async () => {
     const empty = {
       entries: [],
       hasNextPage: false,
@@ -277,8 +279,10 @@ describe("Item satellites are paged from the owning actor (§1.5)", () => {
       totalCount: 1,
       edges: [{ node: { id: "i1", isPublic: true, fileId: "f1" } }],
     });
+    // `score`, `images` and `brands` ride the item's one `card` (each page
+    // asked for fits in it); `reviews` is not on a card and is its own call.
     expect(calls.map((call) => call.method).filter((m) => m !== "get")).toEqual(
-      ["score", "images", "reviews", "brands"],
+      ["card", "reviews"],
     );
   });
 
@@ -670,7 +674,7 @@ describe("Item.favoriteCount / Item.myReview (UI parity G6, G7)", () => {
     });
   });
 
-  it("G7: one batch of ItemActor.myReview, deduplicated, null when none", async () => {
+  it("G7: myReview rides the item's card, deduplicated, null when none", async () => {
     const { invoke, calls } = stubSidecar({
       "FavoritesCollectionActor.list": favoritesPage,
       "ItemActor.get": (actorId) => ITEMS[actorId as keyof typeof ITEMS],
@@ -693,8 +697,10 @@ describe("Item.favoriteCount / Item.myReview (UI parity G6, G7)", () => {
       { id: "b1", myReview: null },
       { id: "t1", myReview: null },
     ]);
-    // Six cards, three distinct items: three calls, not six.
-    const reviewCalls = calls.filter((call) => call.method === "myReview");
+    // Six cards, three distinct items: three calls, not six — and they are
+    // the items' `card` calls, which also answered `id`; no `myReview` call.
+    expect(calls.filter((call) => call.method === "myReview")).toEqual([]);
+    const reviewCalls = calls.filter((call) => call.method === "card");
     expect(reviewCalls.map((call) => call.actorId).sort()).toEqual([
       "beer:b1",
       "tea:t1",

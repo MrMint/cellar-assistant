@@ -25,6 +25,7 @@ import {
   ConflictError,
   type EmbedDocumentInput,
   ForbiddenError,
+  ITEM_CARD_LIST_CAP,
   ITEM_TYPE_SPECS,
   type ItemRef,
   type ItemType,
@@ -470,6 +471,66 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         expect(
           (await actor.images(userCtx(stranger, "r"), page)).totalCount,
         ).toBe(1);
+      });
+    });
+
+    it("card: each part is what its own method answers, for every viewer", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, stranger, ref } = await seedScenario(db);
+        const verify: VerifyFile = async (_ctx, id) => ({
+          id,
+          verifiedAt: new Date().toISOString(),
+        });
+        const actor = await activate(newItemActor(actorIdFor(ref), db, verify));
+        // Four public images and the friend's private one: more than the
+        // card's cap, and one that only its uploader may see.
+        for (let n = 0; n < 4; n += 1) {
+          await actor.attachImage(userCtx(owner, `r${n}`), {
+            fileId: await seedFile(db, owner, true),
+            isPublic: true,
+          });
+        }
+        await actor.attachImage(userCtx(friend, "r"), {
+          fileId: await seedFile(db, friend, true),
+          isPublic: false,
+        });
+        await actor.linkBrand(userCtx(owner, "r"), {
+          brandId: await seedBrand(db, `Brand ${randomUUID()}`),
+        });
+        await actor.addReview(userCtx(owner, "r"), { score: 2 });
+        await actor.addReview(userCtx(friend, "r"), { score: 4 });
+
+        const wide = pageArgs({ first: 100 });
+        for (const viewer of [owner, friend, stranger]) {
+          const ctx = userCtx(viewer, "r");
+          const card = await actor.card(ctx);
+          const images = await actor.images(ctx, wide);
+          const brands = await actor.brands(ctx, wide);
+          expect(card.item).toEqual(await actor.get(ctx));
+          expect(card.score).toEqual(await actor.score(ctx));
+          expect(card.myReview).toEqual(await actor.myReview(ctx));
+          expect(card.images).toEqual({
+            nodes: images.entries
+              .slice(0, ITEM_CARD_LIST_CAP)
+              .map((entry) => entry.node),
+            totalCount: images.totalCount,
+          });
+          expect(card.brands).toEqual({
+            nodes: brands.entries.map((entry) => entry.node),
+            totalCount: brands.totalCount,
+          });
+        }
+        // `canSeeItemImage` decided the totals before the cap cut the list.
+        expect((await actor.card(userCtx(friend, "r"))).images.totalCount).toBe(
+          5,
+        );
+        expect(
+          (await actor.card(userCtx(stranger, "r"))).images.totalCount,
+        ).toBe(4);
+        expect((await actor.card(userCtx(stranger, "r"))).myReview).toBeNull();
+        await expect(actor.card(anonymousCtx("r"))).rejects.toThrow(
+          ForbiddenError,
+        );
       });
     });
 

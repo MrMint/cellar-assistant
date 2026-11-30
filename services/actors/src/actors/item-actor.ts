@@ -65,6 +65,7 @@ import type {
   GenericItemKind,
   ItemActorInterface,
   ItemBrandDto,
+  ItemCardDto,
   ItemCorrectionSource,
   ItemDto,
   ItemImageDto,
@@ -92,6 +93,7 @@ import {
   canonicalBarcodeCode,
   ForbiddenError,
   genericItemActorId,
+  ITEM_CARD_LIST_CAP,
   ITEM_TYPE_SPECS,
   ItemActorDescriptor,
   isGenericItemKind,
@@ -564,6 +566,44 @@ export class ItemActor
     const aggregate = this.#requireItem();
     requireSignedIn(ctx, "view an item");
     return itemRowToDto(aggregate.ref.type, aggregate.row);
+  }
+
+  /**
+   * A list card's read in one turn instead of five (`ItemCardDto`). Every part
+   * is the rows its own method would answer with, under the same rule:
+   * signed-in for the lot, `canSeeItemImage` on the images (filtered *before*
+   * the cap, so `totalCount` is what this viewer may see), `myReview` `null`
+   * for a ctx that names nobody. Nothing here reads outside the aggregate.
+   */
+  async card(ctx: Ctx): Promise<ItemCardDto> {
+    const aggregate = this.#requireItem();
+    requireSignedIn(ctx, "view an item");
+    const { type } = aggregate.ref;
+    const viewerId = ctx.viewerId;
+    const mine =
+      viewerId === null
+        ? undefined
+        : aggregate.reviews.find((row) => row.userId === viewerId);
+    const visibleImages = aggregate.images.filter((row) =>
+      canSeeItemImage(ctx, row),
+    );
+    return {
+      item: itemRowToDto(type, aggregate.row),
+      score: scoreOf(aggregate.reviews),
+      myReview: mine === undefined ? null : reviewRowToDto(type, mine),
+      images: {
+        nodes: visibleImages
+          .slice(0, ITEM_CARD_LIST_CAP)
+          .map((row) => imageRowToDto(type, row)),
+        totalCount: visibleImages.length,
+      },
+      brands: {
+        nodes: aggregate.brands
+          .slice(0, ITEM_CARD_LIST_CAP)
+          .map((row) => brandRowToDto(type, row)),
+        totalCount: aggregate.brands.length,
+      },
+    };
   }
 
   /**

@@ -3,13 +3,13 @@ import type {
   ActorInvoker,
   Ctx,
 } from "@cellar-assistant/contracts";
-import { makeActorClient } from "@cellar-assistant/contracts";
 import { GraphQLError } from "graphql";
 import type { JwtVerifier, ViewerClaims } from "./auth/jwt.ts";
 import { createJwtVerifier, InvalidTokenError } from "./auth/jwt.ts";
 import { config } from "./config.ts";
 import { invokeActor } from "./dapr.ts";
 import { reportAuthRejected } from "./events.ts";
+import { actorClientWithItemCards, type ItemCardCache } from "./item-cards.ts";
 import { requestIdFor } from "./request-id.ts";
 
 /**
@@ -23,6 +23,8 @@ export type ApiContext = {
   readonly viewer: ViewerClaims | null;
   /** Typed actor proxies with `ctx` already bound. */
   readonly actor: ActorClient;
+  /** One `ItemActor.card` per item per request, for the card fields. */
+  readonly itemCards: ItemCardCache;
 };
 
 export type ContextDeps = {
@@ -129,8 +131,7 @@ export const makeContextFactory = ({ verify, invoke }: ContextDeps) => {
     return {
       ctx: verified.ctx,
       viewer: verified.viewer,
-      // `makeActorClient` asserts the ctx is not `system` (§1.6).
-      actor: makeActorClient(invokeCanonical, verified.ctx),
+      ...actorClientWithItemCards(invokeCanonical, verified.ctx),
     };
   };
 };

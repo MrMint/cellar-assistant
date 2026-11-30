@@ -217,7 +217,7 @@ describe("Cellar.items / Cellar.checkIns (§1.5)", () => {
     // The `Item` loader is addressed by `wine:<uuid>`, not by a raw uuid.
     expect(
       calls.filter((call) => call.actorType === "ItemActor"),
-    ).toMatchObject([{ actorId: itemActorId(cellarItem.item), method: "get" }]);
+    ).toMatchObject([{ actorId: itemActorId(cellarItem.item), method: "card" }]);
     // `sort` reaches the actor; paging is normalised into `PageArgs`.
     expect(calls.find((call) => call.method === "items")?.args[1]).toEqual({
       page: { first: 10, after: null },

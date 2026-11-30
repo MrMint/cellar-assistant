@@ -61,6 +61,7 @@ import {
   viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
+import { pageFromCard } from "../item-cards.ts";
 import { Brand } from "./brand.ts";
 import { builder } from "./builder.ts";
 import { FileType } from "./file.ts";
@@ -85,6 +86,11 @@ const TYPE_NAMES: Record<ItemType, string> = {
  * One batch, N parallel actor calls. Each key is an `ItemActor` id
  * (`wine:<uuid>`); a per-key failure is returned as an `Error` rather than
  * thrown, so one missing item does not fail the whole list.
+ *
+ * Each call is `ItemActor.card`, not `get`: the card also carries `score`,
+ * `myReview` and the first images and brands, which the satellite resolvers
+ * below read from the same per-request cache (`../item-cards.ts`). A list
+ * card is one actor call instead of five.
  */
 const loadItems = async (
   keys: readonly string[],
@@ -97,7 +103,7 @@ const loadItems = async (
         return new ValidationError(`not an item id: ${key}`);
       }
       try {
-        return await context.actor(ItemActorDescriptor, itemActorId(ref)).get();
+        return (await context.itemCards.get(itemActorId(ref))).item;
       } catch (cause) {
         return cause instanceof Error ? cause : new Error(String(cause));
       }
@@ -276,8 +282,8 @@ export const ItemInterface = builder.loadableInterface("Item", {
       description:
         "Computed in the actor from the loaded reviews — this is what " +
         "replaces the `_aggregate` calls (§2.1).",
-      resolve: (item, _args, context) =>
-        context.actor(ItemActorDescriptor, itemActorId(item)).score(),
+      resolve: async (item, _args, context) =>
+        (await context.itemCards.get(itemActorId(item))).score,
     }),
 
     friendsScore: t.field({
@@ -385,7 +391,7 @@ export const ItemInterface = builder.loadableInterface("Item", {
         return await Promise.all(
           keys.map(async (key) => {
             try {
-              return await context.actor(ItemActorDescriptor, key).myReview();
+              return (await context.itemCards.get(key)).myReview;
             } catch (cause) {
               return cause instanceof Error ? cause : new Error(String(cause));
             }
@@ -401,12 +407,14 @@ export const ItemInterface = builder.loadableInterface("Item", {
         "(`canSeeItemImage`). The item itself is public; only its images " +
         "are gated.",
       args: t.arg.connectionArgs(),
-      resolve: async (item, args, context) =>
-        connectionFromPage(
-          await context
-            .actor(ItemActorDescriptor, itemActorId(item))
-            .images(toPageArgs(args)),
-        ),
+      resolve: async (item, args, context) => {
+        const key = itemActorId(item);
+        const page = toPageArgs(args);
+        return connectionFromPage(
+          pageFromCard((await context.itemCards.get(key)).images, page) ??
+            (await context.actor(ItemActorDescriptor, key).images(page)),
+        );
+      },
     }),
 
     friendsReviews: t.field({
@@ -444,12 +452,14 @@ export const ItemInterface = builder.loadableInterface("Item", {
       description:
         "`item_brands` — which brands made this, and which is primary.",
       args: t.arg.connectionArgs(),
-      resolve: async (item, args, context) =>
-        connectionFromPage(
-          await context
-            .actor(ItemActorDescriptor, itemActorId(item))
-            .brands(toPageArgs(args)),
-        ),
+      resolve: async (item, args, context) => {
+        const key = itemActorId(item);
+        const page = toPageArgs(args);
+        return connectionFromPage(
+          pageFromCard((await context.itemCards.get(key)).brands, page) ??
+            (await context.actor(ItemActorDescriptor, key).brands(page)),
+        );
+      },
     }),
 
     /**

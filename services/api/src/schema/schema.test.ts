@@ -469,7 +469,7 @@ describe("Item interface + connection (§1.5)", () => {
     // calls — not a call per edge as they are resolved.
     expect(calls.filter((call) => call.method === "list")).toHaveLength(1);
     expect(
-      calls.filter((call) => call.method === "get").map((c) => c.actorId),
+      calls.filter((call) => call.method === "card").map((c) => c.actorId),
     ).toEqual(["wine:a", "wine:b"]);
   });
 
