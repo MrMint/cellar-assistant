@@ -1,7 +1,12 @@
 # Dapr resources
 
 `config.yaml` is the runtime Configuration (tracing to `otel-lgtm`, reentrancy
-off per §8.5). `components/` is passed to both sidecars as `--resources-path`.
+off per §8.5). Production mounts `config.prod.yaml` over it instead
+(`infra/docker-compose.prod.yml`): the same file with `samplingRate: "0.1"`
+rather than `"1"`. The dev lanes keep every trace because the actor
+observability dashboard is read against them;
+`scripts/deploy/test/compose-hash-stability.sh` fails if the two files differ
+in anything else. `components/` is passed to both sidecars as `--resources-path`.
 Keep non-YAML files out of `components/` — daprd logs a warning for each one it
 finds and cannot parse.
 

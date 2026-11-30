@@ -265,7 +265,7 @@
       "id": 10,
       "type": "traces",
       "title": "Recent actor invocations",
-      "description": "E3 acceptance: \"a Dapr trace for one actor call is visible in Grafana.\" Populated automatically — infra/dapr/config.yaml sets tracing.samplingRate=1 and points every sidecar's OTLP exporter at otel-lgtm:4318, so this needs no extra instrumentation. Verified against this stack's own real traffic (2026-09-10): CallActor/ItemSearchActor/results, CallActor/EmbeddingActor/embed, CallActor/CellarActor/items all present.",
+      "description": "E3 acceptance: \"a Dapr trace for one actor call is visible in Grafana.\" Populated automatically — infra/dapr/config.yaml sets tracing.samplingRate=1 (production: 0.1, infra/dapr/config.prod.yaml, so there this shows one call in ten) and points every sidecar's OTLP exporter at otel-lgtm:4318, so this needs no extra instrumentation. Verified against this stack's own real traffic (2026-09-10): CallActor/ItemSearchActor/results, CallActor/EmbeddingActor/embed, CallActor/CellarActor/items all present.",
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 24 },
       "datasource": { "type": "tempo", "uid": "tempo" },
       "targets": [

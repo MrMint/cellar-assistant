@@ -13,9 +13,11 @@
 #              (its tree, its images) and verified; DEPLOYED_SHA unchanged;
 #              the failed sha is then held, not retried, until --force
 #   order      a new sha runs §4.1 in order: build, smoke, guard, edge install,
-#              postgres, migrate --status, migrate, up, attach, verify, api
-#              health, actor turn — and records release.env, state/current,
-#              DEPLOYED_SHA and previous-sha; a re-run is a no-op
+#              plan (dry-run), postgres, migrate --status, migrate, up, attach,
+#              verify, api health, actor turn — and records release.env,
+#              state/current, DEPLOYED_SHA and previous-sha; a re-run is a no-op
+#   plan       the dry-run's recreate list is one pull-deploy.log line, and a
+#              failed dry-run does not stop the deploy
 #   up-fails   a failed `up` rolls back to the previous release too
 #   migrate    a failed migration -> no `up --remove-orphans`, previous
 #              postgres image re-tagged and re-applied, DEPLOYED_SHA unchanged
@@ -76,6 +78,9 @@ fail_if() { case ",${FAKE_FAIL:-}," in *",$1,"*) exit 1 ;; esac; }
 bad() { [ -n "${FAKE_BAD:-}" ] && case "${API_IMAGE:-}" in *"$FAKE_BAD"*) return 0 ;; esac; return 1; }
 case "$args" in
   *"config --format json"*) echo '{}' ;;
+  *"up --dry-run -d --remove-orphans"*)
+    fail_if plan
+    printf ' Container cellar-prod-postgres-1 Running \n Container cellar-prod-api-1 Recreate \n Container cellar-prod-api-1 Recreated \n Container cellar-prod-actors-dapr-1 Recreate \n' ;;
   "image inspect -f "*) cat "$FAKE_STATE/pgid" ;;
   *" build postgres"*)
     if [ -n "${FAKE_SLEEP_BUILD:-}" ]; then touch "$FAKE_STATE/building"; sleep "$FAKE_SLEEP_BUILD"; fi
@@ -209,6 +214,7 @@ check "order: §4.1 sequence" in_order "$FAKE_CALLS" \
   "smoke api cellar-prod-api:$S2" \
   "smoke actors cellar-prod-actors:$S2" \
   "edge install | API_IMAGE=cellar-prod-api:$S2 env=$D/env/.env.prod project=cellar-prod" \
+  "-f $D/releases/$C2/infra/docker-compose.prod.yml --env-file $D/env/.env.prod up --dry-run -d --remove-orphans | API_IMAGE=cellar-prod-api:$S2" \
   "up -d --wait --wait-timeout 180 postgres | API_IMAGE=cellar-prod-api:$S2" \
   "cli.ts --status | API_IMAGE=cellar-prod-api:$S2" \
   "cli.ts | API_IMAGE=cellar-prod-api:$S2" \
@@ -224,6 +230,8 @@ check "order: guard renders dev between smoke and edge install" in_order "$FAKE_
 check "order: guard runs the checker in the new actors image" in_order "$FAKE_CALLS" \
   "smoke actors" "run --rm -i --network none --entrypoint node cellar-prod-actors:$S2" "edge install"
 check "order: DEPLOYED_SHA advanced" eq "$(deployed)" "$C2"
+check "plan: the recreate list is one log line, postgres not on it" has "$D/logs/pull-deploy.log" "plan: recreate: actors-dapr api"
+check "plan: the dry-run itself is in the attempt's log" has "$(st .last_attempt.log)" "Container cellar-prod-postgres-1 Running"
 check "order: previous-sha recorded" eq "$(tr -d '[:space:]' < "$D/state/previous-sha")" "$C1"
 check "order: release.env names the images" has "$D/state/release.env" "ACTORS_IMAGE=cellar-prod-actors:$S2"
 check "order: config hashes are 16 hex" eq "$(grep -cE '^(OTEL_LGTM|DAPR)_CONFIG_HASH=[0-9a-f]{16}$' "$D/state/release.env")" 2
@@ -267,7 +275,8 @@ check "up-fails: DEPLOYED_SHA unchanged" eq "$(deployed)" "$C2"
 C4="$(commit c4)"; green "$C4"
 : > "$FAKE_CALLS"
 rm -f "$FAKE_STATE/building"
-FAKE_SLEEP_BUILD=4 "$PD" > "$H/out-a" 2>&1 &
+# This run's dry-run also fails, which must not stop the deploy (plan).
+FAKE_FAIL=plan FAKE_SLEEP_BUILD=4 "$PD" > "$H/out-a" 2>&1 &
 A=$!
 for _ in $(seq 1 50); do [ -e "$FAKE_STATE/building" ] && break; sleep 0.1; done
 check "lock: first run reached the build" test -e "$FAKE_STATE/building"
@@ -277,6 +286,7 @@ check "lock: second run logged the lock" has "$D/logs/pull-deploy.log" "another 
 RCA=0; wait "$A" || RCA=$?
 check "lock: first run finished the deploy" eq "$RCA/$(deployed)" "0/$C4"
 check "lock: exactly one build ran" eq "$(count "$FAKE_CALLS" " build postgres")" 1
+check "plan: a failed dry-run is logged and ignored" has "$D/logs/pull-deploy.log" "plan: dry-run failed (ignored)"
 
 # ---------------------------------------------------------------- sha
 run --skip-ci

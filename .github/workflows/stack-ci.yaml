@@ -469,6 +469,16 @@ jobs:
       - name: Self-test the pull-based deployer
         run: scripts/deploy/test/pull-deploy.sh
 
+      # Every release runs compose from its own releases/<sha>/ tree, and a
+      # bind mount's source path is part of a service's compose hash, so a
+      # data service that mounts anything from the tree is recreated on every
+      # deploy (postgres was, mid-migrate, until 2026-11-29). Renders the
+      # production config from two paths and asserts postgres, minio,
+      # placement and scheduler hash the same, the sidecars do not, and the
+      # sidecars mount the production Dapr config (sampling 0.1). Renders only.
+      - name: Data services survive a deploy that does not change them
+        run: scripts/deploy/test/compose-hash-stability.sh
+
   # M1 · the api and actors images, built exactly as deploy-loki.yaml builds
   # them (repo-root context, the same Dockerfile, buildx on ubuntu-latest) and
   # then smoke-tested by scripts/ci/image-smoke.sh — `bun build` of the entry

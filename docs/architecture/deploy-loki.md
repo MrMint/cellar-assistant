@@ -664,7 +664,16 @@ output goes to that attempt's own log:
    (§3) — the release's `check-prod-config.mjs`, in the new actors image.
 4. **Install the edge's nginx config** into nginx-proxy (`edge.sh install`,
    §3) — before anything is recreated, because nginx-proxy only includes a
-   `vhost.d/<host>` file that exists when it regenerates.
+   `vhost.d/<host>` file that exists when it regenerates. Then **plan**: an
+   `up --dry-run` whose output goes to the attempt's log and whose recreate
+   list is one `pull-deploy.log` line (`plan: recreate: actors actors-dapr api
+   api-dapr …`). Informational only. Postgres, MinIO, placement and scheduler
+   appear there only when their own image or definition changed: none of them
+   bind-mounts anything from the release tree in production, so a new
+   `releases/<sha>/` path does not change their compose hash
+   (`scripts/deploy/test/compose-hash-stability.sh`). Before 2026-11-29 the
+   base file's `./postgres/init` mount did, so step 5 restarted the database
+   under the running app on every deploy.
 5. **Migrate.** `up -d --wait postgres`, then a one-shot container of the *new*
    actors image runs `db:migrate --status` (logged: pending or up to date) and
    then `db:migrate` (`packages/db/src/migrate/cli.ts`) against the

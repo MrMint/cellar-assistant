@@ -33,6 +33,8 @@
 #   smoke            scripts/ci/image-smoke.sh on both images
 #   guard            scripts/deploy/check-prod-config.mjs in the new actors image
 #   edge install     scripts/deploy/edge.sh install (vhost.d, before any recreate)
+#   plan             `up --dry-run`: which containers the up will recreate,
+#                    logged as one line (informational; never fails the deploy)
 #   migrate          up --wait postgres; `db:migrate --status`, then apply, from
 #                    the NEW actors image
 #   up               up -d --remove-orphans --wait
@@ -472,6 +474,23 @@ do_migrate() {
 
 do_up() { compose_in "$1" "$2" up -d --remove-orphans --wait --wait-timeout 300; }
 
+# What `up` is about to do to each running container, before anything changes,
+# as one line in pull-deploy.log — so each deploy says what its swap window
+# touched. On a release that changes no data service it reads
+# "recreate: actors actors-dapr api api-dapr …" and never postgres; postgres
+# there with an unchanged postgres image is a compose-hash drift
+# (scripts/deploy/test/compose-hash-stability.sh). Informational: a dry-run
+# that fails or prints nothing parseable does not stop the deploy.
+do_plan() {
+  local out recreate
+  out="$(compose_in "$NEW_DIR" "$NEXT_ENV" up --dry-run -d --remove-orphans 2>&1)" \
+    || { printf '%s\n' "$out"; log "plan: dry-run failed (ignored)"; return 0; }
+  printf '%s\n' "$out"
+  recreate="$(printf '%s\n' "$out" | sed -n "s/^ *Container $PROJECT-\(.*\)-[0-9][0-9]* *Recreate *\$/\1/p" | sort -u | tr '\n' ' ')"
+  recreate="${recreate% }"
+  log "plan: recreate: ${recreate:-nothing}"
+}
+
 # services/api's /healthz is static, so it proves the container is up; asked
 # inside it because Loki's 127.0.0.1:3001 belongs to another service.
 do_api_health() {
@@ -565,6 +584,7 @@ step build do_build || finish_failed failed "nothing running was changed"
 step smoke do_smoke || finish_failed failed "nothing running was changed"
 step guard do_guard || finish_failed failed "nothing running was changed"
 step edge-install edge_in "$NEW_DIR" "$NEXT_ENV" install || finish_failed failed "edge.sh restores its own files; nothing else was changed"
+step plan do_plan || true
 if ! step migrate do_migrate; then
   failed_step="$STEP"
   msg="migration failed; the previous app containers were never stopped"
