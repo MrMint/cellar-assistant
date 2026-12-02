@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import type { Package } from "./code-map.ts";
 import {
+  BOARDS_OUT,
+  type BoardsInputs,
   baseRef,
   biomeCmds,
+  boardsCmds,
+  boardsStep,
   cell,
   changedFiles,
   checkPathOf,
   commandStep,
+  harnessCli,
   NEXT_ENV_HINT,
   ownsStep,
   parseArgs,
@@ -225,5 +234,202 @@ describe("cell", () => {
     assert.equal(cell("a|b"), "a\\|b");
     assert.equal(cell("C:\\x|y"), "C:\\\\x\\|y");
     assert.equal(cell("one\ntwo"), "one two");
+  });
+});
+
+describe("boards step", () => {
+  it("reads --boards-report and a check's boards", () => {
+    assert.deepEqual(parseArgs(["--boards-report", "r.json"]), {
+      brief: null,
+      base: null,
+      help: false,
+      boardsReport: "r.json",
+    });
+    assert.deepEqual(
+      parseCheck(
+        '{"tests":[],"owns":[],"boards":"docs/design/boards/manifest.json"}',
+      ),
+      { tests: [], owns: [], boards: "docs/design/boards/manifest.json" },
+    );
+  });
+  it("finds a CLI by its bin entry, else its source", () => {
+    const pkg = JSON.stringify({
+      bin: { "cast-check": "./src/cast-check.ts" },
+    });
+    assert.equal(
+      harnessCli(pkg, "cast-check"),
+      "packages/board-harness/src/cast-check.ts",
+    );
+    assert.equal(
+      harnessCli(pkg, "outline-gate"),
+      "packages/board-harness/src/outline-gate.ts",
+    );
+    assert.equal(
+      harnessCli(null, "outline-gate"),
+      "packages/board-harness/src/outline-gate.ts",
+    );
+    const moved = JSON.stringify({ bin: { "outline-gate": "bin/og.ts" } });
+    assert.equal(
+      harnessCli(moved, "outline-gate"),
+      "packages/board-harness/bin/og.ts",
+    );
+  });
+  const ok = { status: 0, output: "" };
+  const inputs = (over: Partial<BoardsInputs>): BoardsInputs => ({
+    report: { steps: [{ label: 'A "s"', pair: "p.png" }], unreachable: [] },
+    reportPath: ".review/boards/report.json",
+    cmds: boardsCmds("m.json", "r.json", (n) => n),
+    outcomes: [ok, ok],
+    cast: { rows: [] },
+    outline: { steps: [{ label: 'A "s"', findings: [] }] },
+    ...over,
+  });
+  it("is skipped, and says so, when the brief names no boards", () => {
+    const s = boardsStep(null, null);
+    assert.equal(s.ok, true);
+    assert.match(s.summary, /skipped: the brief names no `@boards`/);
+  });
+  it("fails with no report: it never shoots", () => {
+    const s = boardsStep("m.json", inputs({ report: null }));
+    assert.equal(s.ok, false);
+    assert.match(s.summary, /no board report at/);
+  });
+  it("passes a paired run with advisory figures, quoting no value", () => {
+    const s = boardsStep(
+      "m.json",
+      inputs({
+        cast: {
+          rows: [
+            { board: "A", step: "s", kind: "figure", value: "SECRETVALUE" },
+          ],
+        },
+      }),
+    );
+    assert.equal(s.ok, true);
+    assert.match(s.summary, /1 of 1 steps paired/);
+    assert.match(s.summary, /cast: 1 figure \(figures and names advisory\)/);
+    assert.doesNotMatch(JSON.stringify(s), /SECRETVALUE/);
+  });
+  it("fails on an unpaired step, a failing cast row and an open outline finding", () => {
+    const s = boardsStep(
+      "m.json",
+      inputs({
+        report: {
+          steps: [
+            { label: 'A "s"', pair: "p.png" },
+            { label: 'A "t"', pair: null },
+          ],
+          unreachable: [{ label: 'B "u"', reason: "no route" }],
+        },
+        cast: {
+          rows: [
+            { board: "A", step: "s", kind: "retired", value: "PRIVATE" },
+            { board: "A", step: "t", kind: "no-fixture", value: "" },
+          ],
+        },
+        outline: {
+          steps: [
+            {
+              label: 'A "s"',
+              findings: [
+                { kind: "missing", role: "heading", name: "Cellars" },
+                {
+                  kind: "out of order",
+                  role: "button",
+                  name: "Add",
+                  explained: "moved",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    assert.equal(s.ok, false);
+    assert.deepEqual(s.tail, [
+      '- A "t": no pair written (see .review/boards/report.json)',
+      '- B "u": unreachable, no route',
+      '- A "s": cast retired',
+      '- A "t": cast no-fixture',
+      '- A "s": heading "Cellars" missing on the route',
+    ]);
+    assert.match(s.summary, /outline: 1 missing, 0 out of order, 1 explained/);
+    assert.doesNotMatch(JSON.stringify(s), /PRIVATE/);
+  });
+  it("fails when a check exits 2 or writes nothing", () => {
+    const s = boardsStep(
+      "m.json",
+      inputs({
+        outcomes: [ok, { status: 2, output: "usage: ..." }],
+        outline: null,
+      }),
+    );
+    assert.equal(s.ok, false);
+    assert.match(s.summary, /outline-gate r\.json/);
+    assert.deepEqual(s.tail, ["usage: ..."]);
+  });
+  it("runs both harness CLIs over a small MC-shot-out tree", () => {
+    const root = resolve(import.meta.dirname, "..");
+    const dir = mkdtempSync(join(tmpdir(), "pre-pr-boards-"));
+    const out = join(dir, ".review", "boards");
+    for (const d of ["frames", "routes", "pairs"])
+      mkdirSync(join(out, d), { recursive: true });
+    const f = (p: string, t: string) => {
+      writeFileSync(join(out, p), t);
+      return join(out, p);
+    };
+    const manifest = join(dir, "manifest.json");
+    writeFileSync(manifest, JSON.stringify({ steps: [] }));
+    writeFileSync(join(dir, "cast-retired.txt"), "Brontel\n");
+    const report = {
+      manifest,
+      steps: [
+        {
+          label: 'Cellar-List "Full"',
+          fixture: "tiny",
+          pair: f("pairs/Cellar-List.full.png", ""),
+          outline: {
+            board: f(
+              "frames/Cellar-List.full.outline.json",
+              JSON.stringify([
+                { role: "heading", name: "Zqxv nonsense heading" },
+              ]),
+            ),
+            route: f("routes/Cellar-List.full.outline.json", "[]"),
+          },
+          text: {
+            board: f("frames/Cellar-List.full.text.txt", "Brontel 7"),
+            route: f("routes/Cellar-List.full.text.txt", ""),
+          },
+        },
+      ],
+      unreachable: [],
+    };
+    const reportPath = f("report.json", JSON.stringify(report));
+    const cmds = boardsCmds(manifest, reportPath, (n) =>
+      join(root, "packages", "board-harness", "src", `${n}.ts`),
+    );
+    const outcomes = cmds.map((c) => {
+      const r = spawnSync(process.execPath, c.args, {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, CELLAR_PRIVATE_DENYLIST: "" },
+      });
+      return { status: r.status, output: `${r.stdout}${r.stderr}` };
+    });
+    const read = (p: string) =>
+      JSON.parse(readFileSync(join(dir, BOARDS_OUT, p), "utf8"));
+    const s = boardsStep(manifest, {
+      report,
+      reportPath,
+      cmds,
+      outcomes,
+      cast: read("cast.json"),
+      outline: read("outline.json"),
+    });
+    assert.equal(s.ok, false, s.summary);
+    assert.deepEqual(s.tail, ['- Cellar-List "Full": cast retired']);
+    assert.match(s.summary, /1 of 1 steps paired · outline: 0 missing/);
+    assert.match(s.summary, /cast: 1 retired, 1 figure/);
   });
 });

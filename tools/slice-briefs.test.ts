@@ -146,6 +146,23 @@ describe("sliceBrief", () => {
       map: ["packages/db/src/a.ts"],
     });
   });
+  it("writes @boards into the check, once, and only when named", () => {
+    const { check } = sliceBrief(
+      "@boards docs/design/boards/manifest.json\n@boards docs/design/boards/manifest.json",
+      "s.md",
+      read,
+    );
+    assert.equal(check.boards, "docs/design/boards/manifest.json");
+    assert.equal("boards" in sliceBrief("text", "s.md", read).check, false);
+    assert.throws(
+      () => sliceBrief("@boards", "s.md", read),
+      /write `@boards <manifest path>`/,
+    );
+    assert.throws(
+      () => sliceBrief("@boards a.json\n@boards b.json", "s.md", read),
+      /@boards names two manifests/,
+    );
+  });
   it("refuses dropped and unknown directives, and empty lists", () => {
     assert.throws(
       () => sliceBrief("@copy cards.md § 1", "s.md", read),
