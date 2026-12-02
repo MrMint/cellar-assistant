@@ -172,3 +172,64 @@ export async function call(
   }
   return body.data ?? {};
 }
+
+/* -------------------------------------------------------------------------- */
+/* S4's additions: new exports only; the signatures above are S3's contract.   */
+/* -------------------------------------------------------------------------- */
+
+/** Marks a GraphQL document, as `demo-seed.ts` does. */
+export const gql = (strings: TemplateStringsArray): string => strings.join("");
+
+/** An ISO calendar date. */
+export const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
+
+/**
+ * The one result field of a mutation: returns it when its `__typename` is `expected`, null for a
+ * `ConflictError` when `conflictOk`, and throws otherwise (so a stage exits non-zero).
+ */
+export async function run(
+  email: string,
+  query: string,
+  variables: Record<string, unknown>,
+  expected: string,
+  opts: { readonly conflictOk?: boolean } = {},
+): Promise<Data | null> {
+  const data = await call(email, query, variables);
+  const field = Object.values(data)[0] as Data | undefined;
+  if (field === undefined || field === null) throw new Error("empty result");
+  if (field.__typename === expected) return field;
+  if (opts.conflictOk && field.__typename === "ConflictError") return null;
+  throw new Error(
+    `${field.__typename}: ${field.message ?? JSON.stringify(field)}`,
+  );
+}
+
+/** Poll until `check` passes, for rows the outbox writes a moment later. */
+export async function eventually(
+  check: () => Promise<boolean>,
+  what: string,
+  timeoutMs = 20_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+/** Run `fn` over `xs`, at most `width` at a time; the first failure rejects. */
+export async function pool<T>(
+  xs: readonly T[],
+  width: number,
+  fn: (x: T, n: number) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < xs.length) {
+      const n = next++;
+      await fn(xs[n] as T, n);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(width, xs.length) }, worker));
+}

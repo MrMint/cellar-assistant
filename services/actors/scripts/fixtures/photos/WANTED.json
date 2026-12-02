@@ -1,0 +1,362 @@
+[
+  {
+    "item": "x_w000",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w002",
+    "query": "dessert wine bottle semillon"
+  },
+  {
+    "item": "x_w004",
+    "query": "red wine bottle malbec"
+  },
+  {
+    "item": "x_w006",
+    "query": "red wine bottle tempranillo"
+  },
+  {
+    "item": "x_w008",
+    "query": "red wine bottle zinfandel"
+  },
+  {
+    "item": "x_w010",
+    "query": "sparkling wine bottle"
+  },
+  {
+    "item": "x_w012",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w014",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w016",
+    "query": "red wine bottle nebbiolo"
+  },
+  {
+    "item": "x_w018",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w020",
+    "query": "red wine bottle zinfandel"
+  },
+  {
+    "item": "x_w022",
+    "query": "red wine bottle nebbiolo"
+  },
+  {
+    "item": "x_w024",
+    "query": "red wine bottle nebbiolo"
+  },
+  {
+    "item": "x_w026",
+    "query": "white wine bottle blend"
+  },
+  {
+    "item": "x_w028",
+    "query": "red wine bottle tempranillo"
+  },
+  {
+    "item": "x_w030",
+    "query": "white wine bottle riesling"
+  },
+  {
+    "item": "x_w032",
+    "query": "red wine bottle zinfandel"
+  },
+  {
+    "item": "x_w034",
+    "query": "dessert wine bottle semillon"
+  },
+  {
+    "item": "x_w036",
+    "query": "white wine bottle blend"
+  },
+  {
+    "item": "x_w038",
+    "query": "white wine bottle blend"
+  },
+  {
+    "item": "x_w040",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w042",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w044",
+    "query": "red wine bottle zinfandel"
+  },
+  {
+    "item": "x_w046",
+    "query": "dessert wine bottle semillon"
+  },
+  {
+    "item": "x_w048",
+    "query": "red wine bottle"
+  },
+  {
+    "item": "x_w050",
+    "query": "white wine bottle sauvignon blanc"
+  },
+  {
+    "item": "x_w052",
+    "query": "white wine bottle blend"
+  },
+  {
+    "item": "x_w054",
+    "query": "white wine bottle blend"
+  },
+  {
+    "item": "x_b001",
+    "query": "stout beer glass"
+  },
+  {
+    "item": "x_b003",
+    "query": "pale ale beer glass"
+  },
+  {
+    "item": "x_b005",
+    "query": "hefeweizen beer glass"
+  },
+  {
+    "item": "x_b007",
+    "query": "ipa beer glass"
+  },
+  {
+    "item": "x_b009",
+    "query": "blonde ale beer glass"
+  },
+  {
+    "item": "x_b011",
+    "query": "flanders red ale beer glass"
+  },
+  {
+    "item": "x_b013",
+    "query": "witbier beer glass"
+  },
+  {
+    "item": "x_b015",
+    "query": "pilsner beer glass"
+  },
+  {
+    "item": "x_b017",
+    "query": "cream ale beer glass"
+  },
+  {
+    "item": "x_b019",
+    "query": "witbier beer glass"
+  },
+  {
+    "item": "x_b021",
+    "query": "cream ale beer glass"
+  },
+  {
+    "item": "x_b023",
+    "query": "stout beer glass"
+  },
+  {
+    "item": "x_b025",
+    "query": "flanders red ale beer glass"
+  },
+  {
+    "item": "x_b027",
+    "query": "geuze beer glass"
+  },
+  {
+    "item": "x_b029",
+    "query": "pale ale beer glass"
+  },
+  {
+    "item": "x_b031",
+    "query": "stout beer glass"
+  },
+  {
+    "item": "x_b033",
+    "query": "cream ale beer glass"
+  },
+  {
+    "item": "x_b035",
+    "query": "helles beer glass"
+  },
+  {
+    "item": "x_b037",
+    "query": "geuze beer glass"
+  },
+  {
+    "item": "x_b039",
+    "query": "pilsner beer glass"
+  },
+  {
+    "item": "x_b041",
+    "query": "flanders red ale beer glass"
+  },
+  {
+    "item": "x_b043",
+    "query": "doppelbock beer glass"
+  },
+  {
+    "item": "x_b045",
+    "query": "flanders red ale beer glass"
+  },
+  {
+    "item": "x_b047",
+    "query": "pale ale beer glass"
+  },
+  {
+    "item": "x_b049",
+    "query": "stout beer glass"
+  },
+  {
+    "item": "x_b051",
+    "query": "geuze beer glass"
+  },
+  {
+    "item": "x_b053",
+    "query": "stout beer glass"
+  },
+  {
+    "item": "x_b055",
+    "query": "stout beer glass"
+  },
+  {
+    "item": "x_b057",
+    "query": "helles beer glass"
+  },
+  {
+    "item": "x_b059",
+    "query": "helles beer glass"
+  },
+  {
+    "item": "x_s001",
+    "query": "gin bottle"
+  },
+  {
+    "item": "x_s003",
+    "query": "rum bottle"
+  },
+  {
+    "item": "x_s005",
+    "query": "rum bottle"
+  },
+  {
+    "item": "x_s007",
+    "query": "tequila bottle"
+  },
+  {
+    "item": "x_s009",
+    "query": "rum bottle"
+  },
+  {
+    "item": "x_s011",
+    "query": "whiskey bottle"
+  },
+  {
+    "item": "x_s013",
+    "query": "tequila bottle"
+  },
+  {
+    "item": "x_s015",
+    "query": "rum bottle"
+  },
+  {
+    "item": "x_s017",
+    "query": "bourbon bottle"
+  },
+  {
+    "item": "x_s019",
+    "query": "mezcal bottle"
+  },
+  {
+    "item": "x_s021",
+    "query": "amaro bottle"
+  },
+  {
+    "item": "x_s023",
+    "query": "bourbon bottle"
+  },
+  {
+    "item": "x_s025",
+    "query": "scotch bottle"
+  },
+  {
+    "item": "x_s027",
+    "query": "whiskey bottle"
+  },
+  {
+    "item": "x_s029",
+    "query": "whiskey bottle"
+  },
+  {
+    "item": "x_c001",
+    "query": "light roast coffee beans"
+  },
+  {
+    "item": "x_c003",
+    "query": "dark roast coffee beans"
+  },
+  {
+    "item": "x_c005",
+    "query": "dark roast coffee beans"
+  },
+  {
+    "item": "x_c007",
+    "query": "light roast coffee beans"
+  },
+  {
+    "item": "x_c009",
+    "query": "light roast coffee beans"
+  },
+  {
+    "item": "x_c011",
+    "query": "light roast coffee beans"
+  },
+  {
+    "item": "x_c013",
+    "query": "light roast coffee beans"
+  },
+  {
+    "item": "x_k000",
+    "query": "sake bottle"
+  },
+  {
+    "item": "x_k002",
+    "query": "sake bottle"
+  },
+  {
+    "item": "x_k004",
+    "query": "sake bottle"
+  },
+  {
+    "item": "x_k006",
+    "query": "sake bottle"
+  },
+  {
+    "item": "x_k008",
+    "query": "sake bottle"
+  },
+  {
+    "item": "x_t000",
+    "query": "black tea leaves"
+  },
+  {
+    "item": "x_t002",
+    "query": "black tea leaves"
+  },
+  {
+    "item": "x_t004",
+    "query": "oolong tea leaves"
+  },
+  {
+    "item": "x_t006",
+    "query": "black tea leaves"
+  },
+  {
+    "item": "x_t008",
+    "query": "oolong tea leaves"
+  }
+]
