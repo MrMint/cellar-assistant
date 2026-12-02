@@ -23,6 +23,7 @@ const known: ExistingItem = {
   type: "BEER",
 };
 const code = { text: "0123456789012", type: "EAN_13" } as const;
+const other = { text: "0987654321098", type: "EAN_13" } as const;
 
 const step = (
   found: ExistingItem[] | Error | "never",
@@ -129,6 +130,47 @@ describe("capture step (X05: one camera, the read starts at the shutter)", () =>
     const actor = step(new Error("network"));
     actor.send({ type: "BARCODE", barcode: code });
     await waitFor(actor, (s) => s.value === "framing");
+  });
+
+  test("a different barcode replaces the one in hand and looks it up again", async () => {
+    const done: OnboardingResult[] = [];
+    const seen: SearchByBarcodeInput[] = [];
+    const actor = step([], done, seen);
+    actor.send({ type: "BARCODE", barcode: code });
+    await waitFor(actor, (s) => s.value === "framing");
+    actor.send({ type: "BARCODE", barcode: other });
+    await waitFor(actor, (s) => s.value === "framing");
+    assert.deepEqual(
+      seen.map((input) => input.barcode?.text),
+      [code.text, other.text],
+    );
+    actor.send({ type: "CAPTURED", image: "data:front" });
+    assert.equal(done[0]?.barcode?.text, other.text);
+  });
+
+  test("a different barcode during a lookup restarts it with the new code", async () => {
+    const seen: SearchByBarcodeInput[] = [];
+    const actor = step("never", [], seen);
+    actor.send({ type: "BARCODE", barcode: code });
+    assert.equal(actor.getSnapshot().value, "searching");
+    actor.send({ type: "BARCODE", barcode: other });
+    assert.equal(actor.getSnapshot().value, "searching");
+    assert.equal(actor.getSnapshot().context.barcode?.text, other.text);
+    assert.deepEqual(
+      seen.map((input) => input.barcode?.text),
+      [code.text, other.text],
+    );
+  });
+
+  test("the same barcode read again is not looked up again", async () => {
+    const seen: SearchByBarcodeInput[] = [];
+    const actor = step([], [], seen);
+    actor.send({ type: "BARCODE", barcode: code });
+    actor.send({ type: "BARCODE", barcode: { ...code } });
+    await waitFor(actor, (s) => s.value === "framing");
+    actor.send({ type: "BARCODE", barcode: { ...code } });
+    assert.equal(actor.getSnapshot().value, "framing");
+    assert.equal(seen.length, 1);
   });
 
   test("Type it in instead ends the step with no photo", () => {

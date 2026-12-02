@@ -21,6 +21,7 @@ import { useAppKey } from "@/components/app/overlays/app-keys";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Spinner } from "@/components/ui/spinner";
+import { useOnHide } from "@/hooks/useOnHide";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import {
   captureHrefWithPhoto,
@@ -134,6 +135,16 @@ export const ClientSearchInterface = ({
     setSheet(openWith);
     nav.replace(textSearchHref(urlQuery ?? "", scope));
   }, [openWith, nav, urlQuery, scope]);
+
+  // Next keeps this page mounted, hidden, while you are elsewhere (Cache
+  // Components' Activity), so a sheet left open — Back with the camera up —
+  // was open again on the next visit, and a plain text search met the
+  // camera. Leaving puts the sheet and any upload it started away.
+  useOnHide(() => {
+    uploads.invalidate();
+    setSheet(null);
+    setWorking(null);
+  });
 
   const closeSheet = () => {
     uploads.invalidate();

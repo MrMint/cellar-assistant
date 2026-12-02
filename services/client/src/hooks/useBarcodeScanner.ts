@@ -80,6 +80,12 @@ interface UseBarcodeScannerOptions {
   intervalMs?: number;
   /** `false`: the stream runs but nothing is decoded (no barcode wanted). */
   detect?: boolean;
+  /**
+   * A code to pass over without reporting or pausing: the one already in
+   * hand, so the reader goes on looking for a different one (X05: a new
+   * code replaces the old). A change of it resumes a paused reader.
+   */
+  ignore?: string;
 }
 
 interface UseBarcodeScannerReturn {
@@ -117,6 +123,7 @@ export const useBarcodeScanner = ({
   region = "band",
   intervalMs = 0,
   detect = true,
+  ignore,
 }: UseBarcodeScannerOptions): UseBarcodeScannerReturn => {
   // State
   const [isReady, setIsReady] = useState(false);
@@ -143,6 +150,9 @@ export const useBarcodeScanner = ({
   // Read when the stream starts, which is not a render.
   const detectRef = useRef(detect);
   detectRef.current = detect;
+  // Read inside the loop, which is not a render.
+  const ignoreRef = useRef(ignore);
+  ignoreRef.current = ignore;
   // Which getUserMedia request is still wanted: a stream that answers after
   // Try again or Skip is stopped instead of adopted (`stream-gate.ts`).
   const gateRef = useRef(createStreamGate());
@@ -306,8 +316,11 @@ export const useBarcodeScanner = ({
     try {
       const barcodes = await detectorRef.current.detect(regionCanvas);
 
-      if (barcodes.length > 0) {
-        const detectedBarcode = barcodes[0];
+      // The code already in hand is not a read: keep looking past it.
+      const detectedBarcode = barcodes.find(
+        (found) => found.rawValue !== ignoreRef.current,
+      );
+      if (detectedBarcode !== undefined) {
         const barcodeType = formatMap[detectedBarcode.format];
 
         // Stopped (or paused) while this frame was being decoded: the read
@@ -438,11 +451,13 @@ export const useBarcodeScanner = ({
   }, []);
 
   // `detect` switched on a running stream (a barcode cleared, a mode
-  // changed): look again; switched off: stop looking, keep the picture.
+  // changed), or the code in hand changed (`ignore`, after a read paused the
+  // loop): look again. Switched off: stop looking, keep the picture.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `ignore` is read through its ref; a change of it is what resumes the reader.
   useEffect(() => {
     if (detect) resumeDetection();
     else pausedRef.current = true;
-  }, [detect, resumeDetection]);
+  }, [detect, ignore, resumeDetection]);
 
   // Cleanup on unmount
   useEffect(() => {

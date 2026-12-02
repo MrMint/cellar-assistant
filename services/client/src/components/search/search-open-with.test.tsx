@@ -44,7 +44,7 @@ mock.module("../common/BarcodeScanner", () => ({
   ),
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
 const { SearchPageLayout } = await import("./SearchPageLayout");
@@ -54,21 +54,32 @@ const urql = new Client({ url: "http://test.invalid/graphql", exchanges: [] });
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot> | null = null;
 
+const render = async (
+  openWith: "barcode" | "photo" | null,
+  mode: "visible" | "hidden" = "visible",
+) => {
+  // Next keeps a route it leaves mounted in a hidden <Activity> (Cache
+  // Components); `mode` stands in for leaving the page and coming back.
+  await act(async () => {
+    root?.render(
+      <Provider value={urql}>
+        <Activity mode={mode}>
+          <SearchPageLayout urlQuery={null} landing={null} openWith={openWith}>
+            <p>look in</p>
+          </SearchPageLayout>
+        </Activity>
+      </Provider>,
+    );
+    await new Promise((r) => setTimeout(r, 10));
+  });
+};
+
 const mount = async (openWith: "barcode" | "photo" | null) => {
   calls.length = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => {
-    root?.render(
-      <Provider value={urql}>
-        <SearchPageLayout urlQuery={null} landing={null} openWith={openWith}>
-          <p>look in</p>
-        </SearchPageLayout>
-      </Provider>,
-    );
-    await new Promise((r) => setTimeout(r, 10));
-  });
+  await render(openWith);
 };
 
 after(async () => {
@@ -107,5 +118,18 @@ describe("?with= (F-102)", () => {
     await mount(null);
     assert.equal(container.querySelector("[data-test-sheet]"), null);
     assert.deepEqual(calls, []);
+  });
+
+  test("leaving with the sheet open does not open it on the next visit", async () => {
+    await mount(null);
+    const scan = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Scan a barcode"]',
+    );
+    await act(async () => scan?.click());
+    assert.ok(container.querySelector('[data-test-sheet="barcode"]'));
+    // Back to Home with the camera up, then Home's field for a text search.
+    await render(null, "hidden");
+    await render(null, "visible");
+    assert.equal(container.querySelector("[data-test-sheet]"), null);
   });
 });
