@@ -1,0 +1,93 @@
+# Fixtures: `bun run dev:fixture`
+
+`bun run dev:fixture <name>` puts **this worktree's** stack (the per-worktree lane,
+`bun run dev:bootstrap`) into a named, repeatable data state. After the first apply of a name it
+takes seconds.
+
+```bash
+bun run dev:fixture --list                 # every fixture with its one line
+bun run dev:fixture --list --json          # [{ name, line, users }], for tools
+bun run dev:fixture full                   # apply (snapshot if there is one)
+bun run dev:fixture full --rebuild         # apply from scratch, ignoring snapshots
+bun run dev:fixture demo --export-cast cast.json   # and write what the app shows
+CELLAR_FIXTURE_TODAY=2026-11-30 bun run dev:fixture full
+CELLAR_FIXTURE_SNAPSHOTS=0 bun run dev:fixture full   # neither read nor write snapshots
+```
+
+It **replaces this stack's database**, sessions included: sign in again afterwards. It never
+touches the shared `cellar-stack` lane.
+
+## Fixtures
+
+| Name | What it is |
+|---|---|
+| `first-run` | `dev:seed` alone: `test` and `test2`, each with a starter cellar |
+| `demo` | exactly what `dev:seed:demo` makes today |
+| `full` | `demo` plus `scale` |
+| `empty-cellar` | `full` plus one named empty cellar |
+| `drafts-waiting` | `first-run` plus saved drafts and one item that needs details |
+
+The registry is `registry.ts`. A fixture is `dev:seed`, then its `base` fixture's runs, then its
+own; each run is a stage, `stages/<stage>.ts`, spawned as `node stages/<stage>.ts [args]` (the
+contract is in `types.ts`).
+
+## What an apply does
+
+1. Stops this stack's dapr apps. Infra stays up. The apps always stop: actors cache aggregates for
+   up to `ACTOR_IDLE_TIMEOUT` and hold pool connections, so a database swapped under them would be
+   served stale.
+2. **First apply of a key:** resets the database with `packages/db/baseline/build.sh` and
+   `db:migrate` (never `db:clone`, which copies another stack's data); starts the apps and waits;
+   `dev:seed`; the fixture's stages in order; waits (bounded, `CELLAR_FIXTURE_OUTBOX_TIMEOUT`
+   seconds, default 180) until no outbox row is due or delivering. Then, apps stopped, it saves
+   the database as a template database `cellar_fx_<key>` in this stack's Postgres and copies the
+   objects the `files` rows name, with the stack's MinIO credentials, to
+   `.stack/fixture-snapshots/<key>/`, and starts the apps again.
+3. **Later apply of the same key:** recreates the database from the template, puts the objects
+   back, starts the apps and waits.
+4. With `--export-cast <path>`, writes the cast (below).
+
+It prints each part and how long it took.
+
+## The snapshot key
+
+A hash of: the fixture name, `CELLAR_FIXTURE_TODAY`, every file under this folder (tests and this
+README aside), `scripts/demo-seed*.ts`, `scripts/seed.ts`, `scripts/reference-data.json`, and the
+migration ledger head (the newest migration in `packages/db/migrations`).
+
+**Limit:** `services/actors/src` is not in the key. If you change how the app writes (an actor's
+defaults, a trigger, a projection), a snapshot taken before still restores the old data. Apply
+with `--rebuild` after such a change.
+
+A snapshot needs both halves: the template database and the folder. A `dev:down --volumes` drops
+the template, and the next apply rebuilds.
+
+## Today
+
+Every stage runs with `CELLAR_FIXTURE_TODAY` (ISO date; default the local date of the apply;
+refused when later than today) and writes dates relative to it. The app's own clock is not
+pinned, so in practice today is the day you apply. A snapshot is reused only on the same today,
+since the key holds it.
+
+## The cast (`--export-cast`)
+
+JSON in the MC-cast shape: `{ fixture, today, users, cellars, items, ratings, tierLists, places,
+recipes, counts }`, read back through the GraphQL API as each fixture user, so it is what the app
+shows them, not what a stage meant to write. `owner` and `user` fields carry the fixture user's
+key (`me`, `test`, …). Items are those in the users' cellars and tier lists; ratings are each
+user's own review score on those items (the API has no "my reviews" list); places are the users'
+place interactions.
+
+## Tests
+
+- `registry.test.ts`: the registry composes, and importing every stage's info makes no network
+  call, spawns nothing and opens no database.
+- `snapshot-key.test.ts`: the key changes with a corpus file, TODAY and the ledger head, and not
+  with tests or this README.
+- `apply.live.test.ts`: applies each fixture twice with `--rebuild` and compares the casts with ids
+  mapped to names. It resets this worktree's database, so it runs only under
+  `CELLAR_FIXTURE_LIVE_TEST=1` (`CELLAR_FIXTURE_LIVE_ONLY=first-run,demo` narrows it):
+
+  ```bash
+  cd services/actors && CELLAR_FIXTURE_LIVE_TEST=1 bun run --bun vitest run scripts/fixtures/apply.live.test.ts
+  ```

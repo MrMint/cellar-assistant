@@ -166,6 +166,16 @@ async function outboxWait(): Promise<void> {
         process.stderr.write(
           `==> outbox settled after ${secs(Date.now() - t0)}: ${last}\n`,
         );
+        const failing = await db.query<{ job: string; n: string }>(
+          `select target_actor || '.' || method as job, count(*) as n
+             from outbox where status = 'pending' and attempts > 0
+            group by 1 order by 1`,
+        );
+        for (const f of failing.rows) {
+          process.stderr.write(
+            `WARN ${f.n} outbox row(s) ${f.job} are retrying after a failure; the fixture holds them unfinished\n`,
+          );
+        }
         return;
       }
       if (Date.now() - t0 > limitMs) {

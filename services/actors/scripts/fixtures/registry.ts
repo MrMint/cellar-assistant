@@ -134,18 +134,27 @@ export async function loadStageInfo(
   return mod.stage;
 }
 
-/** The users a fixture has: dev:seed's two, then each stage's; the first of a key wins. */
+/**
+ * The users a fixture has, one per email: dev:seed's two, then each stage's. A stage that names
+ * a seed account under another key (demo's `me` is `test@test.com`) renames it, keeping its place,
+ * because the stage's key is the one its boards use. Otherwise the first of a key wins.
+ */
 export async function fixtureUsers(
   name: string,
   fixtures: readonly Fixture[] = FIXTURES,
   stagesDir: string = STAGES_DIR,
 ): Promise<FixtureUser[]> {
-  const byKey = new Map<string, FixtureUser>();
-  for (const u of SEED_USERS) byKey.set(u.key, u);
+  const users: FixtureUser[] = [...SEED_USERS];
   for (const r of resolveRuns(name, fixtures)) {
     for (const u of (await loadStageInfo(r.stage, stagesDir)).users) {
-      if (!byKey.has(u.key)) byKey.set(u.key, u);
+      const sameEmail = users.findIndex((x) => x.email === u.email);
+      if (sameEmail >= 0) {
+        const taken = users.some((x, i) => i !== sameEmail && x.key === u.key);
+        if (!taken) users[sameEmail] = { key: u.key, email: u.email };
+      } else if (!users.some((x) => x.key === u.key)) {
+        users.push({ key: u.key, email: u.email });
+      }
     }
   }
-  return [...byKey.values()];
+  return users;
 }

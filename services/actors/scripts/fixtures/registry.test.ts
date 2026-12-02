@@ -73,7 +73,7 @@ beforeAll(() => {
       join(stubDir, `${name}.ts`),
       [
         `export const stage = { name: ${JSON.stringify(name)}, line: "stub",`,
-        `  users: [{ key: "me", email: "me@example.test" }, { key: ${JSON.stringify(`${name}-friend`)}, email: "f@example.test" }] };`,
+        `  users: [{ key: "me", email: "me@example.test" }, { key: ${JSON.stringify(`${name}-friend`)}, email: ${JSON.stringify(`${name}@example.test`)} }] };`,
         "if (import.meta.main) { throw new Error('stub stage ran'); }",
         "",
       ].join("\n"),
@@ -136,6 +136,28 @@ describe("registry", () => {
     expect(problems.join("\n")).toMatch(/b: no fixture named "nope"/);
     expect(problems.join("\n")).toMatch(/c: fixture base cycle/);
     expect(problems.join("\n")).toMatch(/e: stage "missing-stage" has no file/);
+  });
+
+  it("lets a stage rename a seed account it names by email", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "s3-fixture-rename-"));
+    try {
+      writeFileSync(
+        join(dir, "one.ts"),
+        'export const stage = { name: "one", line: "x", users: [{ key: "me", email: "test@test.com" }, { key: "maya", email: "maya@example.test" }] };\n',
+      );
+      const users = await fixtureUsers(
+        "x",
+        [{ name: "x", line: "", runs: [{ stage: "one" }] }],
+        dir,
+      );
+      expect(users).toEqual([
+        { key: "me", email: "test@test.com" },
+        { key: "test2", email: "test2@test.com" },
+        { key: "maya", email: "maya@example.test" },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("lists the seed users first, then each stage's, once per key", async () => {
