@@ -68,6 +68,7 @@
     "db:seed": "node scripts/check-node-version.mjs && bun run --filter @cellar-assistant/actors db:seed",
     "db:migrate": "node packages/db/src/migrate/cli.ts",
     "dev:migrate": "scripts/stack/stack.sh migrate",
+    "dev:fixture": "scripts/stack/stack.sh fixture",
     "test:e2e": "bun run --filter @cellar-assistant/e2e test",
     "test:e2e:report": "bun run --filter @cellar-assistant/e2e report",
     "test:visual": "bun run --filter @cellar-assistant/e2e visual",
