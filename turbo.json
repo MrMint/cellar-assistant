@@ -103,6 +103,10 @@
       "env": [
         "ACTORS_TEST_DATABASE_URL",
         "AUTH_TEST_ADMIN_URL",
+        "CELLAR_PRIVATE_DENYLIST",
+        "CELLAR_FIXTURE_TODAY",
+        "CELLAR_FIXTURE_LIVE_TEST",
+        "CELLAR_FIXTURE_SNAPSHOTS",
         "DST_CONTAINER",
         "DST_USER",
         "DST_PASSWORD",

@@ -1,0 +1,174 @@
+/**
+ * Shared helpers for fixture stages and the fixture runner (boards-cast plan, MC-api).
+ *
+ * Copied from `../../demo-seed.ts` (which exports nothing and stays unedited in this build), by
+ * the build lead as the seam between S3 and S4. S4 owns this file from here; a change to an
+ * exported signature is a hand-off row to S3.
+ */
+import { createHash } from "node:crypto";
+
+const flag = (name: string): string | undefined => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+
+export interface FixtureEnv {
+  readonly databaseUrl: string;
+  readonly authUrl: string;
+  readonly apiUrl: string;
+  readonly origin: string;
+  /** CELLAR_FIXTURE_TODAY at noon UTC, or now. Never later than now (plan L21). */
+  readonly today: Date;
+}
+
+let cached: FixtureEnv | undefined;
+
+/** The stack this run writes to; flags win over the environment, as in demo-seed.ts. */
+export function env(): FixtureEnv {
+  if (cached !== undefined) return cached;
+  const raw = process.env.CELLAR_FIXTURE_TODAY;
+  const now = Date.now();
+  let today = new Date(now);
+  if (raw !== undefined && raw !== "") {
+    const d = new Date(`${raw}T12:00:00Z`);
+    if (Number.isNaN(d.getTime()))
+      throw new Error(`CELLAR_FIXTURE_TODAY is not an ISO date: ${raw}`);
+    if (d.getTime() > now + 86_400_000)
+      throw new Error(`CELLAR_FIXTURE_TODAY ${raw} is later than today`);
+    today = d.getTime() > now ? new Date(now) : d;
+  }
+  cached = {
+    databaseUrl:
+      flag("database-url") ??
+      process.env.DATABASE_URL ??
+      "postgres://cellar:cellar@localhost:5433/cellar",
+    authUrl:
+      flag("auth-url") ??
+      process.env.BETTER_AUTH_URL ??
+      "http://localhost:3002",
+    apiUrl:
+      flag("api-url") ??
+      process.env.GRAPHQL_API_URL ??
+      "http://localhost:3001/graphql",
+    origin:
+      flag("origin") ??
+      process.env.AUTH_TRUSTED_ORIGIN ??
+      "http://localhost:3000",
+    today,
+  };
+  return cached;
+}
+
+export const PASSWORD = "123456789";
+const DAY = 86_400_000;
+
+/** A moment `d` days before today, never in the future (logDrink refuses a future drankAt). */
+export function daysAgo(d: number, hourUtc = 1): Date {
+  const now = Date.now();
+  const base = env().today.getTime();
+  const at = new Date(base - d * DAY);
+  at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);
+  return at.getTime() > now - 60_000 ? new Date(now - 2 * 3_600_000) : at;
+}
+
+/** A uuid hashed from `key`, shaped as v5 so every uuid validator accepts it. */
+export function fixtureId(key: string): string {
+  const h = createHash("sha256").update(`cellar-fixture:${key}`).digest("hex");
+  const variant = ((Number.parseInt(h.charAt(16), 16) & 0x3) | 0x8).toString(
+    16,
+  );
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** mulberry32 seeded from `seed`: the same sequence on every run. */
+export function rng(seed: string): () => number {
+  let a = Number.parseInt(
+    createHash("sha256").update(seed).digest("hex").slice(0, 8),
+    16,
+  );
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** Sign up; an existing account is fine. */
+export async function signUp(u: {
+  email: string;
+  name: string;
+}): Promise<void> {
+  const { authUrl, origin } = env();
+  const res = await fetch(`${authUrl}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ email: u.email, password: PASSWORD, name: u.name }),
+  });
+  if (res.ok) return;
+  const body = await res.text();
+  if (/already exists|ALREADY_EXISTS/i.test(body)) return;
+  throw new Error(`sign-up ${u.email}: ${res.status} ${body}`);
+}
+
+const tokens = new Map<string, { token: string; at: number }>();
+
+/** A JWT for `email`, cached for five minutes. */
+export async function tokenFor(email: string): Promise<string> {
+  const hit = tokens.get(email);
+  if (hit !== undefined && Date.now() - hit.at < 5 * 60_000) return hit.token;
+  const { authUrl, origin } = env();
+  const res = await fetch(`${authUrl}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ email, password: PASSWORD }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `sign-in ${email}: ${res.status} ${await res.text()}\n` +
+        `  (is ${origin} in this stack's AUTH_TRUSTED_ORIGINS?)`,
+    );
+  }
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const tok = await fetch(`${authUrl}/api/auth/token`, {
+    headers: { cookie, origin },
+  });
+  if (!tok.ok)
+    throw new Error(`token ${email}: ${tok.status} ${await tok.text()}`);
+  const { token } = (await tok.json()) as { token: string };
+  tokens.set(email, { token, at: Date.now() });
+  return token;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: raw GraphQL responses; each caller reads the one field its document asked for
+export type Data = Record<string, any>;
+
+/** Run a GraphQL document as `email`; throws on any GraphQL error. */
+export async function call(
+  email: string,
+  query: string,
+  variables: Record<string, unknown> = {},
+): Promise<Data> {
+  const res = await fetch(env().apiUrl, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${await tokenFor(email)}`,
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  const text = await res.text();
+  let body: { data?: Data; errors?: { message: string }[] };
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error(`non-JSON response ${res.status}: ${text.slice(0, 300)}`);
+  }
+  if (body.errors?.length) {
+    throw new Error(`GraphQL: ${body.errors.map((e) => e.message).join("; ")}`);
+  }
+  return body.data ?? {};
+}

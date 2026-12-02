@@ -1,0 +1,23 @@
+{
+  "name": "@cellar-assistant/board-harness",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Design boards as the spec: render board states and their routes, pair them, and check the cast and outline. Ported from Fettle's tools/review-harness (node-red-config).",
+  "exports": {
+    "./board-rules": "./src/board-rules.ts"
+  },
+  "scripts": {
+    "build": "echo 'no build step: run as TypeScript source under Node 26'",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint ."
+  },
+  "dependencies": {
+    "playwright": "1.65.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
