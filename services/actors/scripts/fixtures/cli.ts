@@ -8,7 +8,8 @@
  *   node cli.ts plan <name>              the runs, in order, one per line
  *   node cli.ts key <name>               the snapshot key (reads CELLAR_FIXTURE_TODAY)
  *   node cli.ts run <name>               spawn each run's stage in order, timing each
- *   node cli.ts outbox-wait              until no outbox row is due or delivering (bounded)
+ *   node cli.ts outbox-mark              the newest outbox seq, taken before the stages run
+ *   node cli.ts outbox-wait <mark>       until no job after <mark> is due or delivering (bounded)
  *   node cli.ts files save|restore <dir> the objects `files` rows name, to or from <dir>
  *   node cli.ts export-cast <name> <path> MC-cast, read through the API as each fixture user
  */
@@ -139,7 +140,24 @@ async function withDb<T>(fn: (db: Client) => Promise<T>): Promise<T> {
   }
 }
 
-async function outboxWait(): Promise<void> {
+/** The newest outbox `seq` now: jobs after it are the ones the fixture's stages enqueued. */
+async function outboxMark(): Promise<string> {
+  return withDb(async (db) => {
+    const { rows } = await db.query<{ seq: string }>(
+      "select coalesce(max(seq), 0)::text as seq from outbox",
+    );
+    return rows[0]?.seq ?? "0";
+  });
+}
+
+/**
+ * Wait until no job the stages enqueued (seq > `after`) is due or delivering. Jobs from before
+ * (dev:seed's) are not waited on: on a fresh database dev:seed's starter-cellar jobs fail on every
+ * retry (hand-off H-6, ruling L16a), and waiting on them would hang the apply. Every job still
+ * retrying or dead is named in a WARN either way.
+ */
+async function outboxWait(after: string): Promise<void> {
+  if (!/^\d+$/.test(after)) throw new Error(`outbox-wait: bad mark "${after}"`);
   const limitMs =
     Number(process.env.CELLAR_FIXTURE_OUTBOX_TIMEOUT ?? "180") * 1000;
   const t0 = Date.now();
@@ -156,24 +174,41 @@ async function outboxWait(): Promise<void> {
                                    or (status = 'pending' and run_after <= now())) as due,
                 count(*) filter (where status = 'pending' and run_after > now()) as future,
                 count(*) filter (where status = 'dead') as dead
-           from outbox`,
+           from outbox where seq > $1::bigint`,
+        [after],
       );
       const r = rows[0] ?? { due: "0", future: "0", dead: "0" };
-      last = `${r.due} due, ${r.future} scheduled later, ${r.dead} dead`;
+      last = `stages' jobs: ${r.due} due, ${r.future} scheduled later, ${r.dead} dead`;
       // Twice in a row, a second apart: a retry flips back to pending between polls.
       quiet = r.due === "0" ? quiet + 1 : 0;
       if (quiet >= 2) {
         process.stderr.write(
           `==> outbox settled after ${secs(Date.now() - t0)}: ${last}\n`,
         );
-        const failing = await db.query<{ job: string; n: string }>(
-          `select target_actor || '.' || method as job, count(*) as n
-             from outbox where status = 'pending' and attempts > 0
-            group by 1 order by 1`,
+        const failing = await db.query<{
+          job: string;
+          status: string;
+          before: boolean;
+          n: string;
+        }>(
+          `select target_actor || '.' || method as job, status, seq <= $1::bigint as before,
+                  count(*)::text as n
+             from outbox
+            where status = 'dead' or (status = 'pending' and attempts > 0)
+            group by 1, 2, 3 order by 3 desc, 1, 2`,
+          [after],
         );
         for (const f of failing.rows) {
+          const what =
+            f.status === "dead" ? "dead" : "retrying after a failure";
+          const known =
+            f.before && f.job === "CellarActor.createStarter"
+              ? " (known: dev:seed's starter cellars, hand-off H-6)"
+              : f.before
+                ? " (from before the stages; not waited on)"
+                : "";
           process.stderr.write(
-            `WARN ${f.n} outbox row(s) ${f.job} are retrying after a failure; the fixture holds them unfinished\n`,
+            `WARN ${f.n} outbox job(s) ${f.job} ${what}; the fixture holds them unfinished${known}\n`,
           );
         }
         return;
@@ -275,8 +310,11 @@ async function main(argv: string[]): Promise<void> {
       return;
     case "run":
       return run(a ?? "");
+    case "outbox-mark":
+      process.stdout.write(`${await outboxMark()}\n`);
+      return;
     case "outbox-wait":
-      return outboxWait();
+      return outboxWait(a ?? "0");
     case "files":
       if (b === undefined) throw new Error("files save|restore <dir>");
       return a === "save"

@@ -2996,6 +2996,10 @@ cmd_fixture() {
     cmd_seed
     fx_done "dev:seed"
 
+    # The stages' jobs are the ones waited on below; dev:seed's are not (H-6, L16a).
+    local mark
+    mark="$(fx_cli outbox-mark)" || die "fixture: could not read the outbox (above)"
+
     fx_step "stages: $(fx_cli plan "$name" | tr '\n' ' ')"
     local tfile="$STACK_DIR/fixture-stage-timings"
     : > "$tfile"
@@ -3009,7 +3013,7 @@ cmd_fixture() {
     fx_done "stages (all)"
 
     fx_step "outbox"
-    fx_cli outbox-wait || die "fixture: the outbox did not settle (above)"
+    fx_cli outbox-wait "$mark" || die "fixture: the outbox did not settle (above)"
     fx_done "outbox settles"
 
     if [ "$save_snap" -eq 1 ]; then

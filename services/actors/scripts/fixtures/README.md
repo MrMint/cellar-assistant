@@ -21,7 +21,7 @@ touches the shared `cellar-stack` lane.
 
 | Name | What it is |
 |---|---|
-| `first-run` | `dev:seed` alone: `test` and `test2`, each with a starter cellar |
+| `first-run` | `dev:seed` alone: the `test` and `test2` accounts (no starter cellar yet, H-6) |
 | `demo` | exactly what `dev:seed:demo` makes today |
 | `full` | `demo` plus `scale` |
 | `empty-cellar` | `full` plus one named empty cellar |
@@ -39,7 +39,8 @@ contract is in `types.ts`).
 2. **First apply of a key:** resets the database with `packages/db/baseline/build.sh` and
    `db:migrate` (never `db:clone`, which copies another stack's data); starts the apps and waits;
    `dev:seed`; the fixture's stages in order; waits (bounded, `CELLAR_FIXTURE_OUTBOX_TIMEOUT`
-   seconds, default 180) until no outbox row is due or delivering. Then, apps stopped, it saves
+   seconds, default 180) until no outbox job **the stages enqueued** is due or delivering (see
+   "The outbox" below). Then, apps stopped, it saves
    the database as a template database `cellar_fx_<key>` in this stack's Postgres and copies the
    objects the `files` rows name, with the stack's MinIO credentials, to
    `.stack/fixture-snapshots/<key>/`, and starts the apps again.
@@ -48,6 +49,20 @@ contract is in `types.ts`).
 4. With `--export-cast <path>`, writes the cast (below).
 
 It prints each part and how long it took.
+
+## The outbox
+
+Before the stages run, the apply notes the newest outbox `seq`; it then waits only on jobs after
+it, the ones the stages enqueued. Jobs from before (dev:seed's) are not waited on. A job that
+fails and is rescheduled for later does not hold the wait either. Afterwards it prints a `WARN`
+naming every job still retrying or dead, which the fixture (and its snapshot) holds unfinished.
+
+**Known (hand-off H-6, ruling L16a):** on a fresh database `dev:seed` gives `test` and `test2` no
+starter cellar. Sign-up enqueues `CellarActor.createStarter` for the id better-auth minted;
+`seed.ts` then moves the account to its fixed id, so the job fails its foreign key on every retry.
+`dev:seed` is not changed in this build (the e2e suite runs on what it makes), so `first-run` is
+the two accounts with no cellar, and every apply prints that `WARN`, marked as known. Jobs that
+need the AI provider (vectors, insights, place review) also retry when no provider is running.
 
 ## The snapshot key
 
