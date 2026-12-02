@@ -5,7 +5,7 @@
 //
 // Reads `<build>/briefs/src/<id>.md` (every source when no id is given) and writes
 // `<build>/briefs/<id>.md` and `<build>/briefs/<id>.check.json`, which tools/pre-pr-check.ts reads
-// as `{ tests, owns, map }`.
+// as `{ tests, owns, map, boards? }`.
 //
 // WHY: in smart-home's Fettle R3 build, streams re-read `streams.md` and `cards.md` about 470
 // times, and those two files were 17% of everything the streams read. A brief that only POINTS at
@@ -21,6 +21,9 @@
 //   @map    <path>…                                   a code map of these repo files or directories:
 //                                                      package, exports, line numbers, importers, tests
 //   @size   large <reason>                            lets the brief run past BRIEF_MAX_LINES
+//   @boards <manifest>                                the repo-relative board manifest (MC-manifest)
+//                                                      the stream builds to; the pre-PR check then
+//                                                      runs its boards step. One per brief
 //
 // <file> is relative to the build dir. A HEADING matches when its text equals the query or starts
 // with it followed by a boundary (space · : , — or ". "), case-insensitively, so "1" finds
@@ -55,6 +58,8 @@ export interface Check {
   tests: string[];
   owns: string[];
   map: string[];
+  /** The board manifest the pre-PR boards step reads; absent when the brief names none. */
+  boards?: string;
 }
 
 export interface Sliced {
@@ -351,6 +356,16 @@ export function sliceBrief(
     }
     if (verb === "tests") {
       push(check.tests, words, "@tests");
+      continue;
+    }
+    if (verb === "boards") {
+      if (words.length !== 1)
+        throw new Error(`${sourceName}: write \`@boards <manifest path>\``);
+      if (check.boards !== undefined && check.boards !== words[0])
+        throw new Error(
+          `${sourceName}: @boards names two manifests: ${check.boards}, ${words[0]}`,
+        );
+      check.boards = words[0];
       continue;
     }
     if (verb === "owns") {
