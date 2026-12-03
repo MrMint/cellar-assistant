@@ -222,6 +222,33 @@ describe("board-shot boards, routes and pairs", () => {
     assert.match(again.out, /unchanged/);
   });
 
+  it("shoots a board after its own first load has played", async () => {
+    const dir = join(FIXTURES, "boards-loading");
+    const loadOut = join(work, "loading");
+    const r = await run(
+      [
+        "boards",
+        "--manifest",
+        join(dir, "manifest.json"),
+        "--fixtures",
+        FIXTURE_LIST,
+        "--out",
+        loadOut,
+      ],
+      env,
+    );
+    assert.equal(r.code, 0, r.err);
+    assert.match(
+      readFileSync(join(loadOut, "frames", "Loader.ready.text.txt"), "utf8"),
+      /Ranked list/,
+    );
+    assert.match(
+      readFileSync(join(loadOut, "frames", "Loader.held.text.txt"), "utf8"),
+      /Skeleton rows/,
+    );
+    assert.match(r.out, /! Loader "Held" dark: held at 1500 ms/);
+  });
+
   it("shoots each route in both themes from one sign-in, placeholders from the cast", async () => {
     const r = await run(
       [

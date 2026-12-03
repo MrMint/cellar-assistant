@@ -99,7 +99,70 @@ function fill(mk: string, scope: Scope): string {
   return out;
 }
 
-type ComponentClass = new (props: Scope) => { renderVals(): Scope };
+type Instance = {
+  state: Scope;
+  props: Scope;
+  renderVals(): Scope;
+  componentDidMount?: () => void;
+  componentDidUpdate?: (prevProps: Scope, prevState: Scope) => void;
+};
+type ComponentClass = new (props: Scope) => Instance;
+
+/**
+ * How long a board is let run after it mounts. Our boards play their first load on their own
+ * timers (a skeleton after `skelAfter`, held `skelHold`, a `load` of 450 to 700 ms) and the state
+ * the step names is what shows once that ends. A board that holds a loading state on purpose does
+ * so for seconds (`load: 2400` to `4000`), past this horizon, so its loading step stays loading.
+ */
+export const SETTLE_MS = 1_500;
+
+/** A virtual clock for one render: the board's timers, run in time order, never in real time. */
+class Clock {
+  now = 0;
+  private seq = 0;
+  private readonly timers = new Map<
+    number,
+    { at: number; fn: () => void; every: number | null }
+  >();
+  set(fn: unknown, ms: unknown, every: boolean): number {
+    const id = ++this.seq;
+    const delay = Math.max(0, Number(ms) || 0);
+    if (typeof fn === "function")
+      this.timers.set(id, {
+        at: this.now + delay,
+        fn: fn as () => void,
+        every: every ? Math.max(delay, 1) : null,
+      });
+    return id;
+  }
+  clear(id: unknown): void {
+    this.timers.delete(Number(id));
+  }
+  /** The next timer due at or before `until`, taken off the clock (an interval is put back). */
+  next(until: number): (() => void) | null {
+    let best:
+      | [number, { at: number; fn: () => void; every: number | null }]
+      | null = null;
+    for (const entry of this.timers)
+      if (best === null || entry[1].at < best[1].at) best = entry;
+    if (best === null || best[1].at > until) return null;
+    const [id, t] = best;
+    this.now = t.at;
+    if (t.every === null) this.timers.delete(id);
+    else t.at += t.every;
+    return t.fn;
+  }
+  /** When the earliest timer still waiting is due, or null. */
+  pending(): number | null {
+    let at: number | null = null;
+    for (const t of this.timers.values())
+      if (at === null || t.at < at) at = t.at;
+    return at;
+  }
+}
+
+/** The clock the board's timers go to while one render runs (renders are synchronous). */
+let active: Clock | null = null;
 
 /** A board, loaded: title, helmet, markup, props, Component and frame size. */
 export interface Board {
@@ -127,7 +190,7 @@ export function loadBoard(src: string, file = "board"): Board {
     /<script\b(?=[^>]*\bdata-dc-script\b)[^>]*>([\s\S]*?)<\/script>/.exec(
       src,
     )?.[1] ?? "";
-  // The board's own script, run with stub window and timers: it only computes renderVals.
+  // The board's own script, run with a stub window; its timers go to the render's virtual clock.
   const Component = new Function(
     "DCLogic",
     "window",
@@ -141,10 +204,10 @@ export function loadBoard(src: string, file = "board"): Board {
     DCLogic,
     {},
     {},
-    () => 0,
-    () => {},
-    () => 0,
-    () => {},
+    (fn: unknown, ms: unknown) => active?.set(fn, ms, false) ?? 0,
+    (id: unknown) => active?.clear(id),
+    (fn: unknown, ms: unknown) => active?.set(fn, ms, true) ?? 0,
+    (id: unknown) => active?.clear(id),
   ) as unknown;
   if (typeof Component !== "function")
     throw new Error(`${file}'s script defines no Component`);
@@ -185,14 +248,91 @@ export function propsFor(board: Board, ask: RenderAsk = {}): Scope {
   };
 }
 
-/** A full HTML page for one state and theme, at the frame's width. */
-export function pageFor(board: Board, ask: RenderAsk = {}): string {
+/** One state rendered: the page, and a note when the board was still busy at the horizon. */
+export interface Rendered {
+  readonly html: string;
+  readonly note: string | null;
+}
+
+/**
+ * The step's state as the board shows it once its own first load has played: the Component is
+ * mounted, then its timers run on a virtual clock up to `settleMs`, each change followed by
+ * componentDidUpdate as the canvas runtime does. A timer due later is left (its state is the
+ * step's), and is named in the note.
+ */
+function settled(
+  board: Board,
+  props: Scope,
+  settleMs: number,
+): { scope: Scope; note: string | null } {
+  const clock = new Clock();
+  active = clock;
+  try {
+    const c = new board.Component(props);
+    const problems: string[] = [];
+    const run = (what: string, fn: () => void) => {
+      const prevState = c.state;
+      try {
+        fn();
+      } catch (error) {
+        problems.push(
+          `${what}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return;
+      }
+      if (c.state !== prevState && typeof c.componentDidUpdate === "function") {
+        try {
+          c.componentDidUpdate.call(c, c.props, prevState);
+        } catch {
+          // A board's update hook reaches for refs a static page has not got.
+        }
+      }
+    };
+    if (typeof c.componentDidMount === "function")
+      run("componentDidMount", () => c.componentDidMount?.call(c));
+    for (let n = 0; n < 1_000; n++) {
+      const fn = clock.next(settleMs);
+      if (fn === null) break;
+      run(`a timer at ${clock.now} ms`, fn);
+    }
+    const later = clock.pending();
+    const notes = [
+      ...problems.map((p) => `${p} (rendered without it)`),
+      ...(later !== null
+        ? [`held at ${settleMs} ms: a timer due at ${later} ms did not run`]
+        : []),
+    ];
+    return {
+      scope: c.renderVals(),
+      note: notes.length > 0 ? notes.join("; ") : null,
+    };
+  } finally {
+    active = null;
+  }
+}
+
+/** A full HTML page for one state and theme, at the frame's width, after the board settles. */
+export function renderFor(
+  board: Board,
+  ask: RenderAsk = {},
+  settleMs = SETTLE_MS,
+): Rendered {
   const width =
     typeof ask.props?.width === "number" ? ask.props.width : board.size.width;
-  const scope = new board.Component(propsFor(board, ask)).renderVals();
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(board.title)}</title>
+  const { scope, note } = settled(board, propsFor(board, ask), settleMs);
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(board.title)}</title>
 <meta name="viewport" content="width=${width}">
 ${board.helmet}
 <style>html,body{margin:0;padding:0}</style>
 </head><body>${fill(board.markup, scope)}</body></html>`;
+  return { html, note };
+}
+
+/** `renderFor`'s page alone. */
+export function pageFor(
+  board: Board,
+  ask: RenderAsk = {},
+  settleMs = SETTLE_MS,
+): string {
+  return renderFor(board, ask, settleMs).html;
 }

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadBoard, pageFor, propsFor } from "./dc-board.ts";
+import { loadBoard, pageFor, propsFor, renderFor } from "./dc-board.ts";
 
 const FIXTURES = fileURLToPath(new URL("../test-fixtures/", import.meta.url));
 const CRATE = readFileSync(
@@ -84,5 +84,27 @@ describe("dc-board", () => {
       () => pageFor(unclosed, { step: "Full" }),
       /<sc-if> is never closed/,
     );
+  });
+
+  it("plays the board's own first load before the shot: skeleton, then content", () => {
+    const loader = loadBoard(
+      readFileSync(join(FIXTURES, "boards-loading", "Loader.dc.html"), "utf8"),
+      "Loader",
+    );
+    const ready = renderFor(loader, { step: "Ready", theme: "dark" });
+    assert.match(ready.html, /<h1>Ranked list<\/h1>/);
+    assert.doesNotMatch(ready.html, /Skeleton rows/);
+    assert.match(ready.html, /Ticks 3/);
+    assert.equal(ready.note, null);
+    // A loading state held on purpose, for longer than the horizon, stays loading, and says so.
+    const held = renderFor(loader, { step: "Held", theme: "dark" });
+    assert.match(held.html, /Skeleton rows/);
+    assert.doesNotMatch(held.html, /Ranked list/);
+    assert.match(
+      held.note ?? "",
+      /held at 1500 ms: a timer due at 4000 ms did not run/,
+    );
+    // A shorter horizon stops a load midway: the skeleton the lead's smoke run caught.
+    assert.match(pageFor(loader, { step: "Ready" }, 200), /Skeleton rows/);
   });
 });
