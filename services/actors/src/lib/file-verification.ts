@@ -50,6 +50,10 @@ export type VerifyFile = (
   fileId: string,
 ) => Promise<{ readonly id: string; readonly verifiedAt: string | null }>;
 
+/** The one edge to `FileActor` this module has, shared by both seams. */
+const fileActor = (ctx: Ctx, fileId: string) =>
+  internal(ctx)(FileActorDescriptor, fileId);
+
 /**
  * Bounded by `FileActorDescriptor`'s 30s for `verify`: the binding's `stat` is
  * one round trip to the object store, and this sits in a user-facing
@@ -59,10 +63,7 @@ export const daprVerifyFile: VerifyFile = async (ctx, fileId) => {
   // Typed by the contract, and still read defensively: `requireVerifiedFile`
   // treats anything but a string as "not verified", which is the safe answer
   // for a body that arrived as JSON.
-  const row: Partial<FileDto> | null = await internal(ctx)(
-    FileActorDescriptor,
-    fileId,
-  ).verify();
+  const row: Partial<FileDto> | null = await fileActor(ctx, fileId).verify();
   const verifiedAt: unknown = row?.verifiedAt;
   return {
     id: fileId,
@@ -116,7 +117,7 @@ export const daprFileReferentsChanged: FileReferentsChanged = async (
   ctx,
   fileId,
 ) => {
-  await internal(ctx)(FileActorDescriptor, fileId).referentsChanged();
+  await fileActor(ctx, fileId).referentsChanged();
 };
 
 /**
