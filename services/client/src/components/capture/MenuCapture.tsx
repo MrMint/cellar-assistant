@@ -241,6 +241,7 @@ export function MenuCapture({
             onCapture={onShutter}
             shutterLabel="Photograph the menu"
             modeRow={modeRow}
+            subject="page"
             showBackground
           />
         </div>

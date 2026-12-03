@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
+import { useLightMeter } from "@/hooks/useLightMeter";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import {
   coverPointToFrame,
@@ -33,6 +34,7 @@ import {
 import { feedback } from "@/lib/feedback";
 import { focusRing, gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
 
 /**
  * The label camera: back-facing and as large as it will go — every value
@@ -76,6 +78,11 @@ export type CaptureCameraProps = {
   rightAction?: ReactNode;
   /** CC-1: the shutter dims while a card over the camera asks something. */
   dimShutter?: boolean;
+  /**
+   * What the shutter photographs, for the glare hint ("tilt the bottle" or
+   * "tilt the page").
+   */
+  subject?: "bottle" | "page";
   /** Mount K2's background-work pill in the viewfinder (L50). */
   showBackground?: boolean;
   className?: string;
@@ -99,6 +106,7 @@ export function CaptureCamera({
   leftAction,
   rightAction,
   dimShutter = false,
+  subject = "bottle",
   showBackground = false,
   className,
 }: CaptureCameraProps) {
@@ -133,6 +141,7 @@ export function CaptureCamera({
     torchSupported,
     torchEnabled,
     captureFrame,
+    sampleFrame,
     // Defaults: a scanner without these (a test's stand-in) has neither.
     zoomRange = null,
     zoom = null,
@@ -171,12 +180,15 @@ export function CaptureCamera({
     void startScanning();
   };
 
+  // A blurred, dark or glaring shot is held with a hint before the read.
+  const shutterCheck = useShutterCheck({ sampleFrame, onCapture });
+
   const shoot = () => {
     const image = captureFrame();
     if (image === null) return;
     feedback("medium");
     if (!reduceMotion) setFlash((n) => n + 1);
-    onCapture(image);
+    shutterCheck.take(image);
   };
 
   const openLibrary = () => {
@@ -304,6 +316,11 @@ export function CaptureCamera({
 
   const failed = camera.status.kind === "failed" ? camera.status : null;
   const live = videoReady && failed === null;
+  // Torch hint: a dark picture on a camera with a light that is off.
+  const tooDark = useLightMeter({
+    sampleFrame,
+    active: live && torchSupported && !torchEnabled,
+  });
   const glassChip =
     "inline-flex h-7 items-center gap-1.5 rounded-full bg-glass px-3 t-cap font-semibold text-on-glass";
 
@@ -459,9 +476,25 @@ export function CaptureCamera({
                   )}
                 </p>
               )}
+              {tooDark && (
+                <p role="status" className={glassChip}>
+                  <Idea aria-hidden className="size-4" />
+                  Too dark — try the light
+                </p>
+              )}
               {overlay}
             </div>
           </>
+        )}
+
+        {shutterCheck.held !== null && failed === null && (
+          <ShutterCheckCard
+            held={shutterCheck.held}
+            torch={torchSupported}
+            subject={subject}
+            onRetake={shutterCheck.retake}
+            onSendAnyway={shutterCheck.sendAnyway}
+          />
         )}
 
         {showBackground && (
@@ -502,6 +535,7 @@ export function CaptureCamera({
               className={cn(
                 "flex h-11 min-w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-edge px-2 text-ink-2 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
                 torchEnabled && "border-edge-2 bg-sel text-ink",
+                tooDark && "border-act-ink text-ink motion-safe:animate-pulse",
               )}
             >
               <Idea
