@@ -1,98 +1,110 @@
 /**
- * The per-viewer friendship cache in `./visibility.ts`: one read per viewer
- * within `FRIENDSHIPS_TTL_MS`, none of it inside a transaction, and dropped
- * by `forgetFriendships`. A fake handle counts the reads; the SQL itself is
- * covered by every visibility test that runs against Postgres.
+ * `friendshipsOf` in `./visibility.ts` holds nothing between calls: every
+ * call reads `friends`, so a friendship written by any actor host — or by
+ * SQL by hand — is seen by the very next read, on both sides, with no wait
+ * and no invalidation call. A fake handle stands in for `friends` and counts
+ * the reads; the SQL itself is covered by every visibility test that runs
+ * against Postgres.
  */
 import type { Friendship } from "@cellar-assistant/policy";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { DbOrTx } from "./db.ts";
-import {
-  FRIENDSHIPS_TTL_MS,
-  forgetFriendships,
-  friendshipsOf,
-  policyFriendships,
-} from "./visibility.ts";
+import { friendshipsOf, policyFriendships } from "./visibility.ts";
 
 const VIEWER = "00000000-0000-4000-8000-000000000001";
 const FRIEND = "00000000-0000-4000-8000-000000000002";
 
-/** A handle whose `select().from().where()` answers `rows` and counts. */
-const fakeDb = (options: { pool: boolean; fail?: boolean }) => {
+/**
+ * A handle whose `select().from().where()` answers the current `table`,
+ * filtered to rows touching the viewer the way the real read is (either
+ * column). `pool: true` gives it a `$client`, the mark of the pooled `Db`.
+ */
+const fakeFriends = (options: { pool: boolean; fail?: boolean }) => {
   let reads = 0;
-  const rows: Friendship[] = [{ userId: VIEWER, friendId: FRIEND }];
+  let table: Friendship[] = [];
+  let asked = "";
   const handle = {
     select: () => ({
       from: () => ({
         where: () => {
           reads += 1;
-          return options.fail === true
-            ? Promise.reject(new Error("db down"))
-            : Promise.resolve(rows);
+          if (options.fail === true) {
+            return Promise.reject(new Error("db down"));
+          }
+          const id = asked;
+          return Promise.resolve(
+            table.filter((r) => r.userId === id || r.friendId === id),
+          );
         },
       }),
     }),
     ...(options.pool ? { $client: {} } : {}),
   };
-  return { db: handle as unknown as DbOrTx, reads: () => reads };
+  const db = handle as unknown as DbOrTx;
+  return {
+    db,
+    reads: () => reads,
+    set: (rows: Friendship[]) => {
+      table = rows;
+    },
+    // The fake cannot see the Drizzle predicate, so a read names its viewer.
+    read: (viewerId: string) => {
+      asked = viewerId;
+      return friendshipsOf(db, viewerId);
+    },
+  };
 };
 
-afterEach(() => {
-  forgetFriendships();
-  vi.restoreAllMocks();
-});
+const BOTH_WAYS: Friendship[] = [
+  { userId: VIEWER, friendId: FRIEND },
+  { userId: FRIEND, friendId: VIEWER },
+];
 
-describe("friendshipsOf's per-viewer cache", () => {
-  it("reads once for many asks inside the window, even concurrent ones", async () => {
-    const { db, reads } = fakeDb({ pool: true });
-    const ctx = {
-      kind: "user",
-      viewerId: VIEWER,
-      requestId: "r",
-    } as const;
-    await Promise.all([friendshipsOf(db, VIEWER), friendshipsOf(db, VIEWER)]);
-    await policyFriendships(db, ctx);
-    expect(await friendshipsOf(db, VIEWER)).toEqual([
-      { userId: VIEWER, friendId: FRIEND },
-    ]);
-    expect(reads()).toBe(1);
+describe("friendshipsOf reads `friends` on every call", () => {
+  it("sees an accepted friendship on the next read, both sides, with no wait", async () => {
+    const f = fakeFriends({ pool: true });
+    expect(await f.read(VIEWER)).toEqual([]);
+    expect(await f.read(FRIEND)).toEqual([]);
+    // Another host accepts: one row lands first (the outbox window), then both.
+    const oneWay = [{ userId: FRIEND, friendId: VIEWER }];
+    f.set(oneWay);
+    expect(await f.read(VIEWER)).toEqual(oneWay);
+    expect(await f.read(FRIEND)).toEqual(oneWay);
+    f.set(BOTH_WAYS);
+    expect(await f.read(VIEWER)).toEqual(BOTH_WAYS);
+    expect(await f.read(FRIEND)).toEqual(BOTH_WAYS);
   });
 
-  it("reads again once the window has passed", async () => {
-    const { db, reads } = fakeDb({ pool: true });
-    const start = Date.now();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
-    await friendshipsOf(db, VIEWER);
-    clock.mockReturnValue(start + FRIENDSHIPS_TTL_MS - 1);
-    await friendshipsOf(db, VIEWER);
-    expect(reads()).toBe(1);
-    clock.mockReturnValue(start + FRIENDSHIPS_TTL_MS);
-    await friendshipsOf(db, VIEWER);
-    expect(reads()).toBe(2);
+  it("sees a removed friendship gone on the next read, both sides, with no wait", async () => {
+    const f = fakeFriends({ pool: true });
+    f.set(BOTH_WAYS);
+    expect(await f.read(VIEWER)).toEqual(BOTH_WAYS);
+    expect(await f.read(FRIEND)).toEqual(BOTH_WAYS);
+    f.set([]);
+    expect(await f.read(VIEWER)).toEqual([]);
+    expect(await f.read(FRIEND)).toEqual([]);
   });
 
-  it("reads again after forgetFriendships names the viewer (either side)", async () => {
-    const { db, reads } = fakeDb({ pool: true });
-    await friendshipsOf(db, VIEWER);
-    await friendshipsOf(db, FRIEND);
-    forgetFriendships(FRIEND, VIEWER);
-    await friendshipsOf(db, VIEWER);
-    await friendshipsOf(db, FRIEND);
-    expect(reads()).toBe(4);
+  it("reads once per call, pooled handle or transaction alike", async () => {
+    for (const pool of [true, false]) {
+      const f = fakeFriends({ pool });
+      f.set(BOTH_WAYS);
+      await Promise.all([f.read(VIEWER), f.read(VIEWER)]);
+      await f.read(VIEWER);
+      await policyFriendships(f.db, {
+        kind: "user",
+        viewerId: VIEWER,
+        requestId: "r",
+      });
+      expect(f.reads()).toBe(4);
+    }
   });
 
-  it("never caches inside a transaction", async () => {
-    const { db, reads } = fakeDb({ pool: false });
-    await friendshipsOf(db, VIEWER);
-    await friendshipsOf(db, VIEWER);
-    expect(reads()).toBe(2);
-  });
-
-  it("does not keep a failed read", async () => {
-    const failing = fakeDb({ pool: true, fail: true });
-    await expect(friendshipsOf(failing.db, VIEWER)).rejects.toThrow("db down");
-    const { db, reads } = fakeDb({ pool: true });
-    await friendshipsOf(db, VIEWER);
-    expect(reads()).toBe(1);
+  it("passes a failed read through, and the next call reads again", async () => {
+    const failing = fakeFriends({ pool: true, fail: true });
+    await expect(failing.read(VIEWER)).rejects.toThrow("db down");
+    const f = fakeFriends({ pool: true });
+    f.set(BOTH_WAYS);
+    expect(await f.read(VIEWER)).toEqual(BOTH_WAYS);
   });
 });
