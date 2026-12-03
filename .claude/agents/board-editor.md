@@ -33,6 +33,7 @@ change and why, draw the rest, and hand back. The lead sends it to a `designer`.
 ## Keep your context small
 
 You pay for your whole context on every turn, and boards are thousands of lines.
+
 - Never read a whole board. Find what you need with `grep -n` (the state list in `data-props`, the
   `<script>` block, the section you change) and read those ranges, several in one call. The read
   hook here outlines long code files but not `.dc.html`, so this one is on you.
