@@ -6,6 +6,7 @@ import { Close } from "@/components/app/icons";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import { CaptureHeader } from "@/components/capture/CaptureChrome";
 import type { Barcode } from "@/constants";
+import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
@@ -73,60 +74,63 @@ export const BarcodeScanner = ({
           }
           title={TITLES[mode]}
         />
-        <CaptureCamera
-          key={mode}
-          className="px-0"
-          shutterLabel={
-            mode === "barcode" ? "Read the barcode" : "Search by this photo"
-          }
-          onBarcode={mode === "barcode" ? onBarcode : undefined}
-          onCapture={onPhoto}
-          modeRow={
-            modes.length > 1 ? (
-              <div
-                role="radiogroup"
-                aria-label="Scan for"
-                className="flex items-center justify-center gap-2"
+        {/* Barcode · Photo share one stream: no restart on a switch. */}
+        <CameraStreamPool>
+          <CaptureCamera
+            key={mode}
+            className="px-0"
+            shutterLabel={
+              mode === "barcode" ? "Read the barcode" : "Search by this photo"
+            }
+            onBarcode={mode === "barcode" ? onBarcode : undefined}
+            onCapture={onPhoto}
+            modeRow={
+              modes.length > 1 ? (
+                <div
+                  role="radiogroup"
+                  aria-label="Scan for"
+                  className="flex items-center justify-center gap-2"
+                >
+                  {modes.map((value) => (
+                    // biome-ignore lint/a11y/useSemanticElements: a segmented mode row, as Capture-Camera's.
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === value}
+                      onClick={() => {
+                        if (value === mode) return;
+                        feedback("tick");
+                        onModeChange(value);
+                      }}
+                      className={cn(
+                        "t-head min-h-11 min-w-11 px-3",
+                        mode === value ? "text-ink" : "text-ink-2",
+                      )}
+                    >
+                      {value === "barcode" ? "Barcode" : "Photo"}
+                    </button>
+                  ))}
+                </div>
+              ) : undefined
+            }
+            leftAction={
+              <button
+                type="button"
+                onClick={() => {
+                  feedback("tick");
+                  onClose();
+                }}
+                className="t-cap flex min-h-11 min-w-11 flex-col items-center justify-center text-ink"
               >
-                {modes.map((value) => (
-                  // biome-ignore lint/a11y/useSemanticElements: a segmented mode row, as Capture-Camera's.
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === value}
-                    onClick={() => {
-                      if (value === mode) return;
-                      feedback("tick");
-                      onModeChange(value);
-                    }}
-                    className={cn(
-                      "t-head min-h-11 min-w-11 px-3",
-                      mode === value ? "text-ink" : "text-ink-2",
-                    )}
-                  >
-                    {value === "barcode" ? "Barcode" : "Photo"}
-                  </button>
-                ))}
-              </div>
-            ) : undefined
-          }
-          leftAction={
-            <button
-              type="button"
-              onClick={() => {
-                feedback("tick");
-                onClose();
-              }}
-              className="t-cap flex min-h-11 min-w-11 flex-col items-center justify-center text-ink"
-            >
-              <span aria-hidden className="t-title leading-none">
-                T
-              </span>
-              Type it
-            </button>
-          }
-        />
+                <span aria-hidden className="t-title leading-none">
+                  T
+                </span>
+                Type it
+              </button>
+            }
+          />
+        </CameraStreamPool>
       </div>
     </div>
   );

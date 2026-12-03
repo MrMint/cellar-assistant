@@ -39,12 +39,16 @@ import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
 /**
  * The label camera: back-facing and as large as it will go — every value
  * `ideal`, never `min`/`exact` (N04: a hard constraint is a refusal on the
- * cameras that cannot meet it).
+ * cameras that cannot meet it). 3840 rather than 1920 so the shutter gets
+ * the sensor's 4:3 12 MP mode where there is one: the browser picks the
+ * mode nearest the ideal, and from 1920 a 1080p mode is nearer than a 4K
+ * one. The reader decodes a ≤1280 px copy and the shutter keeps ≤3072 px
+ * (`lib/camera/detect-region.ts`).
  */
 export const CAPTURE_STREAM_CONSTRAINTS = {
   video: {
-    width: { ideal: 1920 },
-    height: { ideal: 1920 },
+    width: { ideal: 3840 },
+    height: { ideal: 3840 },
     facingMode: { ideal: "environment" },
   },
 } as const satisfies MediaStreamConstraints;
@@ -68,8 +72,9 @@ export type CaptureCameraProps = {
   overlay?: ReactNode;
   /**
    * Capture-Camera 01: the mode row (Bottle · Menu · Recipe) under the
-   * picture. "Light" sits at its end when the camera has a torch; a mode
-   * change remounts the camera, so the light goes off with it.
+   * picture. "Light" sits at its end when the camera has a torch. A mode
+   * change remounts the camera; inside a `CameraStreamPool` the stream, and
+   * the light, carry over.
    */
   modeRow?: ReactNode;
   /** Left of the shutter: "Type it" (the typed entry). */

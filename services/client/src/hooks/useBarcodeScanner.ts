@@ -5,8 +5,10 @@ import {
 } from "barcode-detector/ponyfill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Barcode, BarcodeType } from "@/constants";
+import { CAPTURE_MAX_SIDE, detectRect } from "@/lib/camera/detect-region";
 import { fitWithin } from "@/lib/camera/library-image";
 import { createStreamGate, stopStream } from "@/lib/camera/stream-gate";
+import { useCameraStreamPool } from "@/lib/camera/stream-pool-context";
 import {
   backLenses,
   CONTINUOUS_FOCUS,
@@ -48,6 +50,10 @@ declare global {
     };
   }
 }
+
+/** The pool's key for a request: its constraints, serialised. */
+const poolKey = (constraints: MediaStreamConstraints): string =>
+  JSON.stringify(constraints);
 
 const SUPPORTED_FORMATS: BarcodeFormat[] = [
   "ean_13",
@@ -114,8 +120,8 @@ interface UseBarcodeScannerReturn {
   torchEnabled: boolean;
   usingNativeAPI: boolean;
   /**
-   * The current frame as a JPEG data URL, at the stream's full size — the
-   * capture camera's shutter. `null` before the video has a frame.
+   * The current frame as a JPEG data URL, at the stream's size up to
+   * `CAPTURE_MAX_SIDE` — the capture camera's shutter. `null` before the video has a frame.
    */
   captureFrame: () => string | null;
   /**
@@ -197,6 +203,13 @@ export const useBarcodeScanner = ({
   // Read inside the loop, which is not a render.
   const ignoreRef = useRef(ignore);
   ignoreRef.current = ignore;
+  // Inside a `CameraStreamPool` (Add's modes), a stopped stream is parked
+  // for the next camera rather than stopped, torch state and all.
+  const pool = useCameraStreamPool();
+  const poolRef = useRef(pool);
+  poolRef.current = pool;
+  const torchEnabledRef = useRef(false);
+  torchEnabledRef.current = torchEnabled;
   // Which getUserMedia request is still wanted: a stream that answers after
   // Try again or Skip is stopped instead of adopted (`stream-gate.ts`).
   const gateRef = useRef(createStreamGate());
@@ -279,7 +292,15 @@ export const useBarcodeScanner = ({
     zoomWantedRef.current = null;
 
     if (streamRef.current) {
-      stopStream(streamRef.current);
+      if (poolRef.current !== null) {
+        poolRef.current.park({
+          stream: streamRef.current,
+          torch: torchEnabledRef.current,
+          key: poolKeyRef.current,
+        });
+      } else {
+        stopStream(streamRef.current);
+      }
       streamRef.current = null;
     }
 
@@ -326,49 +347,26 @@ export const useBarcodeScanner = ({
       return;
     }
 
-    // Set canvas dimensions to match video
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    // Draw current video frame to canvas
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    // Focus detection on the center region — or, for the capture camera,
-    // the whole frame.
-    const full = region === "full";
-    const centerX = full ? 0 : canvas.width * 0.15;
-    const centerY = full ? 0 : canvas.height * 0.35;
-    const regionWidth = full ? canvas.width : canvas.width * 0.7;
-    const regionHeight = full ? canvas.height : canvas.height * 0.3;
-
-    // Create a smaller canvas for the detection region
-    const regionCanvas = document.createElement("canvas");
-    regionCanvas.width = regionWidth;
-    regionCanvas.height = regionHeight;
-    const regionCtx = regionCanvas.getContext("2d");
-
-    if (!regionCtx) {
-      animationFrameRef.current = requestAnimationFrame(() =>
-        detectBarcodesRef.current?.(),
-      );
-      return;
-    }
-
-    // Draw the focused region
-    regionCtx.drawImage(
-      canvas,
-      centerX,
-      centerY,
-      regionWidth,
-      regionHeight,
+    // The band (or, for the capture camera, the whole frame), drawn
+    // straight from the video at the reader's size into the one reused
+    // canvas: the stream may be 4K for the shutter, the reader needs ~1280.
+    const rect = detectRect(video.videoWidth, video.videoHeight, region);
+    if (canvas.width !== rect.dw) canvas.width = rect.dw;
+    if (canvas.height !== rect.dh) canvas.height = rect.dh;
+    ctx.drawImage(
+      video,
+      rect.sx,
+      rect.sy,
+      rect.sw,
+      rect.sh,
       0,
       0,
-      regionWidth,
-      regionHeight,
+      rect.dw,
+      rect.dh,
     );
 
     try {
-      const barcodes = await detectorRef.current.detect(regionCanvas);
+      const barcodes = await detectorRef.current.detect(canvas);
 
       // The code already in hand is not a read: keep looking past it.
       const detectedBarcode = barcodes.find(
@@ -411,6 +409,9 @@ export const useBarcodeScanner = ({
     () => withDevice(constraints, deviceId),
     [constraints, deviceId],
   );
+  // What the running stream was asked for: a parked stream is taken only by
+  // a camera asking for the same (another lens is another stream).
+  const poolKeyRef = useRef("");
 
   // Start scanning function
   const startScanning = useCallback(async () => {
@@ -423,12 +424,16 @@ export const useBarcodeScanner = ({
       setFailure(null);
       isInitializedRef.current = true;
 
+      // The stream the last camera parked (a mode switch), else a new one.
+      const parked = poolRef.current?.take(poolKey(stableConstraints)) ?? null;
       const stream =
-        await navigator.mediaDevices.getUserMedia(stableConstraints);
+        parked?.stream ??
+        (await navigator.mediaDevices.getUserMedia(stableConstraints));
       // Stopped (Skip, unmount) or superseded (Try again) while the camera
       // was being asked: this stream is nobody's, so it is stopped here.
       if (!gate.adopt(ticket, stream)) return;
       streamRef.current = stream;
+      poolKeyRef.current = poolKey(stableConstraints);
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -459,6 +464,8 @@ export const useBarcodeScanner = ({
         );
         setControls(found);
         setTorchSupported(found.torch);
+        // A parked stream keeps its light: say so on the control.
+        setTorchEnabled(parked?.torch === true && found.torch);
         setActiveDeviceId(videoTrack.getSettings?.().deviceId ?? null);
         // Labels are filled in now the camera is allowed.
         navigator.mediaDevices
@@ -521,13 +528,23 @@ export const useBarcodeScanner = ({
   const captureFrame = useCallback((): string | null => {
     const video = videoRef.current;
     if (video === null || video.videoWidth === 0) return null;
+    const size = fitWithin(
+      video.videoWidth,
+      video.videoHeight,
+      CAPTURE_MAX_SIDE,
+    );
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = size.width;
+    canvas.height = size.height;
     const ctx = canvas.getContext("2d");
     if (ctx === null) return null;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.92);
+    ctx.drawImage(video, 0, 0, size.width, size.height);
+    const image = canvas.toDataURL("image/jpeg", 0.92);
+    // Let go of the backing store now rather than at the next GC: on a
+    // phone a 12 MP canvas is ~48 MB.
+    canvas.width = 0;
+    canvas.height = 0;
+    return image;
   }, []);
 
   // One small canvas, reused: a sample is read back every time.
