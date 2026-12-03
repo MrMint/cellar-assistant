@@ -1,0 +1,400 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2300868b-ba71-4dd7-9f84-68641f8346f5",
+  "prevIds": [
+    "cf2373a9-f899-4305-b701-cddd076eb9d6"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_items",
+        "idx_cellar_items_created_by"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_items_created_by",
+        "n|idx|public.idx_cellar_items_created_by",
+        "e|idx|public.idx_cellar_items_created_by",
+        "n|rel|public.idx_cellar_items_created_by"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public",
+        "n|col|public.cellar_items.created_by"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_items",
+        "idx_cellar_items_source_place_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_items_source_place_id",
+        "n|idx|public.idx_cellar_items_source_place_id",
+        "e|idx|public.idx_cellar_items_source_place_id",
+        "n|rel|public.idx_cellar_items_source_place_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public",
+        "n|col|public.cellar_items.source_place_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "check_ins",
+        "idx_check_ins_created_by_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_check_ins_created_by_id",
+        "n|idx|public.idx_check_ins_created_by_id",
+        "e|idx|public.idx_check_ins_created_by_id",
+        "n|rel|public.idx_check_ins_created_by_id"
+      ],
+      "reads": [
+        "n|tbl|public.check_ins",
+        "n|sch|public",
+        "n|col|public.check_ins.created_by_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "check_ins",
+        "idx_check_ins_place_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_check_ins_place_id",
+        "n|idx|public.idx_check_ins_place_id",
+        "e|idx|public.idx_check_ins_place_id",
+        "n|rel|public.idx_check_ins_place_id"
+      ],
+      "reads": [
+        "n|tbl|public.check_ins",
+        "n|sch|public",
+        "n|col|public.check_ins.place_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_image",
+        "idx_item_image_file_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_image_file_id",
+        "n|idx|public.idx_item_image_file_id",
+        "e|idx|public.idx_item_image_file_id",
+        "n|rel|public.idx_item_image_file_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_image",
+        "n|sch|public",
+        "n|col|public.item_image.file_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_image",
+        "idx_item_image_user_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_image_user_id",
+        "n|idx|public.idx_item_image_user_id",
+        "e|idx|public.idx_item_image_user_id",
+        "n|rel|public.idx_item_image_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_image",
+        "n|sch|public",
+        "n|col|public.item_image.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_onboardings",
+        "idx_item_onboardings_cellar_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_onboardings_cellar_id",
+        "n|idx|public.idx_item_onboardings_cellar_id",
+        "e|idx|public.idx_item_onboardings_cellar_id",
+        "n|rel|public.idx_item_onboardings_cellar_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public",
+        "n|col|public.item_onboardings.cellar_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_reviews",
+        "idx_item_reviews_user_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_reviews_user_id",
+        "n|idx|public.idx_item_reviews_user_id",
+        "e|idx|public.idx_item_reviews_user_id",
+        "n|rel|public.idx_item_reviews_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_reviews",
+        "n|sch|public",
+        "n|col|public.item_reviews.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "place_google_photos",
+        "idx_place_google_photos_storage_file_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_place_google_photos_storage_file_id",
+        "n|idx|public.idx_place_google_photos_storage_file_id",
+        "e|idx|public.idx_place_google_photos_storage_file_id",
+        "n|rel|public.idx_place_google_photos_storage_file_id"
+      ],
+      "reads": [
+        "n|tbl|public.place_google_photos",
+        "n|sch|public",
+        "n|col|public.place_google_photos.storage_file_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "idx_cellar_items_created_by",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "idx_cellar_items_source_place_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "source_place_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "check_ins",
+        "name": "idx_check_ins_created_by_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_by_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "check_ins",
+        "name": "idx_check_ins_place_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "place_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_image",
+        "name": "idx_item_image_file_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "file_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_image",
+        "name": "idx_item_image_user_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "idx_item_onboardings_cellar_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "cellar_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_reviews",
+        "name": "idx_item_reviews_user_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "place_google_photos",
+        "name": "idx_place_google_photos_storage_file_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "storage_file_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
