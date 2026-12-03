@@ -5,7 +5,7 @@ import { useQuery } from "urql";
 import { Add, ChevronRight, MapIcon, NoResults } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { KIND_GLYPH } from "@/components/map/core/PlaceFilters";
+import { KIND_GLYPH } from "@/components/map/core/place-glyph";
 import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
 import { unwrapResult } from "@/lib/api/result";
