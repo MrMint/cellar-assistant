@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.4.0](https://github.com/MrMint/cellar-assistant/compare/v1.3.1...v1.4.0) (2026-12-03)
+
+
+### Features
+
+* **client:** a sharper shutter photo, the reader on a downscaled copy ([9ce0e5a](https://github.com/MrMint/cellar-assistant/commit/9ce0e5a30408ac91925371320b33fa5ef5dd8775))
+* **client:** aim focus at the tap on Android, back-lens choice on iPhone ([a3d390d](https://github.com/MrMint/cellar-assistant/commit/a3d390d3cb2bfc4bb0f7e163269f8c201652e819))
+* **client:** auto-shutter after a barcode, off by default ([16e54f9](https://github.com/MrMint/cellar-assistant/commit/16e54f9c307738208965c997e79c0fbaebfa5bec))
+* **client:** camera zoom, tap to focus and lens choice ([d270ea3](https://github.com/MrMint/cellar-assistant/commit/d270ea3bd89fc2b7301415cba594d6e35b8fe383))
+* **client:** capture camera — auto-shutter after a barcode (off by default) ([70f0e23](https://github.com/MrMint/cellar-assistant/commit/70f0e235c88c223f1a0a39bc904bdbcd5c81bbf1))
+* **client:** capture camera — explain before the first ask, centre barcode ([c0b5de8](https://github.com/MrMint/cellar-assistant/commit/c0b5de8c2c13399f29d98ae3dce0a62d3c6bcc0c))
+* **client:** capture camera — quality hints at the shutter, torch hint ([6fb3a8b](https://github.com/MrMint/cellar-assistant/commit/6fb3a8b13cabaf7ce502c3a44e35117c47b2f616))
+* **client:** capture camera — sharper shutter photo, one stream across modes ([a5ad53b](https://github.com/MrMint/cellar-assistant/commit/a5ad53b2b167c07561818553979b5a7bc119649e))
+* **client:** check a shutter photo for blur, dark and glare before the read ([2520fbb](https://github.com/MrMint/cellar-assistant/commit/2520fbb4998fcba17ed8fa822ea378607e90d325))
+* **client:** explain the camera before the browser's first ask ([42474fb](https://github.com/MrMint/cellar-assistant/commit/42474fb8caf080a6e9fe00034398860fbb15582d))
+* **client:** find and flatten the menu page before a menu scan ([90ea18c](https://github.com/MrMint/cellar-assistant/commit/90ea18c5c6d428a5d199960a5ccfd9be797640cb))
+* **client:** find and flatten the menu page before a menu scan ([59cc917](https://github.com/MrMint/cellar-assistant/commit/59cc91790f47f536240cd3854abad3b236d8120e))
+* **client:** keep the camera on across Bottle · Menu · Recipe ([ea462c6](https://github.com/MrMint/cellar-assistant/commit/ea462c62ad0670ea76c29cb3a3b4338cc96a63a3))
+* **client:** pinch zoom, 1×/2× chips and tap to focus on the capture camera ([75265b1](https://github.com/MrMint/cellar-assistant/commit/75265b1874c0ea1951133d196e554cd64314d999))
+* **client:** pulse the light and say "Too dark" on a dark picture ([b712cd4](https://github.com/MrMint/cellar-assistant/commit/b712cd42b6c445f6541c58adc3f24535101a9a43))
+* **client:** take the barcode nearest the centre of the picture ([6de93d9](https://github.com/MrMint/cellar-assistant/commit/6de93d928dc2026687678d9ee83d578e93fe3f33))
+
+
+### Bug Fixes
+
+* **client:** a refused pointer capture doesn't drop the tap ([06150a0](https://github.com/MrMint/cellar-assistant/commit/06150a08b63ca44814492c7f7a648b0cba98892a))
+* **client:** flatten a menu page to its true proportions; let the top corners be dragged ([a7a526b](https://github.com/MrMint/cellar-assistant/commit/a7a526b97f76ac0bf61c808e37d3d1655c8c02b6))
+* **client:** focus ring reads on a pale label ([6ecf96b](https://github.com/MrMint/cellar-assistant/commit/6ecf96b37337ca3404a954ed5f7d913f0e4006ad))
+* **client:** search camera, barcode replace, stale barcode in Add ([68e102f](https://github.com/MrMint/cellar-assistant/commit/68e102f437a16f46b7ce22c006c5251d5f9dac90))
+* **client:** search camera, barcode replace, stale barcode in Add ([e412596](https://github.com/MrMint/cellar-assistant/commit/e412596cd972419dfc2e24c4bf45d017fd7929f9))
+* **client:** take a parked stream only for the same constraints ([41e3f90](https://github.com/MrMint/cellar-assistant/commit/41e3f9059d930b8a50ca6fba5277bc7249a243ef))
+* **search:** Back closes the scan sheet and stays on search ([b9e6576](https://github.com/MrMint/cellar-assistant/commit/b9e657628cac43657acdbc363a9a608f563470b6))
+
 ## [1.3.1](https://github.com/MrMint/cellar-assistant/compare/v1.3.0...v1.3.1) (2026-11-30)
 
 
