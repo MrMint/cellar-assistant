@@ -1,6 +1,6 @@
 import { Add } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { LIST_GRID_CLASS } from "./ListBody";
+import { LIST_GRID_CLASS } from "./list-grid";
 
 /**
  * A cellar with nothing in it (lot-cellars-shelves shelf-empty): a dashed

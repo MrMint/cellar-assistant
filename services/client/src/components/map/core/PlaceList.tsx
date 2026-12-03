@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
 import { placeWhere } from "./map-places";
-import { placeGlyph } from "./PlaceFilters";
+import { placeGlyph } from "./place-glyph";
 
 /**
  * The map's list (Map board "In view"; desktop/Places): a heading with its

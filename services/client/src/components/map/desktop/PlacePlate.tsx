@@ -1,4 +1,4 @@
-import { placeGlyph } from "../core/PlaceFilters";
+import { placeGlyph } from "../core/place-glyph";
 import type { PlaceResult } from "../types";
 
 /**

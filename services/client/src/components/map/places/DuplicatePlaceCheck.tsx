@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import type { DuplicatePlace } from "../actions";
 import { categoryWords, distanceWords } from "../core/map-places";
-import { placeGlyph } from "../core/PlaceFilters";
+import { placeGlyph } from "../core/place-glyph";
 
 interface DuplicatePlaceCheckProps {
   duplicates: DuplicatePlace[];

@@ -6,13 +6,10 @@ import { StarGlyph } from "@/components/app/parts/Stars";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
+import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
 
 export type ListView = "tiles" | "rows";
-
-/** The grid columns rule (KIT § 3): two on a phone, ⌊(w+16)/200⌋ from `md`. */
-export const LIST_GRID_CLASS =
-  "grid grid-cols-2 gap-4 md:grid-cols-[repeat(auto-fill,minmax(184px,1fr))]";
 
 /** A section's element id, for jumping between makers. */
 export const sectionId = (key: string): string =>
