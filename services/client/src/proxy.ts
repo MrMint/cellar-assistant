@@ -246,7 +246,8 @@ export const config = {
      *   with whatever session the browser has — or none — so it must never
      *   redirect; see `OFFLINE_PATH` in `src/lib/pwa/offline.ts`)
      * - api/auth, api/graphql (the proxies to Loki)
-     * - api/edge-timing (a timing probe; it reads no session)
+     * - api/edge-timing (S1's timing probe: it checks the session itself
+     *   and answers 401, which a redirect would turn into HTML)
      *
      * The two `api/` exclusions are load-bearing and guarded by
      * `src/lib/api/proxy-matcher.test.ts`. `/api/auth/*` is how a viewer
