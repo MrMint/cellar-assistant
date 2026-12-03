@@ -98,6 +98,7 @@ export function RecipeCapture({
             onCapture={read}
             shutterLabel="Photograph the recipe"
             modeRow={modeRow}
+            subject="page"
             showBackground
           />
         </div>

@@ -5,6 +5,7 @@ import {
 } from "barcode-detector/ponyfill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Barcode, BarcodeType } from "@/constants";
+import { fitWithin } from "@/lib/camera/library-image";
 import { createStreamGate, stopStream } from "@/lib/camera/stream-gate";
 
 // Self-hosted zxing-wasm reader, served same-origin so it works under the
@@ -106,6 +107,12 @@ interface UseBarcodeScannerReturn {
    * capture camera's shutter. `null` before the video has a frame.
    */
   captureFrame: () => string | null;
+  /**
+   * The current frame's pixels, scaled to fit `maxSide` — for a cheap look
+   * at it (`lib/camera/frame-quality.ts`). `null` before the video has a
+   * frame.
+   */
+  sampleFrame: (maxSide: number) => ImageData | null;
   /** After a `keepStream` read: look for a barcode again. */
   resumeDetection: () => void;
 }
@@ -444,6 +451,26 @@ export const useBarcodeScanner = ({
     return canvas.toDataURL("image/jpeg", 0.92);
   }, []);
 
+  // One small canvas, reused: a sample is read back every time.
+  const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sampleFrame = useCallback((maxSide: number): ImageData | null => {
+    const video = videoRef.current;
+    if (video === null || video.videoWidth === 0) return null;
+    const size = fitWithin(video.videoWidth, video.videoHeight, maxSide);
+    const canvas = sampleCanvasRef.current ?? document.createElement("canvas");
+    sampleCanvasRef.current = canvas;
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (ctx === null) return null;
+    ctx.drawImage(video, 0, 0, size.width, size.height);
+    try {
+      return ctx.getImageData(0, 0, size.width, size.height);
+    } catch {
+      return null;
+    }
+  }, []);
+
   const resumeDetection = useCallback(() => {
     if (!pausedRef.current || streamRef.current === null) return;
     pausedRef.current = false;
@@ -479,6 +506,7 @@ export const useBarcodeScanner = ({
     torchEnabled,
     usingNativeAPI,
     captureFrame,
+    sampleFrame,
     resumeDetection,
   };
 };

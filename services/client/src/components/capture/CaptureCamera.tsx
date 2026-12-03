@@ -24,6 +24,7 @@ import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
 
 /**
  * The label camera: back-facing and as large as it will go — every value
@@ -67,6 +68,11 @@ export type CaptureCameraProps = {
   rightAction?: ReactNode;
   /** CC-1: the shutter dims while a card over the camera asks something. */
   dimShutter?: boolean;
+  /**
+   * What the shutter photographs, for the glare hint ("tilt the bottle" or
+   * "tilt the page").
+   */
+  subject?: "bottle" | "page";
   /** Mount K2's background-work pill in the viewfinder (L50). */
   showBackground?: boolean;
   className?: string;
@@ -90,6 +96,7 @@ export function CaptureCamera({
   leftAction,
   rightAction,
   dimShutter = false,
+  subject = "bottle",
   showBackground = false,
   className,
 }: CaptureCameraProps) {
@@ -121,6 +128,7 @@ export function CaptureCamera({
     torchSupported,
     torchEnabled,
     captureFrame,
+    sampleFrame,
   } = useBarcodeScanner({
     onDetect: handleDetect,
     constraints: CAPTURE_STREAM_CONSTRAINTS,
@@ -150,12 +158,15 @@ export function CaptureCamera({
     void startScanning();
   };
 
+  // A blurred, dark or glaring shot is held with a hint before the read.
+  const shutterCheck = useShutterCheck({ sampleFrame, onCapture });
+
   const shoot = () => {
     const image = captureFrame();
     if (image === null) return;
     feedback("medium");
     if (!reduceMotion) setFlash((n) => n + 1);
-    onCapture(image);
+    shutterCheck.take(image);
   };
 
   const openLibrary = () => {
@@ -282,6 +293,16 @@ export function CaptureCamera({
               {overlay}
             </div>
           </>
+        )}
+
+        {shutterCheck.held !== null && failed === null && (
+          <ShutterCheckCard
+            held={shutterCheck.held}
+            torch={torchSupported}
+            subject={subject}
+            onRetake={shutterCheck.retake}
+            onSendAnyway={shutterCheck.sendAnyway}
+          />
         )}
 
         {showBackground && (
