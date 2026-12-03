@@ -7,6 +7,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Barcode, BarcodeType } from "@/constants";
 import { fitWithin } from "@/lib/camera/library-image";
 import { createStreamGate, stopStream } from "@/lib/camera/stream-gate";
+import {
+  backLenses,
+  CONTINUOUS_FOCUS,
+  clampZoom,
+  focusAtConstraints,
+  type ImageCaptureConstraintSet,
+  type Lens,
+  readTrackControls,
+  startZoom,
+  type TrackControls,
+  withDevice,
+  type ZoomRange,
+} from "@/lib/camera/track-controls";
+import { focusRing } from "@/lib/motion";
 
 // Self-hosted zxing-wasm reader, served same-origin so it works under the
 // app's strict CSP (connect-src 'self') and offline (PWA). The file is copied
@@ -24,14 +38,6 @@ interface BarcodeDetectorLike {
   detect(
     image: ImageBitmapSource,
   ): Promise<Array<{ rawValue: string; format: string }>>;
-}
-
-interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
-  torch?: boolean;
-}
-
-interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
-  torch?: boolean;
 }
 
 declare global {
@@ -87,6 +93,11 @@ interface UseBarcodeScannerOptions {
    * code replaces the old). A change of it resumes a paused reader.
    */
   ignore?: string;
+  /**
+   * One camera by id (a back lens the person chose) instead of the
+   * constraints' facing. A change restarts the stream on that camera.
+   */
+  deviceId?: string;
 }
 
 interface UseBarcodeScannerReturn {
@@ -115,6 +126,23 @@ interface UseBarcodeScannerReturn {
   sampleFrame: (maxSide: number) => ImageData | null;
   /** After a `keepStream` read: look for a barcode again. */
   resumeDetection: () => void;
+  /** The camera's zoom range, `null` where the page can't zoom it. */
+  zoomRange: ZoomRange | null;
+  /** The zoom asked for last (the camera follows a moment later). */
+  zoom: number | null;
+  /** Ask for a zoom; clamped to the range, coalesced while one applies. */
+  setZoom: (zoom: number) => void;
+  /** Whether a tap can focus: Chrome on Android, not iOS WebKit. */
+  focusSupported: boolean;
+  /**
+   * Focus at a point of the frame (0–1), then back to continuous after
+   * `focusRing.holdMs`. `false` where the camera can't.
+   */
+  focusAt: (x: number, y: number) => Promise<boolean>;
+  /** The back lenses to choose between (iOS), empty where there's no choice. */
+  lenses: Lens[];
+  /** The camera the stream is on, by id. */
+  activeDeviceId: string | null;
 }
 
 export const useBarcodeScanner = ({
@@ -131,6 +159,7 @@ export const useBarcodeScanner = ({
   intervalMs = 0,
   detect = true,
   ignore,
+  deviceId,
 }: UseBarcodeScannerOptions): UseBarcodeScannerReturn => {
   // State
   const [isReady, setIsReady] = useState(false);
@@ -140,6 +169,14 @@ export const useBarcodeScanner = ({
   const [failure, setFailure] = useState<unknown>(null);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchEnabled, setTorchEnabled] = useState(false);
+  const [controls, setControls] = useState<TrackControls>({
+    torch: false,
+    zoom: null,
+    focus: null,
+  });
+  const [zoom, setZoomState] = useState<number | null>(null);
+  const [lenses, setLenses] = useState<Lens[]>([]);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
 
   // Refs
   const isInitializedRef = useRef(false);
@@ -163,6 +200,12 @@ export const useBarcodeScanner = ({
   // Which getUserMedia request is still wanted: a stream that answers after
   // Try again or Skip is stopped instead of adopted (`stream-gate.ts`).
   const gateRef = useRef(createStreamGate());
+  // Zoom while pinching: the latest wanted value, applied one at a time.
+  const zoomWantedRef = useRef<number | null>(null);
+  const zoomApplyingRef = useRef(false);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
   // Select the detector once on mount: native `BarcodeDetector` first (fast,
   // OS-accelerated, zero-download on Chrome/Edge/Android), the WASM ponyfill as
@@ -232,6 +275,8 @@ export const useBarcodeScanner = ({
       cancelAnimationFrame(animationFrameRef.current);
     }
     clearTimeout(detectTimerRef.current);
+    clearTimeout(focusTimerRef.current);
+    zoomWantedRef.current = null;
 
     if (streamRef.current) {
       stopStream(streamRef.current);
@@ -244,6 +289,8 @@ export const useBarcodeScanner = ({
 
     setIsStreaming(false);
     setTorchEnabled(false);
+    setControls({ torch: false, zoom: null, focus: null });
+    setZoomState(null);
     isInitializedRef.current = false; // Reset initialization state when stopping
   }, []);
 
@@ -360,7 +407,10 @@ export const useBarcodeScanner = ({
   detectBarcodesRef.current = detectBarcodes;
 
   // Memoize constraints to prevent re-initialization
-  const stableConstraints = useMemo(() => constraints, [constraints]);
+  const stableConstraints = useMemo(
+    () => withDevice(constraints, deviceId),
+    [constraints, deviceId],
+  );
 
   // Start scanning function
   const startScanning = useCallback(async () => {
@@ -399,12 +449,41 @@ export const useBarcodeScanner = ({
 
         setIsStreaming(true);
 
-        // Check for torch support
+        // What the camera lets the page steer: torch, zoom, tap to focus.
         const videoTrack = stream.getVideoTracks()[0];
-        const capabilities = videoTrack.getCapabilities?.() as
-          | ExtendedMediaTrackCapabilities
-          | undefined;
-        setTorchSupported(!!capabilities?.torch);
+        const found = readTrackControls(
+          videoTrack,
+          navigator.mediaDevices.getSupportedConstraints?.() as
+            | Record<string, boolean | undefined>
+            | undefined,
+        );
+        setControls(found);
+        setTorchSupported(found.torch);
+        setActiveDeviceId(videoTrack.getSettings?.().deviceId ?? null);
+        // Labels are filled in now the camera is allowed.
+        navigator.mediaDevices
+          .enumerateDevices?.()
+          .then((devices) => {
+            if (gate.isCurrent(ticket)) setLenses(backLenses(devices));
+          })
+          .catch(() => {});
+        // A lens the person chose starts where it is; the default camera
+        // starts a little zoomed in.
+        if (found.zoom !== null && deviceId === undefined) {
+          // Start a little zoomed in, so a label is framed from far enough
+          // back for the lens to focus (`startZoom`).
+          const first = startZoom(found.zoom);
+          setZoomState(first);
+          if (first !== found.zoom.min) {
+            videoTrack
+              .applyConstraints({
+                advanced: [{ zoom: first } as ImageCaptureConstraintSet],
+              })
+              .catch(() => setZoomState(found.zoom?.min ?? null));
+          }
+        } else if (found.zoom !== null) {
+          setZoomState(found.zoom.min);
+        }
 
         // Start barcode detection
         pausedRef.current = !detectRef.current;
@@ -418,7 +497,7 @@ export const useBarcodeScanner = ({
       setIsStreaming(false);
       isInitializedRef.current = false; // Reset initialization state on error
     }
-  }, [stableConstraints]);
+  }, [stableConstraints, deviceId]);
 
   // Toggle torch function (handled via MediaStream track constraints for both
   // detector backends, since this hook now owns getUserMedia in all cases)
@@ -430,7 +509,7 @@ export const useBarcodeScanner = ({
       const newTorchState = !torchEnabled;
 
       await videoTrack.applyConstraints({
-        advanced: [{ torch: newTorchState } as ExtendedMediaTrackConstraintSet],
+        advanced: [{ torch: newTorchState } as ImageCaptureConstraintSet],
       });
 
       setTorchEnabled(newTorchState);
@@ -470,6 +549,60 @@ export const useBarcodeScanner = ({
       return null;
     }
   }, []);
+  const zoomRange = controls.zoom;
+  const setZoom = useCallback(
+    (wanted: number) => {
+      if (zoomRange === null || streamRef.current === null) return;
+      const value = clampZoom(wanted, zoomRange);
+      setZoomState(value);
+      zoomWantedRef.current = value;
+      if (zoomApplyingRef.current) return;
+      zoomApplyingRef.current = true;
+      // A pinch asks many times a second; each applyConstraints waits for
+      // the last, and only the newest value is sent.
+      const pump = async () => {
+        while (zoomWantedRef.current !== null) {
+          const next = zoomWantedRef.current;
+          zoomWantedRef.current = null;
+          const track = streamRef.current?.getVideoTracks()[0];
+          if (track === undefined) break;
+          try {
+            await track.applyConstraints({
+              advanced: [{ zoom: next } as ImageCaptureConstraintSet],
+            });
+          } catch {
+            // The camera refused this zoom; the next ask may land.
+          }
+        }
+        zoomApplyingRef.current = false;
+      };
+      void pump();
+    },
+    [zoomRange],
+  );
+
+  const focusMode = controls.focus;
+  const focusAt = useCallback(
+    async (x: number, y: number): Promise<boolean> => {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (focusMode === null || track === undefined) return false;
+      clearTimeout(focusTimerRef.current);
+      try {
+        await track.applyConstraints({
+          advanced: [focusAtConstraints(focusMode, x, y)],
+        });
+      } catch {
+        return false;
+      }
+      focusTimerRef.current = setTimeout(() => {
+        track
+          .applyConstraints({ advanced: [CONTINUOUS_FOCUS] })
+          .catch(() => {});
+      }, focusRing.holdMs);
+      return true;
+    },
+    [focusMode],
+  );
 
   const resumeDetection = useCallback(() => {
     if (!pausedRef.current || streamRef.current === null) return;
@@ -508,5 +641,12 @@ export const useBarcodeScanner = ({
     captureFrame,
     sampleFrame,
     resumeDetection,
+    zoomRange,
+    zoom,
+    setZoom,
+    focusSupported: focusMode !== null,
+    focusAt,
+    lenses,
+    activeDeviceId,
   };
 };

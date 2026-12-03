@@ -18,6 +18,10 @@ import {
   Search,
 } from "@/components/app/icons";
 import { useAppKey } from "@/components/app/overlays/app-keys";
+import {
+  onOverlayEntry,
+  useOverlayLayer,
+} from "@/components/app/overlays/layers";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Spinner } from "@/components/ui/spinner";
@@ -118,13 +122,19 @@ export const ClientSearchInterface = ({
   const [sheet, setSheet] = useState<ScanMode | null>(null);
   const [working, setWorking] = useState<ScanMode | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  // A scan or photo is on its way to its results: the sheet is closed, but
+  // its Back entry is held until the navigation replaces it.
+  const [leaving, setLeaving] = useState(false);
   const uploads = useMemo(createLatestOnly, []);
 
   // The work indicator ends with the navigation it started: when a pending
   // navigation settles, not while an upload has yet to start one.
   const wasNavigating = useRef(false);
   useEffect(() => {
-    if (wasNavigating.current && !isNavigating) setWorking(null);
+    if (wasNavigating.current && !isNavigating) {
+      setWorking(null);
+      setLeaving(false);
+    }
     wasNavigating.current = isNavigating;
   }, [isNavigating]);
 
@@ -144,12 +154,34 @@ export const ClientSearchInterface = ({
     uploads.invalidate();
     setSheet(null);
     setWorking(null);
+    setLeaving(false);
   });
 
   const closeSheet = () => {
     uploads.invalidate();
     setSheet(null);
+    setWorking(null);
+    setLeaving(false);
     inputRef.current?.focus();
+  };
+
+  // Back closes the camera and stays on search (KIT § 4), like every other
+  // sheet: without a layer, Back left search with the camera still up.
+  // BarcodeScanner handles its own Escape. On a `?with=` arrival the entry
+  // waits for `with` to leave the URL: Next's replace would overwrite an
+  // entry pushed before it lands, and Back would reach `?with=` again.
+  // While a scan or photo is `leaving`, Back cancels it (closeSheet).
+  useOverlayLayer((sheet !== null || leaving) && openWith === null, closeSheet);
+
+  /**
+   * To a scan's or photo's results. From the sheet's own Back entry the
+   * results replace it, so Back from them is search, not the camera; popping
+   * the entry first and then pushing raced Next's popstate and could drop
+   * the push.
+   */
+  const goTo = (href: string) => {
+    const replace = onOverlayEntry();
+    startNavigation(() => (replace ? nav.replace(href) : nav.push(href)));
   };
 
   const handleBarcode = (barcode: { text: string }) => {
@@ -161,7 +193,8 @@ export const ClientSearchInterface = ({
     }
     feedback("success");
     setWorking("barcode");
-    startNavigation(() => nav.push(href));
+    setLeaving(true);
+    goTo(href);
   };
 
   const handlePhoto = (image: string) => {
@@ -172,10 +205,12 @@ export const ClientSearchInterface = ({
       // its fallback — read as a label in Add, with the same bytes.
       uploads.invalidate();
       const href = captureHrefWithPhoto("bottle", photoHandoff.put(image));
-      startNavigation(() => nav.push(href));
+      setLeaving(true);
+      goTo(href);
       return;
     }
     setWorking("photo");
+    setLeaving(true);
     runLatest(
       uploads,
       () => uploadSearchPhoto(urqlClient, image),
@@ -185,10 +220,11 @@ export const ClientSearchInterface = ({
         // Kept for the results' "Read the label" (X06), under the search
         // file's id — the one thing the results page knows.
         photoHandoff.put(image, fileId);
-        startNavigation(() => nav.push(href));
+        goTo(href);
       },
     ).catch(() => {
       setWorking(null);
+      setLeaving(false);
       feedback("refuse");
       setPhotoError("Couldn't send the photo");
     });

@@ -12,7 +12,14 @@ import {
   cameraKeepsListening,
 } from "@/lib/camera/camera-status";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
+import {
+  CONTINUOUS_FOCUS,
+  coverPointToFrame,
+  focusAtConstraints,
+  readTrackControls,
+} from "@/lib/camera/track-controls";
 import { feedback } from "@/lib/feedback";
+import { focusRing } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 // N04: every constraint is `ideal` (`CAMERA_CAPTURE_CONSTRAINTS`). The old
@@ -113,57 +120,53 @@ export const CameraCapture = ({
     }
   }, [torchEnabled, torchSupported]);
 
-  // Tap to focus functionality
+  // Tap to focus, where the camera can aim its focus at a point (Chrome on
+  // Android): single-shot focus at the tapped point of the frame, mapped
+  // through the cover crop, then back to continuous (`track-controls.ts`).
+  // A fixed `manual` distance is not a point, so it is never used; on iOS
+  // WebKit, which exposes no focus control, a tap does nothing.
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(focusTimer.current), []);
   const handleTapToFocus = useCallback(
     async (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!streamRef.current) return;
+      const videoTrack = streamRef.current?.getVideoTracks()[0];
+      if (videoTrack === undefined) return;
+      const aim = readTrackControls(
+        videoTrack,
+        navigator.mediaDevices.getSupportedConstraints?.() as
+          | Record<string, boolean | undefined>
+          | undefined,
+      ).focus;
+      if (aim === null) return;
 
       const rect = event.currentTarget.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
+      const video = webcamRef.current?.video;
+      const point = coverPointToFrame(x, y, rect, {
+        width: video?.videoWidth ?? 0,
+        height: video?.videoHeight ?? 0,
+      });
 
-      // Convert to normalized coordinates (0-1)
-      const normalizedX = x / rect.width;
-      const normalizedY = y / rect.height;
-
+      feedback("tick");
       setFocusPoint({ x, y });
       setShowFocusIndicator(true);
+      clearTimeout(focusTimer.current);
+      focusTimer.current = setTimeout(() => {
+        setShowFocusIndicator(false);
+        videoTrack
+          .applyConstraints({ advanced: [CONTINUOUS_FOCUS] })
+          .catch(() => {});
+      }, focusRing.holdMs);
 
       try {
-        const videoTrack = streamRef.current.getVideoTracks()[0];
-
-        // Apply focus constraints
         await videoTrack.applyConstraints({
-          advanced: [
-            {
-              focusMode: "manual",
-              focusDistance: { ideal: 0.5 }, // Adjust based on distance estimation
-              pointsOfInterest: [{ x: normalizedX, y: normalizedY }],
-            } as MediaTrackConstraintSet & {
-              focusMode?: string;
-              focusDistance?: { ideal: number };
-              pointsOfInterest?: Array<{ x: number; y: number }>;
-            },
-          ],
+          advanced: [focusAtConstraints(aim, point.x, point.y)],
         });
-
-        // Hide focus indicator after a delay
-        setTimeout(() => {
-          setShowFocusIndicator(false);
-          // Return to continuous focus after manual focus
-          videoTrack
-            .applyConstraints({
-              advanced: [
-                { focusMode: "continuous" } as MediaTrackConstraintSet & {
-                  focusMode?: string;
-                },
-              ],
-            })
-            .catch(() => {});
-        }, 2000);
       } catch (err) {
         console.warn("Failed to focus:", err);
-        setShowFocusIndicator(false);
       }
     },
     [],
