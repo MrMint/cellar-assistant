@@ -955,6 +955,8 @@ export const OnboardingMachine = createMachine(
  *   with those items declined.
  * - The shutter still works while a barcode lookup is in flight: the photo
  *   wins, and the lookup's late answer is dropped with the state.
+ * - A different code read while framing or looking up replaces the one in
+ *   hand and starts its lookup over; the same code read again is ignored.
  */
 export const pictureOnboardingMachine = createMachine(
   {
@@ -981,6 +983,7 @@ export const pictureOnboardingMachine = createMachine(
         | { type: "BACK" }
         | { type: "CHOOSE_ITEM"; item: ExistingItem };
       actions: { type: "handleDone" };
+      guards: { type: "isNewBarcode" };
       actors: { src: "searchByBarcode"; logic: typeof searchByBarcode };
     },
     context: ({ input }) => ({
@@ -992,6 +995,7 @@ export const pictureOnboardingMachine = createMachine(
       framing: {
         on: {
           BARCODE: {
+            guard: "isNewBarcode",
             actions: assign({ barcode: ({ event }) => event.barcode }),
             target: "searching",
           },
@@ -1006,6 +1010,13 @@ export const pictureOnboardingMachine = createMachine(
       },
       searching: {
         on: {
+          // Re-entered, so the lookup in flight is dropped for the new one.
+          BARCODE: {
+            guard: "isNewBarcode",
+            actions: assign({ barcode: ({ event }) => event.barcode }),
+            target: "searching",
+            reenter: true,
+          },
           CAPTURED: {
             actions: assign({
               frontLabelDataUrl: ({ event }) => event.image,
@@ -1070,5 +1081,12 @@ export const pictureOnboardingMachine = createMachine(
       },
     },
   },
-  { actors: { searchByBarcode } },
+  {
+    actors: { searchByBarcode },
+    guards: {
+      isNewBarcode: ({ context, event }) =>
+        event.type === "BARCODE" &&
+        event.barcode.text !== context.barcode?.text,
+    },
+  },
 );

@@ -61,6 +61,19 @@ describe("capture prefs storage", () => {
     );
   });
 
+  test("auto-shutter: off unless set to a boolean", () => {
+    const storage = memory();
+    assert.equal(readCapturePrefs(storage).autoShutter, undefined);
+    rememberCapturePrefs({ autoShutter: true }, storage);
+    assert.equal(readCapturePrefs(storage).autoShutter, true);
+    assert.equal(
+      readCapturePrefs(
+        memory({ [CAPTURE_PREFS_KEY]: JSON.stringify({ autoShutter: "yes" }) }),
+      ).autoShutter,
+      undefined,
+    );
+  });
+
   test("a storage that throws, or none at all, is the defaults", () => {
     assert.deepEqual(readCapturePrefs(throwing), {});
     assert.doesNotThrow(() =>
