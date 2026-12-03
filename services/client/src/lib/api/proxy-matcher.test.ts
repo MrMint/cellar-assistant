@@ -45,6 +45,9 @@ test("the middleware does not intercept the API routes", () => {
     `${AUTH_BASE_PATH}/token`,
     `${AUTH_BASE_PATH}/callback/google`,
     GRAPHQL_PROXY_PATH,
+    // S1's timing probe answers its own 401; a redirect would turn it into
+    // HTML, and the proxy's token exchange would pad the number it reports.
+    "/api/edge-timing",
   ]) {
     assert.equal(
       runs.test(path),

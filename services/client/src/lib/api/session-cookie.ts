@@ -101,3 +101,142 @@ export const isSessionSetCookie = (setCookie: string): boolean => {
     SESSION_SET_COOKIE_NAMES.has(setCookie.slice(0, separator).trim())
   );
 };
+
+/**
+ * The API JWT, kept in the browser as an httpOnly cookie for a minute so a
+ * page load goes straight to its GraphQL fetches instead of exchanging the
+ * session for a token first (perf-1202 P5). It replaces the module-level
+ * token cache this app used to keep: no token lives in server memory.
+ *
+ * - **Who writes it:** `src/proxy.ts` on every page request that carries a
+ *   session and no usable token cookie, and `/api/graphql` (which the proxy
+ *   never sees) on its own responses. Both also write it into the request
+ *   they forward, so the render in hand does not exchange again.
+ * - **Who reads it:** `getApiToken()` in `auth-server.ts` and `/api/graphql`.
+ * - **Bound to its session.** The value is `<tag>.<jwt>`, the tag a SHA-256 of
+ *   the session cookie that minted it. A token cookie read beside any other
+ *   session cookie (another account signed in, in another tab, inside the
+ *   minute) is ignored, never forwarded as that other viewer.
+ * - **Lifetime:** `Max-Age` 60 s (ruling L6, the same revocation bound the
+ *   token cache had), and ignored 30 s before the JWT's own `exp`.
+ * - **Scope:** host-only — no `Domain` (ruling L9) — `Path=/`, `HttpOnly`,
+ *   `SameSite=Lax`, `Secure` over https.
+ * - **Cleared** whenever an auth response sets a session cookie (sign-in,
+ *   sign-out, sign-up) — `auth-proxy.ts`.
+ */
+export const API_TOKEN_COOKIE = "cellar.api_token";
+
+/** Ruling L6: the revocation bound. Raising it is the owner's call. */
+export const API_TOKEN_MAX_AGE_SECONDS = 60;
+
+/** A token this close to its `exp` is treated as absent and exchanged again. */
+export const API_TOKEN_EXPIRY_SKEW_MS = 30_000;
+
+/** The JWT's `exp`, in epoch milliseconds, or `undefined` when unreadable. */
+export const tokenExpiryMs = (token: string): number | undefined => {
+  const payload = token.split(".")[1];
+  if (payload === undefined || payload === "") return undefined;
+  try {
+    const claims: unknown = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    );
+    const exp =
+      typeof claims === "object" && claims !== null && "exp" in claims
+        ? (claims as { exp: unknown }).exp
+        : undefined;
+    return typeof exp === "number" && Number.isFinite(exp)
+      ? exp * 1000
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The session tag: a SHA-256 of the request's session cookie values, or
+ * `null` when it carries none. Both spellings (`__Secure-` or not) tag the
+ * same value, which is right — the value is the session.
+ */
+export const sessionTag = async (
+  entries: CookieEntry[],
+): Promise<string | null> => {
+  const values = entries
+    .filter((entry) => isSessionCookieName(entry.name))
+    .map((entry) => entry.value);
+  if (values.length === 0) return null;
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(values.join("\n")),
+  );
+  return Buffer.from(digest).toString("hex");
+};
+
+/**
+ * The API JWT from a request's cookies, or `null` when there is none this
+ * request may use: absent, minted for another session, unreadable, or within
+ * {@link API_TOKEN_EXPIRY_SKEW_MS} of its `exp`.
+ */
+export const apiTokenFromCookies = async (
+  entries: CookieEntry[],
+  now: number = Date.now(),
+): Promise<string | null> => {
+  const raw = entries.findLast((entry) => entry.name === API_TOKEN_COOKIE);
+  if (raw === undefined) return null;
+  const separator = raw.value.indexOf(".");
+  if (separator <= 0) return null;
+  const tag = await sessionTag(entries);
+  if (tag === null || raw.value.slice(0, separator) !== tag) return null;
+  const token = raw.value.slice(separator + 1);
+  const exp = tokenExpiryMs(token);
+  if (exp === undefined || exp - API_TOKEN_EXPIRY_SKEW_MS <= now) return null;
+  return token;
+};
+
+/**
+ * The cookie value for `token`, bound to the request's session — or `null`
+ * when there is no session to bind it to, or the token has no readable `exp`
+ * (it could never be read back).
+ */
+export const apiTokenCookieValue = async (
+  entries: CookieEntry[],
+  token: string,
+): Promise<string | null> => {
+  const tag = await sessionTag(entries);
+  if (tag === null || tokenExpiryMs(token) === undefined) return null;
+  return `${tag}.${token}`;
+};
+
+const apiTokenAttributes = (maxAge: number, secure: boolean): string[] => [
+  "Path=/",
+  `Max-Age=${maxAge}`,
+  "HttpOnly",
+  "SameSite=Lax",
+  ...(secure ? ["Secure"] : []),
+];
+
+/** `Set-Cookie` for the token cookie. Host-only: never a `Domain` (L9). */
+export const apiTokenSetCookie = (value: string, secure: boolean): string =>
+  [
+    `${API_TOKEN_COOKIE}=${value}`,
+    ...apiTokenAttributes(API_TOKEN_MAX_AGE_SECONDS, secure),
+  ].join("; ");
+
+/** `Set-Cookie` that removes the token cookie. */
+export const clearApiTokenSetCookie = (secure: boolean): string =>
+  [`${API_TOKEN_COOKIE}=`, ...apiTokenAttributes(0, secure)].join("; ");
+
+/**
+ * A `Cookie` header with the token cookie replaced by `value` (or removed,
+ * for `null`). Every other cookie passes through as the browser sent it.
+ */
+export const withApiTokenCookie = (
+  header: string | null,
+  value: string | null,
+): string => {
+  const others = parseCookieHeader(header).filter(
+    (entry) => entry.name !== API_TOKEN_COOKIE,
+  );
+  const entries =
+    value === null ? others : [...others, { name: API_TOKEN_COOKIE, value }];
+  return serialize(entries) ?? "";
+};
