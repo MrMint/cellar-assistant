@@ -11,6 +11,7 @@ import {
 import { IconButton } from "@/components/app/IconButton";
 import {
   Barcode as BarcodeGlyph,
+  Camera as CameraGlyph,
   Check,
   Idea,
   PhotoLibrary,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
+import { useCameraConsent } from "@/hooks/useCameraConsent";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { useLightMeter } from "@/hooks/useLightMeter";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
@@ -115,7 +117,10 @@ export function CaptureCamera({
   showBackground = false,
   className,
 }: CaptureCameraProps) {
-  const camera = useCameraStatus();
+  // The first time, the app says what the camera is for before the
+  // browser asks (`lib/camera/camera-permission.ts`).
+  const consent = useCameraConsent();
+  const camera = useCameraStatus(undefined, consent.state !== "go");
   const reduceMotion = useReducedMotion();
   const libraryRef = useRef<HTMLInputElement | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
@@ -168,11 +173,12 @@ export function CaptureCamera({
     deviceId: lensId,
   });
 
+  const consented = consent.state === "go";
   useEffect(() => {
-    if (!isSupported) return;
+    if (!isSupported || !consented) return;
     void startScanning();
     return () => stopScanning();
-  }, [isSupported, startScanning, stopScanning]);
+  }, [isSupported, consented, startScanning, stopScanning]);
 
   const { onError, onStream, retry } = camera;
   useEffect(() => {
@@ -355,6 +361,7 @@ export function CaptureCamera({
           onLoadedData={() => {
             setVideoReady(true);
             onStream();
+            consent.seen();
           }}
           autoPlay
           playsInline
@@ -363,7 +370,39 @@ export function CaptureCamera({
           className="absolute inset-0 size-full object-cover"
         />
 
-        {!videoReady && failed === null && (
+        {consent.state === "ask" && failed === null && (
+          <div
+            data-slot="camera-explain"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-raised p-6 text-center"
+          >
+            <CameraGlyph aria-hidden className="size-8 text-ink-2" />
+            <div className="flex flex-col gap-2">
+              <p className="t-head text-ink">
+                The camera reads labels, barcodes and menus
+              </p>
+              <p className="t-body text-ink-2">
+                No photo leaves your phone until you press the shutter. Your
+                browser asks for the camera next.
+              </p>
+            </div>
+            <div className="flex flex-row flex-wrap justify-center gap-2">
+              <Button
+                onClick={() => {
+                  feedback("primary");
+                  consent.accept();
+                }}
+              >
+                Turn on the camera
+              </Button>
+              <Button variant="outline" onClick={openLibrary}>
+                <PhotoLibrary aria-hidden />
+                Choose a photo
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!videoReady && failed === null && consent.state !== "ask" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
             <Spinner
               role="progressbar"

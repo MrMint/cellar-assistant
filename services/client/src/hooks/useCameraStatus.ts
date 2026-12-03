@@ -8,11 +8,16 @@ import {
 } from "@/lib/camera/camera-status";
 
 /**
- * N04: a camera's state with the start timeout attached. `attempt` changes on
+ * N04: a camera's state with the start timeout attached. While `waiting`
+ * (the app's own explanation is up and nothing has been asked yet) the
+ * timeout does not run: a person reading it is not a camera that hung. `attempt` changes on
  * every retry — key the camera element on it so "Try again" asks for the
  * stream afresh rather than waiting on the request that already hung.
  */
-export const useCameraStatus = (timeoutMs = CAMERA_START_TIMEOUT_MS) => {
+export const useCameraStatus = (
+  timeoutMs = CAMERA_START_TIMEOUT_MS,
+  waiting = false,
+) => {
   const [status, dispatch] = useReducer(
     cameraStatusReducer,
     initialCameraStatus,
@@ -20,10 +25,10 @@ export const useCameraStatus = (timeoutMs = CAMERA_START_TIMEOUT_MS) => {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (status.kind !== "starting") return;
+    if (status.kind !== "starting" || waiting) return;
     const timer = setTimeout(() => dispatch({ type: "timeout" }), timeoutMs);
     return () => clearTimeout(timer);
-  }, [status.kind, timeoutMs]);
+  }, [status.kind, timeoutMs, waiting]);
 
   const onStream = useCallback(() => dispatch({ type: "stream" }), []);
   const onError = useCallback(

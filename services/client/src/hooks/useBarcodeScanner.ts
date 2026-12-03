@@ -5,6 +5,7 @@ import {
 } from "barcode-detector/ponyfill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Barcode, BarcodeType } from "@/constants";
+import { pickBarcode } from "@/lib/camera/barcode-pick";
 import { CAPTURE_MAX_SIDE, detectRect } from "@/lib/camera/detect-region";
 import { fitWithin } from "@/lib/camera/library-image";
 import { createStreamGate, stopStream } from "@/lib/camera/stream-gate";
@@ -37,9 +38,13 @@ const WASM_URL = "/zxing/zxing_reader.wasm";
 // identical (`new Detector({ formats })`, `detect(image)`), which lets a single
 // detection loop drive both code paths.
 interface BarcodeDetectorLike {
-  detect(
-    image: ImageBitmapSource,
-  ): Promise<Array<{ rawValue: string; format: string }>>;
+  detect(image: ImageBitmapSource): Promise<
+    Array<{
+      rawValue: string;
+      format: string;
+      boundingBox?: DOMRectReadOnly;
+    }>
+  >;
 }
 
 declare global {
@@ -368,9 +373,14 @@ export const useBarcodeScanner = ({
     try {
       const barcodes = await detectorRef.current.detect(canvas);
 
-      // The code already in hand is not a read: keep looking past it.
-      const detectedBarcode = barcodes.find(
-        (found) => found.rawValue !== ignoreRef.current,
+      // Several codes in the frame: the one nearest the centre, where the
+      // person is pointing. The code already in hand is not a read: keep
+      // looking past it.
+      const detectedBarcode = pickBarcode(
+        barcodes,
+        canvas.width,
+        canvas.height,
+        ignoreRef.current,
       );
       if (detectedBarcode !== undefined) {
         const barcodeType = formatMap[detectedBarcode.format];
