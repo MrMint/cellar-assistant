@@ -128,7 +128,12 @@ describe("the Next proxy renews a server-rendered viewer's session cookie", () =
       }),
     );
     expect(first.headers.get("location")).toBeNull();
-    expect(actorCalls).toEqual([`${BASE}/api/auth/get-session`]);
+    // perf-1202 P5: the API token cookie is minted beside the daily read, in
+    // parallel, so their order is not fixed.
+    expect([...actorCalls].sort()).toEqual([
+      `${BASE}/api/auth/get-session`,
+      `${BASE}/api/auth/token`,
+    ]);
 
     const set = first.headers.getSetCookie();
     const renewed = set.find((c) => c.startsWith("better-auth.session_token="));
@@ -136,6 +141,8 @@ describe("the Next proxy renews a server-rendered viewer's session cookie", () =
     expect(renewed?.split(";")[0]).toBe(cookie);
     const marker = set.find((c) => c.startsWith("cellar.session_checked="));
     expect(marker).toContain("Max-Age=86400");
+    const apiToken = set.find((c) => c.startsWith("cellar.api_token="));
+    expect(apiToken).toContain("Max-Age=60");
 
     // The row moved with the cookie.
     const [row] = await query<{ ahead: boolean }>(
@@ -146,11 +153,13 @@ describe("the Next proxy renews a server-rendered viewer's session cookie", () =
 
     const second = await proxy(
       new NextRequest("http://localhost:3000/cellars", {
-        headers: { cookie: `${cookie}; ${marker?.split(";")[0] ?? ""}` },
+        headers: {
+          cookie: `${cookie}; ${marker?.split(";")[0] ?? ""}; ${apiToken?.split(";")[0] ?? ""}`,
+        },
       }),
     );
     expect(second.headers.get("location")).toBeNull();
     expect(second.headers.getSetCookie()).toEqual([]);
-    expect(actorCalls).toHaveLength(1);
+    expect(actorCalls).toHaveLength(2);
   });
 });

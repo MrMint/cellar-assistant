@@ -20,24 +20,29 @@
  * (an OAuth `state` in flight). Server components are unaffected: they call
  * `fetchApiToken` themselves and gate on `getServerUser`.
  *
- * The token itself comes from a per-session cache (`token-cache.ts`), not a
- * fresh exchange per request — which is what this did until 2026-10-05, and
- * what ran one session into the actor's 300-a-minute exchange limit.
+ * The token itself rides in the browser's `cellar.api_token` cookie
+ * (`session-cookie.ts`), not a fresh exchange per request — which is what this
+ * did until 2026-10-05, and what ran one session into the actor's
+ * 300-a-minute exchange limit. `src/proxy.ts` never sees this route, so it
+ * keeps the cookie itself: it exchanges when the cookie is absent, bound to
+ * another session, or near its `exp`, and sets the fresh one on its response.
+ * No token is held in this process (ruling L1; until perf-1202 a module-level
+ * cache, `token-cache.ts`, did that job).
  */
 import { authOrigin, graphqlApiUrl } from "./config.ts";
 import type { FetchLike } from "./proxy.ts";
 import { downstreamHeaders, forwardRequest } from "./proxy.ts";
 import {
+  API_TOKEN_COOKIE,
+  apiTokenCookieValue,
+  apiTokenFromCookies,
+  apiTokenSetCookie,
   authCookieHeader,
+  clearApiTokenSetCookie,
   hasSessionCookie,
   parseCookieHeader,
 } from "./session-cookie.ts";
 import { bearerHeader, fetchApiToken, TokenExchangeError } from "./token.ts";
-import {
-  sessionCacheKey,
-  sharedTokenCache,
-  type TokenCache,
-} from "./token-cache.ts";
 
 const graphqlError = (
   message: string,
@@ -60,8 +65,8 @@ const graphqlError = (
  * calls `/get-session` itself — so it is where better-auth's daily refresh has
  * to reach the browser, or the cookie expires seven days after sign-in while
  * the session row it names is still alive (`token.ts`, "The refreshed
- * cookie"). Only session cookies ever arrive here (`isSessionSetCookie`, in
- * `fetchApiToken`); each is appended as its own header with its attributes
+ * cookie"). Only session cookies (`isSessionSetCookie`, in `fetchApiToken`)
+ * and this route's own `cellar.api_token` ever arrive here; each is appended as its own header with its attributes
  * untouched, never folded into one, and a response that sets one is
  * `no-store` — it is somebody's session.
  */
@@ -114,45 +119,55 @@ const exchangeFailure = (error: unknown): Response => {
 export const proxyGraphqlRequest = async (
   request: Request,
   fetchImpl?: FetchLike,
-  tokens: TokenCache = sharedTokenCache,
 ): Promise<Response> => {
   const cookies = parseCookieHeader(request.headers.get("cookie"));
   const cookieHeader = authCookieHeader(cookies);
-  const cacheKey = sessionCacheKey(cookieHeader);
+  const secure = new URL(request.url).protocol === "https:";
+  const hadTokenCookie = cookies.some(
+    (cookie) => cookie.name === API_TOKEN_COOKIE,
+  );
 
-  // Session cookies the exchange re-issued, for the browser — see
-  // `withSessionCookies`.
-  const reissued: string[] = [];
-  const exchange = () =>
-    fetchApiToken({
+  // Cookies for the browser: the session cookies an exchange re-issued, and
+  // the token cookie — see `withSessionCookies`.
+  const setCookies: string[] = [];
+  const exchange = async (): Promise<string | null> => {
+    const token = await fetchApiToken({
       authOrigin: authOrigin(),
       cookieHeader,
       fetchImpl,
-      onSetCookie: (cookies) => {
-        reissued.push(...cookies);
+      onSetCookie: (reissued) => {
+        setCookies.push(...reissued);
       },
     });
-
-  let token: string | null;
-  let fromCache: boolean;
-  try {
-    ({ token, fromCache } = await tokens.get(cacheKey, exchange));
-  } catch (error) {
-    return exchangeFailure(error);
-  }
-
-  if (token === null && hasSessionCookie(cookies)) {
-    // Same shape as the API's own 401 for a bad token (`context.ts`), so the
-    // client handles both the same way.
-    return withSessionCookies(
+    const value =
+      token === null ? null : await apiTokenCookieValue(cookies, token);
+    if (value !== null) setCookies.push(apiTokenSetCookie(value, secure));
+    else if (hadTokenCookie) setCookies.push(clearApiTokenSetCookie(secure));
+    return token;
+  };
+  const sessionEnded = () =>
+    withSessionCookies(
       graphqlError(
         "Your session has ended. Sign in again.",
         401,
         "UNAUTHENTICATED",
       ),
-      reissued,
+      setCookies,
     );
+
+  let token = await apiTokenFromCookies(cookies);
+  const fromCookie = token !== null;
+  if (token === null && cookieHeader !== null) {
+    try {
+      token = await exchange();
+    } catch (error) {
+      return exchangeFailure(error);
+    }
   }
+
+  // Same shape as the API's own 401 for a bad token (`context.ts`), so the
+  // client handles both the same way.
+  if (token === null && hasSessionCookie(cookies)) return sessionEnded();
 
   // Read once, so the request can be sent twice — see below. GraphQL bodies
   // are small JSON; uploads go to presigned URLs, never through here.
@@ -171,31 +186,21 @@ export const proxyGraphqlRequest = async (
 
   const forwarded = await forward(token);
 
-  // A cached token the API refuses (a signing-key rotation inside the cache
-  // window, say) is this cache's fault, not a dead session: a 401 here would
-  // sign the viewer out. Drop it and ask the actor once more; whatever that
-  // answers is the truth, and is what the viewer gets.
-  if (forwarded.status === 401 && fromCache && cacheKey !== null) {
-    tokens.evict(cacheKey);
+  // A cookie token the API refuses (a signing-key rotation inside its minute,
+  // say) is the cookie's fault, not a dead session: a 401 here would sign the
+  // viewer out. Ask the actor once more; whatever that answers is the truth,
+  // and is what the viewer gets.
+  if (forwarded.status === 401 && fromCookie) {
     await forwarded.body?.cancel();
     let fresh: string | null;
     try {
-      ({ token: fresh } = await tokens.get(cacheKey, exchange));
+      fresh = await exchange();
     } catch (error) {
       return exchangeFailure(error);
     }
-    if (fresh === null) {
-      return withSessionCookies(
-        graphqlError(
-          "Your session has ended. Sign in again.",
-          401,
-          "UNAUTHENTICATED",
-        ),
-        reissued,
-      );
-    }
-    return withSessionCookies(await forward(fresh), reissued);
+    if (fresh === null) return sessionEnded();
+    return withSessionCookies(await forward(fresh), setCookies);
   }
 
-  return withSessionCookies(forwarded, reissued);
+  return withSessionCookies(forwarded, setCookies);
 };

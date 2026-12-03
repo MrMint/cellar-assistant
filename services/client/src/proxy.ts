@@ -2,10 +2,18 @@ import { type NextRequest, NextResponse } from "next/server";
 import { authOrigin } from "./lib/api/config";
 import { checkSession, SESSION_CHECKED_COOKIE } from "./lib/api/session-check";
 import {
+  API_TOKEN_COOKIE,
+  apiTokenCookieValue,
+  apiTokenFromCookies,
+  apiTokenSetCookie,
   authCookieHeader,
+  type CookieEntry,
+  clearApiTokenSetCookie,
   hasSessionCookie,
   parseCookieHeader,
+  withApiTokenCookie,
 } from "./lib/api/session-cookie";
+import { fetchApiToken } from "./lib/api/token";
 import { REQUEST_PATH_HEADER, requestPathOf } from "./lib/auth/request-path";
 import { OFFLINE_PATH } from "./lib/pwa/offline";
 import {
@@ -41,6 +49,18 @@ import { HOME_PATH } from "./utilities/sanitize-return-to";
  * `lib/api/session-check.ts`. This runs on Node (Next 16's only proxy
  * runtime), so `AUTH_PROXY_SECRET` is read from `process.env` at request time
  * and is never in a bundle.
+ *
+ * **The API token cookie (perf-1202 P5).** A request that carries a session
+ * cookie but no usable `cellar.api_token` (absent, minted for another
+ * session, or near its `exp`) exchanges the session for a JWT here, sets it
+ * on the response for a minute, and writes it into the cookie header of the
+ * request it forwards — so the render in hand and every render inside the
+ * next minute go straight to their GraphQL fetches (`session-cookie.ts`). A
+ * failed exchange fails open: the render exchanges for itself, and a dead
+ * session is still redirected by the render's own check.
+ *
+ * **A server action is never redirected.** Its POST (`Next-Action`) answers
+ * the action's caller, not a page load; the action authenticates for itself.
  *
  * **This is a cheap negative check, not authentication.** A cookie can be
  * present and the session behind it revoked, and only the actors app can say.
@@ -104,29 +124,45 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return rewriteTo(request, UNAVAILABLE.addItem);
   }
   if (signedIn) {
+    const secure = request.nextUrl.protocol === "https:";
     // The path, for `getServerUser()`'s redirect if the session behind this
     // cookie turns out to be over (`lib/auth/request-path.ts`).
     const forwarded = new Headers(request.headers);
     forwarded.set(REQUEST_PATH_HEADER, requestPathOf(request.nextUrl));
-    const response = NextResponse.next({ request: { headers: forwarded } });
-    if (cookies.some((cookie) => cookie.name === SESSION_CHECKED_COOKIE)) {
-      return response;
-    }
     // Appended as raw headers, one per cookie, never through
     // `response.cookies`: that API re-serialises its own map over the whole
     // `set-cookie` header and would drop better-auth's values, whose
     // attributes have to pass through verbatim.
-    for (const setCookie of await checkSession({
-      authOrigin: authOrigin(),
-      cookieHeader: authCookieHeader(cookies) ?? "",
-      secure: request.nextUrl.protocol === "https:",
-    })) {
+    // The token exchange and the daily session read are independent — each
+    // sends the browser's own session cookie, neither needs the other's
+    // answer — so they run side by side, not one hop after the other.
+    const checked = cookies.some(
+      (cookie) => cookie.name === SESSION_CHECKED_COOKIE,
+    );
+    const [tokenCookies, checkCookies] = await Promise.all([
+      ensureApiToken(request, cookies, forwarded, secure),
+      checked
+        ? []
+        : checkSession({
+            authOrigin: authOrigin(),
+            cookieHeader: authCookieHeader(cookies) ?? "",
+            secure,
+          }),
+    ]);
+    const setCookies = [...tokenCookies, ...checkCookies];
+    const response = NextResponse.next({ request: { headers: forwarded } });
+    for (const setCookie of setCookies) {
       response.headers.append("set-cookie", setCookie);
     }
-    // It may carry somebody's session cookie: no shared cache keeps it.
-    response.headers.set("cache-control", "no-store");
+    // It may carry somebody's session or token: no shared cache keeps it.
+    if (setCookies.length > 0)
+      response.headers.set("cache-control", "no-store");
     return response;
   }
+
+  // A signed-out server action answers its caller; it is not a page load to
+  // send to sign-in or to a share page.
+  if (request.headers.has("next-action")) return NextResponse.next();
 
   const shared = shareTargetOf(path);
   if (shared !== null) {
@@ -145,6 +181,48 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     signInUrl.searchParams.set("returnTo", returnTo);
   }
   return NextResponse.redirect(signInUrl);
+}
+
+/**
+ * Make sure the forwarded request carries a usable API token cookie, and
+ * return the `Set-Cookie` values that keep it in the browser: the token
+ * cookie itself, and any session cookies the exchange re-issued. A request
+ * whose cookie is already usable costs nothing; an exchange that fails
+ * (429, outage) leaves the render to exchange for itself.
+ */
+async function ensureApiToken(
+  request: NextRequest,
+  cookies: CookieEntry[],
+  forwarded: Headers,
+  secure: boolean,
+): Promise<string[]> {
+  if ((await apiTokenFromCookies(cookies)) !== null) return [];
+  const setCookies: string[] = [];
+  let value: string | null = null;
+  try {
+    const token = await fetchApiToken({
+      authOrigin: authOrigin(),
+      cookieHeader: authCookieHeader(cookies),
+      onSetCookie: (reissued) => {
+        setCookies.push(...reissued);
+      },
+    });
+    if (token !== null) value = await apiTokenCookieValue(cookies, token);
+  } catch {
+    // Fail open: the render's `getApiToken()` exchanges for itself.
+  }
+  if (value !== null) {
+    setCookies.push(apiTokenSetCookie(value, secure));
+  } else if (cookies.some((cookie) => cookie.name === API_TOKEN_COOKIE)) {
+    setCookies.push(clearApiTokenSetCookie(secure));
+  }
+  // The render reads the request's cookies, not the response's: without
+  // this, the page in hand would exchange again.
+  forwarded.set(
+    "cookie",
+    withApiTokenCookie(request.headers.get("cookie"), value),
+  );
+  return setCookies;
 }
 
 /**
@@ -168,6 +246,8 @@ export const config = {
      *   with whatever session the browser has — or none — so it must never
      *   redirect; see `OFFLINE_PATH` in `src/lib/pwa/offline.ts`)
      * - api/auth, api/graphql (the proxies to Loki)
+     * - api/edge-timing (S1's timing probe: it checks the session itself
+     *   and answers 401, which a redirect would turn into HTML)
      *
      * The two `api/` exclusions are load-bearing and guarded by
      * `src/lib/api/proxy-matcher.test.ts`. `/api/auth/*` is how a viewer
@@ -175,6 +255,6 @@ export const config = {
      * and `/api/graphql` must answer 401 to its caller rather than 302 to an
      * HTML page, which is not something a GraphQL client can parse.
      */
-    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/graphql|sign-in|sign-up|~offline).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/graphql|api/edge-timing|sign-in|sign-up|~offline).*)",
   ],
 };
