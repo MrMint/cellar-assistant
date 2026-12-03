@@ -791,7 +791,8 @@ describe("Cellar.itemGroups(offset:) (perf-1202 C4)", () => {
     );
     expect(result.errors).toBeUndefined();
     const call = calls.find((one) => one.method === "itemGroups");
-    expect((call?.args.at(-1) as { page: PageArgs }).page).toEqual({
+    const sent = call?.args.at(-1) as { page: PageArgs } | undefined;
+    expect(sent?.page).toEqual({
       first: 25,
       after: null,
       offset: 50,
