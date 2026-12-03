@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isOffsetUnsupported, readAllPages } from "./pages";
+import { readAllPages } from "./pages";
 
 type Fake = {
   rows: number[];
@@ -163,7 +163,7 @@ describe("readAllPages", () => {
     );
   });
 
-  test("FR-1: any other refusal still propagates", async () => {
+  test("FR-1: an API that is down fails the walk too, as before", async () => {
     await assert.rejects(
       readAllPages<Fake>({
         first: pageAt(0),
@@ -173,27 +173,11 @@ describe("readAllPages", () => {
           throw new Error("GraphQL query failed: socket hang up");
         },
         byCursor: async () => {
-          throw new Error("not a fallback");
+          throw new Error("GraphQL query failed: socket hang up");
         },
       }),
       /socket hang up/,
     );
-  });
-
-  test("isOffsetUnsupported names only the missing-argument refusals", () => {
-    assert.equal(
-      isOffsetUnsupported(
-        new Error('Unknown argument "offset" on field "Cellar.itemGroups".'),
-      ),
-      true,
-    );
-    assert.equal(
-      isOffsetUnsupported(
-        new Error('Variable "$offset" is never used in operation "X".'),
-      ),
-      true,
-    );
-    assert.equal(isOffsetUnsupported(new Error("offset out of range")), false);
   });
 
   test("F-3: rows added after page 1 was counted are still read", async () => {

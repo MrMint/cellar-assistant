@@ -11,9 +11,12 @@
  *
  * Deploy order (FR-1): the client can go live before an API that knows
  * `offset`. Page 1 and the cursor pages use documents without it; when an
- * offset page is refused because the API does not know the argument, this
- * load walks the cursor from page 1 instead. That fallback can go once the API
- * with `offset` is in production everywhere.
+ * offset page is refused (the read rejects, as an API that does not know the
+ * argument does), this load walks the cursor from page 1 instead. The
+ * rejection is not parsed: the client throws only the API's English for it
+ * (`runApiOperation`), and nothing branches on that. A real outage rejects the
+ * walk too, so it still surfaces. That fallback can go once the API with
+ * `offset` is in production everywhere.
  */
 export type PageInfoOf = {
   totalCount: number | null;
@@ -30,27 +33,12 @@ export type ReadAllPagesArgs<P> = {
   info: (page: P) => PageInfoOf;
   /**
    * One page starting at row `offset`; `null` when the read failed. A
-   * rejection that {@link isOffsetUnsupported} recognises switches the load
-   * to the cursor walk; any other rejection propagates.
+   * rejection switches the load to the cursor walk from page 1 (FR-1).
    */
   byOffset: (offset: number) => Promise<P | null>;
   /** One page after a cursor; `null` when the read failed. */
   byCursor: (after: string) => Promise<P | null>;
 };
-
-/**
- * Whether `error` is the API refusing the `offset` argument (an API older
- * than C4): GraphQL validation's "Unknown argument "offset"", or the unused
- * `$offset` variable that comes with it. Deploy-order fallback (FR-1); it can
- * go once the API with `offset` is in production everywhere.
- */
-export function isOffsetUnsupported(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    /Unknown argument "offset"/.test(message) ||
-    /Variable "\$offset" is never used/.test(message)
-  );
-}
 
 export async function readAllPages<P>(
   args: ReadAllPagesArgs<P>,
@@ -71,15 +59,10 @@ export async function readAllPages<P>(
     const settled = await Promise.allSettled(
       offsets.map((at) => args.byOffset(at)),
     );
-    const refused = settled.find(
-      (entry): entry is PromiseRejectedResult => entry.status === "rejected",
-    );
-    if (refused !== undefined) {
-      // FR-1 fallback: an API without `offset`. Walk the cursor from page 1.
-      if (isOffsetUnsupported(refused.reason)) {
-        return walkCursor(args, [args.first], maxPages);
-      }
-      throw refused.reason;
+    if (settled.some((entry) => entry.status === "rejected")) {
+      // FR-1 fallback: an API without `offset`. Walk the cursor from page 1;
+      // can go once the API with `offset` is in production everywhere.
+      return walkCursor(args, [args.first], maxPages);
     }
     const pages: P[] = [args.first];
     for (const entry of settled) {

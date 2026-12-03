@@ -1,6 +1,7 @@
 /**
  * F-4 (H-7): the cellar add pages (`PinnedCellarCapture`) take the viewer's
- * id from the request's token (`getViewerId`, C3) and send no `Viewer` query.
+ * id from the request's token (`getViewerId`, C3); the header read is the
+ * only API call they make.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
