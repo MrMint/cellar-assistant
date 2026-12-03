@@ -336,7 +336,9 @@ export function readTokensFile(file: string): Tokens {
 /** Every UPPER_CASE `const` in the board's scripts whose value is a literal, in source order. */
 export function boardConstants(html: string): Map<string, unknown> {
   const out = new Map<string, unknown>();
-  for (const script of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const script of html.matchAll(
+    /<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi,
+  )) {
     const src = script[1] ?? "";
     for (const m of src.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*/g)) {
       const start = (m.index ?? 0) + m[0].length;

@@ -116,8 +116,11 @@ export const PLACEHOLDER_KINDS = [
 ] as const;
 export type PlaceholderKind = (typeof PLACEHOLDER_KINDS)[number];
 
-/** `{kind:arg}` in a route or a goto: kind in group 1, the argument in group 2. */
-export const PLACEHOLDER_PATTERN = /\{([a-zA-Z]+):([^}]+)\}/g;
+/**
+ * `{kind:arg}` in a route or a goto: kind in group 1, the argument in group 2. The argument holds
+ * no brace, so a run of `{` cannot make the match backtrack (CodeQL: polynomial regexp).
+ */
+export const PLACEHOLDER_PATTERN = /\{([a-zA-Z]+):([^{}]+)\}/g;
 
 /** The first placeholder in `text` whose kind is not one of PLACEHOLDER_KINDS, as a problem; else null. */
 export function placeholderProblem(text: string): string | null {
