@@ -91,6 +91,8 @@ on:
       - "packages/*/package.json"
       - ".github/workflows/app-ci.yaml"
   pull_request:
+    # ready_for_review: drafts skip every job (see each job's `if`), so run once the PR is ready.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/client/**"
       - "packages/e2e/**"
@@ -133,6 +135,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -373,6 +376,7 @@ jobs:
   # to run this wrote 2.2 GB of it into a scope only that PR could read: a
   # handful of open PRs would fill the 10 GB cap and evict `main`'s layers.
   image:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

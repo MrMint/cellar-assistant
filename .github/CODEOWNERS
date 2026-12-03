@@ -1,0 +1,3 @@
+# Every file needs the owner's review on a PR from anyone else; the main ruleset requires it.
+# The owner's own PRs merge through the ruleset's admin bypass instead.
+* @MrMint
