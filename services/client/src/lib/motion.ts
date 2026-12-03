@@ -118,6 +118,14 @@ export const gesture = {
   decayTauMs: 325,
 } as const;
 
+/**
+ * Tap to focus on the camera (not in SPEC, which has no camera): the ring
+ * holds this long, then fades and the camera returns to continuous focus.
+ */
+export const focusRing = {
+  holdMs: 1500,
+} as const;
+
 /** Press and hold (the same numbers as `gesture`, named for the hold). */
 export const hold = {
   liftMs: gesture.liftMs,
