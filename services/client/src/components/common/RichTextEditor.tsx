@@ -1,17 +1,8 @@
 "use client";
 
-import {
-  type InitialConfigType,
-  LexicalComposer,
-} from "@lexical/react/LexicalComposer";
-import { ContentEditable } from "@lexical/react/LexicalContentEditable";
-import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
-import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
-import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
-import type { EditorState } from "lexical";
-import { not } from "ramda";
+import { lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
-import { RICH_TEXT_CONTENT } from "./rich-text";
+import { plainTextFromRichText, RICH_TEXT_CONTENT } from "./rich-text";
 
 export type RichTextEditorProps = {
   initialText?: string;
@@ -21,52 +12,49 @@ export type RichTextEditorProps = {
   onChange: (editorState: string) => void;
 };
 
-export const RichTextEditor = ({
+/**
+ * The editor's frame while Lexical loads: the same box, with the text it
+ * opens on (as words) or its placeholder, so nothing moves when it arrives.
+ */
+export const RichTextEditorFrame = ({
   initialText,
   value,
-  onChange,
-  readonly = false,
   placeholder = "Enter some text...",
-}: RichTextEditorProps) => {
-  const handleChange = (editorState: EditorState) => {
-    onChange(JSON.stringify(editorState));
-  };
-
-  // Use value as alias for initialText if provided
-  const editorInitialState = value ?? initialText;
-
+}: Omit<RichTextEditorProps, "onChange">) => {
+  const text = value ?? initialText;
+  const words =
+    text === undefined || text === "" ? "" : plainTextFromRichText(text);
   return (
-    <LexicalComposer
-      initialConfig={
-        {
-          editable: not(readonly),
-          editorState: editorInitialState,
-        } as InitialConfigType
-      }
+    <div
+      data-slot="rich-text-editor"
+      aria-busy="true"
+      className="relative rounded-sm border border-input dark:bg-input/30"
     >
-      {/* The field's frame: an input's surface, radius and focus ring. */}
-      <div
-        data-slot="rich-text-editor"
-        className="relative rounded-sm border border-input dark:bg-input/30"
-      >
-        <RichTextPlugin
-          contentEditable={
-            <ContentEditable
-              className={cn(
-                RICH_TEXT_CONTENT,
-                "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              )}
-            />
-          }
-          placeholder={
-            <div className="t-body pointer-events-none absolute top-4 left-4 select-none text-ink-3">
-              {placeholder}
-            </div>
-          }
-          ErrorBoundary={LexicalErrorBoundary}
-        />
-        <OnChangePlugin onChange={handleChange} />
+      <div className={cn(RICH_TEXT_CONTENT, "rounded-sm")}>
+        <p>{words === "" ? " " : words}</p>
       </div>
-    </LexicalComposer>
+      {words === "" && (
+        <div className="t-body pointer-events-none absolute top-4 left-4 select-none text-ink-3">
+          {placeholder}
+        </div>
+      )}
+    </div>
   );
 };
+
+const LazyEditor = lazy(() =>
+  import("./RichTextEditorImpl").then((mod) => ({
+    default: mod.RichTextEditorImpl,
+  })),
+);
+
+/**
+ * Review and note text, edited through Lexical. Lexical (~80 KB gzip) is not
+ * on any route's first load: its chunk is fetched when an editor first
+ * renders, and the frame stands in until it arrives (perf-1202 P6).
+ */
+export const RichTextEditor = (props: RichTextEditorProps) => (
+  <Suspense fallback={<RichTextEditorFrame {...props} />}>
+    <LazyEditor {...props} />
+  </Suspense>
+);

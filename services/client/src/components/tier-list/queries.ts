@@ -81,6 +81,44 @@ export const GetTierListQuery = graphql(
   ],
 );
 
+/**
+ * Pages 2..n of a list's entries (M14): the entries alone, by `offset`, so
+ * they can be read at once after page 1 rather than re-running the whole
+ * `GetTierListQuery` (core fields, edit history) for every page.
+ */
+export const GetTierListItemsPageQuery = graphql(
+  `
+    query GetTierListItemsPage(
+      $id: ID!
+      $first: Int!
+      $after: String
+      $offset: Int
+    ) {
+      tierList(id: $id) {
+        __typename
+        ... on TierList {
+          id
+          items(first: $first, after: $after, offset: $offset) {
+            totalCount
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+            edges {
+              cursor
+              node {
+                ...TierListItem
+              }
+            }
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [TierListItemFragment, ActorErrorFieldsFragment],
+);
+
 /** The edit form's initial values. */
 export const GetTierListEditQuery = graphql(
   `
@@ -96,15 +134,6 @@ export const GetTierListEditQuery = graphql(
   `,
   [TierListEditFragment, ActorErrorFieldsFragment],
 );
-
-/** The signed-in viewer's id — "may I edit this" is creator-only. */
-export const TierListViewerQuery = graphql(`
-  query TierListViewer {
-    me {
-      id
-    }
-  }
-`);
 
 /** "Add to Tier List" modal for an item: where the item already is. */
 export const GetTierListsForItemQuery = graphql(
