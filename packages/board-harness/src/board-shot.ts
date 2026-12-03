@@ -103,7 +103,6 @@ import {
   answers,
   applyFixture,
   defaultBaseUrl,
-  exportCast,
   listFixtures,
   nothingListening,
   refusal,
@@ -835,14 +834,13 @@ async function routesCommand(
       if (!noFixture && (fixtureNow !== s.fixture || dirty)) {
         try {
           const t0 = Date.now();
-          applyFixture(root, s.fixture);
           const castFile = join(
             root,
             ".review",
             "board-harness",
             `cast.${s.fixture}.json`,
           );
-          exportCast(root, castFile);
+          applyFixture(root, s.fixture, castFile);
           cast = parseCast(readFileSync(castFile, "utf8"), castFile);
           console.log(
             `   fixture ${s.fixture} applied (${Math.round((Date.now() - t0) / 1000)} s)`,

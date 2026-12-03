@@ -6,7 +6,7 @@
 //                          `bun run dev:ports` lists for the Next dev server)
 //   answers(base)          whether anything serves there
 //   refusal(base, flags)   why a run must not go on (L9: a fixture run against the shared :3003)
-//   fixtures / applyFixture / exportCast    `bun run dev:fixture` (S3)
+//   fixtures / applyFixture    `bun run dev:fixture` (S3)
 //   signIn(base, email)    a storageState over HTTP, as packages/e2e/global-setup.ts mints one (L10)
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -120,15 +120,17 @@ export function listFixtures(root: string): string {
   return devFixture(root, ["--list", "--json"]);
 }
 
-/** Applies a fixture to this worktree's stack. */
-export function applyFixture(root: string, name: string): void {
-  devFixture(root, [name]);
-}
-
-/** Writes the applied fixture's cast to `file` (`--export-cast`, L11). */
-export function exportCast(root: string, file: string): void {
-  mkdirSync(dirname(file), { recursive: true });
-  devFixture(root, ["--export-cast", file]);
+/**
+ * Applies a fixture to this worktree's stack and writes its cast to `castFile` (`--export-cast`,
+ * L11) in the same run: `dev:fixture` exports only alongside a named fixture.
+ */
+export function applyFixture(
+  root: string,
+  name: string,
+  castFile: string,
+): void {
+  mkdirSync(dirname(castFile), { recursive: true });
+  devFixture(root, [name, "--export-cast", castFile]);
 }
 
 /** Where a user's storageState is kept (L10): gitignored, under `.review/board-harness/`. */
