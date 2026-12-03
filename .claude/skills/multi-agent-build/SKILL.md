@@ -25,6 +25,7 @@ cache while the definition set an hour.
 | Every stream | `.claude/agents/stream-builder.md` | its hooks: outline, search limit, typecheck, push guard |
 | Every agent in this repo | `.claude/settings.json` | spawn guard, shell guard, wait guard, dev-stack hooks |
 | The lead | this file | you, and `tools/agent-spend.ts` after each phase |
+| Boards as the spec: amendments, cast, manifest, tokens, gates | [`boards.md`](boards.md) | the pre-PR `boards` step (`@boards`), `board-tokens check`, the Fidelity lens |
 | One build only | `$BUILD/NOTES.md`: facts, not rules (stubs landed, routes moved, rulings) | nothing; keep it short |
 
 Don't copy a role's rules into a brief or NOTES.md. Point at the definition.
@@ -44,6 +45,8 @@ makes, the lead's included. The scratchpad doesn't: a reboot or cleanup can clea
 | Verify findings, rulings, fix buckets | `$BUILD/FIX.md` |
 | Fix-bucket brief sources | `$BUILD/briefs/src/fix-<bucket>.md`, from [`templates/fix-brief.src.md`](templates/fix-brief.src.md) |
 | Your own state | `$BUILD/RESUME.md`, from [`templates/RESUME.md`](templates/RESUME.md) |
+| The board manifest: one step per board state, with its route, fixture, setup and owner | `docs/design/boards/manifest.json` (in the repo; a brief names it with `@boards`) |
+| Where the app departs from a board, on purpose | `docs/design/boards/AMENDMENTS.md`, beside the manifest, from [`templates/AMENDMENTS.md`](templates/AMENDMENTS.md) |
 
 ## One lead session per build, from a fresh checkout
 
@@ -78,6 +81,11 @@ contradiction between a part and a ruling or the code on `origin/main`. Output g
 `$BUILD/spec-gaps.md`. Rule each gap in `## Rulings`. Ask the owner only what the code, AGENTS.md
 and the owner's earlier rulings don't settle. Why: in Fettle, rulings found mid-build grew from 11 to
 20 across three releases, and each cost a stream a stall and the lead a context switch.
+
+**When the build has UI work, the boards are the spec.** Read [boards.md](boards.md) before you plan:
+the board and its amendments, who draws a board, one cast, the manifest, the tokens, the outline
+gate, the Fidelity lens, the owner's gallery, and phase 0, the re-baseline, which comes before any
+brief.
 
 For a redesign or a migration, first spawn a `surveyor` to inventory every job the affected screens
 do today: each control, where it leads, what it writes. Any job the plan drops needs a ruling. Why:
@@ -166,6 +174,7 @@ When the last wave has merged, start every lens at once, each with a disjoint sc
 |---|---|---|
 | Code | `reviewer` | The integration diff against `plan.md`, the rulings and AGENTS.md |
 | Walk, split by route group if large | `verifier` | Each part's job end to end as a person, against the integration branch's stack (its worktree's `dev:bootstrap`, or `stack:up` on 3003), plus copy and consistency across screens |
+| Fidelity, when the build has board steps | `verifier` | Shoots every manifest step the build touches (`board-shot boards`, `routes`, `pairs`) on the integration branch and confirms each pair by eye, both themes; a divergence no ruling or amendment explains is a defect ([boards.md](boards.md) § The Fidelity lens) |
 | Hand-off check | `surveyor`, one per slice of HANDOFFS.md | Marks each `H-` row confirmed (still needed on the integration branch) or refuted |
 | Suites | the lead | `bun run test` and `bun run test:e2e` on the integration branch, in the background, with the tree state recorded beside the counts (AGENTS.md § Testing and validation) |
 

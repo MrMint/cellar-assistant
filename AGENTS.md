@@ -182,6 +182,9 @@ Full detail in `docs/architecture/local-dev-stacks.md`; summary:
   `bun run dev:down [--volumes]`, `bun run dev:db:clone` (seed a fresh worktree's empty Postgres
   from a working one), `bun run dev:prune` (reap orphaned `cellar-*` compose projects). The Next
   client itself is **not** started by `dev:up` — that's the one process left to `bun run dev`.
+  `bun run dev:fixture <name>` resets this worktree's database to a named fixture (`--list` names
+  them; sign in again after), and `bun run dev:client` runs the client image on this worktree's
+  web port against its own stack, with no host `next` process (`--down` stops it).
 - **Shared (all-compose), used by CI and the Playwright e2e suite:** `bun run stack:up` /
   `bun run stack:down` / `bun run stack:logs` — fixed ports, compose project `cellar-stack`
   (API 3001, actors 3002, **client 3003**, Grafana 3010, Postgres 5433, MinIO 9100/9101).
@@ -261,6 +264,12 @@ dark and light themes (`docs/design/2026-11/DECISIONS.md` 40a, 43, 46). Values c
 `docs/design/2026-11/KIT.md`; the reasoning is `docs/product/design-direction.md`. MUI Joy,
 Emotion, `sx`, `react-icons` and `framer-motion` are gone: `ui-platform.test.ts` fails on any use
 of them in any file, and Biome's `noRestrictedImports` bans the imports.
+
+The design boards are the spec for what a screen looks like (`docs/design/2026-12/PLAN.md`): each
+board state has a manifest step (`docs/design/boards/manifest.json`) with its route and fixture, and
+where the app departs from a board on purpose, `docs/design/boards/AMENDMENTS.md` says why. The
+rules, and the tools that pair a board with its route (`packages/board-harness`), are in
+`.claude/skills/multi-agent-build/boards.md`.
 
 ### Where things live
 - `services/client/src/app/globals.css` is the **only** stylesheet with values: `--ca-*` tokens
