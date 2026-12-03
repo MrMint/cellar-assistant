@@ -1,17 +1,22 @@
 /**
  * FR-9 on an applied database: after `bun run dev:fixture full`, no rating, tier-list entry, list
  * or list edit is dated today or later; the main account's ratings span most of a year and the
- * friends' sit in the last 60 days (W-5). Runs only when CELLAR_FIXTURE_CHECK_DB names the
- * database (this worktree's: `postgres://cellar:cellar@127.0.0.1:<POSTGRES_PORT>/cellar`); it reads
- * and writes nothing else.
+ * friends' sit in the last 60 days (W-5). Runs only under CELLAR_FIXTURE_LIVE_TEST=1, against the
+ * database DATABASE_URL names (this worktree's:
+ * `postgres://cellar:cellar@127.0.0.1:<POSTGRES_PORT>/cellar`); it only reads.
  */
 import { createDb } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { MAIN_EMAIL } from "../stages/demo.ts";
 
-const URL = process.env.CELLAR_FIXTURE_CHECK_DB;
-const db = URL === undefined || URL === "" ? undefined : createDb(URL);
+const URL = process.env.DATABASE_URL;
+const db =
+  process.env.CELLAR_FIXTURE_LIVE_TEST !== "1" ||
+  URL === undefined ||
+  URL === ""
+    ? undefined
+    : createDb(URL);
 afterAll(async () => {
   if (db !== undefined) await db.$client.end();
 });
