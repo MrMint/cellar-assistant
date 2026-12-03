@@ -398,6 +398,106 @@ describe("TierListItem.ownerReview (X23)", () => {
     createdAt: null,
     updatedAt: null,
   });
+  const wine = {
+    id: wineId,
+    type: "WINE" as const,
+    name: "Ranked Wine",
+    description: null,
+    country: null,
+    barcodeCode: null,
+    createdById: owner,
+    createdAt: "2026-10-08T00:00:00.000Z",
+    updatedAt: "2026-10-08T00:00:00.000Z",
+    vintage: "2019-01-01",
+    variety: null,
+    region: null,
+    style: "RED",
+    specialDesignation: null,
+    vineyardDesignation: null,
+    alcoholContentPercentage: null,
+  };
+  const card = () => ({
+    item: wine,
+    score: { average: 2.5, count: 1 },
+    myReview: null,
+    images: { nodes: [], totalCount: 0 },
+    brands: { nodes: [], totalCount: 0 },
+  });
+  const cardWithReview = (userId: string) => ({
+    card: card(),
+    review: {
+      id: "88888888-8888-4888-8888-888888888888",
+      itemId: wineId,
+      itemType: "WINE",
+      userId,
+      score: 2.5,
+      text: null,
+      createdAt: "2026-10-08T00:00:00.000Z",
+      updatedAt: "2026-10-08T00:00:00.000Z",
+    },
+  });
+  const listItems = (_id: string, _ctx: unknown, args: unknown) =>
+    offsetPage(
+      [
+        row("WINE", wineId),
+        row("PLACE", "77777777-7777-4777-8777-777777777777"),
+      ],
+      args as PageArgs,
+    );
+  const DOC = `{ tierList(id: "${tierListDto.id}") { ... on TierList {
+      items(first: 10) { edges { node {
+        entryType item { name score { average } } ownerReview { score userId }
+      } } } } } }`;
+
+  it("perf-1202 B5: a row's item and its owner's review are one ItemActor call", async () => {
+    const { invoke, calls } = stubSidecar({
+      "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),
+      "TierListActor.items": listItems,
+      "ItemActor.cardWithReviewBy": (_actorId, _ctx, userId) =>
+        cardWithReview(String(userId)),
+    });
+    const result = await run(DOC, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    const list = result.data?.tierList as
+      | { items: { edges: { node: unknown }[] } }
+      | undefined;
+    expect(list?.items.edges.map((edge) => edge.node)).toEqual([
+      {
+        entryType: "WINE",
+        item: { name: "Ranked Wine", score: { average: 2.5 } },
+        ownerReview: { score: 2.5, userId: owner },
+      },
+      { entryType: "PLACE", item: null, ownerReview: null },
+    ]);
+    const itemCalls = calls.filter((call) => call.actorType === "ItemActor");
+    expect(itemCalls.map((call) => call.method)).toEqual(["cardWithReviewBy"]);
+    expect(itemCalls[0]?.args.at(-1)).toBe(owner);
+  });
+
+  it("perf-1202 B5: an anonymous viewer gets the card alone, and no owner review", async () => {
+    const { invoke, calls } = stubSidecar({
+      "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),
+      "TierListActor.items": listItems,
+      "ItemActor.card": () => card(),
+    });
+    const result = await run(DOC, testContext(invoke));
+    const list = result.data?.tierList as
+      | { items: { edges: { node: unknown }[] } }
+      | undefined;
+    expect(list?.items.edges.map((edge) => edge.node)).toEqual([
+      {
+        entryType: "WINE",
+        item: { name: "Ranked Wine", score: { average: 2.5 } },
+        ownerReview: null,
+      },
+      { entryType: "PLACE", item: null, ownerReview: null },
+    ]);
+    expect(
+      calls
+        .filter((call) => call.actorType === "ItemActor")
+        .map((call) => call.method),
+    ).toEqual(["card"]);
+  });
 
   it("asks the item for the list owner's review, the list read once", async () => {
     const { invoke, calls } = stubSidecar({
@@ -410,16 +510,8 @@ describe("TierListItem.ownerReview (X23)", () => {
           ],
           args as PageArgs,
         ),
-      "ItemActor.reviewBy": (_actorId, _ctx, userId) => ({
-        id: "88888888-8888-4888-8888-888888888888",
-        itemId: wineId,
-        itemType: "WINE",
-        userId,
-        score: 2.5,
-        text: null,
-        createdAt: "2026-10-08T00:00:00.000Z",
-        updatedAt: "2026-10-08T00:00:00.000Z",
-      }),
+      "ItemActor.cardWithReviewBy": (_actorId, _ctx, userId) =>
+        cardWithReview(String(userId)),
     });
     const result = await run(
       `{ tierList(id: "${tierListDto.id}") { ... on TierList {
@@ -436,7 +528,9 @@ describe("TierListItem.ownerReview (X23)", () => {
       // A place rating is its giver's alone: never served as the owner's.
       { entryType: "PLACE", ownerReview: null },
     ]);
-    const reviewCalls = calls.filter((call) => call.method === "reviewBy");
+    const reviewCalls = calls.filter(
+      (call) => call.method === "cardWithReviewBy",
+    );
     expect(reviewCalls[0]?.args.at(-1)).toBe(owner);
     expect(reviewCalls).toEqual([
       expect.objectContaining({ actorId: `wine:${wineId}` }),

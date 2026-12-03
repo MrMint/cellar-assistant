@@ -38,6 +38,7 @@ import type {
   AddTierListItemsResult,
   CreateTierListInput as CreateTierListInputType,
   DeletedTierList,
+  ItemCardWithReviewDto,
   ItemType,
   PermissionType,
   RemovedTierListItem,
@@ -71,11 +72,12 @@ import {
   TRY_NEXT_REASONS,
   viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
+import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
 import { ActorErrorReasonEnum } from "./errors.ts";
-import { ItemInterface, ItemReviewType } from "./item.ts";
+import { ItemInterface, type ItemParent, ItemReviewType } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
 import { UserProfileType } from "./user.ts";
@@ -170,8 +172,22 @@ export const TierListItemType = builder
         type: ItemInterface,
         nullable: true,
         description: "Non-null exactly when entryType is not PLACE.",
-        resolve: (row) =>
-          row.entry.type === "PLACE" ? null : itemActorId(toItemRef(row.entry)),
+        // perf-1202 (B5): on a list a signed-in viewer can see, the card
+        // comes with the owner's review (`ownerReview`) in one call per row.
+        resolve: async (
+          row,
+          _args,
+          context,
+        ): Promise<ItemParent | string | null> => {
+          if (row.entry.type === "PLACE") return null;
+          const key = itemActorId(toItemRef(row.entry));
+          const owner = await listOwnerOf(row, context);
+          if (owner === null) return key;
+          const { card } = await ownerCardOf(context, key, owner);
+          const item: ItemParent = { ...card.item, card };
+          ItemInterface.getDataloader(context).prime(key, item);
+          return item;
+        },
       }),
       place: t.field({
         type: PlaceStubType,
@@ -415,6 +431,63 @@ export const TierListType = TierListLoadable.implement({
 });
 
 /**
+ * The list owner a row's `item` and `ownerReview` are read against, through
+ * the list's loader: one `get` per list per request, however many rows ask,
+ * and `canSeeTierList` applied again. `null` for an anonymous viewer (who
+ * gets no owner review) and for a list this viewer cannot load.
+ */
+const listOwnerOf = async (
+  row: TierListItemDto,
+  context: ApiContext,
+): Promise<string | null> => {
+  if (context.ctx.viewerId === null) return null;
+  const list = await TierListLoadable.getDataloader(context)
+    .load(row.tierListId)
+    .catch(() => null);
+  return list?.createdById ?? null;
+};
+
+/**
+ * perf-1202 (B5): one `ItemActor.cardWithReviewBy` per (item, list owner)
+ * per request, shared by `TierListItem.item` and `TierListItem.ownerReview`,
+ * so a ranked row costs one actor call where it cost `card` plus `reviewBy`.
+ * Request-scoped (L1).
+ */
+const ownerCardsByRequest = new WeakMap<
+  ApiContext,
+  DataLoader<string, ItemCardWithReviewDto>
+>();
+
+const ownerCardOf = (
+  context: ApiContext,
+  itemKey: string,
+  ownerId: string,
+): Promise<ItemCardWithReviewDto> => {
+  let loader = ownerCardsByRequest.get(context);
+  if (loader === undefined) {
+    loader = new DataLoader<string, ItemCardWithReviewDto>(async (keys) => {
+      const settled = await Promise.allSettled(
+        keys.map((key) => {
+          const [item = "", owner = ""] = key.split("|");
+          return context
+            .actor(ItemActorDescriptor, item)
+            .cardWithReviewBy(owner);
+        }),
+      );
+      return settled.map((one) =>
+        one.status === "fulfilled"
+          ? one.value
+          : one.reason instanceof Error
+            ? one.reason
+            : new Error(String(one.reason)),
+      );
+    });
+    ownerCardsByRequest.set(context, loader);
+  }
+  return loader.load(`${itemKey}|${ownerId}`);
+};
+
+/**
  * X23, after `TierListType` because it reads the list through that type's
  * loader — declared inside `TierListItem`'s own fields, the two types'
  * inference would chase each other.
@@ -434,15 +507,15 @@ builder.objectField(TierListItemType, "ownerReview", (t) =>
       if (row.entry.type === "PLACE" || context.ctx.viewerId === null) {
         return null;
       }
-      // The list through its loader: one `get` per list per request,
-      // however many rows ask, and `canSeeTierList` applied again.
-      const list = await TierListLoadable.getDataloader(context)
-        .load(row.tierListId)
-        .catch(() => null);
-      if (list === null) return null;
-      return await context
-        .actor(ItemActorDescriptor, itemActorId(toItemRef(row.entry)))
-        .reviewBy(list.createdById);
+      const owner = await listOwnerOf(row, context);
+      if (owner === null) return null;
+      // The same call `item` makes for this row (perf-1202 B5).
+      const { review } = await ownerCardOf(
+        context,
+        itemActorId(toItemRef(row.entry)),
+        owner,
+      );
+      return review;
     },
   }),
 );

@@ -66,6 +66,7 @@ import type {
   ItemActorInterface,
   ItemBrandDto,
   ItemCardDto,
+  ItemCardWithReviewDto,
   ItemCorrectionSource,
   ItemDto,
   ItemImageDto,
@@ -796,6 +797,15 @@ export class ItemActor
     const wanted = requireUuid(userId, "userId");
     const row = aggregate.reviews.find((review) => review.userId === wanted);
     return row === undefined ? null : reviewRowToDto(aggregate.ref.type, row);
+  }
+
+  /** perf-1202 (B5): {@link card} and {@link reviewBy} in one turn. */
+  async cardWithReviewBy(
+    ctx: Ctx,
+    userId: string,
+  ): Promise<ItemCardWithReviewDto> {
+    const review = await this.reviewBy(ctx, userId);
+    return { card: await this.card(ctx), review };
   }
 
   async brands(ctx: Ctx, page: PageArgs): Promise<Page<ItemBrandDto>> {

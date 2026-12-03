@@ -732,6 +732,33 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
       });
     });
 
+    it("cardWithReviewBy (perf-1202 B5): card and reviewBy in one call, with their rules", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, stranger, actor } = await seedScenario(db);
+        await actor.addReview(userCtx(owner, "r"), { score: 2.5 });
+        const both = await actor.cardWithReviewBy(
+          userCtx(stranger, "r"),
+          owner,
+        );
+        expect(both.card).toEqual(await actor.card(userCtx(stranger, "r")));
+        expect(both.review).toEqual(
+          await actor.reviewBy(userCtx(stranger, "r"), owner),
+        );
+        expect(both.review?.score).toBe(2.5);
+        // The card is the viewer's (their own myReview), the review the named user's.
+        expect(both.card.myReview).toBeNull();
+        expect(
+          (await actor.cardWithReviewBy(userCtx(owner, "r"), friend)).review,
+        ).toBeNull();
+        await expect(
+          actor.cardWithReviewBy(anonymousCtx("r"), owner),
+        ).rejects.toThrow(ForbiddenError);
+        await expect(
+          actor.cardWithReviewBy(userCtx(owner, "r"), "not-a-uuid"),
+        ).rejects.toThrow();
+      });
+    });
+
     it("reviews / score / brands: every signed-in viewer, anonymous refused", async () => {
       await withTestDb(async (db) => {
         const { owner, friend, stranger, actor } = await seedScenario(db);

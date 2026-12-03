@@ -88,7 +88,7 @@ const TYPE_NAMES: Record<ItemType, string> = {
  * back a bare `ItemDto` (a mutation's own answer) has no card; its satellite
  * fields load one through the same loader ({@link cardOf}).
  */
-type ItemParent = ItemDto & { readonly card?: ItemCardDto };
+export type ItemParent = ItemDto & { readonly card?: ItemCardDto };
 
 /**
  * One batch, N parallel actor calls. Each key is an `ItemActor` id
