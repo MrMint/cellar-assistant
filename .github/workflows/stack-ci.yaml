@@ -90,6 +90,8 @@ on:
       - ".dockerignore"
       - ".github/workflows/stack-ci.yaml"
   pull_request:
+    # ready_for_review: drafts skip every job (see each job's `if`), so run once the PR is ready.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/**"
       # See the push list above for why each entry is here.
@@ -134,6 +136,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Where `packages/db/baseline/test-db.sh` finds Postgres. Job-level because the vitest globalSetup runs the same script again
     # inside the Test step (a no-op once the template's fingerprint matches).
@@ -406,6 +409,7 @@ jobs:
         run: docker compose -f infra/docker-compose.yml down -v
 
   lint:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -452,6 +456,7 @@ jobs:
         run: bunx @biomejs/biome@${{ env.BIOME_VERSION }} check services packages
 
   compose:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -513,7 +518,7 @@ jobs:
   # so no `main` commit that changes an image goes unbuilt. The skipped check
   # reads as `skipped`, which Loki's CI gate accepts.
   images:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

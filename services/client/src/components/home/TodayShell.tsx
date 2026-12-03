@@ -3,7 +3,7 @@ import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HomeColumns, HomeRowsFallback } from "./HomeLayout";
-import { SEARCH_PLACEHOLDER } from "./TodayHeader";
+import { SEARCH_PLACEHOLDER } from "./search-placeholder";
 
 /**
  * Home while it loads (X24, X10), in `TodayHeader`'s frame and the page's
