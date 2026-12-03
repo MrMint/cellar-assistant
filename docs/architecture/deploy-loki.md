@@ -142,6 +142,9 @@ nc -zv loki.example.com 443
 ```
 
 Port 80 is load-bearing: acme-companion's HTTP-01 challenge is answered there.
+(Until the edge moves to a Cloudflare Tunnel and acme-companion to DNS-01, the
+owner-run plan in [`cloudflare-tunnel.md`](cloudflare-tunnel.md), which closes
+80 and 443 on the router as its last step.)
 nginx-proxy does not advertise HTTP/3 (no `ENABLE_HTTP3` on the container), so
 there is nothing to do about UDP 443.
 
@@ -915,6 +918,75 @@ shared development lane the same commands are
 `docker exec cellar-stack-actors-1 bun scripts/operator.ts <command>`.
 
 ---
+
+### 4.4 Postgres settings and `pg_stat_statements` (the release after 1.3.1)
+
+Production Postgres ran stock settings (`shared_buffers` 128MB, `work_mem`
+4MB, no preloaded libraries) until the 2026-12-02 performance pass
+(`docs/perf/2026-12-02/`). That release adds a `command:` list to the postgres
+service in `infra/docker-compose.prod.yml` (memory: `shared_buffers=1GB`,
+`effective_cache_size=6GB`, `work_mem=16MB`, `maintenance_work_mem=256MB`;
+visibility: `shared_preload_libraries=pg_stat_statements,auto_explain`,
+`auto_explain.log_min_duration=250ms`, `log_min_duration_statement=250ms`,
+`track_io_timing=on`), and the migration
+`20261203015131_perf_fk_indexes_pg_stat_statements`, which creates nine
+foreign-key indexes and the `pg_stat_statements` extension.
+
+**What the deploy does.** A changed service definition changes postgres's
+compose hash, so step 5 of §4.1 (`up -d --wait postgres`) **recreates Postgres
+once**, under the still-running old app: about 45 s of errors, the same cost
+measured for the 1.2.0 and 1.3.0 recreates. The new settings take effect on
+that restart, and the migration runs right after it. The list is literal, so
+later deploys leave postgres up (`compose-hash-stability.sh`). Ship it in a
+quiet hour.
+
+**Owner steps, before that deploy** (read-only; the pipeline does the rest):
+
+1. Memory headroom. `free -g` on Loki: `shared_buffers=1GB` is taken from
+   available memory at start. 2026-12-02 showed 6.3 GB available on the
+   15.9 GB host; below about 3 GB available, say so before deploying.
+2. The superuser the migration needs. `CREATE EXTENSION pg_stat_statements`
+   needs a superuser, and the migration runs as `cellar`:
+   ```bash
+   docker exec cellar-prod-postgres-1 psql -U cellar -d cellar -tAc \
+     "select rolsuper from pg_roles where rolname = 'cellar'"
+   ```
+   `t` (expected: `cellar` is the image's bootstrap user) means nothing to do.
+   If it prints `f`, a superuser runs
+   `CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;`
+   in the `cellar` database **before** the deploy; the migration's own
+   `IF NOT EXISTS` is then a no-op and needs no privilege.
+3. Is the data disk an SSD? `random_page_cost` was left at its default (4)
+   because nothing in the repository says. Find the device that holds Docker's
+   volumes (`df /var/lib/docker`), then:
+   ```bash
+   cat /sys/block/<dev>/queue/rotational     # e.g. sdc; 0 = SSD, 1 = spinning
+   ```
+   On `0`, a follow-up commit can add `-c random_page_cost=1.1` to the same
+   list (another one-time recreate). On `1`, leave it.
+
+**Verify, after the deploy:**
+
+```bash
+P="docker exec cellar-prod-postgres-1 psql -U cellar -d cellar -tAc"
+$P "show shared_buffers"                          # 1GB
+$P "show shared_preload_libraries"                # pg_stat_statements,auto_explain
+$P "select count(*) from pg_stat_statements"      # > 0 once traffic arrives
+$P "select count(*) from pg_indexes where indexname in ('idx_check_ins_place_id','idx_item_image_file_id')"   # 2
+docker logs --since 1h cellar-prod-postgres-1 2>&1 | grep -E 'duration: [0-9.]+ ms' | tail   # slow statements, if any
+```
+
+Top statements by total time, for the next performance pass:
+`select calls, round(total_exec_time) ms, round(mean_exec_time::numeric,1) mean, left(query,80) from pg_stat_statements order by total_exec_time desc limit 10;`
+
+**Rolling back.** Revert the `command:` list in a commit; that deploy
+recreates Postgres once more on stock settings. The extension and indexes can
+stay: without the preload, reading the `pg_stat_statements` view errors, and
+nothing in the application reads it. A `shared_buffers` value the host cannot
+allocate shows as postgres failing `up --wait` in step 5. The app containers
+are not touched, but check the database is up: if it is not, start it from the
+previous release's tree (`cd ~/cellar-prod/releases/<previous sha>`, then §4.1's
+`$C up -d --wait postgres`) and fix forward.
 
 ## 5. Verifying the deploy
 

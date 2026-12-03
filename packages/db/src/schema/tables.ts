@@ -198,6 +198,8 @@ END`),
 	index("idx_cellar_items_spirit_id").using("btree", table.spiritId.asc().nullsLast()),
 	index("idx_cellar_items_tea_id").using("btree", table.teaId.asc().nullsLast()),
 	index("idx_cellar_items_wine_id").using("btree", table.wineId.asc().nullsLast()),
+	index("idx_cellar_items_created_by").using("btree", table.createdBy.asc().nullsLast()),
+	index("idx_cellar_items_source_place_id").using("btree", table.sourcePlaceId.asc().nullsLast()),
 check("cellar_items_source_type_check", sql`(source_type = ANY (ARRAY['manual'::text, 'menu_discovery'::text, 'menu_scan'::text, 'import'::text]))`),check("Ensure exactly one item Id", sql`(num_nonnulls(beer_id, wine_id, spirit_id, coffee_id, sake_id, tea_id) = 1)`),check("Percentage remaining between 0 and 100", sql`((percentage_remaining >= (0)::numeric) AND (percentage_remaining <= (100)::numeric))`),check("cellar_items_drink_window", sql`((drink_from IS NULL) OR (drink_until IS NULL) OR (drink_from <= drink_until))`),check("cellar_items_price_amount_nonnegative", sql`((price_amount IS NULL) OR (price_amount >= (0)::numeric))`),check("cellar_items_price_currency_with_amount", sql`((price_amount IS NULL) = (price_currency IS NULL))`),check("cellar_items_location_length", sql`((location IS NULL) OR (char_length(location) <= 80))`),check("cellar_items_level_before_empty_range", sql`((level_before_empty IS NULL) OR ((level_before_empty > (0)::numeric) AND (level_before_empty <= (100)::numeric)))`),]);
 
 export const cellarOwners = pgTable("cellar_owners", {
@@ -256,6 +258,8 @@ export const checkIns = pgTable("check_ins", {
 	index("idx_check_ins_tea_id").using("btree", table.teaId.asc().nullsLast()),
 	index("idx_check_ins_photo_file_id").using("btree", table.photoFileId.asc().nullsLast()),
 	index("idx_check_ins_recipe_id").using("btree", table.recipeId.asc().nullsLast()),
+	index("idx_check_ins_created_by_id").using("btree", table.createdById.asc().nullsLast()),
+	index("idx_check_ins_place_id").using("btree", table.placeId.asc().nullsLast()),
 check("check_ins_one_item", sql`(num_nonnulls(wine_id, beer_id, spirit_id, coffee_id, sake_id, tea_id, recipe_id) <= 1)`),check("check_ins_score_half_stars", sql`((score IS NULL) OR (score = ANY (ARRAY[(0.5)::double precision, (1)::double precision, (1.5)::double precision, (2)::double precision, (2.5)::double precision, (3)::double precision, (3.5)::double precision, (4)::double precision, (4.5)::double precision, (5)::double precision])))`),check("check_ins_note_length", sql`((note IS NULL) OR (char_length(note) <= 2000))`),check("check_ins_tags_count", sql`(cardinality(tags) <= 12)`),]);
 
 // X03 follow-up: a removed drink log, kept for its Undo
@@ -450,6 +454,8 @@ export const itemImage = pgTable("item_image", {
 	index("idx_item_image_spirit_id").using("btree", table.spiritId.asc().nullsLast()),
 	index("idx_item_image_tea_id").using("btree", table.teaId.asc().nullsLast()),
 	index("idx_item_image_wine_id").using("btree", table.wineId.asc().nullsLast()),
+	index("idx_item_image_file_id").using("btree", table.fileId.asc().nullsLast()),
+	index("idx_item_image_user_id").using("btree", table.userId.asc().nullsLast()),
 check("Ensure at least one item Id", sql`(num_nonnulls(beer_id, wine_id, spirit_id, coffee_id, sake_id, tea_id) = 1)`),]);
 
 export const itemMatchSuggestions = pgTable("item_match_suggestions", {
@@ -500,6 +506,7 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	draftFields: jsonb("draft_fields"),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
+	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
 ]);
 
@@ -523,6 +530,7 @@ export const itemReviews = pgTable("item_reviews", {
 	index("idx_item_reviews_spirit_id").using("btree", table.spiritId.asc().nullsLast()),
 	index("idx_item_reviews_tea_id").using("btree", table.teaId.asc().nullsLast()),
 	index("idx_item_reviews_wine_id").using("btree", table.wineId.asc().nullsLast()),
+	index("idx_item_reviews_user_id").using("btree", table.userId.asc().nullsLast()),
 check("Ensure one item_id present", sql`(num_nonnulls(beer_id, wine_id, spirit_id, coffee_id, sake_id, tea_id) = 1)`),check("Score in allowed values", sql`(score = ANY (ARRAY[(0.5)::double precision, ((1)::numeric)::double precision, (1.5)::double precision, ((2)::numeric)::double precision, (2.5)::double precision, ((3)::numeric)::double precision, (3.5)::double precision, ((4)::numeric)::double precision, (4.5)::double precision, ((5)::numeric)::double precision]))`),]);
 
 export const itemVectors = pgTable("item_vectors", {
@@ -753,6 +761,7 @@ export const placeGooglePhotos = pgTable("place_google_photos", {
 	createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),
 }, (table) => [
 	index("idx_pgp_place_id").using("btree", table.placeId.asc().nullsLast()),
+	index("idx_place_google_photos_storage_file_id").using("btree", table.storageFileId.asc().nullsLast()),
 	uniqueIndex("unique_place_photo").using("btree", table.placeId.asc().nullsLast(), table.googlePhotoName.asc().nullsLast()),
 ]);
 

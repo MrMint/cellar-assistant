@@ -116,6 +116,30 @@ describe("invokeActorOverSidecar", () => {
     await expect(call()).rejects.toBe(refused);
   });
 
+  it("sends extra headers (a traceparent) without letting them replace the token or content type", async () => {
+    respondWith(200, "null");
+    await invokeActorOverSidecar({
+      baseUrl: "http://sidecar:3500/v1.0",
+      actorType: "FileActor",
+      actorId: "x",
+      method: "get",
+      args: [],
+      timeoutMs: 1_000,
+      apiToken: "s3cret",
+      headers: {
+        traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "dapr-api-token": "forged",
+        "content-type": "text/plain",
+      },
+    });
+    const sent = new Headers(requests[0]?.init.headers);
+    expect(sent.get("traceparent")).toBe(
+      "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    );
+    expect(sent.get("dapr-api-token")).toBe("s3cret");
+    expect(sent.get("content-type")).toBe("application/json");
+  });
+
   it("presents the sidecar's API token when it has one, and no header when it does not", async () => {
     respondWith(200, "null");
     await invokeActorOverSidecar({
