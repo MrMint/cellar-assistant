@@ -155,3 +155,49 @@ export const frameHint = (
       return "Hold steady";
   }
 };
+
+/** The side of the live picture's light sample (px): a mean needs no detail. */
+export const LIGHT_SAMPLE_SIDE = 48;
+
+/** Mean luma alone, for the live light meter: no Laplacian. */
+export const meanLuma = (pixels: FramePixels): number => {
+  const { data, width, height } = pixels;
+  const count = width * height;
+  if (count === 0) return 0;
+  let sum = 0;
+  for (let p = 0; p < count * 4; p += 4) {
+    sum +=
+      0.299 * (data[p] ?? 0) +
+      0.587 * (data[p + 1] ?? 0) +
+      0.114 * (data[p + 2] ?? 0);
+  }
+  return sum / count;
+};
+
+/**
+ * The live picture's darkness, with hysteresis so the torch hint does not
+ * flicker: `streak` samples in a row below `darkMeanLuma` turn it dark, and
+ * as many above `lightMeanLuma` turn it back.
+ */
+export type LightState = { dark: boolean; run: number };
+
+export const LIGHT_METER = {
+  darkMeanLuma: QUALITY_THRESHOLDS.darkMeanLuma,
+  lightMeanLuma: 60,
+  streak: 2,
+} as const;
+
+export const nextLight = (
+  state: LightState,
+  luma: number,
+  meter: typeof LIGHT_METER = LIGHT_METER,
+): LightState => {
+  const against = state.dark
+    ? luma > meter.lightMeanLuma
+    : luma < meter.darkMeanLuma;
+  if (!against) return state.run === 0 ? state : { dark: state.dark, run: 0 };
+  const run = state.run + 1;
+  return run >= meter.streak
+    ? { dark: !state.dark, run: 0 }
+    : { ...state, run };
+};

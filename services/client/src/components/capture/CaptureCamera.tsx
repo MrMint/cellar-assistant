@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
+import { useLightMeter } from "@/hooks/useLightMeter";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -191,6 +192,11 @@ export function CaptureCamera({
 
   const failed = camera.status.kind === "failed" ? camera.status : null;
   const live = videoReady && failed === null;
+  // Torch hint: a dark picture on a camera with a light that is off.
+  const tooDark = useLightMeter({
+    sampleFrame,
+    active: live && torchSupported && !torchEnabled,
+  });
   const glassChip =
     "inline-flex h-7 items-center gap-1.5 rounded-full bg-glass px-3 t-cap font-semibold text-on-glass";
 
@@ -290,6 +296,12 @@ export function CaptureCamera({
                   )}
                 </p>
               )}
+              {tooDark && (
+                <p role="status" className={glassChip}>
+                  <Idea aria-hidden className="size-4" />
+                  Too dark — try the light
+                </p>
+              )}
               {overlay}
             </div>
           </>
@@ -343,6 +355,7 @@ export function CaptureCamera({
               className={cn(
                 "flex h-11 min-w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-edge px-2 text-ink-2 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
                 torchEnabled && "border-edge-2 bg-sel text-ink",
+                tooDark && "border-act-ink text-ink motion-safe:animate-pulse",
               )}
             >
               <Idea

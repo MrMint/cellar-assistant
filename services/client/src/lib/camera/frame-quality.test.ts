@@ -4,7 +4,10 @@ import {
   checkFrame,
   type FramePixels,
   frameHint,
+  type LightState,
+  meanLuma,
   measureFrame,
+  nextLight,
   QUALITY_SAMPLE_SIDE,
 } from "./frame-quality.ts";
 
@@ -142,5 +145,34 @@ describe("frameHint", () => {
       frameHint("glare", { subject: "page" }),
       "Glare — tilt the page",
     );
+  });
+});
+
+describe("live light meter", () => {
+  test("meanLuma of a flat frame is its value", () => {
+    assert.ok(Math.abs(meanLuma(frame(() => 30, 8, 8)) - 30) < 0.01);
+    assert.equal(meanLuma({ data: [], width: 0, height: 0 }), 0);
+  });
+
+  test("dark only after a streak, light only after a streak", () => {
+    let state: LightState = { dark: false, run: 0 };
+    state = nextLight(state, 20);
+    assert.equal(state.dark, false, "one dark sample is not dark");
+    state = nextLight(state, 20);
+    assert.equal(state.dark, true);
+    state = nextLight(state, 50);
+    assert.equal(state.dark, true, "between the thresholds stays dark");
+    state = nextLight(state, 80);
+    assert.equal(state.dark, true);
+    state = nextLight(state, 80);
+    assert.equal(state.dark, false);
+  });
+
+  test("a bright sample breaks a dark streak", () => {
+    let state: LightState = { dark: false, run: 0 };
+    state = nextLight(state, 20);
+    state = nextLight(state, 120);
+    state = nextLight(state, 20);
+    assert.equal(state.dark, false);
   });
 });
