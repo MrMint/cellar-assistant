@@ -46,6 +46,7 @@ import {
   wineVariety,
 } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
+import { pinId, waitForStarterCellars } from "./seed-accounts.ts";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgres://cellar:cellar@localhost:5433/cellar";
@@ -62,7 +63,8 @@ const TEST_PASSWORD = "123456789";
  * a coin toss.
  *
  * better-auth mints its own id on sign-up and there is no hook to seed one, so
- * `pinId` below moves the row afterwards — see its comment.
+ * `pinId` (`./seed-accounts.ts`) moves the row afterwards, and the starter
+ * cellar sign-up queued for it — see its comment.
  */
 const TEST_ACCOUNTS = [
   {
@@ -217,64 +219,6 @@ const signUp = async (
 };
 
 /**
- * Move a freshly signed-up account onto its fixed id.
- *
- * better-auth generates the id (`advanced.database.generateId` in
- * `src/auth/auth.ts`) and offers no way to supply one, so the row is created and
- * then moved. Delete-and-reinsert rather than `UPDATE "user" SET id = …`,
- * because `account.user_id` and `session.user_id` have no `ON UPDATE CASCADE`
- * and the check fires at the end of the statement that moved the parent.
- *
- * Safe precisely because the account is seconds old: the only rows referencing
- * it are its own `account` and `session`, and the 31 domain foreign keys point
- * at nothing yet. The scrypt hash better-auth just computed is carried across
- * verbatim, so this changes the row's id and nothing else — sign-in still goes
- * through the same verifier with the same hash.
- *
- * A no-op when the id is already right, which is what makes re-running safe.
- */
-const pinId = async (
-  db: ReturnType<typeof createDb>,
-  email: string,
-  wanted: string,
-): Promise<"pinned" | "already"> => {
-  const current = await db.execute<{
-    id: string;
-    name: string;
-    email_verified: boolean;
-    role: string;
-    locale: string | null;
-    disabled: boolean;
-    password: string | null;
-  }>(sql`
-    select u.id, u.name, u.email_verified, u.role, u.locale, u.disabled,
-           a.password
-      from "user" u
-      left join account a
-        on a.user_id = u.id and a.provider_id = 'credential'
-     where u.email = ${email}
-  `);
-  const row = current.rows[0];
-  if (row === undefined) throw new Error(`[seed] no user row for ${email}`);
-  if (row.id === wanted) return "already";
-
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`delete from "user" where id = ${row.id}::uuid`);
-    await tx.execute(sql`
-      insert into "user" (id, name, email, email_verified, role, locale, disabled)
-      values (${wanted}::uuid, ${row.name}, ${email}, ${row.email_verified},
-              ${row.role}, ${row.locale}, ${row.disabled})
-    `);
-    await tx.execute(sql`
-      insert into account (id, account_id, provider_id, user_id, password, updated_at)
-      values (gen_random_uuid(), ${wanted}, 'credential', ${wanted}::uuid,
-              ${row.password}, now())
-    `);
-  });
-  return "pinned";
-};
-
-/**
  * Give an existing account its fixture display name.
  *
  * `signUp` sets the name only when it *creates* the account; an account that
@@ -307,14 +251,21 @@ const seedTestAccounts = async (): Promise<void> => {
   console.log("[seed] test accounts:");
   const db = createDb(DATABASE_URL);
   try {
+    const moved: string[] = [];
     for (const account of TEST_ACCOUNTS) {
       const outcome = await signUp(account.email, account.name);
       const pinned = await pinId(db, account.email, account.id);
+      if (pinned === "pinned") moved.push(account.id);
       const named = await pinName(db, account.id, account.name);
       console.log(
         `  ${account.email.padEnd(20)} ${outcome}, id ${pinned} (${account.id}), name ${named} (${account.name})`,
       );
     }
+    // A moved account's starter cellar was re-queued by `pinId`; wait for it,
+    // so whatever runs next (a fixture stage) finds it.
+    await waitForStarterCellars(db, moved);
+    if (moved.length > 0)
+      console.log(`  starter cellars made for ${moved.length} account(s)`);
   } finally {
     await db.$client.end();
   }

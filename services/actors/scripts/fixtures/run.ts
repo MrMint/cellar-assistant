@@ -152,8 +152,7 @@ async function outboxMark(): Promise<string> {
 
 /**
  * Wait until no job the stages enqueued (seq > `after`) is due or delivering. Jobs from before
- * (dev:seed's) are not waited on: on a fresh database dev:seed's starter-cellar jobs fail on every
- * retry (hand-off H-6, ruling L16a), and waiting on them would hang the apply. A job that has
+ * (dev:seed's) are not waited on: dev:seed waits for its own (its starter cellars). A job that has
  * already failed once is not waited on either: with no AI provider reachable (no `ollama serve`),
  * every embedding and review job retries for as long as the outbox keeps it, and the apply would
  * never settle. Every job still retrying or dead is named in a WARN either way.
@@ -204,12 +203,9 @@ async function outboxWait(after: string): Promise<void> {
         for (const f of failing.rows) {
           const what =
             f.status === "dead" ? "dead" : "retrying after a failure";
-          const known =
-            f.before && f.job === "CellarActor.createStarter"
-              ? " (known: dev:seed's starter cellars, hand-off H-6)"
-              : f.before
-                ? " (from before the stages; not waited on)"
-                : "";
+          const known = f.before
+            ? " (from before the stages; not waited on)"
+            : "";
           process.stderr.write(
             `WARN ${f.n} outbox job(s) ${f.job} ${what}; the fixture holds them unfinished${known}\n`,
           );

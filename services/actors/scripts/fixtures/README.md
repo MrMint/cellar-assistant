@@ -57,17 +57,16 @@ it, the ones the stages enqueued. Jobs from before (dev:seed's) are not waited o
 fails and is rescheduled for later does not hold the wait either. Afterwards it prints a `WARN`
 naming every job still retrying or dead, which the fixture (and its snapshot) holds unfinished.
 
-**Known (hand-off H-6, ruling L16a):** on a fresh database `dev:seed` gives `test` and `test2` no
-starter cellar. Sign-up enqueues `CellarActor.createStarter` for the id better-auth minted;
-`seed.ts` then moves the account to its fixed id, so the job fails its foreign key on every retry.
-`dev:seed` is not changed in this build (the e2e suite runs on what it makes), so `first-run` is
-the two accounts with no cellar, and every apply prints that `WARN`, marked as known. Jobs that
-need the AI provider (vectors, insights, place review) also retry when no provider is running.
+Sign-up enqueues `CellarActor.createStarter` for the id better-auth minted; `seed.ts` then moves
+the account to its fixed id (`seed-accounts.ts`), and moves the job with it, so `dev:seed` ends
+with both accounts' starter cellars made (it waits for them). Before that fix (hand-off H-6) the
+job failed its foreign key on every retry and every apply printed a `WARN` for it. Jobs that
+need the AI provider (vectors, insights, place review) retry when no provider is running.
 
 ## The snapshot key
 
 A hash of: the fixture name, `CELLAR_FIXTURE_TODAY`, every file under this folder (tests and this
-README aside), `scripts/demo-seed*.ts`, `scripts/seed.ts`, `scripts/reference-data.json`, and the
+README aside), `scripts/demo-seed*.ts`, `scripts/seed.ts`, `scripts/seed-accounts.ts`, `scripts/reference-data.json`, and the
 migration ledger head (the newest migration in `packages/db/migrations`).
 
 **Limit:** `services/actors/src` is not in the key. If you change how the app writes (an actor's

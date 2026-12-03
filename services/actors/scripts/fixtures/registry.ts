@@ -20,7 +20,7 @@ import {
 export const FIXTURES: readonly Fixture[] = [
   {
     name: "first-run",
-    line: "dev:seed alone: the test and test2 accounts and nothing else",
+    line: "dev:seed alone: the test and test2 accounts, each with its starter cellar",
     runs: [],
   },
   {

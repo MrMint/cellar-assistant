@@ -3,8 +3,9 @@
  * writes, so a snapshot is reused only when re-running the stages would make the same data.
  *
  * In it: the fixture name, `CELLAR_FIXTURE_TODAY`, every file under `scripts/fixtures/` (tests
- * and the README aside), `scripts/demo-seed*.ts`, `scripts/seed.ts`, `scripts/reference-data.json`
- * and the migration ledger head (the newest entry under `packages/db/migrations`).
+ * and the README aside), `scripts/demo-seed*.ts`, `scripts/seed.ts`,
+ * `scripts/seed-accounts.ts`, `scripts/reference-data.json` and the migration ledger head (the
+ * newest entry under `packages/db/migrations`).
  *
  * NOT in it: `services/actors/src`. A change to how the app writes (an actor's defaults, a
  * trigger) does not invalidate a snapshot; apply with `--rebuild` after one. The README says so.
@@ -51,6 +52,7 @@ export function keyFiles(roots: KeyRoots = DEFAULT_ROOTS): string[] {
     if (
       (name.startsWith("demo-seed") && name.endsWith(".ts")) ||
       name === "seed.ts" ||
+      name === "seed-accounts.ts" ||
       name === "reference-data.json"
     ) {
       files.push(join(roots.scriptsDir, name));
