@@ -76,6 +76,18 @@ export type ReadTarget = {
 export type DeletedFile = { readonly id: string };
 
 /**
+ * perf-1202 contract C1: what {@link FileActorInterface.read} answers — the
+ * row and a browser GET URL in one call, so a page pays one `FileActor` call
+ * per file instead of `get` plus `presignRead`.
+ */
+export type FileReadDto = {
+  readonly file: FileDto;
+  readonly url: string;
+  /** ISO-8601. */
+  readonly expiresAt: string;
+};
+
+/**
  * G32's upload kind for a photo taken only to search with (`/search`'s Photo
  * button, the onboarding wizard's display-photo match). Such a file is
  * verified and then never attached: its whole use is one
@@ -108,6 +120,12 @@ export type FileActorInterface = {
    * a page.
    */
   presignRead(ctx: Ctx): Promise<ReadTarget>;
+  /**
+   * perf-1202 contract C1: {@link get} and {@link presignRead} in one turn.
+   * The same visibility check, the same "verified first" rule and the same
+   * errors as `presignRead`.
+   */
+  read(ctx: Ctx): Promise<FileReadDto>;
   delete(ctx: Ctx): Promise<void>;
   /**
    * F-89: a browser GET URL for each **profile picture** in `filter.fileIds`,
@@ -177,6 +195,14 @@ export type InternalFileActorInterface = {
    * — an answer, not an error, since reading them again would not help.
    */
   placeholder(ctx: Ctx): Promise<FilePlaceholder>;
+  /**
+   * perf-1202 contract C2: the owner of a table that makes this file
+   * readable to others (`item_image` → `ItemActor`, `place_google_photos` →
+   * `PlaceActor`, `user.avatar_file_id` → `UserActor`) calls this after its
+   * write commits, so the activation drops the referent facts it holds.
+   * Idempotent; a missing row is not an error. Awaited on a revoke.
+   */
+  referentsChanged(ctx: Ctx): Promise<void>;
 };
 
 /** What `FileActor.placeholder` answers. */
@@ -200,6 +226,7 @@ export const FileActorDescriptor: ActorDescriptor<
     createUploadTarget: { timeoutMs: 30_000 },
     verify: { timeoutMs: 30_000 },
     presignRead: {},
+    read: {},
     delete: {},
     presignAvatars: {},
   },
@@ -208,5 +235,6 @@ export const FileActorDescriptor: ActorDescriptor<
     discardSearchPhoto: {},
     // One read of the whole object (at most MAX_UPLOAD_BYTES) and a resize.
     placeholder: { timeoutMs: 30_000 },
+    referentsChanged: {},
   },
 };

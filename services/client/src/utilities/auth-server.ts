@@ -54,3 +54,16 @@ export async function getServerUser(): Promise<ServerUser> {
 
   return user;
 }
+
+/**
+ * The signed-in viewer's id, redirecting to `/sign-in` like
+ * {@link getServerUser} when the request is anonymous.
+ *
+ * perf-1202 contract C3: a page that only needs the id (or the signed-in
+ * gate) calls this instead of {@link getServerUser}. This first version
+ * delegates to the session; stream S5 reimplements it from the API JWT's
+ * `sub`, so it stops costing a `/get-session` round trip.
+ */
+export async function getViewerId(): Promise<string> {
+  return (await getServerUser()).id;
+}

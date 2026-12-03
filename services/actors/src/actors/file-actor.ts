@@ -154,6 +154,7 @@ import {
   type FileActorInterface,
   type FileDto,
   type FilePlaceholder,
+  type FileReadDto,
   ForbiddenError,
   type InternalFileActorInterface,
   type ReadTarget,
@@ -645,6 +646,23 @@ export class FileActor
       url: await sign(aggregate.file.key),
       expiresAt: expiresAt.toISOString(),
     };
+  }
+
+  /**
+   * perf-1202 contract C1 — lead stub: `get` plus `presignRead`. Stream S3
+   * makes it one visibility check and one turn.
+   */
+  async read(ctx: Ctx): Promise<FileReadDto> {
+    const target = await this.presignRead(ctx);
+    return { file: await this.get(ctx), ...target };
+  }
+
+  /**
+   * perf-1202 contract C2 — lead stub: nothing is cached yet, so there is
+   * nothing to drop. Stream S3 caches the referent facts and drops them here.
+   */
+  async referentsChanged(_ctx: Ctx): Promise<void> {
+    // Intentionally empty until S3 lands the cache.
   }
 
   /** The row itself — metadata only, no signed URL. */
