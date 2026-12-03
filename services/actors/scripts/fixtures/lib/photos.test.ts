@@ -5,10 +5,14 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ITEMS as DEMO_ITEMS } from "../../demo-seed-data.ts";
+import { LABELLED } from "../corpus/labelled.ts";
 import { scaleCorpus } from "../corpus/scale.ts";
 import { PHOTOS_DIR, readAttribution, readWanted } from "./photos.ts";
 
 const keys = new Set(scaleCorpus().items.map((i) => i.key));
+/** A photo of a real product demo already has attaches to demo's item. */
+const demoKeys = new Set(DEMO_ITEMS.map((i) => i.key));
 
 describe("photos/WANTED.json", () => {
   const wanted = readWanted();
@@ -28,11 +32,33 @@ describe("photos/WANTED.json", () => {
 describe("photos/ATTRIBUTION.json", () => {
   it("names corpus items and files on disk, under an open licence", () => {
     for (const a of readAttribution()) {
-      expect(keys.has(a.item), a.item).toBe(true);
+      expect(keys.has(a.item) || demoKeys.has(a.item), a.item).toBe(true);
       expect(existsSync(`${PHOTOS_DIR}${a.file}`), a.file).toBe(true);
       expect(a.source).not.toBe("");
       expect(a.author).not.toBe("");
       expect(a.licence).toMatch(/^(CC0|Public domain|CC BY(-SA)?( [0-9.]+)?)$/);
     }
+  });
+
+  it("puts each photo on an item named for its label (FR-8, W-4)", () => {
+    const items = new Map(scaleCorpus().items.map((i) => [i.key, i]));
+    for (const a of readAttribution()) {
+      const item = items.get(a.item);
+      if (item === undefined) continue; // a demo item: a real product already
+      const label = LABELLED[a.item];
+      expect(label, `${a.file} → ${a.item} has no label reading`).toBeDefined();
+      expect(item.name).toBe(label?.name);
+      expect(item.brand).toBe(label?.brand);
+      // A label that can't be read names no producer.
+      if (label?.legible === false) expect(item.brand).toBe("");
+    }
+  });
+
+  it("reads every label once: no reading without a photo, one item per product", () => {
+    const photographed = new Set(readAttribution().map((a) => a.item));
+    for (const key of Object.keys(LABELLED))
+      expect(photographed.has(key), key).toBe(true);
+    const names = Object.values(LABELLED).map((l) => l.name);
+    expect(new Set(names).size).toBe(names.length);
   });
 });

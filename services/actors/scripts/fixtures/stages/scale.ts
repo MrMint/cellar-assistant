@@ -6,7 +6,11 @@
  * one sent friend request (L2, L15, L19). Photos listed in `../photos/ATTRIBUTION.json` are
  * uploaded and attached last (MC-photos); with none listed, items show the placeholder.
  *
- *   node stages/scale.ts            # under the environment `dev:seed:demo` gets, after `demo`
+ *   bun run dev:fixture full        # demo, then this; from the worktree root
+ *
+ * Run it through `bun run dev:fixture` (`stack.sh fixture`), which sets the four variables the
+ * fixture scripts refuse to run without (FR-4): DATABASE_URL, BETTER_AUTH_URL, GRAPHQL_API_URL and
+ * AUTH_TRUSTED_ORIGIN. A bare `node stages/scale.ts` stops at the first of them.
  *
  * ## Through the API, as each user
  *
@@ -22,6 +26,9 @@
  *  3. **Backdated `created_at`** on reviews and cellar bottles: neither has a date field in the
  *     API, and a year of activity all stamped today would look fake (as `demo` does). Drink logs
  *     are backdated through the API (`logDrink(drankAt:)`).
+ *  4. **Settled dates** (FR-9): last, `settleDates` from `demo.ts` puts back each review's
+ *     `updated_at` (a trigger resets it on every update) and moves tier-list entries, lists and
+ *     list history this apply stamped onto days in the past.
  *
  * Reads (ids, what already exists) go to Postgres too.
  *
@@ -32,7 +39,10 @@
  * run on the same database skips what is there. The friends' band reorders are the exception:
  * each apply makes them again.
  */
-import { USERS as DEMO_USERS } from "../../demo-seed-data.ts";
+import {
+  ITEMS as DEMO_ITEMS,
+  USERS as DEMO_USERS,
+} from "../../demo-seed-data.ts";
 import {
   type ScaleCorpus,
   scaleCorpus,
@@ -52,6 +62,7 @@ import {
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import { loadPhotos } from "../lib/photos.ts";
 import type { StageInfo } from "../types.ts";
+import { settleDates } from "./demo.ts";
 
 const EMAILS: Record<UserKey, string> = {
   ...(Object.fromEntries(DEMO_USERS.map((u) => [u.key, u.email])) as Record<
@@ -270,7 +281,7 @@ async function stepItems(c: ScaleCorpus): Promise<void> {
             itemId: fixtureId(`item:${i.key}`),
             name: i.name,
             country: i.country,
-            brandName: i.brand,
+            ...(i.brand === "" ? {} : { brandName: i.brand }),
             attributes: i.attrs,
             ...(i.description === undefined
               ? {}
@@ -331,6 +342,8 @@ async function stepPlaces(c: ScaleCorpus): Promise<void> {
           region: p.region,
           postcode: p.postcode,
           countryCode: "US",
+          ...(p.phone === undefined ? {} : { phone: p.phone }),
+          ...(p.website === undefined ? {} : { website: p.website }),
         },
       },
       "CreatePlacePayload",
@@ -583,10 +596,18 @@ async function stepMoves(c: ScaleCorpus): Promise<void> {
   }
 }
 
+/** A photo may name a corpus item or one of demo's (a real product whose label it shows). */
 async function stepPhotos(c: ScaleCorpus): Promise<void> {
   const byKey = new Map(c.items.map((i) => [i.key, i]));
+  const demo = new Map(DEMO_ITEMS.map((i) => [i.key, i]));
+  for (const i of demo.values()) {
+    const row = await one<{ id: string }>(
+      sql`select id from ${sql.raw(TABLE[i.type] ?? "")} where name = ${i.name} order by created_at limit 1`,
+    );
+    if (row !== undefined) ids.item.set(i.key, row.id);
+  }
   const n = await loadPhotos(EMAILS.me, (key) => {
-    const i = byKey.get(key);
+    const i = byKey.get(key) ?? demo.get(key);
     if (i === undefined) throw new Error(`photo for unknown item ${key}`);
     return { id: need(ids.item, key, "item"), type: i.type };
   });
@@ -622,6 +643,7 @@ const STEPS: readonly [string, (c: ScaleCorpus) => Promise<void>][] = [
 ];
 
 async function main(): Promise<void> {
+  const since = new Date(Date.now() - 1000);
   const c = scaleCorpus();
   console.log(`[scale] today ${isoDate(env().today)}  api ${env().apiUrl}`);
   for (const [name, step] of STEPS) {
@@ -635,6 +657,7 @@ async function main(): Promise<void> {
     console.log(
       `  ${step.padEnd(20)} ${String(t.created).padStart(4)} created  ${String(t.kept).padStart(4)} kept`,
     );
+  await settleDates(since);
   await report();
 }
 
