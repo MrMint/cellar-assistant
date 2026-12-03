@@ -144,6 +144,18 @@ export function afterHistorySettles(change: () => void): void {
   setTimeout(() => whenSettled(change), 0);
 }
 
+/**
+ * Whether the current history entry is an overlay's. A navigation made from
+ * inside an overlay that stays on the same path replaces that entry (rather
+ * than popping it and then pushing, which races Next's own popstate), so
+ * Back from the next page goes to the page the overlay was over. Next's
+ * push and replace do not carry custom state over, so the entry stops being
+ * an overlay's once the navigation lands.
+ */
+export const onOverlayEntry = (): boolean =>
+  typeof window !== "undefined" &&
+  overlayIdOf(window.history.state) !== undefined;
+
 /** The layer on top, if any. */
 export const topLayer = (): Layer | undefined => stack.at(-1);
 
