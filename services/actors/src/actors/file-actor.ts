@@ -294,6 +294,16 @@ export class FileActor
   readonly #binding: FilesBinding;
 
   /**
+   * perf-1202 (B4): "a public referent names this file", once a read has
+   * found one. Only the positive answer is held — a negative is re-read on
+   * every call, so a grant is seen at once — and the owners of the
+   * referencing rows drop it through {@link referentsChanged} when they
+   * revoke one. Loaded lazily on the first non-uploader read, never on
+   * activation. The avatar and check-in referents are not held at all.
+   */
+  #publicReferent = false;
+
+  /**
    * `filesBinding` is the fourth, defaulted parameter `ActorBase` leaves room
    * for: production gets the real binding; `file-actor.test.ts` passes a fake,
    * because the no-Dapr harness (`src/lib/testing.ts`) has no sidecar for a
@@ -649,20 +659,34 @@ export class FileActor
   }
 
   /**
-   * perf-1202 contract C1 — lead stub: `get` plus `presignRead`. Stream S3
-   * makes it one visibility check and one turn.
+   * perf-1202 contract C1: the row and a browser GET URL in one turn, so a
+   * page pays one `FileActor` call per image instead of `get` plus
+   * `presignRead`. One visibility check, then the same "verified first" rule
+   * and the same signing as {@link presignRead}, so it can admit nothing
+   * either of those would refuse.
    */
   async read(ctx: Ctx): Promise<FileReadDto> {
-    const target = await this.presignRead(ctx);
-    return { file: await this.get(ctx), ...target };
+    const window = stableReadWindow(new Date(), readUrlWindowSettings());
+    const target = await this.#readTarget(
+      ctx,
+      (key) => this.#binding.presignGetPublic(key, window),
+      window.expiresAt,
+    );
+    return { file: fileRowToDto(this.requireAggregate().file), ...target };
   }
 
   /**
-   * perf-1202 contract C2 — lead stub: nothing is cached yet, so there is
-   * nothing to drop. Stream S3 caches the referent facts and drops them here.
+   * perf-1202 contract C2: the owner of a referencing row calls this after
+   * its write commits (`ItemActor` on detaching a public image, `PlaceActor`
+   * when a `place_google_photos` row stops naming this file), so the next
+   * read re-derives the fact instead of trusting {@link #publicReferent}.
+   *
+   * No authorization check, deliberately: it discloses nothing and changes
+   * nothing but this activation's memory, and the worst a stray call costs
+   * is one re-read. Idempotent, and a missing row is not an error.
    */
   async referentsChanged(_ctx: Ctx): Promise<void> {
-    // Intentionally empty until S3 lands the cache.
+    this.#publicReferent = false;
   }
 
   /** The row itself — metadata only, no signed URL. */
@@ -840,9 +864,11 @@ export class FileActor
    *
    * Rather than give `files` a `public` flag — new state, and a backfill for
    * every existing row — the rule is **derived** from the tables
-   * that reference the file. `FileActor` writes neither of them, so §1.3 says
-   * read them fresh per call rather than cache them; this query runs only on
-   * the path where the viewer is *not* the uploader.
+   * that reference the file. `FileActor` writes neither of them; this query
+   * runs only on the path where the viewer is *not* the uploader. Since
+   * perf-1202 the activation holds a *found* public referent (never a missing
+   * one), and the tables' owners drop it through `referentsChanged` when they
+   * revoke — see `#publicReferent`.
    *
    * The other three referents (`item_onboardings`' two label images and
    * `menu_scans`' two) are deliberately absent: both aggregates are owner-only,
@@ -900,6 +926,13 @@ export class FileActor
    * them becomes the oracle.
    */
   async #hasPublicReferent(): Promise<boolean> {
+    if (this.#publicReferent) return true;
+    this.#publicReferent = await this.#readPublicReferent();
+    return this.#publicReferent;
+  }
+
+  /** The fresh read behind {@link #hasPublicReferent}'s held answer. */
+  async #readPublicReferent(): Promise<boolean> {
     const [publicImage] = await this.db
       .select({ id: itemImage.id })
       .from(itemImage)

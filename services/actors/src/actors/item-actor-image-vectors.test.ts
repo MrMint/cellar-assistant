@@ -25,7 +25,10 @@ import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
 import type { EmbedImage } from "../lib/embedding-client.ts";
-import type { VerifyFile } from "../lib/file-verification.ts";
+import {
+  recordingFileReferentsChanged,
+  type VerifyFile,
+} from "../lib/file-verification.ts";
 import {
   seedItemImage,
   seedItemImageVector,
@@ -69,6 +72,8 @@ const actorFor = (
         throw new Error("no document embedding in this test");
       },
       embedImage,
+      undefined,
+      recordingFileReferentsChanged(),
     ),
   );
 
