@@ -5,12 +5,10 @@ import { AppBar } from "@/components/app/AppBar";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { DeleteTierListButton } from "@/components/tier-list/DeleteTierListButton";
 import { EditTierListClient } from "@/components/tier-list/EditTierListClient";
-import {
-  GetTierListEditQuery,
-  TierListViewerQuery,
-} from "@/components/tier-list/queries";
+import { GetTierListEditQuery } from "@/components/tier-list/queries";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
+import { getViewerId } from "@/utilities/auth-server";
 
 /**
  * `/tier-lists/[id]/edit` — List details as a page (Social-Lists 08; the
@@ -46,9 +44,9 @@ export default async function EditTierListPage({
   params: Promise<{ tierListId: string }>;
 }) {
   const { tierListId } = await params;
-  const [data, viewer] = await Promise.all([
+  const [data, viewerId] = await Promise.all([
     loadTierListEdit(tierListId),
-    apiServerQuery(TierListViewerQuery, {}),
+    getViewerId(),
   ]);
 
   const result = unwrapResult(data.tierList, "TierList");
@@ -58,7 +56,7 @@ export default async function EditTierListPage({
   }
   const tierList = result.data;
 
-  if (viewer.me?.id !== tierList.createdById) {
+  if (viewerId !== tierList.createdById) {
     return (
       <div className="flex flex-col gap-2">
         <AppBar title={tierList.name} parent={`/tier-lists/${tierList.id}`} />

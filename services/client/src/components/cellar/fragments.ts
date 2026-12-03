@@ -534,7 +534,7 @@ export const CellarListGroupFragment = graphql(
 
 /**
  * The whole list, a page at a time: the server page reads every page
- * (`loadWholeCellar`), because the arrangements the board draws (by maker,
+ * (`loadWholeCellar`: page 1, then the rest at once by `offset`), because the arrangements the board draws (by maker,
  * by style, my rating, jump to a letter) need every bottle and the API sorts
  * by none of them.
  */
@@ -544,6 +544,7 @@ export const GetCellarListQuery = graphql(
     $cellarId: ID!
     $first: Int!
     $after: String
+    $offset: Int
     $status: CellarItemStatus
     $search: String
   ) {
@@ -554,6 +555,7 @@ export const GetCellarListQuery = graphql(
         itemGroups(
           first: $first
           after: $after
+          offset: $offset
           sort: NAME_ASC
           status: $status
           search: $search

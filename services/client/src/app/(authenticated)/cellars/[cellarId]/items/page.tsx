@@ -17,11 +17,11 @@ import {
   loadNeedsDetailsCount,
   loadWholeCellar,
 } from "@/components/cellar/list/load";
-import { ViewerQuery } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getTimeZoneFromCookie } from "@/lib/time-zone/server";
+import { getViewerId } from "@/utilities/auth-server";
 import {
   itemsSearchParamsCache,
   parseCellarStatus,
@@ -79,9 +79,9 @@ export default async function CellarItemsPage({
   const searching = search.trim() !== "";
   const finished = status === "finished";
 
-  const [info, viewer, whole, needsDetails, timeZone] = await Promise.all([
+  const [info, viewerId, whole, needsDetails, timeZone] = await Promise.all([
     loadCellarInfo(cellarId),
-    apiServerQuery(ViewerQuery, {}),
+    getViewerId(),
     finished ? null : loadWholeCellar(cellarId, { search, status }),
     loadNeedsDetailsCount(cellarId),
     getTimeZoneFromCookie(),
@@ -105,7 +105,7 @@ export default async function CellarItemsPage({
   }
 
   const cellar = readFragment(CellarInfoFragment, result.data);
-  const canAdd = canAddToCellar(cellar, viewer.me?.id ?? null);
+  const canAdd = canAddToCellar(cellar, viewerId);
   const inCellar = cellar.itemCounts.total;
   const statusCounts: Record<CellarStatus, number> = {
     "in-cellar": inCellar,

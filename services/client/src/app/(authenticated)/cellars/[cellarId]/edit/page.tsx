@@ -6,9 +6,9 @@ import { ErrorState } from "@/components/app/EmptyState";
 import { canAddToCellar } from "@/components/cellar/adapter";
 import { EditCellarClient } from "@/components/cellar/EditCellarClient";
 import { GetCellarEditQuery } from "@/components/cellar/fragments";
-import { ViewerQuery } from "@/lib/api/cellars";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
+import { getServerUser, getViewerId } from "@/utilities/auth-server";
 
 /**
  * `/cellars/[cellarId]/edit` — the old `EditCellarClient` (`82450ad1`).
@@ -41,9 +41,9 @@ export default async function EditCellar({
   params: Promise<{ cellarId: string }>;
 }) {
   const { cellarId } = await params;
-  const [data, viewer] = await Promise.all([
+  const [data, viewerId] = await Promise.all([
     loadCellarEdit(cellarId),
-    apiServerQuery(ViewerQuery, {}),
+    getViewerId(),
   ]);
 
   const result = unwrapResult(data.cellar, "Cellar");
@@ -59,13 +59,12 @@ export default async function EditCellar({
   }
 
   const cellar = result.data;
-  const me = viewer.me;
   // X21: the page's h1 (the generateMetadata title's words), and Back to
   // the cellar on a cold open.
   const bar = (
     <AppBar title={cellar.name} parent={`/cellars/${cellar.id}/items`} />
   );
-  if (!canAddToCellar(cellar, me?.id ?? null)) {
+  if (!canAddToCellar(cellar, viewerId)) {
     return (
       <div className="flex flex-col gap-4">
         {bar}
@@ -75,6 +74,9 @@ export default async function EditCellar({
       </div>
     );
   }
+
+  const coOwners = cellar.coOwners.edges.map((edge) => edge.node);
+  const viewer = await viewerProfile(viewerId, cellar.createdById, coOwners);
 
   return (
     <div className="flex flex-col gap-4">
@@ -86,19 +88,48 @@ export default async function EditCellar({
           privacy: cellar.privacy,
           createdById: cellar.createdById,
           coOwnerIds: cellar.coOwnerIds,
-          coOwners: cellar.coOwners.edges.map((edge) => edge.node),
+          coOwners,
           itemCount: cellar.itemCount,
         }}
-        viewer={
-          me === null || me === undefined
-            ? null
-            : {
-                id: me.id,
-                displayName: me.profile?.displayName ?? me.email ?? "",
-                avatarUrl: me.profile?.avatarUrl ?? null,
-              }
-        }
+        viewer={viewer}
       />
     </div>
   );
+}
+
+type Profile = { id: string; displayName: string; avatarUrl: string | null };
+
+/**
+ * The editing viewer as a co-owner option, without a `me` round trip: an
+ * owner who is not the creator is one of the cellar's co-owners, whose
+ * profile the edit read already carries. The creator is never an option
+ * (`editCoOwnerOptions`), so only the id matters. A co-owner past the first
+ * page of `coOwners` falls back to the session's own name.
+ */
+async function viewerProfile(
+  viewerId: string,
+  createdById: string,
+  coOwners: readonly {
+    id: string;
+    displayName: string;
+    avatarUrl?: string | null;
+  }[],
+): Promise<Profile> {
+  const coOwner = coOwners.find((profile) => profile.id === viewerId);
+  if (coOwner !== undefined) {
+    return {
+      id: coOwner.id,
+      displayName: coOwner.displayName,
+      avatarUrl: coOwner.avatarUrl ?? null,
+    };
+  }
+  if (viewerId === createdById) {
+    return { id: viewerId, displayName: "", avatarUrl: null };
+  }
+  const user = await getServerUser();
+  return {
+    id: user.id,
+    displayName: user.displayName ?? user.email,
+    avatarUrl: user.avatarUrl ?? null,
+  };
 }
