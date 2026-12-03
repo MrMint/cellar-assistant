@@ -30,37 +30,21 @@
  * history), as the dock's own Undo does.
  */
 
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  type DragOverEvent,
-  DragOverlay,
-  type DragStartEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  type UniqueIdentifier,
-  useDroppable,
-  useSensor,
-  useSensors,
+// Types only: dnd-kit itself is loaded on demand (`TierBoardDnd.tsx`).
+import type {
+  DragEndEvent,
+  DragOverEvent,
+  DragStartEvent,
+  UniqueIdentifier,
 } from "@dnd-kit/core";
-import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import {
-  type CSSProperties,
+  createContext,
   memo,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -95,7 +79,7 @@ import { Scrubber, type ScrubberBand } from "@/components/app/parts/Scrubber";
 import { formatScore } from "@/components/app/Score";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
-import { gesture, spring } from "@/lib/motion";
+import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useTierListActions } from "./actions";
 import {
@@ -105,6 +89,7 @@ import {
   rankOf,
   reorderCallFor,
 } from "./adapter";
+import { type BoardParts, STATIC_BOARD_PARTS } from "./board-parts";
 import { BAND_LABELS, BANDS, entryNoun } from "./constants";
 import type { TierListItemDisplay } from "./types";
 import { UnratedBandSheet } from "./UnratedBandSheet";
@@ -154,8 +139,19 @@ interface TierListViewProps {
  */
 export const TIER_LIST_EDIT_TOAST = "tier-list-edit";
 
-const VERTICAL_MODIFIERS = [restrictToVerticalAxis];
-const NO_MODIFIERS: typeof VERTICAL_MODIFIERS = [];
+/**
+ * How the board meets drag and drop: static until an owner arranges with the
+ * drag module loaded (`TierBoardDnd.tsx`), so readers never fetch dnd-kit.
+ */
+const BoardPartsContext = createContext<BoardParts>(STATIC_BOARD_PARTS);
+
+/** `arrayMove` from `@dnd-kit/sortable`, here so the board can stay static. */
+function arrayMove<T>(array: readonly T[], from: number, to: number): T[] {
+  const next = [...array];
+  const [moved] = next.splice(from, 1);
+  if (moved !== undefined) next.splice(to, 0, moved);
+  return next;
+}
 
 /** The ranked bands, best first, as the kit's parts type them. */
 const RANKED: readonly RankedBand[] = [5, 4, 3, 2, 1];
@@ -240,22 +236,7 @@ const EntryRow = memo(function EntryRow({
   layout,
   onPick,
 }: EntryRowProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: item.id, disabled: !canEdit });
-
-  // Every drag frame changes these: an inline style, not a class.
-  const dragStyle: CSSProperties = {
-    transform: CSS.Transform.toString(transform) ?? undefined,
-    transition: transition ?? undefined,
-    opacity: isDragging ? 0.3 : 1,
-  };
+  const { RowShell } = useContext(BoardPartsContext);
 
   useEffect(() => {
     if (!selected) return;
@@ -273,76 +254,77 @@ const EntryRow = memo(function EntryRow({
     .join(" · ");
 
   return (
-    <div ref={setNodeRef} style={dragStyle}>
-      <motion.div
-        layout={layout ? "position" : false}
-        transition={spring.snappy}
-        id={item.id}
-        data-slot="tier-list-entry"
-        data-rank-index={index}
-        aria-current={selected ? "true" : undefined}
-        className="flex scroll-mt-32 items-stretch gap-1"
-      >
-        {canEdit && (
-          <button
-            type="button"
-            ref={setActivatorNodeRef}
-            {...attributes}
-            {...listeners}
-            // dnd-kit's attributes give the handle a role but no name.
-            aria-label={`Reorder ${item.name}`}
-            className="flex w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-          >
-            <Arrange aria-hidden className="size-5" />
-          </button>
-        )}
-        <PlaceRow
-          className={cn(
-            "min-w-0 flex-1",
-            picked && "ring-2 ring-act-ink",
-            selected && !picked && "ring-2 ring-ring-select",
+    <RowShell id={item.id}>
+      {(handle) => (
+        <motion.div
+          layout={layout ? "position" : false}
+          transition={spring.snappy}
+          id={item.id}
+          data-slot="tier-list-entry"
+          data-rank-index={index}
+          aria-current={selected ? "true" : undefined}
+          className="flex scroll-mt-32 items-stretch gap-1"
+        >
+          {canEdit && (
+            <button
+              type="button"
+              ref={handle?.ref}
+              {...handle?.props}
+              // dnd-kit's attributes give the handle a role but no name.
+              aria-label={`Reorder ${item.name}`}
+              className="flex w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            >
+              <Arrange aria-hidden className="size-5" />
+            </button>
           )}
-          glyph={glyph}
-          photoUrl={item.photoUrl ?? null}
-          where={where}
-          rating={item.publicRating}
-          ratingCount={item.publicRatingCount}
-          {...(isRanked(item.band)
-            ? {
-                rank: {
-                  rank,
-                  band: item.band,
-                  // CROSS-LOT 1: the crown is the owner's own #1, nobody else's.
-                  crown: viewerIsOwner && rank === 1,
-                },
-              }
-            : {})}
-          name={
-            canEdit ? (
-              <button
-                type="button"
-                aria-pressed={picked}
-                onClick={() => {
-                  feedback("tick");
-                  onPick(item.id);
-                }}
-                className="w-full truncate text-left outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
-              >
-                {item.name}
-              </button>
-            ) : (
-              // Read-only, the whole row opens the entry.
-              <Link href={item.href} overlay underline="none">
-                {item.name}
-              </Link>
-            )
-          }
-        />
-        {!isRanked(item.band) && (
-          <span className="t-cap tabular sr-only">#{rank}, Unrated</span>
-        )}
-      </motion.div>
-    </div>
+          <PlaceRow
+            className={cn(
+              "min-w-0 flex-1",
+              picked && "ring-2 ring-act-ink",
+              selected && !picked && "ring-2 ring-ring-select",
+            )}
+            glyph={glyph}
+            photoUrl={item.photoUrl ?? null}
+            where={where}
+            rating={item.publicRating}
+            ratingCount={item.publicRatingCount}
+            {...(isRanked(item.band)
+              ? {
+                  rank: {
+                    rank,
+                    band: item.band,
+                    // CROSS-LOT 1: the crown is the owner's own #1, nobody else's.
+                    crown: viewerIsOwner && rank === 1,
+                  },
+                }
+              : {})}
+            name={
+              canEdit ? (
+                <button
+                  type="button"
+                  aria-pressed={picked}
+                  onClick={() => {
+                    feedback("tick");
+                    onPick(item.id);
+                  }}
+                  className="w-full truncate text-left outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+                >
+                  {item.name}
+                </button>
+              ) : (
+                // Read-only, the whole row opens the entry.
+                <Link href={item.href} overlay underline="none">
+                  {item.name}
+                </Link>
+              )
+            }
+          />
+          {!isRanked(item.band) && (
+            <span className="t-cap tabular sr-only">#{rank}, Unrated</span>
+          )}
+        </motion.div>
+      )}
+    </RowShell>
   );
 });
 
@@ -385,7 +367,7 @@ const BandSection = memo(function BandSection({
   visible,
   onPick,
 }: BandSectionProps) {
-  const { setNodeRef } = useDroppable({ id: `band-${band}` });
+  const { BandList } = useContext(BoardPartsContext);
   const count = itemIds.length;
   const label = BAND_LABELS[band] ?? "Unrated";
   let drawn = 0;
@@ -413,41 +395,35 @@ const BandSection = memo(function BandSection({
           </span>
         </div>
       )}
-      <div ref={setNodeRef} className="flex flex-col gap-2">
-        <SortableContext
-          id={`band-${band}`}
-          items={itemIds}
-          strategy={verticalListSortingStrategy}
-        >
-          {count === 0 ? (
-            <p className="t-cap flex min-h-11 items-center rounded-md border border-dash border-dashed px-3 text-ink-3">
-              Nothing in {label} yet
-            </p>
-          ) : (
-            itemIds.map((itemId, i) => {
-              const item = itemMap.get(itemId);
-              if (item === undefined || !visible(item)) return null;
-              const index = indexOffset + drawn;
-              drawn += 1;
-              return (
-                <EntryRow
-                  key={itemId}
-                  item={item}
-                  rank={rankOffset + i + 1}
-                  glyph={glyph}
-                  canEdit={canEdit}
-                  viewerIsOwner={viewerIsOwner}
-                  picked={pickedId === itemId}
-                  selected={selectedItemId === itemId}
-                  index={index}
-                  layout={layout}
-                  onPick={onPick}
-                />
-              );
-            })
-          )}
-        </SortableContext>
-      </div>
+      <BandList band={band} itemIds={itemIds}>
+        {count === 0 ? (
+          <p className="t-cap flex min-h-11 items-center rounded-md border border-dash border-dashed px-3 text-ink-3">
+            Nothing in {label} yet
+          </p>
+        ) : (
+          itemIds.map((itemId, i) => {
+            const item = itemMap.get(itemId);
+            if (item === undefined || !visible(item)) return null;
+            const index = indexOffset + drawn;
+            drawn += 1;
+            return (
+              <EntryRow
+                key={itemId}
+                item={item}
+                rank={rankOffset + i + 1}
+                glyph={glyph}
+                canEdit={canEdit}
+                viewerIsOwner={viewerIsOwner}
+                picked={pickedId === itemId}
+                selected={selectedItemId === itemId}
+                index={index}
+                layout={layout}
+                onPick={onPick}
+              />
+            );
+          })
+        )}
+      </BandList>
     </section>
   );
 });
@@ -550,22 +526,20 @@ export function TierListView({
     }
   }, [canEdit]);
 
-  // A mouse drags at once, past the claim distance; a finger arms after a
-  // 250 ms hold within the tap slop (SPEC 18). Mouse + Touch, never Pointer +
-  // Touch: PointerSensor also hears touches, so that pair could both start on
-  // one iPhone touch (touch audit 8), and one PointerSensor with the hold
-  // delay would make a desktop drag wait 250 ms. The handle is `touch-none`,
-  // so iOS never claims the hold for a scroll.
-  const mouseSensor = useSensor(MouseSensor, {
-    activationConstraint: { distance: gesture.slopPx },
-  });
-  const touchSensor = useSensor(TouchSensor, {
-    activationConstraint: { delay: gesture.armMs, tolerance: gesture.slopPx },
-  });
-  const keyboardSensor = useSensor(KeyboardSensor, {
-    coordinateGetter: sortableKeyboardCoordinates,
-  });
-  const sensors = useSensors(mouseSensor, touchSensor, keyboardSensor);
+  // dnd-kit, for an owner only, fetched after the board is up: until it
+  // arrives (and whenever not arranging) the board is static.
+  const [dndParts, setDndParts] = useState<BoardParts | null>(null);
+  useEffect(() => {
+    if (!isOwner || dndParts !== null) return;
+    let live = true;
+    void import("./TierBoardDnd").then((mod) => {
+      if (live) setDndParts(mod.DND_BOARD_PARTS);
+    });
+    return () => {
+      live = false;
+    };
+  }, [isOwner, dndParts]);
+  const parts = canEdit && dndParts !== null ? dndParts : STATIC_BOARD_PARTS;
 
   const bandMapRef = useRef(bandMap);
   bandMapRef.current = bandMap;
@@ -924,27 +898,23 @@ export function TierListView({
     if (rows.length === 0)
       return <NoMatch query={query} noun={noun} onClear={onClearSearch} />;
     return (
-      <DndContext id={dndId}>
-        <SortableContext items={[]}>
-          <div data-slot="tier-board" className="flex flex-col gap-2">
-            {rows.map(({ item, rank }, index) => (
-              <EntryRow
-                key={item.id}
-                item={item}
-                rank={rank}
-                glyph={glyph}
-                canEdit={false}
-                viewerIsOwner={isOwner}
-                picked={false}
-                selected={selectedItemId === item.id}
-                index={index}
-                layout={layout}
-                onPick={handlePick}
-              />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
+      <div data-slot="tier-board" className="flex flex-col gap-2">
+        {rows.map(({ item, rank }, index) => (
+          <EntryRow
+            key={item.id}
+            item={item}
+            rank={rank}
+            glyph={glyph}
+            canEdit={false}
+            viewerIsOwner={isOwner}
+            picked={false}
+            selected={selectedItemId === item.id}
+            index={index}
+            layout={layout}
+            onPick={handlePick}
+          />
+        ))}
+      </div>
     );
   }
 
@@ -953,155 +923,153 @@ export function TierListView({
   }
 
   return (
-    <DndContext
-      id={dndId}
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={canEdit ? VERTICAL_MODIFIERS : NO_MODIFIERS}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <div ref={boardRef} data-slot="tier-board" className="flex gap-1">
-        {/* DECISIONS 38: the scrubber on the left, never moving. */}
-        <div className="sticky top-2 h-[min(68dvh,600px)] shrink-0 self-start">
-          <Scrubber
-            bands={scrubberBands}
-            value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
-            onValueChange={jumpTo}
-            className="h-full"
-          />
+    <BoardPartsContext.Provider value={parts}>
+      <parts.Board
+        id={dndId}
+        overlay={
+          activeItem ? <DragOverlayRow item={activeItem} glyph={glyph} /> : null
+        }
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
+        <div ref={boardRef} data-slot="tier-board" className="flex gap-1">
+          {/* DECISIONS 38: the scrubber on the left, never moving. */}
+          <div className="sticky top-2 h-[min(68dvh,600px)] shrink-0 self-start">
+            <Scrubber
+              bands={scrubberBands}
+              value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
+              onValueChange={jumpTo}
+              className="h-full"
+            />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            {sections.map((section) =>
+              // Bands never collapse; under a filter, only bands with rows.
+              (!isRanked(section.band) && section.ids.length === 0) ||
+              (filtering && section.shown === 0) ? null : (
+                <BandSection
+                  key={section.band}
+                  band={section.band}
+                  itemIds={section.ids}
+                  itemMap={itemMap}
+                  rankOffset={section.rankOffset}
+                  indexOffset={section.indexOffset}
+                  glyph={glyph}
+                  noun={noun}
+                  canEdit={canEdit}
+                  viewerIsOwner={isOwner}
+                  pickedId={pickedId}
+                  selectedItemId={selectedItemId}
+                  layout={layout}
+                  visible={visible}
+                  onPick={handlePick}
+                />
+              ),
+            )}
+          </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          {sections.map((section) =>
-            // Bands never collapse; under a filter, only bands with rows.
-            (!isRanked(section.band) && section.ids.length === 0) ||
-            (filtering && section.shown === 0) ? null : (
-              <BandSection
-                key={section.band}
-                band={section.band}
-                itemIds={section.ids}
-                itemMap={itemMap}
-                rankOffset={section.rankOffset}
-                indexOffset={section.indexOffset}
-                glyph={glyph}
-                noun={noun}
-                canEdit={canEdit}
-                viewerIsOwner={isOwner}
-                pickedId={pickedId}
-                selectedItemId={selectedItemId}
-                layout={layout}
-                visible={visible}
-                onPick={handlePick}
-              />
-            ),
+
+        {canEdit && (
+          <ActionBar
+            role="toolbar"
+            aria-label="Arrange"
+            className="mt-3 flex-col items-stretch gap-2"
+          >
+            <div className="flex min-h-11 items-center gap-1 pl-2">
+              <p className="t-cap tabular min-w-0 flex-1 truncate text-ink-2">
+                {picked !== null && pickedRank !== null && pickedBand !== null
+                  ? `#${pickedRank} · ${picked.name} · ${BAND_LABELS[pickedBand]}`
+                  : "Tap a row to move it"}
+              </p>
+              {arrangeTools}
+            </div>
+            <div className="flex items-center gap-2">
+              <IconButton
+                variant="outline"
+                aria-label="Move up"
+                disabled={pickedId === null}
+                onClick={() =>
+                  pickedId && void applyMove(pickedId, { kind: "up" })
+                }
+              >
+                <ChevronUp />
+              </IconButton>
+              <IconButton
+                variant="outline"
+                aria-label="Move down"
+                disabled={pickedId === null}
+                onClick={() =>
+                  pickedId && void applyMove(pickedId, { kind: "down" })
+                }
+              >
+                <ChevronDown />
+              </IconButton>
+              <Button
+                variant="outline"
+                className="min-w-0 flex-1"
+                disabled={pickedId === null}
+                onClick={() => setBandSheetOpen(true)}
+              >
+                Move to band…
+              </Button>
+              <IconButton variant="outline" aria-label="Done" onClick={onDone}>
+                <Check />
+              </IconButton>
+            </div>
+          </ActionBar>
+        )}
+
+        {picked !== null &&
+          pickedRank !== null &&
+          pickedBand !== null &&
+          isRanked(pickedBand) && (
+            <BandSheet
+              open={bandSheetOpen}
+              onOpenChange={setBandSheetOpen}
+              subject={picked.name}
+              rank={pickedRank}
+              band={pickedBand}
+              listName={listName}
+              counts={Object.fromEntries(
+                RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
+              )}
+              onChoose={(band) => {
+                setBandSheetOpen(false);
+                void applyMove(picked.id, { kind: "band", band });
+              }}
+              onRemove={() => {
+                setBandSheetOpen(false);
+                void handleRemove(picked.id);
+              }}
+            />
           )}
-        </div>
-      </div>
-
-      <DragOverlay>
-        {activeItem ? <DragOverlayRow item={activeItem} glyph={glyph} /> : null}
-      </DragOverlay>
-
-      {canEdit && (
-        <ActionBar
-          role="toolbar"
-          aria-label="Arrange"
-          className="mt-3 flex-col items-stretch gap-2"
-        >
-          <div className="flex min-h-11 items-center gap-1 pl-2">
-            <p className="t-cap tabular min-w-0 flex-1 truncate text-ink-2">
-              {picked !== null && pickedRank !== null && pickedBand !== null
-                ? `#${pickedRank} · ${picked.name} · ${BAND_LABELS[pickedBand]}`
-                : "Tap a row to move it"}
-            </p>
-            {arrangeTools}
-          </div>
-          <div className="flex items-center gap-2">
-            <IconButton
-              variant="outline"
-              aria-label="Move up"
-              disabled={pickedId === null}
-              onClick={() =>
-                pickedId && void applyMove(pickedId, { kind: "up" })
-              }
-            >
-              <ChevronUp />
-            </IconButton>
-            <IconButton
-              variant="outline"
-              aria-label="Move down"
-              disabled={pickedId === null}
-              onClick={() =>
-                pickedId && void applyMove(pickedId, { kind: "down" })
-              }
-            >
-              <ChevronDown />
-            </IconButton>
-            <Button
-              variant="outline"
-              className="min-w-0 flex-1"
-              disabled={pickedId === null}
-              onClick={() => setBandSheetOpen(true)}
-            >
-              Move to band…
-            </Button>
-            <IconButton variant="outline" aria-label="Done" onClick={onDone}>
-              <Check />
-            </IconButton>
-          </div>
-        </ActionBar>
-      )}
-
-      {picked !== null &&
-        pickedRank !== null &&
-        pickedBand !== null &&
-        isRanked(pickedBand) && (
-          <BandSheet
-            open={bandSheetOpen}
-            onOpenChange={setBandSheetOpen}
-            subject={picked.name}
-            rank={pickedRank}
-            band={pickedBand}
-            listName={listName}
-            counts={Object.fromEntries(
-              RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
-            )}
-            onChoose={(band) => {
-              setBandSheetOpen(false);
-              void applyMove(picked.id, { kind: "band", band });
-            }}
-            onRemove={() => {
-              setBandSheetOpen(false);
-              void handleRemove(picked.id);
-            }}
-          />
-        )}
-      {picked !== null &&
-        pickedRank !== null &&
-        pickedBand !== null &&
-        !isRanked(pickedBand) && (
-          <UnratedBandSheet
-            open={bandSheetOpen}
-            onOpenChange={setBandSheetOpen}
-            subject={picked.name}
-            rank={pickedRank}
-            listName={listName}
-            counts={Object.fromEntries(
-              RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
-            )}
-            onChoose={(band) => {
-              setBandSheetOpen(false);
-              void applyMove(picked.id, { kind: "band", band });
-            }}
-            onRemove={() => {
-              setBandSheetOpen(false);
-              void handleRemove(picked.id);
-            }}
-          />
-        )}
-    </DndContext>
+        {picked !== null &&
+          pickedRank !== null &&
+          pickedBand !== null &&
+          !isRanked(pickedBand) && (
+            <UnratedBandSheet
+              open={bandSheetOpen}
+              onOpenChange={setBandSheetOpen}
+              subject={picked.name}
+              rank={pickedRank}
+              listName={listName}
+              counts={Object.fromEntries(
+                RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
+              )}
+              onChoose={(band) => {
+                setBandSheetOpen(false);
+                void applyMove(picked.id, { kind: "band", band });
+              }}
+              onRemove={() => {
+                setBandSheetOpen(false);
+                void handleRemove(picked.id);
+              }}
+            />
+          )}
+      </parts.Board>
+    </BoardPartsContext.Provider>
   );
 }
 
