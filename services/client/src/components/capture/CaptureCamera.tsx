@@ -100,9 +100,15 @@ export function CaptureCamera({
   const [flash, setFlash] = useState(0);
   const [videoReady, setVideoReady] = useState(false);
 
+  // X05: a different code replaces the one in hand; the same code again is
+  // not news.
+  const heldText = barcode?.text;
   const handleDetect = useCallback(
-    (code: Barcode) => onBarcode?.(code),
-    [onBarcode],
+    (code: Barcode) => {
+      if (code.text === heldText) return;
+      onBarcode?.(code);
+    },
+    [onBarcode, heldText],
   );
 
   const {
@@ -121,8 +127,10 @@ export function CaptureCamera({
     keepStream: true,
     region: "full",
     intervalMs: BARCODE_INTERVAL_MS,
-    // Stop looking once a code is in hand; a cleared code looks again.
-    detect: onBarcode !== undefined && barcode === undefined,
+    // Keep looking with a code in hand, past that code: a different one
+    // replaces it.
+    detect: onBarcode !== undefined,
+    ignore: heldText,
   });
 
   useEffect(() => {
