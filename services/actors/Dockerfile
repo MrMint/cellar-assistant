@@ -73,6 +73,7 @@ COPY services/actors/package.json ./services/actors/
 COPY services/api/package.json ./services/api/
 COPY services/client/package.json ./services/client/
 COPY packages/analysis/package.json ./packages/analysis/
+COPY packages/board-harness/package.json ./packages/board-harness/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/db/package.json ./packages/db/
 COPY packages/policy/package.json ./packages/policy/

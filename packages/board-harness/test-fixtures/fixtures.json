@@ -1,0 +1,10 @@
+[
+  {
+    "name": "tiny",
+    "line": "a synthetic fixture for the harness tests",
+    "users": [
+      { "key": "me", "email": "me@example.test" },
+      { "key": "test", "email": "test@test.com" }
+    ]
+  }
+]

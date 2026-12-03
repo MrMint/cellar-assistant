@@ -111,6 +111,39 @@ test("rule 1 catches a value read out of a client module", () => {
   );
 });
 
+test("rule 1 follows the server graph out of src/app", () => {
+  // The search crash, reduced: `SearchSections` is a server component in
+  // `src/components`, reached from the search page, and *called* `placeGlyph()`
+  // out of the `"use client"` `PlaceFilters`. Judging only `src/app` missed it.
+  // A module only client code imports is client code, and is not judged.
+  const root = fixture({
+    "src/components/map/PlaceFilters.tsx":
+      '"use client";\nexport function placeGlyph() { return null; }\n',
+    "src/components/search/SearchSections.tsx":
+      'import { placeGlyph } from "@/components/map/PlaceFilters";\n' +
+      "export function SearchSections() { return placeGlyph(); }\n",
+    "src/components/search/Shell.tsx":
+      'import { SearchSections } from "./SearchSections";\n' +
+      "export const Shell = () => <SearchSections />;\n",
+    "src/app/search/page.tsx":
+      'import { Shell } from "@/components/search/Shell";\n' +
+      "export default function Page() { return <Shell />; }\n",
+    "src/components/map/PlaceList.tsx":
+      '"use client";\nimport { PlaceRow } from "./PlaceRow";\n' +
+      "export const PlaceList = () => <PlaceRow />;\n",
+    "src/components/map/PlaceRow.tsx":
+      'import { placeGlyph } from "./PlaceFilters";\n' +
+      "export const PlaceRow = () => placeGlyph();\n",
+  });
+  const { valueImports } = scanClientBoundary(root);
+  assert.deepEqual(
+    valueImports.map((f) => `${f.file}: ${f.message}`),
+    [
+      'src/components/search/SearchSections.tsx: placeGlyph from "@/components/map/PlaceFilters"',
+    ],
+  );
+});
+
 test("rule 2 catches a component passed as a prop", () => {
   const root = fixture({
     "src/app/page.tsx":

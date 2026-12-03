@@ -18,6 +18,17 @@
         "vitest": "catalog:",
       },
     },
+    "packages/board-harness": {
+      "name": "@cellar-assistant/board-harness",
+      "version": "0.0.0",
+      "dependencies": {
+        "playwright": "1.65.1",
+      },
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "packages/contracts": {
       "name": "@cellar-assistant/contracts",
       "version": "0.0.0",
@@ -271,6 +282,8 @@
     "@cellar-assistant/analysis": ["@cellar-assistant/analysis@workspace:packages/analysis"],
 
     "@cellar-assistant/api": ["@cellar-assistant/api@workspace:services/api"],
+
+    "@cellar-assistant/board-harness": ["@cellar-assistant/board-harness@workspace:packages/board-harness"],
 
     "@cellar-assistant/client": ["@cellar-assistant/client@workspace:services/client"],
 

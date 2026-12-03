@@ -7,6 +7,7 @@ import { greetingText } from "@/components/search/Greeting";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { SEARCH_PLACEHOLDER } from "./search-placeholder";
 
 /**
  * Home's top (Landing, Shell-Home): the greeting as the page's one heading
@@ -48,9 +49,6 @@ export function TodayHeader({
     </header>
   );
 }
-
-/** The search field's words, drawn and loading alike. */
-export const SEARCH_PLACEHOLDER = "Bottles, places, lists";
 
 /**
  * The search field on Home: a link, not an input — tapping it opens the

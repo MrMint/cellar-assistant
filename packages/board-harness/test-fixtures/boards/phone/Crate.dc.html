@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test · Crate</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<!-- A synthetic board for the harness tests: a start enum, a theme enum and $preview, as our boards
+     carry them. No owner data. -->
+<x-dc>
+<helmet>
+<style>
+.fx{width:390px;height:844px;box-sizing:border-box;padding:16px;font:16px/1.4 sans-serif}
+.fx.light{background:#ffffff;color:#111111}
+.fx.dark{background:#111111;color:#eeeeee}
+.helper{display:none}
+</style>
+</helmet>
+<div class="fx {{theme}}">
+<header><h1>{{title}}</h1></header>
+<sc-if value="{{empty}}"><p>Nothing here yet</p></sc-if>
+<section aria-label="Bottles">
+<sc-for list="{{rows}}" as="row"><button aria-label="{{row.name}}">{{row.name}} {{$index}}</button></sc-for>
+</section>
+<p class="tray">Tray {{tray}}</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["Full","Empty","Sam’s pick"],"default":"Full"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"tray":{"editor":"enum","options":["open","shut"],"default":"shut"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const empty = this.props.start === "Empty";
+    return {
+      title: this.props.start,
+      theme: this.props.theme,
+      empty,
+      rows: empty ? [] : [{ name: "Alpha Red" }, { name: "Beta White" }],
+      tray: this.props.tray,
+    };
+  }
+}
+</script>
+</body>
+</html>

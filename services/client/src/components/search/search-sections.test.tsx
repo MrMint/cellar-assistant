@@ -373,7 +373,7 @@ describe("searchPlaceGlyph (F-184)", () => {
   test("a place's own category picks the map list's kind glyph, not the pin", async () => {
     const { searchPlaceGlyph } = await import("./SearchSections");
     const { Place } = await import("@/components/app/icons");
-    const { placeGlyph } = await import("@/components/map/core/PlaceFilters");
+    const { placeGlyph } = await import("@/components/map/core/place-glyph");
     assert.equal(
       searchPlaceGlyph({ placeCategory: "coffee_shop" }),
       placeGlyph({ primary_category: "coffee_shop", categories: [] }),

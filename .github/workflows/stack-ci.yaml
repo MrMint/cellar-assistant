@@ -90,6 +90,8 @@ on:
       - ".dockerignore"
       - ".github/workflows/stack-ci.yaml"
   pull_request:
+    # ready_for_review: drafts skip every job (see each job's `if`), so run once the PR is ready.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/**"
       # See the push list above for why each entry is here.
@@ -134,6 +136,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Where `packages/db/baseline/test-db.sh` finds Postgres. Job-level because the vitest globalSetup runs the same script again
     # inside the Test step (a no-op once the template's fingerprint matches).
@@ -151,6 +154,7 @@ jobs:
           - services/api
           - services/actors
           - packages/analysis
+          - packages/board-harness
           - packages/contracts
           - packages/db
           - packages/policy
@@ -172,6 +176,10 @@ jobs:
         #    `next/server` from services/client/node_modules. A devDependency
         #    on the client is not the fix either: turbo's `test` dependsOn
         #    `^build`, so `bun run test` would run `next build` first.
+        #  - packages/board-harness: src/board-tokens.ts imports the client's
+        #    lib/feedback/*.ts unmodified, and settings.ts there imports `react`
+        #    from services/client/node_modules. Same reason as above that a
+        #    devDependency on the client is not the fix.
         #
         # services/api's scans of services/client and services/actors need
         # neither: they are repo-only programs, and @cellar-assistant/analysis
@@ -180,6 +188,8 @@ jobs:
           - project: packages/db
             also_install: --filter "./services/actors..."
           - project: services/actors
+            also_install: --filter "./services/client"
+          - project: packages/board-harness
             also_install: --filter "./services/client"
     steps:
       - uses: actions/checkout@v7
@@ -284,6 +294,13 @@ jobs:
       # tests read.
       - name: Install
         run: bun install --frozen-lockfile --filter "./${{ matrix.project }}..." ${{ matrix.also_install }}
+
+      # board-shot's tests launch the headless shell of the Playwright the
+      # harness pins; a runner has no browser until this step installs it.
+      - name: Install Chromium for the board harness
+        if: matrix.project == 'packages/board-harness'
+        working-directory: packages/board-harness
+        run: node node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
       - name: Save bun's module cache
         if: github.event_name == 'push' && steps.bun-cache.outputs.cache-hit != 'true'
@@ -392,6 +409,7 @@ jobs:
         run: docker compose -f infra/docker-compose.yml down -v
 
   lint:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -438,6 +456,7 @@ jobs:
         run: bunx @biomejs/biome@${{ env.BIOME_VERSION }} check services packages
 
   compose:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -499,7 +518,7 @@ jobs:
   # so no `main` commit that changes an image goes unbuilt. The skipped check
   # reads as `skipped`, which Loki's CI gate accepts.
   images:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

@@ -252,17 +252,47 @@ export const scanClientBoundary = (
   const functionProps: Finding[] = [];
   let serverModulesJudged = 0;
 
+  // ---- The server graph ----
+  // Every non-client module under `src/app` runs on the server, and so does
+  // every non-client module it imports, transitively: a server component in
+  // `src/components` (the search page's `SearchSections`, say) is still a
+  // server component. Judging only `src/app` is how a `placeGlyph()` call out
+  // of a `"use client"` module shipped from `components/search` and took the
+  // search page down. The walk stops at a client module — past that boundary
+  // it is all one client graph — and a module reached from only client code is
+  // never judged as server code.
+  const importsOf = new Map<string, Import[]>();
+  const parsed = (file: string): Import[] => {
+    let imports = importsOf.get(file);
+    if (imports === undefined) {
+      imports = parseImports(sources.get(file) as string);
+      importsOf.set(file, imports);
+    }
+    return imports;
+  };
+  const serverModules = new Set<string>();
+  const queue = files.filter(
+    (file) => clientModule.get(file) !== true && file.includes(appPrefix),
+  );
+  for (const file of queue) serverModules.add(file);
+  while (queue.length > 0) {
+    const file = queue.pop() as string;
+    for (const entry of parsed(file)) {
+      if (entry.typeOnly) continue;
+      const target = resolveImport(file, entry.spec, srcDir);
+      if (target === null || clientModule.get(target) !== false) continue;
+      if (serverModules.has(target)) continue;
+      serverModules.add(target);
+      queue.push(target);
+    }
+  }
+
   for (const file of files) {
-    // A client module may import anything from another client module, and may
-    // pass functions to its children — it is all one client graph.
-    if (clientModule.get(file) === true) continue;
-    // Server *components* live under `src/app`. A plain library module under
-    // `src/lib` is imported by whichever side needs it and is judged there.
-    if (!file.includes(appPrefix)) continue;
+    if (!serverModules.has(file)) continue;
     serverModulesJudged += 1;
 
     const source = sources.get(file) as string;
-    const imports = parseImports(source);
+    const imports = parsed(file);
 
     // ---- Rule 1: a value read across the boundary ----
     for (const entry of imports) {
@@ -283,6 +313,10 @@ export const scanClientBoundary = (
     }
 
     // ---- Rule 2: a function passed as a prop ----
+    // Only under `src/app`. Past it, server components routinely hand a
+    // component to another *server* component (`MeHub`'s `icon={Settings}`),
+    // which is legal and which this rule cannot tell apart (see above).
+    if (!file.includes(appPrefix)) continue;
     const importedNames = new Map<string, string>();
     for (const entry of imports) {
       if (entry.typeOnly) continue;
