@@ -24,13 +24,26 @@ export type PoolableStream = {
   getTracks(): readonly { stop(): void; readonly readyState?: string }[];
 };
 
-export type Parked<S extends PoolableStream> = { stream: S; torch: boolean };
+/**
+ * A parked stream, the torch's state, and `key`: what it was asked for (the
+ * constraints, serialised). Only a camera asking for the same thing takes
+ * it — a different lens is a different stream.
+ */
+export type Parked<S extends PoolableStream> = {
+  stream: S;
+  torch: boolean;
+  key: string;
+};
 
 export type StreamPool<S extends PoolableStream> = {
   /** Hold `stream` for the next camera; stopped if nobody takes it. */
   park(entry: Parked<S>): void;
-  /** The parked stream if it is still live, else `null`. */
-  take(): Parked<S> | null;
+  /**
+   * The parked stream if it is still live and was asked for as `key`, else
+   * `null` — and a parked stream for anything else is stopped at once (a
+   * phone runs one back camera at a time).
+   */
+  take(key: string): Parked<S> | null;
   /** Stop anything parked and stop accepting (leaving Add). */
   close(): void;
   /** Accept again (a remount of the provider, as under StrictMode). */
@@ -87,12 +100,12 @@ export const createStreamPool = <S extends PoolableStream>({
       parked = entry;
       timer = timers.set(drop, graceMs);
     },
-    take: () => {
+    take: (key) => {
       clearTimer();
       const entry = parked;
       parked = null;
       if (entry === null) return null;
-      if (!isLive(entry.stream)) {
+      if (entry.key !== key || !isLive(entry.stream)) {
         stopStream(entry.stream);
         return null;
       }

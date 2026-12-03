@@ -54,41 +54,41 @@ describe("stream pool", () => {
     const clock = manualTimers();
     const pool = createStreamPool({ timers: clock.timers });
     const camera = fakeStream();
-    pool.park({ stream: camera.stream, torch: true });
-    const taken = pool.take();
+    pool.park({ stream: camera.stream, torch: true, key: "k" });
+    const taken = pool.take("k");
     assert.equal(taken?.stream, camera.stream);
     assert.equal(taken?.torch, true);
     assert.equal(camera.stops(), 0);
     assert.equal(clock.pending(), false, "a taken stream has no stop timer");
-    assert.equal(pool.take(), null, "taken once");
+    assert.equal(pool.take("k"), null, "taken once");
   });
 
   test("a parked stream nobody takes is stopped after the grace", () => {
     const clock = manualTimers();
     const pool = createStreamPool({ timers: clock.timers });
     const camera = fakeStream();
-    pool.park({ stream: camera.stream, torch: false });
+    pool.park({ stream: camera.stream, torch: false, key: "k" });
     clock.fire();
     assert.equal(camera.stops(), 1);
-    assert.equal(pool.take(), null);
+    assert.equal(pool.take("k"), null);
   });
 
   test("an ended stream is not handed out", () => {
     const pool = createStreamPool({ timers: manualTimers().timers });
     const camera = fakeStream();
-    pool.park({ stream: camera.stream, torch: false });
+    pool.park({ stream: camera.stream, torch: false, key: "k" });
     camera.end();
-    assert.equal(pool.take(), null);
+    assert.equal(pool.take("k"), null);
   });
 
   test("closing stops what is parked; parking into a closed pool stops it", () => {
     const pool = createStreamPool({ timers: manualTimers().timers });
     const first = fakeStream();
-    pool.park({ stream: first.stream, torch: false });
+    pool.park({ stream: first.stream, torch: false, key: "k" });
     pool.close();
     assert.equal(first.stops(), 1);
     const late = fakeStream();
-    pool.park({ stream: late.stream, torch: false });
+    pool.park({ stream: late.stream, torch: false, key: "k" });
     assert.equal(
       late.stops(),
       1,
@@ -96,17 +96,25 @@ describe("stream pool", () => {
     );
     pool.open();
     const again = fakeStream();
-    pool.park({ stream: again.stream, torch: false });
-    assert.equal(pool.take()?.stream, again.stream);
+    pool.park({ stream: again.stream, torch: false, key: "k" });
+    assert.equal(pool.take("k")?.stream, again.stream);
+  });
+
+  test("a camera asking for something else (another lens) stops it", () => {
+    const pool = createStreamPool({ timers: manualTimers().timers });
+    const wide = fakeStream();
+    pool.park({ stream: wide.stream, torch: false, key: "wide" });
+    assert.equal(pool.take("tele"), null);
+    assert.equal(wide.stops(), 1);
   });
 
   test("parking a second stream stops the first", () => {
     const pool = createStreamPool({ timers: manualTimers().timers });
     const first = fakeStream();
     const second = fakeStream();
-    pool.park({ stream: first.stream, torch: false });
-    pool.park({ stream: second.stream, torch: false });
+    pool.park({ stream: first.stream, torch: false, key: "k" });
+    pool.park({ stream: second.stream, torch: false, key: "k" });
     assert.equal(first.stops(), 1);
-    assert.equal(pool.take()?.stream, second.stream);
+    assert.equal(pool.take("k")?.stream, second.stream);
   });
 });

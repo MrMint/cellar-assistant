@@ -45,6 +45,10 @@ declare global {
   }
 }
 
+/** The pool's key for a request: its constraints, serialised. */
+const poolKey = (constraints: MediaStreamConstraints): string =>
+  JSON.stringify(constraints);
+
 const SUPPORTED_FORMATS: BarcodeFormat[] = [
   "ean_13",
   "ean_8",
@@ -247,6 +251,7 @@ export const useBarcodeScanner = ({
         poolRef.current.park({
           stream: streamRef.current,
           torch: torchEnabledRef.current,
+          key: poolKeyRef.current,
         });
       } else {
         stopStream(streamRef.current);
@@ -354,6 +359,9 @@ export const useBarcodeScanner = ({
 
   // Memoize constraints to prevent re-initialization
   const stableConstraints = useMemo(() => constraints, [constraints]);
+  // What the running stream was asked for: a parked stream is taken only by
+  // a camera asking for the same (another lens is another stream).
+  const poolKeyRef = useRef("");
 
   // Start scanning function
   const startScanning = useCallback(async () => {
@@ -367,7 +375,7 @@ export const useBarcodeScanner = ({
       isInitializedRef.current = true;
 
       // The stream the last camera parked (a mode switch), else a new one.
-      const parked = poolRef.current?.take() ?? null;
+      const parked = poolRef.current?.take(poolKey(stableConstraints)) ?? null;
       const stream =
         parked?.stream ??
         (await navigator.mediaDevices.getUserMedia(stableConstraints));
@@ -375,6 +383,7 @@ export const useBarcodeScanner = ({
       // was being asked: this stream is nobody's, so it is stopped here.
       if (!gate.adopt(ticket, stream)) return;
       streamRef.current = stream;
+      poolKeyRef.current = poolKey(stableConstraints);
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
