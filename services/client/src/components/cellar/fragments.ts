@@ -534,9 +534,13 @@ export const CellarListGroupFragment = graphql(
 
 /**
  * The whole list, a page at a time: the server page reads every page
- * (`loadWholeCellar`: page 1, then the rest at once by `offset`), because the arrangements the board draws (by maker,
- * by style, my rating, jump to a letter) need every bottle and the API sorts
- * by none of them.
+ * (`loadWholeCellar`: page 1, then the rest at once by `offset`), because the
+ * arrangements the board draws (by maker, by style, my rating, jump to a
+ * letter) need every bottle and the API sorts by none of them.
+ *
+ * Page 1 and the cursor walk use this document, which has no `$offset`, so it
+ * works against an API older than C4 (FR-1); pages 2..n by offset use
+ * {@link GetCellarListByOffsetQuery}.
  */
 export const GetCellarListQuery = graphql(
   `
@@ -544,7 +548,6 @@ export const GetCellarListQuery = graphql(
     $cellarId: ID!
     $first: Int!
     $after: String
-    $offset: Int
     $status: CellarItemStatus
     $search: String
   ) {
@@ -555,6 +558,47 @@ export const GetCellarListQuery = graphql(
         itemGroups(
           first: $first
           after: $after
+          sort: NAME_ASC
+          status: $status
+          search: $search
+        ) {
+          totalCount
+          bottleCount
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          edges {
+            cursor
+            node {
+              ...CellarListGroup
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [CellarListGroupFragment, ActorErrorFieldsFragment],
+);
+
+/** {@link GetCellarListQuery}'s pages 2..n, by row `offset` (C4). */
+export const GetCellarListByOffsetQuery = graphql(
+  `
+  query GetCellarListByOffset(
+    $cellarId: ID!
+    $first: Int!
+    $offset: Int!
+    $status: CellarItemStatus
+    $search: String
+  ) {
+    cellar(id: $cellarId) {
+      __typename
+      ... on Cellar {
+        id
+        itemGroups(
+          first: $first
           offset: $offset
           sort: NAME_ASC
           status: $status

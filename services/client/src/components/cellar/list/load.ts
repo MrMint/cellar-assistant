@@ -2,7 +2,11 @@ import type { ResultOf } from "@/lib/api/graphql";
 import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { CELLAR_STATUSES, type CellarStatus } from "../cellarItemsQuery";
-import { CellarNeedsDetailsCountQuery, GetCellarListQuery } from "../fragments";
+import {
+  CellarNeedsDetailsCountQuery,
+  GetCellarListByOffsetQuery,
+  GetCellarListQuery,
+} from "../fragments";
 import type { ListBottle } from "./model";
 import { readAllPages } from "./pages";
 import { listBottleFromNode } from "./read";
@@ -30,7 +34,8 @@ type ListGroups = Extract<
 /**
  * Every tile of a cellar (or of a search in it). The arrangements need the
  * whole list (`model.ts`), so every page is read: page 1, then pages 2..n at
- * once by `offset` (`readAllPages`), two GraphQL rounds however big.
+ * once by `offset` (`readAllPages`), two GraphQL rounds however big. An API
+ * without `offset` gets the cursor walk instead (FR-1, in `readAllPages`).
  */
 export async function loadWholeCellar(
   cellarId: string,
@@ -40,22 +45,19 @@ export async function loadWholeCellar(
   const status =
     CELLAR_STATUSES.find((entry) => entry.value === args.status)?.api ??
     "ACTIVE";
-  const read = (page: { after: string | null; offset: number | null }) =>
-    apiServerQuery(GetCellarListQuery, {
-      cellarId,
-      first: PAGE,
-      after: page.after,
-      offset: page.offset,
-      status,
-      search: search === "" ? null : search,
-    });
+  const filters = { cellarId, first: PAGE, status, search: search || null };
+  /** Page 1 and the cursor walk: no `$offset`, so an older API takes it. */
+  const read = (after: string | null) =>
+    apiServerQuery(GetCellarListQuery, { ...filters, after });
+  const readAt = (offset: number) =>
+    apiServerQuery(GetCellarListByOffsetQuery, { ...filters, offset });
 
-  const firstResult = unwrapResult((await read(NO_PAGE)).cellar, "Cellar");
+  const firstResult = unwrapResult((await read(null)).cellar, "Cellar");
   if (!firstResult.ok) return { ok: false, error: firstResult.error };
 
   let error: ApiFailure | null = null;
   const groupsOf = async (
-    data: Promise<ListPage>,
+    data: Promise<Pick<ListPage, "cellar">>,
   ): Promise<ListGroups | null> => {
     const result = unwrapResult((await data).cellar, "Cellar");
     if (result.ok) return result.data.itemGroups;
@@ -70,8 +72,8 @@ export async function loadWholeCellar(
       hasNextPage: groups.pageInfo.hasNextPage,
       endCursor: groups.pageInfo.endCursor,
     }),
-    byOffset: (offset) => groupsOf(read({ after: null, offset })),
-    byCursor: (after) => groupsOf(read({ after, offset: null })),
+    byOffset: (offset) => groupsOf(readAt(offset)),
+    byCursor: (after) => groupsOf(read(after)),
   });
   if (error !== null) return { ok: false, error };
 
@@ -85,8 +87,6 @@ export async function loadWholeCellar(
   }
   return { ok: true, bottles, bottleCount, capped: false };
 }
-
-const NO_PAGE = { after: null, offset: null };
 
 /** MC-drafts: the cellar's Needs-details count; 0 when it cannot be read. */
 export async function loadNeedsDetailsCount(cellarId: string): Promise<number> {
