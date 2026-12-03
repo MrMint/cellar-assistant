@@ -24,6 +24,12 @@ export type CapturePrefs = {
   readonly itemType?: ApiItemType;
   /** The last cellar a bottle was filed into, from any add path. */
   readonly cellarId?: string;
+  /**
+   * Settings' "Take the photo after a barcode": once a barcode is read, the
+   * label is photographed when the picture is steady and sharp. Off unless
+   * set (`lib/camera/steady-shot.ts`).
+   */
+  readonly autoShutter?: boolean;
 };
 
 /** The two calls of `Storage` this needs — a fake in tests. */
@@ -63,6 +69,9 @@ export const readCapturePrefs = (
       ...(isItemType(raw.itemType) ? { itemType: raw.itemType } : {}),
       ...(typeof raw.cellarId === "string" && raw.cellarId !== ""
         ? { cellarId: raw.cellarId }
+        : {}),
+      ...(typeof raw.autoShutter === "boolean"
+        ? { autoShutter: raw.autoShutter }
         : {}),
     };
   } catch {

@@ -36,6 +36,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useOnHide } from "@/hooks/useOnHide";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
 import {
@@ -227,6 +228,16 @@ const ItemOnboardingRun = ({
   });
   const { context } = state;
   const itemType = context.itemType;
+
+  // Next keeps `/add` mounted, hidden, after Close (Cache Components'
+  // Activity), so the next open came back to this run's camera step, the
+  // barcode read last time and all. Leaving the camera step starts the next
+  // visit clean. A resumed draft (`?draft=`) and a run past the shutter keep
+  // what they have: that is the person's work.
+  const atCamera = state.matches("wizard");
+  useOnHide(() => {
+    if (atCamera && resumeId === undefined) onRestart();
+  });
   // The scanner's code, as read off the label — not a stored (canonical)
   // one, so it is shown and sent as printed.
   const { barcode: scanned } = context;
