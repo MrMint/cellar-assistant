@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import {
   type CaptureMode,
   defaultCaptureMode,
@@ -120,37 +121,41 @@ export function CaptureSurface({
       // bleeding over the shell's padding.
       className="keep-dark -m-4 min-h-[calc(100%+2rem)] bg-background p-4 text-ink"
     >
-      <div className="mx-auto w-full max-w-[600px]">
-        {resolved.mode === "bottle" ? (
-          <ItemOnboarding
-            key={run}
-            type={type}
-            typeExplicit={typeExplicit}
-            chooseType
-            cellars={cellars}
-            resumeId={run === 0 ? resumeId : undefined}
-            resumeCellarId={run === 0 ? resumeCellarId : undefined}
-            leading={leading}
-            modeRow={modeRow}
-            initialPhoto={resolved.photo}
-            onScanAsMenu={(photo) => switchTo("menu", photo)}
-          />
-        ) : resolved.mode === "menu" ? (
-          <MenuCapture
-            key={run}
-            leading={leading}
-            modeRow={modeRow}
-            initialPhoto={resolved.photo}
-          />
-        ) : (
-          <RecipeCapture
-            key={run}
-            leading={leading}
-            modeRow={modeRow}
-            initialPhoto={resolved.photo}
-          />
-        )}
-      </div>
+      {/* One camera stream across the modes: a switch remounts the mode's
+          screen, and its camera takes the stream the last one parked. */}
+      <CameraStreamPool>
+        <div className="mx-auto w-full max-w-[600px]">
+          {resolved.mode === "bottle" ? (
+            <ItemOnboarding
+              key={run}
+              type={type}
+              typeExplicit={typeExplicit}
+              chooseType
+              cellars={cellars}
+              resumeId={run === 0 ? resumeId : undefined}
+              resumeCellarId={run === 0 ? resumeCellarId : undefined}
+              leading={leading}
+              modeRow={modeRow}
+              initialPhoto={resolved.photo}
+              onScanAsMenu={(photo) => switchTo("menu", photo)}
+            />
+          ) : resolved.mode === "menu" ? (
+            <MenuCapture
+              key={run}
+              leading={leading}
+              modeRow={modeRow}
+              initialPhoto={resolved.photo}
+            />
+          ) : (
+            <RecipeCapture
+              key={run}
+              leading={leading}
+              modeRow={modeRow}
+              initialPhoto={resolved.photo}
+            />
+          )}
+        </div>
+      </CameraStreamPool>
     </div>
   );
 }

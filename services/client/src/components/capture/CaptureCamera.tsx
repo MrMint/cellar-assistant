@@ -63,8 +63,9 @@ export type CaptureCameraProps = {
   overlay?: ReactNode;
   /**
    * Capture-Camera 01: the mode row (Bottle · Menu · Recipe) under the
-   * picture. "Light" sits at its end when the camera has a torch; a mode
-   * change remounts the camera, so the light goes off with it.
+   * picture. "Light" sits at its end when the camera has a torch. A mode
+   * change remounts the camera; inside a `CameraStreamPool` the stream, and
+   * the light, carry over.
    */
   modeRow?: ReactNode;
   /** Left of the shutter: "Type it" (the typed entry). */

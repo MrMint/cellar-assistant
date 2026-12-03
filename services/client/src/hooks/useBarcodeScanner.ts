@@ -8,6 +8,7 @@ import { type Barcode, BarcodeType } from "@/constants";
 import { CAPTURE_MAX_SIDE, detectRect } from "@/lib/camera/detect-region";
 import { fitWithin } from "@/lib/camera/library-image";
 import { createStreamGate, stopStream } from "@/lib/camera/stream-gate";
+import { useCameraStreamPool } from "@/lib/camera/stream-pool-context";
 
 // Self-hosted zxing-wasm reader, served same-origin so it works under the
 // app's strict CSP (connect-src 'self') and offline (PWA). The file is copied
@@ -161,6 +162,13 @@ export const useBarcodeScanner = ({
   // Read inside the loop, which is not a render.
   const ignoreRef = useRef(ignore);
   ignoreRef.current = ignore;
+  // Inside a `CameraStreamPool` (Add's modes), a stopped stream is parked
+  // for the next camera rather than stopped, torch state and all.
+  const pool = useCameraStreamPool();
+  const poolRef = useRef(pool);
+  poolRef.current = pool;
+  const torchEnabledRef = useRef(false);
+  torchEnabledRef.current = torchEnabled;
   // Which getUserMedia request is still wanted: a stream that answers after
   // Try again or Skip is stopped instead of adopted (`stream-gate.ts`).
   const gateRef = useRef(createStreamGate());
@@ -235,7 +243,14 @@ export const useBarcodeScanner = ({
     clearTimeout(detectTimerRef.current);
 
     if (streamRef.current) {
-      stopStream(streamRef.current);
+      if (poolRef.current !== null) {
+        poolRef.current.park({
+          stream: streamRef.current,
+          torch: torchEnabledRef.current,
+        });
+      } else {
+        stopStream(streamRef.current);
+      }
       streamRef.current = null;
     }
 
@@ -351,8 +366,11 @@ export const useBarcodeScanner = ({
       setFailure(null);
       isInitializedRef.current = true;
 
+      // The stream the last camera parked (a mode switch), else a new one.
+      const parked = poolRef.current?.take() ?? null;
       const stream =
-        await navigator.mediaDevices.getUserMedia(stableConstraints);
+        parked?.stream ??
+        (await navigator.mediaDevices.getUserMedia(stableConstraints));
       // Stopped (Skip, unmount) or superseded (Try again) while the camera
       // was being asked: this stream is nobody's, so it is stopped here.
       if (!gate.adopt(ticket, stream)) return;
@@ -383,6 +401,8 @@ export const useBarcodeScanner = ({
           | ExtendedMediaTrackCapabilities
           | undefined;
         setTorchSupported(!!capabilities?.torch);
+        // A parked stream keeps its light: say so on the control.
+        setTorchEnabled(parked?.torch === true && !!capabilities?.torch);
 
         // Start barcode detection
         pausedRef.current = !detectRef.current;
