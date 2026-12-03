@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {
+      "board": "Loader",
+      "step": "Ready",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "tiny",
+      "theme": "dark"
+    },
+    {
+      "board": "Loader",
+      "step": "Held",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "tiny",
+      "theme": "dark"
+    }
+  ]
+}
