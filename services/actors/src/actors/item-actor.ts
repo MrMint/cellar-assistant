@@ -1109,17 +1109,32 @@ export class ItemActor
         aggregate.ref,
       );
       await tx.delete(itemImage).where(eq(itemImage.id, imageId));
+      // perf-1202 F-5: the durable half of the revoke below, in the same
+      // transaction as the delete, so a process that dies after the commit
+      // still reaches FileActor through the outbox.
+      if (row.isPublic) {
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["FileActor.referentsChanged"],
+          { targetId: row.fileId },
+          { attributeTo: ctx },
+        );
+      }
       const displayAfter = await this.#vectorDisplayFileIdIn(tx, aggregate.ref);
       if (displayAfter !== displayBefore) {
         await this.#enqueueImageRegenerate(tx, ctx, aggregate.ref);
       }
     });
-    await this.reload();
     // perf-1202 C2: a public image was a reason a stranger could read the
     // file, and `FileActor` holds that reason once found. Awaited, so the
     // detach does not return while the file is still readable to them. A
     // private image was never such a reason, so there is nothing to drop.
-    if (row.isPublic) await this.#referentsChanged(ctx, row.fileId);
+    // F-5: told before the reload, so a reload that fails cannot skip it.
+    try {
+      if (row.isPublic) await this.#referentsChanged(ctx, row.fileId);
+    } finally {
+      await this.reload();
+    }
     return { id: imageId };
   }
 

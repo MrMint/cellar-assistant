@@ -38,7 +38,7 @@ import {
 import { itemVectors, outbox } from "@cellar-assistant/db";
 import { and, eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
 import type { EmbedDocument } from "../lib/embedding-client.ts";
 import {
@@ -528,6 +528,57 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         await expect(file.read(userCtx(stranger, "r"))).rejects.toThrow(
           NotFoundError,
         );
+      });
+    });
+
+    it("F-5: a reload that throws after the detach commits still leaves the stranger refused, and the revoke is in the outbox", async () => {
+      await withTestDb(async (db) => {
+        const { stranger, friend, ref } = await seedScenario(db);
+        const fileId = await seedFile(db, friend, true);
+        const binding: FilesBinding = {
+          stat: async () => null,
+          presignGetPublic: async () => "https://example.test/signed-get",
+          presignGetInternal: async () => "http://minio.example.test/get",
+          readHead: async () => new Uint8Array(),
+          setMediaType: async () => undefined,
+          delete: async () => undefined,
+        };
+        const file = await activate(
+          new FileActor(daprClient(), new ActorId(fileId), db, binding),
+        );
+        const toFile: FileReferentsChanged = (ctx, _id) =>
+          file.referentsChanged(ctx);
+        const verify: VerifyFile = async (_ctx, id) => ({
+          id,
+          verifiedAt: new Date().toISOString(),
+        });
+        const actor = await activate(
+          newItemActor(actorIdFor(ref), db, verify, noEmbed, toFile),
+        );
+        const image = await actor.attachImage(userCtx(friend, "r"), { fileId });
+        expect((await file.read(userCtx(stranger, "r"))).file.id).toBe(fileId);
+
+        vi.spyOn(
+          actor as unknown as { reload: () => Promise<void> },
+          "reload",
+        ).mockRejectedValueOnce(new Error("reload died"));
+        await expect(
+          actor.detachImage(userCtx(friend, "r"), image.id),
+        ).rejects.toThrow("reload died");
+        await expect(file.read(userCtx(stranger, "r"))).rejects.toThrow(
+          NotFoundError,
+        );
+        // The durable half, written with the delete.
+        const queued = await db
+          .select({ method: outbox.method })
+          .from(outbox)
+          .where(
+            and(
+              eq(outbox.targetActor, "FileActor"),
+              eq(outbox.targetId, fileId),
+            ),
+          );
+        expect(queued).toEqual([{ method: "referentsChanged" }]);
       });
     });
 
