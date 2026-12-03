@@ -393,7 +393,8 @@ export function CaptureCamera({
             data-slot="focus-ring"
             aria-hidden
             className={cn(
-              "pointer-events-none absolute size-16 -translate-1/2 rounded-full border-2 border-on-glass",
+              // Light ring on a dark outline, so it reads on a pale label too.
+              "pointer-events-none absolute size-16 -translate-1/2 rounded-full border-2 border-on-glass ring-2 ring-glass",
               "fade-in-0 zoom-in-150 animate-in transition-opacity duration-(--ca-dur-medium) ease-standard motion-reduce:zoom-in-100",
               ring.shown ? "opacity-100" : "opacity-0",
             )}
