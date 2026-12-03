@@ -19,13 +19,18 @@
 //
 // A PR that touches nothing deployed passes whatever its type. A PR that changes deployed files
 // but genuinely should not release (a comment-only change, say) passes with the
-// `release:skip` label.
+// `release:skip` label. Release-please's own release PR (labelled `autorelease: pending`) passes
+// too: it is the release, and its `chore(main): release x.y.z` title is the shape release-please
+// writes, so a releasable type is never there to find.
 //
 // Every export is a pure function over strings; only the main-guard runs git.
 
 import { spawnSync } from "node:child_process";
 
 export const SKIP_LABEL = "release:skip";
+
+/** The label release-please puts on the release PR it opens. */
+export const RELEASE_PR_LABEL = "autorelease: pending";
 
 const RELEASABLE_TYPES = new Set(["feat", "fix", "perf", "revert", "deps"]);
 
@@ -80,6 +85,9 @@ export function verdict(input: {
   }
   if (input.labels.includes(SKIP_LABEL)) {
     return { ok: true, why: `labelled ${SKIP_LABEL}` };
+  }
+  if (input.labels.includes(RELEASE_PR_LABEL)) {
+    return { ok: true, why: "release-please's own release PR" };
   }
   const titleOk = isReleasable(input.title);
   const commitsOk = input.commits.some(isReleasable);

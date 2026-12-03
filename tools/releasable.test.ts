@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isDeployed, isReleasable, SKIP_LABEL, verdict } from "./releasable.ts";
+import {
+  isDeployed,
+  isReleasable,
+  RELEASE_PR_LABEL,
+  SKIP_LABEL,
+  verdict,
+} from "./releasable.ts";
 
 describe("isReleasable", () => {
   for (const message of [
@@ -153,6 +159,26 @@ describe("verdict", () => {
       commits: ["chore: comments"],
     });
     assert.equal(v.ok, true);
+  });
+
+  it("passes release-please's release PR (#794's shape: a version bump in package.json)", () => {
+    const v = verdict({
+      title: "chore(main): release 1.5.0",
+      labels: [RELEASE_PR_LABEL],
+      files: ["package.json", "CHANGELOG.md", ".release-please-manifest.json"],
+      commits: ["chore(main): release 1.5.0"],
+    });
+    assert.equal(v.ok, true);
+  });
+
+  it("still fails the same shape without release-please's label", () => {
+    const v = verdict({
+      title: "chore(main): release 1.5.0",
+      labels: [],
+      files: ["package.json"],
+      commits: ["chore(main): release 1.5.0"],
+    });
+    assert.equal(v.ok, false);
   });
 
   it("lists at most ten deployed files", () => {
