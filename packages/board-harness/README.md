@@ -1,0 +1,115 @@
+# @cellar-assistant/board-harness
+
+The design boards are the spec. This package renders every board state and the live screen that
+should match it, from one manifest, and puts the two side by side. It is ported to TypeScript from
+Fettle's `tools/review-harness/` and `tools/board-manifest.ts` (node-red-config); each ported file
+names its Fettle source in its first line.
+
+It runs as TypeScript source under Node 26 (`.nvmrc`), with no build step. Playwright is pinned to
+1.65.1. Don't run `playwright install` at another version, because the browser cache is shared by
+every worktree.
+
+## The manifest
+
+The manifest lives at `docs/design/boards/manifest.json` and must hold no owner data. It is a list
+of steps:
+
+```json
+{
+  "steps": [
+    {
+      "board": "Cellar",
+      "step": "Empty",
+      "route": "/cellars/{cellar:me/Garage}",
+      "viewport": "phone",
+      "fixture": "empty-cellar",
+      "setup": ["tap ~Add a bottle", "until Scan the label"],
+      "user": "me"
+    }
+  ]
+}
+```
+
+| field | meaning |
+| --- | --- |
+| `board` | the board's file stem (`Cellar` for `Cellar.dc.html`, found anywhere under the boards dir) |
+| `step` | a value of the board's state enum: the first of `start` / `show` / `state`, or the entry's `prop` |
+| `route` | the live path, or `null` for a board-only step. Placeholders: `{item:}` `{cellar:<owner>/<name>}` `{tierList:}` `{place:}` `{recipe:}` `{user:<key>}` `{scan:latest}` |
+| `viewport` | `phone` or `desktop`. It must agree with the board's frame: a `$preview` width of 900 or more is desktop |
+| `theme` | `dark` or `light` to shoot one theme only. The default is every theme the board's `theme` enum draws |
+| `props` | other board props to set. Unset props stay at their defaults, and `props.width` overrides the frame width |
+| `fixture` | a name from `bun run dev:fixture --list`, required on every step |
+| `user` | who signs in. The default is `me`, or `test` on a fixture without `me` |
+| `setup` | actions run on the route before the shot (below) |
+| `writes` | `true` when the setup is meant to write. An unmarked write fails the run |
+| `frame` | `"full"` to grow a phone frame to an open sheet's height |
+| `owner` | a stream id, for `--owner` |
+
+Setup verbs: `tap <name>`, `hold <name>`, `fill <label> = <text>`, `select <label> = <option>`,
+`press <key>`, `scroll <text>`, `wait <ms>`, `until <text>`, `goto <path>`, `motion reduce` and
+`offline`. `offline` drops the next GraphQL mutation. A name is exact, `~contains`, `/regex/`, or
+any of those with a `role:` prefix. A miss names the closest name on the page.
+
+## Commands
+
+From the package, or as the `board-shot` bin:
+
+```bash
+# Parse and check the manifest against the boards and the fixture list. Every problem carries its entry's index.
+node src/board-shot.ts check  --manifest docs/design/boards/manifest.json --boards <boards dir> [--fixtures list.json]
+
+# Render each board step in each theme into frames/, with its outline and text.
+node src/board-shot.ts boards --manifest … --boards <dir> [--out .review/boards] [--board PREFIX] [--owner ID] [--scale 1|2] [--fresh]
+
+# Shoot each step's live route into routes/: apply the fixture, sign in, fill placeholders, run the setup.
+node src/board-shot.ts routes --manifest … [--base-url URL] [--no-fixture [--cast cast.json]]
+
+# Write pairs/<code>.<slug>.png: board beside route, a row per theme.
+node src/board-shot.ts pairs [--out .review/boards]
+```
+
+- **Output** (MC-shot-out) goes under `--out`, which defaults to `<worktree>/.review/boards`:
+  - `frames/<code>.<slug>.<theme>.png`, plus `.outline.json` and `.text.txt` per step
+  - `routes/` named the same way
+  - `pairs/<code>.<slug>.png`
+  - `report.json`
+
+  `<code>` is the board's full file stem.
+- **Boards** are served from the boards dir exactly as given, so a board's `./support.js` beside it
+  loads. Each state is rendered without the canvas runtime: `<x-dc>` markup is filled from the
+  board's own `DCLogic` script, one state and theme at a time, inside the frame `$preview` gives.
+- **Fixtures.** `routes` runs `bun run dev:fixture <name>` once per fixture group, and again after a
+  step wrote. It exports the cast with `bun run dev:fixture --export-cast` and resolves placeholders
+  from it. `--no-fixture` uses the database as it stands, with `--cast <file>` for placeholders.
+- **Sign-in** is as `packages/e2e/global-setup.ts` does it: a POST to `/api/auth/sign-in/email`
+  with an `origin` header. The session is kept under `.review/board-harness/`.
+- **Base URL.** The default is this worktree's web port (`bun run dev:env`'s `WEB_PORT`). With
+  nothing listening there, `routes` stops and tells you to start the client with
+  `bun run dev:client`, or ask the owner to run `bun run dev`. A fixture run against the shared
+  client on `:3003` is refused. The harness never starts a `next` process.
+- **Themes.** A route is loaded once, shot in light, switched to the dark scheme and shot again. A
+  setup ending on `wait` or `until` gets one load per theme.
+- **Cache.** Board frames are cached under `.review/shot-cache`, or `$BOARD_SHOT_CACHE`, keyed on
+  the board file, step, theme, props, scale and harness source. `--fresh` ignores the cache. Route
+  shots are never cached, because they depend on fixture state.
+
+## Dropped from Fettle
+
+These pieces of Fettle's harness are not ported:
+
+- **spec-lanes:** Fettle's per-spec stack lanes. Here the run uses this worktree's own client.
+- **prod.mjs:** the production-build lane.
+- **vclock:** the virtual clock. The `clock` verb is an error.
+- **run-slot chunking:** splitting a run across slots.
+- **`.next` clearing and the dev-server restart:** the harness never touches a `next` process (L9).
+- **The health verbs:** `record`, `clock`, `device`, `fault`, `share`, and the `gestures` field.
+  Each one is a check error that names itself.
+
+## Tests
+
+```bash
+bun run --filter @cellar-assistant/board-harness test   # node --test, Node 26
+```
+
+Route tests run against a static page the test serves itself. Board tests use the synthetic boards
+in `test-fixtures/`, never the owner's.

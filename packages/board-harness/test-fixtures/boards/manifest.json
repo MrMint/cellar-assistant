@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "board": "Crate",
+      "step": "Full",
+      "route": "/items/{item:Alpha Red}",
+      "viewport": "phone",
+      "fixture": "tiny"
+    },
+    {
+      "board": "Crate",
+      "step": "Empty",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "tiny",
+      "setup": ["tap Empty the crate", "until Nothing here yet"]
+    },
+    {
+      "board": "Crate",
+      "step": "Sam’s pick",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "tiny",
+      "props": { "tray": "open" }
+    },
+    {
+      "board": "Crate-desktop",
+      "step": "List",
+      "route": "/",
+      "viewport": "desktop",
+      "fixture": "tiny",
+      "setup": ["tap Save"],
+      "writes": true
+    }
+  ]
+}

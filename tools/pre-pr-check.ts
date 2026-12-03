@@ -1,6 +1,6 @@
 // The floor a stream's branch clears before it opens a PR.
 //
-//   node tools/pre-pr-check.ts [--brief <brief.md>] [--base <ref>]
+//   node tools/pre-pr-check.ts [--brief <brief.md>] [--base <ref>] [--boards-report <report.json>]
 //
 // Run it from the worktree root. The base is `--base`, else the ref in `.review/changed-since`
 // (the lead writes the integration branch there), else origin/main. "Changed" means
@@ -14,6 +14,17 @@
 //   tests      the brief's `tests`, each run in its package (`bun run test <files>`; a file outside
 //              every package runs under `node --test`), then `node --test 'tools/*.test.ts'` when tools/
 //              changed, then `turbo run test --filter=...[<base>] --filter=!@cellar-assistant/e2e`;
+//   boards     only when the brief's check.json names `boards` (a manifest, from `@boards`); else
+//              skipped, and it says so. It never shoots: it reads board-shot's report
+//              (`.review/boards/report.json`, or --boards-report) and runs packages/board-harness's
+//              cast-check and outline-gate as child processes (ruling L14: tools/ imports nothing
+//              from board-harness), writing to .review/boards-check/. It fails on an unpaired or
+//              unreachable step, a cast row of kind no-fixture, retired or no-text, and an
+//              unexplained outline finding (a fixed region, heading or control the route lacks or
+//              has out of order; `.review/outline-explained.json` explains one). Cast figures and
+//              names are counted, not failed. Its note and tail never quote a cast value: the
+//              boards hold the owner's data (ruling L1), and this report goes in the PR body;
+//              the values stay in .review/boards-check/cast.md;
 //   secrets    no changed file is an env file (`.env*`, except `*.example`), a `*.pem`, or holds a
 //              string matching SECRET_PATTERNS.
 //
@@ -34,6 +45,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -41,7 +53,7 @@ import { join } from "node:path";
 import { loadPackages, ownerOf, type Package } from "./code-map.ts";
 
 export const USAGE =
-  "usage: node tools/pre-pr-check.ts [--brief <brief.md>] [--base <ref>]";
+  "usage: node tools/pre-pr-check.ts [--brief <brief.md>] [--base <ref>] [--boards-report <report.json>]";
 export const DEFAULT_BASE = "origin/main";
 export const TAIL_LINES = 20;
 const BIOME_FILES = /\.(js|jsx|mjs|cjs|ts|tsx|mts|cts|json|jsonc)$/;
@@ -78,6 +90,8 @@ export interface Args {
   brief: string | null;
   base: string | null;
   help: boolean;
+  /** Set only by --boards-report. */
+  boardsReport?: string;
 }
 
 export function parseArgs(argv: string[]): Args | string {
@@ -85,10 +99,11 @@ export function parseArgs(argv: string[]): Args | string {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") out.help = true;
-    else if (a === "--brief" || a === "--base") {
+    else if (a === "--brief" || a === "--base" || a === "--boards-report") {
       const v = argv[++i];
       if (v === undefined || v.startsWith("--")) return `${a} needs a value`;
-      out[a === "--brief" ? "brief" : "base"] = v;
+      if (a === "--boards-report") out.boardsReport = v;
+      else out[a === "--brief" ? "brief" : "base"] = v;
     } else return `unknown argument ${a}`;
   }
   return out;
@@ -111,13 +126,21 @@ export const checkPathOf = (brief: string): string =>
 export interface Check {
   tests: string[];
   owns: string[];
+  /** The board manifest (`@boards`); absent when the brief names none. */
+  boards?: string;
 }
 
 export function parseCheck(text: string): Check {
   const j = JSON.parse(text) as Record<string, unknown>;
   const list = (v: unknown) =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  return { tests: list(j.tests), owns: list(j.owns) };
+  return {
+    tests: list(j.tests),
+    owns: list(j.owns),
+    ...(typeof j.boards === "string" && j.boards !== ""
+      ? { boards: j.boards }
+      : {}),
+  };
 }
 
 /** Changed files from `git diff --name-only` output and `git status --porcelain` output. */
@@ -332,6 +355,203 @@ export function secretsStep(hits: string[], scanned: number): Step {
       };
 }
 
+/* ── boards ───────────────────────────────────────────────────────────────────────────── */
+
+export const BOARDS_REPORT = ".review/boards/report.json";
+export const BOARDS_OUT = ".review/boards-check";
+export const OUTLINE_EXPLAINED = ".review/outline-explained.json";
+export const HARNESS_DIR = "packages/board-harness";
+export type HarnessCli = "cast-check" | "outline-gate";
+
+/** A harness CLI's path from the repo root: its `bin` entry in the package's package.json, else
+ *  `src/<name>.ts`. The package.json is read as data; nothing of the package is imported (L14). */
+export function harnessCli(pkgJson: string | null, name: HarnessCli): string {
+  let bin: unknown;
+  try {
+    bin =
+      pkgJson === null
+        ? undefined
+        : (JSON.parse(pkgJson) as { bin?: unknown }).bin;
+  } catch {
+    bin = undefined;
+  }
+  const entry =
+    typeof bin === "object" && bin !== null
+      ? (bin as Record<string, unknown>)[name]
+      : undefined;
+  const rel =
+    typeof entry === "string" ? entry.replace(/^\.\//, "") : `src/${name}.ts`;
+  return `${HARNESS_DIR}/${rel}`;
+}
+
+/** The two checks the boards step runs, each over the same report, writing to BOARDS_OUT. */
+export function boardsCmds(
+  manifest: string,
+  report: string,
+  cli: (name: HarnessCli) => string,
+): Cmd[] {
+  return [
+    {
+      cmd: "node",
+      args: [
+        cli("cast-check"),
+        report,
+        "--manifest",
+        manifest,
+        "--out",
+        BOARDS_OUT,
+      ],
+      cwd: ".",
+    },
+    {
+      cmd: "node",
+      args: [
+        cli("outline-gate"),
+        report,
+        "--explained",
+        OUTLINE_EXPLAINED,
+        "--out",
+        BOARDS_OUT,
+      ],
+      cwd: ".",
+    },
+  ];
+}
+
+/** board-shot's report.json (MC-shot-out), the parts read here. */
+export interface BoardReport {
+  steps: { label: string; pair: string | null; route?: string | null }[];
+  unreachable?: { label: string; reason: string }[];
+  /** Steps with `route: null` (FR-2): shot and listed, never paired. */
+  boardOnly?: string[];
+}
+
+/** cast-check's cast.json, the parts read here. `lists` names the private lists it read. */
+export interface CastJson {
+  rows: CastRow[];
+  lists?: { retired: string | null; exempt?: string | null };
+}
+
+/** One row of cast-check's cast.json. */
+export interface CastRow {
+  board: string;
+  step: string;
+  kind: string;
+  value: string;
+}
+
+/** Cast rows that fail the boards step; figures and names are advisory. */
+export const CAST_FAILING: readonly string[] = [
+  "no-fixture",
+  "retired",
+  "no-text",
+];
+
+/** outline-gate's outline.json, the parts read here. */
+export interface OutlineJson {
+  steps: {
+    label: string;
+    findings: {
+      kind: string;
+      role: string;
+      name: string;
+      explained?: string;
+    }[];
+  }[];
+  notCompared?: string[];
+}
+
+export interface BoardsInputs {
+  report: BoardReport | null;
+  reportPath: string;
+  cmds: Cmd[];
+  outcomes: Outcome[];
+  cast: CastJson | null;
+  outline: OutlineJson | null;
+}
+
+/** The boards step's verdict. The note and tail name boards, steps and kinds, never a cast value. */
+export function boardsStep(
+  manifest: string | null,
+  x: BoardsInputs | null,
+): Step {
+  const name = "boards";
+  if (manifest === null || x === null)
+    return {
+      name,
+      ok: true,
+      summary: "skipped: the brief names no `@boards`",
+      tail: [],
+    };
+  if (x.report === null)
+    return {
+      name,
+      ok: false,
+      summary: `no board report at \`${x.reportPath}\`: shoot the boards first (this step never shoots)`,
+      tail: [],
+    };
+  // A check that exited other than 0 or 1, or wrote nothing, could not read its input.
+  const broken = x.cmds.findIndex(
+    (_, i) =>
+      x.outcomes[i] === undefined ||
+      ![0, 1].includes(x.outcomes[i]?.status ?? -1),
+  );
+  if (broken >= 0 || x.cast === null || x.outline === null) {
+    const i = broken >= 0 ? broken : x.cast === null ? 0 : 1;
+    const c = x.cmds[i];
+    return {
+      name,
+      ok: false,
+      summary: `\`${c ? show(c) : "a boards check"}\` did not finish`,
+      tail: tailOf(x.outcomes[i]?.output ?? "it wrote no result"),
+    };
+  }
+  const listed = x.report.boardOnly ?? [];
+  const boardOnly = x.report.steps.filter(
+    (s) => s.route === null || listed.includes(s.label),
+  );
+  // A board-only step has no route, so it has no pair to write (C-3).
+  const steps = x.report.steps.filter((s) => !boardOnly.includes(s));
+  const unpaired = steps.filter((s) => s.pair === null);
+  const unreachable = x.report.unreachable ?? [];
+  const failingCast = x.cast.rows.filter((r) => CAST_FAILING.includes(r.kind));
+  const advisory = x.cast.rows.length - failingCast.length;
+  const findings = x.outline.steps.flatMap((s) =>
+    s.findings.map((f) => ({ label: s.label, ...f })),
+  );
+  const open = findings.filter((f) => f.explained === undefined);
+  const tail = [
+    ...unpaired.map(
+      (s) => `- ${s.label}: no pair written (see ${x.reportPath})`,
+    ),
+    ...unreachable.map((u) => `- ${u.label}: unreachable, ${u.reason}`),
+    ...failingCast.map((r) => `- ${r.board} "${r.step}": cast ${r.kind}`),
+    ...open.map(
+      (f) => `- ${f.label}: ${f.role} "${f.name}" ${f.kind} on the route`,
+    ),
+  ];
+  const count = (kind: string) =>
+    x.cast?.rows.filter((r) => r.kind === kind).length ?? 0;
+  const castNote =
+    x.cast.rows.length === 0
+      ? "cast: every value on a fixture's route"
+      : `cast: ${["no-fixture", "retired", "no-text", "figure", "name"]
+          .filter((k) => count(k) > 0)
+          .map((k) => `${count(k)} ${k}`)
+          .join(", ")}${advisory > 0 ? " (figures and names advisory)" : ""}`;
+  const summary = [
+    `${steps.length - unpaired.length} of ${steps.length} steps paired${boardOnly.length > 0 ? `, ${boardOnly.length} board only` : ""}${unreachable.length > 0 ? `, ${unreachable.length} unreachable` : ""}`,
+    `outline: ${open.filter((f) => f.kind === "missing").length} missing, ${open.filter((f) => f.kind === "out of order").length} out of order, ${findings.length - open.length} explained`,
+    castNote,
+    // FR-3: without CELLAR_PRIVATE_DENYLIST the retired-name check ran with no list; say so.
+    ...(x.cast.lists?.retired === null
+      ? ["no retired list read (set CELLAR_PRIVATE_DENYLIST)"]
+      : []),
+    `${BOARDS_OUT}/cast.md, outline.md`,
+  ].join(" · ");
+  return { name, ok: tail.length === 0, summary, tail };
+}
+
 /** The report for `.review/pre-pr.md` and the PR body. */
 /** Text made safe for one markdown table cell: backslashes, pipes and newlines escaped. */
 export function cell(text: string): string {
@@ -395,6 +615,50 @@ function readText(file: string): string | null {
   } catch {
     return null;
   }
+}
+
+function readJson<T>(file: string): T | null {
+  try {
+    return existsSync(file)
+      ? (JSON.parse(readFileSync(file, "utf8")) as T)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Runs the boards step's two checks over an existing report; reads what they wrote. */
+function boardsStepRun(
+  manifest: string | null,
+  flag: string | undefined,
+): Step {
+  if (manifest === null) return boardsStep(null, null);
+  console.log("… boards");
+  const reportPath = flag ?? BOARDS_REPORT;
+  const report = readJson<BoardReport>(reportPath);
+  if (report === null)
+    return boardsStep(manifest, {
+      report,
+      reportPath,
+      cmds: [],
+      outcomes: [],
+      cast: null,
+      outline: null,
+    });
+  const pkg = join(HARNESS_DIR, "package.json");
+  const pkgJson = existsSync(pkg) ? readFileSync(pkg, "utf8") : null;
+  const cmds = boardsCmds(manifest, reportPath, (n) => harnessCli(pkgJson, n));
+  // Stale results from an earlier run must not stand in for this one's.
+  rmSync(BOARDS_OUT, { recursive: true, force: true });
+  const outcomes = cmds.map(run);
+  return boardsStep(manifest, {
+    report,
+    reportPath,
+    cmds,
+    outcomes,
+    cast: readJson<CastJson>(join(BOARDS_OUT, "cast.json")),
+    outline: readJson<OutlineJson>(join(BOARDS_OUT, "outline.json")),
+  });
 }
 
 function main(): void {
@@ -475,6 +739,7 @@ function main(): void {
     testCmds(check?.tests ?? [], packages, base, changed),
     "no tests",
   );
+  report(boardsStepRun(check?.boards ?? null, args.boardsReport));
   const hits = changed.flatMap((f) => secretHits(f, readText(f)));
   report(secretsStep(hits, changed.length));
   const text = render(steps, base, args.brief);

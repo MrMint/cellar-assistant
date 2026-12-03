@@ -21,8 +21,9 @@ every agent needs are below. The first four are enforced by hooks in `.claude/ho
 
 - **Spawn each role as its agent type,** defined in `.claude/agents/`: `stream-builder` for build and
   fix streams, `reviewer` for review rounds, `verifier` for checking the running app, `scout` for a
-  search that would take you more than two turns, `surveyor` for read-many-write-one reports, and
-  `sweeper` for a mechanical change across many files. Each definition sets its own model, effort,
+  search that would take you more than two turns, `surveyor` for read-many-write-one reports,
+  `sweeper` for a mechanical change across many files, and `board-editor` for extending or
+  redrawing a design board someone else composed. Each definition sets its own model, effort,
   turn cap and compaction window. The spawn guard refuses `general-purpose`, `fork`, and any
   project agent whose definition sets no `effort` or `maxTurns`, and lists the roles that fit. A
   single short task none of them fits passes with a description starting `one-off:`.

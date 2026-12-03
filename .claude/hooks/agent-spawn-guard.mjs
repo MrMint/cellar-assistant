@@ -12,7 +12,8 @@
 //   * `model: opus` on a role in NO_OPUS: search and mechanical work, where Opus buys nothing.
 // Allowed through: a description starting with ONE_OFF ("one-off:"), for a single short task no
 // role fits, and every built-in type not named above (Explore, Plan, claude-code-guide…). The
-// refusal lists the roles from the agent files themselves, so it cannot drift from them.
+// refusal lists the roles from the agent files themselves, so it cannot drift from them: a new role
+// (board-editor, for the boards; agent-spawn-guard.test.mjs pins it) joins the list with its file.
 //
 // WHY: in smart-home's Fettle builds, over 2026-10-25 – 11-08, general-purpose and fork agents were
 // 36% of all agent spend, at a median context of 296k and 380k against stream-builder's 169k; half
