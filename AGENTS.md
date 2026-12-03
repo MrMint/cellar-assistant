@@ -183,8 +183,10 @@ Full detail in `docs/architecture/local-dev-stacks.md`; summary:
   from a working one), `bun run dev:prune` (reap orphaned `cellar-*` compose projects). The Next
   client itself is **not** started by `dev:up` — that's the one process left to `bun run dev`.
   `bun run dev:fixture <name>` resets this worktree's database to a named fixture (`--list` names
-  them; sign in again after), and `bun run dev:client` runs the client image on this worktree's
-  web port against its own stack, with no host `next` process (`--down` stops it).
+  them; sign in again after; `services/actors/scripts/fixtures/README.md`), and
+  `bun run dev:client` builds the client image and runs it on this worktree's web port against
+  its own stack, with no host `next` process (`--no-build` reuses the image, `--down` stops it,
+  and so does `dev:down`; it refuses a web port something else already listens on).
 - **Shared (all-compose), used by CI and the Playwright e2e suite:** `bun run stack:up` /
   `bun run stack:down` / `bun run stack:logs` — fixed ports, compose project `cellar-stack`
   (API 3001, actors 3002, **client 3003**, Grafana 3010, Postgres 5433, MinIO 9100/9101).

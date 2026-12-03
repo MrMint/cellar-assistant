@@ -780,6 +780,8 @@ cmd_down() {
   if [ "$COMPOSE_PROJECT_NAME" = "cellar-stack" ] && [ "$force" -eq 0 ]; then
     die "refusing to take down the shared \`cellar-stack\` project. Use \`bun run stack:down\`, or pass --force if you really mean it."
   fi
+  say "stopping this stack's client container (dev:client), if any"
+  client_stop
   say "stopping this stack's host processes"
   stop_run_for_stack
   say "compose down ($COMPOSE_PROJECT_NAME)"
@@ -3045,6 +3047,95 @@ cmd_fixture() {
   printf 'Sessions were reset with the database: sign in again (test@test.com / 123456789).\n'
 }
 
+# ---------------------------------------------------------------------------
+# `client`: the client image, served on THIS worktree's web port against THIS
+# worktree's api and actors (`bun run dev:client`). A fixture changes this
+# stack's database, and the shared container on 3003 reads the shared one, so a
+# route shot with a fixture needs a client of its own; no host `next` process
+# may be started (AGENTS.md, HARD), so it is the image, built with `next build`
+# inside the container exactly as `bun run stack:client:build` does.
+#
+# Wiring is `infra/docker-compose.dev-client.yml`, an overlay on base + hostrun
+# under this worktree's project: the base `client` and its
+# `client-files-loopback` sidecar, with GRAPHQL_API_URL / BETTER_AUTH_ORIGIN
+# pointed at the host processes through `host.docker.internal`. Both services
+# are always named in the same `up`, for the reason `scripts/stack/client.sh`
+# gives (the sidecar is bound to the client container's id). `--no-deps`: the
+# base `client` depends on `api`/`actors`, which are host processes here.
+# ---------------------------------------------------------------------------
+COMPOSE_DEV_CLIENT="$REPO_ROOT/infra/docker-compose.dev-client.yml"
+
+client_compose() { # needs `resolve` first
+  CLIENT_PORT="$WEB_PORT" \
+  FILES_S3_PUBLIC_URL="http://localhost:$MINIO_PORT" \
+  AUTH_PASSWORD_MODE="$(env_value AUTH_PASSWORD_MODE enabled)" \
+    docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_HOSTRUN" -f "$COMPOSE_DEV_CLIENT" "$@"
+}
+
+client_stop() { # needs `resolve` first
+  client_compose rm --stop --force client-files-loopback client >/dev/null 2>&1 || true
+}
+
+cmd_client() {
+  local down=0 build=1
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --down) down=1 ;;
+      --no-build) build=0 ;;
+      *) die "client: unknown option $1 (--down, --no-build)" ;;
+    esac
+    shift
+  done
+  resolve
+  [ "$COMPOSE_PROJECT_NAME" != "cellar-stack" ] \
+    || die "client: this is the shared \`cellar-stack\` project; its client is \`bun run stack:client:build\`."
+  docker_up || die "client: Docker is not running."
+
+  if [ "$down" -eq 1 ]; then
+    say "stopping the client on :$WEB_PORT ($COMPOSE_PROJECT_NAME)"
+    client_stop
+    return 0
+  fi
+
+  # Refuse a port someone else holds — the owner's `bun run dev`, most likely.
+  # Our own running container holds it too (Docker's port forward), and that one
+  # we replace.
+  local mine listener
+  mine="$(client_compose ps -q client 2>/dev/null || true)"
+  listener="$(port_listener_pid "$WEB_PORT")"
+  if [ -z "$mine" ] && [ -n "$listener" ]; then
+    die "client: something already listens on :$WEB_PORT (pid $listener: $(ps -o command= -p "$listener" 2>/dev/null | cut -c1-80)). That is this worktree's web port — stop it (if it is your own \`bun run dev\`, it already serves this stack) and run again."
+  fi
+
+  curl -fsS -m 3 "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1 \
+    || die "client: this worktree's api does not answer on :$API_PORT. Start the stack first: bun run dev:up --detach && bun run dev:wait (or bun run dev:bootstrap)."
+  [ -n "$(project_container "$COMPOSE_PROJECT_NAME" minio)" ] \
+    || die "client: no MinIO running in $COMPOSE_PROJECT_NAME (the image sidecar forwards to it). Run bun run dev:up."
+
+  if [ "$build" -eq 1 ]; then
+    say "building the client image for $COMPOSE_PROJECT_NAME (next build inside the container; FILES_S3_PUBLIC_URL=http://localhost:$MINIO_PORT)"
+    client_compose build client
+  fi
+  say "starting client + client-files-loopback on :$WEB_PORT (api :$API_PORT, actors :$ACTORS_PORT via host.docker.internal)"
+  client_compose up -d --no-deps client client-files-loopback
+
+  # The asserted line: it is up when /sign-in renders from the host.
+  local i=0 code=""
+  while [ "$i" -lt 120 ]; do
+    code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://localhost:$WEB_PORT/sign-in" 2>/dev/null || true)"
+    [ "$code" = "200" ] && break
+    sleep 1
+    i=$(( i + 1 ))
+  done
+  if [ "$code" != "200" ]; then
+    client_compose logs --tail 30 client >&2 || true
+    die "client: http://localhost:$WEB_PORT/sign-in answered ${code:-nothing} after 120s"
+  fi
+  printf 'OK    client serves http://localhost:%s/sign-in (200) against api :%s, actors :%s\n' \
+    "$WEB_PORT" "$API_PORT" "$ACTORS_PORT"
+  printf '      sign in as test@test.com / 123456789; stop with: bun run dev:client --down\n'
+}
+
 usage() {
   sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
@@ -3080,6 +3171,10 @@ Commands
                             applies clone a snapshot. --list [--json], --rebuild,
                             --export-cast PATH. CELLAR_FIXTURE_TODAY=YYYY-MM-DD,
                             CELLAR_FIXTURE_SNAPSHOTS=0 disables snapshots
+  client [--down|--no-build]  the client image (next build in a container) on THIS
+                            worktree's WEB_PORT against its api/actors; no host next.
+                            Refuses a WEB_PORT someone else listens on. --down stops it
+                            (so does `down`); --no-build reuses the last image
 
 Environment
   CELLAR_STACK_SLUG   override the slug (default: the worktree directory name)
@@ -3113,6 +3208,7 @@ main() {
     selftest)  cmd_selftest "$@" ;;
     dapr-token) cmd_dapr_token "$@" ;;
     fixture)   cmd_fixture "$@" ;;
+    client)    cmd_client "$@" ;;
     ""|-h|--help|help) usage ;;
     *) printf 'unknown command: %s\n\n' "$cmd" >&2; usage; exit 2 ;;
   esac
