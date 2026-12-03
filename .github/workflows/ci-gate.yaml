@@ -1,0 +1,75 @@
+# The one CI check the main ruleset requires.
+#
+# app-ci, stack-ci and harness-ci only run when their own paths change, so none of their jobs can
+# be a required check: on a PR that doesn't touch those paths the check never reports, and the PR
+# waits forever. This job runs on every PR instead. It waits for every other `pull_request`
+# workflow run on the PR's head commit, and passes only if each of them ended in success,
+# skipped or neutral. So the path filters stay in one place (each workflow's own `on:`) and this
+# file never has to repeat them.
+#
+# Draft PRs fail here on purpose: app-ci and stack-ci skip their jobs on drafts, so a green gate
+# on a draft would mean nothing. Marking the PR ready for review runs everything, this included.
+#
+# If you re-run a failed suite, re-run this workflow afterwards: it read the old result.
+#
+# Hardening: `pull_request`, never `pull_request_target`. The token is read-only, and nothing
+# from the PR is interpolated into the script.
+name: ci-gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ci-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Wait for this PR's other workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -euo pipefail
+          if [ "$DRAFT" = "true" ]; then
+            echo "::error::Draft PR: the suites skip drafts. Mark it ready for review to run them."
+            exit 1
+          fi
+
+          # Runs for one event are created together, but give the slowest a moment to appear.
+          sleep 20
+
+          # Latest run of each workflow for this commit, this workflow excluded.
+          query='[.workflow_runs[]
+                  | select(.path != ".github/workflows/ci-gate.yaml")]
+                 | group_by(.workflow_id)
+                 | map(max_by(.created_at))
+                 | .[] | [.name, .status, (.conclusion // "-"), .html_url] | @tsv'
+
+          while :; do
+            runs=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" --jq "$query")
+            echo "----- $(date -u +%H:%M:%S)"
+            echo "${runs:-(no other workflows ran for this commit)}"
+            if ! printf '%s\n' "$runs" | awk -F'\t' 'NF && $2 != "completed" {found=1} END {exit !found}'; then
+              break
+            fi
+            sleep 20
+          done
+
+          failed=$(printf '%s\n' "$runs" | awk -F'\t' 'NF && $3 != "success" && $3 != "skipped" && $3 != "neutral"')
+          if [ -n "$failed" ]; then
+            echo "::error::These workflows did not pass:"
+            echo "$failed"
+            exit 1
+          fi
+          echo "Every workflow for this commit passed or was skipped."
