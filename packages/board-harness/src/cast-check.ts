@@ -27,9 +27,13 @@
 // per line: `<Board> | <step, or *> | <value> | <reason>`. An entry with no reason is refused.
 //
 // RETIRED AND EXEMPT FILES hold names from the owner's boards, so they live outside the repo
-// (ruling L18): `--retired` / `--exempt`, else beside `$CELLAR_PRIVATE_DENYLIST` when it is set,
-// else beside the manifest (`--manifest`, else the report's `manifest`). One name per line in
-// `cast-retired.txt`; blank lines and `#` lines are skipped in both.
+// (ruling L18): `--retired` / `--exempt`, else beside `$CELLAR_PRIVATE_DENYLIST` when it is set.
+// Never beside the manifest: that is `docs/design/boards/`, inside the repo (FR-3). With neither,
+// the check runs without the list and says so in one line; cast.json's `lists` names what was
+// read. One name per line in `cast-retired.txt`; blank lines and `#` lines are skipped in both.
+//
+// BOARD-ONLY STEPS (`route: null`, listed in the report's `boardOnly`) are shot but have no route,
+// so no row is written for them (FR-2).
 //
 // BASELINE (the seed's direction). With `--baseline <earlier cast.json>`, the rows the baseline did
 // not have are printed apart as DRIFT: the boards a seed change moved.
@@ -445,8 +449,10 @@ export function lexiconOf(srcDir: string): Set<string> {
 /** The parts of a board-shot report.json read here and by the outline gate. */
 export interface ShotReport {
   manifest?: string;
+  boardOnly?: string[];
   steps: {
     label: string;
+    route?: string | null;
     fixture?: string | null;
     text?: { board: string | null; route: string | null };
   }[];
@@ -470,18 +476,28 @@ export function splitLabel(label: string): { board: string; step: string } {
   return { board: board ?? "", step: rest.join(" ").replace(/^"|"$/g, "") };
 }
 
-/** The report's steps, with their board and route text read. */
+/** A board-only step (FR-2): `route: null`, or listed in the report's `boardOnly`. */
+export function isBoardOnly(
+  report: ShotReport,
+  s: ShotReport["steps"][number],
+): boolean {
+  return s.route === null || (report.boardOnly ?? []).includes(s.label);
+}
+
+/** The report's steps that have a route, with their board and route text read. */
 export function stepsOfReport(
   report: ShotReport,
   read: (p: string | null | undefined) => string | null = readIf,
 ): ReportStep[] {
-  return report.steps.map((s) => ({
-    ...splitLabel(s.label),
-    label: s.label,
-    fixture: s.fixture ?? null,
-    boardText: read(s.text?.board),
-    routeText: read(s.text?.route),
-  }));
+  return report.steps
+    .filter((s) => !isBoardOnly(report, s))
+    .map((s) => ({
+      ...splitLabel(s.label),
+      label: s.label,
+      fixture: s.fixture ?? null,
+      boardText: read(s.text?.board),
+      routeText: read(s.text?.route),
+    }));
 }
 
 /** Every row of a report's steps, the routes of one fixture read together. */
@@ -708,16 +724,31 @@ export function markdownOf(
   return `${lines.join("\n")}\n`;
 }
 
-/** Where a private list lives (L18): the flag, else beside $CELLAR_PRIVATE_DENYLIST, else beside the manifest. */
+/**
+ * Where a private list lives (L18): the flag, else beside $CELLAR_PRIVATE_DENYLIST, else nowhere.
+ * Never beside the manifest, which sits inside the repo (FR-3).
+ */
 export function privateFile(
   name: "cast-retired.txt" | "cast-exempt.txt",
   flag: string | undefined,
   env: string | undefined,
-  manifest: string | null | undefined,
 ): string | null {
   if (flag) return flag;
-  if (env) return join(dirname(env), name);
-  return manifest ? join(dirname(manifest), name) : null;
+  return env ? join(dirname(env), name) : null;
+}
+
+/** The one line saying a private list was not read, or null when every list was. */
+export function unreadNote(lists: {
+  retired: string | null;
+  exempt?: string | null;
+}): string | null {
+  const unread = [
+    lists.retired === null ? "cast-retired.txt" : null,
+    lists.exempt === null ? "cast-exempt.txt" : null,
+  ].filter((n) => n !== null);
+  return unread.length === 0
+    ? null
+    : `cast-check: no ${unread.join(" or ")} read (no --retired/--exempt and no CELLAR_PRIVATE_DENYLIST): checked without ${unread.length > 1 ? "them" : "it"}`;
 }
 
 /* ── main ─────────────────────────────────────────────────────────────────────────────── */
@@ -749,8 +780,16 @@ const DEFAULT_SRC = resolve(
 function main(): number {
   const { flags, positional } = argsOf(process.argv.slice(2));
   const env = process.env.CELLAR_PRIVATE_DENYLIST || undefined;
+  // The file a private list was read from, or null: no flag, no env, or no file there.
+  const found = (
+    name: "cast-retired.txt" | "cast-exempt.txt",
+    flag?: string,
+  ) => {
+    const file = privateFile(name, flag, env);
+    return file && existsSync(file) ? file : null;
+  };
   const readList = (file: string | null) =>
-    file && existsSync(file) ? readFileSync(file, "utf8") : "";
+    file ? readFileSync(file, "utf8") : "";
   if (positional[0] === "coverage") {
     const dir = positional[1];
     if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) {
@@ -769,9 +808,10 @@ function main(): number {
       console.error(`cast-check coverage: ${manifest} has no steps array`);
       return 2;
     }
-    const retired = parseRetired(
-      readList(privateFile("cast-retired.txt", flags.retired, env, manifest)),
-    );
+    const lists = { retired: found("cast-retired.txt", flags.retired) };
+    const retired = parseRetired(readList(lists.retired));
+    const note = unreadNote(lists);
+    if (note) console.log(note);
     const boards = boardFiles(dir).map((file) => ({
       file,
       text: readFileSync(join(dir, file), "utf8"),
@@ -781,7 +821,7 @@ function main(): number {
     mkdirSync(out, { recursive: true });
     writeFileSync(
       join(out, "cast-coverage.json"),
-      JSON.stringify({ rows }, null, 1),
+      JSON.stringify({ lists, rows }, null, 1),
     );
     writeFileSync(join(out, "cast-coverage.md"), markdownOf(rows));
     const n = (k: CastRow["kind"]) => rows.filter((r) => r.kind === k).length;
@@ -804,13 +844,12 @@ function main(): number {
     console.error(`cast-check: ${reportFile} has no steps array`);
     return 2;
   }
-  const manifest = flags.manifest ?? report.manifest ?? null;
-  const { entries, refused } = parseExempt(
-    readList(privateFile("cast-exempt.txt", flags.exempt, env, manifest)),
-  );
-  const retired = parseRetired(
-    readList(privateFile("cast-retired.txt", flags.retired, env, manifest)),
-  );
+  const lists = {
+    retired: found("cast-retired.txt", flags.retired),
+    exempt: found("cast-exempt.txt", flags.exempt),
+  };
+  const { entries, refused } = parseExempt(readList(lists.exempt));
+  const retired = parseRetired(readList(lists.retired));
   const all = castRows(
     stepsOfReport(report),
     lexiconOf(flags.src ?? DEFAULT_SRC),
@@ -831,7 +870,12 @@ function main(): number {
   writeFileSync(
     join(out, "cast.json"),
     JSON.stringify(
-      { report: resolve(reportFile), rows, ...(drift ? { drift } : {}) },
+      {
+        report: resolve(reportFile),
+        lists,
+        rows,
+        ...(drift ? { drift } : {}),
+      },
       null,
       1,
     ),
@@ -842,10 +886,13 @@ function main(): number {
   );
   const failing = rows.filter((r) => FAILING.includes(r.kind));
   const boards = new Set(rows.map((r) => r.board));
+  const boardOnly = report.steps.filter((s) => isBoardOnly(report, s)).length;
   console.log(
-    `cast-check: ${report.steps.length} steps, ${rows.length} rows on ${boards.size} boards (${failing.length} failing, ${all.length - rows.length} exempted)${drift ? `, ${drift.length} drift rows` : ""} → ${join(out, "cast.md")}`,
+    `cast-check: ${report.steps.length} steps${boardOnly > 0 ? ` (${boardOnly} board only, not checked)` : ""}, ${rows.length} rows on ${boards.size} boards (${failing.length} failing, ${all.length - rows.length} exempted)${drift ? `, ${drift.length} drift rows` : ""} → ${join(out, "cast.md")}`,
   );
   for (const r of refused) console.error(`   exempt refused: ${r}`);
+  const note = unreadNote(lists);
+  if (note) console.log(note);
   const bad =
     failing.length > 0 ||
     refused.length > 0 ||

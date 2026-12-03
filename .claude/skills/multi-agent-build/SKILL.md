@@ -45,8 +45,8 @@ makes, the lead's included. The scratchpad doesn't: a reboot or cleanup can clea
 | Verify findings, rulings, fix buckets | `$BUILD/FIX.md` |
 | Fix-bucket brief sources | `$BUILD/briefs/src/fix-<bucket>.md`, from [`templates/fix-brief.src.md`](templates/fix-brief.src.md) |
 | Your own state | `$BUILD/RESUME.md`, from [`templates/RESUME.md`](templates/RESUME.md) |
-| The board manifest: one step per board state, with its route, fixture, setup and owner | `docs/design/boards/manifest.json` (in the repo; a brief names it with `@boards`) |
-| Where the app departs from a board, on purpose | `docs/design/boards/AMENDMENTS.md`, beside the manifest, from [`templates/AMENDMENTS.md`](templates/AMENDMENTS.md) |
+| The board manifest: one step per board state, with its route, fixture, setup and owner | `docs/design/boards/manifest.json` (in the repo; a brief names it with `@boards`). It lands with no steps; phase 3 fills it |
+| Where the app departs from a board, on purpose | `docs/design/boards/AMENDMENTS.md`, beside the manifest, from [`templates/AMENDMENTS.md`](templates/AMENDMENTS.md); it lands with no entries |
 
 ## One lead session per build, from a fresh checkout
 

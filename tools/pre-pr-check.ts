@@ -420,8 +420,16 @@ export function boardsCmds(
 
 /** board-shot's report.json (MC-shot-out), the parts read here. */
 export interface BoardReport {
-  steps: { label: string; pair: string | null }[];
+  steps: { label: string; pair: string | null; route?: string | null }[];
   unreachable?: { label: string; reason: string }[];
+  /** Steps with `route: null` (FR-2): shot and listed, never paired. */
+  boardOnly?: string[];
+}
+
+/** cast-check's cast.json, the parts read here. `lists` names the private lists it read. */
+export interface CastJson {
+  rows: CastRow[];
+  lists?: { retired: string | null; exempt?: string | null };
 }
 
 /** One row of cast-check's cast.json. */
@@ -458,7 +466,7 @@ export interface BoardsInputs {
   reportPath: string;
   cmds: Cmd[];
   outcomes: Outcome[];
-  cast: { rows: CastRow[] } | null;
+  cast: CastJson | null;
   outline: OutlineJson | null;
 }
 
@@ -498,7 +506,12 @@ export function boardsStep(
       tail: tailOf(x.outcomes[i]?.output ?? "it wrote no result"),
     };
   }
-  const steps = x.report.steps;
+  const listed = x.report.boardOnly ?? [];
+  const boardOnly = x.report.steps.filter(
+    (s) => s.route === null || listed.includes(s.label),
+  );
+  // A board-only step has no route, so it has no pair to write (C-3).
+  const steps = x.report.steps.filter((s) => !boardOnly.includes(s));
   const unpaired = steps.filter((s) => s.pair === null);
   const unreachable = x.report.unreachable ?? [];
   const failingCast = x.cast.rows.filter((r) => CAST_FAILING.includes(r.kind));
@@ -527,9 +540,13 @@ export function boardsStep(
           .map((k) => `${count(k)} ${k}`)
           .join(", ")}${advisory > 0 ? " (figures and names advisory)" : ""}`;
   const summary = [
-    `${steps.length - unpaired.length} of ${steps.length} steps paired${unreachable.length > 0 ? `, ${unreachable.length} unreachable` : ""}`,
+    `${steps.length - unpaired.length} of ${steps.length} steps paired${boardOnly.length > 0 ? `, ${boardOnly.length} board only` : ""}${unreachable.length > 0 ? `, ${unreachable.length} unreachable` : ""}`,
     `outline: ${open.filter((f) => f.kind === "missing").length} missing, ${open.filter((f) => f.kind === "out of order").length} out of order, ${findings.length - open.length} explained`,
     castNote,
+    // FR-3: without CELLAR_PRIVATE_DENYLIST the retired-name check ran with no list; say so.
+    ...(x.cast.lists?.retired === null
+      ? ["no retired list read (set CELLAR_PRIVATE_DENYLIST)"]
+      : []),
     `${BOARDS_OUT}/cast.md, outline.md`,
   ].join(" · ");
   return { name, ok: tail.length === 0, summary, tail };
@@ -639,7 +656,7 @@ function boardsStepRun(
     reportPath,
     cmds,
     outcomes,
-    cast: readJson<{ rows: CastRow[] }>(join(BOARDS_OUT, "cast.json")),
+    cast: readJson<CastJson>(join(BOARDS_OUT, "cast.json")),
     outline: readJson<OutlineJson>(join(BOARDS_OUT, "outline.json")),
   });
 }

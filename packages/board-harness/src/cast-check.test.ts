@@ -18,6 +18,8 @@ import {
   type ReportStep,
   splitLabel,
   statesOfBoard,
+  stepsOfReport,
+  unreadNote,
 } from "./cast-check.ts";
 
 const CLI = fileURLToPath(new URL("./cast-check.ts", import.meta.url));
@@ -56,6 +58,23 @@ describe("figures and names", () => {
 });
 
 describe("castRows", () => {
+  it("reads no board-only step: route null, or listed in boardOnly", () => {
+    const steps = stepsOfReport(
+      {
+        boardOnly: ['B "Listed"'],
+        steps: [
+          { label: 'B "Routed"', route: "/x", fixture: "tiny" },
+          { label: 'B "Null"', route: null, fixture: "tiny" },
+          { label: 'B "Listed"', fixture: "tiny" },
+        ],
+      },
+      () => "text",
+    );
+    assert.deepEqual(
+      steps.map((s) => s.step),
+      ["Routed"],
+    );
+  });
   it("lists a figure or name no route of the fixture shows, reading the fixture's routes together", () => {
     const rows = castRows(
       [
@@ -146,32 +165,26 @@ describe("exempt, retired and drift", () => {
     const b = { ...a, value: "5" };
     assert.deepEqual(driftOf([a, b], [a]), [b]);
   });
-  it("finds private lists from the flag, the denylist's dir, or beside the manifest", () => {
+  it("finds private lists from the flag or the denylist's dir, never beside the manifest", () => {
     assert.equal(
-      privateFile(
-        "cast-retired.txt",
-        "/x/r.txt",
-        "/p/deny.txt",
-        "/m/manifest.json",
-      ),
+      privateFile("cast-retired.txt", "/x/r.txt", "/p/deny.txt"),
       "/x/r.txt",
     );
     assert.equal(
-      privateFile(
-        "cast-retired.txt",
-        undefined,
-        "/p/deny.txt",
-        "/m/manifest.json",
-      ),
+      privateFile("cast-retired.txt", undefined, "/p/deny.txt"),
       "/p/cast-retired.txt",
     );
-    assert.equal(
-      privateFile("cast-exempt.txt", undefined, undefined, "/m/manifest.json"),
-      "/m/cast-exempt.txt",
+    assert.equal(privateFile("cast-exempt.txt", undefined, undefined), null);
+  });
+  it("names the lists it did not read in one line", () => {
+    assert.equal(unreadNote({ retired: "/p/r.txt", exempt: "/p/e.txt" }), null);
+    assert.match(
+      unreadNote({ retired: null, exempt: "/p/e.txt" }) ?? "",
+      /no cast-retired\.txt read .*checked without it$/,
     );
-    assert.equal(
-      privateFile("cast-exempt.txt", undefined, undefined, null),
-      null,
+    assert.match(
+      unreadNote({ retired: null, exempt: null }) ?? "",
+      /no cast-retired\.txt or cast-exempt\.txt read/,
     );
   });
 });
@@ -230,6 +243,7 @@ function shotTree(
     fixture: string | null;
     board: string | null;
     route: string | null;
+    boardOnly?: true;
   }[],
 ) {
   const dir = mkdtempSync(join(tmpdir(), "cast-check-"));
@@ -249,7 +263,7 @@ function shotTree(
       const slug = s.step.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       return {
         label: `${s.code} "${s.step}"`,
-        route: "/cellars",
+        route: s.boardOnly ? null : "/cellars",
         viewport: "phone",
         fixture: s.fixture,
         pair: join(out, "pairs", `${s.code}.${slug}.png`),
@@ -268,6 +282,9 @@ function shotTree(
       };
     }),
     unreachable: [],
+    boardOnly: steps
+      .filter((s) => s.boardOnly)
+      .map((s) => `${s.code} "${s.step}"`),
   };
   writeFileSync(join(out, "report.json"), JSON.stringify(report));
   return { dir, out, report: join(out, "report.json") };
@@ -299,7 +316,7 @@ describe("cast-check CLI", () => {
       ["figure"],
     );
   });
-  it("fails on a missing fixture and a retired name beside the manifest, honours exemptions", () => {
+  it("fails on a missing fixture and a retired name from the denylist's dir, honours exemptions", () => {
     const t = shotTree([
       {
         code: "Cellar-List",
@@ -316,19 +333,70 @@ describe("cast-check CLI", () => {
         route: "",
       },
     ]);
-    writeFileSync(join(t.dir, "cast-retired.txt"), "Brontel\n");
+    const priv = mkdtempSync(join(tmpdir(), "cast-private-"));
+    writeFileSync(join(priv, "cast-retired.txt"), "Brontel\n");
     writeFileSync(
-      join(t.dir, "cast-exempt.txt"),
+      join(priv, "cast-exempt.txt"),
       "Cellar-List | Old | Quorra | drawn ahead of the seed\n",
     );
     const src = mkdtempSync(join(tmpdir(), "cast-src-"));
-    const r = run([t.report, "--src", src]);
+    const r = run([t.report, "--src", src], {
+      CELLAR_PRIVATE_DENYLIST: join(priv, "deny.txt"),
+    });
     assert.equal(r.status, 1);
+    assert.doesNotMatch(r.stdout, /no cast-retired/);
     const cast = JSON.parse(readFileSync(join(t.out, "cast.json"), "utf8"));
     assert.deepEqual(
       cast.rows.map((x: { kind: string }) => x.kind),
       ["no-fixture", "retired"],
     );
+  });
+  it("never reads private lists beside the manifest, and says so (C-7)", () => {
+    const t = shotTree([
+      {
+        code: "Cellar-List",
+        step: "Old",
+        fixture: "tiny",
+        board: "Brontel",
+        route: "Brontel",
+      },
+    ]);
+    // Beside the manifest is inside the repo (docs/design/boards/): never a private list's home.
+    writeFileSync(join(t.dir, "cast-retired.txt"), "Brontel\n");
+    const src = mkdtempSync(join(tmpdir(), "cast-src-"));
+    const r = run([t.report, "--src", src]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(
+      r.stdout,
+      /no cast-retired\.txt or cast-exempt\.txt read .*CELLAR_PRIVATE_DENYLIST/,
+    );
+    const cast = JSON.parse(readFileSync(join(t.out, "cast.json"), "utf8"));
+    assert.deepEqual(cast.lists, { retired: null, exempt: null });
+  });
+  it("writes no row for a board-only step (C-3, FR-2)", () => {
+    const t = shotTree([
+      {
+        code: "Cellar-List",
+        step: "Full",
+        fixture: "tiny",
+        board: "Zarvo",
+        route: "Zarvo",
+      },
+      {
+        code: "Cellar-List",
+        step: "Sketch",
+        fixture: "tiny",
+        board: "Quorra 9",
+        route: null,
+        boardOnly: true,
+      },
+    ]);
+    const src = mkdtempSync(join(tmpdir(), "cast-src-"));
+    const r = run([t.report, "--src", src]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, /2 steps \(1 board only, not checked\), 0 rows/);
+    const cast = JSON.parse(readFileSync(join(t.out, "cast.json"), "utf8"));
+    assert.deepEqual(cast.rows, []);
   });
   it("prints drift against a baseline", () => {
     const t = shotTree([

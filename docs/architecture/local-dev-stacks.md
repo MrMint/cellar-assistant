@@ -252,6 +252,11 @@ this worktree's own compose project: the base `client` with `GRAPHQL_API_URL` an
 project's `minio:9000`) recreated in the same `up`. The image is per worktree
 (`cellar-<slug>-client`); a first build takes minutes, `--no-build` reuses it.
 
+`dev:client` is supported on **Docker Desktop (macOS) only** for now. The host-run api and actors
+bind 127.0.0.1, and only Docker Desktop forwards `host.docker.internal` to the host's loopback; on
+a Linux engine `host-gateway` resolves to the bridge IP, so the client's server renders get
+"connection refused". There is no Linux code path.
+
 It refuses to start when something other than its own container already listens on the web port
 (the owner's `bun run dev`, which serves this stack anyway), and when this worktree's api does not
 answer (`dev:up` first). It ends by asserting that `/sign-in` answers 200 from the host, printing
