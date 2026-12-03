@@ -2900,7 +2900,7 @@ cmd_fixture() {
   [ -n "$GOOD_NODE" ] || die "dev:fixture runs node and needs Node $NVMRC_VERSION (fnm install $NVMRC_VERSION)"
   export_passthrough
   local actors="$REPO_ROOT/services/actors"
-  local cli="$actors/scripts/fixtures/cli.ts"
+  local cli="$actors/scripts/fixtures/run.ts"
   fx_cli() {
     ( cd "$actors" && PATH="$(node_path_prefix)" \
         DATABASE_URL="$DATABASE_URL" \

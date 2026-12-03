@@ -97,12 +97,12 @@ place interactions.
 
 - `registry.test.ts`: the registry composes, and importing every stage's info makes no network
   call, spawns nothing and opens no database.
-- `snapshot-key.test.ts`: the key changes with a corpus file, TODAY and the ledger head, and not
+- `snapshot.test.ts`: the key changes with a corpus file, TODAY and the ledger head, and not
   with tests or this README.
-- `apply.live.test.ts`: applies each fixture twice with `--rebuild` and compares the casts with ids
+- `live.test.ts`: applies each fixture twice with `--rebuild` and compares the casts with ids
   mapped to names. It resets this worktree's database, so it runs only under
   `CELLAR_FIXTURE_LIVE_TEST=1` (`CELLAR_FIXTURE_LIVE_ONLY=first-run,demo` narrows it):
 
   ```bash
-  cd services/actors && CELLAR_FIXTURE_LIVE_TEST=1 bun run --bun vitest run scripts/fixtures/apply.live.test.ts
+  cd services/actors && CELLAR_FIXTURE_LIVE_TEST=1 bun run --bun vitest run scripts/fixtures/live.test.ts
   ```

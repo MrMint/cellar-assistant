@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fixtureToday } from "./cli.ts";
-import { type KeyRoots, ledgerHead, snapshotKey } from "./snapshot-key.ts";
+import { fixtureToday } from "./run.ts";
+import { type KeyRoots, ledgerHead, snapshotKey } from "./snapshot.ts";
 
 let root = "";
 let roots: KeyRoots;

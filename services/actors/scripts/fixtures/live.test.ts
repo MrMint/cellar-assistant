@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { type Cast, castByName } from "./cast.ts";
+import { type Cast, castByName } from "./export-cast.ts";
 import { FIXTURES } from "./registry.ts";
 
 const LIVE = process.env.CELLAR_FIXTURE_LIVE_TEST === "1";

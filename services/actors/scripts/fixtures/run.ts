@@ -3,15 +3,15 @@
  * stops and starts the apps and resets the database; this half knows the registry and talks to
  * Postgres, MinIO and the API. Run under Node 26 with this stack's environment:
  *
- *   node cli.ts list [--json]            every fixture with its line (and, with --json, users)
- *   node cli.ts today                    CELLAR_FIXTURE_TODAY, checked, or the local date
- *   node cli.ts plan <name>              the runs, in order, one per line
- *   node cli.ts key <name>               the snapshot key (reads CELLAR_FIXTURE_TODAY)
- *   node cli.ts run <name>               spawn each run's stage in order, timing each
- *   node cli.ts outbox-mark              the newest outbox seq, taken before the stages run
- *   node cli.ts outbox-wait <mark>       until no job after <mark> is due or delivering (bounded)
- *   node cli.ts files save|restore <dir> the objects `files` rows name, to or from <dir>
- *   node cli.ts export-cast <name> <path> MC-cast, read through the API as each fixture user
+ *   node run.ts list [--json]            every fixture with its line (and, with --json, users)
+ *   node run.ts today                    CELLAR_FIXTURE_TODAY, checked, or the local date
+ *   node run.ts plan <name>              the runs, in order, one per line
+ *   node run.ts key <name>               the snapshot key (reads CELLAR_FIXTURE_TODAY)
+ *   node run.ts run <name>               spawn each run's stage in order, timing each
+ *   node run.ts outbox-mark              the newest outbox seq, taken before the stages run
+ *   node run.ts outbox-wait <mark>       until no job after <mark> is due or delivering (bounded)
+ *   node run.ts files save|restore <dir> the objects `files` rows name, to or from <dir>
+ *   node run.ts export-cast <name> <path> MC-cast, read through the API as each fixture user
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client as MinioClient } from "minio";
 import { Client } from "pg";
-import { exportCast } from "./cast.ts";
+import { exportCast } from "./export-cast.ts";
 import {
   FIXTURES,
   fixtureUsers,
@@ -33,7 +33,7 @@ import {
   stagePath,
   validate,
 } from "./registry.ts";
-import { snapshotKey } from "./snapshot-key.ts";
+import { snapshotKey } from "./snapshot.ts";
 
 const ACTORS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
