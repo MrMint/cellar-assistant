@@ -217,6 +217,30 @@ bun run dev:seed:demo -- --database-url postgres://cellar:cellar@127.0.0.1:5893/
 `--origin` must be in that stack's `AUTH_TRUSTED_ORIGINS`. Its documents are checked
 offline against the schema by `services/client/src/lib/dev-checks/demo-seed-documents.test.ts`.
 
+### Named fixtures and a client of your own: `dev:fixture`, `dev:client`
+
+```bash
+bun run dev:fixture --list      # every fixture, one line each (--json for tools)
+bun run dev:fixture empty-cellar  # reset THIS worktree's database to that state
+bun run dev:client              # the client image on this worktree's web port
+bun run dev:client --down       # stop it (dev:down stops it too)
+```
+
+`dev:fixture <name>` stops this worktree's apps (infra stays up), rebuilds the database from the
+baseline and migrations, starts the apps, runs `dev:seed` and then the fixture's stages in order,
+and waits for the outbox to drain. Sessions are rows, so sign in again afterwards. The first apply
+of a fixture saves a template database and its objects under `.stack/fixture-snapshots/`; later
+applies clone them (`--rebuild` ignores them, `CELLAR_FIXTURE_SNAPSHOTS=0` disables them). Dates
+are relative to `CELLAR_FIXTURE_TODAY` (default: today), so "this week" stays put.
+`--export-cast <path>` writes what the app shows for the applied fixture, read back through the API.
+
+A fixture changes this worktree's database, but the shared container on 3003 reads the shared
+one. `dev:client` builds the client image (`next build` inside the container, as
+`stack:client:build` does) wired to this worktree's api and actors, and serves it on this worktree's
+web port (`dev:env`'s `WEB_PORT`). It refuses to start when something already listens there,
+such as the owner's `bun run dev`. The board harness (`packages/board-harness`) shoots routes
+against it, and refuses `:3003` with a fixture for the same reason.
+
 ### The AI provider is three states, and only one is a fault
 
 ```
