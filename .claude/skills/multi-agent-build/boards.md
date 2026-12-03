@@ -124,18 +124,28 @@ the seed, the route computes it wrong, or the region is not built yet). `cast-ex
 values a board means to draw though no route shows them, one per line with its reason, and
 `cast-retired.txt` the names no fixture has any more. Both hold names off the owner's boards, so
 both live outside the repo (ruling L18 of the boards-cast build): pass `--exempt` / `--retired`, or
-set `CELLAR_PRIVATE_DENYLIST`. `cast-check coverage <boards dir> --manifest <manifest>` lists the
+set `CELLAR_PRIVATE_DENYLIST` and keep them beside it. They are never read from beside the manifest.
+With neither, the check runs without them and says so in one line (and the `boards` step's summary
+says "no retired list read"), so a run that should have caught a retired name says why it could not.
+A manifest step with `route: null` is board only: it is shot and listed, and neither cast-check nor
+the `boards` step asks it for a pair or route text. `cast-check coverage <boards dir> --manifest <manifest>` lists the
 states with no manifest step or no fixture.
 
-A seed PR's drift report:
+A seed PR's drift report. cast-check compares a board's frame text with its route's, so each
+`--out` needs both: shoot `boards` into it first, then `routes` into the same `--out` (`routes`
+merges into the report `boards` wrote). With `routes` alone every step is a `no-text` row and the
+two runs compare nothing.
 
 ```bash
+H=packages/board-harness/src/board-shot.ts
 M=docs/design/boards/manifest.json
 # before the seed change (on the base): the baseline
-node packages/board-harness/src/board-shot.ts routes --manifest $M --out .review/cast-before
+node $H boards --manifest $M --boards $BOARDS --out .review/cast-before
+node $H routes --manifest $M --boards $BOARDS --out .review/cast-before
 node packages/board-harness/src/cast-check.ts .review/cast-before/report.json
 # after it: the rows the baseline did not have are the boards the change moved
-node packages/board-harness/src/board-shot.ts routes --manifest $M --out .review/cast-after
+node $H boards --manifest $M --boards $BOARDS --out .review/cast-after   # or copy frames/ from cast-before
+node $H routes --manifest $M --boards $BOARDS --out .review/cast-after
 node packages/board-harness/src/cast-check.ts .review/cast-after/report.json --baseline .review/cast-before/cast.json
 ```
 

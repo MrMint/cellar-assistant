@@ -14,6 +14,9 @@
 #      127.0.0.1 on this worktree's ports), not services on the compose
 #      network, so the Next server reaches them through `host.docker.internal`.
 #      Docker Desktop forwards that name to the host's loopback.
+#      **Docker Desktop (macOS) only.** On a Linux engine `host-gateway` is the
+#      bridge IP, and the host apps listen on 127.0.0.1 only, so every server
+#      render gets "connection refused". There is no Linux path for now.
 #   2. Everything port-shaped comes from `stack.sh resolve`'s exports:
 #      `CLIENT_PORT` is set to this worktree's `WEB_PORT` (the one origin the
 #      actors already trust, `AUTH_TRUSTED_ORIGINS`), `FILES_S3_PUBLIC_URL` to
@@ -31,6 +34,7 @@ services:
       GRAPHQL_API_URL: http://host.docker.internal:${API_PORT:?run through scripts/stack/stack.sh client}/graphql
       BETTER_AUTH_ORIGIN: http://host.docker.internal:${ACTORS_PORT:?run through scripts/stack/stack.sh client}
     extra_hosts:
-      # Docker Desktop resolves the name already; this makes Linux engines do
-      # the same.
+      # Docker Desktop resolves the name already and forwards it to the host's
+      # loopback. On a Linux engine this maps it to the bridge IP, which does
+      # NOT reach apps bound to 127.0.0.1: this lane is Docker Desktop only.
       - "host.docker.internal:host-gateway"

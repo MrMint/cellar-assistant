@@ -269,7 +269,8 @@ of them in any file, and Biome's `noRestrictedImports` bans the imports.
 
 The design boards are the spec for what a screen looks like (`docs/design/2026-12/PLAN.md`): each
 board state has a manifest step (`docs/design/boards/manifest.json`) with its route and fixture, and
-where the app departs from a board on purpose, `docs/design/boards/AMENDMENTS.md` says why. The
+where the app departs from a board on purpose, `docs/design/boards/AMENDMENTS.md` says why. Both
+files exist but start empty (no steps, no entries); the boards' phase 3 fills them. The
 rules, and the tools that pair a board with its route (`packages/board-harness`), are in
 `.claude/skills/multi-agent-build/boards.md`.
 
