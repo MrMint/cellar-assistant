@@ -15,6 +15,10 @@ import {
 } from "@/components/pwa/install-offer";
 import { Switch } from "@/components/ui/switch";
 import { unwrapResult } from "@/lib/api/result";
+import {
+  readCapturePrefs,
+  rememberCapturePrefs,
+} from "@/lib/capture/capture-prefs";
 import { feedback, useFeedbackSettings } from "@/lib/feedback";
 import type { ThemeChoice } from "@/lib/theme";
 import { useThemeChoice } from "@/lib/theme/client";
@@ -150,6 +154,30 @@ function LocationRow() {
             ? "Allow location in your browser's settings"
             : "Turn it off in your browser's settings",
         );
+      }}
+    />
+  );
+}
+
+/**
+ * Auto-shutter (`lib/camera/steady-shot.ts`): after a barcode, the camera
+ * takes the label photo itself once the picture is steady. Off by default;
+ * a per-browser convenience, so it lives in the capture prefs.
+ */
+function AutoShutterRow() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    setOn(readCapturePrefs().autoShutter === true);
+  }, []);
+  return (
+    <SwitchRow
+      id="settings-auto-shutter"
+      label="Photo after a barcode"
+      subtitle="Once the picture is steady"
+      checked={on}
+      onCheckedChange={(next) => {
+        setOn(next);
+        rememberCapturePrefs({ autoShutter: next });
       }}
     />
   );
@@ -362,6 +390,10 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             onValueChange={(value) => sound.set({ haptics: value === "on" })}
           />
         </Block>
+        <div className="flex flex-col">
+          <h2 className="t-head m-0 px-3.5 pt-3 text-ink">Camera</h2>
+          <AutoShutterRow />
+        </div>
         <LocationRow />
         <CellarPrivacyRow value={settings.defaultCellarPrivacy} />
         {install.kind !== null ? (
