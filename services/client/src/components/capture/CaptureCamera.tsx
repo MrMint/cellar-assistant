@@ -228,7 +228,12 @@ export function CaptureCamera({
       x: event.clientX,
       y: event.clientY,
     });
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    try {
+      // Keeps a pinch's second finger ours when it leaves the picture.
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Not an active pointer (a synthetic event): nothing to capture.
+    }
     if (pointers.current.size === 1) {
       tapStart.current = { x: event.clientX, y: event.clientY, moved: false };
     } else if (pointers.current.size === 2 && zoomRange !== null) {
