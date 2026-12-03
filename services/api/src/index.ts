@@ -44,6 +44,7 @@ import {
 import { buildApiContext } from "./context.ts";
 import { reportBoot } from "./events.ts";
 import { useQueryCostLimits } from "./limits.ts";
+import { useRequestTiming } from "./request-timing.ts";
 import { useTelemetry } from "./telemetry-plugin.ts";
 import { createApiServer, createApiYoga } from "./yoga.ts";
 
@@ -67,6 +68,7 @@ const yoga = createApiYoga({
      * reach the collector.
      */
     useTelemetry(),
+    useRequestTiming(),
   ],
 });
 const server = createApiServer(yoga);

@@ -99,6 +99,7 @@ import {
 import { AbstractActor, type ActorId, type DaprClient } from "@dapr/dapr";
 import { actorDb, type DbOrTx } from "./db.ts";
 import { requirePrivileged } from "./guards.ts";
+import { emit } from "./telemetry.ts";
 
 /**
  * The static shape §8.3 requires of every actor class: `<Thing>Actor`, with its
@@ -167,8 +168,20 @@ export abstract class ActorBase extends AbstractActor {
    * Override `load()`, not this.
    */
   override async onActivate(): Promise<void> {
+    const startedAt = performance.now();
     await this.load();
     this.#cacheUnusable = false;
+    // One line per activation: count by `actor_type` is the cold-call rate,
+    // `unwrap actor_load_ms` the cost of a cold load. Never throws.
+    emit({
+      name: "actor.activated",
+      severity: "INFO",
+      message: `${this.constructor.name} activated`,
+      attributes: {
+        "actor.type": this.constructor.name,
+        "actor.load_ms": Math.round(performance.now() - startedAt),
+      },
+    });
   }
 
   /** Read the aggregate into memory. Default: nothing to load. */

@@ -58,6 +58,20 @@ export const API_EVENTS = {
     severity: ["WARN"],
     attributes: ["request.id", "limit.code", "graphql.operation_name"],
   },
+  "graphql.request": {
+    severity: ["INFO"],
+    attributes: [
+      "request.id",
+      "graphql.operation_name",
+      "graphql.operation_type",
+      "http.status",
+      "request.ms",
+      "actors.calls",
+      "actors.ms",
+      "trace.id",
+      "trace.sampled",
+    ],
+  },
   "graphql.unexpected_error": {
     severity: ["ERROR"],
     attributes: [
