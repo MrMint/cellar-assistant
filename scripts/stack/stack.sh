@@ -2859,6 +2859,192 @@ cmd_bootstrap() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+# `fixture` — put THIS stack into a named, repeatable data state
+# (`bun run dev:fixture <name>`; the registry is
+# services/actors/scripts/fixtures/registry.ts, the README beside it says more).
+#
+# The apps stop first and start again after, every time: actors cache aggregates
+# for up to ACTOR_IDLE_TIMEOUT and hold pool connections, so a database swapped
+# underneath them would be served stale (boards-cast plan L12). Infra stays up.
+#
+# First apply of a key: build.sh (the checked-in baseline, never db:clone, which
+# copies data) + run_migrate, apps, wait, dev:seed, the fixture's stages, outbox
+# settles; then, apps stopped, the database is saved as a template and the
+# objects its `files` rows name are copied to .stack/fixture-snapshots/<key>/.
+# A later apply of the same key clones both back. Sessions are rows, so the
+# person signs in again afterwards.
+# ---------------------------------------------------------------------------
+fx_now() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+fx_elapsed() { perl -e 'printf "%.1fs", $ARGV[1] - $ARGV[0]' "$1" "$(fx_now)"; }
+
+cmd_fixture() {
+  local name="" list=0 json=0 rebuild=0 cast=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --list) list=1 ;;
+      --json) json=1 ;;
+      --rebuild) rebuild=1 ;;
+      --export-cast) shift; [ $# -gt 0 ] || die "fixture: --export-cast needs a path"; cast="$1" ;;
+      --export-cast=*) cast="${1#--export-cast=}" ;;
+      -*) die "fixture: unknown option $1" ;;
+      *) [ -z "$name" ] || die "fixture: one name at a time ($name, $1)"; name="$1" ;;
+    esac
+    shift
+  done
+  # An --export-cast path is the caller's, relative to where they ran it from.
+  case "$cast" in ""|/*) ;; *) cast="${INIT_CWD:-$PWD}/$cast" ;; esac
+
+  resolve
+  probe_node || true
+  [ -n "$GOOD_NODE" ] || die "dev:fixture runs node and needs Node $NVMRC_VERSION (fnm install $NVMRC_VERSION)"
+  export_passthrough
+  local actors="$REPO_ROOT/services/actors"
+  local cli="$actors/scripts/fixtures/run.ts"
+  fx_cli() {
+    ( cd "$actors" && PATH="$(node_path_prefix)" \
+        DATABASE_URL="$DATABASE_URL" \
+        BETTER_AUTH_URL="$BETTER_AUTH_URL" \
+        GRAPHQL_API_URL="http://localhost:$API_PORT/graphql" \
+        AUTH_TRUSTED_ORIGIN="http://localhost:$WEB_PORT" \
+        MINIO_PORT="$MINIO_PORT" \
+        CELLAR_FIXTURE_TODAY="${CELLAR_FIXTURE_TODAY:-}" \
+        CELLAR_FIXTURE_TIMINGS="${CELLAR_FIXTURE_TIMINGS:-}" \
+        node "$cli" "$@" )
+  }
+
+  if [ "$list" -eq 1 ]; then
+    if [ "$json" -eq 1 ]; then fx_cli list --json; else fx_cli list; fi
+    return
+  fi
+  [ -n "$name" ] || die "fixture: which one? \`bun run dev:fixture --list\` names them"
+  fx_cli plan "$name" >/dev/null || die "fixture: no fixture \"$name\" (bun run dev:fixture --list)"
+
+  CELLAR_FIXTURE_TODAY="$(fx_cli today)" || die "fixture: CELLAR_FIXTURE_TODAY refused (above)"
+  export CELLAR_FIXTURE_TODAY
+  local key
+  key="$(fx_cli key "$name")" || die "fixture: could not compute the snapshot key (above)"
+
+  local pg
+  pg="$(project_container "$COMPOSE_PROJECT_NAME" postgres)"
+  [ -n "$pg" ] || die "this stack's Postgres is not running — \`bun run dev:bootstrap\` (or \`bun run dev:up --detach\`) first"
+  require_daprd
+
+  local snapdir="$REPO_ROOT/.stack/fixture-snapshots/$key"
+  local tmpl="cellar_fx_$key"
+  local use_snap=0 save_snap=1
+  [ "${CELLAR_FIXTURE_SNAPSHOTS:-1}" = "0" ] && save_snap=0
+  if [ "$save_snap" -eq 1 ] && [ "$rebuild" -eq 0 ] && [ -f "$snapdir/manifest.json" ] \
+    && [ "$(psql_in "$pg" postgres "select 1 from pg_database where datname='$tmpl'")" = "1" ]; then
+    use_snap=1
+  fi
+
+  local t_all t timings=""
+  t_all="$(fx_now)"
+  fx_step() { printf '\n==> %s\n' "$1" >&2; t="$(fx_now)"; }
+  fx_done() { timings="$timings$(printf '  %-28s %s' "$1" "$(fx_elapsed "$t")")
+"; }
+  # Drop every other session on DB, then run SQL against the maintenance database.
+  fx_sql() {
+    docker exec -e PGPASSWORD="$PG_PASSWORD" "$pg" \
+      psql -U "$PG_USER" -d postgres -v ON_ERROR_STOP=1 -qAt -c "$1" >/dev/null
+  }
+  fx_kick() {
+    fx_sql "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$1' and pid <> pg_backend_pid()"
+  }
+
+  say "fixture \"$name\" on stack $STACK_SLUG — today $CELLAR_FIXTURE_TODAY, key $key ($(
+    if [ "$use_snap" -eq 1 ]; then printf 'snapshot'
+    elif [ "$save_snap" -eq 0 ]; then printf 'snapshots off'
+    elif [ "$rebuild" -eq 1 ]; then printf 'rebuild'
+    else printf 'first apply'; fi))"
+
+  fx_step "stop apps (infra stays up)"
+  stop_run_for_stack
+  fx_done "stop apps"
+
+  if [ "$use_snap" -eq 1 ]; then
+    fx_step "restore database from $tmpl"
+    fx_kick "$PG_DB"
+    fx_sql "drop database if exists \"$PG_DB\" with (force)"
+    fx_sql "create database \"$PG_DB\" template \"$tmpl\""
+    fx_done "restore database"
+
+    fx_step "restore files from $snapdir"
+    fx_cli files restore "$snapdir" || die "fixture: restoring objects to MinIO failed (above)"
+    fx_done "restore files"
+
+    fx_step "start apps"
+    cmd_up --detach
+    cmd_wait
+    fx_done "start apps + wait"
+  else
+    fx_step "reset database (baseline/build.sh + db:migrate)"
+    DST_CONTAINER="$pg" DST_USER="$PG_USER" DST_PASSWORD="$PG_PASSWORD" DST_DB="$PG_DB" \
+      PATH="$(node_path_prefix)" \
+      "$REPO_ROOT/packages/db/baseline/build.sh" >/dev/null \
+      || die "fixture: baseline/build.sh failed (above)"
+    run_migrate >/dev/null || die "fixture: db:migrate failed (above)"
+    fx_done "reset database"
+
+    fx_step "start apps"
+    cmd_up --detach
+    cmd_wait
+    fx_done "start apps + wait"
+
+    fx_step "dev:seed"
+    cmd_seed
+    fx_done "dev:seed"
+
+    # The stages' jobs are the ones waited on below; dev:seed's are not (H-6, L16a).
+    local mark
+    mark="$(fx_cli outbox-mark)" || die "fixture: could not read the outbox (above)"
+
+    fx_step "stages: $(fx_cli plan "$name" | tr '\n' ' ')"
+    local tfile="$STACK_DIR/fixture-stage-timings"
+    : > "$tfile"
+    CELLAR_FIXTURE_TIMINGS="$tfile" fx_cli run "$name" \
+      || die "fixture: a stage failed (above); the database holds a partial \"$name\""
+    local sname stime
+    while IFS="$(printf '\t')" read -r sname stime; do
+      timings="$timings$(printf '    %-26s %s' "$sname" "$stime")
+"
+    done < "$tfile"
+    fx_done "stages (all)"
+
+    fx_step "outbox"
+    fx_cli outbox-wait "$mark" || die "fixture: the outbox did not settle (above)"
+    fx_done "outbox settles"
+
+    if [ "$save_snap" -eq 1 ]; then
+      fx_step "save snapshot $key"
+      stop_run_for_stack
+      rm -rf "$snapdir"
+      mkdir -p "$snapdir"
+      fx_kick "$tmpl"
+      fx_sql "drop database if exists \"$tmpl\" with (force)"
+      fx_kick "$PG_DB"
+      fx_sql "create database \"$tmpl\" template \"$PG_DB\""
+      fx_cli files save "$snapdir" || die "fixture: copying objects from MinIO failed (above)"
+      printf '{"fixture":"%s","today":"%s","key":"%s","database":"%s"}\n' \
+        "$name" "$CELLAR_FIXTURE_TODAY" "$key" "$tmpl" > "$snapdir/manifest.json"
+      cmd_up --detach
+      cmd_wait
+      fx_done "save snapshot + restart"
+    fi
+  fi
+
+  if [ -n "$cast" ]; then
+    fx_step "export cast to $cast"
+    fx_cli export-cast "$name" "$cast" || die "fixture: --export-cast failed (above)"
+    fx_done "export cast"
+  fi
+
+  printf '\nfixture "%s" applied (today %s, key %s)\n%s  %-28s %s\n\n' \
+    "$name" "$CELLAR_FIXTURE_TODAY" "$key" "$timings" "total" "$(fx_elapsed "$t_all")"
+  printf 'Sessions were reset with the database: sign in again (test@test.com / 123456789).\n'
+}
+
 usage() {
   sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
@@ -2888,6 +3074,12 @@ Commands
   prune [--apply]           orphaned cellar-* compose projects from deleted worktrees
   selftest                  prove the port plan and the credential boundary
   dapr-token                the sidecar API token, for a harness to capture (never a TTY)
+  fixture NAME [opts]       reset THIS stack's database to a named fixture state
+                            (services/actors/scripts/fixtures/registry.ts): apps stop,
+                            baseline + migrate, seed, stages, outbox settles; later
+                            applies clone a snapshot. --list [--json], --rebuild,
+                            --export-cast PATH. CELLAR_FIXTURE_TODAY=YYYY-MM-DD,
+                            CELLAR_FIXTURE_SNAPSHOTS=0 disables snapshots
 
 Environment
   CELLAR_STACK_SLUG   override the slug (default: the worktree directory name)
@@ -2920,6 +3112,7 @@ main() {
     prune)     cmd_prune "$@" ;;
     selftest)  cmd_selftest "$@" ;;
     dapr-token) cmd_dapr_token "$@" ;;
+    fixture)   cmd_fixture "$@" ;;
     ""|-h|--help|help) usage ;;
     *) printf 'unknown command: %s\n\n' "$cmd" >&2; usage; exit 2 ;;
   esac
