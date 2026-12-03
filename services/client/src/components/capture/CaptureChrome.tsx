@@ -75,10 +75,13 @@ export function CapturePhotoPreview({
   photo,
   alt,
   onRetake,
+  fit = "cover",
   children,
 }: {
   photo: string;
   alt: string;
+  /** `contain` shows the whole photo: a flattened menu page is tall. */
+  fit?: "cover" | "contain";
   onRetake?: () => void;
   /** Overlaid at the bottom of the picture (a status line). */
   children?: ReactNode;
@@ -89,7 +92,14 @@ export function CapturePhotoPreview({
       className="keep-dark relative aspect-[3/4] max-h-[64dvh] w-full overflow-hidden bg-raised md:rounded-lg"
     >
       {/* biome-ignore lint/performance/noImgElement: a local capture (data URL); nothing for /_next/image to optimise. */}
-      <img src={photo} alt={alt} className="size-full object-cover" />
+      <img
+        src={photo}
+        alt={alt}
+        className={cn(
+          "size-full",
+          fit === "contain" ? "object-contain" : "object-cover",
+        )}
+      />
       {onRetake !== undefined && (
         <div className="absolute inset-x-0 top-0 flex justify-end p-3">
           <button

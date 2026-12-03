@@ -28,11 +28,14 @@ import {
   nearestKnownPlace,
   otherPlaces,
 } from "@/lib/capture/menu-place";
+import { findPage, flattenPage } from "@/lib/capture/page-image";
+import type { Quad } from "@/lib/capture/page-quad";
 import { dataUrlToFile } from "@/lib/items/data-url";
 import { CaptureCamera } from "./CaptureCamera";
 import { CaptureHeader, CapturePhotoPreview } from "./CaptureChrome";
 import { type CreatedPlace, NewPlaceSheet } from "./NewPlaceSheet";
 import { nearbyWithCreated, offerNewPlace } from "./new-place";
+import { PageFrame } from "./PageFrame";
 import { PlacePickerSheet } from "./place/PlacePickerSheet";
 import { CaptureNearbyPlacesQuery } from "./queries";
 
@@ -122,7 +125,17 @@ export function MenuCapture({
     searching: nearbyFetching,
   });
 
-  const [photo, setPhoto] = useState<string | null>(initialPhoto ?? null);
+  // The photo that is sent: the flattened page, or the shot as it was.
+  const [photo, setPhoto] = useState<string | null>(null);
+  // A shot whose page is being looked for (a moment), then framed for the
+  // person to adjust when one was found.
+  const [finding, setFinding] = useState<string | null>(initialPhoto ?? null);
+  const [framing, setFraming] = useState<{
+    shot: string;
+    corners: Quad;
+  } | null>(null);
+  const [flattening, setFlattening] = useState(false);
+  const lookup = useRef(0);
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [declined, setDeclined] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -203,7 +216,10 @@ export function MenuCapture({
     if (photo !== null) void send(photo, settled, around);
   };
 
-  const onShutter = (shot: string) => {
+  /** The photo settled: it is held, or sent when the place is known. */
+  const accept = (shot: string) => {
+    setFraming(null);
+    setFinding(null);
     setPhoto(shot);
     setSending({ kind: "idle" });
     if (chosen !== null) {
@@ -214,6 +230,52 @@ export function MenuCapture({
     if (nearest === null && offerAdd) setAdding(true);
     else if (nearest === null || declined) setPicking(true);
   };
+
+  /**
+   * The shutter (or the library): look for the menu page. Found with
+   * confidence, its corners are framed for the person to adjust; otherwise
+   * the photo goes on as it was, and nothing says a page was looked for.
+   */
+  const onShutter = (shot: string) => {
+    const ticket = ++lookup.current;
+    setSending({ kind: "idle" });
+    setFinding(shot);
+    void findPage(shot).then((corners) => {
+      if (!mounted.current || ticket !== lookup.current) return;
+      if (corners === null) accept(shot);
+      else {
+        setFinding(null);
+        setFraming({ shot, corners });
+      }
+    });
+  };
+
+  const flattenAndUse = async () => {
+    if (framing === null) return;
+    const ticket = lookup.current;
+    setFlattening(true);
+    const flat = await flattenPage(framing.shot, framing.corners);
+    setFlattening(false);
+    if (!mounted.current || ticket !== lookup.current) return;
+    accept(flat);
+  };
+
+  const retake = () => {
+    lookup.current += 1;
+    setFraming(null);
+    setFinding(null);
+    setFlattening(false);
+    setPhoto(null);
+    setSending({ kind: "idle" });
+  };
+
+  // A photo carried in is looked over like a fresh shot, once.
+  const carried = useRef(initialPhoto);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once for the carried-in photo; `onShutter` is recreated every render.
+  useEffect(() => {
+    if (carried.current !== undefined) onShutter(carried.current);
+    carried.current = undefined;
+  }, []);
 
   if (!isOffered(capabilities, "menuScan")) {
     return (
@@ -233,7 +295,31 @@ export function MenuCapture({
 
   return (
     <div data-slot="menu-capture" className="flex flex-col gap-3">
-      {photo === null ? (
+      {framing !== null ? (
+        <>
+          <CaptureHeader leading={leading} title="Frame the menu" />
+          <PageFrame
+            photo={framing.shot}
+            corners={framing.corners}
+            onChange={(corners) =>
+              setFraming((now) => (now === null ? now : { ...now, corners }))
+            }
+            onUse={() => void flattenAndUse()}
+            onUseAsIs={() => accept(framing.shot)}
+            onRetake={retake}
+            flattening={flattening}
+          />
+        </>
+      ) : finding !== null ? (
+        <>
+          <CaptureHeader leading={leading} title="Scan a menu" />
+          <CapturePhotoPreview
+            photo={finding}
+            alt="Your menu, as snapped"
+            fit="contain"
+          />
+        </>
+      ) : photo === null ? (
         // Capture-Camera: the camera stays dark in both themes.
         <div className="keep-dark -mx-4 flex flex-col gap-2 bg-background px-4 pb-3 text-ink">
           <CaptureHeader leading={leading} title="Scan a menu" />
@@ -250,14 +336,8 @@ export function MenuCapture({
           <CapturePhotoPreview
             photo={photo}
             alt="Your menu, as snapped"
-            onRetake={
-              busy
-                ? undefined
-                : () => {
-                    setPhoto(null);
-                    setSending({ kind: "idle" });
-                  }
-            }
+            fit="contain"
+            onRetake={busy ? undefined : retake}
           >
             {busy ? (
               <p role="status" className="flex items-center gap-2 t-cap">
@@ -309,7 +389,7 @@ export function MenuCapture({
         </Alert>
       )}
 
-      {photo === null && (
+      {photo === null && framing === null && finding === null && (
         <p className="text-center t-cap text-ink-2">
           Get the whole drinks list in. Each line is read and matched to the
           catalog.
@@ -338,7 +418,7 @@ export function MenuCapture({
         open={adding}
         onOpenChange={setAdding}
         location={location}
-        hasPhoto={photo !== null}
+        hasPhoto={photo !== null || framing !== null || finding !== null}
         onCreated={created}
         onPickInstead={() => {
           setAdding(false);
