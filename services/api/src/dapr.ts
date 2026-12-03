@@ -11,6 +11,7 @@ import {
 } from "@cellar-assistant/contracts";
 import { config } from "./config.ts";
 import { reportActorInvocationFailed } from "./events.ts";
+import { startActorTiming, traceHeaders } from "./request-timing.ts";
 
 /**
  * The API's only way to reach the domain: an actor invocation through its own
@@ -122,6 +123,7 @@ export const invokeActor: ActorInvoker = async <
       body,
     });
 
+  const stopTiming = startActorTiming();
   try {
     // The shared transport (`@cellar-assistant/contracts`, `invocation.ts`):
     // one URL builder and one response rule for this hop and the actors' own.
@@ -137,6 +139,7 @@ export const invokeActor: ActorInvoker = async <
       args,
       timeoutMs: timeoutFor(descriptor, method),
       apiToken: config.daprApiToken,
+      headers: traceHeaders(),
     })) as Awaited<ReturnType<TInterface[TMethod]>>;
   } catch (cause) {
     // A typed actor error (`{ code, message }`) is re-raised as itself so that
@@ -159,5 +162,7 @@ export const invokeActor: ActorInvoker = async <
     // records it again from the GraphQL side, under the same request id.
     failure(isTimeout(cause) ? "timeout" : "network");
     throw cause;
+  } finally {
+    stopTiming();
   }
 };

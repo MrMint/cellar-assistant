@@ -56,6 +56,7 @@ export { API_EVENTS, type ApiEventName } from "./events-catalog.ts";
  */
 export const EVENT = {
   boot: "api.boot",
+  request: "graphql.request",
   unexpectedError: "graphql.unexpected_error",
   authRejected: "auth.token_rejected",
   limitRefused: "graphql.limit_refused",
@@ -333,6 +334,48 @@ export const reportUnexpectedErrors = ({
       },
     });
   }
+};
+
+/* -------------------------------------------------------------------------- */
+/* graphql.request                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One line per GraphQL request: which operation, how long, and how many actor
+ * calls it made and how long they took (`request-timing.ts` counts them).
+ * The operation name is the client's document name (`HomeFeed`, ...), which is
+ * what a before/after comparison groups by. Not throttled: it is the
+ * measurement, and a dropped line would bias it.
+ */
+export const reportGraphqlRequest = (request: {
+  requestId: string;
+  operationName: unknown;
+  operationType: string;
+  status: number;
+  totalMs: number;
+  actorCalls: number;
+  actorMs: number;
+  traceId: string;
+  sampled: boolean;
+}): void => {
+  const operation = operationNameAttribute(request.operationName);
+  const totalMs = Math.round(request.totalMs);
+  emitCataloged({
+    name: EVENT.request,
+    severity: "INFO",
+    message: `${request.operationType} ${operation}: ${totalMs} ms, ${request.actorCalls} actor calls`,
+    attributes: {
+      "request.id": request.requestId,
+      "graphql.operation_name": operation,
+      "graphql.operation_type": boundedName(request.operationType),
+      "http.status": request.status,
+      "request.ms": totalMs,
+      "actors.calls": request.actorCalls,
+      "actors.ms": Math.round(request.actorMs),
+      "trace.id": request.traceId,
+      "trace.sampled": request.sampled,
+    },
+  });
 };
 
 /* -------------------------------------------------------------------------- */
