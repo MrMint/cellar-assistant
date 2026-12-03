@@ -4,7 +4,7 @@
 # project (`cellar-<slug>`), never `cellar-stack`:
 #
 #   docker compose -f infra/docker-compose.yml -f infra/docker-compose.hostrun.yml \
-#     -f infra/docker-compose.dev-client.yml up -d --no-deps client client-files-loopback
+#     -f infra/docker-compose.client-dev.yml up -d --no-deps client client-files-loopback
 #
 # It reuses the base file's `client` (services/client/Dockerfile, `next build`
 # inside the image) and its `client-files-loopback` sidecar, and changes only

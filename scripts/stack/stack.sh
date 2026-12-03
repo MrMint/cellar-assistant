@@ -3055,7 +3055,7 @@ cmd_fixture() {
 # may be started (AGENTS.md, HARD), so it is the image, built with `next build`
 # inside the container exactly as `bun run stack:client:build` does.
 #
-# Wiring is `infra/docker-compose.dev-client.yml`, an overlay on base + hostrun
+# Wiring is `infra/docker-compose.client-dev.yml`, an overlay on base + hostrun
 # under this worktree's project: the base `client` and its
 # `client-files-loopback` sidecar, with GRAPHQL_API_URL / BETTER_AUTH_ORIGIN
 # pointed at the host processes through `host.docker.internal`. Both services
@@ -3063,7 +3063,7 @@ cmd_fixture() {
 # gives (the sidecar is bound to the client container's id). `--no-deps`: the
 # base `client` depends on `api`/`actors`, which are host processes here.
 # ---------------------------------------------------------------------------
-COMPOSE_DEV_CLIENT="$REPO_ROOT/infra/docker-compose.dev-client.yml"
+COMPOSE_DEV_CLIENT="$REPO_ROOT/infra/docker-compose.client-dev.yml"
 
 client_compose() { # needs `resolve` first
   CLIENT_PORT="$WEB_PORT" \

@@ -244,7 +244,7 @@ A fixture changes this worktree's database, but the shared container on 3003 rea
 one. `dev:client` builds the client image (`next build` inside the container, as
 `stack:client:build` does) and serves it on this worktree's web port (`dev:env`'s `WEB_PORT`,
 the origin `AUTH_TRUSTED_ORIGINS` already trusts), so sign-in works with no extra origin. The
-wiring is `infra/docker-compose.dev-client.yml`, an overlay on the base and hostrun files under
+wiring is `infra/docker-compose.client-dev.yml`, an overlay on the base and hostrun files under
 this worktree's own compose project: the base `client` with `GRAPHQL_API_URL` and
 `BETTER_AUTH_ORIGIN` pointed at the host-run api and actors through `host.docker.internal`, the
 `FILES_S3_PUBLIC_URL` build arg set to this worktree's MinIO port, and the
