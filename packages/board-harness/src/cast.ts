@@ -9,7 +9,7 @@
 //   {place:<name>}           a place's id, by name
 //   {recipe:<name>}          a recipe's id, by name
 //   {user:<key>}             a user's id, by key
-//   {scan:latest}            the newest scan's id (the cast's optional `scans`)
+//   {scan:latest}            the newest scan's id (the cast's `scans`; {scan:<owner>/latest} narrows by owner)
 //
 // Names match ignoring case, with a curly apostrophe read as a straight one: exactly, else a unique
 // prefix. A placeholder that names nothing, or several things, is an error saying what there is.
@@ -48,8 +48,12 @@ export interface Cast {
   readonly places: readonly { id: string; name: string }[];
   readonly recipes: readonly { id: string; name: string }[];
   readonly counts: Readonly<Record<string, number>>;
-  /** Not in MC-cast yet: `{scan:latest}` reads it when an export adds it. */
-  readonly scans?: readonly { id: string; createdAt?: string }[];
+  /** The fixture users' menu scans (MC-cast, FR-5); `owner` is a user key. Absent in an older cast. */
+  readonly scans?: readonly {
+    id: string;
+    owner?: string;
+    createdAt?: string;
+  }[];
 }
 
 /** A cast file, checked for the lists the placeholders read. */
@@ -70,6 +74,7 @@ export function parseCast(text: string, name = "cast"): Cast {
     "tierLists",
     "places",
     "recipes",
+    "scans",
   ]) {
     if (c[list] !== undefined && !Array.isArray(c[list]))
       throw new Error(`${name}: ${list} is a list`);
@@ -158,9 +163,15 @@ export function resolvePlaceholder(
       return pickOne(mine, a.slice(slash + 1), (t) => t.name, what).id;
     }
     case "scan": {
-      if (a !== "latest")
-        throw new Error(`write {scan:latest}, not {scan:${a}}`);
-      const scans = cast.scans ?? [];
+      const slash = a.indexOf("/");
+      const owner = slash === -1 ? null : a.slice(0, slash).trim();
+      if ((slash === -1 ? a : a.slice(slash + 1).trim()) !== "latest")
+        throw new Error(
+          `write {scan:latest} or {scan:<owner>/latest}, not {scan:${a}}`,
+        );
+      const scans = (cast.scans ?? []).filter(
+        (s) => owner === null || fold(s.owner ?? "") === fold(owner),
+      );
       const last = [...scans]
         .sort((x, y) =>
           String(x.createdAt ?? "").localeCompare(String(y.createdAt ?? "")),
@@ -168,7 +179,11 @@ export function resolvePlaceholder(
         .at(-1);
       if (last === undefined)
         throw new Error(
-          "the cast lists no scans (MC-cast has no scans field yet)",
+          cast.scans === undefined
+            ? "the cast has no scans list: re-export it with `bun run dev:fixture --export-cast`"
+            : owner === null
+              ? "the cast lists no scans: this fixture makes none"
+              : `the cast lists no scans owned by "${owner}"`,
         );
       return last.id;
     }

@@ -7,11 +7,6 @@
  */
 import { createHash } from "node:crypto";
 
-const flag = (name: string): string | undefined => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : undefined;
-};
-
 export interface FixtureEnv {
   readonly databaseUrl: string;
   readonly authUrl: string;
@@ -21,13 +16,32 @@ export interface FixtureEnv {
   readonly today: Date;
 }
 
-let cached: FixtureEnv | undefined;
+/**
+ * Each stack setting: its flag, then its variable. None has a default (fix round, FR-4): a stage
+ * run by hand outside `stack.sh fixture` once fell back to the shared lane's ports and wrote a
+ * scale corpus, with SQL backdates, into the shared database.
+ */
+const SETTINGS = [
+  ["databaseUrl", "database-url", "DATABASE_URL"],
+  ["authUrl", "auth-url", "BETTER_AUTH_URL"],
+  ["apiUrl", "api-url", "GRAPHQL_API_URL"],
+  ["origin", "origin", "AUTH_TRUSTED_ORIGIN"],
+] as const;
 
-/** The stack this run writes to; flags win over the environment, as in demo-seed.ts. */
-export function env(): FixtureEnv {
-  if (cached !== undefined) return cached;
-  const raw = process.env.CELLAR_FIXTURE_TODAY;
-  const now = Date.now();
+/**
+ * The stack a run writes to, from `argv` flags and then `environ` variables. Throws naming every
+ * setting that is missing: there is no default stack.
+ */
+export function readEnv(
+  argv: readonly string[],
+  environ: Readonly<Record<string, string | undefined>>,
+  now: number = Date.now(),
+): FixtureEnv {
+  const flag = (name: string): string | undefined => {
+    const i = argv.indexOf(`--${name}`);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const raw = environ.CELLAR_FIXTURE_TODAY;
   let today = new Date(now);
   if (raw !== undefined && raw !== "") {
     const d = new Date(`${raw}T12:00:00Z`);
@@ -37,25 +51,33 @@ export function env(): FixtureEnv {
       throw new Error(`CELLAR_FIXTURE_TODAY ${raw} is later than today`);
     today = d.getTime() > now ? new Date(now) : d;
   }
-  cached = {
-    databaseUrl:
-      flag("database-url") ??
-      process.env.DATABASE_URL ??
-      "postgres://cellar:cellar@localhost:5433/cellar",
-    authUrl:
-      flag("auth-url") ??
-      process.env.BETTER_AUTH_URL ??
-      "http://localhost:3002",
-    apiUrl:
-      flag("api-url") ??
-      process.env.GRAPHQL_API_URL ??
-      "http://localhost:3001/graphql",
-    origin:
-      flag("origin") ??
-      process.env.AUTH_TRUSTED_ORIGIN ??
-      "http://localhost:3000",
+  const values: Partial<Record<(typeof SETTINGS)[number][0], string>> = {};
+  const missing: string[] = [];
+  for (const [key, name, variable] of SETTINGS) {
+    const v = flag(name) ?? environ[variable];
+    if (v === undefined || v === "") missing.push(`${variable} (or --${name})`);
+    else values[key] = v;
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `fixture scripts have no default stack; set ${missing.join(", ")}.\n` +
+        "  Run them through `bun run dev:fixture`, which sets all four for this worktree's stack.",
+    );
+  }
+  return {
+    databaseUrl: values.databaseUrl ?? "",
+    authUrl: values.authUrl ?? "",
+    apiUrl: values.apiUrl ?? "",
+    origin: values.origin ?? "",
     today,
   };
+}
+
+let cached: FixtureEnv | undefined;
+
+/** The stack this run writes to; flags win over the environment. No defaults (FR-4). */
+export function env(): FixtureEnv {
+  cached ??= readEnv(process.argv, process.env);
   return cached;
 }
 
@@ -177,8 +199,19 @@ export async function call(
 /* S4's additions: new exports only; the signatures above are S3's contract.   */
 /* -------------------------------------------------------------------------- */
 
-/** Marks a GraphQL document, as `demo-seed.ts` does. */
-export const gql = (strings: TemplateStringsArray): string => strings.join("");
+/**
+ * Marks a GraphQL document, as `demo-seed.ts` does. A `${…}` may name a module-level `const` string
+ * or number (a shared selection, a page size): `fixture-documents.test.ts` in services/client
+ * resolves those to validate every document offline, and refuses any other substitution.
+ */
+export const gql = (
+  strings: TemplateStringsArray,
+  ...values: readonly (string | number)[]
+): string =>
+  strings.reduce(
+    (out, s, i) => out + s + (i < values.length ? values[i] : ""),
+    "",
+  );
 
 /** An ISO calendar date. */
 export const isoDate = (d: Date): string => d.toISOString().slice(0, 10);

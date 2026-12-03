@@ -6,10 +6,15 @@
  * board can name them and two applies compare equal once ids are mapped to names.
  *
  * Limits, from what the API offers a viewer: items are the ones in the viewer's cellars and tier
- * lists; ratings are `item.myReview` on those items (there is no "my reviews" list); places are the
- * viewer's place interactions (saved, visited, rated), which is what the map's list reads.
+ * lists; ratings are `item.myReview` on those items (there is no "my reviews" list); places are every
+ * place the viewer reaches in their own data, their place interactions (saved, visited, rated: what
+ * the map's list reads) and the places on their tier lists, by id (FR-5); scans are the viewer's own
+ * menu scans (`/map/scans`), empty when the fixture makes none.
+ *
+ * Every document is `gql`-tagged and substitutes only the module-level constants above it, so
+ * `services/client/src/lib/dev-checks/fixture-documents.test.ts` validates each one offline.
  */
-import { call, type Data } from "./lib/api.ts";
+import { call, type Data, gql } from "./lib/api.ts";
 import type { FixtureUser } from "./types.ts";
 
 export interface Cast {
@@ -36,6 +41,8 @@ export interface Cast {
   }[];
   places: { id: string; name: string }[];
   recipes: { id: string; name: string }[];
+  /** The fixture users' own menu scans; `owner` is the user's key. `{scan:latest}` reads these. */
+  scans: { id: string; owner: string; createdAt?: string }[];
   counts: Record<string, number>;
 }
 
@@ -46,33 +53,37 @@ const ITEM = `id type name myReview { score }
   brands(first: 5) { edges { node { isPrimary brand { name } } } }
   ... on Wine { vintage }`;
 
-const ME = `query { me { id email profile { displayName } counts { bottles logs places tierLists } }
+const ME = gql`query { me { id email profile { displayName } counts { bottles logs places tierLists } }
   needsDetailsCount
   myFriends(first: 1) { __typename ... on FriendConnection { totalCount } ${ERR} } }`;
 
-const MY_CELLARS = `query($after: String) { myCellars(first: ${PAGE}, after: $after, section: MINE) {
+const MY_CELLARS = gql`query($after: String) { myCellars(first: ${PAGE}, after: $after, section: MINE) {
   __typename ... on CellarConnection { pageInfo { hasNextPage endCursor }
     edges { node { id name createdById itemCount } } } ${ERR} } }`;
 
-const CELLAR_ITEMS = `query($id: ID!, $after: String) { cellar(id: $id) { __typename
+const CELLAR_ITEMS = gql`query($id: ID!, $after: String) { cellar(id: $id) { __typename
   ... on Cellar { items(first: ${PAGE}, after: $after) { pageInfo { hasNextPage endCursor }
     edges { node { id item { ${ITEM} } } } } } ${ERR} } }`;
 
-const MY_TIER_LISTS = `query($after: String) { myTierLists(first: ${PAGE}, after: $after, section: MINE) {
+const MY_TIER_LISTS = gql`query($after: String) { myTierLists(first: ${PAGE}, after: $after, section: MINE) {
   __typename ... on TierListConnection { pageInfo { hasNextPage endCursor }
     edges { node { id name createdById } } } ${ERR} } }`;
 
-const TIER_LIST_ITEMS = `query($id: ID!, $after: String) { tierList(id: $id) { __typename
+const TIER_LIST_ITEMS = gql`query($id: ID!, $after: String) { tierList(id: $id) { __typename
   ... on TierList { items(first: ${PAGE}, after: $after) { pageInfo { hasNextPage endCursor }
     edges { node { id band position entryType item { ${ITEM} } place { id name } } } } } ${ERR} } }`;
 
-const MY_PLACES = `query($after: String) { myPlaceInteractions(first: ${PAGE}, after: $after) {
+const MY_PLACES = gql`query($after: String) { myPlaceInteractions(first: ${PAGE}, after: $after) {
   __typename ... on PlaceInteractionConnection { pageInfo { hasNextPage endCursor }
     edges { node { place { id name } } } } ${ERR} } }`;
 
-const MY_RECIPES = `query($after: String) { myRecipes(first: ${PAGE}, after: $after) {
+const MY_RECIPES = gql`query($after: String) { myRecipes(first: ${PAGE}, after: $after) {
   __typename ... on RecipeConnection { pageInfo { hasNextPage endCursor }
     edges { node { id name isDraft } } } ${ERR} } }`;
+
+const MY_SCANS = gql`query($after: String) { myMenuScans(first: ${PAGE}, after: $after) {
+  __typename ... on MenuScanConnection { pageInfo { hasNextPage endCursor }
+    edges { node { id createdAt scannedAt } } } ${ERR} } }`;
 
 interface Conn {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
@@ -140,6 +151,7 @@ export async function exportCast(
     tierLists: [],
     places: [],
     recipes: [],
+    scans: [],
     counts: {},
   };
   const keyOf = new Map<string, string>(); // user id -> fixture key
@@ -149,6 +161,7 @@ export async function exportCast(
   const places = new Map<string, Cast["places"][number]>();
   const recipes = new Map<string, Cast["recipes"][number]>();
   const tierLists = new Map<string, Cast["tierLists"][number]>();
+  const scans = new Map<string, Cast["scans"][number]>();
 
   const me = new Map<string, Data>();
   for (const u of fixtureUsers) {
@@ -248,6 +261,7 @@ export async function exportCast(
         const target: Data | null = e.item ?? e.place;
         if (target === null || target === undefined) continue;
         if (e.item) seeItem(u.key, e.item);
+        else places.set(target.id, { id: target.id, name: target.name });
         const band = byBand.get(e.band) ?? [];
         band.push({
           position: e.position,
@@ -297,6 +311,22 @@ export async function exportCast(
       (r) => unwrap("myRecipes", r.myRecipes, "RecipeConnection") as Conn,
     );
     for (const r of rs) recipes.set(r.id, { id: r.id, name: r.name });
+
+    const ss = await pages(
+      u.email,
+      "myMenuScans",
+      MY_SCANS,
+      {},
+      (r) => unwrap("myMenuScans", r.myMenuScans, "MenuScanConnection") as Conn,
+    );
+    for (const sc of ss) {
+      const at: unknown = sc.scannedAt ?? sc.createdAt;
+      scans.set(sc.id, {
+        id: sc.id,
+        owner: u.key,
+        ...(typeof at === "string" ? { createdAt: at } : {}),
+      });
+    }
   }
 
   const byName = <T extends { name: string; id: string }>(a: T, b: T) =>
@@ -309,6 +339,11 @@ export async function exportCast(
   cast.tierLists = [...tierLists.values()].sort(byName);
   cast.places = [...places.values()].sort(byName);
   cast.recipes = [...recipes.values()].sort(byName);
+  cast.scans = [...scans.values()].sort(
+    (a, b) =>
+      String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")) ||
+      a.id.localeCompare(b.id),
+  );
   Object.assign(cast.counts, {
     users: cast.users.length,
     cellars: cast.cellars.length,
@@ -317,6 +352,7 @@ export async function exportCast(
     tierLists: cast.tierLists.length,
     places: cast.places.length,
     recipes: cast.recipes.length,
+    scans: cast.scans.length,
   });
   return cast;
 }
@@ -333,6 +369,13 @@ export function castByName(cast: Cast): unknown {
   for (const p of cast.places) names.set(p.id, `place:${p.name}`);
   for (const r of cast.recipes) names.set(r.id, `recipe:${r.name}`);
   for (const t of cast.tierLists) names.set(t.id, `tier:${t.owner}:${t.name}`);
+  // A scan has no name; its owner and its place in their oldest-first order stand in for one.
+  const nth = new Map<string, number>();
+  for (const sc of cast.scans) {
+    const n = nth.get(sc.owner) ?? 0;
+    nth.set(sc.owner, n + 1);
+    names.set(sc.id, `scan:${sc.owner}:${n}`);
+  }
   const swap = (v: unknown): unknown => {
     if (typeof v === "string") return names.get(v) ?? v;
     if (Array.isArray(v)) return v.map(swap);
@@ -353,6 +396,7 @@ export function castByName(cast: Cast): unknown {
     "tierLists",
     "places",
     "recipes",
+    "scans",
     "users",
   ]) {
     out[k] = sortStr(out[k] ?? []);

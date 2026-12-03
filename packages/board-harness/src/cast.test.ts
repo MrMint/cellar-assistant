@@ -52,7 +52,7 @@ describe("placeholders from the cast", () => {
     );
     assert.throws(
       () => resolvePlaceholder("scan", "latest", cast),
-      /the cast lists no scans/,
+      /the cast has no scans list/,
     );
     assert.equal(
       resolvePlaceholder("scan", "latest", {
@@ -63,6 +63,45 @@ describe("placeholders from the cast", () => {
         ],
       }),
       "s-2",
+    );
+  });
+
+  it("reads {scan:latest} from an exported cast's scans (H-8)", () => {
+    const exported = parseCast(
+      JSON.stringify({
+        ...cast,
+        scans: [
+          { id: "s-1", owner: "me", createdAt: "2026-11-01T10:00:00Z" },
+          { id: "s-3", owner: "test", createdAt: "2026-11-03T10:00:00Z" },
+          { id: "s-2", owner: "me", createdAt: "2026-11-02T10:00:00Z" },
+        ],
+      }),
+    );
+    assert.equal(
+      fillPlaceholders("/scans/{scan:latest}", exported),
+      "/scans/s-3",
+    );
+    assert.equal(resolvePlaceholder("scan", "me/latest", exported), "s-2");
+    assert.throws(
+      () => resolvePlaceholder("scan", "friend/latest", exported),
+      /no scans owned by "friend"/,
+    );
+    assert.throws(
+      () => resolvePlaceholder("scan", "first", exported),
+      /write \{scan:latest\} or \{scan:<owner>\/latest\}/,
+    );
+    assert.throws(
+      () =>
+        resolvePlaceholder(
+          "scan",
+          "latest",
+          parseCast(JSON.stringify({ ...cast, scans: [] })),
+        ),
+      /this fixture makes none/,
+    );
+    assert.throws(
+      () => parseCast(JSON.stringify({ ...cast, scans: {} }), "c.json"),
+      /c.json: scans is a list/,
     );
   });
 
