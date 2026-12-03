@@ -113,11 +113,17 @@ describe("exportCast", () => {
     script("me@x.test", {
       id: "u-me",
       scans: [
-        { id: "s-2", createdAt: "2026-11-02T00:00:00Z", scannedAt: null },
+        {
+          id: "s-2",
+          createdAt: "2026-11-02T00:00:00Z",
+          scannedAt: null,
+          processingStatus: "failed",
+        },
         {
           id: "s-1",
           createdAt: "2026-11-05T00:00:00Z",
           scannedAt: "2026-11-01T00:00:00Z",
+          processingStatus: "completed",
         },
       ],
     });
@@ -127,8 +133,18 @@ describe("exportCast", () => {
     });
     const cast = await exportCast("f", "2026-11-20", users);
     expect(cast.scans).toEqual([
-      { id: "s-1", owner: "me", createdAt: "2026-11-01T00:00:00Z" },
-      { id: "s-2", owner: "me", createdAt: "2026-11-02T00:00:00Z" },
+      {
+        id: "s-1",
+        owner: "me",
+        status: "completed",
+        createdAt: "2026-11-01T00:00:00Z",
+      },
+      {
+        id: "s-2",
+        owner: "me",
+        status: "failed",
+        createdAt: "2026-11-02T00:00:00Z",
+      },
       { id: "s-3", owner: "test", createdAt: "2026-11-03T00:00:00Z" },
     ]);
     expect(cast.counts.scans).toBe(3);

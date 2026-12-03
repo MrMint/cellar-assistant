@@ -13,9 +13,15 @@ const files = readdirSync(DIR).filter(
 );
 
 describe("stages", () => {
-  it("are the four S4 lands", () => {
+  it("are the four S4 lands and SD's recast", () => {
     expect(files.sort()).toEqual(
-      ["demo.ts", "drafts.ts", "empty-cellar.ts", "scale.ts"].sort(),
+      [
+        "demo.ts",
+        "drafts.ts",
+        "empty-cellar.ts",
+        "recast.ts",
+        "scale.ts",
+      ].sort(),
     );
   });
   for (const f of files) {

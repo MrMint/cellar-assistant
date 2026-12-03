@@ -104,8 +104,13 @@ describe("registry", () => {
     const stages = (n: string) => resolveRuns(n).map((r) => r.stage);
     expect(stages("first-run")).toEqual([]);
     expect(stages("demo")).toEqual(["demo"]);
-    expect(stages("full")).toEqual(["demo", "scale"]);
-    expect(stages("empty-cellar")).toEqual(["demo", "scale", "empty-cellar"]);
+    expect(stages("full")).toEqual(["demo", "scale", "recast"]);
+    expect(stages("empty-cellar")).toEqual([
+      "demo",
+      "scale",
+      "recast",
+      "empty-cellar",
+    ]);
     expect(stages("drafts-waiting")).toEqual(["drafts"]);
   });
 
@@ -169,6 +174,7 @@ describe("registry", () => {
       "me",
       "demo-friend",
       "scale-friend",
+      "recast-friend",
     ]);
   });
 });

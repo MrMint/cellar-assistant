@@ -23,7 +23,7 @@ touches the shared `cellar-stack` lane.
 |---|---|
 | `first-run` | `dev:seed` alone: the `test` and `test2` accounts (no starter cellar yet, H-6) |
 | `demo` | exactly what `dev:seed:demo` makes today |
-| `full` | `demo` plus `scale` |
+| `full` | `demo` plus `scale` plus `recast` (an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan) |
 | `empty-cellar` | `full` plus one named empty cellar |
 | `drafts-waiting` | `first-run` plus saved drafts and one item that needs details |
 
@@ -89,7 +89,9 @@ since the key holds it.
 JSON in the MC-cast shape: `{ fixture, today, users, cellars, items, ratings, tierLists, places,
 recipes, counts }`, read back through the GraphQL API as each fixture user, so it is what the app
 shows them, not what a stage meant to write. `owner` and `user` fields carry the fixture user's
-key (`me`, `test`, …). Items are those in the users' cellars and tier lists; ratings are each
+key (`me`, `test`, …). Scans carry their `status` (`pending`, `failed`, `completed`, …), so a
+board of one scan state can pick its scan; `recast`'s scan ids are also stable across applies
+(hashed from `scan:waiting` and `scan:failed`). Items are those in the users' cellars and tier lists; ratings are each
 user's own review score on those items (the API has no "my reviews" list); places are the users'
 place interactions.
 
