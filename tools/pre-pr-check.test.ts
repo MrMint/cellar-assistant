@@ -356,6 +356,43 @@ describe("boards step", () => {
     assert.match(s.summary, /outline: 1 missing, 0 out of order, 1 explained/);
     assert.doesNotMatch(JSON.stringify(s), /PRIVATE/);
   });
+  it("does not count a board-only step as unpaired (C-3, FR-2)", () => {
+    const s = boardsStep(
+      "m.json",
+      inputs({
+        report: {
+          steps: [
+            { label: 'A "s"', pair: "p.png", route: "/x" },
+            { label: 'A "b"', pair: null, route: null },
+            { label: 'A "c"', pair: null },
+          ],
+          boardOnly: ['A "b"', 'A "c"'],
+          unreachable: [],
+        },
+      }),
+    );
+    assert.equal(s.ok, true, s.tail.join("\n"));
+    assert.match(s.summary, /1 of 1 steps paired, 2 board only/);
+  });
+  it("says when no retired list was read, and passes (C-7, FR-3)", () => {
+    const none = boardsStep(
+      "m.json",
+      inputs({ cast: { rows: [], lists: { retired: null, exempt: null } } }),
+    );
+    assert.equal(none.ok, true);
+    assert.match(
+      none.summary,
+      /no retired list read \(set CELLAR_PRIVATE_DENYLIST\)/,
+    );
+    const read = boardsStep(
+      "m.json",
+      inputs({
+        cast: { rows: [], lists: { retired: "/p/cast-retired.txt" } },
+      }),
+    );
+    assert.doesNotMatch(read.summary, /no retired list/);
+    assert.doesNotMatch(read.summary, /\/p\//);
+  });
   it("fails when a check exits 2 or writes nothing", () => {
     const s = boardsStep(
       "m.json",
@@ -380,7 +417,9 @@ describe("boards step", () => {
     };
     const manifest = join(dir, "manifest.json");
     writeFileSync(manifest, JSON.stringify({ steps: [] }));
-    writeFileSync(join(dir, "cast-retired.txt"), "Brontel\n");
+    // The private list lives outside the repo, beside the denylist (L18), never beside the manifest.
+    const priv = mkdtempSync(join(tmpdir(), "pre-pr-private-"));
+    writeFileSync(join(priv, "cast-retired.txt"), "Brontel\n");
     const report = {
       manifest,
       steps: [
@@ -413,7 +452,10 @@ describe("boards step", () => {
       const r = spawnSync(process.execPath, c.args, {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, CELLAR_PRIVATE_DENYLIST: "" },
+        env: {
+          ...process.env,
+          CELLAR_PRIVATE_DENYLIST: join(priv, "deny.txt"),
+        },
       });
       return { status: r.status, output: `${r.stdout}${r.stderr}` };
     });
@@ -431,5 +473,6 @@ describe("boards step", () => {
     assert.deepEqual(s.tail, ['- Cellar-List "Full": cast retired']);
     assert.match(s.summary, /1 of 1 steps paired · outline: 0 missing/);
     assert.match(s.summary, /cast: 1 retired, 1 figure/);
+    assert.doesNotMatch(s.summary, /no retired list read/);
   });
 });
