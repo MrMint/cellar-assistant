@@ -413,6 +413,56 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
     });
   });
 
+  it("F-5: delete tells every photo file though one telling fails, throws once, and queues each revoke", async () => {
+    await withTestDb(async (db) => {
+      const creator = await seedUser(db);
+      const id = await createPlace(db, creator);
+      await setStatus(db, id, { reviewStatus: "rejected" });
+      const fileIds: string[] = [];
+      for (const [index, name] of ["p0", "p1"].entries()) {
+        const [file] = await db
+          .insert(files)
+          .values({ key: `place-photo/${crypto.randomUUID()}` })
+          .returning({ id: files.id });
+        if (file === undefined) throw new Error("no file row");
+        fileIds.push(file.id);
+        await db.insert(placeGooglePhotos).values({
+          placeId: id,
+          googlePhotoName: `places/x/photos/${name}`,
+          storageFileId: file.id,
+          attributions: [],
+          displayOrder: index,
+        });
+      }
+      const told: string[] = [];
+      const failFirst: FileReferentsChanged = async (_ctx, fileId) => {
+        told.push(fileId);
+        if (told.length === 1) throw new Error("FileActor unreachable");
+      };
+      const actor = await placeActor(db, id, failFirst);
+
+      await expect(actor.deleteUnshared(userCtx(creator, "r"))).rejects.toThrow(
+        "FileActor unreachable",
+      );
+      expect([...told].sort()).toEqual([...fileIds].sort());
+      expect(await db.select().from(places).where(eq(places.id, id))).toEqual(
+        [],
+      );
+      const queued = await db
+        .select({ targetId: outbox.targetId })
+        .from(outbox)
+        .where(
+          and(
+            eq(outbox.targetActor, "FileActor"),
+            eq(outbox.method, "referentsChanged"),
+          ),
+        );
+      expect(queued.map((row) => row.targetId).sort()).toEqual(
+        [...fileIds].sort(),
+      );
+    });
+  });
+
   it("delete: the creator deletes their rejected place, and their own saved row goes with it", async () => {
     await withTestDb(async (db) => {
       const creator = await seedUser(db);

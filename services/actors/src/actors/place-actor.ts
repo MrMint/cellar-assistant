@@ -702,13 +702,53 @@ export class PlaceActor
    * row (a delete, or a re-fetch that named a different file), so it is told
    * — awaited, so the write does not return while a stranger can still read
    * the file through a photo that is gone.
+   *
+   * F-5: every id is told even when an earlier one fails, and the failures
+   * are thrown once, together, at the end. {@link #enqueuePhotosRevoked} is
+   * the durable half, written in the transaction that took the rows.
    */
   async #photosRevoked(
     ctx: Ctx,
     fileIds: readonly (string | null)[],
   ): Promise<void> {
-    const ids = new Set(fileIds.filter((id): id is string => id !== null));
-    for (const id of ids) await this.#referentsChanged(ctx, id);
+    const failures = await this.#tellPhotosRevoked(ctx, fileIds);
+    if (failures.length > 0) throw revokeFailed(failures);
+  }
+
+  /** Tells FileActor about each id, and returns the failures rather than stopping at one. */
+  async #tellPhotosRevoked(
+    ctx: Ctx,
+    fileIds: readonly (string | null)[],
+  ): Promise<unknown[]> {
+    const failures: unknown[] = [];
+    for (const id of distinctFileIds(fileIds)) {
+      try {
+        await this.#referentsChanged(ctx, id);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    return failures;
+  }
+
+  /**
+   * perf-1202 F-5: the outbox delivery of the same revoke, in `tx`, so a
+   * process that dies between the commit and the call above still reaches
+   * FileActor.
+   */
+  async #enqueuePhotosRevoked(
+    tx: DbOrTx,
+    ctx: Ctx,
+    fileIds: readonly (string | null)[],
+  ): Promise<void> {
+    for (const id of distinctFileIds(fileIds)) {
+      await enqueueOutbox(
+        tx,
+        OUTBOX_TARGETS["FileActor.referentsChanged"],
+        { targetId: id },
+        { attributeTo: ctx },
+      );
+    }
   }
 
   protected async loadAggregate(id: string): Promise<PlaceAggregate | null> {
@@ -1924,6 +1964,7 @@ export class PlaceActor
         .where(eq(placeGooglePhotos.placeId, this.key));
       revoked.push(...photos.map((photo) => photo.fileId));
       await tx.delete(places).where(eq(places.id, this.key));
+      await this.#enqueuePhotosRevoked(tx, ctx, revoked);
     });
     this.setAggregate(null);
     await this.#photosRevoked(ctx, revoked);
@@ -2614,6 +2655,9 @@ export class PlaceActor
     readonly finished: boolean;
   }> {
     const stored: PhotoRow[] = [];
+    // perf-1202 F-5: a revoke FileActor did not hear about does not stop the
+    // loop; every photo is stored, and the failures are thrown at the end.
+    const revokeFailures: unknown[] = [];
     let finished = true;
     for (const { index, ref } of wanted) {
       // Its own key per photo: one turn downloads several (module doc).
@@ -2657,6 +2701,7 @@ export class PlaceActor
           );
         if (before !== undefined && before.fileId !== fileId) {
           replaced = before.fileId;
+          await this.#enqueuePhotosRevoked(tx, ctx, [replaced]);
         }
         return tx
           .insert(placeGooglePhotos)
@@ -2678,7 +2723,7 @@ export class PlaceActor
           })
           .returning();
       });
-      await this.#photosRevoked(ctx, [replaced]);
+      revokeFailures.push(...(await this.#tellPhotosRevoked(ctx, [replaced])));
       if (row !== undefined) stored.push(row);
     }
 
@@ -2691,9 +2736,23 @@ export class PlaceActor
       });
     }
     await this.reload();
+    if (revokeFailures.length > 0) throw revokeFailed(revokeFailures);
     return { stored: stored.map(photoRowToDto), finished };
   }
 }
+
+/** The non-null ids, each once. */
+const distinctFileIds = (fileIds: readonly (string | null)[]): Set<string> =>
+  new Set(fileIds.filter((id): id is string => id !== null));
+
+/** One error for every revoke FileActor did not hear about (F-5). */
+const revokeFailed = (failures: readonly unknown[]): Error =>
+  failures.length === 1 && failures[0] instanceof Error
+    ? failures[0]
+    : new AggregateError(
+        failures,
+        `FileActor did not hear about ${failures.length} revoked photo files`,
+      );
 
 /** A photo reference and its place in Google's order — `display_order`. */
 type IndexedPhotoRef = { readonly index: number; readonly ref: GooglePhotoRef };
