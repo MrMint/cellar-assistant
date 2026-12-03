@@ -750,7 +750,9 @@ describe("MapPlace.photo (H-135)", () => {
           args,
         ),
       "FileActor.get": (id) => photoRow(String(id)),
-      "FileActor.presignRead": (id) => ({
+      // perf-1202 C1: `File.url` is one `FileActor.read` per file.
+      "FileActor.read": (id) => ({
+        file: photoRow(String(id)),
         url: `https://files.test/${String(id)}`,
         expiresAt: stamp,
       }),
@@ -788,9 +790,11 @@ describe("MapPlace.photo (H-135)", () => {
       .filter((call) => call.actorType === "FileActor")
       .map((call) => call.actorId);
     expect(read).not.toContain(PHOTO_B);
-    expect(callsTo(calls, "presignRead").map((c) => c.actorId)).not.toContain(
-      PHOTO_B,
-    );
+    expect(
+      callsTo(calls, "read")
+        .filter((call) => call.actorType === "FileActor")
+        .map((c) => c.actorId),
+    ).not.toContain(PHOTO_B);
   });
 
   it("the ranked places' photos are read once each, in one batch per request", async () => {

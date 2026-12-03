@@ -142,7 +142,8 @@ describe("reading a file back (A7c)", () => {
   it("query file { url } presigns through the actor", async () => {
     const { invoke, calls } = stubSidecar({
       "FileActor.get": () => fileRow(true),
-      "FileActor.presignRead": () => ({
+      "FileActor.read": () => ({
+        file: fileRow(true),
         url: "http://minio:9000/cellar-files/item-image/x?X-Amz-Signature=y",
         expiresAt: "2026-09-09T00:30:00.000Z",
       }),
@@ -161,11 +162,8 @@ describe("reading a file back (A7c)", () => {
       url: "http://minio:9000/cellar-files/item-image/x?X-Amz-Signature=y",
       urlExpiresAt: "2026-09-09T00:30:00.000Z",
     });
-    expect(calls.map((call) => call.method)).toEqual([
-      "get",
-      "presignRead",
-      "presignRead",
-    ]);
+    // perf-1202 C1: `url` and `urlExpiresAt` share one `read`.
+    expect(calls.map((call) => call.method)).toEqual(["get", "read"]);
   });
 
   /**
@@ -191,7 +189,7 @@ describe("reading a file back (A7c)", () => {
       vineyardDesignation: null,
       alcoholContentPercentage: null,
     };
-    const { invoke } = stubSidecar({
+    const { invoke, calls } = stubSidecar({
       "ItemActor.get": () => item,
       "ItemActor.images": () => ({
         entries: [
@@ -214,8 +212,8 @@ describe("reading a file back (A7c)", () => {
         hasPreviousPage: false,
         totalCount: 1,
       }),
-      "FileActor.get": () => fileRow(true),
-      "FileActor.presignRead": () => ({
+      "FileActor.read": () => ({
+        file: fileRow(true),
         url: "http://minio:9000/signed",
         expiresAt: "2026-09-09T00:30:00.000Z",
       }),
@@ -238,5 +236,11 @@ describe("reading a file back (A7c)", () => {
       isPublic: true,
       file: { url: "http://minio:9000/signed", mimeType: "image/jpeg" },
     });
+    // perf-1202 C1: the row and the URL are one `FileActor` call per image.
+    expect(
+      calls
+        .filter((call) => call.actorType === "FileActor")
+        .map((call) => call.method),
+    ).toEqual(["read"]);
   });
 });
