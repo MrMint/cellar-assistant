@@ -5,6 +5,7 @@ import {
 } from "barcode-detector/ponyfill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Barcode, BarcodeType } from "@/constants";
+import { CAPTURE_MAX_SIDE, detectRect } from "@/lib/camera/detect-region";
 import { fitWithin } from "@/lib/camera/library-image";
 import { createStreamGate, stopStream } from "@/lib/camera/stream-gate";
 
@@ -103,8 +104,8 @@ interface UseBarcodeScannerReturn {
   torchEnabled: boolean;
   usingNativeAPI: boolean;
   /**
-   * The current frame as a JPEG data URL, at the stream's full size — the
-   * capture camera's shutter. `null` before the video has a frame.
+   * The current frame as a JPEG data URL, at the stream's size up to
+   * `CAPTURE_MAX_SIDE` — the capture camera's shutter. `null` before the video has a frame.
    */
   captureFrame: () => string | null;
   /**
@@ -279,49 +280,26 @@ export const useBarcodeScanner = ({
       return;
     }
 
-    // Set canvas dimensions to match video
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    // Draw current video frame to canvas
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    // Focus detection on the center region — or, for the capture camera,
-    // the whole frame.
-    const full = region === "full";
-    const centerX = full ? 0 : canvas.width * 0.15;
-    const centerY = full ? 0 : canvas.height * 0.35;
-    const regionWidth = full ? canvas.width : canvas.width * 0.7;
-    const regionHeight = full ? canvas.height : canvas.height * 0.3;
-
-    // Create a smaller canvas for the detection region
-    const regionCanvas = document.createElement("canvas");
-    regionCanvas.width = regionWidth;
-    regionCanvas.height = regionHeight;
-    const regionCtx = regionCanvas.getContext("2d");
-
-    if (!regionCtx) {
-      animationFrameRef.current = requestAnimationFrame(() =>
-        detectBarcodesRef.current?.(),
-      );
-      return;
-    }
-
-    // Draw the focused region
-    regionCtx.drawImage(
-      canvas,
-      centerX,
-      centerY,
-      regionWidth,
-      regionHeight,
+    // The band (or, for the capture camera, the whole frame), drawn
+    // straight from the video at the reader's size into the one reused
+    // canvas: the stream may be 4K for the shutter, the reader needs ~1280.
+    const rect = detectRect(video.videoWidth, video.videoHeight, region);
+    if (canvas.width !== rect.dw) canvas.width = rect.dw;
+    if (canvas.height !== rect.dh) canvas.height = rect.dh;
+    ctx.drawImage(
+      video,
+      rect.sx,
+      rect.sy,
+      rect.sw,
+      rect.sh,
       0,
       0,
-      regionWidth,
-      regionHeight,
+      rect.dw,
+      rect.dh,
     );
 
     try {
-      const barcodes = await detectorRef.current.detect(regionCanvas);
+      const barcodes = await detectorRef.current.detect(canvas);
 
       // The code already in hand is not a read: keep looking past it.
       const detectedBarcode = barcodes.find(
@@ -442,13 +420,23 @@ export const useBarcodeScanner = ({
   const captureFrame = useCallback((): string | null => {
     const video = videoRef.current;
     if (video === null || video.videoWidth === 0) return null;
+    const size = fitWithin(
+      video.videoWidth,
+      video.videoHeight,
+      CAPTURE_MAX_SIDE,
+    );
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = size.width;
+    canvas.height = size.height;
     const ctx = canvas.getContext("2d");
     if (ctx === null) return null;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.92);
+    ctx.drawImage(video, 0, 0, size.width, size.height);
+    const image = canvas.toDataURL("image/jpeg", 0.92);
+    // Let go of the backing store now rather than at the next GC: on a
+    // phone a 12 MP canvas is ~48 MB.
+    canvas.width = 0;
+    canvas.height = 0;
+    return image;
   }, []);
 
   // One small canvas, reused: a sample is read back every time.
