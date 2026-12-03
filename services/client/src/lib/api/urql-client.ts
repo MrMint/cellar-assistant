@@ -20,9 +20,9 @@ import { graphcacheKeys } from "./graphcache-keys.generated.ts";
 import { graphcacheSchema } from "./graphcache-schema.generated.ts";
 
 /**
- * The proxy attaches a token from the session cookie itself (cached per
- * session server-side, `token-cache.ts`), so there is nothing to attach here
- * and nothing to refresh. A 401 therefore
+ * The proxy attaches a token from the session cookie itself (carried in the
+ * `cellar.api_token` cookie, `session-cookie.ts`, and re-exchanged when it is
+ * absent), so there is nothing to attach here and nothing to refresh. A 401 therefore
  * means the *session* is gone, not that a token aged out — the only useful
  * response is to send the viewer to sign-in. The proxy answers 401 when the
  * browser sent a session cookie the actors app refused (`graphql-proxy.ts`);

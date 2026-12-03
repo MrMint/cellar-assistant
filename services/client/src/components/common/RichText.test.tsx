@@ -1,20 +1,24 @@
 /**
- * The restored Lexical `RichTextDisplay` / `RichTextEditor` and the reader
- * that feeds them.
+ * `RichTextDisplay` / `RichTextEditor`, the Lexical components behind them
+ * (`*Impl`) and the reader that feeds them.
  *
  * Lexical parses `editorState` while the composer renders, so a server render
  * is enough to prove the point that matters: every shape in the review column
  * reaches the component as a state it accepts, where the raw value would have
  * thrown. (Lexical fills the content-editable from an effect, so the text
- * itself is not in server markup; the structure is.)
+ * itself is not in its server markup; the structure is. The Lexical-free
+ * display draws the text itself, so there it is.)
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stripStyleBlocks } from "@/test-support/markup";
 import { RichTextDisplay } from "./RichTextDisplay";
-import { RichTextEditor } from "./RichTextEditor";
+import { RichTextDisplayImpl } from "./RichTextDisplayImpl";
+import { RichTextEditor, RichTextEditorFrame } from "./RichTextEditor";
+import { RichTextEditorImpl } from "./RichTextEditorImpl";
 import {
   lexicalStateFromPlainText,
   plainTextFromRichText,
@@ -82,32 +86,122 @@ describe("richTextFromReviewText", () => {
   });
 });
 
-describe("RichTextDisplay (restored)", () => {
-  test("a read-only content-editable inside the composer", () => {
-    const html = render(<RichTextDisplay text={oldLexical} />);
-    assert.match(html, /contentEditable="false"/);
-  });
-
+describe("RichTextDisplay (Lexical-free)", () => {
   test("X21: an article, not an unnamed read-only textbox", () => {
     const html = render(<RichTextDisplay text={oldLexical} />);
+    assert.match(html, /^<article\b/);
+    assert.doesNotMatch(html, /role="textbox"/);
+    assert.doesNotMatch(html, /contentEditable/i);
+    assert.doesNotMatch(html, /aria-readonly|aria-autocomplete/);
+  });
+
+  test("the words are in the server markup, a paragraph a line", () => {
+    const html = render(<RichTextDisplay text={oldLexical} />);
+    assert.match(
+      html,
+      /<p dir="ltr"><span>Bright cherry\.<\/span><\/p><p dir="ltr"><span>Long finish\.<\/span><\/p>/,
+    );
+  });
+
+  test("all three stored shapes render, with their words, and no Lexical", () => {
+    for (const raw of [
+      oldLexical,
+      JSON.parse(oldLexical),
+      { body: "Nice\nvery nice" },
+      "Nice\nvery nice",
+    ]) {
+      const text = richTextFromReviewText(raw);
+      assert.ok(text);
+      const html = render(<RichTextDisplay text={text} />);
+      assert.doesNotMatch(html, /data-lexical/);
+      assert.equal(
+        html
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+        plainTextFromRichText(text),
+        JSON.stringify(raw),
+      );
+    }
+  });
+
+  test("a raw { body } is not a state, and throws as Lexical did", () => {
+    assert.throws(() => render(<RichTextDisplay text='{"body":"x"}' />));
+    assert.throws(() => render(<RichTextDisplayImpl text='{"body":"x"}' />));
+  });
+
+  test("the editor's formats, headings, quotes, breaks and empty lines", () => {
+    const state = JSON.stringify({
+      root: {
+        type: "root",
+        children: [
+          {
+            type: "heading",
+            tag: "h2",
+            children: [{ type: "text", text: "H" }],
+          },
+          {
+            type: "paragraph",
+            children: [
+              { type: "text", text: "b", format: 1 },
+              { type: "text", text: "i", format: 2 },
+              { type: "linebreak" },
+              { type: "text", text: "u", format: 8 },
+              { type: "text", text: "c", format: 16 },
+            ],
+          },
+          { type: "paragraph", children: [] },
+          { type: "quote", children: [{ type: "text", text: "q" }] },
+        ],
+      },
+    });
+    const html = render(<RichTextDisplay text={state} />);
+    assert.match(html, /<h2><span>H<\/span><\/h2>/);
+    assert.match(html, /<span><strong>b<\/strong><\/span>/);
+    assert.match(html, /<span><em>i<\/em><\/span><br\/>/);
+    assert.match(html, /<span class="underline">u<\/span>/);
+    assert.match(html, /<code>c<\/code>/);
+    assert.match(html, /<p><br\/><\/p>/);
+    assert.match(html, /<blockquote><span>q<\/span><\/blockquote>/);
+  });
+
+  test("a node it does not know falls back to Lexical, showing the words meanwhile", () => {
+    const state = JSON.stringify({
+      root: {
+        type: "root",
+        children: [
+          {
+            type: "list",
+            children: [
+              { type: "listitem", children: [{ type: "text", text: "a" }] },
+            ],
+          },
+        ],
+      },
+    });
+    const html = render(<RichTextDisplay text={state} />);
+    assert.match(html, /^<article\b[^>]*><p>a<\/p><\/article>$/);
+  });
+
+  test("neither the display nor the editor imports Lexical on first load", () => {
+    for (const file of ["RichTextDisplay.tsx", "RichTextEditor.tsx"]) {
+      const source = readFileSync(
+        new URL(`./${file}`, import.meta.url),
+        "utf8",
+      );
+      assert.doesNotMatch(source, /from ["'](@lexical\/|lexical["'])/, file);
+    }
+  });
+});
+
+describe("RichTextDisplayImpl (Lexical, the fallback)", () => {
+  test("a read-only content-editable inside the composer, as an article", () => {
+    const html = render(<RichTextDisplayImpl text={oldLexical} />);
+    assert.match(html, /contentEditable="false"/);
     assert.match(html, /role="article"/);
     assert.doesNotMatch(html, /role="textbox"/);
     assert.doesNotMatch(html, /aria-readonly/);
     assert.doesNotMatch(html, /aria-autocomplete/);
-  });
-
-  test("every column shape renders once adapted; a raw { body } would not", () => {
-    for (const raw of [
-      oldLexical,
-      { body: "x" },
-      "plain",
-      JSON.parse(oldLexical),
-    ]) {
-      const text = richTextFromReviewText(raw);
-      assert.ok(text);
-      assert.doesNotThrow(() => render(<RichTextDisplay text={text} />));
-    }
-    assert.throws(() => render(<RichTextDisplay text='{"body":"x"}' />));
   });
 });
 
@@ -157,10 +251,35 @@ describe("plainTextFromRichText", () => {
   });
 });
 
-describe("RichTextEditor (restored)", () => {
+describe("RichTextEditor (lazy)", () => {
+  test("its frame stands in while Lexical loads: the placeholder when empty", () => {
+    const html = render(<RichTextEditorFrame placeholder="Tell us more" />);
+    assert.match(html, /^<div data-slot="rich-text-editor" aria-busy="true"/);
+    assert.match(html, />Tell us more</);
+    assert.doesNotMatch(html, /contentEditable/i);
+  });
+
+  test("and the words it opens on, without the placeholder", () => {
+    const html = render(<RichTextEditorFrame value={oldLexical} />);
+    assert.match(html, />Bright cherry\. Long finish\.</);
+    assert.doesNotMatch(html, /Enter some text/);
+  });
+
+  test("once loaded, it is the Lexical editor", async () => {
+    const editor = <RichTextEditor onChange={() => {}} placeholder="More" />;
+    render(editor);
+    await import("./RichTextEditorImpl");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const html = render(editor);
+    assert.match(html, /role="textbox"/);
+    assert.match(html, /contentEditable="true"/);
+  });
+});
+
+describe("RichTextEditorImpl (Lexical)", () => {
   test("a framed, editable, empty textbox and the placeholder", () => {
     const html = render(
-      <RichTextEditor onChange={() => {}} placeholder="Tell us more" />,
+      <RichTextEditorImpl onChange={() => {}} placeholder="Tell us more" />,
     );
     assert.match(html, /^<div\b[^>]*><div[^>]*role="textbox"[^>]*><\/div>/);
     assert.match(html, /contentEditable="true"/);
@@ -169,7 +288,7 @@ describe("RichTextEditor (restored)", () => {
 
   test("readonly turns editing off", () => {
     const html = render(
-      <RichTextEditor onChange={() => {}} readonly value={oldLexical} />,
+      <RichTextEditorImpl onChange={() => {}} readonly value={oldLexical} />,
     );
     assert.match(html, /contentEditable="false"/);
   });
