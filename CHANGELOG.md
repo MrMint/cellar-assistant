@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.5.0](https://github.com/MrMint/cellar-assistant/compare/v1.4.0...v1.5.0) (2026-12-03)
+
+
+### Features
+
+* **api:** optional offset on Cellar.itemGroups and TierList.items (C4) ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* boards as the spec — board harness, fixture cast, dev:client (phases 1–2) ([#791](https://github.com/MrMint/cellar-assistant/issues/791)) ([721fa88](https://github.com/MrMint/cellar-assistant/commit/721fa88134b254ad823e1c2da47416bd4b825dfe))
+* **fixtures:** seed the states the recast boards draw ([#798](https://github.com/MrMint/cellar-assistant/issues/798)) ([6e0c326](https://github.com/MrMint/cellar-assistant/commit/6e0c32625d0a18d2ad15528888d6a0962d46ddc2))
+
+
+### Bug Fixes
+
+* **actors:** a late taste phrasing for old inputs no longer overwrites the newer line (F-6) ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **actors:** a revoke reaches FileActor despite a failed reload, and durably via the outbox (F-5) ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** fall back on any refused offset page, never parse the message ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** offset deploy-order fallback, paging tail, no ViewerQuery on add pages ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** search crashes when a place is among the results ([1dcc010](https://github.com/MrMint/cellar-assistant/commit/1dcc010262a4fe235aa034238464af523a16b48d))
+* **client:** search crashes when a place is among the results ([3fcd20d](https://github.com/MrMint/cellar-assistant/commit/3fcd20dacdd677976bffefc60d23ab330d2a1181))
+
+
+### Performance Improvements
+
+* **actors:** actor.activated and host.loop_delay events ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **actors:** drop the process-wide friendships cache ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **actors:** FileActor.read in one turn, held public-referent fact, referentsChanged from ItemActor and PlaceActor ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **actors:** TasteActor.profile holds its phrased line and answers within 400 ms ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **api:** a tier-list row's item and owner review are one ItemActor.cardWithReviewBy call ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **api:** one request-scoped FileActor.read per file for ItemImage.file, File.url and File.urlExpiresAt ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **api:** per-request actor-call count, Server-Timing and graphql.request event ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** API token in an httpOnly cookie, viewer id from the JWT ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** exchange the token and read the session in parallel in the proxy ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** Lexical off first load; readAllPages (missed from the last commit) ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** log Server-Timing per server GraphQL fetch; /api/edge-timing ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** read cellar and tier-list pages 2..n at once by offset; getViewerId over the leftover ViewerQuerys ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **client:** tier-list detail loads maplibre and dnd-kit on demand ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+* **db:** nine FK indexes, pg_stat_statements, prod Postgres sizing and slow-query flags ([9676e77](https://github.com/MrMint/cellar-assistant/commit/9676e77b34b81d99f13df6de25a2299c7b386d47))
+
 ## [1.4.0](https://github.com/MrMint/cellar-assistant/compare/v1.3.1...v1.4.0) (2026-12-03)
 
 
