@@ -17,7 +17,8 @@
  *
  * ## Through the API, as `me`
  *
- * The brand, both places and the scans' image upload go through the GraphQL API. The exceptions
+ * The brand, the places (each saved by `me` with `recordPlaceInteraction`, so the cast names it),
+ * the list and the scans' image upload go through the GraphQL API. The exceptions
  * write to Postgres directly, each a state only a background job reaches:
  *
  *  1. **Place verdicts.** `createPlace` leaves a place `pending` until the AI review lands. This
@@ -118,6 +119,15 @@ const CREATE_PLACE = gql`
     }
   }
 `;
+const RECORD_PLACE_INTERACTION = gql`
+  mutation FixtureRecordPlaceInteraction($input: RecordPlaceInteractionInput!) {
+    recordPlaceInteraction(input: $input) {
+      __typename
+      ... on PlaceInteraction { id }
+      ... on Error { message }
+    }
+  }
+`;
 const CREATE_TIER_LIST = gql`
   mutation FixtureCreateTierList($input: CreateTierListInput!) {
     createTierList(input: $input) {
@@ -212,6 +222,13 @@ async function stepPlaces(me: string): Promise<void> {
         on conflict (place_id) do update set google_business_status = 'CLOSED_PERMANENTLY'
       `);
     }
+    // Saved, so it is among `me`'s places: on the map's list, and in the cast by name.
+    await run(
+      ME,
+      RECORD_PLACE_INTERACTION,
+      { input: { placeId: id, wantToVisit: true } },
+      "PlaceInteraction",
+    );
     console.log(`[recast] place “${p.name}” (${p.verdict})`);
   }
 }
