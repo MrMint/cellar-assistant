@@ -16,6 +16,7 @@ import { bootPreflight } from "./lib/boot-preflight.ts";
 import { installDaprAppTokenCheck } from "./lib/dapr-app-token.ts";
 import { actorDb, closeActorDb } from "./lib/db.ts";
 import { assertHardenedRouting } from "./lib/host-app.ts";
+import { startLoopDelayReport } from "./lib/loop-delay.ts";
 import { installProcessGuards } from "./lib/process-guard.ts";
 import { registerReminder } from "./lib/sidecar.ts";
 import { emit, errorAttributes } from "./lib/telemetry.ts";
@@ -74,6 +75,9 @@ await bootPreflight(actorDb(), process.env);
 // always the side that closes. Before `boot()`, which is what listens. See
 // `src/lib/app-channel-connections.ts`.
 holdIdleConnections(app);
+
+// Perf instrumentation: event-loop delay once a minute (`host.loop_delay`).
+startLoopDelayReport();
 
 // A7b (§8.3): the same ordering trick, for the same reason. This has to sit
 // ahead of the actor routes `server.actor.init()` registers below, so it can
