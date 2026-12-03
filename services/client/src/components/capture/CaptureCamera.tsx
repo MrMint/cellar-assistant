@@ -20,11 +20,13 @@ import { BackgroundPill } from "@/components/drafts/background/BackgroundPill";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
+import { useAutoShutter } from "@/hooks/useAutoShutter";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useCameraConsent } from "@/hooks/useCameraConsent";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { useLightMeter } from "@/hooks/useLightMeter";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
+import { readCapturePrefs } from "@/lib/capture/capture-prefs";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
@@ -173,10 +175,11 @@ export function CaptureCamera({
   // A blurred, dark or glaring shot is held with a hint before the read.
   const shutterCheck = useShutterCheck({ sampleFrame, onCapture });
 
-  const shoot = () => {
+  /** `auto`: taken by the auto-shutter, which nobody touched — no haptic. */
+  const shoot = (auto = false) => {
     const image = captureFrame();
     if (image === null) return;
-    feedback("medium");
+    if (!auto) feedback("medium");
     if (!reduceMotion) setFlash((n) => n + 1);
     shutterCheck.take(image);
   };
@@ -203,6 +206,31 @@ export function CaptureCamera({
 
   const failed = camera.status.kind === "failed" ? camera.status : null;
   const live = videoReady && failed === null;
+  // Auto-shutter (Settings, off by default): with a barcode in hand, the
+  // label is photographed once the picture is steady and fine — once per
+  // code.
+  const [autoShutterOn, setAutoShutterOn] = useState(false);
+  useEffect(() => {
+    setAutoShutterOn(readCapturePrefs().autoShutter === true);
+  }, []);
+  const [autoShotFor, setAutoShotFor] = useState<string | null>(null);
+  const autoWaiting =
+    autoShutterOn &&
+    live &&
+    onBarcode !== undefined &&
+    heldText !== undefined &&
+    autoShotFor !== heldText &&
+    shutterCheck.held === null &&
+    !dimShutter;
+  useAutoShutter({
+    active: autoWaiting,
+    sampleFrame,
+    onFire: () => {
+      setAutoShotFor(heldText ?? null);
+      shoot(true);
+    },
+  });
+
   // Torch hint: a dark picture on a camera with a light that is off.
   const tooDark = useLightMeter({
     sampleFrame,
@@ -340,6 +368,12 @@ export function CaptureCamera({
                   )}
                 </p>
               )}
+              {autoWaiting && (
+                <p role="status" className={glassChip}>
+                  <CameraGlyph aria-hidden className="size-4" />
+                  Hold still for the photo
+                </p>
+              )}
               {tooDark && (
                 <p role="status" className={glassChip}>
                   <Idea aria-hidden className="size-4" />
@@ -421,7 +455,7 @@ export function CaptureCamera({
           <button
             type="button"
             aria-label={shutterLabel}
-            onClick={shoot}
+            onClick={() => shoot()}
             disabled={!live}
             data-slot="shutter"
             className={cn(
