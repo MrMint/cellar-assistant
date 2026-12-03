@@ -12,6 +12,10 @@ import { AUTH_BASE_PATH, authEndpoint } from "./endpoints.ts";
 import type { FetchLike } from "./proxy.ts";
 import { downstreamHeaders, forwardRequest } from "./proxy.ts";
 import { clientIpHeaders } from "./proxy-secret.ts";
+import {
+  clearApiTokenSetCookie,
+  isSessionCookieName,
+} from "./session-cookie.ts";
 
 /**
  * The one path under here that is public and *should* be cached — the key set
@@ -39,9 +43,35 @@ const JWKS_PATH = `${AUTH_BASE_PATH}${authEndpoint.jwks}`;
  * corrupts `Set-Cookie`, and a sign-out returns three of them. The same trap
  * `downstreamHeaders` was written for.
  */
-const withNoStore = (response: Response, pathname: string): Response => {
+const SIGN_OUT_PATH = `${AUTH_BASE_PATH}${authEndpoint.signOut}`;
+
+/**
+ * Whether this answer changes whose session the browser holds — a sign-out,
+ * or any response that writes the session token (sign-in, sign-up, a
+ * re-issue). Such an answer also clears `cellar.api_token`, so a token minted
+ * for the old session is never sent again (`session-cookie.ts`). The token
+ * cookie is bound to its session anyway; this is the belt to that brace, and
+ * what makes sign-out end the token cookie at once rather than in a minute.
+ */
+const changesSession = (response: Response, pathname: string): boolean =>
+  pathname === SIGN_OUT_PATH ||
+  response.headers.getSetCookie().some((setCookie) => {
+    const separator = setCookie.indexOf("=");
+    return (
+      separator > 0 && isSessionCookieName(setCookie.slice(0, separator).trim())
+    );
+  });
+
+const withNoStore = (
+  response: Response,
+  pathname: string,
+  secure: boolean,
+): Response => {
   if (pathname === JWKS_PATH) return response;
   const headers = downstreamHeaders(response.headers);
+  if (changesSession(response, pathname)) {
+    headers.append("set-cookie", clearApiTokenSetCookie(secure));
+  }
   headers.set("cache-control", "no-store");
   headers.set("pragma", "no-cache");
   return new Response(response.body, {
@@ -73,5 +103,6 @@ export const proxyAuthRequest = async (
       fetchImpl,
     }),
     url.pathname,
+    url.protocol === "https:",
   );
 };

@@ -81,6 +81,11 @@ export type SidecarInvocation = {
    * started with one.
    */
   readonly apiToken?: string;
+  /**
+   * Extra request headers; the API puts `traceparent` here so the sidecar's
+   * `CallActor/...` span is a child of the GraphQL request's trace.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
 };
 
 /** The headers every call to a sidecar's API carries. */
@@ -129,6 +134,7 @@ export const invokeActorOverSidecar = async (
     {
       method: "POST",
       headers: sidecarHeaders(request.apiToken, {
+        ...request.headers,
         "content-type": "application/json",
       }),
       body: JSON.stringify(request.args),

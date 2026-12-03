@@ -1608,7 +1608,9 @@ describe("§8.5: C4's job actors reach only entity and search actors", () => {
       // entity — §8.5's `job → entity`, the same edge `MenuScanActor` uses to
       // ask whether the bytes arrived. Not a new *entity → entity* edge: §8.5's
       // set of those is closed and this does not touch it.
-      recipePhotoVerify: ["FileActor"],
+      // perf-1202 C2: the second site is `daprFileReferentsChanged` in the
+      // same module (`FileActor.referentsChanged`), the same edge.
+      recipePhotoVerify: ["FileActor", "FileActor"],
     });
   });
 

@@ -95,3 +95,41 @@ export const requireVerifiedFile = async (
     );
   }
 };
+
+/**
+ * perf-1202 contract C2: `FileActor.referentsChanged`, as an injectable
+ * function, for the owners of the tables that make a file readable to others
+ * (`item_image` → `ItemActor`, `place_google_photos` → `PlaceActor`). Called
+ * after the write commits, and awaited on a revoke, so a stranger's next read
+ * re-derives "has a public referent" rather than trusting the fact the
+ * `FileActor` activation holds. It lives here for the same reason
+ * `daprVerifyFile` does: this module is the edge to `FileActor` the import
+ * guard (`no-external-calls.test.ts`) already allows.
+ *
+ * A failure is thrown, not logged: the write has committed, and a revoke the
+ * file did not hear about would leave the file readable until its activation
+ * idles out. The caller's error is the honest answer.
+ */
+export type FileReferentsChanged = (ctx: Ctx, fileId: string) => Promise<void>;
+
+export const daprFileReferentsChanged: FileReferentsChanged = async (
+  ctx,
+  fileId,
+) => {
+  await internal(ctx)(FileActorDescriptor, fileId).referentsChanged();
+};
+
+/**
+ * The fake the no-Dapr tests inject (`item-actor.test.ts`,
+ * `place-actor.test.ts`): records each id it is told about, and calls
+ * nothing.
+ */
+export const recordingFileReferentsChanged = (): FileReferentsChanged & {
+  readonly calls: string[];
+} => {
+  const calls: string[] = [];
+  const fn = async (_ctx: Ctx, fileId: string): Promise<void> => {
+    calls.push(fileId);
+  };
+  return Object.assign(fn, { calls });
+};

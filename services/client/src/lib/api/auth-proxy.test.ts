@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { proxyAuthRequest } from "./auth-proxy.ts";
+import { API_TOKEN_COOKIE } from "./session-cookie.ts";
 
 const upstream = (response: Response) => async (): Promise<Response> =>
   response;
@@ -97,7 +98,7 @@ test("leaves /jwks cacheable", async () => {
  * come back as one broken string, and the session would not clear. The copy
  * goes through `downstreamHeaders` for exactly this reason.
  */
-test("keeps all three of a sign-out's cookies while adding the header", async () => {
+test("keeps all three of a sign-out's cookies, and clears the API token cookie", async () => {
   const headers = new Headers();
   headers.append(
     "set-cookie",
@@ -111,8 +112,38 @@ test("keeps all three of a sign-out's cookies while adding the header", async ()
     new Response("{}", { status: 200, headers }),
   );
 
-  assert.equal(response.headers.getSetCookie().length, 3);
+  const set = response.headers.getSetCookie();
+  assert.equal(set.length, 4);
+  // perf-1202 P5: the token minted for the session that just ended goes too.
+  assert.ok(
+    set.some(
+      (cookie) =>
+        cookie.startsWith(`${API_TOKEN_COOKIE}=;`) && /Max-Age=0/.test(cookie),
+    ),
+    set.join("\n"),
+  );
   assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("a sign-in that sets a session also clears any old API token cookie", async () => {
+  const response = await get(
+    "/api/auth/sign-in/email",
+    new Response("{}", {
+      status: 200,
+      headers: {
+        "set-cookie":
+          "better-auth.session_token=new.sig; Max-Age=604800; Path=/; HttpOnly",
+      },
+    }),
+  );
+  const set = response.headers.getSetCookie();
+  assert.equal(set.length, 2);
+  assert.ok(set.some((cookie) => cookie.startsWith(`${API_TOKEN_COOKIE}=;`)));
+});
+
+test("an auth answer that sets no session leaves the API token cookie alone", async () => {
+  const response = await get("/api/auth/token", Response.json({ token: "x" }));
+  assert.deepEqual(response.headers.getSetCookie(), []);
 });
 
 test("a 401 with no session is not storable either", async () => {

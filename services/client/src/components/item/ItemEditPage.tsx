@@ -5,7 +5,6 @@ import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemUncheckedFieldsQuery } from "@/components/drink-log/queries";
 import { attributesFrom } from "@/components/item-api/itemFormRules";
-import { ViewerQuery } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import { ItemCorrectionQuery } from "@/lib/api/item-correction";
 import {
@@ -16,6 +15,7 @@ import {
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { formatItemType } from "@/utilities";
+import { getViewerId } from "@/utilities/auth-server";
 import { displayItemName } from "@/utilities/smart-title-case";
 import { ItemAppBar } from "./ItemAppBar";
 import { ItemForm } from "./ItemForm";
@@ -83,12 +83,12 @@ export async function ItemEditPage({
     ItemAttributesFragment,
     result.data.data,
   ) as unknown as Record<string, unknown>;
-  const [viewer, extras, unchecked] = await Promise.all([
-    apiServerQuery(ViewerQuery, {}),
+  const [viewerId, extras, unchecked] = await Promise.all([
+    getViewerId(),
     apiServerQuery(ItemCorrectionQuery, { itemId, type }),
     apiServerQuery(ItemUncheckedFieldsQuery, { itemId, type }),
   ]);
-  const isCreator = viewer.me?.id === core.createdById;
+  const isCreator = viewerId === core.createdById;
   // X19: the brand the form starts from, and the AI helpers it may offer.
   // A failed read leaves both out rather than failing the page: the form
   // still edits the item's own columns.

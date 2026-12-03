@@ -79,6 +79,7 @@ import { ItemInterface, ItemTypeEnum } from "./item.ts";
 import {
   type Connection,
   connectionFromPage,
+  OFFSET_ARG_DESCRIPTION,
   toPageArgs,
 } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
@@ -643,6 +644,10 @@ export const CellarType = builder
           "else — `items(semanticQuery:)` is the older re-sort of everything.",
         args: {
           ...t.arg.connectionArgs(),
+          offset: t.arg.int({
+            required: false,
+            description: OFFSET_ARG_DESCRIPTION,
+          }),
           sort: t.arg({ type: CellarItemSortEnum, required: false }),
           search: t.arg.string({
             required: false,

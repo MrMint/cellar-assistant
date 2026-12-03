@@ -6,7 +6,7 @@ import type { SectionKey } from "@/components/common/CollectionSection";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { toPage } from "@/lib/paging/paged-connection";
-import { getServerUser } from "@/utilities/auth-server";
+import { getViewerId } from "@/utilities/auth-server";
 
 export const metadata: Metadata = { title: "Cellars" };
 
@@ -38,13 +38,13 @@ async function sectionSeed(section: SectionKey): Promise<CellarSectionSeed> {
 }
 
 export default async function CellarsPage() {
-  const [viewer, ...seeds] = await Promise.all([
-    getServerUser(),
+  const [viewerId, ...seeds] = await Promise.all([
+    getViewerId(),
     ...SECTIONS.map(sectionSeed),
   ]);
   const sections = Object.fromEntries(
     SECTIONS.map((section, index) => [section, seeds[index]]),
   ) as Record<SectionKey, CellarSectionSeed>;
 
-  return <Cellars userId={viewer.id} sections={sections} />;
+  return <Cellars userId={viewerId} sections={sections} />;
 }

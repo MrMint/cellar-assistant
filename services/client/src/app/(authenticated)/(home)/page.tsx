@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { Page } from "@/components/app/Page";
 import { HomeColumns, HomeRowsFallback } from "@/components/home/HomeLayout";
 import {
@@ -13,7 +13,7 @@ import {
   preloadHome,
 } from "@/components/home/sections";
 import { TodayHeader } from "@/components/home/TodayHeader";
-import { getServerUser } from "@/utilities/auth-server";
+import { getServerUser, getViewerId } from "@/utilities/auth-server";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -44,17 +44,19 @@ export default async function Today() {
   // Every section's read starts now, together, rather than once the session
   // and then the new-person stats read have answered.
   preloadHome();
-  const user = await getServerUser();
+  // The signed-in gate and the id, from the API token the proxy already put
+  // in the cookie: no `/get-session` in front of the page (perf-1202 P5).
+  const viewerId = await getViewerId();
+  const collectionLine = (
+    <Suspense fallback={null}>
+      <CollectionLine />
+    </Suspense>
+  );
   return (
     <Page wide className="pb-6">
-      <TodayHeader
-        displayName={user.displayName}
-        collectionLine={
-          <Suspense fallback={null}>
-            <CollectionLine />
-          </Suspense>
-        }
-      />
+      <Suspense fallback={<TodayHeader />}>
+        <Greeting collectionLine={collectionLine} />
+      </Suspense>
       <Suspense fallback={<HomeRowsFallback />}>
         <NewPersonGate
           inbox={<InboxSection />}
@@ -79,7 +81,7 @@ export default async function Today() {
                     <FriendsRankedSection />
                   </Suspense>
                   <Suspense fallback={<HomeRowsFallback />}>
-                    <FriendsSection viewerId={user.id} />
+                    <FriendsSection viewerId={viewerId} />
                   </Suspense>
                 </>
               }
@@ -88,5 +90,21 @@ export default async function Today() {
         />
       </Suspense>
     </Page>
+  );
+}
+
+/**
+ * The header with the viewer's name. The token carries no name, so this is
+ * the one part of Home that waits for the session read — the same one the
+ * layout's `ViewerGate` makes (`cache()` shares it) — and it streams in on
+ * its own instead of holding the page.
+ */
+async function Greeting({ collectionLine }: { collectionLine: ReactNode }) {
+  const user = await getServerUser();
+  return (
+    <TodayHeader
+      displayName={user.displayName}
+      collectionLine={collectionLine}
+    />
   );
 }

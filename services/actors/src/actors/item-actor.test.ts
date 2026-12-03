@@ -38,9 +38,14 @@ import {
 import { itemVectors, outbox } from "@cellar-assistant/db";
 import { and, eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
 import type { EmbedDocument } from "../lib/embedding-client.ts";
+import {
+  type FileReferentsChanged,
+  recordingFileReferentsChanged,
+} from "../lib/file-verification.ts";
+import type { FilesBinding } from "../lib/files-binding.ts";
 import { embeddingTextKey } from "../lib/item-bindings.ts";
 import {
   activate,
@@ -52,6 +57,7 @@ import {
   withTestDb,
 } from "../lib/testing.ts";
 import { imageSetKey, NO_IMAGES, setEmbeddingModel } from "../lib/vectors.ts";
+import { FileActor } from "./file-actor.ts";
 import type { VerifyFile } from "./item-actor.ts";
 import {
   embeddingTextFor,
@@ -79,8 +85,18 @@ const newItemActor = (
   db: DbOrTx,
   verifyFile: VerifyFile = noVerify,
   embed: EmbedDocument = noEmbed,
+  referentsChanged: FileReferentsChanged = recordingFileReferentsChanged(),
 ): ItemActor =>
-  new ItemActor(daprClient(), new ActorId(id), db, verifyFile, embed);
+  new ItemActor(
+    daprClient(),
+    new ActorId(id),
+    db,
+    verifyFile,
+    embed,
+    undefined,
+    undefined,
+    referentsChanged,
+  );
 
 const page = pageArgs({ first: 50 });
 
@@ -443,6 +459,129 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
       });
     });
 
+    it("C2: detaching a public image tells FileActor; a private one, or a refused detach, does not", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, ref } = await seedScenario(db);
+        const verify: VerifyFile = async (_ctx, id) => ({
+          id,
+          verifiedAt: new Date().toISOString(),
+        });
+        const told = recordingFileReferentsChanged();
+        const actor = await activate(
+          newItemActor(actorIdFor(ref), db, verify, noEmbed, told),
+        );
+        const publicFile = await seedFile(db, friend, true);
+        const privateFile = await seedFile(db, friend, true);
+        const shown = await actor.attachImage(userCtx(friend, "r"), {
+          fileId: publicFile,
+        });
+        const hidden = await actor.attachImage(userCtx(friend, "r"), {
+          fileId: privateFile,
+          isPublic: false,
+        });
+        // A grant is never pushed: FileActor holds only positive facts.
+        expect(told.calls).toEqual([]);
+
+        await expect(
+          actor.detachImage(userCtx(owner, "r"), shown.id),
+        ).rejects.toThrow(ForbiddenError);
+        expect(told.calls).toEqual([]);
+
+        await actor.detachImage(userCtx(friend, "r"), hidden.id);
+        expect(told.calls).toEqual([]);
+        await actor.detachImage(userCtx(friend, "r"), shown.id);
+        expect(told.calls).toEqual([publicFile]);
+      });
+    });
+
+    it("C2: a stranger's very next read after a public image is detached is refused", async () => {
+      await withTestDb(async (db) => {
+        const { stranger, friend, ref } = await seedScenario(db);
+        const fileId = await seedFile(db, friend, true);
+        const binding: FilesBinding = {
+          stat: async () => null,
+          presignGetPublic: async () => "https://example.test/signed-get",
+          presignGetInternal: async () => "http://minio.example.test/get",
+          readHead: async () => new Uint8Array(),
+          setMediaType: async () => undefined,
+          delete: async () => undefined,
+        };
+        const file = await activate(
+          new FileActor(daprClient(), new ActorId(fileId), db, binding),
+        );
+        // The production edge, in process: the very activation a stranger reads.
+        const toFile: FileReferentsChanged = (ctx, id) => {
+          expect(id).toBe(fileId);
+          return file.referentsChanged(ctx);
+        };
+        const verify: VerifyFile = async (_ctx, id) => ({
+          id,
+          verifiedAt: new Date().toISOString(),
+        });
+        const actor = await activate(
+          newItemActor(actorIdFor(ref), db, verify, noEmbed, toFile),
+        );
+        const image = await actor.attachImage(userCtx(friend, "r"), { fileId });
+        expect((await file.read(userCtx(stranger, "r"))).file.id).toBe(fileId);
+
+        await actor.detachImage(userCtx(friend, "r"), image.id);
+        await expect(file.read(userCtx(stranger, "r"))).rejects.toThrow(
+          NotFoundError,
+        );
+      });
+    });
+
+    it("F-5: a reload that throws after the detach commits still leaves the stranger refused, and the revoke is in the outbox", async () => {
+      await withTestDb(async (db) => {
+        const { stranger, friend, ref } = await seedScenario(db);
+        const fileId = await seedFile(db, friend, true);
+        const binding: FilesBinding = {
+          stat: async () => null,
+          presignGetPublic: async () => "https://example.test/signed-get",
+          presignGetInternal: async () => "http://minio.example.test/get",
+          readHead: async () => new Uint8Array(),
+          setMediaType: async () => undefined,
+          delete: async () => undefined,
+        };
+        const file = await activate(
+          new FileActor(daprClient(), new ActorId(fileId), db, binding),
+        );
+        const toFile: FileReferentsChanged = (ctx, _id) =>
+          file.referentsChanged(ctx);
+        const verify: VerifyFile = async (_ctx, id) => ({
+          id,
+          verifiedAt: new Date().toISOString(),
+        });
+        const actor = await activate(
+          newItemActor(actorIdFor(ref), db, verify, noEmbed, toFile),
+        );
+        const image = await actor.attachImage(userCtx(friend, "r"), { fileId });
+        expect((await file.read(userCtx(stranger, "r"))).file.id).toBe(fileId);
+
+        vi.spyOn(
+          actor as unknown as { reload: () => Promise<void> },
+          "reload",
+        ).mockRejectedValueOnce(new Error("reload died"));
+        await expect(
+          actor.detachImage(userCtx(friend, "r"), image.id),
+        ).rejects.toThrow("reload died");
+        await expect(file.read(userCtx(stranger, "r"))).rejects.toThrow(
+          NotFoundError,
+        );
+        // The durable half, written with the delete.
+        const queued = await db
+          .select({ method: outbox.method })
+          .from(outbox)
+          .where(
+            and(
+              eq(outbox.targetActor, "FileActor"),
+              eq(outbox.targetId, fileId),
+            ),
+          );
+        expect(queued).toEqual([{ method: "referentsChanged" }]);
+      });
+    });
+
     it("images: a private image is visible to its uploader and nobody else", async () => {
       await withTestDb(async (db) => {
         const { owner, friend, stranger, ref } = await seedScenario(db);
@@ -641,6 +780,33 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         await expect(actor.reviewBy(anonymousCtx("r"), owner)).rejects.toThrow(
           ForbiddenError,
         );
+      });
+    });
+
+    it("cardWithReviewBy (perf-1202 B5): card and reviewBy in one call, with their rules", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, stranger, actor } = await seedScenario(db);
+        await actor.addReview(userCtx(owner, "r"), { score: 2.5 });
+        const both = await actor.cardWithReviewBy(
+          userCtx(stranger, "r"),
+          owner,
+        );
+        expect(both.card).toEqual(await actor.card(userCtx(stranger, "r")));
+        expect(both.review).toEqual(
+          await actor.reviewBy(userCtx(stranger, "r"), owner),
+        );
+        expect(both.review?.score).toBe(2.5);
+        // The card is the viewer's (their own myReview), the review the named user's.
+        expect(both.card.myReview).toBeNull();
+        expect(
+          (await actor.cardWithReviewBy(userCtx(owner, "r"), friend)).review,
+        ).toBeNull();
+        await expect(
+          actor.cardWithReviewBy(anonymousCtx("r"), owner),
+        ).rejects.toThrow(ForbiddenError);
+        await expect(
+          actor.cardWithReviewBy(userCtx(owner, "r"), "not-a-uuid"),
+        ).rejects.toThrow();
       });
     });
 

@@ -81,6 +81,70 @@ export const GetTierListQuery = graphql(
   ],
 );
 
+/**
+ * Pages 2..n of a list's entries (M14), the entries alone, so they do not
+ * re-run the whole `GetTierListQuery` (core fields, edit history) for every
+ * page. This one walks the cursor and has no `$offset`, so it works against an
+ * API older than C4 (FR-1); {@link GetTierListItemsByOffsetQuery} reads them
+ * at once by row offset.
+ */
+export const GetTierListItemsPageQuery = graphql(
+  `
+    query GetTierListItemsPage($id: ID!, $first: Int!, $after: String) {
+      tierList(id: $id) {
+        __typename
+        ... on TierList {
+          id
+          items(first: $first, after: $after) {
+            totalCount
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+            edges {
+              cursor
+              node {
+                ...TierListItem
+              }
+            }
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [TierListItemFragment, ActorErrorFieldsFragment],
+);
+
+/** {@link GetTierListItemsPageQuery} by row `offset` (C4), for pages 2..n at once. */
+export const GetTierListItemsByOffsetQuery = graphql(
+  `
+    query GetTierListItemsByOffset($id: ID!, $first: Int!, $offset: Int!) {
+      tierList(id: $id) {
+        __typename
+        ... on TierList {
+          id
+          items(first: $first, offset: $offset) {
+            totalCount
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+            edges {
+              cursor
+              node {
+                ...TierListItem
+              }
+            }
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [TierListItemFragment, ActorErrorFieldsFragment],
+);
+
 /** The edit form's initial values. */
 export const GetTierListEditQuery = graphql(
   `
@@ -96,15 +160,6 @@ export const GetTierListEditQuery = graphql(
   `,
   [TierListEditFragment, ActorErrorFieldsFragment],
 );
-
-/** The signed-in viewer's id — "may I edit this" is creator-only. */
-export const TierListViewerQuery = graphql(`
-  query TierListViewer {
-    me {
-      id
-    }
-  }
-`);
 
 /** "Add to Tier List" modal for an item: where the item already is. */
 export const GetTierListsForItemQuery = graphql(

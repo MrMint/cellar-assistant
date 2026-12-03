@@ -40,17 +40,25 @@
  * *browser*; the server has no reason to use it.
  *
  * `cache()` memoises per request, so a page with twenty server components that
- * each query GraphQL performs at most one token exchange — and across
- * requests the token comes from `token-cache.ts`, which `/api/graphql` shares,
- * so most renders perform none.
+ * each query GraphQL performs at most one token exchange. Across requests the
+ * token rides in the browser's `cellar.api_token` cookie, which `src/proxy.ts`
+ * sets (and writes into the request it forwards) on any page request that
+ * lacks a usable one, so a render normally performs none (`session-cookie.ts`,
+ * perf-1202 P5). Nothing here keeps a token in process memory (ruling L1).
  */
+import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { headers } from "next/headers";
 import { cache } from "react";
 import { authOrigin } from "./config.ts";
 import type { AuthSession } from "./endpoints.ts";
-import { authCookieHeaderFrom } from "./session-cookie.ts";
+import { AUTH_BASE_PATH, authEndpoint } from "./endpoints.ts";
+import {
+  apiTokenFromCookies,
+  authCookieHeader,
+  authCookieHeaderFrom,
+  parseCookieHeader,
+} from "./session-cookie.ts";
 import { fetchApiToken, fetchSession } from "./token.ts";
-import { sessionCacheKey, sharedTokenCache } from "./token-cache.ts";
 
 /** The incoming request's better-auth cookies, and nothing else. */
 export const serverAuthCookieHeader = cache(
@@ -64,13 +72,61 @@ export const serverAuthCookieHeader = cache(
  * One exchange per request, whatever the component tree looks like.
  */
 export const getApiToken = cache(async (): Promise<string | null> => {
-  const cookieHeader = await serverAuthCookieHeader();
-  const { token } = await sharedTokenCache.get(
-    sessionCacheKey(cookieHeader),
-    () => fetchApiToken({ authOrigin: authOrigin(), cookieHeader }),
-  );
-  return token;
+  const cookies = parseCookieHeader((await headers()).get("cookie"));
+  const fromCookie = await apiTokenFromCookies(cookies);
+  if (fromCookie !== null) return fromCookie;
+  // No usable cookie: a route the proxy does not match, a server action, or a
+  // proxy whose own exchange failed. Exchange for this request only; a server
+  // component cannot set a cookie, and nothing keeps the token past `cache()`.
+  return fetchApiToken({
+    authOrigin: authOrigin(),
+    cookieHeader: authCookieHeader(cookies),
+  });
 });
+
+/**
+ * The actors app's signing keys. `createRemoteJWKSet` fetches the set once
+ * and again only for an unknown `kid` — infrastructure state, which ruling L1
+ * allows; it holds no viewer's data.
+ */
+let actorKeys: JWTVerifyGetKey | undefined;
+const remoteActorKeys = (): JWTVerifyGetKey => {
+  actorKeys ??= createRemoteJWKSet(
+    new URL(`${authOrigin()}${AUTH_BASE_PATH}${authEndpoint.jwks}`),
+    { cacheMaxAge: 10 * 60 * 1000, cooldownDuration: 30 * 1000 },
+  );
+  return actorKeys;
+};
+
+/**
+ * The viewer id (`sub`) of an API JWT the actors app signed, or `null` for
+ * any token that does not verify — forged, expired, signed by another key
+ * set, or the key set unreachable. The cookie is httpOnly, but its owner can
+ * still write one by hand, so its claims are never read unverified.
+ *
+ * `iss`/`aud` are checked when `AUTH_ISSUER` (and optionally `AUTH_AUDIENCE`)
+ * are set for this app, as `services/api` checks them; the signature alone
+ * already ties the token to this deployment's actors app.
+ */
+export const verifiedViewerId = async (
+  token: string,
+  keys: JWTVerifyGetKey = remoteActorKeys(),
+): Promise<string | null> => {
+  const issuer = process.env.AUTH_ISSUER || undefined;
+  const audience = process.env.AUTH_AUDIENCE || issuer;
+  try {
+    const { payload } = await jwtVerify(token, keys, {
+      algorithms: ["EdDSA"],
+      ...(issuer === undefined ? {} : { issuer }),
+      ...(audience === undefined ? {} : { audience }),
+    });
+    return typeof payload.sub === "string" && payload.sub !== ""
+      ? payload.sub
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * The viewer's better-auth session, for gating layouts.

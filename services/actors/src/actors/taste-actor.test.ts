@@ -206,6 +206,7 @@ const newActor = (
   viewerId: string,
   db: DbOrTx,
   phraser: TastePhraser = noTastePhraser,
+  deadlineMs?: number,
 ) =>
   activate(
     new TasteActor(
@@ -213,6 +214,7 @@ const newActor = (
       new ActorId(viewerId),
       db,
       phraser,
+      deadlineMs,
     ),
   );
 
@@ -307,6 +309,129 @@ describe.skipIf(skip)("TasteActor", () => {
           "You lean towards Nebbiolo and away from Merlot.",
         );
         expect(profile.linePhrasedByAi).toBe(true);
+      });
+    });
+
+    /* perf-1202: the phrased line held in actor state, and the deadline. */
+    const PHRASED = "You lean towards Nebbiolo and away from Merlot.";
+    const PLAIN =
+      "You rate Nebbiolo and Syrah highest and Merlot lowest, across 1 type.";
+
+    /** A phraser that answers only when the test says so. */
+    const heldPhraser = () => {
+      let release: (line: string | null) => void = () => undefined;
+      const answer = new Promise<string | null>((resolve) => {
+        release = resolve;
+      });
+      const phraser = vi.fn<TastePhraser>(() => answer);
+      return { phraser, release: (line: string | null) => release(line) };
+    };
+
+    it("perf-1202: a second profile with the same inputs is answered from actor state", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTen(db, viewer);
+        const phraser = vi.fn<TastePhraser>(async () => PHRASED);
+        const actor = await newActor(viewer, db, phraser);
+        await actor.profile(userCtx(viewer));
+        const again = await actor.profile(userCtx(viewer));
+        expect(phraser).toHaveBeenCalledTimes(1);
+        expect(again.line).toBe(PHRASED);
+        expect(again.linePhrasedByAi).toBe(true);
+      });
+    });
+
+    it("perf-1202: past the deadline the plain line is answered, and the late phrasing is used next time", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTen(db, viewer);
+        const { phraser, release } = heldPhraser();
+        const actor = await newActor(viewer, db, phraser, 20);
+
+        const first = await actor.profile(userCtx(viewer));
+        expect(first.line).toBe(PLAIN);
+        expect(first.linePhrasedByAi).toBe(false);
+        // A miss while the phrasing is still out joins it (m4).
+        const second = await actor.profile(userCtx(viewer));
+        expect(second.linePhrasedByAi).toBe(false);
+        expect(phraser).toHaveBeenCalledTimes(1);
+
+        release(PHRASED);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const third = await actor.profile(userCtx(viewer));
+        expect(third.line).toBe(PHRASED);
+        expect(third.linePhrasedByAi).toBe(true);
+        expect(phraser).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("perf-1202: a failed phrasing is not held; the next call asks again", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTen(db, viewer);
+        const phraser = vi
+          .fn<TastePhraser>()
+          .mockRejectedValueOnce(new Error("budget exhausted"))
+          .mockResolvedValueOnce(null)
+          .mockResolvedValue(PHRASED);
+        const actor = await newActor(viewer, db, phraser);
+        expect((await actor.profile(userCtx(viewer))).line).toBe(PLAIN);
+        expect((await actor.profile(userCtx(viewer))).line).toBe(PLAIN);
+        expect((await actor.profile(userCtx(viewer))).line).toBe(PHRASED);
+        expect(phraser).toHaveBeenCalledTimes(3);
+      });
+    });
+
+    it("perf-1202 F-6: a late phrasing for old inputs does not overwrite the line held for newer ones", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTen(db, viewer);
+        let releaseOld: (line: string | null) => void = () => undefined;
+        const phraser = vi
+          .fn<TastePhraser>()
+          .mockImplementationOnce(
+            () =>
+              new Promise<string | null>((resolve) => {
+                releaseOld = resolve;
+              }),
+          )
+          .mockImplementation(
+            async (_ctx, input) => `${PHRASED} (${input.ratingCount})`,
+          );
+        const actor = await newActor(viewer, db, phraser, 20);
+
+        // Old inputs: the phrasing misses the deadline and stays out.
+        expect((await actor.profile(userCtx(viewer))).linePhrasedByAi).toBe(
+          false,
+        );
+        // New inputs: phrased in time and held.
+        await seedTen(db, viewer);
+        const fresh = await actor.profile(userCtx(viewer));
+        expect(fresh.linePhrasedByAi).toBe(true);
+
+        // The old phrasing lands now, after the newer line is held.
+        releaseOld("You lean towards something stale.");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        const again = await actor.profile(userCtx(viewer));
+        expect(again.line).toBe(fresh.line);
+        expect(phraser).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it("perf-1202: new inputs miss the held line and are phrased again", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTen(db, viewer);
+        const phraser = vi.fn<TastePhraser>(
+          async (_ctx, input) => `${PHRASED} (${input.ratingCount})`,
+        );
+        const actor = await newActor(viewer, db, phraser);
+        const before = await actor.profile(userCtx(viewer));
+        await seedTen(db, viewer);
+        const after = await actor.profile(userCtx(viewer));
+        expect(phraser).toHaveBeenCalledTimes(2);
+        expect(after.line).not.toBe(before.line);
       });
     });
 

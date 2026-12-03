@@ -911,6 +911,116 @@ describe.skipIf(skip)("FileActor (A8)", () => {
       });
     });
 
+    /* perf-1202 C1/C2 + B4: `read`, and the held "has a public referent". */
+    it("C1: read answers the row and the URL for whoever presignRead admits", async () => {
+      await withTestDb(async (db) => {
+        const uploaderId = await seedUser(db);
+        const strangerId = await seedUser(db);
+        const { fileId, actor } = await verifiedFile(db, uploaderId);
+
+        const own = await actor.read(userCtx(uploaderId, "r3"));
+        expect(own.file.id).toBe(fileId);
+        expect(own.url).toBe("https://example.test/signed-get");
+        expect(Number.isNaN(Date.parse(own.expiresAt))).toBe(false);
+        await expect(actor.read(userCtx(strangerId, "r4"))).rejects.toThrow(
+          NotFoundError,
+        );
+
+        await attachImage(db, fileId, uploaderId, true);
+        expect((await actor.read(userCtx(strangerId, "r5"))).file.id).toBe(
+          fileId,
+        );
+      });
+    });
+
+    it("C1: read refuses an unverified file, as presignRead does", async () => {
+      await withTestDb(async (db) => {
+        const uploaderId = await seedUser(db);
+        const fileId = freshId();
+        const actor = await activate(newFileActor(fileId, db));
+        await actor.createUploadTarget(userCtx(uploaderId, "r1"), {
+          kind: "item-image",
+        });
+        await expect(actor.read(userCtx(uploaderId, "r2"))).rejects.toThrow(
+          ConflictError,
+        );
+      });
+    });
+
+    it("B4: a second read of a public file runs no referent SQL", async () => {
+      await withTestDb(async (db) => {
+        const uploaderId = await seedUser(db);
+        const strangerId = await seedUser(db);
+        const { fileId, actor } = await verifiedFile(db, uploaderId);
+        await attachImage(db, fileId, uploaderId, true);
+
+        await actor.read(userCtx(strangerId, "r3"));
+        const select = vi.spyOn(db, "select");
+        const execute = vi.spyOn(db, "execute");
+        try {
+          await actor.read(userCtx(strangerId, "r4"));
+          expect(select).not.toHaveBeenCalled();
+          expect(execute).not.toHaveBeenCalled();
+        } finally {
+          select.mockRestore();
+          execute.mockRestore();
+        }
+      });
+    });
+
+    it("B4: a grant is seen by a stranger's very next read (a miss is never held)", async () => {
+      await withTestDb(async (db) => {
+        const uploaderId = await seedUser(db);
+        const strangerId = await seedUser(db);
+        const { fileId, actor } = await verifiedFile(db, uploaderId);
+
+        await expect(actor.read(userCtx(strangerId, "r3"))).rejects.toThrow(
+          NotFoundError,
+        );
+        await attachImage(db, fileId, uploaderId, true);
+        expect((await actor.read(userCtx(strangerId, "r4"))).file.id).toBe(
+          fileId,
+        );
+      });
+    });
+
+    it("C2: a revoke is seen by a stranger's very next read once referentsChanged lands", async () => {
+      await withTestDb(async (db) => {
+        const uploaderId = await seedUser(db);
+        const strangerId = await seedUser(db);
+        const { fileId, actor } = await verifiedFile(db, uploaderId);
+        await attachImage(db, fileId, uploaderId, true);
+        await actor.read(userCtx(strangerId, "r3"));
+
+        await db.execute(
+          sql`delete from public.item_image where file_id = ${fileId}::uuid`,
+        );
+        // Held until the owner says otherwise: this is the call the owners
+        // must make, and why a revoke awaits it.
+        await expect(actor.read(userCtx(strangerId, "r4"))).resolves.toEqual(
+          expect.objectContaining({
+            file: expect.objectContaining({ id: fileId }),
+          }),
+        );
+        await actor.referentsChanged(userCtx(uploaderId, "r5"));
+        await expect(actor.read(userCtx(strangerId, "r6"))).rejects.toThrow(
+          NotFoundError,
+        );
+        await expect(
+          actor.presignRead(userCtx(strangerId, "r7")),
+        ).rejects.toThrow(NotFoundError);
+      });
+    });
+
+    it("C2: referentsChanged on an id with no row is a no-op, not an error", async () => {
+      await withTestDb(async (db) => {
+        const actor = await activate(newFileActor(freshId(), db));
+        await expect(
+          actor.referentsChanged(systemCtx("r1")),
+        ).resolves.toBeUndefined();
+      });
+    });
+
     it("keeps verify and delete uploader-only", async () => {
       await withTestDb(async (db) => {
         const uploaderId = await seedUser(db);

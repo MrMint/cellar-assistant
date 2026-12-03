@@ -26,6 +26,7 @@
  * "Limit reached" with the reset, like the first write's.
  */
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AI, ICON_STROKE, Schedule } from "@/components/app/icons";
@@ -42,7 +43,6 @@ import { TryNextCards } from "../TryNextCards";
 import type { TierListInsightsData } from "../types";
 import { BandDistributionChart } from "./BandDistributionChart";
 import { CategoryDonutChart } from "./CategoryDonutChart";
-import { CountryHeatmap } from "./CountryHeatmap";
 import {
   computeBandDistribution,
   computeCategoryDistribution,
@@ -56,6 +56,26 @@ import {
 } from "./insights-view";
 import { PalatePassport } from "./PalatePassport";
 import { useRewriteInsights } from "./useRewriteInsights";
+
+/**
+ * maplibre (with its worker and stylesheet) is the heaviest thing on the
+ * page and draws only place lists' map, below the fold: it is fetched on
+ * demand, not on first load, behind a box of the map's own size.
+ */
+const CountryHeatmap = dynamic(
+  () => import("./CountryHeatmap").then((mod) => mod.CountryHeatmap),
+  { ssr: false, loading: () => <CountryHeatmapSkeleton /> },
+);
+
+function CountryHeatmapSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-2">
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-[200px] w-full rounded-md sm:h-[280px]" />
+      <Skeleton className="h-4 w-full" />
+    </div>
+  );
+}
 
 const POLL_INTERVAL_MS = 15_000;
 const MAX_POLLS = 8;

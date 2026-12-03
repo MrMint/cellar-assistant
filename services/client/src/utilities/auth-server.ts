@@ -1,6 +1,10 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getServerSession } from "@/lib/api/auth-server";
+import {
+  getApiToken,
+  getServerSession,
+  verifiedViewerId,
+} from "@/lib/api/auth-server";
 import { REQUEST_PATH_HEADER } from "@/lib/auth/request-path";
 import { withReturnTo } from "@/utilities/sanitize-return-to";
 
@@ -53,4 +57,29 @@ export async function getServerUser(): Promise<ServerUser> {
   }
 
   return user;
+}
+
+/**
+ * The signed-in viewer's id, redirecting to `/sign-in` like
+ * {@link getServerUser} when the request is anonymous.
+ *
+ * perf-1202 contract C3: a page that only needs the id (or the signed-in
+ * gate) calls this instead of {@link getServerUser}. It reads the `sub` of
+ * the request's API JWT — normally the `cellar.api_token` cookie the proxy
+ * set, so no round trip at all — verified against the actors app's key set.
+ * Anything short of a verified token (no token, a forged or expired one, the
+ * key set unreachable) falls back to {@link getServerUser}, which asks the
+ * actors app and redirects a dead session to sign-in.
+ *
+ * A revoked session is therefore still honoured for at most the token
+ * cookie's minute (ruling L6) — the same bound `services/api` applies to the
+ * token itself.
+ */
+export async function getViewerId(): Promise<string> {
+  const token = await getApiToken().catch(() => null);
+  if (token !== null) {
+    const id = await verifiedViewerId(token);
+    if (id !== null) return id;
+  }
+  return (await getServerUser()).id;
 }

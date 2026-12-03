@@ -25,6 +25,7 @@ import {
   files,
   menuScans,
   outbox,
+  placeGooglePhotos,
   places,
   userPlaceInteractions,
 } from "@cellar-assistant/db";
@@ -32,6 +33,10 @@ import { and, eq } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
+import {
+  type FileReferentsChanged,
+  recordingFileReferentsChanged,
+} from "../lib/file-verification.ts";
 import { seedTierList, seedTierListPlace } from "../lib/search-testing.ts";
 import {
   activate,
@@ -53,8 +58,22 @@ const fixtureName = (): string => {
   return `X27 Unshared ${Date.now().toString(36)}-${seq}`;
 };
 
-const placeActor = (db: DbOrTx, id: string) =>
-  activate(new PlaceActor(daprClient(), new ActorId(id), db));
+const placeActor = (
+  db: DbOrTx,
+  id: string,
+  told: FileReferentsChanged = recordingFileReferentsChanged(),
+) =>
+  activate(
+    new PlaceActor(
+      daprClient(),
+      new ActorId(id),
+      db,
+      undefined,
+      undefined,
+      undefined,
+      told,
+    ),
+  );
 
 /** A user place, created the production way (pending, review queued). */
 const createPlace = async (
@@ -351,6 +370,98 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
   /* ---------------------------------------------------------------------- */
   /* deleteUnshared                                                          */
   /* ---------------------------------------------------------------------- */
+
+  it("C2: delete tells FileActor about every photo file the cascade took, after it commits", async () => {
+    await withTestDb(async (db) => {
+      const creator = await seedUser(db);
+      const id = await createPlace(db, creator);
+      await setStatus(db, id, { reviewStatus: "rejected" });
+      const fileIds: string[] = [];
+      for (const [index, name] of ["p0", "p1"].entries()) {
+        const [file] = await db
+          .insert(files)
+          .values({ key: `place-photo/${crypto.randomUUID()}` })
+          .returning({ id: files.id });
+        if (file === undefined) throw new Error("no file row");
+        fileIds.push(file.id);
+        await db.insert(placeGooglePhotos).values({
+          placeId: id,
+          googlePhotoName: `places/x/photos/${name}`,
+          storageFileId: file.id,
+          attributions: [],
+          displayOrder: index,
+        });
+      }
+      const told = recordingFileReferentsChanged();
+      const actor = await placeActor(db, id, told);
+
+      // A refused delete commits nothing, so it tells nobody.
+      const stranger = await seedUser(db);
+      await expect(
+        actor.deleteUnshared(userCtx(stranger, "r")),
+      ).rejects.toThrow();
+      expect(told.calls).toEqual([]);
+
+      await actor.deleteUnshared(userCtx(creator, "r"));
+      expect([...told.calls].sort()).toEqual([...fileIds].sort());
+      expect(
+        await db
+          .select()
+          .from(placeGooglePhotos)
+          .where(eq(placeGooglePhotos.placeId, id)),
+      ).toEqual([]);
+    });
+  });
+
+  it("F-5: delete tells every photo file though one telling fails, throws once, and queues each revoke", async () => {
+    await withTestDb(async (db) => {
+      const creator = await seedUser(db);
+      const id = await createPlace(db, creator);
+      await setStatus(db, id, { reviewStatus: "rejected" });
+      const fileIds: string[] = [];
+      for (const [index, name] of ["p0", "p1"].entries()) {
+        const [file] = await db
+          .insert(files)
+          .values({ key: `place-photo/${crypto.randomUUID()}` })
+          .returning({ id: files.id });
+        if (file === undefined) throw new Error("no file row");
+        fileIds.push(file.id);
+        await db.insert(placeGooglePhotos).values({
+          placeId: id,
+          googlePhotoName: `places/x/photos/${name}`,
+          storageFileId: file.id,
+          attributions: [],
+          displayOrder: index,
+        });
+      }
+      const told: string[] = [];
+      const failFirst: FileReferentsChanged = async (_ctx, fileId) => {
+        told.push(fileId);
+        if (told.length === 1) throw new Error("FileActor unreachable");
+      };
+      const actor = await placeActor(db, id, failFirst);
+
+      await expect(actor.deleteUnshared(userCtx(creator, "r"))).rejects.toThrow(
+        "FileActor unreachable",
+      );
+      expect([...told].sort()).toEqual([...fileIds].sort());
+      expect(await db.select().from(places).where(eq(places.id, id))).toEqual(
+        [],
+      );
+      const queued = await db
+        .select({ targetId: outbox.targetId })
+        .from(outbox)
+        .where(
+          and(
+            eq(outbox.targetActor, "FileActor"),
+            eq(outbox.method, "referentsChanged"),
+          ),
+        );
+      expect(queued.map((row) => row.targetId).sort()).toEqual(
+        [...fileIds].sort(),
+      );
+    });
+  });
 
   it("delete: the creator deletes their rejected place, and their own saved row goes with it", async () => {
     await withTestDb(async (db) => {

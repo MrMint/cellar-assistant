@@ -279,6 +279,16 @@ export type ItemCardDto = {
   readonly brands: CappedList<ItemBrandDto>;
 };
 
+/**
+ * perf-1202 (B5): {@link ItemCardDto} plus one named user's newest review, in
+ * one turn — a tier-list row's item and its owner's verdict, which were a
+ * `card` and a `reviewBy` call each.
+ */
+export type ItemCardWithReviewDto = {
+  readonly card: ItemCardDto;
+  readonly review: ItemReviewDto | null;
+};
+
 /* -------------------------------------------------------------------------- */
 /* Inputs                                                                      */
 /* -------------------------------------------------------------------------- */
@@ -712,6 +722,12 @@ export type ItemActorInterface = {
    * here.
    */
   reviewBy(ctx: Ctx, userId: string): Promise<ItemReviewDto | null>;
+  /**
+   * perf-1202 (B5): `card` and `reviewBy(userId)` in one call, with exactly
+   * their rules — anonymous is refused, and the review is any signed-in
+   * viewer's to read.
+   */
+  cardWithReviewBy(ctx: Ctx, userId: string): Promise<ItemCardWithReviewDto>;
   linkBrand(ctx: Ctx, input: LinkItemBrandInput): Promise<ItemBrandDto>;
   unlinkBrand(ctx: Ctx, brandId: string): Promise<UnlinkedItemBrand>;
   /** X19 / D8: creator only. See {@link ReplaceItemBrandInput}. */
@@ -796,6 +812,7 @@ export const ItemActorDescriptor: ActorDescriptor<ItemActorInterface> = {
     friendsReviews: {},
     myReview: {},
     reviewBy: {},
+    cardWithReviewBy: {},
     // Each enqueues `regenerateVector` (N08): the item's brands are part of
     // its embedded text.
     linkBrand: { modelBacked: true },

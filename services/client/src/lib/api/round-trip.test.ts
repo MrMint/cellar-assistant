@@ -28,9 +28,8 @@ import { AUTH_BASE_PATH, GRAPHQL_PROXY_PATH } from "./endpoints.ts";
 import { graphql } from "./graphql.ts";
 import { proxyGraphqlRequest } from "./graphql-proxy.ts";
 import { unwrapResult } from "./result.ts";
-import { parseCookieHeader } from "./session-cookie.ts";
+import { parseCookieHeader, withApiTokenCookie } from "./session-cookie.ts";
 import { fetchApiToken } from "./token.ts";
-import { createTokenCache } from "./token-cache.ts";
 import { makeApiClient } from "./urql-client.ts";
 import { makeApiServerClient, runApiOperation } from "./urql-server-client.ts";
 
@@ -288,14 +287,13 @@ describe("D1 round trip", () => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          cookie: `${cookieHeader() ?? ""}; otherSession=must-not-travel`,
+          // Without the jar's `cellar.api_token` (an earlier step's proxy
+          // answer set it), so there is an exchange to inspect.
+          cookie: `${withApiTokenCookie(cookieHeader(), null)}; otherSession=must-not-travel`,
         },
         body: JSON.stringify({ query: "{ me { id } }" }),
       }),
       spy,
-      // A cache of its own: the shared one may already hold this session's
-      // token from an earlier step, and then there is no exchange to inspect.
-      createTokenCache(),
     );
     assert.equal(response.status, 200);
 

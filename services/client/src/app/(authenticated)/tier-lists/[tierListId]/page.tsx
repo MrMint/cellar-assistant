@@ -1,18 +1,28 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { readAllPages } from "@/components/cellar/list/pages";
 import {
   type TierListItemNode,
   tierListDataFrom,
 } from "@/components/tier-list/adapter";
 import {
+  GetTierListItemsByOffsetQuery,
+  GetTierListItemsPageQuery,
   GetTierListQuery,
   TIER_LIST_ITEMS_PAGE_SIZE,
-  TierListViewerQuery,
 } from "@/components/tier-list/queries";
 import { TierListViewPage } from "@/components/tier-list/TierListViewPage";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
+import { getViewerId } from "@/utilities/auth-server";
+
+/** One page of entries, as page 1 and pages 2..n both carry it. */
+type EntryPage = {
+  totalCount?: number | null;
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  edges: { node: TierListItemNode }[];
+};
 
 /** Lists are curated; this bounds a runaway cursor, not a real list. */
 const MAX_ENTRY_PAGES = 50;
@@ -25,6 +35,10 @@ const MAX_ENTRY_PAGES = 50;
  *   result union (`NotFoundError` = `notFound()`, as a null row was).
  * - `TierList.items` pages at 100; every page is read, because the board
  *   holds every entry and a reorder must name a band's full membership.
+ *   Page 1 rides with the list; pages 2..n are the entries alone
+ *   (`GetTierListItemsByOffsetQuery`), read at once by `offset` (C4, M14);
+ *   an API without `offset` gets the cursor walk
+ *   (`GetTierListItemsPageQuery`) instead (FR-1, in `readAllPages`).
  * - The viewer's own scores ride on each row: `Item.myReview` (G7) and
  *   `Place.myInteraction` (G16), replacing the old `GetUserItemReviews` round
  *   trip and `user_place_interactions`; the owner's beside them
@@ -59,9 +73,9 @@ export default async function TierListPage({
   params: Promise<{ tierListId: string }>;
 }) {
   const { tierListId } = await params;
-  const [first, viewer] = await Promise.all([
+  const [first, viewerId] = await Promise.all([
     loadFirstPage(tierListId),
-    apiServerQuery(TierListViewerQuery, {}),
+    getViewerId(),
   ]);
 
   const result = unwrapResult(first.tierList, "TierList");
@@ -75,26 +89,43 @@ export default async function TierListPage({
   }
   const tierList = result.data;
 
-  const nodes: TierListItemNode[] = tierList.items.edges.map(
-    (edge) => edge.node,
-  );
-  let pageInfo = tierList.items.pageInfo;
-  for (let page = 1; pageInfo.hasNextPage && page < MAX_ENTRY_PAGES; page++) {
-    const next = await apiServerQuery(GetTierListQuery, {
+  const pageOf = (data: Awaited<ReturnType<typeof readByCursor>>) => {
+    const next = unwrapResult(data.tierList, "TierList");
+    return next.ok ? next.data.items : null;
+  };
+  const readByCursor = (after: string) =>
+    apiServerQuery(GetTierListItemsPageQuery, {
       id: tierListId,
       first: TIER_LIST_ITEMS_PAGE_SIZE,
-      after: pageInfo.endCursor,
+      after,
     });
-    const more = unwrapResult(next.tierList, "TierList");
-    if (!more.ok) break;
-    nodes.push(...more.data.items.edges.map((edge) => edge.node));
-    pageInfo = more.data.items.pageInfo;
-  }
+  const { pages } = await readAllPages<EntryPage>({
+    first: tierList.items,
+    pageSize: TIER_LIST_ITEMS_PAGE_SIZE,
+    maxPages: MAX_ENTRY_PAGES,
+    info: (page) => ({
+      totalCount: page.totalCount ?? null,
+      hasNextPage: page.pageInfo.hasNextPage,
+      endCursor: page.pageInfo.endCursor,
+    }),
+    byOffset: async (offset) =>
+      pageOf(
+        await apiServerQuery(GetTierListItemsByOffsetQuery, {
+          id: tierListId,
+          first: TIER_LIST_ITEMS_PAGE_SIZE,
+          offset,
+        }),
+      ),
+    byCursor: async (after) => pageOf(await readByCursor(after)),
+  });
+  const nodes: TierListItemNode[] = pages.flatMap((page) =>
+    page.edges.map((edge) => edge.node),
+  );
 
   const { data, insightsData } = tierListDataFrom(
     tierList,
     nodes,
-    viewer.me?.id ?? null,
+    viewerId,
     tierList.editHistory ?? null,
   );
 

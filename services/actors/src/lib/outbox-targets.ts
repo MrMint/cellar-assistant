@@ -518,6 +518,33 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
     ],
   }),
 
+  "FileActor.referentsChanged": target(
+    FileActorDescriptor,
+    "referentsChanged",
+    {
+      enqueuedBy: [
+        {
+          module: "actors/item-actor.ts",
+          targetId: "derived",
+          note:
+            "`row.fileId` — the `item_image` row being deleted, read from the " +
+            "activation's own aggregate and found to be public (perf-1202 F-5).",
+        },
+        {
+          module: "actors/place-actor.ts",
+          targetId: "derived",
+          note:
+            "`storage_file_id` of a `place_google_photos` row of `this.key`, " +
+            "read inside the same transaction that deletes or re-points it " +
+            "(perf-1202 F-5).",
+        },
+      ],
+      note:
+        "The durable half of a revoke: it only drops a cached positive fact, " +
+        "so a redundant delivery costs one re-read and nothing else.",
+    },
+  ),
+
   /* ------------------------------------------------------------------ Item */
 
   "ItemActor.create": target(ItemActorDescriptor, "create", {

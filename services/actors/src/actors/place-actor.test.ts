@@ -41,11 +41,15 @@ import {
   placeMenus,
   places,
 } from "@cellar-assistant/db";
-import { eq, sql } from "@cellar-assistant/db/orm";
+import { and, eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
 import type { BudgetReserver } from "../lib/budget-reservers.ts";
 import type { DbOrTx } from "../lib/db.ts";
+import {
+  type FileReferentsChanged,
+  recordingFileReferentsChanged,
+} from "../lib/file-verification.ts";
 import type {
   GooglePlaceDetails,
   GooglePlacesClient,
@@ -148,6 +152,7 @@ const newPlaceActor = (
     google?: GooglePlacesClient;
     reserve?: BudgetReserver;
     storePhoto?: PlacePhotoStore;
+    referentsChanged?: FileReferentsChanged;
   } = {},
 ): PlaceActor =>
   new PlaceActor(
@@ -157,6 +162,7 @@ const newPlaceActor = (
     seams.google ?? fakeGoogle(),
     seams.reserve ?? allowAll,
     seams.storePhoto ?? noPhotoStore,
+    seams.referentsChanged ?? recordingFileReferentsChanged(),
   );
 
 const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
@@ -1658,6 +1664,94 @@ describe.skipIf(skip)(
         // The delivery is recorded as attribution, not used as the key.
         expect(rows.every((row) => row.outboxRowId === rowId)).toBe(true);
         expect(rows.some((row) => row.reservationId === rowId)).toBe(false);
+      });
+    });
+
+    it("C2: a forced re-fetch that stores new files tells FileActor about each file it replaced", async () => {
+      await withTestDb(async (db) => {
+        const placeId = await seedPlace(db);
+        const { reserve } = await budgetBackedReserver(db);
+        const { google } = countingGoogle(2);
+        const told = recordingFileReferentsChanged();
+        const actor = await activate(
+          newPlaceActor(placeId, db, {
+            google,
+            reserve,
+            storePhoto: filesPhotoStore(db),
+            referentsChanged: told,
+          }),
+        );
+        const first = await actor.enrichFromGoogle(
+          deliveryCtx(crypto.randomUUID()),
+          { googlePlaceId: "ChIJ_REPLACED", maxPhotos: 2 },
+        );
+        const before = first.photos.map((photo) => photo.fileId);
+        expect(before).toHaveLength(2);
+        // A grant (a new photo row) is never pushed.
+        expect(told.calls).toEqual([]);
+
+        const again = await actor.enrichFromGoogle(
+          deliveryCtx(crypto.randomUUID()),
+          { googlePlaceId: "ChIJ_REPLACED", maxPhotos: 2, force: true },
+        );
+        expect(again.photos).toHaveLength(2);
+        expect([...told.calls].sort()).toEqual([...before].sort());
+      });
+    });
+
+    it("F-5: a failing revoke in the photo loop still stores every photo, then throws once; each revoke is in the outbox", async () => {
+      await withTestDb(async (db) => {
+        const placeId = await seedPlace(db);
+        const { reserve } = await budgetBackedReserver(db);
+        const { google } = countingGoogle(2);
+        const told: string[] = [];
+        const failing: FileReferentsChanged = async (_ctx, id) => {
+          told.push(id);
+          throw new Error(`FileActor ${id} unreachable`);
+        };
+        const actor = await activate(
+          newPlaceActor(placeId, db, {
+            google,
+            reserve,
+            storePhoto: filesPhotoStore(db),
+            referentsChanged: failing,
+          }),
+        );
+        const first = await actor.enrichFromGoogle(
+          deliveryCtx(crypto.randomUUID()),
+          { googlePlaceId: "ChIJ_REVOKE_FAILS", maxPhotos: 2 },
+        );
+        const before = first.photos.map((photo) => photo.fileId);
+        expect(before).toHaveLength(2);
+
+        await expect(
+          actor.enrichFromGoogle(deliveryCtx(crypto.randomUUID()), {
+            googlePlaceId: "ChIJ_REVOKE_FAILS",
+            maxPhotos: 2,
+            force: true,
+          }),
+        ).rejects.toThrow(/FileActor/);
+        // Both replaced files were told, though the first telling failed.
+        expect([...told].sort()).toEqual([...before].sort());
+        // And both photos were stored: neither row still names an old file.
+        const rows = await db
+          .select({ fileId: placeGooglePhotos.storageFileId })
+          .from(placeGooglePhotos)
+          .where(eq(placeGooglePhotos.placeId, placeId));
+        expect(rows).toHaveLength(2);
+        for (const row of rows) expect(before).not.toContain(row.fileId);
+        const queued = await db
+          .select({ targetId: outbox.targetId })
+          .from(outbox)
+          .where(
+            and(
+              eq(outbox.targetActor, "FileActor"),
+              eq(outbox.method, "referentsChanged"),
+            ),
+          );
+        expect(queued.map((row) => row.targetId).sort()).toEqual(
+          [...before].sort(),
+        );
       });
     });
 

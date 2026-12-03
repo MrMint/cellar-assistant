@@ -769,3 +769,45 @@ describe("SV-B MC-move: updateCellarItem(input: { cellarId })", () => {
     });
   });
 });
+
+describe("Cellar.itemGroups(offset:) (perf-1202 C4)", () => {
+  const groupsSidecar = () =>
+    stubSidecar({
+      "CellarActor.get": () => cellar,
+      "CellarActor.itemGroups": (_actorId, _ctx, args) => ({
+        ...offsetPage([] as never[], (args as { page: PageArgs }).page),
+        bottleCount: 0,
+        meaning: "NOT_ASKED",
+      }),
+    });
+
+  it("forwards offset to the actor's page", async () => {
+    const { invoke, calls } = groupsSidecar();
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+           itemGroups(first: 25, offset: 50) { totalCount }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const call = calls.find((one) => one.method === "itemGroups");
+    const sent = call?.args.at(-1) as { page: PageArgs } | undefined;
+    expect(sent?.page).toEqual({
+      first: 25,
+      after: null,
+      offset: 50,
+    });
+  });
+
+  it("refuses offset with after before the actor is asked", async () => {
+    const { invoke, calls } = groupsSidecar();
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+           itemGroups(first: 25, offset: 50, after: "offset:3") { totalCount }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors?.[0]?.message).toMatch(/offset and after/);
+    expect(calls.filter((one) => one.method === "itemGroups")).toEqual([]);
+  });
+});

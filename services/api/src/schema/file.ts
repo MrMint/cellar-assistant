@@ -34,10 +34,48 @@ import { randomUUID } from "node:crypto";
 import type {
   DeletedFile,
   FileDto,
+  FileReadDto,
   UploadTarget as UploadTargetType,
 } from "@cellar-assistant/contracts";
 import { FileActorDescriptor } from "@cellar-assistant/contracts";
+import DataLoader from "dataloader";
+import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
+
+/**
+ * perf-1202 C1: one `FileActor.read` per file per request, whoever asks —
+ * `ItemImage.file` for the row, `File.url` and `File.urlExpiresAt` for the
+ * URL — so an image costs one actor call where it cost two or three
+ * (`get`, then a `presignRead` per URL field). Request-scoped (L1): the
+ * loader lives exactly as long as the `ApiContext` it is keyed by.
+ */
+const readsByRequest = new WeakMap<
+  ApiContext,
+  DataLoader<string, FileReadDto>
+>();
+
+export const readFile = (
+  context: ApiContext,
+  fileId: string,
+): Promise<FileReadDto> => {
+  let loader = readsByRequest.get(context);
+  if (loader === undefined) {
+    loader = new DataLoader<string, FileReadDto>(async (ids) => {
+      const settled = await Promise.allSettled(
+        ids.map((id) => context.actor(FileActorDescriptor, id).read()),
+      );
+      return settled.map((one) =>
+        one.status === "fulfilled"
+          ? one.value
+          : one.reason instanceof Error
+            ? one.reason
+            : new Error(String(one.reason)),
+      );
+    });
+    readsByRequest.set(context, loader);
+  }
+  return loader.load(fileId);
+};
 
 export const FileType = builder.objectRef<FileDto>("File").implement({
   description:
@@ -76,19 +114,19 @@ export const FileType = builder.objectRef<FileDto>("File").implement({
       type: "String",
       description:
         "A presigned GET URL, valid for 30 minutes. One actor call per " +
-        "file — select it only where you are actually going to render the " +
-        "image. Throws `ConflictError` if the file is not verified.",
+        "file per request, shared with `urlExpiresAt` and `ItemImage.file` — " +
+        "select it only where you are actually going to render the image. " +
+        "Throws `ConflictError` if the file is not verified.",
       resolve: async (file, _args, context) =>
-        (await context.actor(FileActorDescriptor, file.id).presignRead()).url,
+        (await readFile(context, file.id)).url,
     }),
     urlExpiresAt: t.field({
       type: "DateTime",
       description:
-        "When the URL from `url` stops working. Selecting both costs two " +
-        "presigns; they are cheap (pure signing, no network call) but not free.",
+        "When the URL from `url` stops working. Answered by the same " +
+        "`FileActor` call as `url`.",
       resolve: async (file, _args, context) =>
-        (await context.actor(FileActorDescriptor, file.id).presignRead())
-          .expiresAt,
+        (await readFile(context, file.id)).expiresAt,
     }),
   }),
 });
