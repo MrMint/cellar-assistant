@@ -78,7 +78,11 @@ import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
 import { ActorErrorReasonEnum } from "./errors.ts";
 import { ItemInterface, type ItemParent, ItemReviewType } from "./item.ts";
-import { connectionFromPage, toPageArgs } from "./pagination.ts";
+import {
+  connectionFromPage,
+  OFFSET_ARG_DESCRIPTION,
+  toPageArgs,
+} from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
 import { UserProfileType } from "./user.ts";
 import { Viewer } from "./viewer.ts";
@@ -419,7 +423,13 @@ export const TierListType = TierListLoadable.implement({
     items: t.field({
       type: TierListItemConnection,
       description: "Every ranked entry, `band desc, position asc`.",
-      args: t.arg.connectionArgs(),
+      args: {
+        ...t.arg.connectionArgs(),
+        offset: t.arg.int({
+          required: false,
+          description: OFFSET_ARG_DESCRIPTION,
+        }),
+      },
       resolve: async (tierList, args, context) =>
         connectionFromPage(
           await context

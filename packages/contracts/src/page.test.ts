@@ -136,3 +136,63 @@ describe("mapPage", () => {
     ]);
   });
 });
+
+describe("offset (perf-1202 C4)", () => {
+  const all = Array.from({ length: 23 }, (_, index) => `row-${index}`);
+
+  it("offset k with first n is rows k..k+n-1 of the unpaged order", () => {
+    for (const [k, n] of [
+      [0, 5],
+      [3, 4],
+      [20, 5],
+      [22, 1],
+      [23, 3],
+      [40, 2],
+    ] as const) {
+      const page = offsetPage(all, pageArgs({ first: n, offset: k }));
+      expect(page.entries.map((entry) => entry.node)).toEqual(
+        all.slice(k, k + n),
+      );
+      expect(page.hasNextPage).toBe(k + n < all.length);
+      expect(page.hasPreviousPage).toBe(k > 0);
+      expect(page.totalCount).toBe(all.length);
+    }
+  });
+
+  it("its cursors continue exactly where the page left off", () => {
+    const page = offsetPage(all, pageArgs({ first: 4, offset: 6 }));
+    const next = offsetPage(
+      all,
+      pageArgs({ first: 4, after: page.entries.at(-1)?.cursor }),
+    );
+    expect(next.entries.map((entry) => entry.node)).toEqual(all.slice(10, 14));
+  });
+
+  it("is exclusive with after", () => {
+    expect(() =>
+      pageArgs({ first: 2, offset: 1, after: offsetCursor(0) }),
+    ).toThrow(ValidationError);
+  });
+
+  it("must be a non-negative integer", () => {
+    for (const offset of [-1, 1.5, Number.NaN, 2 ** 60]) {
+      expect(() => pageArgs({ first: 2, offset })).toThrow(ValidationError);
+    }
+    expect(pageArgs({ first: 2, offset: null })).toEqual({
+      first: 2,
+      after: null,
+    });
+  });
+
+  it("keeps the cap on first", () => {
+    expect(() => pageArgs({ first: MAX_PAGE_SIZE + 1, offset: 0 })).toThrow(
+      ValidationError,
+    );
+  });
+
+  it("is refused by a keyset page, never read as the first page", () => {
+    expect(() =>
+      keysetPage([{ id: "1" }], pageArgs({ first: 1, offset: 3 }), (r) => r.id),
+    ).toThrow(ValidationError);
+  });
+});

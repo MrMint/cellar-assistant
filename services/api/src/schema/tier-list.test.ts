@@ -499,6 +499,42 @@ describe("TierListItem.ownerReview (X23)", () => {
     ).toEqual(["card"]);
   });
 
+  it("perf-1202 C4: items(offset:) reaches the actor, and is refused with after", async () => {
+    const { invoke, calls } = stubSidecar({
+      "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),
+      "TierListActor.items": listItems,
+    });
+    const result = await run(
+      `{ tierList(id: "${tierListDto.id}") { ... on TierList {
+           items(first: 1, offset: 1) { edges { node { entryType } } } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const list = result.data?.tierList as
+      | { items: { edges: { node: unknown }[] } }
+      | undefined;
+    expect(list?.items.edges.map((edge) => edge.node)).toEqual([
+      { entryType: "PLACE" },
+    ]);
+    expect(calls.find((call) => call.method === "items")?.args.at(-1)).toEqual({
+      first: 1,
+      after: null,
+      offset: 1,
+    });
+
+    const { invoke: invoke2, calls: calls2 } = stubSidecar({
+      "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),
+      "TierListActor.items": listItems,
+    });
+    const both = await run(
+      `{ tierList(id: "${tierListDto.id}") { ... on TierList {
+           items(first: 1, offset: 1, after: "offset:0") { edges { node { entryType } } } } } }`,
+      testContext(invoke2, viewer),
+    );
+    expect(both.errors?.[0]?.message).toMatch(/offset and after/);
+    expect(calls2.filter((call) => call.method === "items")).toEqual([]);
+  });
+
   it("asks the item for the list owner's review, the list read once", async () => {
     const { invoke, calls } = stubSidecar({
       "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),

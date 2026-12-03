@@ -28,6 +28,12 @@ export const MAX_PAGE_SIZE = 100;
 export type PageArgs = {
   readonly first: number;
   readonly after: string | null;
+  /**
+   * perf-1202 C4: start at this row of the unpaged order instead of after a
+   * cursor, so a client can fetch pages in parallel. Exclusive with `after`.
+   * Honoured only by {@link offsetPage}; {@link keysetPage} refuses it.
+   */
+  readonly offset?: number;
 };
 
 export type PageEntry<T> = {
@@ -55,6 +61,7 @@ export type Page<T> = {
 export const pageArgs = (input?: {
   first?: number | null;
   after?: string | null;
+  offset?: number | null;
 }): PageArgs => {
   const first = input?.first ?? DEFAULT_PAGE_SIZE;
   if (!Number.isInteger(first) || first < 1) {
@@ -65,7 +72,18 @@ export const pageArgs = (input?: {
       `first must be at most ${MAX_PAGE_SIZE}, got ${first}`,
     );
   }
-  return { first, after: input?.after ?? null };
+  const after = input?.after ?? null;
+  const offset = input?.offset ?? null;
+  if (offset === null) return { first, after };
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new ValidationError(
+      `offset must be a non-negative integer, got ${offset}`,
+    );
+  }
+  if (after !== null) {
+    throw new ValidationError("offset and after cannot be used together");
+  }
+  return { first, after, offset };
 };
 
 export const emptyPage = <T>(): Page<T> => ({
@@ -107,7 +125,12 @@ export const parseOffsetCursor = (cursor: string): number => {
  * contract of a search actor keyed by a hash of its inputs (§1.5).
  */
 export const offsetPage = <T>(all: readonly T[], args: PageArgs): Page<T> => {
-  const start = args.after === null ? 0 : parseOffsetCursor(args.after) + 1;
+  const start =
+    args.offset !== undefined
+      ? args.offset
+      : args.after === null
+        ? 0
+        : parseOffsetCursor(args.after) + 1;
   const end = Math.min(start + args.first, all.length);
   const entries: PageEntry<T>[] = [];
   for (let index = start; index < end; index += 1) {
@@ -134,6 +157,26 @@ export const keysetPage = <T>(
   args: PageArgs,
   cursorOf: (row: T) => string,
   totalCount: number | null = null,
+): Page<T> => {
+  refuseOffset(args);
+  return keysetPageOf(rows, args, cursorOf, totalCount);
+};
+
+/**
+ * perf-1202 C4: `offset` is an in-memory page's argument; a keyset reader
+ * cannot honour it, so it says so rather than answering the first page.
+ */
+export const refuseOffset = (args: PageArgs): void => {
+  if (args.offset !== undefined) {
+    throw new ValidationError("offset is not supported on this connection");
+  }
+};
+
+const keysetPageOf = <T>(
+  rows: readonly T[],
+  args: PageArgs,
+  cursorOf: (row: T) => string,
+  totalCount: number | null,
 ): Page<T> => ({
   entries: rows
     .slice(0, args.first)
