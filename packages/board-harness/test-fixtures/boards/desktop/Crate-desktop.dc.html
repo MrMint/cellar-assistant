@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test · Crate desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<!-- A synthetic desktop board: a `show` enum, one theme, a wide $preview. No owner data. -->
+<x-dc>
+<helmet><style>.fx{width:1280px;height:800px;background:#111111;color:#eeeeee;font:16px sans-serif}</style></helmet>
+<div class="fx"><nav aria-label="Rail"><a href="#">Cellars</a></nav><h1>{{show}}</h1></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["Grid","List"],"default":"Grid"},"theme":{"editor":"enum","options":["dark"],"default":"dark"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return { show: this.props.show }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "fixture": "tiny",
+  "today": "2026-01-15",
+  "users": [
+    {
+      "key": "me",
+      "id": "u-1",
+      "name": "Pat Example",
+      "email": "me@example.test"
+    }
+  ],
+  "cellars": [
+    { "id": "c-1", "owner": "me", "name": "Garage", "bottleCount": 2 }
+  ],
+  "items": [
+    { "id": "i-1", "type": "wine", "name": "Alpha Red" },
+    { "id": "i-2", "type": "wine", "name": "Beta White" }
+  ],
+  "ratings": [],
+  "tierLists": [{ "id": "t-1", "owner": "me", "name": "Reds", "bands": [] }],
+  "places": [{ "id": "p-1", "name": "Corner Shop" }],
+  "recipes": [{ "id": "r-1", "name": "Spritz" }],
+  "counts": { "items": 2 }
+}

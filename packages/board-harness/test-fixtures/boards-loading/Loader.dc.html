@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test · Loader</title>
+</head>
+<body>
+<!-- A synthetic board that plays its own first load, the way our boards do: a skeleton shown after
+     a beat and held, then the content. "Held" is a loading state kept on purpose, for seconds. -->
+<x-dc>
+<helmet>
+<style>
+.fx{width:390px;height:844px;box-sizing:border-box;padding:16px;font:16px/1.4 sans-serif}
+.fx.light{background:#ffffff;color:#111111}
+.fx.dark{background:#111111;color:#eeeeee}
+</style>
+</helmet>
+<div class="fx {{theme}}">
+<sc-if value="{{skeleton}}"><p aria-label="Loading">Skeleton rows</p></sc-if>
+<sc-if value="{{ready}}"><h1>Ranked list</h1></sc-if>
+<p>Ticks {{ticks}}</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["Ready","Held"],"default":"Ready"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+const TIME = { skelAfter: 120, skelHold: 300, ticker: 100 };
+const CLOCK = { load: 300, held: 4000 };
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.timers = [];
+    this.state = { phase: "blank", ticks: 0 };
+  }
+  componentDidMount() {
+    const load = this.props.start === "Held" ? CLOCK.held : CLOCK.load;
+    this.timers.push(setTimeout(() => this.setState({ phase: "skeleton" }), TIME.skelAfter));
+    this.timers.push(setTimeout(() => {
+      this.timers.push(setTimeout(() => this.setState({ phase: "ready" }), TIME.skelHold));
+    }, load));
+    this.ticker = setInterval(() => {
+      if (this.state.ticks >= 3) return clearInterval(this.ticker);
+      this.setState({ ticks: this.state.ticks + 1 });
+    }, TIME.ticker);
+  }
+  componentDidUpdate() {
+    this.scroller.scrollTop = 0; // a ref a static page has not got
+  }
+  renderVals() {
+    const phase = this.state.phase;
+    return {
+      theme: this.props.theme,
+      skeleton: phase !== "ready",
+      ready: phase === "ready",
+      ticks: this.state.ticks,
+    };
+  }
+}
+</script>
+</body>
+</html>
