@@ -84,7 +84,10 @@ export const flattenPage = async (
     source.context.drawImage(image, 0, 0);
     const pixels = source.context.getImageData(0, 0, w, h);
     const quad = scaleQuad(corners, w, h);
-    const size = flatSize(quad, LIBRARY_IMAGE_MAX_SIDE);
+    const size = flatSize(quad, LIBRARY_IMAGE_MAX_SIDE, {
+      width: w,
+      height: h,
+    });
     const flat = warpPerspective(pixels, quad, size);
     if (flat === null) return photo;
     const out = canvasOf(size.width, size.height);

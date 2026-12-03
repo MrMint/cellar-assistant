@@ -189,17 +189,96 @@ export const applyHomography = (h: Homography, p: Point): Point => {
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** A typical phone main camera's focal length, as a share of the long side. */
+const PHONE_FOCAL = 0.75;
 /**
- * The flat page's size in pixels: the longer of each pair of opposite edges
- * (so no line is squeezed), scaled down to fit within `maxSide`.
+ * An edge pair whose page axis leans less than this (tangent, ≈ 3°) out of
+ * the image plane is treated as parallel: its vanishing point is too far off
+ * to solve a focal length from.
+ */
+const PARALLEL_TOLERANCE = 0.05;
+
+/**
+ * The page's true width ÷ height, recovered from where its corners landed in
+ * a pinhole photo with the principal point at the frame's centre (Zhang & He,
+ * "Whiteboard scanning and image enhancement", 2007). The focal length is
+ * solved from the quad itself, so no camera data is needed. `null` when the
+ * quad cannot say (a degenerate shape, or a solution with no real focal
+ * length): the caller falls back to measuring edges.
+ */
+export const pageAspect = (
+  quad: Quad,
+  frame: { width: number; height: number },
+): number | null => {
+  const u0 = frame.width / 2;
+  const v0 = frame.height / 2;
+  const [tl, tr, br, bl] = quad;
+  const m = (p: Point): [number, number, number] => [p.x - u0, p.y - v0, 1];
+  const m1 = m(tl);
+  const m2 = m(tr);
+  const m3 = m(bl);
+  const m4 = m(br);
+  const crossV = (a: number[], b: number[]) => [
+    (a[1] as number) * (b[2] as number) - (a[2] as number) * (b[1] as number),
+    (a[2] as number) * (b[0] as number) - (a[0] as number) * (b[2] as number),
+    (a[0] as number) * (b[1] as number) - (a[1] as number) * (b[0] as number),
+  ];
+  const dot = (a: number[], b: number[]) =>
+    (a[0] as number) * (b[0] as number) +
+    (a[1] as number) * (b[1] as number) +
+    (a[2] as number) * (b[2] as number);
+  const d2 = dot(crossV(m2, m4), m3);
+  const d3 = dot(crossV(m3, m4), m2);
+  if (d2 === 0 || d3 === 0) return null;
+  const k2 = dot(crossV(m1, m4), m3) / d2;
+  const k3 = dot(crossV(m1, m4), m2) / d3;
+  const n2 = m2.map((v, i) => k2 * v - (m1[i] as number));
+  const n3 = m3.map((v, i) => k3 * v - (m1[i] as number));
+  const [n2x, n2y, n2z] = n2 as [number, number, number];
+  const [n3x, n3y, n3z] = n3 as [number, number, number];
+  // The focal length is solvable only when both pairs of opposite edges
+  // converge. A page square to the camera along one axis leaves it
+  // unobservable (or a near-parallel pair leaves it ill-conditioned), and a
+  // phone's main camera is then the best guess: about a 26 mm-equivalent lens,
+  // f ≈ 0.75 × the photo's long side.
+  const longSide = Math.max(frame.width, frame.height);
+  // The tangent of the angle between the page axis and the image plane.
+  const converges = (n: [number, number, number]) =>
+    Math.abs(n[2]) * PHONE_FOCAL * longSide >
+    PARALLEL_TOLERANCE * Math.hypot(n[0], n[1]);
+  let f2 = (PHONE_FOCAL * longSide) ** 2;
+  if (converges([n2x, n2y, n2z]) && converges([n3x, n3y, n3z])) {
+    const solved = -(n2x * n3x + n2y * n3y) / (n2z * n3z);
+    const plausible =
+      solved > (0.3 * longSide) ** 2 && solved < (4 * longSide) ** 2;
+    if (plausible) f2 = solved;
+  }
+  const ratio = Math.sqrt(
+    ((n2x ** 2 + n2y ** 2) / f2 + n2z ** 2) /
+      ((n3x ** 2 + n3y ** 2) / f2 + n3z ** 2),
+  );
+  return Number.isFinite(ratio) && ratio > 0.1 && ratio < 10 ? ratio : null;
+};
+
+/**
+ * The flat page's size in pixels: the page's own proportions when the photo
+ * gives them (`pageAspect`), else the longer of each pair of opposite edges.
+ * Either way the larger side keeps its measured length, so no line is
+ * squeezed, and the whole is scaled down to fit within `maxSide`.
  */
 export const flatSize = (
   quad: Quad,
   maxSide: number,
+  frame?: { width: number; height: number },
 ): { width: number; height: number } => {
   const [tl, tr, br, bl] = quad;
-  const width = Math.max(distance(tl, tr), distance(bl, br));
-  const height = Math.max(distance(tl, bl), distance(tr, br));
+  let width = Math.max(distance(tl, tr), distance(bl, br));
+  let height = Math.max(distance(tl, bl), distance(tr, br));
+  const ratio = frame === undefined ? null : pageAspect(quad, frame);
+  if (ratio !== null) {
+    if (height * ratio >= width) width = height * ratio;
+    else height = width / ratio;
+  }
   const scale = Math.min(1, maxSide / Math.max(width, height, 1));
   return {
     width: Math.max(1, Math.round(width * scale)),

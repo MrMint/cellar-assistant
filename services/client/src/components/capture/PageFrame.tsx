@@ -216,7 +216,8 @@ export function PageFrame({
             ))}
           </>
         )}
-        <div className="absolute inset-x-0 top-0 flex justify-end p-3">
+        {/* The row lets a corner under it be dragged; only Retake takes the pointer. */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end p-3">
           <button
             type="button"
             disabled={flattening}
@@ -224,7 +225,7 @@ export function PageFrame({
               feedback("press");
               onRetake();
             }}
-            className="t-head inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-on-glass active:scale-97 disabled:opacity-60 motion-reduce:active:scale-100"
+            className="t-head pointer-events-auto inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-on-glass active:scale-97 disabled:opacity-60 motion-reduce:active:scale-100"
           >
             Retake
           </button>

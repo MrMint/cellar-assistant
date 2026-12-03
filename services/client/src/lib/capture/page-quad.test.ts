@@ -11,6 +11,7 @@ import {
   orderQuad,
   otsuThreshold,
   type Point,
+  pageAspect,
   polygonArea,
   type Quad,
   scaleQuad,
@@ -119,6 +120,95 @@ describe("homography", () => {
     assert.deepEqual(flatSize(square, 100), { width: 10, height: 10 });
     const big = scaleQuad(square, 400, 300);
     assert.deepEqual(flatSize(big, 1920), { width: 1920, height: 1440 });
+  });
+});
+
+/**
+ * A page of `width × height` seen by a pinhole camera (focal `f`, principal
+ * point at the frame's centre), tilted back by `tilt` and turned by `turn`
+ * (radians), its centre `distance` in front of the lens — a menu on a table.
+ */
+const photographPage = (
+  page: { width: number; height: number },
+  frame: { width: number; height: number },
+  {
+    f,
+    tilt,
+    turn,
+    distance,
+  }: { f: number; tilt: number; turn: number; distance: number },
+): Quad => {
+  const corners = [
+    [-page.width / 2, -page.height / 2],
+    [page.width / 2, -page.height / 2],
+    [page.width / 2, page.height / 2],
+    [-page.width / 2, page.height / 2],
+  ] as const;
+  return corners.map(([x, y]) => {
+    // Tilt about the x axis, then turn about the y axis.
+    const y1 = y * Math.cos(tilt);
+    const z1 = y * Math.sin(tilt);
+    const x2 = x * Math.cos(turn) + z1 * Math.sin(turn);
+    const z2 = -x * Math.sin(turn) + z1 * Math.cos(turn) + distance;
+    return {
+      x: frame.width / 2 + (f * x2) / z2,
+      y: frame.height / 2 + (f * y1) / z2,
+    };
+  }) as unknown as Quad;
+};
+
+describe("the page's own proportions", () => {
+  const frame = { width: 1440, height: 1920 };
+  const menu = { width: 600, height: 1000 }; // 0.6, a long menu
+
+  test("a menu photographed at an angle comes back at its true width ÷ height", () => {
+    for (const pose of [
+      { f: 1500, tilt: 0.6, turn: 0.2, distance: 1400 },
+      { f: 1100, tilt: 0.35, turn: -0.3, distance: 1200 },
+      { f: 1800, tilt: 0.75, turn: 0.12, distance: 1600 },
+    ]) {
+      const quad = photographPage(menu, frame, pose);
+      const ratio = pageAspect(quad, frame);
+      assert.ok(ratio !== null);
+      close(ratio, 0.6, 0.6 * 0.02);
+      const size = flatSize(quad, 1920, frame);
+      close(size.width / size.height, 0.6, 0.6 * 0.02);
+    }
+  });
+
+  test("measuring edges alone would have stretched it", () => {
+    const quad = photographPage(menu, frame, {
+      f: 1500,
+      tilt: 0.6,
+      turn: 0.2,
+      distance: 1400,
+    });
+    const edges = flatSize(quad, 1920);
+    assert.ok(Math.abs(edges.width / edges.height - 0.6) > 0.06);
+  });
+
+  test("tilted on one axis only, a phone's usual lens stands in for the unknown focal length", () => {
+    // 0.75 × 1920 = 1440: the guess, against a true 1500.
+    for (const pose of [
+      { f: 1500, tilt: 0.6, turn: 0, distance: 1400 },
+      { f: 1500, tilt: 0, turn: 0.3, distance: 1400 },
+    ]) {
+      const ratio = pageAspect(photographPage(menu, frame, pose), frame);
+      assert.ok(ratio !== null);
+      close(ratio, 0.6, 0.6 * 0.03);
+    }
+  });
+
+  test("a page square to the camera keeps its edges' proportion", () => {
+    const quad = photographPage(menu, frame, {
+      f: 1500,
+      tilt: 0,
+      turn: 0,
+      distance: 1400,
+    });
+    const ratio = pageAspect(quad, frame);
+    assert.ok(ratio !== null);
+    close(ratio, 0.6, 1e-6);
   });
 });
 
