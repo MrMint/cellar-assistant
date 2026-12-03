@@ -133,21 +133,23 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     // `response.cookies`: that API re-serialises its own map over the whole
     // `set-cookie` header and would drop better-auth's values, whose
     // attributes have to pass through verbatim.
-    const setCookies = await ensureApiToken(
-      request,
-      cookies,
-      forwarded,
-      secure,
+    // The token exchange and the daily session read are independent — each
+    // sends the browser's own session cookie, neither needs the other's
+    // answer — so they run side by side, not one hop after the other.
+    const checked = cookies.some(
+      (cookie) => cookie.name === SESSION_CHECKED_COOKIE,
     );
-    if (!cookies.some((cookie) => cookie.name === SESSION_CHECKED_COOKIE)) {
-      setCookies.push(
-        ...(await checkSession({
-          authOrigin: authOrigin(),
-          cookieHeader: authCookieHeader(cookies) ?? "",
-          secure,
-        })),
-      );
-    }
+    const [tokenCookies, checkCookies] = await Promise.all([
+      ensureApiToken(request, cookies, forwarded, secure),
+      checked
+        ? []
+        : checkSession({
+            authOrigin: authOrigin(),
+            cookieHeader: authCookieHeader(cookies) ?? "",
+            secure,
+          }),
+    ]);
+    const setCookies = [...tokenCookies, ...checkCookies];
     const response = NextResponse.next({ request: { headers: forwarded } });
     for (const setCookie of setCookies) {
       response.headers.append("set-cookie", setCookie);

@@ -426,6 +426,46 @@ describe("the API token cookie", () => {
     );
   });
 
+  test("the token exchange and the daily check run side by side, not in turn", async () => {
+    // Each answer waits until the other request has started: run one after
+    // the other, the first would time out and the page would get no token.
+    let started = 0;
+    let release = () => {};
+    const both = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const arrive = async () => {
+      started += 1;
+      if (started === 2) release();
+      await Promise.race([
+        both,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("ran in sequence")), 500),
+        ),
+      ]);
+    };
+    stubActorHost(
+      async () => {
+        await arrive();
+        return Response.json(null);
+      },
+      async () => {
+        await arrive();
+        return Response.json({ token: await sign("viewer-1") });
+      },
+    );
+    const response = await proxy(page(SESSION));
+    const set = response.headers.getSetCookie();
+    assert.ok(
+      set.some((c) => c.startsWith(`${API_TOKEN_COOKIE}=`)),
+      set.join(),
+    );
+    assert.match(
+      markerOf(set) ?? "",
+      new RegExp(`Max-Age=${CHECKED_MAX_AGE_SECONDS}\\b`),
+    );
+  });
+
   test("a signed-out server action is passed through, not redirected", async () => {
     stubActorHost(() => Response.json(null));
     const response = await proxy(
