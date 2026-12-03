@@ -1,0 +1,36 @@
+# Overlay for the **per-worktree client** (`bun run dev:client`,
+# `scripts/stack/stack.sh client`). Loaded on top of `infra/docker-compose.yml`
+# and `infra/docker-compose.hostrun.yml`, under this worktree's own compose
+# project (`cellar-<slug>`), never `cellar-stack`:
+#
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.hostrun.yml \
+#     -f infra/docker-compose.client-dev.yml up -d --no-deps client client-files-loopback
+#
+# It reuses the base file's `client` (services/client/Dockerfile, `next build`
+# inside the image) and its `client-files-loopback` sidecar, and changes only
+# what differs in this lane:
+#
+#   1. `api` and `actors` are HOST processes here (`dapr run -f`, bound to
+#      127.0.0.1 on this worktree's ports), not services on the compose
+#      network, so the Next server reaches them through `host.docker.internal`.
+#      Docker Desktop forwards that name to the host's loopback.
+#   2. Everything port-shaped comes from `stack.sh resolve`'s exports:
+#      `CLIENT_PORT` is set to this worktree's `WEB_PORT` (the one origin the
+#      actors already trust, `AUTH_TRUSTED_ORIGINS`), `FILES_S3_PUBLIC_URL` to
+#      `http://localhost:<MINIO_PORT>` (a build arg: the CSP and the image
+#      origins are baked in), and the sidecar listens on `MINIO_PORT`.
+#   3. The sidecar needs no change: in the same project, `minio:9000` is this
+#      worktree's MinIO on this project's network.
+#
+# Because the project is this worktree's, `bun run dev:down` (base + hostrun,
+# which also define `client`) removes these containers too; `stack.sh down`
+# takes the client down first explicitly.
+services:
+  client:
+    environment:
+      GRAPHQL_API_URL: http://host.docker.internal:${API_PORT:?run through scripts/stack/stack.sh client}/graphql
+      BETTER_AUTH_ORIGIN: http://host.docker.internal:${ACTORS_PORT:?run through scripts/stack/stack.sh client}
+    extra_hosts:
+      # Docker Desktop resolves the name already; this makes Linux engines do
+      # the same.
+      - "host.docker.internal:host-gateway"

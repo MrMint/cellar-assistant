@@ -221,10 +221,14 @@ offline against the schema by `services/client/src/lib/dev-checks/demo-seed-docu
 
 ```bash
 bun run dev:fixture --list      # every fixture, one line each (--json for tools)
-bun run dev:fixture empty-cellar  # reset THIS worktree's database to that state
-bun run dev:client              # the client image on this worktree's web port
+bun run dev:fixture full        # reset THIS worktree's database to that state
+bun run dev:client              # build the client image, serve it on this worktree's web port
+bun run dev:client --no-build   # recreate it from the image already built
 bun run dev:client --down       # stop it (dev:down stops it too)
 ```
+
+Both are `scripts/stack/stack.sh` commands (`fixture`, `client`); the fixtures, their stages and
+the cast are documented in `services/actors/scripts/fixtures/README.md`.
 
 `dev:fixture <name>` stops this worktree's apps (infra stays up), rebuilds the database from the
 baseline and migrations, starts the apps, runs `dev:seed` and then the fixture's stages in order,
@@ -233,13 +237,28 @@ of a fixture saves a template database and its objects under `.stack/fixture-sna
 applies clone them (`--rebuild` ignores them, `CELLAR_FIXTURE_SNAPSHOTS=0` disables them). Dates
 are relative to `CELLAR_FIXTURE_TODAY` (default: today), so "this week" stays put.
 `--export-cast <path>` writes what the app shows for the applied fixture, read back through the API.
+The apply prints each part and how long it took, and a `WARN` for any outbox job the stages
+enqueued that is still retrying or dead.
 
 A fixture changes this worktree's database, but the shared container on 3003 reads the shared
 one. `dev:client` builds the client image (`next build` inside the container, as
-`stack:client:build` does) wired to this worktree's api and actors, and serves it on this worktree's
-web port (`dev:env`'s `WEB_PORT`). It refuses to start when something already listens there,
-such as the owner's `bun run dev`. The board harness (`packages/board-harness`) shoots routes
-against it, and refuses `:3003` with a fixture for the same reason.
+`stack:client:build` does) and serves it on this worktree's web port (`dev:env`'s `WEB_PORT`,
+the origin `AUTH_TRUSTED_ORIGINS` already trusts), so sign-in works with no extra origin. The
+wiring is `infra/docker-compose.client-dev.yml`, an overlay on the base and hostrun files under
+this worktree's own compose project: the base `client` with `GRAPHQL_API_URL` and
+`BETTER_AUTH_ORIGIN` pointed at the host-run api and actors through `host.docker.internal`, the
+`FILES_S3_PUBLIC_URL` build arg set to this worktree's MinIO port, and the
+`client-files-loopback` sidecar (forwarding the container's `localhost:<MINIO_PORT>` to this
+project's `minio:9000`) recreated in the same `up`. The image is per worktree
+(`cellar-<slug>-client`); a first build takes minutes, `--no-build` reuses it.
+
+It refuses to start when something other than its own container already listens on the web port
+(the owner's `bun run dev`, which serves this stack anyway), and when this worktree's api does not
+answer (`dev:up` first). It ends by asserting that `/sign-in` answers 200 from the host, printing
+an `OK` line, or the client's last log lines and an error. `dev:fixture` stops and restarts the
+apps but not the client, so the client keeps serving across fixtures. The board harness
+(`packages/board-harness`) shoots routes against it, and refuses `:3003` with a fixture for the
+same reason.
 
 ### The AI provider is three states, and only one is a fault
 
