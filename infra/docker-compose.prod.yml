@@ -84,6 +84,36 @@ services:
     # backend and crash-recovers the whole cluster. Production is exactly
     # where that is most expensive, so this mirrors the dev-compose fix.
     init: true
+    # Memory sizing and slow-query visibility (perf-1202 S2; measurements in
+    # docs/perf/2026-12-02). Production ran stock settings (shared_buffers
+    # 128MB, work_mem 4MB) on a 16 GB host it shares with other services; the
+    # values below are deliberately conservative for that. `!override` because
+    # this list replaces the base file's `command:` outright, so the
+    # observability flags are repeated here, not inherited.
+    # - random_page_cost is left at its default until the owner confirms the
+    #   data disk is an SSD (`cat /sys/block/<dev>/queue/rotational` on the
+    #   host prints 0); see docs/architecture/deploy-loki.md.
+    # - Changing this list recreates postgres once, in the deploy's migrate
+    #   step (about 45 s of errors under the old app); after that the
+    #   definition is static, so compose-hash-stability.sh stays green.
+    command: !override
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - shared_preload_libraries=pg_stat_statements,auto_explain
+      - -c
+      - auto_explain.log_min_duration=250ms
+      - -c
+      - log_min_duration_statement=250ms
+      - -c
+      - track_io_timing=on
     # `!override`, not a plain list: Compose *appends* port lists rather than
     # merging them by container port, so without it the base file's
     # `"${POSTGRES_PORT:-5433}:5432"` — which binds 0.0.0.0 — would still be

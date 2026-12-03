@@ -13,9 +13,93 @@ import type { TadaDocumentNode } from "gql.tada";
 import { graphqlApiUrl } from "./config.ts";
 import { bearerHeader } from "./token.ts";
 
+/** One `Server-Timing` entry: `name;dur=12.3;desc="4 calls"`. */
+export type ServerTimingEntry = {
+  readonly dur?: number;
+  readonly desc?: string;
+};
+
+/** `Server-Timing` as `{ name: { dur, desc } }`; `{}` for a missing header. */
+export const parseServerTiming = (
+  header: string | null,
+): Record<string, ServerTimingEntry> => {
+  const entries: Record<string, ServerTimingEntry> = {};
+  for (const part of (header ?? "").split(",")) {
+    const [name, ...params] = part.trim().split(";");
+    if (name === undefined || name === "") continue;
+    let dur: number | undefined;
+    let desc: string | undefined;
+    for (const param of params) {
+      const eq = param.indexOf("=");
+      if (eq < 0) continue;
+      const key = param.slice(0, eq).trim();
+      const value = param
+        .slice(eq + 1)
+        .trim()
+        .replace(/^"(.*)"$/, "$1");
+      if (key === "dur" && Number.isFinite(Number(value))) dur = Number(value);
+      if (key === "desc") desc = value;
+    }
+    entries[name] = { dur, desc };
+  }
+  return entries;
+};
+
+const operationNameOf = (body: unknown): string => {
+  if (typeof body !== "string") return "unknown";
+  try {
+    const name = (JSON.parse(body) as { operationName?: unknown })
+      .operationName;
+    return typeof name === "string" && name !== "" ? name : "anonymous";
+  } catch {
+    return "unknown";
+  }
+};
+
+type Fetch = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Promise<Response>;
+
+/**
+ * `fetch` for the server client that logs one structured line per GraphQL
+ * call: the operation, the wall time to the response headers, and what the
+ * API's `Server-Timing` says it spent (total, and on actor calls). On Vercel
+ * that is the round trip per route in the runtime logs. Never throws more
+ * than the underlying `fetch` does.
+ */
+export const timedFetch =
+  (
+    base: Fetch = (input, init) => fetch(input, init),
+    log: (line: string) => void = (line) => console.log(line),
+  ): Fetch =>
+  async (input, init) => {
+    const started = performance.now();
+    const response = await base(input, init);
+    try {
+      const timing = parseServerTiming(response.headers.get("server-timing"));
+      const calls = /^(\d+) calls$/.exec(timing.actors?.desc ?? "")?.[1];
+      log(
+        JSON.stringify({
+          event: "api.graphql_fetch",
+          operation: operationNameOf(init?.body),
+          status: response.status,
+          ms: Math.round(performance.now() - started),
+          apiMs: timing.total?.dur ?? null,
+          actorMs: timing.actors?.dur ?? null,
+          actorCalls: calls === undefined ? null : Number(calls),
+        }),
+      );
+    } catch {
+      // Logging is best effort; the response is the caller's either way.
+    }
+    return response;
+  };
+
 export const makeApiServerClient = (url = graphqlApiUrl()): Client =>
   createClient({
     url,
+    fetch: timedFetch() as typeof fetch,
     // The document cache, not graphcache: a server client lives for one
     // request, so there is no normalised store worth maintaining.
     exchanges: [cacheExchange, fetchExchange],

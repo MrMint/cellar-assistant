@@ -128,6 +128,13 @@ export const daprApiTokenFrom = (environment: NodeJS.ProcessEnv): string => {
   return token;
 };
 
+/** `API_TRACE_SAMPLE` as a probability; unset, blank or out of range is 0.1. */
+export const traceSampleFrom = (raw: string | undefined): number => {
+  const value =
+    raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : 0.1;
+};
+
 export const config = {
   appPort: Number(env("APP_PORT", "3001")),
   appHost: env("APP_HOST", "0.0.0.0"),
@@ -167,6 +174,12 @@ export const config = {
    * The amplifier worth removing is the hosted query console, not the type map.
    */
   graphiql: env("GRAPHIQL", "") === "1",
+  /**
+   * The share of GraphQL requests whose `traceparent` (sent on to every actor
+   * call) is marked sampled, when the caller sent none of its own. 0..1;
+   * anything else falls back to 0.1. `request-timing.ts`.
+   */
+  apiTraceSample: traceSampleFrom(process.env.API_TRACE_SAMPLE),
 } as const;
 
 /**

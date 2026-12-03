@@ -71,6 +71,10 @@ const DEAD_LETTER_REPORT = [
 ] as const;
 
 export const EVENTS = {
+  "actor.activated": {
+    severity: ["INFO"],
+    attributes: ["actor.type", "actor.load_ms"],
+  },
   "actor.app_token_refused": {
     severity: ["WARN"],
     attributes: ["actor.route", "actor.route_kind", "actor.token_presented"],
@@ -100,6 +104,10 @@ export const EVENTS = {
   },
   "dapr.app_token_unset": { severity: ["WARN"], attributes: [] },
   "db.idle_client_error": { severity: ["WARN"], attributes: [...ERROR] },
+  "host.loop_delay": {
+    severity: ["INFO"],
+    attributes: ["host.loop_p50_ms", "host.loop_p99_ms", "host.loop_max_ms"],
+  },
   "http.request_failed": {
     severity: ["WARN", "ERROR"],
     attributes: ["http.route", "http.status", ...ERROR],
