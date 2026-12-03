@@ -24,6 +24,8 @@ import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import {
   coverPointToFrame,
+  type Lens,
+  type LensKind,
   pinchZoom,
   zoomLabel,
   zoomStops,
@@ -106,6 +108,9 @@ export function CaptureCamera({
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
   const [videoReady, setVideoReady] = useState(false);
+  // A back lens the person chose (iOS lists each one); `undefined`: the
+  // browser's own back camera.
+  const [lensId, setLensId] = useState<string | undefined>(undefined);
 
   // X05: a different code replaces the one in hand; the same code again is
   // not news.
@@ -134,6 +139,8 @@ export function CaptureCamera({
     setZoom,
     focusSupported = false,
     focusAt,
+    lenses = [],
+    activeDeviceId = null,
   } = useBarcodeScanner({
     onDetect: handleDetect,
     constraints: CAPTURE_STREAM_CONSTRAINTS,
@@ -144,6 +151,7 @@ export function CaptureCamera({
     // replaces it.
     detect: onBarcode !== undefined,
     ignore: heldText,
+    deviceId: lensId,
   });
 
   useEffect(() => {
@@ -389,15 +397,30 @@ export function CaptureCamera({
           />
         )}
 
-        {live && zoomRange !== null && zoom !== null && (
-          <ZoomChips
-            range={zoomRange}
-            zoom={zoom}
-            onPick={(stop) => {
-              feedback("toggle");
-              setZoom(stop);
-            }}
-          />
+        {live && (lenses.length > 0 || zoomRange !== null) && (
+          // The lens and zoom chips share one row at the picture's foot.
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-2 px-3 *:pointer-events-auto">
+            {lenses.length > 0 && (
+              <LensChips
+                lenses={lenses}
+                active={lensId ?? activeDeviceId}
+                onPick={(lens) => {
+                  feedback("toggle");
+                  setLensId(lens.deviceId);
+                }}
+              />
+            )}
+            {zoomRange !== null && zoom !== null && (
+              <ZoomChips
+                range={zoomRange}
+                zoom={zoom}
+                onPick={(stop) => {
+                  feedback("toggle");
+                  setZoom(stop);
+                }}
+              />
+            )}
+          </div>
         )}
 
         {live && (
@@ -545,7 +568,7 @@ function ZoomChips({
     <fieldset
       data-slot="zoom-chips"
       aria-label="Zoom"
-      className="absolute bottom-3 left-1/2 z-10 m-0 flex -translate-x-1/2 items-center rounded-full border-0 bg-glass p-0"
+      className="m-0 flex items-center rounded-full border-0 bg-glass p-0"
     >
       {stops.map((stop, index) => {
         const pressed = index === active;
@@ -566,6 +589,59 @@ function ZoomChips({
               )}
             >
               {label}
+            </span>
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+const LENS_NAME: Record<LensKind, { short: string; long: string }> = {
+  "ultra-wide": { short: "Ultra", long: "Ultra wide lens" },
+  wide: { short: "Wide", long: "Wide lens" },
+  telephoto: { short: "Tele", long: "Telephoto lens" },
+};
+
+/**
+ * The back lenses, where the browser lists them one by one (iOS). The
+ * telephoto focuses well at arm's length, which suits a label.
+ */
+function LensChips({
+  lenses,
+  active,
+  onPick,
+}: {
+  lenses: Lens[];
+  active: string | null;
+  onPick: (lens: Lens) => void;
+}) {
+  return (
+    <fieldset
+      data-slot="lens-chips"
+      aria-label="Lens"
+      className="m-0 flex items-center rounded-full border-0 bg-glass p-0"
+    >
+      {lenses.map((lens) => {
+        const pressed = lens.deviceId === active;
+        return (
+          <button
+            key={lens.deviceId}
+            type="button"
+            aria-pressed={pressed}
+            aria-label={LENS_NAME[lens.kind].long}
+            onClick={() => {
+              if (!pressed) onPick(lens);
+            }}
+            className="group flex h-11 min-w-11 items-center justify-center rounded-full px-0.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+          >
+            <span
+              className={cn(
+                "flex h-8 items-center justify-center rounded-full px-2 t-micro font-semibold text-on-glass transition-transform duration-(--ca-dur-micro) ease-standard group-active:scale-97 motion-reduce:group-active:scale-100",
+                pressed && "bg-sel text-ink",
+              )}
+            >
+              {LENS_NAME[lens.kind].short}
             </span>
           </button>
         );

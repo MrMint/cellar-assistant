@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  backLenses,
   clampZoom,
   coverPointToFrame,
   focusAtConstraints,
   pinchZoom,
   readTrackControls,
   startZoom,
+  withDevice,
   zoomLabel,
   zoomStops,
 } from "./track-controls.ts";
@@ -39,11 +41,32 @@ describe("readTrackControls — what the camera lets the page steer", () => {
     assert.equal(found.torch, false);
   });
 
-  test("manual focus only, with points of interest: manual", () => {
+  test("Chrome reports pointsOfInterest in settings or supported constraints", () => {
+    const caps = { focusMode: ["single-shot", "continuous"] };
+    const viaSettings = readTrackControls({
+      getCapabilities: () => caps as MediaTrackCapabilities,
+      getSettings: () =>
+        ({ pointsOfInterest: [] }) as unknown as MediaTrackSettings,
+    });
+    assert.equal(viaSettings.focus, "single-shot");
+    const viaSupported = readTrackControls(track(caps), {
+      pointsOfInterest: true,
+    });
+    assert.equal(viaSupported.focus, "single-shot");
+  });
+
+  test("no single-shot: continuous re-aimed at the point", () => {
     const found = readTrackControls(
       track({ focusMode: ["manual", "continuous"], pointsOfInterest: {} }),
     );
-    assert.equal(found.focus, "manual");
+    assert.equal(found.focus, "continuous");
+  });
+
+  test("manual alone is never used: it takes a distance, not a point", () => {
+    const found = readTrackControls(
+      track({ focusMode: ["manual"], pointsOfInterest: {} }),
+    );
+    assert.equal(found.focus, null);
   });
 
   test("a focus mode without points of interest can't be aimed: no tap focus", () => {
@@ -53,10 +76,8 @@ describe("readTrackControls — what the camera lets the page steer", () => {
     assert.equal(found.focus, null);
   });
 
-  test("continuous only: no tap focus", () => {
-    const found = readTrackControls(
-      track({ focusMode: ["continuous"], pointsOfInterest: true }),
-    );
+  test("no focus modes at all: no tap focus", () => {
+    const found = readTrackControls(track({ pointsOfInterest: true }));
     assert.equal(found.focus, null);
   });
 
@@ -138,5 +159,53 @@ describe("tap to focus", () => {
     // 1600×900 at ×4/9 shows 711 px wide, 205.5 px cropped from each side.
     assert.ok(Math.abs(left.x - 205.5 / 711.1) < 0.001, String(left.x));
     assert.equal(left.y, 0.5);
+  });
+});
+
+describe("back lenses (iOS lists each one)", () => {
+  const cam = (deviceId: string, label: string) => ({
+    deviceId,
+    kind: "videoinput" as MediaDeviceKind,
+    label,
+  });
+
+  test("an iPhone Pro: ultra wide, wide, telephoto, in that order", () => {
+    const lenses = backLenses([
+      cam("f", "Front Camera"),
+      cam("t", "Back Telephoto Camera"),
+      cam("tri", "Back Triple Camera"),
+      cam("d", "Back Dual Wide Camera"),
+      cam("w", "Back Camera"),
+      cam("u", "Back Ultra Wide Camera"),
+      { deviceId: "m", kind: "audioinput" as MediaDeviceKind, label: "Mic" },
+    ]);
+    assert.deepEqual(lenses, [
+      { deviceId: "u", kind: "ultra-wide" },
+      { deviceId: "w", kind: "wide" },
+      { deviceId: "t", kind: "telephoto" },
+    ]);
+  });
+
+  test("Android's labels name no lens, and one lens is no choice", () => {
+    assert.deepEqual(
+      backLenses([
+        cam("0", "camera2 0, facing back"),
+        cam("2", "camera2 2, facing back"),
+      ]),
+      [],
+    );
+    assert.deepEqual(backLenses([cam("w", "Back Camera")]), []);
+    // Before permission the labels are empty.
+    assert.deepEqual(backLenses([cam("a", ""), cam("b", "")]), []);
+  });
+
+  test("a chosen lens is asked for by id, in place of the facing", () => {
+    const base = {
+      video: { width: { ideal: 1920 }, facingMode: { ideal: "environment" } },
+    };
+    assert.equal(withDevice(base, undefined), base);
+    assert.deepEqual(withDevice(base, "t"), {
+      video: { width: { ideal: 1920 }, deviceId: { exact: "t" } },
+    });
   });
 });

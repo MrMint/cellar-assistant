@@ -6,14 +6,22 @@
  * - **Zoom** is exposed by Chrome on Android and by WebKit on recent iOS. It
  *   is the camera's own zoom, so the frames themselves are zoomed: the
  *   shutter's `drawImage` of the video already carries it.
- * - **Tap to focus** needs `focusMode` with `single-shot` or `manual`, and
- *   `pointsOfInterest`: Chrome on Android. iOS WebKit exposes neither (its
- *   autofocus is always continuous), so there a tap does nothing extra.
+ * - **Tap to focus** needs `pointsOfInterest` and a `focusMode` that aims at
+ *   it: `single-shot` (focus once at the point), or else `continuous`
+ *   re-aimed at the point. Chrome on Android. Chrome reports
+ *   `pointsOfInterest` in `getSettings()` and `getSupportedConstraints()`
+ *   rather than as a capability, so all three are read. `manual` is not
+ *   used: it takes a distance, not a point, and a fixed distance pins the
+ *   focus instead of focusing where the person tapped. iOS WebKit exposes
+ *   none of this (its autofocus is always continuous), so there a tap does
+ *   nothing extra.
  * - **Torch**: Chrome on Android and recent iOS.
  *
  * The capability and constraint keys past `torch` are Image Capture
  * extensions TypeScript's DOM lib does not carry, hence the local shapes.
  */
+
+export type FocusAim = "single-shot" | "continuous";
 
 export type ZoomRange = { min: number; max: number; step: number };
 
@@ -21,11 +29,8 @@ export type TrackControls = {
   torch: boolean;
   /** `null`: the camera has no zoom the page can set. */
   zoom: ZoomRange | null;
-  /**
-   * The focus mode a tap asks for, `null` where a tap can't focus. Chrome
-   * prefers `single-shot` (focus once at the point, then hold).
-   */
-  focus: "single-shot" | "manual" | null;
+  /** The focus mode a tap asks for, `null` where a tap can't focus. */
+  focus: FocusAim | null;
 };
 
 type ImageCaptureCapabilities = MediaTrackCapabilities & {
@@ -47,15 +52,25 @@ export const PREFERRED_START_ZOOM = 2;
 
 const NONE: TrackControls = { torch: false, zoom: null, focus: null };
 
-/** Reads what `track` lets the page steer. Never throws. */
+type ReadableTrack = Pick<MediaStreamTrack, "getCapabilities"> &
+  Partial<Pick<MediaStreamTrack, "getSettings">>;
+
+/**
+ * Reads what `track` lets the page steer. Never throws. `supported` is
+ * `navigator.mediaDevices.getSupportedConstraints()`, passed in so a test
+ * can stand it in.
+ */
 export function readTrackControls(
-  track: Pick<MediaStreamTrack, "getCapabilities"> | undefined,
+  track: ReadableTrack | undefined,
+  supported?: Record<string, boolean | undefined>,
 ): TrackControls {
   let caps: ImageCaptureCapabilities | undefined;
+  let settings: Record<string, unknown> | undefined;
   try {
     caps = track?.getCapabilities?.() as ImageCaptureCapabilities | undefined;
+    settings = track?.getSettings?.() as Record<string, unknown> | undefined;
   } catch {
-    return NONE;
+    if (caps === undefined) return NONE;
   }
   if (caps === undefined || caps === null) return NONE;
 
@@ -72,13 +87,16 @@ export function readTrackControls(
       : null;
 
   const modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
-  const canPoint = caps.pointsOfInterest !== undefined;
-  const focus = !canPoint
+  const canPoint =
+    caps.pointsOfInterest !== undefined ||
+    settings?.pointsOfInterest !== undefined ||
+    supported?.pointsOfInterest === true;
+  const focus: FocusAim | null = !canPoint
     ? null
     : modes.includes("single-shot")
       ? "single-shot"
-      : modes.includes("manual")
-        ? "manual"
+      : modes.includes("continuous")
+        ? "continuous"
         : null;
 
   return { torch: caps.torch === true, zoom: zoomRange, focus };
@@ -130,7 +148,7 @@ export function zoomLabel(zoom: number): string {
 
 /** Focus at a point of the picture, `x`/`y` normalised to 0–1. */
 export function focusAtConstraints(
-  mode: "single-shot" | "manual",
+  mode: FocusAim,
   x: number,
   y: number,
 ): ImageCaptureConstraintSet {
@@ -164,4 +182,56 @@ export function coverPointToFrame(
   const x = (tapX + (shownW - box.width) / 2) / shownW;
   const y = (tapY + (shownH - box.height) / 2) / shownH;
   return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+}
+
+export type LensKind = "ultra-wide" | "wide" | "telephoto";
+export type Lens = { deviceId: string; kind: LensKind };
+
+const LENS_ORDER: Record<LensKind, number> = {
+  "ultra-wide": 0,
+  wide: 1,
+  telephoto: 2,
+};
+
+/**
+ * The back lenses a person can choose between, from `enumerateDevices()`
+ * (labels are only filled in once the camera is allowed). iOS lists each
+ * lens on its own — "Back Ultra Wide Camera", "Back Camera", "Back Telephoto
+ * Camera" — beside the virtual "Dual"/"Triple" cameras that switch lenses by
+ * themselves, which are left out. The telephoto focuses well at arm's
+ * length, so it suits a label. Android's labels ("camera2 0, facing back")
+ * say nothing about the lens, so there the list is empty and no choice is
+ * offered; so is it when only the plain wide lens is listed.
+ */
+export function backLenses(
+  devices: ReadonlyArray<Pick<MediaDeviceInfo, "deviceId" | "kind" | "label">>,
+): Lens[] {
+  const lenses: Lens[] = [];
+  for (const device of devices) {
+    if (device.kind !== "videoinput" || device.deviceId === "") continue;
+    const label = device.label.toLowerCase();
+    if (!label.includes("back") || /dual|triple/.test(label)) continue;
+    const kind: LensKind | null = label.includes("ultra wide")
+      ? "ultra-wide"
+      : label.includes("telephoto")
+        ? "telephoto"
+        : label.trim() === "back camera"
+          ? "wide"
+          : null;
+    if (kind === null || lenses.some((lens) => lens.kind === kind)) continue;
+    lenses.push({ deviceId: device.deviceId, kind });
+  }
+  if (lenses.length < 2) return [];
+  return lenses.sort((a, b) => LENS_ORDER[a.kind] - LENS_ORDER[b.kind]);
+}
+
+/** `base` asking for one camera by id instead of by facing. */
+export function withDevice(
+  base: MediaStreamConstraints,
+  deviceId: string | undefined,
+): MediaStreamConstraints {
+  if (deviceId === undefined) return base;
+  const video = typeof base.video === "object" ? base.video : {};
+  const { facingMode: _facing, ...rest } = video;
+  return { ...base, video: { ...rest, deviceId: { exact: deviceId } } };
 }

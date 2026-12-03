@@ -39,8 +39,12 @@ mock.module("barcode-detector/ponyfill", () => ({
 
 let applied: unknown[] = [];
 let capabilities: unknown = {};
+let devices: Array<{ deviceId: string; kind: string; label: string }> = [];
+let asked: MediaStreamConstraints[] = [];
+let streamDevice = "w";
 const fakeTrack = {
   getCapabilities: () => capabilities,
+  getSettings: () => ({ deviceId: streamDevice }),
   applyConstraints: async (constraints: unknown) => {
     applied.push(constraints);
   },
@@ -52,7 +56,15 @@ const fakeStream = {
 };
 Object.defineProperty(navigator, "mediaDevices", {
   configurable: true,
-  value: { getUserMedia: async () => fakeStream },
+  value: {
+    getUserMedia: async (constraints: MediaStreamConstraints) => {
+      asked.push(constraints);
+      const video = constraints.video as { deviceId?: { exact: string } };
+      streamDevice = video.deviceId?.exact ?? "w";
+      return fakeStream;
+    },
+    enumerateDevices: async () => devices,
+  },
 });
 
 // happy-dom's `srcObject` takes only a real MediaStream; the fake one is
@@ -78,8 +90,13 @@ let root: ReturnType<typeof createRoot> | null = null;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Mounts the camera and walks the video through metadata and first frame. */
-const mount = async (caps: unknown) => {
+const mount = async (
+  caps: unknown,
+  listed: Array<{ deviceId: string; kind: string; label: string }> = [],
+) => {
   applied = [];
+  asked = [];
+  devices = listed;
   capabilities = caps;
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -210,5 +227,40 @@ describe("capture camera zoom and focus", () => {
     assert.equal(focus.advanced[0]?.focusMode, "single-shot");
     assert.equal(focus.advanced[0]?.pointsOfInterest.length, 1);
     assert.ok(container.querySelector("[data-slot=focus-ring]"));
+  });
+
+  test("iPhone: the back lenses are offered, and a pick restarts on it", async () => {
+    await mount({ zoom: { min: 1, max: 10, step: 0.1 } }, [
+      { deviceId: "u", kind: "videoinput", label: "Back Ultra Wide Camera" },
+      { deviceId: "w", kind: "videoinput", label: "Back Camera" },
+      { deviceId: "t", kind: "videoinput", label: "Back Telephoto Camera" },
+    ]);
+    const lensChips = () => [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        "[data-slot=lens-chips] button",
+      ),
+    ];
+    assert.deepEqual(
+      lensChips().map((chip) => chip.getAttribute("aria-label")),
+      ["Ultra wide lens", "Wide lens", "Telephoto lens"],
+    );
+    assert.equal(lensChips()[1]?.getAttribute("aria-pressed"), "true");
+
+    applied = [];
+    await act(async () => {
+      lensChips()[2]?.click();
+      await tick();
+    });
+    const video = container.querySelector("video");
+    assert.ok(video);
+    await act(async () => {
+      video.onloadedmetadata?.(new Event("loadedmetadata"));
+      await tick();
+    });
+    const last = asked.at(-1)?.video as { deviceId?: unknown };
+    assert.deepEqual(last.deviceId, { exact: "t" });
+    // A chosen lens starts where it is, not at 2×.
+    assert.deepEqual(applied, []);
+    assert.equal(lensChips()[2]?.getAttribute("aria-pressed"), "true");
   });
 });
