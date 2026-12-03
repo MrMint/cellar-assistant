@@ -22,7 +22,14 @@ import type { Barcode } from "@/constants";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
+import {
+  coverPointToFrame,
+  pinchZoom,
+  zoomLabel,
+  zoomStops,
+} from "@/lib/camera/track-controls";
 import { feedback } from "@/lib/feedback";
+import { focusRing, gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -121,6 +128,12 @@ export function CaptureCamera({
     torchSupported,
     torchEnabled,
     captureFrame,
+    // Defaults: a scanner without these (a test's stand-in) has neither.
+    zoomRange = null,
+    zoom = null,
+    setZoom,
+    focusSupported = false,
+    focusAt,
   } = useBarcodeScanner({
     onDetect: handleDetect,
     constraints: CAPTURE_STREAM_CONSTRAINTS,
@@ -176,6 +189,104 @@ export function CaptureCamera({
         cause instanceof Error ? cause.message : "The photo could not be read.",
       );
     }
+  };
+
+  // The viewfinder's gestures: two fingers pinch the zoom, one finger's tap
+  // focuses there (only where the camera can, see `track-controls.ts`).
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const tapStart = useRef<{ x: number; y: number; moved: boolean } | null>(
+    null,
+  );
+  const [ring, setRing] = useState<{
+    x: number;
+    y: number;
+    key: number;
+    shown: boolean;
+  } | null>(null);
+  const ringTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(ringTimer.current), []);
+
+  const spread = () => {
+    const [a, b] = Array.from(pointers.current.values());
+    if (a === undefined || b === undefined) return 0;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    pointers.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (pointers.current.size === 1) {
+      tapStart.current = { x: event.clientX, y: event.clientY, moved: false };
+    } else if (pointers.current.size === 2 && zoomRange !== null) {
+      tapStart.current = null;
+      pinch.current = { distance: spread(), zoom: zoom ?? zoomRange.min };
+    } else {
+      tapStart.current = null;
+    }
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    const start = tapStart.current;
+    if (
+      start !== null &&
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >
+        gesture.slopPx
+    ) {
+      start.moved = true;
+    }
+    if (pinch.current !== null && zoomRange !== null) {
+      setZoom(
+        pinchZoom(
+          pinch.current.zoom,
+          pinch.current.distance,
+          spread(),
+          zoomRange,
+        ),
+      );
+    }
+  };
+
+  const onPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.delete(event.pointerId)) return;
+    if (pointers.current.size < 2) pinch.current = null;
+    const start = tapStart.current;
+    tapStart.current = null;
+    if (
+      event.type !== "pointerup" ||
+      start === null ||
+      start.moved ||
+      !focusSupported
+    ) {
+      return;
+    }
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const y = event.clientY - box.top;
+    const video = videoRef.current;
+    const point = coverPointToFrame(x, y, box, {
+      width: video?.videoWidth ?? 0,
+      height: video?.videoHeight ?? 0,
+    });
+    feedback("tick");
+    clearTimeout(ringTimer.current);
+    setRing((last) => ({ x, y, key: (last?.key ?? 0) + 1, shown: true }));
+    ringTimer.current = setTimeout(
+      () =>
+        setRing((last) => (last === null ? null : { ...last, shown: false })),
+      focusRing.holdMs,
+    );
+    void focusAt(point.x, point.y);
   };
 
   const failed = camera.status.kind === "failed" ? camera.status : null;
@@ -247,6 +358,46 @@ export function CaptureCamera({
               </Button>
             </div>
           </div>
+        )}
+
+        {live && (zoomRange !== null || focusSupported) && (
+          // Pinch and tap on the picture itself; the zoom chips below and
+          // the shutter are the keyboard's controls.
+          <div
+            data-slot="viewfinder-gestures"
+            aria-hidden
+            className="absolute inset-0 touch-none"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+          />
+        )}
+
+        {ring !== null && (
+          <div
+            key={ring.key}
+            data-slot="focus-ring"
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute size-16 -translate-1/2 rounded-full border-2 border-on-glass",
+              "fade-in-0 zoom-in-150 animate-in transition-opacity duration-(--ca-dur-medium) ease-standard motion-reduce:zoom-in-100",
+              ring.shown ? "opacity-100" : "opacity-0",
+            )}
+            // The tap's position, known only at runtime.
+            style={{ left: ring.x, top: ring.y }}
+          />
+        )}
+
+        {live && zoomRange !== null && zoom !== null && (
+          <ZoomChips
+            range={zoomRange}
+            zoom={zoom}
+            onPick={(stop) => {
+              feedback("toggle");
+              setZoom(stop);
+            }}
+          />
         )}
 
         {live && (
@@ -369,5 +520,56 @@ export function CaptureCamera({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The two zoom stops on the picture, iOS camera style: the minimum and 2×.
+ * Labels are relative to the minimum, so the first always reads "1×"; the
+ * stop nearest the current zoom shows the zoom itself mid-pinch.
+ */
+function ZoomChips({
+  range,
+  zoom,
+  onPick,
+}: {
+  range: { min: number; max: number; step: number };
+  zoom: number;
+  onPick: (zoom: number) => void;
+}) {
+  const [wide, close] = zoomStops(range);
+  if (close <= wide) return null;
+  const active = zoom < (wide + close) / 2 ? 0 : 1;
+  const stops = [wide, close];
+  return (
+    <fieldset
+      data-slot="zoom-chips"
+      aria-label="Zoom"
+      className="absolute bottom-3 left-1/2 z-10 m-0 flex -translate-x-1/2 items-center rounded-full border-0 bg-glass p-0"
+    >
+      {stops.map((stop, index) => {
+        const pressed = index === active;
+        const label = zoomLabel((pressed ? zoom : stop) / range.min);
+        return (
+          <button
+            key={stop}
+            type="button"
+            aria-pressed={pressed}
+            aria-label={`Zoom ${zoomLabel(stop / range.min)}`}
+            onClick={() => onPick(stop)}
+            className="group flex size-11 items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+          >
+            <span
+              className={cn(
+                "flex size-8 items-center justify-center rounded-full t-micro font-semibold tabular text-on-glass transition-transform duration-(--ca-dur-micro) ease-standard group-active:scale-97 motion-reduce:group-active:scale-100",
+                pressed && "bg-sel text-ink",
+              )}
+            >
+              {label}
+            </span>
+          </button>
+        );
+      })}
+    </fieldset>
   );
 }
