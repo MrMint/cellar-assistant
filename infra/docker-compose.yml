@@ -143,6 +143,30 @@ services:
     # response". Three such recoveries hit the shared lane on 2026-09-21 at
     # load ~150, each killing every agent's connections.
     init: true
+    # Slow-query visibility on every lane (perf-1202 S2). The image has no
+    # postgresql.conf mount, so settings go on the command line, which must
+    # start with `postgres` because it replaces the image's CMD.
+    # - shared_preload_libraries: pg_stat_statements must be preloaded for its
+    #   view to return rows (the extension itself is created by the migration
+    #   20261203015131_perf_fk_indexes_pg_stat_statements); auto_explain is a
+    #   module only, loaded here and nowhere else.
+    # - auto_explain / log_min_duration_statement: plan and statement of any
+    #   query over 250 ms, in `docker logs` (`bun run dev:logs`).
+    # - track_io_timing: block read time in EXPLAIN (BUFFERS) and
+    #   pg_stat_statements.
+    # No memory sizing here: these lanes run on a laptop. Production sizes
+    # memory in docker-compose.prod.yml, whose `command:` replaces this one and
+    # so repeats these flags. Changing this list recreates the container once.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements,auto_explain
+      - -c
+      - auto_explain.log_min_duration=250ms
+      - -c
+      - log_min_duration_statement=250ms
+      - -c
+      - track_io_timing=on
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cellar}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cellar}
