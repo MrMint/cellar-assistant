@@ -81,7 +81,7 @@ import {
 } from "./board-plan.ts";
 import type { BoardProps } from "./board-rules.ts";
 import { type Cast, fillPlaceholders, parseCast } from "./cast.ts";
-import { type Board, loadBoard, pageFor } from "./dc-board.ts";
+import { type Board, loadBoard, renderFor } from "./dc-board.ts";
 import {
   closePage,
   firstLine,
@@ -613,7 +613,7 @@ async function boardsCommand(
         }
         try {
           browser ??= await chromium.launch();
-          const { outline, text } = await renderState(
+          const { outline, text, note } = await renderState(
             browser,
             server,
             run.boardsDir,
@@ -637,6 +637,7 @@ async function boardsCommand(
           console.log(
             `   ${s.label} ${theme}: ${s.frame.width}x${s.frame.height} → ${png}`,
           );
+          if (note !== null) console.log(`   ! ${s.label} ${theme}: ${note}`);
         } catch (error) {
           console.error(`   ${s.label} ${theme}: ${firstLine(error)}`);
           failures++;
@@ -674,18 +675,16 @@ async function renderState(
   theme: Theme,
   png: string,
   scale: number,
-): Promise<{ outline: OutlineNode[]; text: string }> {
+): Promise<{ outline: OutlineNode[]; text: string; note: string | null }> {
   const rel = relative(boardsDir, dirname(s.file)).split(sep).filter(Boolean);
   const path = `/${[...rel, `${s.code}.__board-shot__.${stepSlug(s.step)}.${theme}.html`].join("/")}`;
-  server.pages.set(
-    path,
-    pageFor(board, {
-      step: s.step,
-      theme,
-      prop: s.prop,
-      ...(s.props ? { props: s.props } : {}),
-    }),
-  );
+  const { html, note } = renderFor(board, {
+    step: s.step,
+    theme,
+    prop: s.prop,
+    ...(s.props ? { props: s.props } : {}),
+  });
+  server.pages.set(path, html);
   const context = await browser.newContext({
     viewport: { width: s.frame.width, height: s.frame.height },
     deviceScaleFactor: scale,
@@ -708,7 +707,7 @@ async function renderState(
     const text = await frame.evaluate(
       (el) => (el as HTMLElement).innerText ?? el.textContent ?? "",
     );
-    return { outline, text };
+    return { outline, text, note };
   } finally {
     server.pages.delete(path);
     await context.close();
