@@ -32,7 +32,7 @@ describe("photos/ATTRIBUTION.json", () => {
       expect(existsSync(`${PHOTOS_DIR}${a.file}`), a.file).toBe(true);
       expect(a.source).not.toBe("");
       expect(a.author).not.toBe("");
-      expect(a.licence).toMatch(/^(CC0|CC BY(-SA)?)( [0-9.]+)?$/);
+      expect(a.licence).toMatch(/^(CC0|Public domain|CC BY(-SA)?( [0-9.]+)?)$/);
     }
   });
 });
