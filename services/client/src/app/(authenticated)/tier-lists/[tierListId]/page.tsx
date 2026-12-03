@@ -7,6 +7,7 @@ import {
   tierListDataFrom,
 } from "@/components/tier-list/adapter";
 import {
+  GetTierListItemsByOffsetQuery,
   GetTierListItemsPageQuery,
   GetTierListQuery,
   TIER_LIST_ITEMS_PAGE_SIZE,
@@ -35,7 +36,9 @@ const MAX_ENTRY_PAGES = 50;
  * - `TierList.items` pages at 100; every page is read, because the board
  *   holds every entry and a reorder must name a band's full membership.
  *   Page 1 rides with the list; pages 2..n are the entries alone
- *   (`GetTierListItemsPageQuery`), read at once by `offset` (C4, M14).
+ *   (`GetTierListItemsByOffsetQuery`), read at once by `offset` (C4, M14);
+ *   an API without `offset` gets the cursor walk
+ *   (`GetTierListItemsPageQuery`) instead (FR-1, in `readAllPages`).
  * - The viewer's own scores ride on each row: `Item.myReview` (G7) and
  *   `Place.myInteraction` (G16), replacing the old `GetUserItemReviews` round
  *   trip and `user_place_interactions`; the owner's beside them
@@ -86,22 +89,16 @@ export default async function TierListPage({
   }
   const tierList = result.data;
 
-  const readPage = async (page: {
-    after: string | null;
-    offset: number | null;
-  }) => {
-    const next = unwrapResult(
-      (
-        await apiServerQuery(GetTierListItemsPageQuery, {
-          id: tierListId,
-          first: TIER_LIST_ITEMS_PAGE_SIZE,
-          ...page,
-        })
-      ).tierList,
-      "TierList",
-    );
+  const pageOf = (data: Awaited<ReturnType<typeof readByCursor>>) => {
+    const next = unwrapResult(data.tierList, "TierList");
     return next.ok ? next.data.items : null;
   };
+  const readByCursor = (after: string) =>
+    apiServerQuery(GetTierListItemsPageQuery, {
+      id: tierListId,
+      first: TIER_LIST_ITEMS_PAGE_SIZE,
+      after,
+    });
   const { pages } = await readAllPages<EntryPage>({
     first: tierList.items,
     pageSize: TIER_LIST_ITEMS_PAGE_SIZE,
@@ -111,8 +108,15 @@ export default async function TierListPage({
       hasNextPage: page.pageInfo.hasNextPage,
       endCursor: page.pageInfo.endCursor,
     }),
-    byOffset: (offset) => readPage({ after: null, offset }),
-    byCursor: (after) => readPage({ after, offset: null }),
+    byOffset: async (offset) =>
+      pageOf(
+        await apiServerQuery(GetTierListItemsByOffsetQuery, {
+          id: tierListId,
+          first: TIER_LIST_ITEMS_PAGE_SIZE,
+          offset,
+        }),
+      ),
+    byCursor: async (after) => pageOf(await readByCursor(after)),
   });
   const nodes: TierListItemNode[] = pages.flatMap((page) =>
     page.edges.map((edge) => edge.node),

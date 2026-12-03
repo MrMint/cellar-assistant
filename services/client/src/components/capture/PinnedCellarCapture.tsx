@@ -3,15 +3,12 @@ import { AddItemClient } from "@/components/cellar/AddItemClient";
 import { canAddToCellar } from "@/components/cellar/adapter";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
-import {
-  CellarCardFragment,
-  CellarHeaderQuery,
-  ViewerQuery,
-} from "@/lib/api/cellars";
+import { CellarCardFragment, CellarHeaderQuery } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
+import { getViewerId } from "@/utilities/auth-server";
 import { CaptureClose } from "./CaptureChrome";
 
 /**
@@ -41,9 +38,10 @@ export async function PinnedCellarCapture({
   /** `?draft=`, as given. */
   draft?: string | string[];
 }) {
-  const [header, viewer] = await Promise.all([
+  // The viewer's id from the request's token (C3), not a `Viewer` query.
+  const [header, viewerId] = await Promise.all([
     apiServerQuery(CellarHeaderQuery, { cellarId }),
-    apiServerQuery(ViewerQuery, {}),
+    getViewerId(),
   ]);
 
   const result = unwrapResult(header.cellar, "Cellar");
@@ -57,7 +55,7 @@ export async function PinnedCellarCapture({
   }
   const cellar = readFragment(CellarCardFragment, result.data);
 
-  if (!canAddToCellar(cellar, viewer.me?.id ?? null)) {
+  if (!canAddToCellar(cellar, viewerId)) {
     // The old page's note, with inert cards: nothing here can be filed.
     return (
       <AddItemClient

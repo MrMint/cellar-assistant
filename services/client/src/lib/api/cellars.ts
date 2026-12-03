@@ -104,22 +104,6 @@ export const CellarHeaderQuery = graphql(
   [CellarCardFragment, ActorErrorFieldsFragment],
 );
 
-/** The signed-in viewer. `me` is null for an anonymous request, never an error. */
-export const ViewerQuery = graphql(`
-  query Viewer {
-    me {
-      id
-      email
-      role
-      profile {
-        id
-        displayName
-        avatarUrl
-      }
-    }
-  }
-`);
-
 // ---------------------------------------------------------------------------
 // Mutations
 // ---------------------------------------------------------------------------

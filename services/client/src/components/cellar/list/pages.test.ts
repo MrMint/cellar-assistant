@@ -138,4 +138,76 @@ describe("readAllPages", () => {
     assert.deepEqual(offsets, [100]);
     assert.equal(pages.length, 2);
   });
+
+  test("FR-1: an API without `offset` gets the cursor walk, every row", async () => {
+    const after: string[] = [];
+    const { pages, failed } = await readAllPages<Fake>({
+      first: pageAt(0),
+      pageSize: SIZE,
+      info,
+      byOffset: async () => {
+        throw new Error(
+          'GraphQL query failed: Unknown argument "offset" on field "TierList.items".',
+        );
+      },
+      byCursor: async (cursor) => {
+        after.push(cursor);
+        return pageAt(Number(cursor) + 1);
+      },
+    });
+    assert.equal(failed, false);
+    assert.deepEqual(after, ["99", "199"]);
+    assert.deepEqual(
+      pages.flatMap((page) => page.rows),
+      await cursorLoop(true),
+    );
+  });
+
+  test("FR-1: an API that is down fails the walk too, as before", async () => {
+    await assert.rejects(
+      readAllPages<Fake>({
+        first: pageAt(0),
+        pageSize: SIZE,
+        info,
+        byOffset: async () => {
+          throw new Error("GraphQL query failed: socket hang up");
+        },
+        byCursor: async () => {
+          throw new Error("GraphQL query failed: socket hang up");
+        },
+      }),
+      /socket hang up/,
+    );
+  });
+
+  test("F-3: rows added after page 1 was counted are still read", async () => {
+    // Page 1 counted 250; by the time pages 2..n went out there were 310.
+    const grown = Array.from({ length: 310 }, (_, index) => index);
+    const grownAt = (offset: number): Fake => {
+      const hasNextPage = offset + SIZE < grown.length;
+      return {
+        rows: grown.slice(offset, offset + SIZE),
+        totalCount: grown.length,
+        hasNextPage,
+        endCursor: hasNextPage ? String(offset + SIZE - 1) : null,
+      };
+    };
+    const after: string[] = [];
+    const { pages, failed } = await readAllPages<Fake>({
+      first: pageAt(0),
+      pageSize: SIZE,
+      info,
+      byOffset: async (offset) => grownAt(offset),
+      byCursor: async (cursor) => {
+        after.push(cursor);
+        return grownAt(Number(cursor) + 1);
+      },
+    });
+    assert.equal(failed, false);
+    assert.deepEqual(after, ["299"]);
+    assert.deepEqual(
+      pages.flatMap((page) => page.rows),
+      grown,
+    );
+  });
 });
