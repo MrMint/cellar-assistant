@@ -71,7 +71,7 @@
   },
   {
     "file": "x_b021.jpg",
-    "item": "x_b021",
+    "item": "x_b017",
     "source": "https://commons.wikimedia.org/wiki/File:1934_-_Neuweiler_Cream_Ale_Bottle_-_Allentown_PA.jpg",
     "author": "Self Scanned",
     "licence": "Public domain"
@@ -106,7 +106,7 @@
   },
   {
     "file": "x_b033.jpg",
-    "item": "x_b033",
+    "item": "x_b017",
     "source": "https://commons.wikimedia.org/wiki/File:1966_-_Neuweiler_Cream_Ale_Can_-_Allentown_PA.jpg",
     "author": "Self Scanned",
     "licence": "Public domain"
@@ -225,7 +225,7 @@
   },
   {
     "file": "x_s001.jpg",
-    "item": "x_s001",
+    "item": "s_hendricks",
     "source": "https://commons.wikimedia.org/wiki/File:Hendricks_Gin_Glorifier_balance_antique.jpg",
     "author": "Pierre André Leclercq",
     "licence": "CC BY 4.0"
@@ -267,7 +267,7 @@
   },
   {
     "file": "x_s015.jpg",
-    "item": "x_s015",
+    "item": "x_s005",
     "source": "https://commons.wikimedia.org/wiki/File:Captain_Morgan_Rum_-_Bottle.png",
     "author": "User:Pinakpani edit by User:Bruce The Deus",
     "licence": "CC BY-SA 4.0"

@@ -12,6 +12,8 @@
  * Keys are stable handles: the stage hashes each into a row id (`fixtureId`), so renaming one
  * mints a new row.
  */
+
+import { sealedDrinkSoon } from "@cellar-assistant/contracts/shelf-life";
 import {
   BOTTLES as DEMO_BOTTLES,
   CELLARS as DEMO_CELLARS,
@@ -23,6 +25,7 @@ import {
   TAGS,
 } from "../../demo-seed-data.ts";
 import { rng } from "../lib/api.ts";
+import { LABELLED } from "./labelled.ts";
 import {
   BEER_KINDS,
   BEER_NAMES,
@@ -30,27 +33,37 @@ import {
   BREWERY_NOUN,
   CITIES,
   COFFEE_KINDS,
-  DISTILLERIES,
   EXTRA_USERS,
   FARMS,
+  LONG_CUVEE,
+  LONG_DISTILLERY,
   longNote,
   PLACE_BLURBS,
   PLACE_KINDS,
-  PLACE_STEMS,
+  type PlaceKind,
   ROASTERS,
   SAKE_BREWERIES,
   SAKE_KINDS,
+  SAKE_NAMES,
   SHORT_NOTES,
-  SPIRIT_FINISHES,
   SPIRIT_KINDS,
-  STREETS,
-  SURNAMES,
   TEA_KINDS,
   TEA_SHOPS,
-  WINE_CUVEES,
-  WINE_HOUSES,
   WINE_KINDS,
+  WINE_LANGS,
 } from "./words.ts";
+
+/**
+ * The day the corpus is written for: `CELLAR_FIXTURE_TODAY` or now, as the stage reads it. Vintages
+ * and drink windows count from it, so a bottle is as old on any apply as on the first.
+ */
+export const corpusToday = (): Date => {
+  const raw = process.env.CELLAR_FIXTURE_TODAY;
+  const now = new Date();
+  if (raw === undefined || raw === "") return now;
+  const d = new Date(`${raw.slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) || d > now ? now : d;
+};
 
 /** L2 and L15. */
 export const TARGETS = {
@@ -118,6 +131,7 @@ export type ScaleLog = {
 export type ScalePlace = {
   readonly key: string;
   readonly name: string;
+  readonly kind: PlaceKind;
   readonly categories: readonly string[];
   readonly lat: number;
   readonly lng: number;
@@ -126,6 +140,8 @@ export type ScalePlace = {
   readonly region: string;
   readonly postcode: string;
   readonly description: string;
+  readonly phone?: string;
+  readonly website?: string;
 };
 
 export type ScaleTierList = {
@@ -203,22 +219,60 @@ const ITEM_COUNTS: Record<ItemType, number> = {
   TEA: 10,
 };
 
+/** A wine's vintage: whites, rosés and sparkling are bought young; reds and dessert wines kept. */
+const vintageAge = (r: R, style: string): number =>
+  style === "RED" || style === "DESSERT"
+    ? 2 + Math.floor(r() * 12)
+    : 1 + Math.floor(r() * 4);
+
+/** Patch an item with what its photo's label shows (FR-8). */
+const labelled = (i: DemoItem): DemoItem => {
+  const l = LABELLED[i.key];
+  if (l === undefined) return i;
+  const attrs: Record<string, unknown> = { ...i.attrs };
+  for (const [k, v] of Object.entries(l.attrs ?? {})) {
+    if (v === undefined) delete attrs[k];
+    else attrs[k] = v;
+  }
+  return {
+    ...i,
+    name: l.name,
+    brand: l.brand,
+    country: l.country ?? i.country,
+    attrs,
+  };
+};
+
 const buildItems = (): DemoItem[] => {
   const r = rng("scale:items");
+  const year = corpusToday().getUTCFullYear();
   const items: DemoItem[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(Object.values(LABELLED).map((l) => l.name));
   const described = (n: number): { description?: string } =>
     n % 9 === 4 ? { description: longNote(n) } : {};
+  let long = false;
+  let longBrand = false;
 
   for (let n = 0; n < ITEM_COUNTS.WINE; n++) {
-    const [style, variety, region, country] = pick(r, WINE_KINDS);
-    const producer = `${pick(r, WINE_HOUSES)} ${pick(r, SURNAMES)}`;
-    const name = unique(seen, () => `${producer} ${pick(r, WINE_CUVEES)}`);
+    const key = `x_w${pad(n)}`;
+    let kind: (typeof WINE_KINDS)[number] = pick(r, WINE_KINDS);
+    let producer = "";
+    // FR-10: one deliberately long name, on a French wine with no photo.
+    let longOne = false;
+    const name = unique(seen, () => {
+      kind = pick(r, WINE_KINDS);
+      const words = WINE_LANGS[kind[4]];
+      producer = pick(r, words.houses).replace("{}", pick(r, words.names));
+      longOne = !long && kind[4] === "fr" && LABELLED[key] === undefined;
+      return `${producer} ${longOne ? LONG_CUVEE : pick(r, words.cuvees)}`;
+    });
+    if (longOne) long = true;
+    const [style, variety, region, country] = kind;
     // Missing vintages: most sparkling, and one in eight of the rest.
     const nv = style === "SPARKLING" ? r() < 0.7 : r() < 0.125;
-    const vintage = 2008 + Math.floor(r() * 16);
+    const vintage = year - vintageAge(r, style);
     items.push({
-      key: `x_w${pad(n)}`,
+      key,
       type: "WINE",
       name,
       brand: producer,
@@ -235,21 +289,21 @@ const buildItems = (): DemoItem[] => {
     });
   }
   for (let n = 0; n < ITEM_COUNTS.BEER; n++) {
-    const [style, abv, ibu, country] = pick(r, BEER_KINDS);
+    const [style, abv, ibu, word] = pick(r, BEER_KINDS);
     const brewery =
       r() < 0.3
         ? `${pick(r, BREWERY_ADJ)} ${pick(r, BREWERY_NOUN)} Brewery`
         : `${pick(r, BREWERY_ADJ)} ${pick(r, BREWERY_NOUN)} Brewing Company`;
     const name = unique(seen, () => {
       const base = pick(r, BEER_NAMES);
-      return r() < 0.5 ? base : `${base} ${pick(r, BREWERY_NOUN)}`;
+      return r() < 0.4 ? base : `${base} ${word}`;
     });
     items.push({
       key: `x_b${pad(n)}`,
       type: "BEER",
       name,
       brand: brewery,
-      country,
+      country: "UNITED_STATES",
       score: pick(r, SCORES),
       ...described(n),
       attrs: {
@@ -260,16 +314,30 @@ const buildItems = (): DemoItem[] => {
     });
   }
   for (let n = 0; n < ITEM_COUNTS.SPIRIT; n++) {
-    const [spiritType, abv, country, label] = pick(r, SPIRIT_KINDS);
-    const distillery = pick(r, DISTILLERIES);
+    let kind: (typeof SPIRIT_KINDS)[number] = pick(r, SPIRIT_KINDS);
+    let distillery = "";
     const name = unique(seen, () => {
-      const aged = ["SCOTCH", "BOURBON", "WHISKEY", "RUM"].includes(spiritType);
+      kind = pick(r, SPIRIT_KINDS);
+      const [, , , label, distilleries, finishes, aged] = kind;
+      // One deliberately long brand, on the first bourbon (L2 long tails).
+      distillery =
+        !longBrand &&
+        kind[0] === "BOURBON" &&
+        LABELLED[`x_s${pad(n)}`] === undefined
+          ? LONG_DISTILLERY
+          : pick(r, distilleries);
       const age = aged ? pick(r, [0, 0, 8, 10, 12, 15, 18]) : 0;
-      const finish = pick(r, SPIRIT_FINISHES);
-      return [distillery, age > 0 ? `${age} Year Old` : "", label, finish]
+      return [
+        distillery,
+        age > 0 ? `${age} Year Old` : "",
+        label,
+        pick(r, finishes),
+      ]
         .filter((s) => s !== "")
         .join(" ");
     });
+    if (distillery === LONG_DISTILLERY) longBrand = true;
+    const [spiritType, abv, country] = kind;
     items.push({
       key: `x_s${pad(n)}`,
       type: "SPIRIT",
@@ -282,11 +350,12 @@ const buildItems = (): DemoItem[] => {
     });
   }
   for (let n = 0; n < ITEM_COUNTS.COFFEE; n++) {
-    const [country, region, cultivar, process, roastLevel] = pick(
-      r,
-      COFFEE_KINDS,
-    );
-    const name = unique(seen, () => `${region} ${pick(r, FARMS)}`);
+    let kind: (typeof COFFEE_KINDS)[number] = pick(r, COFFEE_KINDS);
+    const name = unique(seen, () => {
+      kind = pick(r, COFFEE_KINDS);
+      return `${kind[1]} ${pick(r, FARMS)}`;
+    });
+    const [country, , cultivar, process, roastLevel] = kind;
     items.push({
       key: `x_c${pad(n)}`,
       type: "COFFEE",
@@ -305,8 +374,7 @@ const buildItems = (): DemoItem[] => {
     const brewery = pick(r, SAKE_BREWERIES);
     const name = unique(
       seen,
-      () =>
-        `${brewery.split(" ")[0]} ${label} ${pick(r, ["Starlit", "Snowmelt", "First Light", "River Stone", "Autumn Moon"])}`,
+      () => `${brewery.split(" ")[0]} ${label} ${pick(r, SAKE_NAMES)}`,
     );
     items.push({
       key: `x_k${pad(n)}`,
@@ -328,9 +396,9 @@ const buildItems = (): DemoItem[] => {
   }
   for (let n = 0; n < ITEM_COUNTS.TEA; n++) {
     const [category, country, region, base] = pick(r, TEA_KINDS);
-    let harvestYear = 2016;
+    let harvestYear = year - 1;
     const name = unique(seen, () => {
-      harvestYear = 2016 + Math.floor(r() * 11);
+      harvestYear = year - 1 - Math.floor(r() * 4);
       return `${base}, ${harvestYear} Harvest`;
     });
     items.push({
@@ -343,7 +411,7 @@ const buildItems = (): DemoItem[] => {
       attrs: { category, region, harvestYear, form: "loose_leaf" },
     });
   }
-  return items;
+  return items.map(labelled);
 };
 
 const CELLARS: readonly ScaleCellar[] = [
@@ -373,16 +441,95 @@ export const demoBottlesOfMe = (): number => {
   return DEMO_BOTTLES.filter((b) => mine.has(b.cellar)).length;
 };
 
+/** The style field Home's drink-soon reads, by type (`@cellar-assistant/contracts` shelf-life). */
+const styleOf = (i: DemoItem): string | null => {
+  const a = i.attrs;
+  const v =
+    i.type === "SPIRIT"
+      ? a.spiritType
+      : i.type === "SAKE" || i.type === "TEA"
+        ? a.category
+        : a.style;
+  return typeof v === "string" ? v : null;
+};
+
+const isoDay = (today: Date, days: number): string =>
+  new Date(today.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Whether a sealed bottle's window has closed, by the same table and rule Home's Drink soon uses
+ * (`sealedDrinkSoon`): typical spans count from the vintage, else from the day it was bought.
+ */
+export const isPastWindow = (
+  i: DemoItem,
+  b: Pick<ScaleBottle, "acquired" | "opened" | "emptied" | "drinkUntilIn">,
+  today: Date = corpusToday(),
+): boolean => {
+  if (b.opened !== undefined || b.emptied !== undefined) return false;
+  const vintage = i.attrs.vintage;
+  const soon = sealedDrinkSoon(
+    i.type,
+    { style: styleOf(i), form: (i.attrs.form as string | undefined) ?? null },
+    {
+      packagedOn: null,
+      acquiredOn: isoDay(today, -b.acquired),
+      openedAt: null,
+      vintageYear:
+        typeof vintage === "string" ? Number(vintage.slice(0, 4)) : null,
+      drinkFrom: null,
+      drinkUntil:
+        b.drinkUntilIn === undefined ? null : isoDay(today, b.drinkUntilIn),
+    },
+    isoDay(today, 0),
+  );
+  return soon?.urgency === "past";
+};
+
+/** FR-10: about one sealed bottle in eight is past its window, not a third. */
+export const PAST_SHARE = 0.12;
+
+/** Bottles a person keeps until they open them; the rest are drunk within weeks of buying. */
+const KEEPS: ReadonlySet<ItemType> = new Set(["WINE", "SPIRIT"]);
+/** What gets opened and left part-full: spirits, and coffee and tea in the drawer. Never beer. */
+const OPENS: ReadonlySet<ItemType> = new Set(["SPIRIT", "COFFEE", "TEA"]);
+
 const buildBottles = (items: readonly DemoItem[]): ScaleBottle[] => {
   const r = rng("scale:bottles");
+  const today = corpusToday();
   const target = TARGETS.bottles - demoBottlesOfMe();
   const out: ScaleBottle[] = [];
   let dups = 0;
+  let sealed = 0;
+  let past = 0;
   const add = (i: DemoItem, n: number, cellar: string): void => {
-    const acquired = 10 + Math.floor(r() * 690);
-    const wine = i.type === "WINE";
-    const opened = !wine && r() < 0.2 ? Math.floor(r() * 9) + 1 : undefined;
+    const keeps = KEEPS.has(i.type);
+    // Kept bottles were bought over two years; the rest mostly in the last month or two.
+    let acquired = keeps
+      ? 10 + Math.floor(r() * 690)
+      : r() < 0.85
+        ? 2 + Math.floor(r() * 40)
+        : 45 + Math.floor(r() * 300);
+    const opened =
+      OPENS.has(i.type) && r() < 0.25 ? Math.floor(r() * 9) + 1 : undefined;
     const emptied = r() < 0.04 ? Math.floor(r() * 9) + 1 : undefined;
+    let drinkUntilIn =
+      i.type === "WINE" && r() < 0.25
+        ? pick(r, [-20, 45, 120, 400, 900])
+        : undefined;
+    const bottle = { acquired, opened, emptied, drinkUntilIn };
+    if (opened === undefined && emptied === undefined) {
+      sealed++;
+      if (isPastWindow(i, bottle, today)) {
+        if (past < Math.round(sealed * PAST_SHARE)) past++;
+        else if (keeps) {
+          // A cellared bottle its owner has given a window of their own.
+          drinkUntilIn = pick(r, [200, 400, 700, 1100, 1800]);
+        } else {
+          // Bought recently, so still fresh.
+          acquired = 2 + Math.floor(r() * 20);
+        }
+      }
+    }
     out.push({
       key: `${cellar}:${i.key}:${n}`,
       cellar,
@@ -392,11 +539,9 @@ const buildBottles = (items: readonly DemoItem[]): ScaleBottle[] => {
         ? {}
         : { opened, left: pick(r, [10, 25, 40, 60, 80]) }),
       ...(emptied === undefined ? {} : { emptied }),
-      ...(wine && r() < 0.25
-        ? { drinkUntilIn: pick(r, [-20, 14, 45, 120, 400, 900]) }
-        : {}),
+      ...(drinkUntilIn === undefined ? {} : { drinkUntilIn }),
       ...(r() < 0.7 ? { price: 8 + Math.floor(r() * 90) } : {}),
-      ...(wine && r() < 0.6
+      ...(i.type === "WINE" && r() < 0.6
         ? {
             location: `Rack ${pick(r, ["A", "B", "C", "D"])}, row ${1 + Math.floor(r() * 8)}`,
           }
@@ -430,48 +575,54 @@ const noteFor = (r: R, n: number): { text?: string } => {
   return { text: longNote(n) };
 };
 
-const PLACE_FOR: Record<ItemType, readonly string[]> = {
-  WINE: ["Bottle Shop", "Cocktail Room"],
-  BEER: ["Tap House", "Brewing"],
-  SPIRIT: ["Cocktail Room"],
-  COFFEE: ["Coffee"],
-  SAKE: ["Izakaya"],
-  TEA: ["Coffee"],
-};
+const slug = (s: string): string =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "");
 
+/**
+ * W-6, W-10: hand-written names in four cities, each on a real street, its pin and its number read
+ * off the same point along the street, so the address and the pin agree. Most have a phone (in the
+ * 555-01xx block kept for fiction) and a website (on `.example`, which resolves nowhere).
+ */
 const buildPlaces = (): ScalePlace[] => {
   const r = rng("scale:places");
-  const combos = shuffle(
-    r,
-    PLACE_STEMS.flatMap((stem) => PLACE_KINDS.map((k) => [stem, k] as const)),
-  );
-  const perCity = new Map<string, number>();
-  return combos.slice(0, 113).map(([stem, [kind, categories]], n) => {
-    const [locality, region, postcode, lat, lng] = CITIES[
-      n % CITIES.length
-    ] as (typeof CITIES)[number];
-    const i = perCity.get(locality) ?? 0;
-    perCity.set(locality, i + 1);
-    // A grid about 600 m apart, so no two are near-duplicates of each other.
-    const row = Math.floor(i / 6);
-    const col = i % 6;
-    return {
-      key: `x_p${pad(n)}`,
-      name: `${stem} ${kind}`,
-      categories,
-      lat: Math.round((lat + row * 0.0055) * 1e5) / 1e5,
-      lng: Math.round((lng + col * 0.0075) * 1e5) / 1e5,
-      street: `${100 + ((n * 37) % 900)} ${pick(r, STREETS)}`,
-      locality,
-      region,
-      postcode,
-      description: pick(r, PLACE_BLURBS),
-    };
-  });
+  const out: ScalePlace[] = [];
+  for (const [locality, region, area, streets, places] of CITIES) {
+    // Each street gets its share of the city's places, spread evenly along it.
+    const per = Math.ceil(places.length / streets.length);
+    for (const [n, [name, kind]] of places.entries()) {
+      const street = streets[n % streets.length] as (typeof streets)[number];
+      const [streetName, postcode, n0, lat0, lng0, n1, lat1, lng1] = street;
+      const slot = Math.floor(n / streets.length);
+      const f = (slot + 0.5) / per;
+      const number = Math.round((n0 + f * (n1 - n0)) / 2) * 2 + (slot % 2);
+      const k = PLACE_KINDS[kind];
+      const at = out.length;
+      out.push({
+        key: `x_p${pad(at)}`,
+        name,
+        kind,
+        categories: k.categories,
+        lat: Math.round((lat0 + f * (lat1 - lat0)) * 1e5) / 1e5,
+        lng: Math.round((lng0 + f * (lng1 - lng0)) * 1e5) / 1e5,
+        street: `${number} ${streetName}`,
+        locality,
+        region,
+        postcode,
+        description: pick(r, PLACE_BLURBS[k.drinks[0]] ?? []),
+        ...(r() < 0.92
+          ? { phone: `(${area}) 555-01${String(n % 100).padStart(2, "0")}` }
+          : {}),
+        ...(r() < 0.8 ? { website: `https://${slug(name)}.example` } : {}),
+      });
+    }
+  }
+  return out;
 };
-
-const kindOf = (p: ScalePlace): string =>
-  PLACE_KINDS.find(([k]) => p.name.endsWith(k))?.[0] ?? "";
 
 const FRIENDS: readonly UserKey[] = ["test2", "maya", "omar"];
 
@@ -502,7 +653,9 @@ const buildActivity = (
   );
   for (let n = 0; n < 150; n++) {
     const i = pick(r, weighted);
-    const near = places.filter((p) => PLACE_FOR[i.type].includes(kindOf(p)));
+    const near = places.filter((p) =>
+      (PLACE_KINDS[p.kind].drinks as readonly string[]).includes(i.type),
+    );
     const day = n < 12 ? 1 + Math.floor(r() * 14) : Math.floor(r() * 365);
     const tagged = r() < 0.4;
     logs.push({

@@ -10,7 +10,15 @@ import {
   REVIEWS as DEMO_REVIEWS,
   TIER_LISTS as DEMO_TIER_LISTS,
 } from "../../demo-seed-data.ts";
-import { buildCorpus, demoBottlesOfMe, scaleCorpus, TARGETS } from "./scale.ts";
+import {
+  buildCorpus,
+  demoBottlesOfMe,
+  isPastWindow,
+  PAST_SHARE,
+  scaleCorpus,
+  TARGETS,
+} from "./scale.ts";
+import { CITIES, LONG_CUVEE, LONG_DISTILLERY } from "./words.ts";
 
 const c = scaleCorpus();
 const within = (n: number, target: number, pct: number): void => {
@@ -118,6 +126,120 @@ describe("scale corpus: long tails", () => {
   it("has items that are never bought", () => {
     const owned = new Set(c.bottles.map((b) => b.item));
     expect(c.items.some((i) => !owned.has(i.key))).toBe(true);
+  });
+});
+
+describe("scale corpus: lived-in (boards-cast fix fc)", () => {
+  it("names places by hand, not as a grid of word × kind (W-6, FR-10)", () => {
+    const first = new Map<string, number>();
+    const last = new Map<string, number>();
+    for (const p of c.places) {
+      const words = p.name.replace(/^The /, "").split(" ");
+      first.set(words[0] ?? "", (first.get(words[0] ?? "") ?? 0) + 1);
+      const tail = words.slice(-1).join(" ");
+      last.set(tail, (last.get(tail) ?? 0) + 1);
+    }
+    // No opening word used more than twice; no closing word on more than one place in eight.
+    expect(Math.max(...first.values())).toBeLessThanOrEqual(2);
+    expect(Math.max(...last.values())).toBeLessThanOrEqual(14);
+    expect(
+      c.places.filter((p) => p.name.endsWith("Izakaya")).length,
+    ).toBeLessThanOrEqual(1);
+  });
+
+  it("gives each city a believable mix of kinds (FR-10)", () => {
+    for (const city of new Set(c.places.map((p) => p.locality))) {
+      const here = c.places.filter((p) => p.locality === city);
+      const kinds = new Map<string, number>();
+      for (const p of here) kinds.set(p.kind, (kinds.get(p.kind) ?? 0) + 1);
+      expect(kinds.size, city).toBeGreaterThanOrEqual(10);
+      // Bars, breweries and pubs outnumber sake bars.
+      expect(kinds.get("izakaya") ?? 0, city).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("pins each place on the street its address names, with a phone and mostly a website (W-10)", () => {
+    for (const p of c.places) {
+      const city = CITIES.find(([name]) => name === p.locality);
+      const name = p.street.replace(/^\d+ /, "");
+      const street = city?.[3].find(([s]) => s === name);
+      expect(street, `${p.name}: ${p.street}`).toBeDefined();
+      if (street === undefined) continue;
+      const [, postcode, n0, lat0, lng0, n1, lat1, lng1] = street;
+      expect(p.postcode).toBe(postcode);
+      const number = Number(p.street.split(" ")[0]);
+      expect(number).toBeGreaterThanOrEqual(Math.min(n0, n1));
+      expect(number).toBeLessThanOrEqual(Math.max(n0, n1) + 1);
+      // The pin is the point on the segment the number gives, within about 100 m.
+      const f = (number - n0) / (n1 - n0);
+      const dLat = (p.lat - (lat0 + f * (lat1 - lat0))) * 111_000;
+      const dLng = (p.lng - (lng0 + f * (lng1 - lng0))) * 80_000;
+      expect(Math.hypot(dLat, dLng), p.name).toBeLessThan(100);
+    }
+    const share = (k: "phone" | "website") =>
+      c.places.filter((p) => p[k] !== undefined).length / c.places.length;
+    expect(share("phone")).toBeGreaterThanOrEqual(0.85);
+    expect(share("website")).toBeGreaterThanOrEqual(0.7);
+    for (const p of c.places) {
+      if (p.phone !== undefined)
+        expect(p.phone).toMatch(/^\(\d{3}\) 555-01\d{2}$/);
+      if (p.website !== undefined)
+        expect(p.website).toMatch(/^https:\/\/[a-z0-9]+\.example$/);
+    }
+  });
+
+  it("keeps each wine and spirit name in one language and one category (W-7, FR-10)", () => {
+    // A word that belongs to one wine country appears only on that country's wines.
+    const WINE_WORDS: [RegExp, readonly string[]][] = [
+      [/\b(Quinta|Herdade)\b/, ["PORTUGAL"]],
+      [/\b(Tenuta|Cascina|Riserva|Vigna|Bricco|Sorì)\b/, ["ITALY"]],
+      [/\b(Weingut|Alte Reben|Hangkante|Kabinett)\b/, ["GERMANY"]],
+      [
+        /\b(Bodegas?|Viñedos|Viñas|Ladera|Alto de la)\b/,
+        ["SPAIN", "ARGENTINA", "CHILE"],
+      ],
+      [
+        /\b(Domaine|Clos|Cuvée|Vieilles|Terrasses|Côtes|Coteau)\b/,
+        ["FRANCE", "LEBANON"],
+      ],
+    ];
+    for (const i of c.items.filter((x) => x.type === "WINE"))
+      for (const [re, countries] of WINE_WORDS)
+        if (re.test(i.name)) expect(countries, i.name).toContain(i.country);
+    const SPIRIT_WORDS: [RegExp, string][] = [
+      [/\bGlen\b|Single Malt/, "SCOTCH"],
+      [/Bourbon/, "BOURBON"],
+      [/\b(Blanco|Reposado|Añejo|Tequila)\b/, "TEQUILA"],
+      [/Mezcal/, "MEZCAL"],
+      [/\bGin\b/, "GIN"],
+    ];
+    for (const i of c.items.filter((x) => x.type === "SPIRIT"))
+      for (const [re, type] of SPIRIT_WORDS)
+        if (re.test(i.name)) expect(i.attrs.spiritType, i.name).toBe(type);
+    // The long tails are the two deliberate ones (a cuvée and a distillery), not several.
+    for (const i of c.items.filter((x) => x.name.length > 70))
+      expect(
+        i.name.includes(LONG_CUVEE) || i.name.includes(LONG_DISTILLERY),
+        i.name,
+      ).toBe(true);
+    expect(c.items.filter((i) => i.name.includes(LONG_CUVEE))).toHaveLength(1);
+  });
+
+  it("has about one sealed bottle in eight past its window, and no open beer (W-8, FR-10)", () => {
+    const items = new Map(c.items.map((i) => [i.key, i]));
+    const sealed = c.bottles.filter(
+      (b) => b.opened === undefined && b.emptied === undefined,
+    );
+    const past = sealed.filter((b) => {
+      const i = items.get(b.item);
+      return i !== undefined && isPastWindow(i, b);
+    });
+    const share = past.length / sealed.length;
+    expect(share).toBeGreaterThanOrEqual(PAST_SHARE - 0.04);
+    expect(share).toBeLessThanOrEqual(PAST_SHARE + 0.03);
+    for (const b of c.bottles)
+      if (b.opened !== undefined)
+        expect(items.get(b.item)?.type).not.toBe("BEER");
   });
 });
 
