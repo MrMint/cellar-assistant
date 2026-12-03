@@ -427,6 +427,14 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
    */
   readonly #inFlight = new Map<string, Promise<string | null>>();
 
+  /**
+   * perf-1202 (F-6): the input key the last call asked about. A phrasing that
+   * lands late for older inputs must not overwrite the line held for newer
+   * ones, so a flight stores its line only while its key is still this one,
+   * or while nothing is held at all.
+   */
+  #latestKey: string | null = null;
+
   constructor(
     daprClient: DaprClient,
     id: ActorId,
@@ -446,6 +454,7 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
    */
   async #phraseLine(ctx: Ctx, input: TastePhraseInput): Promise<string | null> {
     const key = phraseKeyOf(input);
+    this.#latestKey = key;
     if (this.#phrased?.key === key) return this.#phrased.line;
     let flight = this.#inFlight.get(key);
     if (flight === undefined) {
@@ -455,7 +464,12 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
         // stands, the page says nothing about AI, and nothing is held.
         .catch(() => null)
         .then((line) => {
-          if (line !== null) this.#phrased = { key, line };
+          if (
+            line !== null &&
+            (this.#latestKey === key || this.#phrased === null)
+          ) {
+            this.#phrased = { key, line };
+          }
           return line;
         })
         .finally(() => {

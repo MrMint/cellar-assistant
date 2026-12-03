@@ -382,6 +382,43 @@ describe.skipIf(skip)("TasteActor", () => {
       });
     });
 
+    it("perf-1202 F-6: a late phrasing for old inputs does not overwrite the line held for newer ones", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTen(db, viewer);
+        let releaseOld: (line: string | null) => void = () => undefined;
+        const phraser = vi
+          .fn<TastePhraser>()
+          .mockImplementationOnce(
+            () =>
+              new Promise<string | null>((resolve) => {
+                releaseOld = resolve;
+              }),
+          )
+          .mockImplementation(
+            async (_ctx, input) => `${PHRASED} (${input.ratingCount})`,
+          );
+        const actor = await newActor(viewer, db, phraser, 20);
+
+        // Old inputs: the phrasing misses the deadline and stays out.
+        expect((await actor.profile(userCtx(viewer))).linePhrasedByAi).toBe(
+          false,
+        );
+        // New inputs: phrased in time and held.
+        await seedTen(db, viewer);
+        const fresh = await actor.profile(userCtx(viewer));
+        expect(fresh.linePhrasedByAi).toBe(true);
+
+        // The old phrasing lands now, after the newer line is held.
+        releaseOld("You lean towards something stale.");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        const again = await actor.profile(userCtx(viewer));
+        expect(again.line).toBe(fresh.line);
+        expect(phraser).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it("perf-1202: new inputs miss the held line and are phrased again", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
