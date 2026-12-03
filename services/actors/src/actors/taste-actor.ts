@@ -34,6 +34,7 @@
  * stays at {@link unconfiguredTastePhraser}, which throws, and a throw — like a
  * budget refusal or an abstention — leaves the deterministic line.
  */
+import { createHash } from "node:crypto";
 import type {
   ActorCategory,
   Ctx,
@@ -379,19 +380,90 @@ export const compareRows = (
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * perf-1202: how long `profile` waits on the phrasing before it answers the
+ * plain line. The phrasing goes on past it, and its answer is held for the
+ * next call with the same inputs.
+ */
+export const TASTE_PHRASE_DEADLINE_MS = 400;
+
+/** What the phrased line depends on, as one key (rating count, types, archetype). */
+const phraseKeyOf = (input: TastePhraseInput): string =>
+  createHash("sha256").update(JSON.stringify(input)).digest("hex");
+
+/** `flight`'s answer, or `null` once `ms` has passed without one. */
+const withinDeadline = async (
+  flight: Promise<string | null>,
+  ms: number,
+): Promise<string | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([flight, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export class TasteActor extends ActorBase implements TasteActorInterface {
   static readonly category: ActorCategory = TasteActorDescriptor.category;
 
   readonly #phraser: TastePhraser;
+  readonly #deadlineMs: number;
+
+  /**
+   * perf-1202: the last phrased line, keyed by its inputs. Actor state, so
+   * it lives with this viewer's activation (L1); a change in what was rated
+   * changes the key and the line is phrased again. A failed phrasing is an
+   * abstention and is never held.
+   */
+  #phrased: { readonly key: string; readonly line: string } | null = null;
+
+  /**
+   * perf-1202 (m4): the phrasing running for each input key, so a call that
+   * misses while one is out joins it rather than starting another.
+   */
+  readonly #inFlight = new Map<string, Promise<string | null>>();
 
   constructor(
     daprClient: DaprClient,
     id: ActorId,
     db: DbOrTx = actorDb(),
     phraser: TastePhraser = tastePhraser(),
+    deadlineMs: number = TASTE_PHRASE_DEADLINE_MS,
   ) {
     super(daprClient, id, db);
     this.#phraser = phraser;
+    this.#deadlineMs = deadlineMs;
+  }
+
+  /**
+   * The phrased line for `input`: held, or phrased within the deadline, or
+   * `null` (the caller answers the plain line). A phrasing that misses the
+   * deadline keeps going and is held when it lands.
+   */
+  async #phraseLine(ctx: Ctx, input: TastePhraseInput): Promise<string | null> {
+    const key = phraseKeyOf(input);
+    if (this.#phrased?.key === key) return this.#phrased.line;
+    let flight = this.#inFlight.get(key);
+    if (flight === undefined) {
+      flight = this.#phraser(ctx, input)
+        // A failed phrasing (no provider, an exhausted budget, an ungrounded
+        // or malformed answer) is an abstention: the deterministic line
+        // stands, the page says nothing about AI, and nothing is held.
+        .catch(() => null)
+        .then((line) => {
+          if (line !== null) this.#phrased = { key, line };
+          return line;
+        })
+        .finally(() => {
+          this.#inFlight.delete(key);
+        });
+      this.#inFlight.set(key, flight);
+    }
+    return await withinDeadline(flight, this.#deadlineMs);
   }
 
   /** Keyed by the viewer is not authorised as the viewer (C2): every turn. */
@@ -423,19 +495,11 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
         linePhrasedByAi: false,
       };
     }
-    let phrased: string | null = null;
-    try {
-      phrased = await this.#phraser(ctx, {
-        ratingCount: ratings.length,
-        types,
-        archetype,
-      });
-    } catch {
-      // A failed phrasing (no provider, an exhausted budget, an ungrounded or
-      // malformed answer) is an abstention: the deterministic line stands, and
-      // the page says nothing about AI.
-      phrased = null;
-    }
+    const phrased = await this.#phraseLine(ctx, {
+      ratingCount: ratings.length,
+      types,
+      archetype,
+    });
     return {
       ratingCount: ratings.length,
       types,

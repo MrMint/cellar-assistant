@@ -1261,6 +1261,11 @@ type Cellar {
     last: Int
 
     """
+    Start at this row (0-based) instead of after a cursor, so pages can be fetched in parallel. Exclusive with `after`.
+    """
+    offset: Int
+
+    """
     Free text that narrows; overrides `sort`, except FINISHED_DESC, which orders what it kept by finish date.
     """
     search: String
@@ -2487,12 +2492,12 @@ type File {
   uploadedBy: ID
 
   """
-  A presigned GET URL, valid for 30 minutes. One actor call per file — select it only where you are actually going to render the image. Throws `ConflictError` if the file is not verified.
+  A presigned GET URL, valid for 30 minutes. One actor call per file per request, shared with `urlExpiresAt` and `ItemImage.file` — select it only where you are actually going to render the image. Throws `ConflictError` if the file is not verified.
   """
   url: String!
 
   """
-  When the URL from `url` stops working. Selecting both costs two presigns; they are cheap (pure signing, no network call) but not free.
+  When the URL from `url` stops working. Answered by the same `FileActor` call as `url`.
   """
   urlExpiresAt: DateTime!
 
@@ -3501,7 +3506,7 @@ type ItemImage {
   createdAt: DateTime!
 
   """
-  The stored object. Select `file { url }` to render it — one actor call per image, so ask for it only on the images you draw.
+  The stored object. Select `file { url }` to render it — one `FileActor.read` per image per request answers the row and the URL.
   """
   file: File!
   fileId: ID!
@@ -9110,6 +9115,11 @@ type TierList {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
+
+    """
+    Start at this row (0-based) instead of after a cursor, so pages can be fetched in parallel. Exclusive with `after`.
+    """
+    offset: Int
   ): TierListItemConnection!
 
   """`tier_lists.list_type` — free text, settable only at creation."""

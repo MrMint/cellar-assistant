@@ -46,7 +46,6 @@ import {
   BrandLinksCollectionActorDescriptor,
   brandLinksCollectionActorId,
   CheckInsCollectionActorDescriptor,
-  FileActorDescriptor,
   ForbiddenError,
   GENERIC_ITEM_KINDS,
   genericItemActorId,
@@ -64,7 +63,7 @@ import {
 import type { ApiContext } from "../context.ts";
 import { Brand } from "./brand.ts";
 import { builder } from "./builder.ts";
-import { FileType } from "./file.ts";
+import { FileType, readFile } from "./file.ts";
 import { pageFromCard } from "./item-card-page.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
@@ -89,7 +88,7 @@ const TYPE_NAMES: Record<ItemType, string> = {
  * back a bare `ItemDto` (a mutation's own answer) has no card; its satellite
  * fields load one through the same loader ({@link cardOf}).
  */
-type ItemParent = ItemDto & { readonly card?: ItemCardDto };
+export type ItemParent = ItemDto & { readonly card?: ItemCardDto };
 
 /**
  * One batch, N parallel actor calls. Each key is an `ItemActor` id
@@ -183,10 +182,10 @@ export const ItemImageType = builder
       file: t.field({
         type: FileType,
         description:
-          "The stored object. Select `file { url }` to render it — one actor " +
-          "call per image, so ask for it only on the images you draw.",
-        resolve: (image, _args, context) =>
-          context.actor(FileActorDescriptor, image.fileId).get(),
+          "The stored object. Select `file { url }` to render it — one " +
+          "`FileActor.read` per image per request answers the row and the URL.",
+        resolve: async (image, _args, context) =>
+          (await readFile(context, image.fileId)).file,
       }),
       userId: t.exposeID("userId", { description: "Who uploaded it." }),
       isPublic: t.exposeBoolean("isPublic"),

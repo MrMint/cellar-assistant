@@ -45,7 +45,20 @@ export type ConnectionArgs = {
   after?: string | null;
   last?: number | null;
   before?: string | null;
+  /**
+   * perf-1202 C4: only `Cellar.itemGroups` and `TierList.items` declare it
+   * (`offsetArg`); on any other field it is never present.
+   */
+  offset?: number | null;
 };
+
+/**
+ * perf-1202 C4: the `offset` argument, for a connection whose actor pages in
+ * memory (`offsetPage`). Exclusive with `after`; `pageArgs` refuses both.
+ */
+export const OFFSET_ARG_DESCRIPTION =
+  "Start at this row (0-based) instead of after a cursor, so pages can be " +
+  "fetched in parallel. Exclusive with `after`.";
 
 /**
  * Paging is forward-only. `last`/`before` exist in the schema because the Relay
@@ -59,7 +72,11 @@ export const toPageArgs = (args: ConnectionArgs): PageArgs => {
       "backward pagination (last/before) is not supported; use first/after",
     );
   }
-  return pageArgs({ first: args.first, after: args.after });
+  return pageArgs({
+    first: args.first,
+    after: args.after,
+    offset: args.offset,
+  });
 };
 
 export type Connection<T> = {

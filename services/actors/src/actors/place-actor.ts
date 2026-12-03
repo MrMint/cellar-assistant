@@ -306,6 +306,10 @@ import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { causedByOf } from "../lib/delivery.ts";
 import { derivedUuid } from "../lib/derived-uuid.ts";
+import {
+  daprFileReferentsChanged,
+  type FileReferentsChanged,
+} from "../lib/file-verification.ts";
 import { geocellsWithin } from "../lib/geocell.ts";
 import type {
   GooglePhotoRef,
@@ -667,6 +671,7 @@ export class PlaceActor
   readonly #google: GooglePlacesClient;
   readonly #reserve: BudgetReserver;
   readonly #storePhoto: PlacePhotoStore;
+  readonly #referentsChanged: FileReferentsChanged;
 
   /**
    * Three defaulted seams past `ActorBase`'s three constructor parameters —
@@ -682,11 +687,28 @@ export class PlaceActor
     google: GooglePlacesClient = googlePlacesClient(),
     reserve: BudgetReserver = daprBudgetReserver,
     storePhoto: PlacePhotoStore = daprPlacePhotoStore(),
+    referentsChanged: FileReferentsChanged = daprFileReferentsChanged,
   ) {
     super(daprClient, id, db);
     this.#google = google;
     this.#reserve = reserve;
     this.#storePhoto = storePhoto;
+    this.#referentsChanged = referentsChanged;
+  }
+
+  /**
+   * perf-1202 C2: a `place_google_photos` row is a public referent of its
+   * file, and `FileActor` holds that fact once found. Each id here lost its
+   * row (a delete, or a re-fetch that named a different file), so it is told
+   * — awaited, so the write does not return while a stranger can still read
+   * the file through a photo that is gone.
+   */
+  async #photosRevoked(
+    ctx: Ctx,
+    fileIds: readonly (string | null)[],
+  ): Promise<void> {
+    const ids = new Set(fileIds.filter((id): id is string => id !== null));
+    for (const id of ids) await this.#referentsChanged(ctx, id);
   }
 
   protected async loadAggregate(id: string): Promise<PlaceAggregate | null> {
@@ -1867,6 +1889,7 @@ export class PlaceActor
         "this place is shared on the map, so it can no longer be deleted",
       );
     }
+    const revoked: (string | null)[] = [];
     await this.tx(async (tx) => {
       const [listed] = await tx
         .select({ total: count() })
@@ -1893,9 +1916,17 @@ export class PlaceActor
           "a menu scan is filed against this place, so it can't be deleted",
         );
       }
+      // perf-1202 C2: the photos go with the place (cascade), so read which
+      // files they named first; each is told once the delete commits.
+      const photos = await tx
+        .select({ fileId: placeGooglePhotos.storageFileId })
+        .from(placeGooglePhotos)
+        .where(eq(placeGooglePhotos.placeId, this.key));
+      revoked.push(...photos.map((photo) => photo.fileId));
       await tx.delete(places).where(eq(places.id, this.key));
     });
     this.setAggregate(null);
+    await this.#photosRevoked(ctx, revoked);
     return { placeId: this.key };
   }
 
@@ -2611,8 +2642,23 @@ export class PlaceActor
         continue;
       }
 
-      const [row] = await this.tx(async (tx) =>
-        tx
+      // perf-1202 C2: a re-fetch that names a new file takes the photo row
+      // away from the old one, so read which file it named first.
+      let replaced: string | null = null;
+      const [row] = await this.tx(async (tx) => {
+        const [before] = await tx
+          .select({ fileId: placeGooglePhotos.storageFileId })
+          .from(placeGooglePhotos)
+          .where(
+            and(
+              eq(placeGooglePhotos.placeId, this.key),
+              eq(placeGooglePhotos.googlePhotoName, ref.name),
+            ),
+          );
+        if (before !== undefined && before.fileId !== fileId) {
+          replaced = before.fileId;
+        }
+        return tx
           .insert(placeGooglePhotos)
           .values({
             placeId: this.key,
@@ -2630,8 +2676,9 @@ export class PlaceActor
             ],
             set: { storageFileId: fileId, displayOrder: index },
           })
-          .returning(),
-      );
+          .returning();
+      });
+      await this.#photosRevoked(ctx, [replaced]);
       if (row !== undefined) stored.push(row);
     }
 

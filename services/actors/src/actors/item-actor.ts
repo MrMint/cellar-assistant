@@ -66,6 +66,7 @@ import type {
   ItemActorInterface,
   ItemBrandDto,
   ItemCardDto,
+  ItemCardWithReviewDto,
   ItemCorrectionSource,
   ItemDto,
   ItemImageDto,
@@ -147,7 +148,9 @@ import {
   type PlaceholderOf,
 } from "../lib/file-placeholder.ts";
 import {
+  daprFileReferentsChanged,
   daprVerifyFile,
+  type FileReferentsChanged,
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
@@ -399,6 +402,8 @@ export class ItemActor
   readonly #embed: EmbedDocument;
   readonly #embedImage: EmbedImage;
   readonly #placeholderOf: PlaceholderOf;
+  /** perf-1202 C2: tells `FileActor` a public referent went away. */
+  readonly #referentsChanged: FileReferentsChanged;
   /**
    * F-148 (H-102): the reviews this activation deleted in the last
    * {@link REVIEW_RESTORE_WINDOW_MS}, by id — who wrote each and when, so an
@@ -423,12 +428,14 @@ export class ItemActor
     embed: EmbedDocument = daprEmbedDocument,
     embedImage: EmbedImage = daprEmbedStoredImage,
     placeholderOf: PlaceholderOf = daprPlaceholderOf,
+    referentsChanged: FileReferentsChanged = daprFileReferentsChanged,
   ) {
     super(daprClient, id, db);
     this.#verifyFile = verifyFile;
     this.#embed = embed;
     this.#embedImage = embedImage;
     this.#placeholderOf = placeholderOf;
+    this.#referentsChanged = referentsChanged;
   }
 
   protected async loadAggregate(id: string): Promise<ItemAggregate | null> {
@@ -792,6 +799,15 @@ export class ItemActor
     return row === undefined ? null : reviewRowToDto(aggregate.ref.type, row);
   }
 
+  /** perf-1202 (B5): {@link card} and {@link reviewBy} in one turn. */
+  async cardWithReviewBy(
+    ctx: Ctx,
+    userId: string,
+  ): Promise<ItemCardWithReviewDto> {
+    const review = await this.reviewBy(ctx, userId);
+    return { card: await this.card(ctx), review };
+  }
+
   async brands(ctx: Ctx, page: PageArgs): Promise<Page<ItemBrandDto>> {
     const aggregate = this.#requireItem();
     requireSignedIn(ctx, "view item brands");
@@ -1099,6 +1115,11 @@ export class ItemActor
       }
     });
     await this.reload();
+    // perf-1202 C2: a public image was a reason a stranger could read the
+    // file, and `FileActor` holds that reason once found. Awaited, so the
+    // detach does not return while the file is still readable to them. A
+    // private image was never such a reason, so there is nothing to drop.
+    if (row.isPublic) await this.#referentsChanged(ctx, row.fileId);
     return { id: imageId };
   }
 

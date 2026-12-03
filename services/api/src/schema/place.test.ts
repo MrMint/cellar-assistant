@@ -495,7 +495,9 @@ describe("Place children and the tier-list stub", () => {
         createdAt: "2026-09-09T00:00:00.000Z",
         updatedAt: "2026-09-09T00:00:00.000Z",
       }),
-      "FileActor.presignRead": () => ({
+      // perf-1202 C1: `File.url` is one `FileActor.read` per file.
+      "FileActor.read": () => ({
+        file: { id: fileId },
         url: `http://minio:9000/cellar-files/place-photo/${fileId}?X-Amz-Signature=y`,
         expiresAt: "2026-09-09T00:30:00.000Z",
       }),
@@ -529,7 +531,7 @@ describe("Place children and the tier-list stub", () => {
       calls
         .filter((call) => call.actorType === "FileActor")
         .map((c) => c.method),
-    ).toEqual(["get", "presignRead"]);
+    ).toEqual(["get", "read"]);
   });
 
   /**
