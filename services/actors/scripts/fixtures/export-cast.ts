@@ -41,8 +41,12 @@ export interface Cast {
   }[];
   places: { id: string; name: string }[];
   recipes: { id: string; name: string }[];
-  /** The fixture users' own menu scans; `owner` is the user's key. `{scan:latest}` reads these. */
-  scans: { id: string; owner: string; createdAt?: string }[];
+  /**
+   * The fixture users' own menu scans; `owner` is the user's key. `{scan:latest}` reads these.
+   * `status` is the scan's `processingStatus` (`pending`, `processing`, `completed`, `failed`), so
+   * a board of one state can name its scan.
+   */
+  scans: { id: string; owner: string; status?: string; createdAt?: string }[];
   counts: Record<string, number>;
 }
 
@@ -83,7 +87,7 @@ const MY_RECIPES = gql`query($after: String) { myRecipes(first: ${PAGE}, after: 
 
 const MY_SCANS = gql`query($after: String) { myMenuScans(first: ${PAGE}, after: $after) {
   __typename ... on MenuScanConnection { pageInfo { hasNextPage endCursor }
-    edges { node { id createdAt scannedAt } } } ${ERR} } }`;
+    edges { node { id createdAt scannedAt processingStatus } } } ${ERR} } }`;
 
 interface Conn {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
@@ -324,6 +328,9 @@ export async function exportCast(
       scans.set(sc.id, {
         id: sc.id,
         owner: u.key,
+        ...(typeof sc.processingStatus === "string"
+          ? { status: sc.processingStatus }
+          : {}),
         ...(typeof at === "string" ? { createdAt: at } : {}),
       });
     }
