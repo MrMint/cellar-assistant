@@ -2920,6 +2920,9 @@ cmd_fixture() {
     return
   fi
   [ -n "$name" ] || die "fixture: which one? \`bun run dev:fixture --list\` names them"
+  # Applying drops and rebuilds the database: never the shared lane's (listing is harmless).
+  [ "$COMPOSE_PROJECT_NAME" != "cellar-stack" ] \
+    || die "fixture: this is the shared \`cellar-stack\` project; a fixture drops its database. Run it from a worktree's own stack."
   fx_cli plan "$name" >/dev/null || die "fixture: no fixture \"$name\" (bun run dev:fixture --list)"
 
   CELLAR_FIXTURE_TODAY="$(fx_cli today)" || die "fixture: CELLAR_FIXTURE_TODAY refused (above)"

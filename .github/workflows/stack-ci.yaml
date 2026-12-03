@@ -173,6 +173,10 @@ jobs:
         #    `next/server` from services/client/node_modules. A devDependency
         #    on the client is not the fix either: turbo's `test` dependsOn
         #    `^build`, so `bun run test` would run `next build` first.
+        #  - packages/board-harness: src/board-tokens.ts imports the client's
+        #    lib/feedback/*.ts unmodified, and settings.ts there imports `react`
+        #    from services/client/node_modules. Same reason as above that a
+        #    devDependency on the client is not the fix.
         #
         # services/api's scans of services/client and services/actors need
         # neither: they are repo-only programs, and @cellar-assistant/analysis
@@ -181,6 +185,8 @@ jobs:
           - project: packages/db
             also_install: --filter "./services/actors..."
           - project: services/actors
+            also_install: --filter "./services/client"
+          - project: packages/board-harness
             also_install: --filter "./services/client"
     steps:
       - uses: actions/checkout@v7
@@ -285,6 +291,13 @@ jobs:
       # tests read.
       - name: Install
         run: bun install --frozen-lockfile --filter "./${{ matrix.project }}..." ${{ matrix.also_install }}
+
+      # board-shot's tests launch the headless shell of the Playwright the
+      # harness pins; a runner has no browser until this step installs it.
+      - name: Install Chromium for the board harness
+        if: matrix.project == 'packages/board-harness'
+        working-directory: packages/board-harness
+        run: node node_modules/playwright/cli.js install --with-deps --only-shell chromium
 
       - name: Save bun's module cache
         if: github.event_name == 'push' && steps.bun-cache.outputs.cache-hit != 'true'

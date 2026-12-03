@@ -153,8 +153,10 @@ async function outboxMark(): Promise<string> {
 /**
  * Wait until no job the stages enqueued (seq > `after`) is due or delivering. Jobs from before
  * (dev:seed's) are not waited on: on a fresh database dev:seed's starter-cellar jobs fail on every
- * retry (hand-off H-6, ruling L16a), and waiting on them would hang the apply. Every job still
- * retrying or dead is named in a WARN either way.
+ * retry (hand-off H-6, ruling L16a), and waiting on them would hang the apply. A job that has
+ * already failed once is not waited on either: with no AI provider reachable (no `ollama serve`),
+ * every embedding and review job retries for as long as the outbox keeps it, and the apply would
+ * never settle. Every job still retrying or dead is named in a WARN either way.
  */
 async function outboxWait(after: string): Promise<void> {
   if (!/^\d+$/.test(after)) throw new Error(`outbox-wait: bad mark "${after}"`);
@@ -171,7 +173,8 @@ async function outboxWait(after: string): Promise<void> {
         dead: string;
       }>(
         `select count(*) filter (where status = 'delivering'
-                                   or (status = 'pending' and run_after <= now())) as due,
+                                   or (status = 'pending' and attempts = 0
+                                       and run_after <= now())) as due,
                 count(*) filter (where status = 'pending' and run_after > now()) as future,
                 count(*) filter (where status = 'dead') as dead
            from outbox where seq > $1::bigint`,
