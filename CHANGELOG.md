@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.0](https://github.com/MrMint/cellar-assistant/compare/v1.5.0...v1.6.0) (2026-12-04)
+
+
+### Features
+
+* **boards:** manifest steps for the 14 mobile boards (phase 3 recast) ([#803](https://github.com/MrMint/cellar-assistant/issues/803)) ([5aeea1a](https://github.com/MrMint/cellar-assistant/commit/5aeea1a8912ae37aa8baa9af2522dd317a26ad4e))
+
+
+### Bug Fixes
+
+* **seed:** starter cellars for the seeded test accounts ([#802](https://github.com/MrMint/cellar-assistant/issues/802)) ([d8f5b40](https://github.com/MrMint/cellar-assistant/commit/d8f5b4053625eb195b9ef1ef4da3d88c16f8f7b7))
+
 ## [1.5.0](https://github.com/MrMint/cellar-assistant/compare/v1.4.0...v1.5.0) (2026-12-03)
 
 
