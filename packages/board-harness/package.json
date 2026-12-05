@@ -18,7 +18,7 @@
     "board-shot": "node src/board-shot.ts"
   },
   "dependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.2"
   },
   "devDependencies": {
     "@types/node": "catalog:",

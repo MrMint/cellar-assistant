@@ -818,7 +818,7 @@ services:
     # ./grafana/otel-lgtm/prometheus.yaml from the NEW image (that file's
     # header says how). The retention flags below are CLI flags of the bundled
     # servers and are worth re-checking against the new versions' `-help`.
-    image: grafana/otel-lgtm:0.41.1
+    image: grafana/otel-lgtm:0.41.2
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${GRAFANA_PORT:-3010}:3000"
     volumes:
