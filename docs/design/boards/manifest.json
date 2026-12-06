@@ -2614,6 +2614,958 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "rail",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "keys",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home",
+      "route": "/",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-hover",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-select",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-where",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-more",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-bar",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-drop",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-empty",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "first-run",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "home-offline",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "me",
+      "route": "/me",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "me-signout",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "search-pop",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "search",
+      "route": "/search?q=whiskey",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "search-none",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "search-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "search-error",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "activity",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "activity-empty",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "activity-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Home-desktop",
+      "step": "activity-error",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "places",
+      "route": "/map",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "row-hover",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "pin-hover",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "busy",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "place",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "sort-open",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "search",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "search-none",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "error",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "offline",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "list-map",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "list-map-empty",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "table",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "plan-select",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "plan",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "keys",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "page",
+      "route": "/places/{place:Lakeside Tap House}",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop",
+      "writes": true
+    },
+    {
+      "board": "Map-desktop",
+      "step": "page-more",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "add",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "add-found",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Map-desktop",
+      "step": "add-busy",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "map-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "index",
+      "prop": "show",
+      "route": "/tier-lists",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "index-hover",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "index-loading",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "index-empty",
+      "prop": "show",
+      "route": "/tier-lists",
+      "viewport": "desktop",
+      "fixture": "first-run",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "index-error",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "new-list",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "ranked",
+      "prop": "show",
+      "route": "/tier-lists/{tierList:Every place}",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "ranked-hover",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "loading",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "empty",
+      "prop": "show",
+      "route": "/tier-lists/{tierList:Empty list}",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "error",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "arrange",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "list-menu",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "filter",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "filter-none",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "pane",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "edit-order",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "edit-dragging",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "moved",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "compare",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "add-place",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "add-pair",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Lists-desktop",
+      "step": "keys",
+      "prop": "show",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "lists-desktop"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-drag",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-run",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-which",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-webcam",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-menu",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-recipe",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "add-offline",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "landed",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "kept",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "to-finish",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "to-finish-draft",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "to-finish-kind",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "to-finish-empty",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "to-finish-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "to-finish-error",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "keys",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "bulk-drop",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "bulk-queue",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "type-table",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-desktop",
+      "step": "import-map",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "index",
+      "route": "/cellars",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "index-hover",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "index-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "index-error",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "index-empty",
+      "route": "/cellars",
+      "viewport": "desktop",
+      "fixture": "first-run",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "index-new",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf",
+      "route": "/cellars/{cellar:me/Home Cellar}",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf-hover",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf-arrange",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf-pane",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf-empty",
+      "route": "/cellars/{cellar:me/Gift Closet}",
+      "viewport": "desktop",
+      "fixture": "empty-cellar",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "shelf-error",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "keys",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "select",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "select-move",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "select-moved",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "table",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "table-edit",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item",
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-checkin",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-bottle",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-add",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-pour",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-menu",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-band",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
+    },
+    {
+      "board": "Cellars-desktop",
+      "step": "item-loading",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "cellars-desktop"
     }
   ]
 }
