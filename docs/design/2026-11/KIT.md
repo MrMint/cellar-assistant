@@ -251,3 +251,86 @@ Small plates (under 75 px): the kind glyph is 50 % of the plate.
 Board scaffold and small parts adopted from the area boards: the dashed "Board note · …" box (board
 mechanics only, never product UI); a "Sample" tag on sample people's rows; the Me badge (act dot with
 a count on the tab or rail avatar, aria "Me, n friend requests").
+
+## Kit amendment: "today, refined" (lead, 2026-12-05)
+
+The owner kept the 2026-11 look and adopted four refinements from the style exploration
+(`.builds/boards-recast/style-explore/`, round 4 Track A). These are binding on every board in
+`docs/design/boards/`. They replace the rows above that they contradict.
+
+**What stays the same.** Palette, teal for action, gold for the owner's verdict, Inter, dark by
+default, and the layouts.
+
+**Type.** Inter loads at weights 200 to 700. Weights 200 and 300 are for text at 18 px and up only.
+Row names stay at 400 so long lists scan.
+
+| Role | Size/line, weight |
+|---|---|
+| Page title (Cellars, Lists, greeting) | 34/38 300, −.022em |
+| Screen title (a cellar, a list, a place header) | 28/32 300 |
+| Item and place name on its page | 34/38 300, −.025em |
+| Score | 64/60 200, −.04em |
+| Owner's note | 21/30 300 |
+| Cellar card and list card name | 24/28 300 |
+| Tile name (on the photo) | 18/22 300 |
+| Section head (Yours, Waiting on you, Your log) | 20/24 300, or 22/26 300 on index pages |
+| Band head (tier list) | 24/28 300, with a 4×20 band mark |
+| Sheet title | 24/28 300, −.015em |
+| Empty, error and permission head | 20/24 300 |
+| Row name | 16.5–17/22 400 |
+| Buttons and controls | 16/20 500 |
+| Data (meta, counts, dates) | 13/16 400, tabular; 1–2 px between meta lines |
+| Micro labels | 11/14 500 |
+
+**Photos.**
+- A shelf tile is 300 px tall and the photo fills it. Name, meta, stars and the heart sit on a fade
+  at its foot. The fade is `#111015` at .9 and .62, and the caption inks are today's dark inks in
+  both themes. Badges ("Open · 50%", "In your cellars", "Finished") sit top-left.
+- A Home rail tile is 160×268.
+- A cellar card's mosaic is 184 px tall.
+- Text on a photo must pass against a pure white photo.
+
+**No photo.**
+- In a mosaic and on a rail, an item with no photo is a tonal well with its name between two short
+  rules, like a label plate.
+- A no-photo shelf tile is a well with one 64 px glyph, with the caption at its foot.
+- The item page's empty slot is a 72×96 portrait plate, with "Add photo" in act-ink.
+
+**Outlines come off containers only.** Cards, tiles, rows, panels, bars, sheets and plates are told
+apart by tone and space. A list of rows is one panel, either a `card` on the page or the sheet
+surface itself, with rows parted by `inset 0 1px 0 hair`. Toasts keep their outline for now.
+
+**Controls keep a boundary** (owner, 2026-12-05: "buttons still look and feel like buttons").
+Every tappable control has a fill or an outline at 3:1 or more against what it sits on.
+
+| Control | Style |
+|---|---|
+| Primary | solid `act`, unchanged |
+| Ghost, sort, chip, stepper, dock button | no fill, 1 px `edge-2`, radius 6 |
+| Segmented strip, view switch | `edge-2` around the group (r6); segments r4 |
+| Selected chip | `sel` fill, 1 px ink outline, ink text |
+| Selected segment | `sel` fill, 1 px inset ink ring, ink text; a count inside uses ink-2 |
+| Field | `card` fill, 1 px `edge-2` |
+| AI guess | dashed `dash` |
+| On `raised`, or over camera glass | the outline or the dash is `ink-3`, because `edge-2` is 2.48:1 there |
+| Map controls (town chips, status pill, locate) | `--mp-ctl-edge`, which follows the map's look, not the theme |
+| Text action | `act-ink`; anything tappable that isn't a control is set in act-ink |
+| Pressed | fill `raised`; a selected control stays `sel` |
+| Disabled | the same control at 40% opacity (unchanged) |
+
+**Shape.** Radius 4 for plates, badges, rank chips and segments; 6 for controls; 8 for cards, tiles
+and panels; 16 for sheet tops. The 44 px discs stay round. No pills for controls, no rims, no glow.
+This replaces the radii listed under "Spacing, radii, elevation".
+
+**Spacing.** One scale: 4 8 12 16 24 32 48. Gutter 16. Page titles get 24 above and 16 below.
+Sections are 32 apart on Home and index pages, and blocks are 24 apart on the item page.
+
+**Board tokens.** Every board declares, in its token block:
+
+- `--x-fade`, `--x-fade2` and the `--x-o*` caption inks;
+- `--s1`…`--s7` (spacing);
+- `--r-s`, `--r-m`, `--r-l`, `--r-sheet` (radii);
+- `--w-thin`, `--w-light`, `--w-reg`, `--w-med` (weights).
+
+The app has no constants for these yet. Phase 4 adds them to `globals.css` and `tokens.ts`, and
+updates the `t-*` utilities to the table above.

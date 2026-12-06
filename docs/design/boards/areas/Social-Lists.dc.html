@@ -8,7 +8,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111015}
@@ -30,6 +30,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
 --toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* round 4 · Today, refined: today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* ==== end of the token block ==== */
 
 .app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
 .t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
@@ -684,6 +689,136 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .clamp4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .pp-rkh .pp-hrt{margin:-12px -10px -12px 0}
 .pp-rkh .avgm{margin-left:auto}
+
+/* ==== round 6 · Today, refined (2026-12-05) · the shared layer: round 4's, plus the lists area's parts ==== */
+/* ---- type: big and light for names, small and tabular for data (round 4, verbatim) ---- */
+.t-title{font-size:30px;line-height:34px;font-weight:var(--w-light);letter-spacing:-.022em}
+.t-score{font-weight:var(--w-thin);letter-spacing:-.04em}
+.t-quote{font-size:21px;line-height:29px;font-weight:var(--w-light);letter-spacing:-.005em}
+.t-head{font-weight:var(--w-med)}
+.t-cap{line-height:16px}
+.t-micro{font-weight:var(--w-med);letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+/* ---- shape: three radii, no pills, no rims (round 4, verbatim) ---- */
+.btn,.tbtn,.sortb,.chip,.strip,.view,.field,.dk,.dmore,.fc-in,.back,.xb,.ghost,.plus,.ttl-b,.cmpb,.opened,.quote,.crow,.onl{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.ccard,.tile,.card,.wl,.nb,.rows{border-radius:var(--r-l)}
+.pill,.rk,.wg,.mono,.pplate,.lbl{border-radius:var(--r-s)}
+.bmk{border-radius:1px}
+/* ---- surfaces: tone and space for containers (round 4); controls amended by the owner rule ---- */
+.ccard,.tile,.card,.rowt,.wl,.nb,.mono,.lbl,.ava.oth,.wg.ava{border-color:transparent}
+.ccard,.tile{border-width:0}
+.strip,.view{padding:1px}
+.tabs{border-top-color:transparent}
+.pbar::before{border-bottom-color:transparent}
+.bar{border-bottom-color:transparent}
+.dock{border-top-color:transparent}
+.lrow{border-top-color:var(--hair)}
+.card .rule{background:var(--hair)}
+.card{padding:var(--s4);gap:var(--s3)}
+.mono{background:var(--raised)}
+.tab.on .t-micro{font-weight:600}
+/* ---- the label plate (round 4, verbatim) ---- */
+.lbl.big{background:none;width:100%;height:100%;padding:var(--s3) var(--s2);gap:10px;justify-content:center}
+.lbl.big::before,.lbl.big::after{content:'';display:block;width:18px;height:1px;flex:none;background:var(--edge-2)}
+.lbl.big .pn{font-weight:var(--w-med);letter-spacing:.005em;color:var(--ink-2)}
+/* ---- lists area: parts round 4 did not draw, on the same rules ---- */
+/* a sheet is a card over the scrim: the top edge goes, the 16 top corners stay; its title is a light 24 */
+.sheet{border-top-color:transparent;border-radius:var(--r-sheet) var(--r-sheet) 0 0}
+.sheet .t-title{font-size:24px;line-height:28px;letter-spacing:-.015em}
+.sheet .card{background:var(--raised)}
+.sheet .rule{background:var(--hair)}
+/* settled: empty-state heads are 20/24 light */
+.empty p.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+/* a selected chip's count stays readable on sel (ink-3 on sel is 4.4:1 in dark) */
+.fchip.on .n{color:var(--ink-2)}
+/* the edit bar, the scrub bubble, skeleton cards: tone, no edge; the lock button and add tiles: no pill */
+.ebar{border-top-color:transparent}
+.sc-bub{border-color:transparent;border-radius:var(--r-l)}
+.ghostr{border-radius:var(--r-l)}
+.gplus{border-radius:var(--r-m)}
+.skc{border-color:transparent;border-radius:var(--r-l)}
+.ev-d,.pk-body,.jl{border-color:transparent}
+.jl{background:var(--raised)}
+
+/* ---- controls: the round 6 control standard (style-explore/r6/CONTROLS-STANDARD.md) ----
+   outlined = no fill, 1px edge-2, r6; strips outlined as a group, segments r4; selected = sel, ink outline, ink words;
+   pressed = raised (a selected control stays sel); on a raised surface the outline is ink-3 (these boards have no edge-3) */
+.strip,.view,.sortb,.chip,.dk,.ghost,.fc-in,.kchip,.fchip,.cchip,.sq,.lockb{border-color:var(--edge-2)}
+.strip,.view,.sortb,.chip,.dk:not(.solid),.ghost,.kchip,.fchip,.cchip,.sq,.lockb,.dock .ghost.dk{background:none}
+.strip,.view,.sortb,.chip,.dk,.ghost,.kchip,.fchip,.cchip,.sq,.lockb,.btn,.dock .dk{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.chip.on,.kchip.on,.fchip.on,.dk.on,.btn.ghost.vis,.pp .ghost.on{background:var(--sel);border-color:var(--ink);color:var(--ink)}
+.seg.on,.vbtn.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.sortb:active,.chip:active,.dk:not(.solid):active,.ghost:active,.kchip:active,.fchip:active,.cchip:active,.sq:active,.lockb:active,.seg:active,.vbtn:active{background:var(--raised)}
+.chip.on:active,.kchip.on:active,.fchip.on:active,.dk.on:active,.btn.ghost.vis:active,.seg.on:active,.vbtn.on:active{background:var(--sel)}
+.sheet .card .ghost{border-color:var(--ink-3)}
+/* settled: on raised, every outline is ink-3, AI-guess dashes and fields included (edge-2 2.48, dash 2.65 fail there);
+   a selected control keeps its ink outline */
+:is(.sheet .card,.jl) :is(.ghost,.chip,.kchip,.fchip,.cchip,.sq,.sortb,.field,.pickb,.dk:not(.solid)):not(.on){border-color:var(--ink-3)}
+
+/* ==== round 6 · Today, refined · this board only ==== */
+/* lists index: a page title like Cellars', section heads like Cellars', list cards like cellar cards */
+.lhdr{height:auto;min-height:0;padding:var(--s5) var(--s4) var(--s4)}
+.lhdr h1{font-size:34px;line-height:38px}
+.lsecs{gap:var(--s6);padding-top:0}
+.lsec{gap:var(--s3)}
+.lsec>.sec-h{height:auto;padding-top:0}
+.lsec>.sec-h .t-head{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+.lc,.ierr{border-color:transparent}
+.ierr{border-radius:var(--r-l)}
+.lstrip{height:120px}
+.lbody{gap:4px;padding:14px var(--s4) var(--s4)}
+.lr1{align-items:flex-start}
+.lr1 .t-head{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lr1 .ic{margin-top:4px}
+.lr2,.ltop{line-height:16px}
+.lbands{margin-top:8px}
+.lmini{gap:var(--s3);padding:14px var(--s4) var(--s4)}
+.lc .ava{border-color:transparent;background:var(--raised)}
+/* the list page this board borrows, and the shared list: one tonal panel per band */
+.bar2{border-bottom-color:transparent}
+.ttl-b .t-title{font-size:28px;line-height:32px}
+
+.list .sec-h{height:auto;min-height:56px;align-items:baseline;padding-top:var(--s5);padding-bottom:var(--s2);margin:0 -16px 0}
+.list .sec-h .t-head{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+.list .bmk{width:4px;height:20px;align-self:center;margin-top:6px}
+.sec+.sec{margin-top:0}
+.list .rows,.ins .rows{gap:0;background:var(--card);overflow:hidden}
+.rowt{background:none;border-radius:0}
+.rowt+.rowt{box-shadow:inset 0 1px 0 var(--hair)}
+.rowt .rmain{min-height:60px}
+.rph{width:40px;min-height:40px;height:40px;align-self:center;margin-left:var(--s3);border-radius:var(--r-s)}
+.rowt.cmp .rph,.erow .rph{width:40px;min-height:40px}
+.rtx{padding:var(--s2) var(--s3)}
+.rl>.t-head.line1{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.rk{font-weight:var(--w-reg)}
+/* a picked or arrived-at row is ringed inside its panel, so the panel's edge never clips the ring */
+.erow.on{border-color:transparent;background:var(--raised);box-shadow:inset 0 0 0 2px var(--act-ink)}
+.list .rows>.sec-h{margin:0;padding:var(--s3) var(--s3) 0;min-height:0;position:static;background:none}
+
+/* subject pages behind the Add and Share sheets: as round 4's item page */
+.pp{gap:var(--s5)}
+.pp-ttl .t-title,.hname .t-title{font-size:34px;line-height:38px;letter-spacing:-.025em}
+.pp-rkh>.t-cap.muted:first-child{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+.pp-rkh{min-height:28px}
+.pp-card{padding:var(--s4);gap:var(--s3)}
+.pp-card>.t-micro:first-child,.pp-cardh .t-micro{font-size:13px;line-height:16px}
+.rkc.big .t-title{font-size:24px;line-height:28px;font-weight:var(--w-reg)}
+.rkb .t-head,.pp-crow .t-head{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.hero .lbl{border-color:transparent;border-radius:var(--r-l)}
+/* share: the link preview is a tone of its own, no edge */
+.og{border-color:transparent;border-radius:var(--r-l)}
+.og-r .lbl.ogl{border-color:transparent}
+/* signed-out shared pages */
+.stop{border-bottom-color:transparent;box-shadow:var(--sh-bar)}
+.sjoin{border-top-color:transparent}
+.sbody>h1.t-title{font-size:28px;line-height:32px}
+.hero+.sbody>h1.t-title{font-size:34px;line-height:38px;letter-spacing:-.025em}
+.sbody>h2.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+.ing{border-bottom-color:var(--hair)}
+.box,.fi,.stt,.set{border-color:transparent}
+.set>*+*{border-top-color:var(--hair)}
 </style>
 </helmet>
 <div class="app {{themeCls}}" style="width: 390px; height: 844px" ref="{{setApp}}" tabIndex="-1" onKeyDown="{{onKey}}">
@@ -1238,7 +1373,7 @@ const SEED_DISC = [
     rows: [[5, 'Coopers Best Extra Stout', 'Coopers Brewery · Australia'], [4, 'Rock Leopard Step Up Stout', 'Rock Leopard · United Kingdom'], [4, 'Kingfisher Imperial Stout', ''], [3, 'Cold Frame Imperial Stout', '']] }
 ];
 // RA-13 · starts that open scrolled, so the foot of Lists is in a frame. Measured from the render (scratch/rv-lists-measure.mjs).
-const PRE = { 'lists-more': 468, 'lists-partial': 360 };
+const PRE = { 'lists-more': 780, 'lists-partial': 602 };
 class Component extends DCLogic {
   constructor() {
     super(...arguments);

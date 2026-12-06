@@ -99,3 +99,24 @@ the ranked pins.
 - `busy` shows no street names (the marks take the room).
 - `photo-pins`: a label's side is chosen by collision, so sides differ.
 - `list`: one name sits partly under the map credit.
+
+## Refined (2026-12-05)
+
+Round 6 applies "Today, refined" (`STYLES-4-refined.md`). It changes the look only: every state, control and word stays.
+Places-Place and Capture-Place carry the same shared layer (RA-10).
+
+- **Type.** Section heads ("Places near you", list and group heads) are 20/24 300 in ink. The quick card's name is 28/32 300,
+  and a sheet title is 24/28 300. Row names are 17/22 400. Data stays small and tabular.
+- **Outlines off containers.** The bar, the place sheet, the dock, cards, rows and notes lose their outlines and are told apart by tone and space.
+  In-dock page cards are the dock's own tone, so no control sits on raised.
+- **Controls keep a boundary** (owner rule). Ghost buttons, filter chips, `More`, the quick card's action tiles and the pager are drawn with no fill and a 1 px edge-2 outline:
+  3.09 on card in dark, and 3.48 or more in light. A selected chip or tile (Visited, Mine) takes the sel fill and an ink outline.
+  Primary buttons stay solid teal.
+- **Map controls.** Town chips, the status pill and the locate disc take `--mp-ctl-edge`, which is edge-2 for the map look:
+  3.25 on dark map paper and 3.32 on lite paper.
+- **Shape and space.** Radii are 4 for plates, badges and rank chips, 6 for controls, 8 for cards and 16 for sheet tops.
+  Card padding is 16 with a 12 gap, and page sections are 24 apart.
+- **New tokens** go in the token block: `--s1..--s7`, `--r-s/m/l/sheet`, `--w-thin..--w-med`, the `--x-*` photo inks and `--mp-ctl-edge`.
+- **One control standard** (`r6/CONTROLS-STANDARD.md`): selected words are ink. A control fills raised while pressed, and a selected one stays sel.
+  A run of place rows is one panel parted by hairlines. On the dock and in a sheet that panel is the card surface itself.
+  No control sits on raised, so edge-2 serves everywhere.

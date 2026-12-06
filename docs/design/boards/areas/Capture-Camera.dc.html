@@ -8,7 +8,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
 /* ---- the kit, verbatim (Kit.dc.html) ---- */
 *{box-sizing:border-box}
@@ -31,6 +31,10 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
 --toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* round 6 · today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
 
 .app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
 .t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
@@ -649,6 +653,144 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .kbig:active{background:var(--sel)}
 .dph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
 @media (prefers-reduced-motion:reduce){.qlast-m:active,.qrail-b:active,.qmain:active{opacity:1}}
+
+/* ==== style layer · today, refined (round 6): reads tokens only; no raw colour below ================ */
+/* ---- from the reference (r4/refined/refined-build.py), verbatim where the component is shared ------- */
+.t-title{font-size:30px;line-height:34px;font-weight:var(--w-light);letter-spacing:-.022em}
+.t-score{font-weight:var(--w-thin);letter-spacing:-.04em}
+.t-quote{font-size:21px;line-height:29px;font-weight:var(--w-light);letter-spacing:-.005em}
+.t-head{font-weight:var(--w-med)}
+.t-cap{line-height:16px}
+.t-micro{font-weight:var(--w-med);letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+
+.btn,.tbtn,.sortb,.chip,.strip,.view,.field,.dk,.dmore,.fc-in,.back,.xb,.ghost,.plus,.ttl-b,.cmpb,.opened,.quote,.crow,.onl{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.ccard,.tile,.card,.wl,.nb,.rows{border-radius:var(--r-l)}
+.pill,.rk,.wg,.mono,.pplate,.lbl{border-radius:var(--r-s)}
+.bmk{border-radius:1px}
+
+/* owner rule (mid-round): outlines come off containers only; every control keeps a 3:1 boundary */
+.ccard,.tile,.card,.rowt,.wl,.nb,.mono,.lbl,.ava.oth,.wg.ava{border-color:transparent}
+.ccard,.tile{border-width:0}
+.strip,.view{padding:1px}
+.tabs{border-top-color:transparent}
+.pbar::before{border-bottom-color:transparent}
+.bar{border-bottom-color:transparent}
+.dock{border-top-color:transparent}
+.wl>*+*{border-top-color:var(--hair)}
+.lrow{border-top-color:var(--hair)}
+.card .rule{background:var(--hair)}
+
+.lbl.big{background:none;width:100%;height:100%;padding:var(--s3) var(--s2);gap:10px;justify-content:center}
+.lbl.big::before,.lbl.big::after{content:'';display:block;width:18px;height:1px;flex:none;background:var(--edge-2)}
+.lbl.big .pn{font-weight:var(--w-med);letter-spacing:.005em;color:var(--ink-2)}
+
+/* shelf: photo-filled tiles */
+.hdr .ttl .t-title{font-size:28px;line-height:32px}
+.chip .t-head.num,.seg .t-head.num{font-weight:var(--w-reg);font-size:17px}
+.grid2{gap:var(--s3)}
+.tile{height:300px;isolation:isolate;background:var(--raised)}
+.tile .tmain{flex:1;min-height:0;justify-content:flex-end}
+.tile .ph{flex:1 1 auto;height:auto;min-height:0;background:none}
+.tile .tx{gap:2px;padding:var(--s2) var(--s3) 2px}
+.tile .nm2{height:auto;max-height:44px;font-size:18px;line-height:22px;font-weight:var(--w-light);letter-spacing:-.01em}
+.tile .foot,.tile.sm .foot{height:40px;padding:0 var(--s3);border-top:0;background:none;overflow:visible}
+.tile .foot .t-head.num{font-weight:var(--w-reg)}
+.tile .openb{left:var(--s2);top:var(--s2);bottom:auto}
+.tile .noph .lbl:not(.big){width:100%;height:100%;background:none}
+.tile .noph .lbl:not(.big)>svg.ic{width:64px;height:64px;stroke-width:1}
+.tile:has(.ph img){--ink:var(--x-oi);--ink-2:var(--x-oi2);--ink-3:var(--x-oi3);--gold:var(--x-ogold);--glyph:var(--x-oglyph);--heart:var(--x-oheart);color:var(--x-oi);background:var(--x-under)}
+.tile:has(.ph img) .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1}
+.tile:has(.ph img) .tx{padding-top:52px;background:linear-gradient(180deg,transparent,var(--x-fade2) 40px,var(--x-fade))}
+.tile:has(.ph img) .foot{background:var(--x-fade)}
+.rail{gap:var(--s3)}
+.tile.sm{height:268px}
+.sm .lbl.big{width:100%;height:100%}
+
+/* item page */
+.pbody{gap:var(--s5)}
+.pt{gap:var(--s4);align-items:center}
+.pt-t{gap:6px}
+.pt-t h1{font-size:34px;line-height:38px;letter-spacing:-.025em}
+.verdict{gap:6px}
+.rnum{font-size:64px;line-height:60px;margin-left:12px}
+.rt{height:64px}
+.quote .t-quote{line-height:30px}
+.card{padding:var(--s4);gap:var(--s3)}
+.lv>.t-title{font-size:26px;line-height:30px}
+.rhead .t-micro{font-size:12px;line-height:16px}
+.psec{gap:var(--s3)}
+.card>.t-micro:first-child{font-size:13px;line-height:16px}
+.facts{gap:var(--s4) var(--s3)}
+.fct .t-head{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+
+.tab.on .t-micro{font-weight:600}
+
+/* ---- the add area (round 6): the camera, the strip, sheets, To finish, the draft, the check card ------ */
+/* type: a name is large and light, a row name 16.5/22 at 400, data small; a printed paper in front of the
+   lens keeps the type it was printed in (it is part of the photograph, not the app) */
+.paper .t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.sheet .t-title{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+.bh-h .t-title{font-size:28px;line-height:32px}
+.dt>.t-head.clamp2{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+.qlast-t>.t-head,.qrow-t>.t-head,.frow-t>.t-head,.hit-t>.t-head,.bc-t>.t-head,.bo-t>.t-head{font-weight:var(--w-reg);font-size:16.5px;line-height:22px}
+.qbar.ask .qlast-t .t-head{line-height:21px}
+.empty>p.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+.mode.on,.aim.on .t-micro{font-weight:600}
+.sec-b .t-head{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+
+/* shape: 4 plates, thumbs, badges and tags; 6 controls; 8 cards, strips and panels; 16 sheet tops */
+.vf-pill,.atp,.mode,.cam-x,.cam-tb,.side,.done,.kbig,.kchip,.pickb,.note,.state,.dup,.hit-go,.finrow{border-radius:var(--r-m)}
+.qbar,.bcard,.stage,.plc,.ask,.toast,.frows,.qrows,.hits{border-radius:var(--r-l)}
+.qth,.qth::after,.hit-ph,.dph,.fph,.tray,.tag,.pc-ph{border-radius:var(--r-s)}
+.sheet{border-radius:var(--r-sheet) var(--r-sheet) 0 0}
+
+/* surfaces: tone and space for containers (cards, tiles, rows, panels, sheets, the toast). A thumb that asks
+   or failed keeps its ring, because the ring is the status, not a container.
+   CONTROLS (owner rule, mid-round): every control keeps a boundary of 3:1 or more against its surround.
+   On bg or card: a 1px edge-2 outline (dark 3.62 on bg, 3.09 on card; light 3.48 on bg, 3.81 on card).
+   On a raised surface edge-2 falls to 2.48 in dark, so a control there is outlined in ink-3 (5.70 / 5.76).
+   Selected chip = sel fill + 1px ink outline + ink; selected segment = sel fill + inset ink ring + ink.
+   Primary stays solid teal. This is r6/CONTROLS-STANDARD.md. */
+.sheet{border-top-color:transparent}
+.ghost,.sortb,.chip,.strip,.view,.kchip,.kbig,.done,.dngb{border:1px solid var(--edge-2);background:none}
+.dngb{border-color:var(--dng)}
+.chip.on,.kchip.on{background:var(--sel);border-color:var(--ink);color:var(--ink)}
+.seg.on,.vbtn.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.kbig{background:none}
+.kbig:active,.ghost:active,.kchip:active,.sortb:active,.chip:active,.done:active{background:var(--raised)}
+.kchip.guess{border-style:dashed;border-color:var(--dash)}
+.ask .ghost,.ask .kchip:not(.on):not(.guess),.ask .field{border-color:var(--ink-3)}
+.ask .kchip.on{background:var(--sel)}
+.ask .kchip.guess{border-color:var(--ink-3)}   /* dash on raised is 2.65 in dark; the dashes stay */
+.ask .ghost:active,.ask .kchip:active{background:var(--sel)}
+.finrow{border-color:transparent}
+.dup{border-color:transparent;background:var(--raised)}
+/* any list of rows is one card panel (r8, gap 0), rows parted by an inset hairline (CONTROLS-STANDARD) */
+.frows,.qrows,.hits{gap:0;background:var(--card);overflow:hidden}
+.frow,.qrow,.hit{border:0;border-radius:0;background:none}
+.frow+.frow,.qrow+.qrow,.hit+.hit{box-shadow:inset 0 1px 0 var(--hair)}
+/* a no-photo thumb is one tonal well with its kind glyph, no inner box */
+.fph .lbl,.hit-ph .lbl,.dph .lbl,.tray .lbl{width:100%;height:100%;background:none}
+
+/* spacing: 4 8 12 16 24 32 48 */
+.qbar{padding:var(--s2) var(--s1) var(--s2) var(--s3)}
+.bcard{padding:var(--s2) var(--s1) var(--s2) var(--s3)}
+.stage,.plc{padding:var(--s3) var(--s3) var(--s3) var(--s4)}
+.qmain,.fmain{padding:var(--s2) 0 var(--s2) var(--s2)}
+.hit{padding:var(--s2)}
+.modes{padding-top:var(--s2)}
+.mode{padding:0 var(--s4)}
+.kbig{gap:var(--s2)}
+.tag{padding:2px var(--s2)}
+.sheet-h{padding-top:var(--s2)}
+.ask{gap:var(--s3);padding:var(--s3) var(--s4) var(--s4)}
+.ask .crail{margin:0 -16px;padding:0 16px}
+.vf-st{padding:0 var(--s6)}
+
+/* Capture-Camera only */
+.bh-h{padding-top:var(--s3)}
 </style>
 </helmet>
 

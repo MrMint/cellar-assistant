@@ -8,7 +8,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111015}
@@ -29,6 +29,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
 --toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* round 4 · Today, refined: today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* ==== end of the token block ==== */
 
 .app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
 
@@ -678,6 +683,72 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .rl .rkt,.rl .avgm{flex:none}
 .rl .avgm{gap:4px}
 .rl .crown{flex:none;margin:-2px -4px -2px 0;color:var(--gold)}
+/* ==== round 6 · Today, refined (2026-12-05) · the shared layer: round 4's, plus the lists area's parts ==== */
+/* ---- type: big and light for names, small and tabular for data (round 4, verbatim) ---- */
+.t-title{font-size:30px;line-height:34px;font-weight:var(--w-light);letter-spacing:-.022em}
+.t-score{font-weight:var(--w-thin);letter-spacing:-.04em}
+.t-quote{font-size:21px;line-height:29px;font-weight:var(--w-light);letter-spacing:-.005em}
+.t-head{font-weight:var(--w-med)}
+.t-cap{line-height:16px}
+.t-micro{font-weight:var(--w-med);letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+/* ---- shape: three radii, no pills, no rims (round 4, verbatim) ---- */
+.btn,.tbtn,.sortb,.chip,.strip,.view,.field,.dk,.dmore,.fc-in,.back,.xb,.ghost,.plus,.ttl-b,.cmpb,.opened,.quote,.crow,.onl{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.ccard,.tile,.card,.wl,.nb,.rows{border-radius:var(--r-l)}
+.pill,.rk,.wg,.mono,.pplate,.lbl{border-radius:var(--r-s)}
+.bmk{border-radius:1px}
+/* ---- surfaces: tone and space for containers (round 4); controls amended by the owner rule ---- */
+.ccard,.tile,.card,.rowt,.wl,.nb,.mono,.lbl,.ava.oth,.wg.ava{border-color:transparent}
+.ccard,.tile{border-width:0}
+.strip,.view{padding:1px}
+.tabs{border-top-color:transparent}
+.pbar::before{border-bottom-color:transparent}
+.bar{border-bottom-color:transparent}
+.dock{border-top-color:transparent}
+.lrow{border-top-color:var(--hair)}
+.card .rule{background:var(--hair)}
+.card{padding:var(--s4);gap:var(--s3)}
+.mono{background:var(--raised)}
+.tab.on .t-micro{font-weight:600}
+/* ---- the label plate (round 4, verbatim) ---- */
+.lbl.big{background:none;width:100%;height:100%;padding:var(--s3) var(--s2);gap:10px;justify-content:center}
+.lbl.big::before,.lbl.big::after{content:'';display:block;width:18px;height:1px;flex:none;background:var(--edge-2)}
+.lbl.big .pn{font-weight:var(--w-med);letter-spacing:.005em;color:var(--ink-2)}
+/* ---- lists area: parts round 4 did not draw, on the same rules ---- */
+/* a sheet is a card over the scrim: the top edge goes, the 16 top corners stay; its title is a light 24 */
+.sheet{border-top-color:transparent;border-radius:var(--r-sheet) var(--r-sheet) 0 0}
+.sheet .t-title{font-size:24px;line-height:28px;letter-spacing:-.015em}
+.sheet .card{background:var(--raised)}
+.sheet .rule{background:var(--hair)}
+/* settled: empty-state heads are 20/24 light */
+.empty p.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+/* a selected chip's count stays readable on sel (ink-3 on sel is 4.4:1 in dark) */
+.fchip.on .n{color:var(--ink-2)}
+/* the edit bar, the scrub bubble, skeleton cards: tone, no edge; the lock button and add tiles: no pill */
+.ebar{border-top-color:transparent}
+.sc-bub{border-color:transparent;border-radius:var(--r-l)}
+.ghostr{border-radius:var(--r-l)}
+.gplus{border-radius:var(--r-m)}
+.skc{border-color:transparent;border-radius:var(--r-l)}
+.ev-d,.pk-body,.jl{border-color:transparent}
+.jl{background:var(--raised)}
+
+/* ---- controls: the round 6 control standard (style-explore/r6/CONTROLS-STANDARD.md) ----
+   outlined = no fill, 1px edge-2, r6; strips outlined as a group, segments r4; selected = sel, ink outline, ink words;
+   pressed = raised (a selected control stays sel); on a raised surface the outline is ink-3 (these boards have no edge-3) */
+.strip,.view,.sortb,.chip,.dk,.ghost,.fc-in,.kchip,.fchip,.cchip,.sq,.lockb{border-color:var(--edge-2)}
+.strip,.view,.sortb,.chip,.dk:not(.solid),.ghost,.kchip,.fchip,.cchip,.sq,.lockb,.dock .ghost.dk{background:none}
+.strip,.view,.sortb,.chip,.dk,.ghost,.kchip,.fchip,.cchip,.sq,.lockb,.btn,.dock .dk{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.chip.on,.kchip.on,.fchip.on,.dk.on,.btn.ghost.vis,.pp .ghost.on{background:var(--sel);border-color:var(--ink);color:var(--ink)}
+.seg.on,.vbtn.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.sortb:active,.chip:active,.dk:not(.solid):active,.ghost:active,.kchip:active,.fchip:active,.cchip:active,.sq:active,.lockb:active,.seg:active,.vbtn:active{background:var(--raised)}
+.chip.on:active,.kchip.on:active,.fchip.on:active,.dk.on:active,.btn.ghost.vis:active,.seg.on:active,.vbtn.on:active{background:var(--sel)}
+.sheet .card .ghost{border-color:var(--ink-3)}
+/* settled: on raised, every outline is ink-3, AI-guess dashes and fields included (edge-2 2.48, dash 2.65 fail there);
+   a selected control keeps its ink outline */
+:is(.sheet .card,.jl) :is(.ghost,.chip,.kchip,.fchip,.cchip,.sq,.sortb,.field,.pickb,.dk:not(.solid)):not(.on){border-color:var(--ink-3)}
 /* lp:begin */
 /* ==== the list page, drawn once (ruling RA-12). Tier-list owns this block; Social-Placing carries a copy. ==== */
 /* kit-rules 4.3 · a page header shows the whole name, wrapping */
@@ -753,9 +824,88 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .nx-m .nx-w{height:14px;color:var(--ink-2);white-space:nowrap}
 .nx-few{padding-top:40px}
 .nx-door{margin:-8px 0 0;padding:0}
+/* ==== round 6 · Today, refined · the list page (inside lp, so Social-Placing carries it byte for byte) ==== */
+.ttl-b .t-title{font-size:28px;line-height:32px}
+.ttl-b{padding-top:var(--s3);gap:4px}
+.intro{gap:var(--s3);padding-bottom:var(--s2)}
+
+.list .sec-h{height:auto;min-height:56px;align-items:baseline;padding-top:var(--s5);padding-bottom:var(--s2);margin:0 -16px 0}
+.list .sec-h .t-head{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+.list .bmk{width:4px;height:20px;align-self:center;margin-top:6px}
+.sec+.sec{margin-top:0}
+.list .rows,.ins .rows{gap:0;background:var(--card);overflow:hidden}
+.rowt{background:none;border-radius:0}
+.rowt+.rowt{box-shadow:inset 0 1px 0 var(--hair)}
+.rowt .rmain{min-height:60px}
+.rph{width:40px;min-height:40px;height:40px;align-self:center;margin-left:var(--s3);border-radius:var(--r-s)}
+.rowt.cmp .rph,.erow .rph{width:40px;min-height:40px}
+.rtx{padding:var(--s2) var(--s3)}
+.rl>.t-head.line1{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.rk{font-weight:var(--w-reg)}
+/* a picked or arrived-at row is ringed inside its panel, so the panel's edge never clips the ring */
+.erow.on{border-color:transparent;background:var(--raised);box-shadow:inset 0 0 0 2px var(--act-ink)}
+.list .rows>.sec-h{margin:0;padding:var(--s3) var(--s3) 0;min-height:0;position:static;background:none}
+
+
+/* ---- controls: the round 6 control standard (style-explore/r6/CONTROLS-STANDARD.md) ----
+   outlined = no fill, 1px edge-2, r6; strips outlined as a group, segments r4; selected = sel, ink outline, ink words;
+   pressed = raised (a selected control stays sel); on a raised surface the outline is ink-3 (these boards have no edge-3) */
+.strip,.view,.sortb,.chip,.dk,.ghost,.fc-in,.kchip,.fchip,.cchip,.sq,.lockb{border-color:var(--edge-2)}
+.strip,.view,.sortb,.chip,.dk:not(.solid),.ghost,.kchip,.fchip,.cchip,.sq,.lockb,.dock .ghost.dk{background:none}
+.strip,.view,.sortb,.chip,.dk,.ghost,.kchip,.fchip,.cchip,.sq,.lockb,.btn,.dock .dk{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.chip.on,.kchip.on,.fchip.on,.dk.on,.btn.ghost.vis,.pp .ghost.on{background:var(--sel);border-color:var(--ink);color:var(--ink)}
+.seg.on,.vbtn.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.sortb:active,.chip:active,.dk:not(.solid):active,.ghost:active,.kchip:active,.fchip:active,.cchip:active,.sq:active,.lockb:active,.seg:active,.vbtn:active{background:var(--raised)}
+.chip.on:active,.kchip.on:active,.fchip.on:active,.dk.on:active,.btn.ghost.vis:active,.seg.on:active,.vbtn.on:active{background:var(--sel)}
+.sheet .card .ghost{border-color:var(--ink-3)}
+/* settled: on raised, every outline is ink-3, AI-guess dashes and fields included (edge-2 2.48, dash 2.65 fail there);
+   a selected control keeps its ink outline */
+:is(.sheet .card,.jl) :is(.ghost,.chip,.kchip,.fchip,.cchip,.sq,.sortb,.field,.pickb,.dk:not(.solid)):not(.on){border-color:var(--ink-3)}
+
+.dk.solid{background:var(--act)}
+/* Insights: blocks 24 apart, section heads a light 20, data stays small and tabular */
+.ins{gap:var(--s5)}
+.ins .chead{min-height:0}
+.ins .chead h2.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+.nx-hero .t-title{font-size:26px;line-height:30px}
+.nx-bn,.nx-pct .t-head,.cleg .cchip .t-head{font-weight:var(--w-reg)}
+.nx-tile .t-head{font-size:18px;line-height:22px;font-weight:var(--w-light);letter-spacing:-.01em}
+.nx-big{gap:var(--s2)}
 /* lp:end */
 /* this board only */
 [data-off="true"]{opacity:.4;cursor:default}
+
+/* ==== round 6 · Today, refined · this board only (the add, band and pair steps, and Insights' own states) ==== */
+/* the add picker: inside a sheet a list of rows is the sheet's own card tone, rows parted by hair (as places and add) */
+.alist{gap:0}
+.alist .ahead{padding:var(--s4) 0 var(--s2)}
+.alist .ahead:first-of-type{padding-top:var(--s1)}
+.sprow{background:none;border-color:transparent;border-radius:0}
+.ahead+.sprow{border-radius:var(--r-l) var(--r-l) 0 0}
+.sprow:last-child,.sprow:has(+.ahead){border-bottom-left-radius:var(--r-l);border-bottom-right-radius:var(--r-l)}
+.sprow+.sprow{box-shadow:inset 0 1px 0 var(--hair)}
+.sprow.on{border-color:transparent;background:var(--sel);box-shadow:inset 0 0 0 2px var(--act-ink)}
+/* the picked circle sits on sel: act there is 2.48 in light, act-ink is 4.51 / 5.03 (its tick on-act 3.14 / 9.9) */
+.pick.on i{background:var(--act-ink);border-color:var(--act-ink)}
+.amain .rph{min-height:40px}
+.amain .rtx{padding:var(--s2) var(--s2) var(--s2) var(--s3)}
+.amain .t-head{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.sfoot{border-top-color:var(--hair)}
+/* the row you came to: ringed inside the panel */
+.rowt.hit{border-color:transparent;box-shadow:inset 0 0 0 2px var(--act-ink)}
+/* which do you like more: tone, names light, the New tag a plate */
+.pc{border-color:transparent}
+.pc-b .t-head,.tn-b .t-head{font-size:18px;line-height:22px;font-weight:var(--w-light);letter-spacing:-.01em}
+.newt{border-color:transparent;background:var(--sel);border-radius:var(--r-s)}
+/* where it landed: its neighbours sit on the sheet's own tone, parted by hair */
+.nb3{gap:0;background:none;border-radius:var(--r-l);overflow:hidden}
+.nr{background:none;border:0;border-radius:0}
+.nr+.nr{box-shadow:inset 0 1px 0 var(--hair)}
+.nr.me{background:var(--sel);box-shadow:inset 0 0 0 2px var(--act-ink)}
+.nr.gap{background:none;box-shadow:none}
+/* Insights' own states and Try this next cards */
+.aiw,.note2,.tn,.tn-e{border-color:transparent;border-radius:var(--r-l)}
 </style>
 </helmet>
 
@@ -1582,7 +1732,7 @@ function nxView(f, h) {
 const READ = INSIGHTS.archetype ? INSIGHTS : NX_READ;
 const TRY = TRY_NEXT.length ? TRY_NEXT : nxTry(PLACES, NEARBY); // [a nearby place, the ranked place it is like]
 // RA-13 · a start that opens scrolled. The offset is measured from the render (scratch/rv-lists-measure.mjs).
-const PRE = { link: 592 };
+const PRE = { link: 604 };
 // NEEDS SEED · a ranked beer’s style and country. The fixture’s list rows carry neither, so these are the
 // cast’s own beers rows (casts/full.rows.json), keyed by the row id: [style, country], both enum values.
 const BEER_FACTS = {"14853534":["STOUT","UNITED_STATES"],"47480936":["BLONDE_ALE","BELGIUM"],"f6a04340":["GEUZE","BELGIUM"],"1260b1f4":["INDIA_PALE_ALE","UNITED_STATES"],"0636310e":["SAISON","BELGIUM"],"36b6da2e":["PALE_ALE","BELGIUM"],"f3e49d85":["PALE_ALE","UNITED_STATES"],"dcc1fc17":["INDIA_PALE_ALE","UNITED_STATES"],"756583f8":["INDIA_PALE_ALE","UNITED_STATES"],"7a2e4b23":["PALE_ALE","UNITED_STATES"],"7e098b00":["HEFEWEIZEN","GERMANY"],"440979eb":["HELLES","GERMANY"],"83401d2c":["DOPPELBOCK","GERMANY"],"02ef0ac5":["STOUT","UNITED_STATES"],"353d3595":["CREAM_ALE","UNITED_STATES"],"3cdad913":["PILSENER_PILSNER_PILS","CZECH_REPUBLIC"],"bbbb677b":["PALE_ALE","UNITED_STATES"],"92b7e41c":["WITBIER","UNITED_STATES"],"00595901":["STOUT","IRELAND"]};

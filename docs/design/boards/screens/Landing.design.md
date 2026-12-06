@@ -106,3 +106,26 @@ a favorite. The plus reads "Rate a drink, or add an item".
 The cast block's item rows now hold the kit's item object at index 4 (`{t, style, variety | type |
 category | roast}`), written by `scratch/rv-home-Landing.mjs`. `styleFact()` reads it. 60 of the
 61 wines have a variety.
+
+## Refined (2026-12-05)
+
+Round 6 folded the four refinements (`style-explore/STYLES-4-refined.md`) into this board. The look
+changed; no state, control or word did (the rendered text of all eight states is unchanged).
+
+- **Type.** The greeting is 32/36 light on its own line, with "27 items" under it. "Home Cellar"
+  and the place name are 28/32 light. Section heads are 22/26 light. Tile names on the rails are 18/22
+  light; row names (Near, Recent activity) are 17/22 regular; data stays 13/16, tabular.
+- **Photos.** Rail tiles are 164×268. A photo fills its tile and the caption rides the fade at its
+  foot; "Open · 40%" moves to the top-left. An item with no photo is a label plate (glyph, the name
+  between two short rules); a place with no photo is one 64 px glyph in the well.
+- **Fewer outlines.** Tiles, rows, the place card, the offline row, the bar and the tab bar lose
+  their edge. Near and Recent activity are each one tonal panel, rows parted by hairlines, with the
+  photo or glyph in an inset well (40 px on Near, 56 px on activity rows).
+- **Controls keep a boundary (owner rule).** The field, the ghost buttons ("Rate the 2", "Show
+  more", "Scan menu"), the quick chips and the count strips have a 1 px `edge-2` outline (3:1 or
+  more). A selected segment is `sel` with an ink ring. "Rate a drink here" stays solid teal.
+- **Spacing.** Sections are 32 apart, a head has 12 under it; radii 4/6/8/16.
+- **Fixed under the new sizes.** On a rail tile the plate's glyph is 40 px and the gaps 8, so a
+  two-line name fits; under a pill the plate starts below it.
+
+Generator: `style-explore/r6/home-r6-build.py`.

@@ -132,3 +132,30 @@ over the camera follow the theme.
   attribute (RA-4).
 - An empty state's action is solid when it is the page's only way forward, and a ghost button when
   the page keeps its own primary.
+
+## Refined (2026-12-05)
+
+Round 6 folds "today, refined" (`style-explore/STYLES-4-refined.md`) into this board, plus the owner's
+mid-round rule that controls still look like controls. Look only: no state, control or word changed.
+
+- **The viewfinder stays dark in light theme**, as before. Sheets over it and the no-feed pages follow the
+  theme.
+- **Type.** Sheet titles (`Photos`, `Which one?`, `What is it?`, the not-yours sheet) are 24/28 at 300, −.015em.
+  Row names on the strip, the Photos sheet, catalog rows and the barcode card are 16.5/22 at 400. An
+  empty state's head is 20/24 at 300. A printed menu or recipe card keeps its printed type, because it
+  is part of the photograph.
+- **Containers lose their outline.** The sheet top loses its edge. The toast keeps today's edge, as the
+  other areas do. The Photos sheet's rows and `Which one?`'s catalog rows are one `card` panel each,
+  parted by inset hairlines (`r6/CONTROLS-STANDARD.md`).
+- **Controls keep a 3:1 boundary.** Ghost buttons, `Done`, the kind buttons and kind chips have a 1 px
+  `edge-2` outline on bg or card. On a raised surface the outline is `ink-3`. A selected chip is a `sel` fill with a
+  1 px ink outline. A thumb that asks or
+  failed keeps its ring, because the ring is the status.
+- **Radii.** 4 for thumbs, tags and plates; 6 for controls, pills and the mode tabs; 8 for the strip,
+  the barcode card, the menu cards and panels; 16 for sheet tops. The shutter and the 44 px discs stay
+  round.
+- **Spacing** is on the 4-8-12-16-24-32-48 scale on the strip, the barcode card, the menu cards, rows
+  and the mode row.
+- **No-photo thumbs** are one tonal well with the kind glyph, with no inner box.
+- The board notes (`Board note ·`, the simulated camera) keep their dashed scaffold outline. They are not
+  UI.

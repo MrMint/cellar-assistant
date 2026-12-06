@@ -86,3 +86,21 @@ in a two-line block; row names on one line; one mark at a line's end; the heart 
 
 All from `casts/full.json` and `full.rows.json`. Photos are the files `Cellars-Shelves` already uses. Nothing
 needs seed. Counts, nouns, labels, ranks and dates are computed in the script; the CAST block holds only rows.
+
+## Refined (2026-12-05)
+
+The rules are unchanged; the specimens now wear the refined look, so the meta line is shown at its
+refined size.
+
+- **The meta line.** Still `t-cap` (13 px), now on a 16 px line with 1–2 px between lines (it was 6),
+  under a large light name: cellar card names 24/28 light, tile names 18/22 light, row names 17/22
+  regular. Page titles ("Cellars", "Rows", "Nouns", "Labels") 34/38 light; section heads 22/26 light,
+  24 above and 12 below.
+- **Cellar cards.** The mosaic is 184 px; "Edit" moved down with it. No edge.
+- **Tiles.** 300 px, the photo filling the tile with the caption on a fade; no-photo items are plates.
+- **Rows.** Each group is one tonal panel, rows parted by hairlines, the glyph or photo in an inset
+  40 px well (the tier row).
+- **Controls keep a boundary (owner rule).** Field, sort, the Open chip, the type strip and "New"
+  have a 1 px `edge-2` outline; the selected segment is `sel` with an ink ring.
+
+Generator: `style-explore/r6/home-r6-build.py`.

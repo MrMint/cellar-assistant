@@ -58,3 +58,21 @@ It keeps the doors to it and the sheets a To finish row opens.
   a row in To finish (Add-bottle); a missing optional field is asked on the bottle page's check card.
 - The draft's **name, maker, style, strength, origin and barcode fields** moved behind `Edit details`.
 - `Open it` on a failed row: the row had two ways to open; `Try again` and dismiss remain.
+
+## Refined (2026-12-05)
+
+Round 6 applies "Today, refined" (`STYLES-4-refined.md`). It changes the look only: all 15 states keep every control and word.
+The shared layer is identical to Map's (RA-10).
+
+- **Type.** Sheet titles ("Where's this menu from?", "Add a place", "Which … bottle?") are 24/28 300. The bottle name on the draft is 28/32 300.
+  Section heads ("Near you", "To finish") are 20/24 300 in ink, and picker and hit rows are 17/22 400.
+- **Outlines off containers.** Sheets, the To finish rows and the picker's rows are tone and space. Hit rows have no fill of their own,
+  so `+1` sits on the sheet's card and is outlined at 3:1.
+- **Controls keep a boundary.** Kind chips, the year chip, `+1`, Open Settings, Add a place, Back label and the fields all have an edge-2 outline.
+  A selected kind or year takes the sel fill and an ink outline. Try again, Add a bottle, +1 bottle and Snap it again stay solid teal.
+- **The camera** is a keep-dark subtree. Its side controls and mode switch take the 6 radius. The shutter and the discs stay round,
+  and the carry tray's ghost sits on glass.
+- **Shape.** The kind glyph wells are the 4 plate, and the error stripe's end is 6.
+- **One control standard** (`r6/CONTROLS-STANDARD.md`): selected words are ink. A control fills raised while pressed, and a selected one stays sel.
+  A run of place rows is one panel parted by hairlines. On the dock and in a sheet that panel is the card surface itself.
+  No control sits on raised, so edge-2 serves everywhere.

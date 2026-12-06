@@ -120,3 +120,22 @@ New states:
 Jobs moved: `Open page` → the name row; `Add to a list` → `Rank it` (the band sheet; on a place of
 your own, a door to the list); the `Add a photo` row → slot 1 once visited, and the More sheet;
 the `Closed for good` box → the meta line; Share on an unapproved place → off.
+
+## Refined (2026-12-05)
+
+Round 6 applies "Today, refined" (`STYLES-4-refined.md`). It changes the look only: all 20 states keep every control and word.
+The shared layer is identical to Map's (RA-10).
+
+- **Type.** The place's name is 34/38 300, the same as the item page's name. Card heads ("Your rank", "Menu", "Under review") are 20/24 300 in ink.
+  The add-a-place sheet title is 24/28 300, and menu line names are 17/22 400.
+- **Outlines off containers.** Cards, the address card, the review and rejection boxes, the menu lines and the action bar are now tone only.
+  The action bar keeps its dock shadow.
+- **Controls keep a boundary.** Directions (ghost), the four action tiles, Edit and Delete, Scan a menu, All 11 lines, the kind chips and the suggested-kind chip all have an edge-2 outline.
+  A selected tile or kind (Visited, Coffee, Cocktail bar) takes the sel fill and an ink outline.
+  Rank it, Directions on your own place, Fix it and Add here stay solid teal.
+  Text links ("More kinds", "More details", "Stop", "Try again") keep the action ink.
+- **Space.** The page body is 24 apart, and the title block is 4 apart. Radii come from the 4/6/8/16 scale.
+- `page` still reaches Menu and the Google credit inside 844.
+- **One control standard** (`r6/CONTROLS-STANDARD.md`): selected words are ink. A control fills raised while pressed, and a selected one stays sel.
+  A run of place rows is one panel parted by hairlines. On the dock and in a sheet that panel is the card surface itself.
+  No control sits on raised, so edge-2 serves everywhere.

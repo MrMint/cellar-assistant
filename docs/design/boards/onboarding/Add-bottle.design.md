@@ -150,3 +150,29 @@ already in the cellar waits here.
 - A control that can be blocked takes the class `off` and `aria-disabled`, never the `disabled`
   attribute (RA-4).
 - The year is a fact on the meta line, never written into a name.
+
+## Refined (2026-12-05)
+
+Round 6 folds "today, refined" (`style-explore/STYLES-4-refined.md`) into this board, plus the owner's
+mid-round rule that controls still look like controls. Look only: no state, control or word changed.
+
+- **The shelf matches the reference shelf.** Tiles are 300 px tall, with a 12 px gap. A photo fills its
+  tile, and the caption sits on the fade at its foot. `Open · 50%` moves to the top-left. A no-photo
+  tile is a raised well with a 64 px drawn glyph. The `Added today` rail tile is 160 × 268 px: RA-6's
+  width with the reference's rail height. `Added today` and `A to Z` are section heads at 22/26 and
+  weight 300.
+- **The item page matches the reference item page.** The name is 34/38 at 300, blocks are 24 apart,
+  and `Sealed` is 26/30 at 300. The check card stays a raised panel. `Change` has an `ink-3` outline
+  (5.7:1 on raised), and `Looks right` stays solid teal.
+- **To finish.** The title is 28/32 at 300. The rows are one card panel parted by hairlines, as in the
+  tier list's bands, and row names are 16.5/22 at 400. Thumbs have radius 4. A no-photo thumb is one
+  tonal well. The `n to finish` row loses its outline (it is a row) and keeps its chevron.
+- **The draft sheet.** The item name beside the photo is 22/26 at 300. The sheet top loses its edge.
+  Fields keep their `edge-2` outline, and tags have radius 4.
+- **Controls keep a 3:1 boundary.** The sort button, the view switch, the `Open` chip, the type strip,
+  ghost buttons and kind chips have a 1 px `edge-2` outline on bg or card. A selected chip is a `sel` fill with a 1 px ink outline; a selected segment
+  is a `sel` fill with an inset ink ring. An unselected one has no fill and muted ink
+  (`r6/CONTROLS-STANDARD.md`).
+- **The toast** keeps today's edge, as the other areas do.
+- **The camera** is the Capture-Camera board's, refined the same way, and its viewfinder stays dark in
+  light theme.
