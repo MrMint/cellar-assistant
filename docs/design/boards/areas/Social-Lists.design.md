@@ -72,3 +72,28 @@ sign-up.
 - A person's name comes first only on someone else's thing.
 - Counts follow their heading; nothing is right-aligned against it.
 - The name on a shared list comes from the cast's user, never typed.
+
+## Refined (2026-12-05)
+
+Round 6 folded the four refinements into this board; all 11 states render with their text unchanged.
+Round 4 drew no lists index, so the cards follow the cellar card's rules.
+
+- **Type.** "Lists" is 34/38 light; section heads ("Yours", "From friends", "Discover") 22/26 light;
+  a list card's name 24/28 light, at most two lines; meta and names 13/16. The item and place pages
+  behind the Add sheet use round 4's item page: name 34/38 light, "Your rank" 20/24 light.
+- **Fewer outlines.** List cards, the failed Discover row, avatars, the share preview, the bars and
+  the signed-out page's boxes lose their edge; cards are `card` on `bg`, 32 between sections, 12
+  between cards.
+- **Controls (the round 6 control standard).** "New list", "Add to a list", "Visited", "Share",
+  "Scan a menu", "Try again" and "Sign in" are no fill + 1 px `edge-2`, r6. "Directions" and the
+  empty state's "New list" stay solid teal; "Try again" in a row and "Sign in" in the top bar stay
+  text actions in `act-ink`.
+- **Fixed under the new sizes.** The cards are taller, so `lists-more` and `lists-partial` were
+  measured again and now sit at the index's end (`PRE` 780 and 602).
+- **Not reachable.** The four-photo strip (120 tall) shows only when a list's top four all have
+  photos; the cast has none, so no state draws it.
+- **Settled rules (CONTROLS-STANDARD).** Empty-state heads are 20/24 light. On `raised`, every
+  outline is `ink-3`, fields and AI-guess dashes included; a selected chip keeps its ink outline.
+  Toasts keep their outline.
+
+Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`.

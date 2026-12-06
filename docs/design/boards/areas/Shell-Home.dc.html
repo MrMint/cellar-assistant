@@ -8,7 +8,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
 
 *{box-sizing:border-box}
@@ -30,6 +30,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
 --toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* Refined (2026-12-05): today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* ==== end of the token block ==== */
 
 .app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
 .t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
@@ -561,6 +566,194 @@ button.wm:active{background:var(--raised)}
 .kr .kw2{flex:none;width:90px;max-width:none;background:var(--sel);font-size:16px}
 .kr .ksp{max-width:none;font-size:16px}
 @media (prefers-reduced-motion:reduce){.caret{animation:none}}
+
+/* ==== Refined (2026-12-05): the shared style layer, as written by r4/refined/refined-build.py ==== */
+
+/* ==== style layer · Today, refined: reads tokens only; no raw colour below ======================== */
+
+/* ---- type: big and light for names, small and tabular for data --------------------------------- */
+.t-title{font-size:30px;line-height:34px;font-weight:var(--w-light);letter-spacing:-.022em}
+.t-score{font-weight:var(--w-thin);letter-spacing:-.04em}
+.t-quote{font-size:21px;line-height:29px;font-weight:var(--w-light);letter-spacing:-.005em}
+.t-head{font-weight:var(--w-med)}
+.t-cap{line-height:16px}
+.t-micro{font-weight:var(--w-med);letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---- shape: three radii, no pills, no rims ---------------------------------------------------- */
+.btn,.tbtn,.sortb,.chip,.strip,.view,.field,.dk,.dmore,.fc-in,.back,.xb,.ghost,.plus,.ttl-b,.cmpb,.opened,.quote,.crow,.onl{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.ccard,.tile,.card,.wl,.nb,.rows{border-radius:var(--r-l)}
+.pill,.rk,.wg,.mono,.pplate,.lbl{border-radius:var(--r-s)}
+.bmk{border-radius:1px}
+
+/* ---- surfaces: tone and space instead of outlines; fields keep their 3:1 edge ------------------ */
+.ccard,.tile,.card,.rowt,.wl,.nb,.strip,.view,.sortb,.chip,.dk,.ghost,.dmore,.fc-in,.mono,.lbl,.ava.oth,.wg.ava{border-color:transparent}
+.ccard,.tile{border-width:0}
+.ghost{background:var(--card)}
+.dmore{background:var(--raised)}
+.fc-in{background:var(--raised)}
+.chip.on,.fc.on .fc-in{border-color:transparent}
+.strip,.view{padding:1px}
+.tabs{border-top-color:transparent}
+.pbar::before{border-bottom-color:transparent}
+.bar{border-bottom-color:transparent}
+.dock{border-top-color:transparent}
+.wl>*+*{border-top-color:var(--hair)}
+.lrow{border-top-color:var(--hair)}
+.card .rule{background:var(--hair)}
+
+/* ---- the label plate: a no-photo item is a tonal well with its name set between two short rules - */
+.lbl.big{background:none;width:100%;height:100%;padding:var(--s3) var(--s2);gap:10px;justify-content:center}
+.lbl.big::before,.lbl.big::after{content:'';display:block;width:18px;height:1px;flex:none;background:var(--edge-2)}
+.lbl.big .pn{font-weight:var(--w-med);letter-spacing:.005em;color:var(--ink-2)}
+
+/* ================================ Cellars (index) ================================ */
+.ihdr{min-height:0;padding:var(--s5) var(--s4) var(--s4)}
+.ihdr h1{font-size:34px;line-height:38px}
+.pad{gap:var(--s4)}
+.pad>.sec-h{height:auto;padding-top:var(--s4);margin-bottom:-4px}
+.sec-h .t-head{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+.cmos{height:184px;gap:2px;background:var(--card)}
+.cm,.cm.none{background:var(--raised)}
+.cm .lbl.big{width:100%;height:100%;padding:var(--s3) 6px;gap:10px}
+.cm .lbl.big .pn{font-size:12px;line-height:15px;-webkit-line-clamp:4}
+.cbody{gap:4px;padding:14px var(--s4) var(--s4)}
+.cname{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em;padding-right:0}
+.cmeta{min-height:0}
+.cmeta>span:last-child{gap:1px}
+
+/* ================================ Shelf: photo-filled tiles ================================ */
+.top .bar{padding:var(--s1) var(--s4) var(--s3)}
+.hdr .ttl .t-title{font-size:28px;line-height:32px}
+.chip .t-head.num,.seg .t-head.num{font-weight:var(--w-reg);font-size:17px}
+.pad:has(.grid2){padding-top:var(--s1)}
+.grid2{gap:var(--s3)}
+.tile{height:300px;isolation:isolate;background:var(--raised)}
+.tile .tmain{flex:1;min-height:0;justify-content:flex-end}
+.tile .ph{flex:1 1 auto;height:auto;min-height:0;background:none}
+.tile .tx{gap:2px;padding:var(--s2) var(--s3) 2px}
+.tile .nm2{height:auto;max-height:44px;font-size:18px;line-height:22px;font-weight:var(--w-light);letter-spacing:-.01em}
+.tile .foot,.tile.sm .foot{height:40px;padding:0 var(--s3);border-top:0;background:none;overflow:visible}
+.tile .foot .t-head.num{font-weight:var(--w-reg)}
+.tile .openb{left:var(--s2);top:var(--s2);bottom:auto}
+/* no photo: one large drawn glyph in the well, the caption below it in the theme's inks */
+.tile .noph .lbl:not(.big){width:100%;height:100%;background:none}
+.tile .noph .lbl:not(.big)>svg.ic{width:64px;height:64px;stroke-width:1}
+/* a photograph fills the tile; the caption rides a fade of today's bg at its foot */
+.tile:has(.ph img){--ink:var(--x-oi);--ink-2:var(--x-oi2);--ink-3:var(--x-oi3);--gold:var(--x-ogold);--glyph:var(--x-oglyph);--heart:var(--x-oheart);color:var(--x-oi);background:var(--x-under)}
+.tile:has(.ph img) .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1}
+.tile:has(.ph img) .tx{padding-top:52px;background:linear-gradient(180deg,transparent,var(--x-fade2) 40px,var(--x-fade))}
+.tile:has(.ph img) .foot{background:var(--x-fade)}
+
+/* ================================ Item page ================================ */
+.pbody{gap:var(--s5)}
+.hero.bare+.pbody{margin-top:var(--s2)}
+.pt{gap:var(--s4);align-items:center}
+.pplate{width:72px;height:96px;gap:6px;background:var(--raised);border-color:transparent;color:var(--act-ink)}
+.pplate .ic{width:28px;height:28px}
+.pt-t{gap:6px}
+.pt-t h1{font-size:34px;line-height:38px;letter-spacing:-.025em}
+.pdesc{margin-top:-8px}
+.verdict{gap:6px}
+.rnum{font-size:64px;line-height:60px;margin-left:12px}
+.rt{height:64px}
+.quote .t-quote{line-height:30px}
+.card{padding:var(--s4);gap:var(--s3)}
+.lv>.t-title{font-size:26px;line-height:30px}
+.rank{gap:var(--s2)}
+.onl .t-head{font-size:18px;line-height:22px;font-weight:var(--w-light)}
+.rhead .t-micro{font-size:12px;line-height:16px}
+.psec{gap:var(--s3)}
+.psec .rhead h2.t-micro,.rank .rhead .t-micro{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+.ehead .t-micro,.card>.t-micro:first-child{font-size:13px;line-height:16px}
+.rev .t-head,.crow-t .t-head{font-weight:var(--w-reg);font-size:16.5px}
+.facts{gap:var(--s4) var(--s3)}
+.fct .t-head{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.mono{background:var(--raised)}
+.card .ghost{background:var(--raised)}
+.lrows{padding-top:var(--s1);padding-bottom:var(--s1)}
+.lrow{padding:10px 0}
+.lrow-h .t-head{font-weight:var(--w-reg)}
+
+/* ================================ Tier list ================================ */
+.ttl-b .t-title{font-size:28px;line-height:32px}
+.ttl-b{padding-top:var(--s3);gap:4px}
+.intro{gap:var(--s3);padding-bottom:var(--s2)}
+.list .sec-h{height:auto;min-height:56px;align-items:baseline;padding-top:var(--s5);padding-bottom:var(--s2);margin:0 -16px 0}
+.list .sec-h .t-head{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+.list .bmk{width:4px;height:20px;align-self:center;margin-top:6px}
+.sec+.sec{margin-top:0}
+.list .rows{gap:0;background:var(--card);overflow:hidden}
+.rowt{background:none;border-radius:0}
+.rowt+.rowt{box-shadow:inset 0 1px 0 var(--hair)}
+.rowt .rmain{min-height:60px}
+.rph{width:40px;min-height:40px;height:40px;align-self:center;margin-left:var(--s3);border-radius:var(--r-s)}
+.rtx{padding:var(--s2) var(--s3)}
+.rl>.t-head.line1{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.rk{font-weight:var(--w-reg)}
+.dk{background:var(--card)}
+.dk.solid{background:var(--act)}
+
+/* ================================ Home ================================ */
+.lhd{flex-direction:column;align-items:flex-start;gap:4px;padding:var(--s5) var(--s4) var(--s4)}
+.lhd h1{flex:none;max-width:100%;font-size:32px;line-height:36px}
+.secs{gap:var(--s6);padding-top:var(--s5)}
+.lh{min-height:44px;margin:0 0 -4px}
+.lh h2{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+.wr{min-height:60px}
+.wt .t-head{font-weight:var(--w-reg)}
+.wt{gap:1px}
+.wg{border-radius:var(--r-m)}
+.fb{border-left-color:var(--edge)}
+.rail{gap:var(--s3)}
+.tile.sm{width:164px;height:268px}
+.sm .lbl.big{width:100%;height:100%}
+.tile.sm .lbl.big{gap:10px}
+.tile.sm .lbl.big .pn{font-size:14px;line-height:18px}
+
+/* ================================ Map ================================ */
+.m-town{border-radius:var(--r-m)}
+.dock.snap{border-top-color:transparent}
+.nb{background:var(--card)}
+.l-h .t-head{font-size:20px;line-height:24px;font-weight:var(--w-light)}
+
+/* ---- chrome ----------------------------------------------------------------------------------- */
+.tab.on .t-micro{font-weight:600}
+
+/* ==== Refined (2026-12-05) · Shell-Home: this board's own parts, in the same style =================== */
+.kbar{border-bottom-color:transparent}
+/* parts no state draws (sheets, settings groups, stat cards): the same rules */
+.sheet{border-top-color:transparent;border-radius:var(--r-sheet) var(--r-sheet) 0 0}
+.pk-body{border-color:transparent}
+.box,.set,.stt{border-color:transparent}
+.set>*+*{border-top-color:var(--hair)}
+.ty{border-bottom-color:var(--hair)}
+.ev-d{border-color:transparent}
+.pickb{border-radius:var(--r-m)}
+.dngb{border-radius:var(--r-m)}
+
+/* rail plates: glyph, rules and a two-line name fit the 268 px tile, below any pill */
+.tile.sm .lbl.big{gap:var(--s2);padding:var(--s2)}
+.tile.sm .lbl.big>svg.ic{width:40px}
+.tile.sm .lbl.big .pn{-webkit-line-clamp:2}
+.tile.sm .ph:has(.pill) .noph{padding-top:24px}
+.tile.sm .ph:has(.pill) .lbl.big{padding:0 var(--s2)}
+
+/* ==== Refined (2026-12-05) · owner rule: a control looks like a control =============================
+   Outlines came off containers only (cards, tiles, rows, panels, bars). Every control keeps a boundary
+   of 3:1 or more: an edge-2 outline (3.62/3.09 on bg/card dark, 3.48/3.81 light), or the solid teal.
+   Selected is a fill and an ink outline; unselected is the outline alone, in muted ink. */
+.ghost,.sortb,.chip,.kchip,.qw,.sq,.jl,.strip,.view{background:none;border:1px solid var(--edge-2)}
+.card .ghost{background:none}
+.ghost,.sortb,.chip,.kchip,.qw,.sq,.jl{border-radius:var(--r-m)}
+.strip,.view{border-radius:var(--r-m);padding:1px}
+.seg,.vbtn{border-radius:var(--r-s)}
+.chip.on,.kchip.on{background:var(--sel);border-color:var(--ink);color:var(--ink)}
+.seg.on,.vbtn.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.kchip.guess{border-style:dashed;border-color:var(--dash)}
+.ghost:active,.sortb:active,.chip:active,.kchip:active,.qw:active,.sq:active,.jl:active,.seg:active,.vbtn:active{background:var(--raised)}
+.chip.on:active,.kchip.on:active,.seg.on:active,.vbtn.on:active{background:var(--sel)}
 </style>
 </helmet>
 

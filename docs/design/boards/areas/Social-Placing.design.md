@@ -102,3 +102,27 @@ they carry the sparkle and a date.
   Change both or neither.
 - Charts never wait on the AI, and the AI card is the only block with a loading state.
 - A count in a heading follows the heading (`Shape 113 places`).
+
+## Refined (2026-12-05)
+
+Round 6 folded the four refinements into this board; all 11 states render with their text unchanged.
+The list page and Insights arrive from Tier-list's `lp` block byte for byte (RA-12); this note covers
+only this board's own parts.
+
+- **The add picker.** Inside the sheet a list of rows is the sheet's own `card` tone, rows parted by
+  hairlines, as in places and add. Row names 17/22 regular; the picked row is `sel` with a 2 px
+  `act-ink` ring, and its tick circle is `act-ink` (`act` on `sel` is 2.48 in light). The empty
+  pick circle keeps its `edge-2` outline (3.09 / 3.81 on card).
+- **Which do you like more, and where it landed.** Cards lose their edge; names 18/22 light; the
+  New tag is a `sel` plate; the neighbours sit on the sheet's tone parted by hairlines, with your
+  row `sel` and ringed.
+- **Controls (the round 6 control standard).** As Tier-list: no fill + 1 px `edge-2`, r6; selected
+  `sel` + ink outline + ink words; "Add 1 beer", "Show 4 beers" and "Try again" in the failed sheet
+  stay solid teal.
+- **Fixed under the new sizes.** The band head is 56 tall now, so `link` lands at `PRE` 604, with
+  its first row flush under the head.
+- **Settled rules (CONTROLS-STANDARD).** Empty-state heads are 20/24 light. On `raised`, every
+  outline is `ink-3`, fields and AI-guess dashes included; a selected chip keeps its ink outline.
+  Toasts keep their outline.
+
+Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`, then `scratch/r6-lists-sync.mjs`.

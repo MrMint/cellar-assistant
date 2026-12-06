@@ -8,7 +8,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111015}
@@ -30,6 +30,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
 --toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* ==== end of the token block ==== */
 
 .app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
 .t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
@@ -547,6 +552,212 @@ button.ghead .ic{color:var(--glyph)}
 /* W-11 · plate text breaks between words; inside a word only when the word alone is wider than the plate */
 .lbl .pn{hyphens:manual;-webkit-hyphens:manual;overflow-wrap:break-word;word-break:normal;text-align:center}
 .cm .lbl.big{width:88%;height:80%}
+
+/* ==== style layer · Today, refined (the round 4 reference, unchanged): reads tokens only; no raw colour below ======================== */
+
+/* ---- type: big and light for names, small and tabular for data --------------------------------- */
+.t-title{font-size:30px;line-height:34px;font-weight:var(--w-light);letter-spacing:-.022em}
+.t-score{font-weight:var(--w-thin);letter-spacing:-.04em}
+.t-quote{font-size:21px;line-height:29px;font-weight:var(--w-light);letter-spacing:-.005em}
+.t-head{font-weight:var(--w-med)}
+.t-cap{line-height:16px}
+.t-micro{font-weight:var(--w-med);letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---- shape: three radii, no pills, no rims ---------------------------------------------------- */
+.btn,.tbtn,.sortb,.chip,.strip,.view,.field,.dk,.dmore,.fc-in,.back,.xb,.ghost,.plus,.ttl-b,.cmpb,.opened,.quote,.crow,.onl{border-radius:var(--r-m)}
+.seg,.vbtn{border-radius:var(--r-s)}
+.ccard,.tile,.card,.wl,.nb,.rows{border-radius:var(--r-l)}
+.pill,.rk,.wg,.mono,.pplate,.lbl{border-radius:var(--r-s)}
+.bmk{border-radius:1px}
+
+/* ---- surfaces: tone and space instead of outlines; fields keep their 3:1 edge ------------------ */
+.ccard,.tile,.card,.rowt,.wl,.nb,.strip,.view,.sortb,.chip,.dk,.ghost,.dmore,.fc-in,.mono,.lbl,.ava.oth,.wg.ava{border-color:transparent}
+.ccard,.tile{border-width:0}
+.ghost{background:var(--card)}
+.dmore{background:var(--raised)}
+.fc-in{background:var(--raised)}
+.chip.on,.fc.on .fc-in{border-color:transparent}
+.strip,.view{padding:1px}
+.tabs{border-top-color:transparent}
+.pbar::before{border-bottom-color:transparent}
+.bar{border-bottom-color:transparent}
+.dock{border-top-color:transparent}
+.wl>*+*{border-top-color:var(--hair)}
+.lrow{border-top-color:var(--hair)}
+.card .rule{background:var(--hair)}
+
+/* ---- the label plate: a no-photo item is a tonal well with its name set between two short rules - */
+.lbl.big{background:none;width:100%;height:100%;padding:var(--s3) var(--s2);gap:10px;justify-content:center}
+.lbl.big::before,.lbl.big::after{content:'';display:block;width:18px;height:1px;flex:none;background:var(--edge-2)}
+.lbl.big .pn{font-weight:var(--w-med);letter-spacing:.005em;color:var(--ink-2)}
+
+/* ================================ Cellars (index) ================================ */
+.ihdr{min-height:0;padding:var(--s5) var(--s4) var(--s4)}
+.ihdr h1{font-size:34px;line-height:38px}
+.pad{gap:var(--s4)}
+.pad>.sec-h{height:auto;padding-top:var(--s4);margin-bottom:-4px}
+.sec-h .t-head{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+.cmos{height:184px;gap:2px;background:var(--card)}
+.cm,.cm.none{background:var(--raised)}
+.cm .lbl.big{width:100%;height:100%;padding:var(--s3) 6px;gap:10px}
+.cm .lbl.big .pn{font-size:12px;line-height:15px;-webkit-line-clamp:4}
+.cbody{gap:4px;padding:14px var(--s4) var(--s4)}
+.cname{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em;padding-right:0}
+.cmeta{min-height:0}
+.cmeta>span:last-child{gap:1px}
+
+/* ================================ Shelf: photo-filled tiles ================================ */
+.top .bar{padding:var(--s1) var(--s4) var(--s3)}
+.hdr .ttl .t-title{font-size:28px;line-height:32px}
+.chip .t-head.num,.seg .t-head.num{font-weight:var(--w-reg);font-size:17px}
+.pad:has(.grid2){padding-top:var(--s1)}
+.grid2{gap:var(--s3)}
+.tile{height:300px;isolation:isolate;background:var(--raised)}
+.tile .tmain{flex:1;min-height:0;justify-content:flex-end}
+.tile .ph{flex:1 1 auto;height:auto;min-height:0;background:none}
+.tile .tx{gap:2px;padding:var(--s2) var(--s3) 2px}
+.tile .nm2{height:auto;max-height:44px;font-size:18px;line-height:22px;font-weight:var(--w-light);letter-spacing:-.01em}
+.tile .foot,.tile.sm .foot{height:40px;padding:0 var(--s3);border-top:0;background:none;overflow:visible}
+.tile .foot .t-head.num{font-weight:var(--w-reg)}
+.tile .openb{left:var(--s2);top:var(--s2);bottom:auto}
+/* no photo: one large drawn glyph in the well, the caption below it in the theme's inks */
+.tile .noph .lbl:not(.big){width:100%;height:100%;background:none}
+.tile .noph .lbl:not(.big)>svg.ic{width:64px;height:64px;stroke-width:1}
+/* a photograph fills the tile; the caption rides a fade of today's bg at its foot */
+.tile:has(.ph img){--ink:var(--x-oi);--ink-2:var(--x-oi2);--ink-3:var(--x-oi3);--gold:var(--x-ogold);--glyph:var(--x-oglyph);--heart:var(--x-oheart);color:var(--x-oi);background:var(--x-under)}
+.tile:has(.ph img) .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1}
+.tile:has(.ph img) .tx{padding-top:52px;background:linear-gradient(180deg,transparent,var(--x-fade2) 40px,var(--x-fade))}
+.tile:has(.ph img) .foot{background:var(--x-fade)}
+
+/* ================================ Item page ================================ */
+.pbody{gap:var(--s5)}
+.hero.bare+.pbody{margin-top:var(--s2)}
+.pt{gap:var(--s4);align-items:center}
+.pplate{width:72px;height:96px;gap:6px;background:var(--raised);border-color:transparent;color:var(--act-ink)}
+.pplate .ic{width:28px;height:28px}
+.pt-t{gap:6px}
+.pt-t h1{font-size:34px;line-height:38px;letter-spacing:-.025em}
+.pdesc{margin-top:-8px}
+.verdict{gap:6px}
+.rnum{font-size:64px;line-height:60px;margin-left:12px}
+.rt{height:64px}
+.quote .t-quote{line-height:30px}
+.card{padding:var(--s4);gap:var(--s3)}
+.lv>.t-title{font-size:26px;line-height:30px}
+.rank{gap:var(--s2)}
+.onl .t-head{font-size:18px;line-height:22px;font-weight:var(--w-light)}
+.rhead .t-micro{font-size:12px;line-height:16px}
+.psec{gap:var(--s3)}
+.psec .rhead h2.t-micro,.rank .rhead .t-micro{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+.ehead .t-micro,.card>.t-micro:first-child{font-size:13px;line-height:16px}
+.rev .t-head,.crow-t .t-head{font-weight:var(--w-reg);font-size:16.5px}
+.facts{gap:var(--s4) var(--s3)}
+.fct .t-head{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.mono{background:var(--raised)}
+.card .ghost{background:var(--raised)}
+.lrows{padding-top:var(--s1);padding-bottom:var(--s1)}
+.lrow{padding:10px 0}
+.lrow-h .t-head{font-weight:var(--w-reg)}
+
+/* ================================ Tier list ================================ */
+.ttl-b .t-title{font-size:28px;line-height:32px}
+.ttl-b{padding-top:var(--s3);gap:4px}
+.intro{gap:var(--s3);padding-bottom:var(--s2)}
+.list .sec-h{height:auto;min-height:56px;align-items:baseline;padding-top:var(--s5);padding-bottom:var(--s2);margin:0 -16px 0}
+.list .sec-h .t-head{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+.list .bmk{width:4px;height:20px;align-self:center;margin-top:6px}
+.sec+.sec{margin-top:0}
+.list .rows{gap:0;background:var(--card);overflow:hidden}
+.rowt{background:none;border-radius:0}
+.rowt+.rowt{box-shadow:inset 0 1px 0 var(--hair)}
+.rowt .rmain{min-height:60px}
+.rph{width:40px;min-height:40px;height:40px;align-self:center;margin-left:var(--s3);border-radius:var(--r-s)}
+.rtx{padding:var(--s2) var(--s3)}
+.rl>.t-head.line1{font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.rk{font-weight:var(--w-reg)}
+.dk{background:var(--card)}
+.dk.solid{background:var(--act)}
+
+/* ================================ Home ================================ */
+.lhd{flex-direction:column;align-items:flex-start;gap:4px;padding:var(--s5) var(--s4) var(--s4)}
+.lhd h1{flex:none;max-width:100%;font-size:32px;line-height:36px}
+.secs{gap:var(--s6);padding-top:var(--s5)}
+.lh{min-height:44px;margin:0 0 -4px}
+.lh h2{font-size:22px;line-height:26px;font-weight:var(--w-light);letter-spacing:-.01em}
+.wr{min-height:60px}
+.wt .t-head{font-weight:var(--w-reg)}
+.wt{gap:1px}
+.wg{border-radius:var(--r-m)}
+.fb{border-left-color:var(--edge)}
+.rail{gap:var(--s3)}
+.tile.sm{width:164px;height:268px}
+.sm .lbl.big{width:100%;height:100%}
+.tile.sm .lbl.big{gap:10px}
+.tile.sm .lbl.big .pn{font-size:14px;line-height:18px}
+
+/* ================================ Map ================================ */
+.m-town{border-radius:var(--r-m)}
+.dock.snap{border-top-color:transparent}
+.nb{background:var(--card)}
+.l-h .t-head{font-size:20px;line-height:24px;font-weight:var(--w-light)}
+
+/* ---- chrome ----------------------------------------------------------------------------------- */
+.tab.on .t-micro{font-weight:600}
+
+/* ==== round 6 · cellars: the same rules on components the reference did not draw ==== */
+/* ---- owner rule (mid-round) and the lead's CONTROLS-STANDARD: buttons still look like buttons.
+   Outlines come off containers only. An outlined control is no fill + 1 px edge-2, radius 6
+   (3.62 on bg, 3.09 on card dark; 3.48 / 3.81 light). Selected chip: sel fill + 1 px ink outline +
+   ink text; selected segment: sel fill + inset 1 px ink ring + ink text. Segmented strips are
+   outlined as a group (r6), segments r4. Primary stays solid teal; text actions keep act-ink.
+   Pressed: raised fill; a selected control stays sel. AI-guess chip keeps its dashed dash edge. --- */
+.ghost,.card .ghost,.sheet .ghost,.sortb,.chip,.kchip,.sq,.jl,.strip,.view,.sbt{background:none;border:1px solid var(--edge-2)}
+.ghost,.sortb,.chip,.kchip,.sq,.jl{border-radius:var(--r-m)}
+.strip,.view{border-radius:var(--r-m);padding:1px;height:auto}
+.seg,.vbtn{border-radius:var(--r-s)}
+.chip.on,.kchip.on{background:var(--sel);border-color:var(--ink);color:var(--ink)}
+.seg.on,.vbtn.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.kchip.guess{border-style:dashed;border-color:var(--dash)}
+.ghost:active,.sortb:active,.chip:active,.kchip:active,.sq:active,.jl:active,.seg:active,.vbtn:active,.sbt:active{background:var(--raised)}
+.chip.on:active,.kchip.on:active,.seg.on:active,.vbtn.on:active{background:var(--sel)}
+/* on the camera's glass over a bright photo edge-2 drops to 2.46:1; these use ink-3 (keep-dark: #aea9bd) */
+.stage .ghost,.plc .ghost,.carry .ghost{background:none;border-color:var(--ink-3)}
+/* disabled: the same control at 40% (KIT); solid edge-2 kept, RA-4 aria-disabled pattern */
+.ghost:disabled,.ghost[aria-disabled="true"]{border-style:solid;opacity:.4;cursor:default}
+.ghost[aria-disabled="true"]:active{background:none}
+
+/* ---- list rows: one tonal panel per group, parted by hairlines (the tier list's grouped panel) ---- */
+.rows:has(.rowt){gap:0;background:var(--card);border-radius:var(--r-l);overflow:hidden}
+.rows:has(.rowt) .rowt{background:none;border:0;border-radius:0}
+.rows:has(.rowt) .rowt+.rowt{box-shadow:inset 0 1px 0 var(--hair)}
+.ghead .t-head,.ghead h2.t-head,.gnm .t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+
+/* ---- containers the reference did not draw: tone and space, no outline ---------------------------- */
+.box,.fi,.stt,.og,.skc,.pk-body{border-color:transparent}
+.box,.fi,.stt,.og{border-radius:var(--r-l)}
+.panel{border-color:transparent;background:var(--bg)}
+.sheet{border-top-color:transparent}
+.efoot{border-top-color:transparent}
+.fscr,.sstat{border-color:transparent}
+.bmore,.bot+.bot,.bsk+.bsk,.set>*+*{border-top-color:var(--hair)}
+.wnote{border-left-color:var(--hair)}
+
+/* ---- fields: keep the 3:1 edge; radius 6 like every control -------------------------------------- */
+.field,.pickb,.ta,.note,.inp{border-radius:var(--r-m)}
+
+/* ---- the "In your cellars" and "Finished" badges ride the top-left, like "Open · 50%" ------------- */
+.tile .pill.fin,.tile .pill.here{left:var(--s2);top:var(--s2);bottom:auto}
+
+/* ---- empty, error and permission states: the head is 20/24 at 300 (CONTROLS-STANDARD, settled) ---- */
+.empty .t-head,.blk2 .t-title,.perm .t-title{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+
+/* the recipe hero plate is a container: tone, no outline */
+.plate{border-color:transparent}
+/* sheet titles: 24/28 300, the value the other areas use; the global t-title is unchanged */
+.sheet-h .t-title,.bsh .t-title{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+/* tappable text looks tappable (owner rule): the opened date and the friends/everyone average */
+.opened,.cmpb,.cmpb .t-cap{color:var(--act-ink)}
 </style>
 </helmet>
 

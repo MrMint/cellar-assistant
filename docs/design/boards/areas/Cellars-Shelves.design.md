@@ -77,3 +77,17 @@ All 21 keep their names and still render: index, index-loading, index-error, emp
 - **"Make cellar"** is dimmed until the cellar has a name (`aria-disabled`, RA-4).
 - **Photos on the lead shelf (S20):** see `NEEDS_SEED_PHOTO` after `CAST:end`; stand-ins until the seed has photos.
 - **Not done:** P19 (a friend's shelf does not say whose stars are empty), S21 (declined: kit-rules §1 ends a long meta line in an ellipsis), W-15.
+
+## Refined (2026-12-05)
+
+The board now carries the round 4 Track A "Today, refined" layer (`style-explore/STYLES-4-refined.md`), unchanged from `r4/refined/refined-build.py`, plus a round 6 cellars block and the lead's control standard (`style-explore/r6/CONTROLS-STANDARD.md`). Palette unchanged; new token values are added inside the token block (spacing 4 8 12 16 24 32 48, radii 4/6/8/16, weights 200/300/400/500, the photo fade and the photo-caption inks). No state, control or word was removed.
+
+- Cellars: page title 34/38 300, cellar card names 24/28 300, mosaic 184 px with portrait cells and label plates.
+- Shelf: photo-filled 300 px tiles, 12 px gap, caption on the fade; `Open · 50%`, `In your cellars` and `Finished` badges ride the top-left.
+- No-photo tiles are the label plate with a 64 px drawn glyph.
+- List views (Finished, Elsewhere, Makers) are one `card` panel per group with hairlines, 40 px inset thumb; group heads are 20/24 300.
+- The sort button, count strip, view switch and filter chips are outlined controls.
+- Controls keep a 3:1 boundary (owner rule): outlined controls are no fill + 1 px `edge-2`, radius 6; a selected chip is `sel` + 1 px ink outline + ink; a selected segment is `sel` + inset 1 px ink ring + ink; segmented strips are outlined as a group. Primary stays solid teal. Fields keep their `edge-2` outline. Toasts keep their outline.
+- Containers lose their outline: cards, tiles, rows, sheets, the share card, the recipe plate, panels. Lists of rows are one `card` panel with `hair` lines between rows.
+- Empty, error and permission heads are 20/24 at 300.
+- Lined up with the other areas: sheet titles (`.sheet-h`, `.bsh`) are 24/28 300, letter-spacing -.015em, while the global `t-title` stays 30/34. The opened or added date (`Opened Jul 15 ›`) and the friends/everyone average are `act-ink` text, because anything tappable must look tappable. A disabled ghost button is the same control at 40% opacity, keeping its solid `edge-2` outline (`aria-disabled`, RA-4).

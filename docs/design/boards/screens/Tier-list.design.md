@@ -133,3 +133,26 @@ Insights loading, AI off and too-few are drawn on Social-Placing (`insights-load
 - The scrubber is left, low, and only above 20 rows.
 - The dock is a bar, never floating; one solid button in it.
 - The PLACES/NEARBY/INSIGHTS cast block and the `nx` block stay byte-identical with Social-Placing.
+
+## Refined (2026-12-05)
+
+Round 6 folded the four refinements into this board. The list page is round 4's tier-list section
+(`style-explore/r4/refined/`) to the pixel; all 17 states render with their text unchanged. Every
+rule sits inside the `lp` block, so Social-Placing's list page carries it byte for byte (RA-12).
+
+- **Type.** The list title is 28/32 light; band heads 24/28 light with a 4×20 band mark; row names
+  17/22 regular; data 13/16 tabular. Insights heads are 20/24 light, standout numbers thin.
+- **One tonal panel per band.** A band's rows are one `card` panel (r8), parted by hairlines; row
+  thumbs are 40×40 r4 wells. A picked or arrived-at row is ringed inside its panel (2 px `act-ink`).
+- **Fewer outlines.** Rows, panels, Insights cards, the bar, the dock and the sheet's top lose
+  their edge; sheets keep 16 top corners and a light 24/28 title.
+- **Controls (the round 6 control standard).** Ghost, Rank, dock buttons, chips, the view switch and
+  the Rankings/Insights strip are no fill + 1 px `edge-2`, r6; segments r4. Selected is `sel`, an
+  ink outline (a 1 px inset ink ring on a segment) and ink words; pressed is `raised`. "Add a
+  place" and "Show N places" stay solid teal; a control on `raised` is outlined in `ink-3`.
+- **Fixed under the new sizes.** The pre-scrolled steps still land where they did.
+- **Settled rules (CONTROLS-STANDARD).** Empty-state heads are 20/24 light. On `raised`, every
+  outline is `ink-3`, fields and AI-guess dashes included; a selected chip keeps its ink outline.
+  Toasts keep their outline.
+
+Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`, then `scratch/r6-lists-sync.mjs`.

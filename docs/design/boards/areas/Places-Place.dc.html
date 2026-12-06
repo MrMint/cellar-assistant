@@ -8,7 +8,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111015}
@@ -29,6 +29,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
 --toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* round 6 · Today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* a control's outline on the map follows the map look: today's edge-2, dark and light */
+.app{--mp-ctl-edge:#71678a}
+.app.lite{--mp-ctl-edge:#867f99}
+/* ==== end of the token block ==== */
 /* ---- board tokens: map-marker shadows the kit has no token for ------------------------------ */
 .app{
 --sh-pin:0 2px 6px rgba(4,3,8,.55);--sh-pin-own:0 0 0 1px rgba(17,16,21,.7),0 3px 8px rgba(4,3,8,.6);--sh-pin-on:0 3px 10px rgba(4,3,8,.7);
@@ -451,6 +459,85 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pbody>.bnote{display:block;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center}
 .scr.at-foot .pbody>:last-child{scroll-initial-target:nearest}
 @media (prefers-reduced-motion: reduce){.m-halo{animation:none;opacity:.5}.m-pin,.m-disc,.m-tag,.m-pt,.m-shot{transition:none}}
+
+/* ==== round 6 · Today, refined (2026-12-05) ==== */
+/* ---- type: big and light for names, small and tabular for data (STYLES-4-refined, the type table) - */
+.t-title{font-size:30px;line-height:34px;font-weight:var(--w-light);letter-spacing:-.022em}
+.t-quote{font-size:21px;line-height:29px;font-weight:var(--w-light);letter-spacing:-.005em}
+.t-head{font-weight:var(--w-med)}
+.t-cap{line-height:16px}
+.t-micro{font-weight:var(--w-med);letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+.tab.on .t-micro{font-weight:600}
+/* a place's name on its page: the item page's name (34/38 300) */
+.tt>h1.t-title,.pg-h>.t-title{font-size:34px;line-height:38px;letter-spacing:-.025em}
+/* a name on a card or a draft: 28/32 300; a sheet's title: 24/28 300 */
+.qc-ht>.t-title,.dt>.t-title{font-size:28px;line-height:32px;letter-spacing:-.02em}
+.sheet-h .t-title,.ah>.t-title,.pt-t>.t-title{font-size:24px;line-height:28px;letter-spacing:-.015em}
+/* the big rank chip's number: large and light, like the score */
+.rk.big.t-title{font-size:24px;line-height:28px;letter-spacing:-.01em}
+/* section heads: 20/24 300, in ink */
+.l-h>h2.t-head,.d-sum>h2.t-head,.rhead .hc>.t-micro,.ghead>.t-micro,.sec.t-micro,
+.pg-list>.t-micro,.pg>.card>.t-micro,.rkh>.t-micro,.pbody>.card>.t-micro:first-child,.card-h.hc>.t-micro{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+/* labels of data stay small: the AI's suggestion labels, a field's label */
+.card-h>.ai.t-micro{font-size:13px;line-height:16px}
+/* row names: 17/22 400, so a long list scans */
+.nb .t-head.line1,.rl>.t-head.line1,.crow .t-head,.hit-t>.t-head,.srw .t-head:not(.val){font-weight:var(--w-reg);font-size:17px;line-height:22px}
+/* an empty state's line is a title */
+.empty>p.t-head,.d-none>p.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+
+/* ---- shape: 4 plates, badges and rank chips; 6 controls; 8 cards and tiles; 16 sheet tops -------- */
+.btn,.tbtn,.field,.back,.ibtn,.plus,.kchip,.fc-in,.qa,.qc-a,.dmore,.m-town,.m-stat,.pickb,.area,.inp,.sq,.addph,.p-addph{border-radius:var(--r-m)}
+.card,.box,.set,.hit,.mbox,.qph,.qc-ph,.p-ph,.pg-ph,.strip,.offl,.pg-note{border-radius:var(--r-l)}
+.rk,.rkc,.rkm,.th,.nb-ph,.hit-ph,.dph,.skth,.pill,.shint,.vf-pill,.wslot,.apill,.tag{border-radius:var(--r-s)}
+.rk.big,.rkc.big{border-radius:var(--r-m)}
+
+/* ---- surfaces: containers lose their outline (cards, rows, panels, bars) and are told apart by tone
+   and space. Controls keep a boundary (owner rule, 2026-12-05): no fill of their own, and a 1 px
+   edge-2 outline, 3:1 or more on bg and on card in both themes. Selected: the sel fill and an ink
+   outline, with ink words; unselected words are ink-2. Controls never sit on raised. ---------------- */
+.tabs{border-top-color:transparent}
+.dock,.sheet{border-top-color:transparent}
+.card,.box,.set,.mbox,.pg-note,.nb{border-color:transparent}
+.set>*+*,.jobw+.jobw{border-top-color:var(--hair)}
+.ghost,.kchip,.fc-in,.qa,.qc-a,.dmore,.sq,.addph,.p-addph,.hit-go{background:none;border:1px solid var(--edge-2)}
+.kchip.on,.fc.on .fc-in,.qa.on,.ghost.on,.btn.ghost.on{background:var(--sel);border-color:var(--ink)}
+.kchip.guess{border-style:dashed;border-color:var(--dash)}
+.btn.ghost.dng,.dngb{border-color:var(--dng);background:none}
+/* a place row: no box, the 54 px well and the name; rows stay where they were */
+.nb{background:none}
+/* no-photo faces under 75 px: the kind glyph in the well, no inner box */
+.th .lbl,.dph .lbl,.hit-ph .lbl,.fth .lbl,.tray .lbl{width:100%;height:100%;background:none;border:0}
+/* controls drawn on the map follow the map look: an outline at 3:1 on the map's paper */
+.m-town,.m-stat{border-color:var(--mp-ctl-edge)}
+.m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),var(--sh-map)}
+/* the one control standard (r6/CONTROLS-STANDARD.md): selected words are ink; pressed fills raised,
+   a selected control stays sel while pressed, a switched-off tile stays unfilled */
+.kchip.on,.fc.on .fc-in,.qa.on,.ghost.on,.btn.ghost.on{color:var(--ink)}
+.ghost:active,.kchip:active,.fc:active .fc-in,.qa:active,.qc-a:active,.dmore:active,.sq:active,.hit-go:active,.addph:active,.p-addph:active{background:var(--raised)}
+.kchip.on:active,.fc.on:active .fc-in,.qa.on:active,.ghost.on:active,.btn.ghost.on:active{background:var(--sel)}
+.qa.off:active,.qc-a.off:active{background:none}
+/* a list of rows is one panel parted by hairlines; on the dock and in a sheet the surface is already
+   card, so the surface is the panel */
+.l-rows{gap:0}
+.l-rows>.nb{border-radius:0}
+.nb+.nb{box-shadow:inset 0 1px 0 var(--hair)}
+
+/* ---- spacing: the scale is 4 8 12 16 24 32 48 ----------------------------------------------------- */
+.card{padding:var(--s4);gap:var(--s3)}
+.qc,.qk{gap:var(--s3)}
+
+/* ==== Places-Place ==== */
+.pbody{gap:var(--s5)}
+.pbody>.tt{gap:var(--s1)}
+.fpg{gap:var(--s5)}
+.dhead{gap:var(--s3)}
+.rhead{min-height:32px;color:var(--ink)}
+.ghead{padding:var(--s5) 0 var(--s2);color:var(--ink-3)}
+.clr{border-radius:0 var(--r-m) var(--r-m) 0}
+.abar{border-top-color:transparent;box-shadow:var(--sh-dock)}
+.mline{border-top-color:var(--hair)}
+/* ==== end of round 6 ==== */
 </style>
 </helmet>
 <div class="app {{themeCls}}" style="width: 390px; height: 844px">

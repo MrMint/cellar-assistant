@@ -155,3 +155,24 @@ goes to Landing's results in the chosen scope); "Clear" (toast "Recents cleared"
 - Recent searches and opens (the Search step stands in three rows built from the cast).
 - Reads that block landing, for "N to finish" (the cast's two are items missing details, which RA-11 says would not queue).
 - Recent friend rows with photos, and friends with no activity (kept from the first pass).
+
+## Refined (2026-12-05)
+
+Round 6 folded the four refinements into this board. The shared layer is exactly the one the
+round 4 reference (`style-explore/r4/refined/Shell-Home-refined.dc.html`) put on this board; all
+eleven states render, with their rendered text unchanged.
+
+- **Type.** The greeting is 32/36 light with "225 items" under it. Section heads ("Waiting on you",
+  "Open", "Drink soon", "Friends ranked") are 22/26 light. Rail names 18/22 light, row names regular,
+  data 13/16 tabular.
+- **Photos.** Rail tiles 164×268, photo filling the tile with the caption on a fade; no-photo items
+  are label plates.
+- **Fewer outlines.** The waiting list, feed lists, tiles and the bar lose their edge; rows inside a
+  panel are parted by hairlines.
+- **Controls keep a boundary (owner rule).** Filter chips (feed, search) and ghost buttons ("Show
+  more", "Rate the 14") have a 1 px `edge-2` outline; a selected chip is `sel` with an ink outline.
+  The AI-guess chip keeps its dashes. Accept and Invite stay solid teal.
+- **Fixed under the new sizes.** The rail plate fits a two-line name (glyph 40, gaps 8) and starts
+  below "Past its best".
+
+Generator: `style-explore/r6/home-r6-build.py`.

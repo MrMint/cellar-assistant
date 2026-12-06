@@ -69,3 +69,17 @@ All 16 keep their names and still render: page, pour, pour-error, last-pour, rat
 - **Scrolled steps (RA-13):** `your-log` and `page-more` put a class on the scroller (`at-log`, `at-foot`); CSS `scroll-initial-target: nearest` on the target does the scroll in the static render. The script's scroll stays for the live canvas.
 - **Section labels** below the block are all `t-micro` muted: Your rank, Everyone, Your log, Seen at, About.
 - **Not done:** P9 (`edit`: empty description, type row clipped) and P10 (`band`: unlabelled counts).
+
+## Refined (2026-12-05)
+
+The board now carries the round 4 Track A "Today, refined" layer (`style-explore/STYLES-4-refined.md`), unchanged from `r4/refined/refined-build.py`, plus a round 6 cellars block and the lead's control standard (`style-explore/r6/CONTROLS-STANDARD.md`). Palette unchanged; new token values are added inside the token block (spacing 4 8 12 16 24 32 48, radii 4/6/8/16, weights 200/300/400/500, the photo fade and the photo-caption inks). No state, control or word was removed.
+
+- **This is the item page model (RA-14).** Title 34/38 300; score 64/60 200; owner's note 21/30 300; blocks 24 apart.
+- The add-photo slot is a 72x96 portrait plate, tonal, `Add photo` in act-ink.
+- "Your rank", "Your log" and "Seen at" are 20/24 300 section heads; "Your rating · Nov 5", "Everyone" and "About" stay small because they label data.
+- The bottle block's status is 26/30 300; history and fact rows are 16.5–17/22 400.
+- Sheets (Pour, Check in, How was it?, band, freshness, edit) have no top edge; titles are 24/28 300. The pour sizes and check-in choices are outlined chips; the chosen size is the selected chip.
+- Controls keep a 3:1 boundary (owner rule): outlined controls are no fill + 1 px `edge-2`, radius 6; a selected chip is `sel` + 1 px ink outline + ink; a selected segment is `sel` + inset 1 px ink ring + ink; segmented strips are outlined as a group. Primary stays solid teal. Fields keep their `edge-2` outline. Toasts keep their outline.
+- Containers lose their outline: cards, tiles, rows, sheets, the share card, the recipe plate, panels. Lists of rows are one `card` panel with `hair` lines between rows.
+- Empty, error and permission heads are 20/24 at 300.
+- Lined up with the other areas: sheet titles (`.sheet-h`, `.bsh`) are 24/28 300, letter-spacing -.015em, while the global `t-title` stays 30/34. The opened or added date (`Opened Jul 15 ›`) and the friends/everyone average are `act-ink` text, because anything tappable must look tappable. A disabled ghost button is the same control at 40% opacity, keeping its solid `edge-2` outline (`aria-disabled`, RA-4).
