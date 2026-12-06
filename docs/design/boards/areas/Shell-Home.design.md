@@ -1,5 +1,103 @@
 # Shell-Home · design note (round A, part home, after the revision)
 
+## Round 8 (2026-12-06): Home states agree with Home; the shell grows a 5-slot tab bar
+
+Tab bar: **Home · Cellars · ＋ · Lists · Map**, 64 + 34 px, the current tab on a `sel` pill with a
+700 label. ＋ was the one teal fill; by the owner's ruling of 2026-12-06 it is **neutral**: same
+56×44 r8 shape, `raised` fill, 1.5 px `ink-3` ring, `ink` glyph, `sel` when pressed. It opens Capture with a context chip. Me is no tab: it is the
+avatar at the right of every tab root's header, badged with friend requests. The text below this
+section is round 7's and stays as history; where it disagrees, this section rules.
+
+### Which state draws what
+
+| State | Draws now |
+|---|---|
+| Home | Home's top (as Landing "home") with pull-to-refresh |
+| Waiting on you | **The To finish entry**, pressed: the job round 7 drew as a list of waiting rows is now one row to the To finish page |
+| AI busy | To finish reading: spinner well, "Reading 4 now · 2 need you"; toast "Your wine label is read · View" |
+| Loading | Home skeletons |
+| Offline | Strip; To finish "Waits for a connection" |
+| New person | No items: "Start with one item", one line, Add an item |
+| No friends | Activity with your own rows only, then an Invite a friend row |
+| Feed | **The full Activity page** (/activity): All · You · Friends, every kind of event, newest first; same-day check-ins grouped. Home shows this All list's first 6 rows |
+| Feed, scrolled | Activity scrolled: compact bar, older days |
+| Feed, empty | "Nothing from friends yet" under the Friends chip, See friends |
+| Search | Search focused: scope chips, Recent with Clear, keyboard |
+| Feed-pressed | Activity with a row pressed |
+| Feed, loading · Feed, error | Activity skeleton; the error frame with Try again |
+| Me | The Me hub: avatar, email, 4 counts, Friends (Lena's request with Accept, Friends, Invite a friend), Your taste (Taste profile, Your recap, Stamps) |
+| Me, accepting | Accept busy: spinner, aria-busy |
+| Me, scrolled | Your taste, Account (Settings, Edit profile), Sign out |
+| Search results | /search?q=whiskey: All plus a chip per kind with results (Items 3, Places 3, Recipes 4, Makers 2, Cellars 1); Items, Places, Recipes |
+| Search results, Places | The Places chip picked: only the 3 places |
+| Search results, scrolled | The All list's lower half: Recipes, Makers, Cellars |
+| Search, nothing found | "Nothing called "cognac"", the All chip only, Add it |
+| Search, loading · Search, error | Skeleton rows; the error frame with Try again |
+| Plus | ＋ opened: camera, chip "Into Home Cellar", Label · Menu · Recipe, shutter, Type it |
+| Plus, at a place | Same, chip "At Copper Still Cocktail Room" |
+
+### Doors
+
+Tab → that tab's root (Home stays put; a second tap scrolls it to the top). ＋ → Capture, label
+mode, with its context chip; the chip's × clears the context. Avatar → Me. Me: Lena → her profile;
+Accept → accepts in place (a toast with View); Friends → Friends page; Invite a friend → share
+sheet; Taste profile, Your recap, Stamps, Settings, Edit profile → their pages; Sign out → confirm
+sheet. Search: a recent → its page; Clear → clears with Undo; Cancel → back to Home; a result →
+its page; See all → that kind's list; Add it → Capture with the typed name. Activity: a row → item
+or place; bookmark → Want to try with Undo.
+
+### Accessibility
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab | link, aria-current=page on the lit one | "Home", "Cellars", "Lists", "Map" | switches tab |
+| ＋ | button | "Add, into Home Cellar" / "Add, at Copper Still Cocktail Room" | opens Capture |
+| Me avatar | link | "Me, 1 friend request" | pushes Me |
+| Scope chips (Search) | toggle button, aria-pressed, in group "Search in" | "Items" | narrows what is searched |
+| Result chips | tab in a tablist "Look in", aria-selected | "Places 3" | filters the list |
+| Search field, open | searchbox | "Search items, places, lists" | types; Clear empties it |
+| Recent row | link | the query | runs it |
+| Lena row | link (cover) | "Lena Okafor, wants to be friends. Open profile" | pushes the profile |
+| Accept | button | "Accept Lena Okafor" | aria-busy, then "Lena Okafor is a friend" |
+| Invite a friend | button, aria-haspopup=dialog | "Invite a friend" | opens the share sheet |
+| Activity chips | tab | "All", "You", "Friends" | filters |
+| Capture modes | tab | "Label", "Menu", "Recipe" | switches mode |
+| Shutter | button | "Take the photo" | captures |
+| Context chip × | button | "Not at Copper Still Cocktail Room" / "Not into Home Cellar" | clears it |
+
+### The activity feed (lead rulings, 2026-12-06)
+
+- **Home's Activity shows the same events as the Activity page's All:** your check-ins, ratings
+  and adds, and friends' check-ins, ratings and rankings, newest first. Home shows the first 6
+  rows, then See all. So friends reach Home: today's first rows are you, Test Two, Maya Chen.
+- **Several check-ins by one person on one day are one row,** placed at the newest of them:
+  "You checked in 2 · <place>" when one place, "Test Two checked in 3" otherwise; the title lists
+  the items, comma-separated, cut to one line; the lead shows the newest one's photo, or its glyph.
+  Ratings and adds are not grouped.
+- **Doors:** a grouped row opens **the day view**, which is the Activity page scoped to that person
+  and that day (same rows, a "Today · You" header, one row per check-in). A single check-in opens
+  its item. The day view is not drawn this round.
+- **One trailing control still:** a grouped row has the chevron, even for a friend (no bookmark:
+  which of 3 items would it save?). A friend's single row keeps the bookmark.
+- A grouped row's name: "You checked in 2, Today: Kenya Nyeri Gatomboya AA, Aceh Small Holders
+  Lot. Opens the day".
+
+### Desktop (next round)
+
+The tab bar becomes the side rail (Home, Cellars, Lists, Map, then ＋ as a full-width button, Me
+at the foot). Search results become a two-pane list and preview. Me becomes a settings-style
+two-column page. Not drawn this round.
+
+### Jobs moved
+
+- **Friend requests** move from Home to Me (badge on the avatar). One tap deeper; RA-18 asks for it.
+- **Waiting on you**: the per-row dismiss ×, Undo and More actions move to the To finish page
+  (Add-bottle owns it); Home keeps the count and the door.
+- **The friends feed** becomes the full Activity page; round 7's From friends and Friends ranked
+  are its Friends chip.
+- **Drink soon** goes to the Cellars index.
+
+
 Home is the main landing page (owner row N-09). Round A redrew the friends feed (N-10), drew the
 moment the search field is tapped (W-16), and applied the kit rules (`round-a/kit-rules.md`).
 Scan and Photo are unchanged (N-11). The revision answered the critic's list

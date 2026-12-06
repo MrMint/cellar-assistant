@@ -819,18 +819,174 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .ing{border-bottom-color:var(--hair)}
 .box,.fi,.stt,.set{border-color:transparent}
 .set>*+*{border-top-color:var(--hair)}
+/* ==== round 8 · R8-STANDARD (2026-12-06) ==== */
+/* §1 the frame: a 54 px status bar and a 34 px home inset; the tab bar is 64 + 34 */
+.stbar{position:absolute;left:0;right:0;top:0;z-index:60;height:54px;display:flex;align-items:center;justify-content:space-between;padding:2px 24px 0 44px;color:var(--ink);pointer-events:none}
+.stbar .sb-t{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stbar .sb-i{display:flex;align-items:center;gap:6px}
+.stbar svg{display:block;fill:currentColor}
+.stbar .sb-dim{opacity:.4}
+.stbar.on-photo{color:var(--on-glass)}
+.hind{position:absolute;left:50%;bottom:8px;z-index:60;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--ink);pointer-events:none}
+.scroll{top:54px;bottom:98px}
+.notabs .scroll{bottom:34px}
+.tabs{height:98px;padding-bottom:34px}
+.toast{bottom:110px}
+.sheet{max-height:778px;padding-bottom:34px}
+.hdr2{margin-top:0}
+/* §3 the compact bar once the title has gone: 44 px under the status bar, bg at 92% with a blur */
+.cbar{position:absolute;left:0;right:0;top:0;z-index:7;height:98px;display:flex;align-items:center;justify-content:center;padding:54px 16px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-bottom:1px solid var(--hair)}
+.cb-t{font-size:17px;line-height:22px;font-weight:var(--w-med)}
+/* RA-18 the pinned rows: compact page rows above your lists */
+.pins{display:flex;flex-direction:column;margin:0 16px var(--s5);background:var(--card);border-radius:var(--r-l);overflow:hidden}
+.pin{position:relative;min-height:48px;display:flex;align-items:center;gap:12px;padding:0 16px 0 12px;color:var(--ink);text-decoration:none}
+.pin+.pin::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--edge)}
+.pin .pin-w{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.pin .pin-n{flex:1;min-width:0}
+.pin .rchev,.lc .rchev{width:16px;height:16px;flex:none;color:var(--ink-3)}
+.pin:active,.pin.pressed{background:var(--raised)}
+.pin:active::before,.pin.pressed::before,.pin:active+.pin::before,.pin.pressed+.pin::before{opacity:0}
+.pin:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;border-radius:var(--r-l)}
+/* §2 a list card opens a page: a link, its chevron quiet (ink-3), the whole card pressed */
+a.lmain{color:inherit;text-decoration:none}
+.lc.pressed{background:var(--raised)}
+.lc.pressed .lmain{background:var(--raised)}
+.lr1 .ic{color:var(--ink-3)}
+/* pull to refresh: the spinner sits in the space the pull opened */
+.ptr{height:56px;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.spin{width:20px;height:20px;flex:none;border-radius:10px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin .8s linear infinite}
+.btn .spin{width:16px;height:16px;border-radius:8px}
+@keyframes r8spin{to{transform:rotate(1turn)}}
+[aria-busy="true"]{pointer-events:none}
+/* §4 empty and error: a 48 px glyph in a 96 px card disc, a 20/24 light head, one action */
+.disc{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.disc .ic{width:48px;height:48px;stroke-width:1.5}
+.sheet .disc{background:var(--raised)}
+.empty>p.t-head{font-size:20px;line-height:24px;font-weight:300;color:var(--ink)}
+/* §3 keyboard up: 336 px and a 44 px accessory bar; the sheet rises above it */
+.lpkb{position:absolute;left:0;right:0;bottom:0;z-index:40;height:380px;display:flex;flex-direction:column;gap:12px;padding:0 3px;background:var(--raised)}
+.kb-acc{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;margin:0 -3px;padding:0 16px;background:var(--card);border-top:1px solid var(--hair);color:var(--ink)}
+.kb-ch{display:flex;gap:16px;color:var(--ink-2)}
+.kb-r{display:flex;justify-content:center;gap:6px;padding:0 3px}
+.kb-r i{flex:0 0 32px;height:42px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:var(--card);color:var(--ink);font-style:normal;font-size:20px;line-height:24px}
+.kb-r .kb-f{flex:0 0 42px;background:var(--sel);font-size:16px}
+.kb-r .kb-w{flex:0 0 88px}
+.kb-r .kb-sp{flex:1;font-size:16px}
+.kb-r .kb-go{flex:0 0 88px;background:var(--act);color:var(--on-act)}
+.kbup .scrim .sheet{margin-bottom:380px;max-height:410px;padding-bottom:0}
+.kbup .sheet .acts.ft{position:sticky;bottom:0;z-index:2;margin-top:0;padding:8px 0;background:var(--card)}
+/* the shared page (no tab bar) sits under the status bar and above the home inset */
+.sfr{padding-top:54px;padding-bottom:34px;box-sizing:border-box}
+/* L4-06 skip links */
+.skip{position:absolute;left:16px;top:58px;z-index:80;height:44px;display:flex;align-items:center;padding:0 16px;border-radius:var(--r-l);background:var(--raised);color:var(--ink);text-decoration:none;transform:translateY(-200px)}
+.skip:focus-visible{transform:none;outline:2px solid var(--act-ink);outline-offset:2px}
+/* round 8 · subject pages (L3-01, L3-02): the drink page from Cellars-Pour `page`, the place page from Places-Place `page` */
+.app{--map-paper:#1c1c1e;--mp-ink:#ffffff;--mp-card:#26262b;--mp-road:#27272b;--mp-road-2:#313137;--mp-case:#1c1c1e;--mp-water:#15252f;--mp-park:#1b2a22}
+.app.light{--map-paper:#f2efe9;--mp-ink:#221f2a;--mp-card:#ffffff;--mp-road:#ffffff;--mp-road-2:#ffffff;--mp-case:#d9d3c7;--mp-water:#bdd7e7;--mp-park:#d5e4c6}
+.scr>.sbar{top:54px}
+.s8-hero{position:relative;height:240px;background:var(--raised);overflow:hidden}
+.s8-hero>img{width:100%;height:100%;object-fit:cover;display:block}
+.s8-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:96px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+.s8-hero .noph svg{width:56px;height:56px;stroke-width:1}
+.s8-body{position:relative;display:flex;flex-direction:column;gap:var(--s5);margin-top:-24px;padding:0 16px 32px}
+.s8-body.pl{margin-top:16px}
+.s8-tt{display:flex;flex-direction:column;gap:6px;min-width:0}
+.s8-tt>h1.t-title{font-size:34px;line-height:38px;letter-spacing:-.025em}
+.s8-body>.t-body{margin-top:-8px}
+.s8-lab{font-size:12px;line-height:16px;color:var(--ink-3)}
+.s8-ver{display:flex;flex-direction:column;gap:6px}
+.s8-rh,.s8-rkh{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px}
+.s8-rt{display:flex;align-items:center;height:64px}
+.s8-stars{display:flex;margin-left:-4px}
+.s8-st{position:relative;width:44px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.s8-st svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:1;stroke-linejoin:round}
+.s8-st-on{position:absolute;left:2px;top:4px;height:40px;display:block;overflow:hidden;color:var(--gold)}
+.s8-st-on svg{fill:currentColor}
+.s8-num{margin-left:12px;font-size:64px;line-height:60px}
+.s8-hrt{width:44px;height:44px;flex:none;margin:0 -10px 0 auto;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--ink-3)}
+.s8-hrt>svg.ic{width:24px;height:24px}
+.s8-hrt.on{color:var(--heart)}.s8-hrt.on .ic{fill:currentColor}
+.s8-rank{display:flex;flex-direction:column;gap:var(--s2)}
+.s8-card{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4);border-radius:var(--r-l);background:var(--card)}
+.s8-card.flush{padding:0;gap:0;overflow:hidden}
+.s8-card.adr{padding-top:8px;padding-bottom:8px}
+.s8-rrow{width:100%;min-height:64px;display:flex;align-items:center;gap:12px;padding:12px 16px;text-align:left;color:var(--ink)}
+.s8-rrow.in{min-height:56px;padding:8px 0;margin:-4px 0 -6px;border-radius:var(--r-l)}
+.s8-rrow:active{background:var(--raised)}
+.s8-rrow.in:active{box-shadow:-8px 0 0 var(--raised),8px 0 0 var(--raised)}
+.s8-rrow .grow,.s8-row .grow,.s8-adr .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.s8-rrow .t-head,.s8-row .t-head{font-size:17px;line-height:22px;font-weight:var(--w-reg)}
+.s8-tile{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.s8-unr{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px}
+.s8-unr.in{min-height:44px;padding:0;margin:-4px 0}
+.s8-unr .btn{flex:none;padding:0 14px}
+.s8-map{position:relative;display:block;width:100%;height:248px;padding:0;background:var(--map-paper);overflow:hidden}
+.s8-map:active{opacity:.92}
+.s8-base{position:absolute;left:0;top:0;width:390px;height:248px}
+.s8-base path,.s8-base rect{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.s8-base .bw{fill:var(--mp-water)}.s8-base .bp{fill:var(--mp-park)}
+.s8-base .b1{stroke:var(--mp-road);stroke-width:3}.s8-base .b2c{stroke:var(--mp-case);stroke-width:9}.s8-base .b2{stroke:var(--mp-road-2);stroke-width:7}
+.s8-pin{position:absolute;left:146px;top:96px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:20px;background:var(--mp-card);color:var(--mp-ink);box-shadow:0 0 0 3px var(--mp-ink)}
+.s8-pin .ic{stroke-width:1.9}
+.s8-adrw{display:flex;align-items:center;gap:12px}
+.s8-adr{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:48px;border-radius:8px;text-align:left;color:var(--ink)}
+.s8-adr>.ic{flex:none;color:var(--glyph)}
+.s8-adr:active{background:var(--raised)}
+.s8-dir{flex:none;padding:0 14px}
+.s8-acts{display:flex;gap:8px}
+.s8-qa{flex:1;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--edge-2);border-radius:var(--r-m);color:var(--ink)}
+.s8-qa .ic{color:var(--ink-2)}
+.s8-qa.on{background:var(--sel);border-color:var(--ink)}.s8-qa.on .ic{color:var(--ink)}
+.s8-qa.lv.on .ic{color:var(--heart);fill:currentColor}
+.s8-qa:active{background:var(--raised)}
+.s8-rows{display:flex;flex-direction:column;margin:-4px 0}
+.s8-row{position:relative;width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 0;color:var(--ink);text-align:left}
+.s8-row+.s8-row::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--edge)}
+.s8-row:active{background:var(--raised);box-shadow:-14px 0 0 var(--raised),14px 0 0 var(--raised)}
+.s8-row:active::before,.s8-row:active+.s8-row::before{display:none}
+.s8-row>.chev{flex:none;color:var(--ink-3)}
+.s8-th{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);background:var(--raised);color:var(--glyph)}
+/* ==== r8 sweep · tab bar: kit-rules' five slots (RA-18), Home · Cellars · ＋ · Lists · Map, 64 + 34 inset.
+   The lit tab: sel pill, ink label at 700, aria-current. ＋ is neutral (owner, 2026-12-06): raised fill, 1.5 px ink-3 ring,
+   ink glyph, sel when pressed. ==== */
+.tabs{height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card);border-top-color:transparent}
+.tabs .tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);text-decoration:none}
+.tabs .tab.on{color:var(--ink)}
+.tabs .tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tabs .tab.on .tg{background:var(--sel)}
+.tabs .tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.plus:active{background:var(--sel)}
+/* the Me avatar on a tab root (kit-rules me-avatar): pushes the Me page; the badge counts friend requests, in ink */
+.meb{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;margin:-4px -8px 0 0;text-decoration:none}
+.meb .ava{width:32px;height:32px;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
+.meb .badge{position:absolute;top:1px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+.cbar .meb{position:absolute;right:8px;top:54px;margin:0}
+/* r8 sweep · add-place re-diffed against the final Places-Place `page`: its card heads (Your rank, On your lists, Menu) are
+   20/24 300 ink section heads; "Not ranked" is body text; page-row chevrons are 16 px ink-3 with no trailing inset */
+.s8-body.pl .s8-rkh>.s8-lab,.s8-body.pl .s8-card>.s8-lab:first-child,.s8-body.pl .pp-cardh .t-micro{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+.s8-body.pl .s8-row>.chev{width:16px;height:16px;margin:0 0 0 12px;stroke-width:1.75}
 </style>
 </helmet>
-<div class="app {{themeCls}}" style="width: 390px; height: 844px" ref="{{setApp}}" tabIndex="-1" onKeyDown="{{onKey}}">
+<div class="app {{themeCls}} {{appCls}}" style="width: 390px; height: 844px" ref="{{setApp}}" tabIndex="-1" onKeyDown="{{onKey}}">
+<div class="stbar" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.3c2.4 0 4.6.9 6.3 2.5l1.2-1.3C13.5 1.6 10.9.6 8 .6S2.5 1.6.5 3.5l1.2 1.3C3.4 3.2 5.6 2.3 8 2.3zM8 5.7c1.5 0 2.9.6 3.9 1.5l1.2-1.3C11.8 4.7 10 4 8 4S4.2 4.7 2.9 5.9l1.2 1.3c1-.9 2.4-1.5 3.9-1.5zM8 11.4l2.4-2.5C9.8 8.3 8.9 8 8 8s-1.8.3-2.4.9z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="sb-dim" x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path class="sb-dim" d="M25 4.5v4c.8-.3 1.5-1.1 1.5-2s-.7-1.7-1.5-2z"></path></svg></span></div>
+<span class="hind" aria-hidden="true"></span>
+<sc-if value="{{hasTabs}}" hint-placeholder-val="{{true}}"><a class="skip t-head" href="#sl-tabs">Skip to the tabs</a></sc-if>
 
 <sc-if value="{{isLists}}" hint-placeholder-val="{{true}}">
 <div class="scr {{scrCls}}">
-<main class="scroll" ref="{{setScroller}}">
+<main class="scroll" ref="{{setScroller}}" onScroll="{{onIxScroll}}">
 <i class="pre" style="margin-top: {{pre}}" aria-hidden="true"></i>
-<header class="lhdr"><h1 class="t-title">Lists</h1><sc-if value="{{ix.hasNew}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head nbtn" onClick="{{openNew}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New list</button></sc-if></header>
+<sc-if value="{{ix.ptr}}" hint-placeholder-val="{{false}}"><div class="ptr" role="status" aria-label="Refreshing your lists"><span class="spin" aria-hidden="true"></span></div></sc-if>
+<header class="lhdr"><h1 class="t-title">Lists</h1><sc-if value="{{ix.hasNew}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head nbtn" onClick="{{openNew}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New list</button></sc-if><a href="#" class="meb" aria-label="Me, 1 friend request" onClick="{{tb.me}}"><span class="ava" aria-hidden="true">T</span><span class="badge num" aria-hidden="true">1</span></a></header>
+<nav class="pins" aria-label="Pinned">
+<sc-for list="{{pins}}" as="p" hint-placeholder-count="3">
+<a class="pin {{p.cls}}" href="#" aria-label="{{p.aria}}" onClick="{{p.open}}"><span class="pin-w" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{p.glyph}}"></path></svg></span><span class="t-body pin-n">{{p.name}}</span><span class="t-cap muted num">{{p.n}}</span><svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+</sc-for>
+</nav>
 
 <sc-if value="{{ix.offline}}" hint-placeholder-val="{{false}}">
-<div class="empty" role="alert"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><p class="t-head">Couldn’t load your lists</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head" onClick="{{ix.retry}}">Try again</button></div>
+<div class="empty" role="alert"><span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="t-head">Couldn’t load your lists</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head" onClick="{{ix.retry}}">Try again</button></div>
 </sc-if>
 
 <sc-if value="{{ix.loading}}" hint-placeholder-val="{{false}}">
@@ -848,10 +1004,10 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <section class="lsec" aria-label="Your lists">
 <sc-if value="{{ix.hasMine}}" hint-placeholder-val="{{true}}"><div class="sec-h"><h2 class="t-head">Yours</h2><span class="t-cap muted num">{{ix.mineN}}</span></div></sc-if>
 <sc-if value="{{ix.mineEmpty}}" hint-placeholder-val="{{false}}">
-<div class="empty"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><p class="t-head">No lists yet</p><button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openNew}}">New list</button></div>
+<div class="empty"><span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><p class="t-head">No lists yet</p><button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openNew}}">New list</button></div>
 </sc-if>
 <sc-for list="{{ix.mine}}" as="c" hint-placeholder-count="2">
-<article class="lc"><button class="lmain" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<article class="lc {{c.cls}}"><a class="lmain" href="#" aria-label="{{c.aria}}" onClick="{{c.open}}">
 <sc-if value="{{c.hasStrip}}" hint-placeholder-val="{{false}}"><span class="lstrip" aria-hidden="true"><sc-for list="{{c.strip}}" as="t" hint-placeholder-count="4"><span class="lth"><span class="noph {{t.phCls}}"><span class="lbl {{t.lblCls}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{t.glyph}}"></path></svg><span class="t-micro">{{t.name}}</span></span></span><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{t.photo}}" alt="" loading="lazy" draggable="false"></sc-if><sc-if value="{{t.hasRank}}" hint-placeholder-val="{{true}}"><span class="pill t-micro num">{{t.rank}}</span></sc-if></span></sc-for></span></sc-if>
 <span class="lbody">
 <span class="lr1"><span class="t-head line1">{{c.name}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></span>
@@ -859,18 +1015,18 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <sc-if value="{{c.hasTop}}" hint-placeholder-val="{{true}}"><span class="t-cap ltop">{{c.top}}</span></sc-if>
 <sc-if value="{{c.hasBands}}" hint-placeholder-val="{{true}}"><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="flex-grow: {{b.n}}"></i></sc-for></span></sc-if>
 </span>
-</button></article>
+</a></article>
 </sc-for>
 </section>
 
 <sc-if value="{{ix.hasFriends}}" hint-placeholder-val="{{true}}"><section class="lsec" aria-label="From friends">
 <div class="sec-h"><h2 class="t-head">From friends</h2><span class="t-cap muted num">{{ix.friendsN}}</span></div>
 <sc-for list="{{ix.friends}}" as="c" hint-placeholder-count="2">
-<article class="lc"><button class="lmain lmini" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<article class="lc {{c.cls}}"><a class="lmain lmini" href="#" aria-label="{{c.aria}}" onClick="{{c.open}}">
 <span class="ava oth m t-head" aria-hidden="true">{{c.ini}}</span>
 <span class="lbody"><span class="lr1"><span class="t-head line1">{{c.name}}</span></span><span class="lr2"><span class="t-cap num line1">{{c.meta}}</span></span><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="flex-grow: {{b.n}}"></i></sc-for></span></span>
 <svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-</button></article>
+</a></article>
 </sc-for>
 </section></sc-if>
 
@@ -879,16 +1035,17 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <sc-if value="{{ix.discErr}}" hint-placeholder-val="{{false}}"><div class="ierr" role="alert"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><span class="t-body">Couldn’t load these</span><button class="tbtn t-head" onClick="{{ix.retryDisc}}">Try again</button></div></sc-if>
 <sc-if value="{{ix.discLoading}}" hint-placeholder-val="{{false}}"><div class="skc sk" role="status" aria-label="Loading"><span class="lmini"><span class="ava m" style="background: var(--skel); border-color: var(--skel)"></span><span class="skt" style="flex: 1; padding: 0"><span class="skb" style="width: 64%"></span><span class="skb" style="width: 40%; height: 10px"></span></span></span></div></sc-if>
 <sc-for list="{{ix.disc}}" as="c" hint-placeholder-count="1">
-<article class="lc"><button class="lmain lmini" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<article class="lc {{c.cls}}"><a class="lmain lmini" href="#" aria-label="{{c.aria}}" onClick="{{c.open}}">
 <span class="ava oth m t-head" aria-hidden="true">{{c.ini}}</span>
 <span class="lbody"><span class="lr1"><span class="t-head line1">{{c.name}}</span></span><span class="lr2"><span class="t-cap num line1">{{c.meta}}</span></span><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="flex-grow: {{b.n}}"></i></sc-for></span></span>
 <svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
-</button></article>
+</a></article>
 </sc-for>
 </section></sc-if>
 </div>
 </sc-if>
 </main>
+<sc-if value="{{ix.compact}}" hint-placeholder-val="{{false}}"><div class="cbar"><span class="cb-t" aria-hidden="true">Lists</span><a href="#" class="meb" aria-label="Me, 1 friend request" onClick="{{tb.me}}"><span class="ava" aria-hidden="true">T</span><span class="badge num" aria-hidden="true">1</span></a></div></sc-if>
 </div>
 </sc-if>
 
@@ -905,7 +1062,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <sc-if value="{{lp.visit}}" hint-placeholder-val="{{false}}"><div class="by"><span class="ava oth t-micro" aria-hidden="true">{{lp.ini}}</span><span class="t-cap sub">{{lp.by}}</span></div></sc-if>
 <sc-if value="{{lp.mine}}" hint-placeholder-val="{{true}}">
 <div class="tools">
-<div class="strip" role="group" aria-label="Show"><button class="seg on" aria-pressed="true"><span class="t-head">Rankings</span></button><button class="seg" aria-pressed="false" aria-disabled="{{lp.toolsOff}}" data-off="{{lp.toolsOff}}" onClick="{{lp.insights}}"><span class="t-head">Insights</span></button></div>
+<div class="strip" role="group" aria-label="Show"><button class="seg on" aria-pressed="true"><span class="t-head">Ranked</span></button><button class="seg" aria-pressed="false" aria-disabled="{{lp.toolsOff}}" data-off="{{lp.toolsOff}}" onClick="{{lp.insights}}"><span class="t-head">Insights</span></button></div>
 <div class="view" role="group" aria-label="List actions">
 <sc-if value="{{lp.isPlace}}" hint-placeholder-val="{{true}}"><button class="vbtn tl" aria-label="Show this list on the map" aria-disabled="{{lp.toolsOff}}" data-off="{{lp.toolsOff}}" onClick="{{lp.map}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button></sc-if>
 <button class="vbtn tl" aria-label="Share this list" onClick="{{openShareList}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-micro">Share</span></button>
@@ -962,32 +1119,46 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <sc-if value="{{isSubj}}" hint-placeholder-val="{{false}}">
 <div class="scr {{scrCls}}">
 <main class="scroll">
+<sc-if value="{{sj.isRecipe}}" hint-placeholder-val="{{false}}">
 <div class="hero"><sc-if value="{{sj.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{sj.photo}}" alt=""></sc-if><sc-if value="{{sj.noPhoto}}" hint-placeholder-val="{{false}}"><span class="noph"><span class="lbl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sj.glyph}}"></path></svg><span class="t-micro clamp3">{{sj.name}}</span></span></span></sc-if><span class="fade" aria-hidden="true"></span></div>
-<sc-if value="{{sj.notPlace}}" hint-placeholder-val="{{false}}"><div class="hbody">
+<div class="hbody">
 <div class="hname"><h1 class="t-title">{{sj.name}}</h1></div>
 <p class="t-cap sub">{{sj.sub}}</p>
-</div></sc-if>
-
-<sc-if value="{{sj.isPlace}}" hint-placeholder-val="{{true}}">
-<div class="pp">
-<div class="pp-ttl"><div class="pp-tt"><h1 class="t-title clamp2">{{sj.name}}</h1><span class="t-cap sub clamp2">{{sj.sub}}</span></div></div>
-<div class="pp-rkh"><span class="t-cap muted">Your rank</span><sc-if value="{{sj.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{sj.crowdAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sj.crowd}}</span><span class="t-cap num">{{sj.reviews}}</span></span></sc-if><button class="pp-hrt {{sj.heartCls}}" aria-label="Favorite" aria-pressed="{{sj.loved}}" onClick="{{sj.love}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></div>
-<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><button class="rkb" aria-label="{{sj.onAria}}" onClick="{{sj.openBand}}"><span class="rkc big {{sj.kCls}}"><span class="t-title num">{{sj.rank}}</span></span><span class="grow"><span class="t-head">{{sj.band}}</span><span class="t-cap sub num line1">{{sj.ofN}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
-<sc-if value="{{sj.off}}" hint-placeholder-val="{{true}}"><div class="unr"><span class="t-body sub">Not ranked</span><button class="btn ghost t-head" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>Add to a list</button></div></sc-if>
-<section class="pp-card" aria-label="Address"><button class="pp-adr" aria-label="{{sj.mapAria}}" onClick="{{sj.toMap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="grow"><span class="t-body line1">{{sj.addr}}</span><sc-if value="{{sj.hasWhere}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{sj.where}}</span></sc-if></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></button><button class="btn solid t-head" onClick="{{sj.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>Directions</button></section>
-<div class="acts"><button class="btn ghost t-head {{sj.visCls}}" aria-pressed="{{sj.visited}}" onClick="{{sj.visit}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16.2 9.7"></path></svg>Visited</button><button class="btn ghost t-head" onClick="{{openShareSubj}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
-<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><section class="pp-card" aria-label="On your lists"><span class="t-micro muted">On your lists</span><button class="pp-crow" onClick="{{sj.toList}}"><span class="rkc {{sj.kCls}}"><span class="t-micro num">{{sj.rank}}</span></span><span class="grow"><span class="t-head line1">{{sj.listName}}</span><span class="t-cap sub num">{{sj.listSub}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></section></sc-if>
-<section class="pp-card" aria-label="Menu"><div class="pp-cardh"><span class="t-micro">Menu</span></div><div class="pp-mrow"><span class="t-body">No menu yet</span><button class="btn ghost t-head" onClick="{{sj.scan}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Scan a menu</button></div></section>
 </div>
 </sc-if>
 
+<!-- round 8 · the drink page, drawn from Cellars-Pour `page` (L3-01): photo, title, about, your rating with the heart, one Your rank panel -->
 <sc-if value="{{sj.isDrink}}" hint-placeholder-val="{{false}}">
-<div class="hbody" style="gap: 10px; padding-top: 6px">
-<div class="srow"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{sj.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span><span class="t-head num">{{sj.stars}}</span><sc-if value="{{sj.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm" style="margin-left: auto"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sj.crowd}}</span><span class="t-cap num">{{sj.reviews}}</span></span></sc-if></div>
-<div class="pp-rkh"><span class="t-cap muted">Your rank</span></div>
-<sc-if value="{{sj.off}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><button class="btn solid t-head" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>Add to a list</button></div></sc-if>
-<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><button class="rkb" aria-label="{{sj.onAria}}" onClick="{{sj.openBand}}"><span class="rkc big {{sj.kCls}}"><span class="t-title num">{{sj.rank}}</span></span><span class="grow"><span class="t-head">{{sj.band}}</span><span class="t-cap sub num line1">{{sj.ofN}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<div class="s8-hero"><sc-if value="{{sj.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{sj.photo}}" alt=""></sc-if><sc-if value="{{sj.noPhoto}}" hint-placeholder-val="{{false}}"><span class="noph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sj.glyph}}"></path></svg></span></sc-if></div>
+<div class="s8-body">
+<div class="s8-tt"><h1 class="t-title">{{sj.name}}</h1><p class="t-cap sub num line1">{{sj.sub}}</p></div>
 <p class="t-body sub clamp4">{{sj.about}}</p>
+<section class="s8-ver" aria-label="Your rating">
+<div class="s8-rh"><span class="t-micro s8-lab">Your rating</span><sc-if value="{{sj.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{sj.crowdAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sj.crowd}}</span><span class="t-cap num">{{sj.reviews}}</span></span></sc-if></div>
+<div class="s8-rt"><span class="s8-stars" role="img" aria-label="{{sj.rateAria}}"><sc-for list="{{sj.big}}" as="b" hint-placeholder-count="5"><span class="s8-st"><svg viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="s8-st-on" style="width: {{b.w}}"><svg viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-for></span><sc-if value="{{sj.rated}}" hint-placeholder-val="{{true}}"><span class="t-score num s8-num" aria-hidden="true">{{sj.stars}}</span></sc-if><button class="s8-hrt {{sj.heartCls}}" aria-label="Favorite" aria-pressed="{{sj.loved}}" onClick="{{sj.love}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></div>
+</section>
+<section class="s8-rank" aria-label="Your rank"><span class="t-micro s8-lab">Your rank</span>
+<div class="s8-card flush"><sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><button class="s8-rrow" aria-haspopup="dialog" aria-label="{{sj.onAria}}" onClick="{{sj.openBand}}"><span class="s8-tile {{sj.kCls}}" aria-hidden="true">{{sj.rank}}</span><span class="grow"><span class="t-head">{{sj.band}}</span><span class="t-cap sub num line1">{{sj.ofN}}</span></span></button></sc-if><sc-if value="{{sj.off}}" hint-placeholder-val="{{true}}"><div class="s8-unr"><span class="t-head">Not ranked</span><button class="btn ghost t-head" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add to a list</button></div></sc-if></div>
+</section>
+</div>
+</sc-if>
+
+<!-- round 8 · the place page, drawn from Places-Place `page` (L3-02; re-diffed against the final page in the r8 sweep): map header with the pin, title, Your rank, address with Directions, four tiles, lists, menu -->
+<sc-if value="{{sj.isPlace}}" hint-placeholder-val="{{true}}">
+<button class="s8-map" aria-label="{{sj.mapAria}}" onClick="{{sj.toMap}}"><svg class="s8-base" viewBox="0 0 390 248" aria-hidden="true"><path class="bw" d="M0 206c64-12 124 8 192-4s136-20 198-6v52H0z"></path><rect class="bp" x="258" y="18" width="110" height="76" rx="6"></rect><path class="b1" d="M0 58L390 40M42 -10L62 206M300 -10L322 206M196 176L390 184M0 152L150 146"></path><path class="b2c" d="M-10 118C100 108 260 132 400 116M150 -10L178 210"></path><path class="b2" d="M-10 118C100 108 260 132 400 116M150 -10L178 210"></path></svg><span class="s8-pin" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{sj.glyph}}"></path></svg></span></button>
+<div class="s8-body pl">
+<div class="s8-tt"><h1 class="t-title clamp2">{{sj.name}}</h1><span class="t-cap sub clamp2">{{sj.sub}}</span></div>
+<section class="s8-card" aria-label="Your rank">
+<div class="s8-rkh"><span class="t-micro s8-lab">Your rank</span><sc-if value="{{sj.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{sj.crowdAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sj.crowd}}</span><span class="t-cap num">{{sj.reviews}}</span></span></sc-if></div>
+<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><button class="s8-rrow in" aria-haspopup="dialog" aria-label="{{sj.onAria}}" onClick="{{sj.openBand}}"><span class="s8-tile {{sj.kCls}}" aria-hidden="true">{{sj.rank}}</span><span class="grow"><span class="t-head">{{sj.band}}</span><span class="t-cap sub num line1">{{sj.ofN}}</span></span></button></sc-if><sc-if value="{{sj.off}}" hint-placeholder-val="{{true}}"><div class="s8-unr in"><span class="t-body sub">Not ranked</span><button class="btn ghost t-head" onClick="{{openAdd}}">Add to a list</button></div></sc-if>
+</section>
+<section class="s8-card adr" aria-label="Address"><div class="s8-adrw"><button class="s8-adr" aria-label="{{sj.mapAria}}" onClick="{{sj.toMap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="grow"><span class="t-body clamp2">{{sj.addr}}</span><sc-if value="{{sj.hasWhere}}" hint-placeholder-val="{{true}}"><span class="t-cap sub num line1">{{sj.where}}</span></sc-if></span></button><button class="btn ghost t-head s8-dir" onClick="{{sj.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>Directions</button></div></section>
+<div class="s8-acts" role="group" aria-label="Actions"><sc-for list="{{sj.acts}}" as="q" hint-placeholder-count="4"><sc-if value="{{q.tog}}" hint-placeholder-val="{{true}}"><button class="s8-qa {{q.cls}}" aria-pressed="{{q.on}}" onClick="{{q.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg><span class="t-micro">{{q.text}}</span></button></sc-if><sc-if value="{{q.verb}}" hint-placeholder-val="{{false}}"><button class="s8-qa" onClick="{{q.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg><span class="t-micro">{{q.text}}</span></button></sc-if></sc-for></div>
+<sc-if value="{{sj.onAny}}" hint-placeholder-val="{{false}}"><section class="s8-card" aria-label="On your lists"><span class="t-micro s8-lab">On your lists</span><div class="s8-rows">
+<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><a href="#" class="s8-row" onClick="{{sj.toList}}"><span class="s8-tile {{sj.kCls}}" aria-hidden="true">{{sj.rank}}</span><span class="grow"><span class="t-head line1">{{sj.listName}}</span><span class="t-cap sub num line1">{{sj.listSub}}</span></span><svg class="ic s16 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a></sc-if>
+<sc-if value="{{sj.want}}" hint-placeholder-val="{{false}}"><a href="#" class="s8-row" onClick="{{sj.toWant}}"><span class="s8-th" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"></path></svg></span><span class="grow"><span class="t-head line1">Want to try</span><span class="t-cap sub">Saved today</span></span><svg class="ic s16 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a></sc-if>
+</div></section></sc-if>
+<section class="pp-card" aria-label="Menu"><div class="pp-cardh"><span class="t-micro">Menu</span></div><div class="pp-mrow"><span class="t-body">No menu yet</span><button class="btn ghost t-head" onClick="{{sj.scan}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Scan a menu</button></div></section>
 </div>
 </sc-if>
 
@@ -1067,15 +1238,16 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 </sc-if>
 
 <sc-if value="{{hasTabs}}" hint-placeholder-val="{{true}}">
-<nav class="tabs" aria-label="Main">
-<button class="tab {{tb.cellars}}" onClick="{{tb.goCellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
-<button class="tab" onClick="{{tb.goSearch}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
-<button class="tab {{tb.map}}" onClick="{{tb.goMap}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
-<button class="plus" aria-label="{{tb.plusAria}}" onClick="{{tb.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-<button class="tab {{tb.lists}}" aria-current="{{tb.listsCur}}" onClick="{{tb.goLists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
-<button class="tab" onClick="{{tb.goMore}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
-<button class="tab me" onClick="{{tb.goMe}}"><span class="ava t-micro" aria-hidden="true">{{tb.meIni}}</span><span class="t-micro">Me</span></button>
-</nav>
+<sc-if value="{{kb.show}}" hint-placeholder-val="{{false}}">
+<div class="lpkb" aria-hidden="true">
+<div class="kb-acc"><span class="kb-ch"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"></path></svg><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="t-head">Done</span></div>
+<div class="kb-r"><i>q</i><i>w</i><i>e</i><i>r</i><i>t</i><i>y</i><i>u</i><i>i</i><i>o</i><i>p</i></div>
+<div class="kb-r"><i>a</i><i>s</i><i>d</i><i>f</i><i>g</i><i>h</i><i>j</i><i>k</i><i>l</i></div>
+<div class="kb-r"><i class="kb-f">⇧</i><i>z</i><i>x</i><i>c</i><i>v</i><i>b</i><i>n</i><i>m</i><i class="kb-f">⌫</i></div>
+<div class="kb-r"><i class="kb-f kb-w">123</i><i class="kb-sp">space</i><i class="kb-f kb-go">{{kb.go}}</i></div>
+</div>
+</sc-if>
+<nav class="tabs" id="sl-tabs" tabindex="-1" aria-label="Main"><a href="#" class="tab" onClick="{{tb.home}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab" onClick="{{tb.cellars}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="{{tb.plusAria}}" onClick="{{tb.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button><a href="#" class="tab on" aria-current="page" onClick="{{tb.lists}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab" onClick="{{tb.map}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a></nav>
 </sc-if>
 
 <sc-if value="{{hasSheet}}" hint-placeholder-val="{{false}}">
@@ -1086,13 +1258,13 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <div class="sheet-in {{sheetInCls}}">
 
 <sc-if value="{{sNew}}" hint-placeholder-val="{{false}}">
-<div class="sheet-h"><h2 class="t-title">New list</h2></div>
+<div class="sheet-h"><h2 class="t-title">New list</h2><sc-if value="{{nf.draft}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">Your draft</span></sc-if></div>
 <div class="df"><div class="df-h"><span class="t-head">Kind</span></div><div class="crail" role="group" aria-label="Kind"><sc-for list="{{nf.kinds}}" as="k" hint-placeholder-count="7"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
 <div class="df"><div class="df-h"><span class="t-head">Name</span></div><label class="field {{nf.nameCls}}"><input class="t-body" type="text" aria-label="Name" autoComplete="off" value="{{nf.name}}" onChange="{{nf.onName}}"></label><sc-if value="{{nf.bad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
 <div class="df"><div class="df-h"><span class="t-head">Description</span></div><label class="field"><input class="t-body" type="text" aria-label="Description, optional" autoComplete="off" value="{{nf.about}}" onChange="{{nf.onAbout}}"></label></div>
 <div class="df"><div class="df-h"><span class="t-head">Who can see it</span></div><div class="pv3" role="group" aria-label="Who can see it"><sc-for list="{{nf.who}}" as="k" hint-placeholder-count="3"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
-<sc-if value="{{nf.canRate}}" hint-placeholder-val="{{false}}"><div class="set"><label class="lbx"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="t-body">From my ratings</span><span class="t-cap sub num">{{nf.rateSub}}</span></span><input class="swt" type="checkbox" role="switch" aria-label="Start from my ratings" checked="{{nf.fromRatings}}" onChange="{{nf.toggle}}"></label></div></sc-if>
-<div class="acts ft"><button class="tbtn q t-head" onClick="{{closeSheet}}">Cancel</button><button class="btn solid t-head" onClick="{{nf.create}}">Create list</button></div>
+<sc-if value="{{nf.canRate}}" hint-placeholder-val="{{false}}"><div class="set"><label class="lbx"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="t-body">From my ratings</span><span class="t-cap sub num">{{nf.rateSub}}</span></span><sc-if value="{{nf.fromRatings}}" hint-placeholder-val="{{true}}"><input class="swt" type="checkbox" role="switch" aria-label="Start from my ratings" checked onChange="{{nf.toggle}}"></sc-if><sc-if value="{{nf.notRatings}}" hint-placeholder-val="{{false}}"><input class="swt" type="checkbox" role="switch" aria-label="Start from my ratings" onChange="{{nf.toggle}}"></sc-if></label></div></sc-if>
+<div class="acts ft"><button class="tbtn q t-head" onClick="{{closeSheet}}">Cancel</button><button class="btn solid t-head" aria-busy="{{nf.busy}}" onClick="{{nf.create}}"><sc-if value="{{nf.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{nf.createText}}</button></div>
 </sc-if>
 
 <sc-if value="{{sDetails}}" hint-placeholder-val="{{false}}">
@@ -1187,7 +1359,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["lists","lists-more","lists-empty","lists-loading","lists-offline","lists-partial","add-place","add-drink","recipe-share","shared-gone","shared-error"],"default":"lists"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["lists","lists-more","lists-empty","lists-loading","lists-offline","lists-partial","add-place","add-place-saved","add-drink","recipe-share","shared-gone","shared-error","lists-pressed","lists-refresh","new-typing","new-saving","new-draft"],"default":"lists"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement and every buzz on this board is named here, and nowhere else. Values are the
 // motion study's (DP/motion/SPEC.md) and lib/motion.ts. Only transform and opacity move; with
 // reduce motion on, nothing slides.
@@ -1282,7 +1454,7 @@ function fmtDate(iso) { const d = iso.split('-'); return MONTH[Number(d[1]) - 1]
 // Board scaffold: a door marker names where a tap goes, then clears (Capture-Camera's TIME.door).
 const DOOR_MS = 2500;
 // The tab bar's doors, by tab (the boards that draw each tab's first screen).
-const TAB_BOARD = { cellars: 'Cellars-Shelves', search: 'Recipes-Search', map: 'Places-Place', lists: 'Social-Lists', more: 'Shell-Me', add: 'Capture-Camera' };
+const TAB_BOARD = { cellars: 'Cellars-Shelves', search: 'Recipes-Search', map: 'Places-Place', lists: 'Social-Lists', add: 'Capture-Camera' };
 // ==== round A · kit rules (round-a/kit-rules.md §6, pasted as written) ====
 // ==== kit rule 1 · the meta line =================================================================
 // One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
@@ -1374,6 +1546,8 @@ const SEED_DISC = [
 ];
 // RA-13 · starts that open scrolled, so the foot of Lists is in a frame. Measured from the render (scratch/rv-lists-measure.mjs).
 const PRE = { 'lists-more': 780, 'lists-partial': 602 };
+const PIN_N = { favorites: 8, wantToTry: 10 };
+const PIN_GL = { top: 'M12 20V10M18 20V4M6 20v-4', heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z', bookmark: 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' };
 class Component extends DCLogic {
   constructor() {
     super(...arguments);
@@ -1390,18 +1564,22 @@ class Component extends DCLogic {
       lists[s.id] = makeList(Object.assign({}, s, { mine: false, rows: s.rows.map((r, i) => ({ key: s.id + i, name: r[1], glyph: r[3] || s.kind, where: r[2], photo: '', band: r[0], loc: r[2] })) }));
     }
     let scr = 'lists', subj = null, sheet = null, share = null, shared = null;
-    if (start === 'add-place') { scr = 'subj'; subj = { kind: 'place', key: 'cm' }; }
+    if (start === 'add-place' || start === 'add-place-saved') { scr = 'subj'; subj = { kind: 'place', key: 'cm' }; }
     if (start === 'add-drink') { scr = 'subj'; subj = { kind: 'drink', key: 'i' + DUCH.id }; }
     if (start === 'shared-gone') { scr = 'shared'; shared = { kind: 'gone' }; }
     if (start === 'shared-error') { scr = 'shared'; shared = { kind: 'list', id: SHARED_ID, err: true }; lists[SHARED_ID] = Object.assign({}, lists[SHARED_ID], { who: 'PUBLIC' }); }
+    // Round 8: a pressed card, the pull to refresh, and the New list sheet typing, saving and reopened with its draft.
+    let nf0 = null;
+    if (start === 'new-typing' || start === 'new-saving') { sheet = 'new'; nf0 = { kind: 'wine', name: 'Natural wines', typed: true, about: '', who: 'ME', rate: true, bad: false }; }
+    if (start === 'new-draft') { sheet = 'new'; nf0 = { kind: 'wine', name: 'Natural wines', typed: true, about: 'Skin contact and pét-nat', who: 'FRIENDS', rate: false, bad: false, draft: true }; }
     if (start === 'recipe-share') { scr = 'subj'; subj = { kind: 'recipe', key: 'recipe' }; sheet = 'share'; share = { kind: 'recipe', code: false }; }
     this.state = Object.assign({}, this.state, {
-      scr, dir: 'flat', stack: [], subj, listId: null, shared, pLoved: false, pVisited: false,
+      scr, dir: 'flat', stack: [], subj, listId: null, shared, pLoved: start === 'add-place-saved', pVisited: false, pWant: start === 'add-place-saved',
       lists, mineIds: start === 'lists-empty' ? FIRST_RUN.mine : MINE.map((m) => m.id),
       ix: start === 'lists-loading' ? 'loading' : start === 'lists-offline' ? 'offline' : 'ready',
       disc: start === 'lists-partial' ? 'err' : 'ok',
       q: '', editing: false, picked: null,
-      sheet, sheetOut: false, nf: null, dt: null, band: null, add: null, share, delId: null,
+      sheet, sheetOut: false, nf: nf0, compact: false, ptr: start === 'lists-refresh', kb: start === 'new-typing', busy: start === 'new-saving', pressedId: start === 'lists-pressed' ? (MINE[1] || MINE[0]).id : null, dt: null, band: null, add: null, share, delId: null,
       toast: null, toastOut: false, door: '', unrated: {}, pre: PRE[start] || 0
     });
     this.onKey = (e) => {
@@ -1414,6 +1592,7 @@ class Component extends DCLogic {
       this.scroller = el; this.putBack(el, 'lists');
       if (el && this.state.pre) { const y = this.state.pre; this.later(() => { this.setState({ pre: 0 }); el.scrollTop = y; }, 0); }
     };
+    this.onIxScroll = (e) => { const c = e.currentTarget.scrollTop > 72; if (c !== !!this.state.compact) this.setState({ compact: c }); };
     this.setListScroller = (el) => { this.listScroller = el; this.putBack(el, 'list'); };
     this.setSharedScroller = (el) => { this.sharedScroller = el; };
     this.setSheetEl = (el) => { this.sheetEl = el; };
@@ -1686,7 +1865,8 @@ class Component extends DCLogic {
       hasStrip, hasTop: !hasStrip && top.length > 0, top: top.slice(0, 3).map((r) => r.name).join(' · '), hasBands: top.length > 0,
       name: l.name, meta: facts([l.mine ? WHO_WORD[l.who] : l.owner, top.length ? n : 'Empty']), ini: l.ini || '',
       privGlyph: WHO_GL[l.who], aria: l.name + ', ' + n + ', ' + (l.mine ? WHO_WORD[l.who] : 'by ' + l.owner),
-      strip: hasStrip ? this.strip(l) : [], bands: this.bandBar(l), open: () => this.openList(l.id)
+      cls: this.state.pressedId === l.id ? 'pressed' : '',
+      strip: hasStrip ? this.strip(l) : [], bands: this.bandBar(l), open: (e) => { if (e && e.preventDefault) e.preventDefault(); this.openList(l.id); }
     };
   }
   rowsOf(l, q, own) {
@@ -1718,7 +1898,8 @@ class Component extends DCLogic {
     const isLists = s.scr === 'lists', isList = s.scr === 'list', isSubj = s.scr === 'subj', isShared = s.scr === 'shared';
     const v = {
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
-      setApp: this.setApp, onKey: this.onKey,
+      setApp: this.setApp, onKey: this.onKey, onIxScroll: this.onIxScroll,
+      appCls: (isShared ? 'notabs' : '') + (s.kb && s.sheet ? ' kbup' : ''), kb: { show: !!s.kb && !!s.sheet, go: 'next' },
       setScroller: this.setScroller, setListScroller: this.setListScroller, setSharedScroller: this.setSharedScroller, setSheetEl: this.setSheetEl,
       isLists, isList, isSubj, isShared, back: this.back, openNew: this.openNew, openDetails: this.openDetails,
       openShareList: this.openShareList, openShareSubj: this.openShareSubj, openAdd: this.openAdd,
@@ -1734,6 +1915,7 @@ class Component extends DCLogic {
     v.ix = {
       offline: s.ix === 'offline', loading: s.ix === 'loading', ready: s.ix === 'ready', retry,
       skel: [{ w: '56px', cards: [{ w: '58%', delay: '0ms' }, { w: '70%', delay: '60ms' }, { w: '52%', delay: '120ms' }, { w: '34%', delay: '180ms' }] }, { w: '104px', cards: [{ w: '48%', delay: '240ms' }, { w: '56%', delay: '300ms' }] }],
+      compact: !!s.pre || !!s.compact, ptr: !!s.ptr,
       mineN: String(mine.length), mineEmpty: mine.length === 0, hasMine: mine.length > 0, hasNew: true, mine: mine.map((l) => this.card(l)),
       hasFriends: friends.length > 0, hasDisc: disc.length > 0 || s.disc !== 'ok', friendsN: String(friends.length), friends: friends.map((l) => this.card(l)),
       discOk: s.disc === 'ok', discErr: s.disc === 'err', discLoading: s.disc === 'loading', discN: String(disc.length),
@@ -1797,7 +1979,18 @@ class Component extends DCLogic {
       addr: isP ? row.addr || row.loc || row.where : '', where: pWhere, hasWhere: !!pWhere, mapAria: isP ? 'Show ' + row.name + ' on the map' : '',
       toMap: () => this.door('Map · Places-Place'), scan: () => this.door('Scan a menu · Places-Menus'),
       ofN: home ? 'of ' + this.count(home) + (isP ? '' : ' · ' + home.name) : '', listSub: home ? this.count(home) + ' · updated ' + home.upd : '',
-      toList: () => { this.buzz('tick'); this.push({ scr: 'list', listId: home.id }); },
+      toList: (e) => { if (e && e.preventDefault) e.preventDefault(); this.buzz('tick'); this.push({ scr: 'list', listId: home.id }); },
+      want: !!s.pWant, onAny: !!home || !!s.pWant, toWant: (e) => { if (e && e.preventDefault) e.preventDefault(); this.door('Want to try (/want-to-try) · not drawn in this area'); },
+      rated: !!(row && row.stars && !s.unrated[row.key]), rateAria: row && row.stars && !s.unrated[row.key] ? 'Your rating ' + Number(row.stars).toFixed(1) + ' of 5' : 'Not rated yet',
+      big: [0, 1, 2, 3, 4].map((i) => ({ w: (row && row.stars && !s.unrated[row.key] ? Math.max(0, Math.min(1, Number(row.stars) - i)) : 0) * 40 + 'px' })),
+      acts: isP ? [
+        // Places-Place: the first slot is Want to try until you have been, then Add photo
+        s.pVisited ? { text: 'Add photo', glyph: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', on: null, cls: '', tap: () => this.door('Add a place photo · Capture-Place') } :
+        { text: 'Want to try', glyph: 'M7 4h10v16l-5-3.5L7 20z', on: !!s.pWant, cls: s.pWant ? 'on' : '', tap: () => { this.buzz('tick'); this.setState({ pWant: !s.pWant }); } },
+        { text: 'Visited', glyph: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16.2 9.7', on: !!s.pVisited, cls: s.pVisited ? 'on' : '', tap: () => { this.buzz('tick'); this.setState({ pVisited: !s.pVisited }); } },
+        { text: 'Favorite', glyph: 'M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z', on: !!s.pLoved, cls: 'lv' + (s.pLoved ? ' on' : ''), tap: () => { this.buzz(s.pLoved ? 'tick' : 'success'); this.setState({ pLoved: !s.pLoved }); } },
+        { text: 'Share', glyph: 'M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1', on: null, cls: '', tap: this.openShareSubj }
+      ].map((q) => Object.assign(q, { tog: q.on !== null, verb: q.on === null })) : [],
       loved: !!s.pLoved, heartCls: s.pLoved ? 'on' : '', love: () => { this.buzz(s.pLoved ? 'tick' : 'success'); this.setState({ pLoved: !s.pLoved }); },
       visited: !!s.pVisited, visCls: s.pVisited ? 'on' : '', visit: () => { this.buzz('tick'); this.setState({ pVisited: !s.pVisited }); },
       crowdAria: crowd ? 'Public rating ' + crowd + ' from ' + String((isP ? (row && row.reviews) : DUCH.reviews) || '').replace(/[()]/g, '') + ' reviews' : '',
@@ -1840,9 +2033,17 @@ class Component extends DCLogic {
     // the tab bar
     const onLists = isLists || isList;
     v.hasTabs = !isShared;
-    v.tb = { meIni: ME.ini, cellars: '', map: '', lists: onLists ? 'on' : '', listsCur: onLists ? 'page' : 'false', plusAria: 'Add',
-      goCellars: () => this.door('Cellars · Cellars-Shelves'), goSearch: () => this.door('Search · Recipes-Search'), goMap: () => this.door('Map · Places-Place'),
-      plus: () => this.door('Add · Capture-Camera'), goLists: () => { this.buzz('tick'); this.home(); }, goMore: () => this.door('More · Shell-Me'), goMe: () => this.door('Me · Shell-Me') };
+    // RA-18 · pinned above your lists: Top rated (was More › Rankings), Favorites and Want to try (were Me › Lists).
+    // NEEDS SEED · the fixture carries no favourite or want-to-try counts; these are the IA sketch's.
+    const first = this.props.start === 'lists-empty';
+    const nRated = first ? 0 : Object.keys(RATED).reduce((a, k) => a + RATED[k], 0);
+    const pin = (name, n, glyph, path) => ({ name, n: s.ix === 'ready' && n ? String(n) : '', glyph, cls: '', aria: name + (s.ix === 'ready' && n ? ', ' + n : ''), open: (e) => { if (e && e.preventDefault) e.preventDefault(); this.door(name + ' (' + path + ') · not drawn in this area'); } });
+    v.pins = [pin('Top rated', nRated, PIN_GL.top, '/top-rated'), pin('Favorites', first ? 0 : PIN_N.favorites, PIN_GL.heart, '/favorites'), pin('Want to try', first ? 0 : PIN_N.wantToTry, PIN_GL.bookmark, '/want-to-try')];
+    // RA-18: Lists is lit on every tabbed state of this board; a place or drink page reached from a list keeps it lit.
+    const tgo = (fn) => (e) => { if (e && e.preventDefault) e.preventDefault(); fn(); };
+    v.tb = { plusAria: 'Add',
+      home: tgo(() => this.door('Home · Landing')), cellars: tgo(() => this.door('Cellars · Cellars-Shelves')), map: tgo(() => this.door('Map · Map')),
+      plus: () => this.door('Add · Capture-Camera'), lists: tgo(() => { this.buzz('tick'); this.home(); }), me: tgo(() => this.door('Me · Shell-Me')) };
 
     // sheets
     const sk = s.sheet;
@@ -1859,8 +2060,9 @@ class Component extends DCLogic {
       name: f.name, nameCls: f.bad ? 'bad' : '', bad: f.bad, onName: (e) => setF({ name: e.target.value, typed: true, bad: false }),
       about: f.about, onAbout: (e) => setF({ about: e.target.value }),
       who: WHO.map(([w, word]) => ({ label: word, on: f.who === w, cls: f.who === w ? 'on' : '', pick: () => { this.buzz('tick'); setF({ who: w }); } })),
-      canRate, fromRatings: !!f.rate, toggle: (e) => { this.buzz('tick'); setF({ rate: !!e.target.checked }); },
+      canRate, fromRatings: !!f.rate, notRatings: !f.rate, toggle: (e) => { this.buzz('tick'); setF({ rate: !!e.target.checked }); },
       rateSub: rated > 100 ? 'Best 100 of ' + rated + ' ' + KIND[f.kind].many : 'Your ' + rated + ' ' + (rated === 1 ? KIND[f.kind].one : KIND[f.kind].many),
+      draft: !!f.draft, busy: !!s.busy, createText: s.busy ? 'Creating' : 'Create list',
       create: () => this.createList()
     };
 

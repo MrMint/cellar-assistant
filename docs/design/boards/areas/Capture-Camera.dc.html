@@ -791,6 +791,82 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 
 /* Capture-Camera only */
 .bh-h{padding-top:var(--s3)}
+
+/* ==== round 8 · R8-STANDARD (2026-12-06): safe areas, rows, empty states, busy buttons ==================== */
+/* §1 the frame: a 54 px status bar and a 34 px home-indicator inset, inside 390×844 */
+.sbar{position:absolute;left:0;right:0;top:0;height:54px;z-index:60;display:flex;align-items:center;justify-content:space-between;padding-top:4px;color:var(--ink);pointer-events:none}
+.sbar.w{color:var(--on-glass)}
+.sb-t{width:132px;text-align:center;font-size:17px;line-height:22px;font-weight:600;letter-spacing:-.01em}
+.sb-g{width:132px;display:flex;align-items:center;justify-content:center;gap:6px}
+.sb-g svg{display:block;fill:currentColor}
+.sb-sig{width:18px;height:12px}.sb-wifi{width:16px;height:12px}.sb-bat{width:27px;height:13px}
+.sb-bat .sb-bo{fill:none;stroke:currentColor;stroke-opacity:.4}
+.hind{position:absolute;left:50%;bottom:8px;z-index:60;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--ink);pointer-events:none}
+.hind.w{background:var(--on-glass)}
+/* §4 the empty and error frame: a 48 px glyph in a 96 px card disc, head 20/24 300, one line, one action */
+.edisc{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.ic.s48{width:48px;height:48px;stroke-width:1.5}
+/* §3 the busy button: the label gives way to a 16 px spinner in the button's ink; the control keeps full strength */
+.btn.busy{position:relative}
+.btn.busy .bl{visibility:hidden}
+.btn.busy .spin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 700ms linear infinite}
+.btn .spin{display:none}.btn.busy .spin{display:block}
+@keyframes r8spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.btn.busy .spin{animation-duration:2000ms}}
+/* §2 a picker row: a trailing 22 px radio, 1.5 px ink-3 ring; selected is an act fill with an on-act 12 px check */
+.radio{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:11px;border:1.5px solid var(--ink-3);color:var(--on-act)}
+[aria-selected="true"] .radio{border-color:var(--act);background:var(--act)}
+.radio svg{width:12px;height:12px;stroke-width:2.6;visibility:hidden}
+[aria-selected="true"] .radio svg{visibility:visible}
+/* §2 the chevron of a row that opens a page: 16 px, stroke 1.75, ink-3 */
+.chev{width:16px;height:16px;flex:none;color:var(--ink-3)}
+
+/* Capture-Camera · the frame */
+.cam{padding-top:54px;padding-bottom:34px}
+.cam-top{height:44px;padding:0 8px}
+.cam-top .cam-x{width:56px}
+.side.torch.tl{width:56px;height:44px;gap:2px;justify-self:auto}
+.shoot{height:96px;padding:0 16px}
+.bh{padding-top:54px;bottom:98px}
+.tabs{height:98px;padding-bottom:34px}
+.sheet{max-height:782px}
+.sheet-f{padding-bottom:42px}
+.sheet>.sheet-in:last-child{padding-bottom:50px}
+.toast{bottom:110px}
+.toast.up{bottom:192px}
+.toast.up.hi{bottom:332px}
+.toast.up.q{bottom:318px}
+.app .doorx{top:62px}
+/* the no-feed page: the empty frame on the page tone, its block centred in the top half */
+.vf-st{background:var(--bg);justify-content:flex-start;padding-top:64px}
+.vf-st .empty{gap:12px}
+.vf-st .empty .ehead{font-size:20px;line-height:24px;font-weight:var(--w-light)}
+.vf-st .empty .sub{margin-top:-4px}
+.vf-st .empty .btn{min-width:184px}
+/* rows: separators in edge, inset to the text column; the thumbnail column runs as a clean rail (R8 §2) */
+.qrow+.qrow,.hit+.hit{box-shadow:none}
+.qrow,.hit{position:relative}
+.qrow+.qrow::before,.hit+.hit::before{content:'';position:absolute;left:76px;right:0;top:0;height:1px;background:var(--edge)}
+.qrow.prs{background:var(--raised)}
+.qrow.prs::before,.qrow.prs+.qrow::before{display:none}
+.bopt .radio{margin-left:8px}
+.bopt[aria-selected="true"]{background:none}
+/* the steps sheet */
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px}
+.stp{display:flex;align-items:center;gap:12px}
+.stp-n{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--raised);color:var(--ink)}
+
+/* ---- R8 sweep: the 5-slot tab bar as kit-rules `tab-bar` draws it (RA-18 (1)): Home · Cellars · ＋ · Lists · Map,
+   64 + 34 px, the lit tab a sel pill behind its glyph and a 700 label. ＋ is neutral (owner, 2026-12-06): raised fill,
+   a 1.5 px ink-3 ring, the glyph in ink; pressed fills sel. ------------------------------------------------------ */
+.tabs{height:98px;padding:0 4px 34px;border-top:0;background:var(--card)}
+.tab{gap:3px;color:var(--ink-3);text-decoration:none}
+.tab.on{color:var(--ink)}
+.tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tab.on .tg{background:var(--sel)}
+.tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;margin:0 6px;border-radius:8px;background:var(--raised);border:1.5px solid var(--ink-3);color:var(--ink)}
+.plus:active{background:var(--sel)}
 </style>
 </helmet>
 
@@ -806,10 +882,9 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <p class="bnote t-cap" style="margin: 16px">{{bh.note}}<sc-if value="{{bh.sample}}" hint-placeholder-val="{{false}}"><br>Other people here are samples</sc-if></p>
 </div>
 <nav class="tabs" aria-label="Main">
-<sc-for list="{{tabs.left}}" as="t" hint-placeholder-count="3"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
-<button class="plus" aria-label="Add an item" onClick="{{tabs.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-<sc-for list="{{tabs.right}}" as="t" hint-placeholder-count="2"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24 {{t.icCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
-<button class="tab me" aria-current="false" onClick="{{tabs.me}}"><span class="ava t-micro">{{tabs.meIni}}</span><span class="t-micro">Me</span></button>
+<sc-for list="{{tabs.left}}" as="t" hint-placeholder-count="2"><a href="#" class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg></span><span class="t-micro">{{t.label}}</span></a></sc-for>
+<button class="plus" aria-label="{{tabs.plusAria}}" onClick="{{tabs.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<sc-for list="{{tabs.right}}" as="t" hint-placeholder-count="2"><a href="#" class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg></span><span class="t-micro">{{t.label}}</span></a></sc-for>
 </nav>
 </sc-if>
 
@@ -819,10 +894,10 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="cam-top">
 <button class="cam-x" aria-label="Close the camera" onClick="{{cam.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
 <div class="cam-t">
-<sc-if value="{{cam.canPick}}" hint-placeholder-val="{{true}}"><button class="cam-tb" aria-label="{{cam.pickAria}}" onClick="{{cam.pick}}"><span class="t-head line1">{{cam.title}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-if>
+<sc-if value="{{cam.canPick}}" hint-placeholder-val="{{true}}"><button class="cam-tb" aria-label="{{cam.pickAria}}" aria-haspopup="listbox" onClick="{{cam.pick}}"><span class="t-head line1">{{cam.title}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-if>
 <sc-if value="{{cam.plainTitle}}" hint-placeholder-val="{{false}}"><h2 class="cam-tb t-head"><span class="line1">{{cam.title}}</span></h2></sc-if>
 </div>
-<span class="cam-x" aria-hidden="true"></span>
+<sc-if value="{{vf.hasTorch}}" hint-placeholder-val="{{true}}"><button class="side torch tl {{vf.torchCls}}" aria-pressed="{{vf.torchOn}}" onClick="{{vf.torch}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l-1.5 5h-7zM8.5 8h7v3l-1.5 2.5V21h-4v-7.5L8.5 11zM12 15v2"></path></svg><span class="t-micro">Light</span></button></sc-if><sc-if value="{{vf.noTorch}}" hint-placeholder-val="{{false}}"><span class="cam-x tl" aria-hidden="true"></span></sc-if>
 </div>
 
 <sc-if value="{{sim.show}}" hint-placeholder-val="{{true}}">
@@ -882,7 +957,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="qlast" role="status">
 <button class="qlast-m" aria-label="{{q.aria}}" onClick="{{q.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg><span class="qlast-t"><span class="t-head line1">{{q.title}}</span><sc-if value="{{q.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{q.sub}}</span></sc-if></span></button>
 <sc-if value="{{q.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{q.actAria}}" onClick="{{q.act}}">{{q.actText}}</button></sc-if>
-<sc-if value="{{q.hasBtn}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" aria-label="{{q.actAria}}" onClick="{{q.act}}">{{q.actText}}</button></sc-if>
+<sc-if value="{{q.hasBtn}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head {{q.busyCls}}" aria-label="{{q.actAria}}" aria-busy="{{q.busy}}" onClick="{{q.act}}"><span class="spin" aria-hidden="true"></span><span class="bl">{{q.actText}}</span></button></sc-if>
 </div>
 <button class="qrail-b" aria-label="{{q.aria}}" onClick="{{q.open}}"><span class="qrail" aria-hidden="true"><sc-for list="{{q.thumbs}}" as="t" hint-placeholder-count="6"><span class="qth {{t.cls}}"><img src="{{t.photo}}" alt="" draggable="false"><sc-if value="{{t.hasMark}}" hint-placeholder-val="{{false}}"><span class="qmk"><svg class="ic s24" viewBox="0 0 24 24"><path d="{{t.mark}}"></path></svg></span></sc-if></span></sc-for><sc-if value="{{q.hasMore}}" hint-placeholder-val="{{false}}"><span class="qth t-micro num">{{q.more}}</span></sc-if></span><sc-if value="{{q.hasSum}}" hint-placeholder-val="{{true}}"><span class="t-cap num qsum">{{q.sum}}</span></sc-if><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button>
 <sc-if value="{{q.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
@@ -904,10 +979,10 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <sc-if value="{{vf.hasPerm}}" hint-placeholder-val="{{false}}">
 <div class="vf-st" role="{{pm.role}}">
 <div class="empty">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pm.glyph}}"></path></svg>
-<p class="t-head">{{pm.title}}</p>
+<span class="edisc"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pm.glyph}}"></path></svg></span>
+<p class="t-head ehead">{{pm.title}}</p>
 <p class="t-cap sub">{{pm.body}}</p>
-<button class="btn solid t-head" onClick="{{pm.main}}">{{pm.mainWord}}</button>
+<button class="btn {{pm.mainCls}} t-head" onClick="{{pm.main}}">{{pm.mainWord}}</button>
 <sc-if value="{{pm.hasSecond}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{pm.second}}">{{pm.secondWord}}</button></sc-if>
 </div>
 </div>
@@ -921,16 +996,15 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 
 </div>
 
-<!-- revision · the shoot row: other ways in on the left (type it, a photo you have), the light and Done on the right.
-     Every control has a word and a fixed place; Done appears with the first photo and is a plain button. -->
+<!-- round 8 · the one camera dock (R8 §5, L2-12, L3-18): Photos and Type it left of the shutter, Done right of it;
+     Light sits at the top right. Every control has a word and a fixed place; Done appears with the first photo. -->
 <div class="shoot">
-<sc-if value="{{sh.hasSide}}" hint-placeholder-val="{{true}}"><button class="side" onClick="{{sh.side}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sh.sideGlyph}}"></path></svg><span class="t-micro">{{sh.sideText}}</span></button></sc-if>
-<sc-if value="{{sh.noSide}}" hint-placeholder-val="{{false}}"><span class="side" aria-hidden="true"></span></sc-if>
 <sc-if value="{{sh.hasLib}}" hint-placeholder-val="{{true}}"><button class="side" aria-label="Choose from your photos" onClick="{{sh.lib}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01"></path></svg><span class="t-micro">Photos</span></button></sc-if>
 <sc-if value="{{sh.noLib}}" hint-placeholder-val="{{false}}"><span class="side" aria-hidden="true"></span></sc-if>
+<sc-if value="{{sh.hasSide}}" hint-placeholder-val="{{true}}"><button class="side" onClick="{{sh.side}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sh.sideGlyph}}"></path></svg><span class="t-micro">{{sh.sideText}}</span></button></sc-if>
+<sc-if value="{{sh.noSide}}" hint-placeholder-val="{{false}}"><span class="side" aria-hidden="true"></span></sc-if>
 <button class="shut {{sh.offCls}}" aria-label="{{sh.aria}}" aria-disabled="{{sh.off}}" onClick="{{sh.shoot}}"><i></i></button>
-<sc-if value="{{vf.hasTorch}}" hint-placeholder-val="{{true}}"><button class="side torch {{vf.torchCls}}" aria-pressed="{{vf.torchOn}}" onClick="{{vf.torch}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l-1.5 5h-7zM8.5 8h7v3l-1.5 2.5V21h-4v-7.5L8.5 11zM12 15v2"></path></svg><span class="t-micro">Light</span></button></sc-if>
-<sc-if value="{{vf.noTorch}}" hint-placeholder-val="{{false}}"><span class="side" aria-hidden="true"></span></sc-if>
+<span class="side" aria-hidden="true"></span>
 <sc-if value="{{sh.hasDone}}" hint-placeholder-val="{{false}}"><button class="done t-head" onClick="{{sh.done}}">Done</button></sc-if>
 <sc-if value="{{sh.hasTray}}" hint-placeholder-val="{{false}}"><button class="side" aria-label="{{sh.trayAria}}" onClick="{{sh.tray}}"><span class="tray"><span class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span><span class="t-micro">Send</span><span class="cnt t-micro num" aria-hidden="true">{{sh.trayN}}</span></button></sc-if>
 <sc-if value="{{sh.noTray}}" hint-placeholder-val="{{true}}"><span class="side" aria-hidden="true"></span></sc-if>
@@ -946,8 +1020,8 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <span class="grab" aria-hidden="true"></span>
 <div class="sheet-in">
 <div class="sheet-h"><h2 class="t-title">Add to</h2></div>
-<div>
-<sc-for list="{{pk.rows}}" as="o" hint-placeholder-count="2"><button class="bopt" aria-pressed="{{o.on}}" onClick="{{o.pick}}"><svg class="ic s24 glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.glyph}}"></path></svg><span class="bo-t"><span class="t-head">{{o.title}}</span><span class="t-cap sub num">{{o.sub}}</span></span><sc-if value="{{o.on}}" hint-placeholder-val="{{true}}"><svg class="ic s24 tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button></sc-for>
+<div role="listbox" aria-label="Add to">
+<sc-for list="{{pk.rows}}" as="o" hint-placeholder-count="2"><button class="bopt" role="option" aria-selected="{{o.on}}" onClick="{{o.pick}}"><svg class="ic s24 glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.glyph}}"></path></svg><span class="bo-t"><span class="t-head">{{o.title}}</span><span class="t-cap sub num">{{o.sub}}</span></span><span class="radio" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></button></sc-for>
 </div>
 <span class="rule" aria-hidden="true"></span>
 <button class="way" onClick="{{pk.make}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-head">New cellar</span></button>
@@ -986,7 +1060,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="qrows">
 <sc-for list="{{qs.rows}}" as="r" hint-placeholder-count="6">
 <div class="qrow {{r.cls}}">
-<button class="qmain" aria-label="{{r.aria}}" onClick="{{r.open}}"><span class="hit-ph {{r.phCls}}"><img src="{{r.photo}}" alt=""></span><span class="qrow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{r.meta}}</span></sc-if><sc-if value="{{r.hasStatus}}" hint-placeholder-val="{{true}}"><span class="t-cap qst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{alertG}}"></path></svg></sc-if>{{r.status}}</span></sc-if></span></button>
+<button class="qmain" aria-label="{{r.aria}}" aria-haspopup="{{r.popup}}" onClick="{{r.open}}"><span class="hit-ph {{r.phCls}}"><img src="{{r.photo}}" alt=""></span><span class="qrow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{r.meta}}</span></sc-if><sc-if value="{{r.hasStatus}}" hint-placeholder-val="{{true}}"><span class="t-cap qst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{alertG}}"></path></svg></sc-if>{{r.status}}</span></sc-if></span></button>
 <sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{r.actAria}}" onClick="{{r.act}}">{{r.actText}}</button></sc-if>
 <sc-if value="{{r.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
 </div>
@@ -1039,6 +1113,24 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 </div>
 </sc-if>
 
+<!-- round 8 · "How to turn it on" (L2-05): a web app cannot open the phone's Settings, so the way out is the
+     alternative (Use a photo) and this short steps sheet. The steps follow the browser; the board draws Safari on iPhone. -->
+<sc-if value="{{hasHelp}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{hp.close}}"></button>
+<section class="sheet" role="dialog" aria-label="Turn on the camera">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="sheet-h"><h2 class="t-title">Turn on the camera</h2></div>
+<ol class="steps">
+<sc-for list="{{hp.steps}}" as="x" hint-placeholder-count="3"><li class="stp"><span class="stp-n t-head num" aria-hidden="true">{{x.n}}</span><span class="t-body">{{x.t}}</span></li></sc-for>
+</ol>
+</div>
+<div class="sheet-f"><button class="btn solid t-head" onClick="{{hp.close}}">Done</button></div>
+</section>
+</div>
+</sc-if>
+
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
 <div class="toast {{toast.cls}}" role="status"><span class="t-cap tmsg">{{toast.text}}</span><sc-if value="{{toast.hasAct2}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head tq" onClick="{{toast.act2}}">{{toast.act2Text}}</button></sc-if><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
 </sc-if>
@@ -1047,9 +1139,13 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <p class="bnote doorx t-cap" aria-label="Board note, not part of the app">{{doorText}}</p>
 </sc-if>
 
+<!-- round 8 · safe areas (R8-STANDARD §1): a 54 px status bar and the home indicator sit over every state.
+     Ink in both themes; white over the camera. They have no background of their own. -->
+<div class="sbar {{sb.cls}}" aria-hidden="true"><span class="sb-t num">9:41</span><span class="sb-g"><svg class="sb-sig" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg class="sb-wifi" viewBox="0 0 16 12"><path d="M8 11.5l2.4-2.9a3.4 3.4 0 0 0-4.8 0zM3.9 6.6a5.9 5.9 0 0 1 8.2 0l1.6-1.9a8.4 8.4 0 0 0-11.4 0zM.6 2.8a10.9 10.9 0 0 1 14.8 0L16 2.1A12 12 0 0 0 0 2.1z"></path></svg><svg class="sb-bat" viewBox="0 0 27 13"><rect class="sb-bo" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="18" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div>
+<span class="hind {{sb.hiCls}}" aria-hidden="true"></span>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["add","first-ask","starting","blocked","no-camera","busy","slow-start","carried","not-yours","menu","menu-location-off","menu-not-sent","menu-no-reading","recipe-no-reading","wine","sure","add-new","needs-you","ask-kind","bad-photo","barcode","barcode-replaced","queue","queue-sheet","queue-done","queue-offline"],"default":"add"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["add","first-ask","starting","blocked","no-camera","busy","slow-start","carried","not-yours","menu","menu-location-off","menu-not-sent","menu-no-reading","recipe-no-reading","wine","sure","add-new","needs-you","ask-kind","bad-photo","barcode","barcode-replaced","queue","queue-sheet","queue-done","queue-offline","blocked-help","queue-sheet-pressed","add-new-busy","pick-cellar"],"default":"add"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement and every buzz on this board is named here. Values are the kit's (KIT.md) and the
 // motion study's (DP/motion/SPEC.md); the CSS reads the same numbers from the kit's --d-* and
 // --e-* variables. Only transform and opacity move; with reduce motion on, nothing slides.
@@ -1230,7 +1326,7 @@ class Component extends DCLogic {
       cam: 'live', aim: { bottle: 0, menu: 0, recipe: 0 }, torch: false, codeAt: '',
       read: null, runs: [], lastRun: '', bc: null, point: '', ask: '', offline: false, tray: [], pages: 0, place: '', carry: false, flash: false, noAI: false,
       sheet: '', sheetOut: false, draft: { kind: 'w', name: '', maker: '', style: '', year: '', abv: '', origin: '' },
-      toast: null, toastOut: false, door: '', nudge: ''
+      toast: null, toastOut: false, door: '', nudge: '', busy: '', pressed: -1
     };
   }
 
@@ -1262,6 +1358,8 @@ class Component extends DCLogic {
     if (st === 'first-ask') S.cam = 'ask';
     if (st === 'starting') S.cam = 'starting';
     if (st === 'blocked') S.cam = 'blocked';
+    if (st === 'blocked-help') { S.cam = 'blocked'; S.sheet = 'help'; }        // round 8 · the steps sheet (L2-05)
+    if (st === 'pick-cellar') S.sheet = 'picker';                              // round 8 · the title's picker, as picker rows
     if (st === 'no-camera') S.cam = 'none';
     if (st === 'busy') S.cam = 'busy';
     if (st === 'slow-start') S.cam = 'slow';
@@ -1279,16 +1377,18 @@ class Component extends DCLogic {
     // ---- round A: a read that lands or asks (N-26), the type asked for (N-20), the queue (N-28) ----
     const run = (shot, x, o) => Object.assign({ id: 'r' + (++this.seq), shot, st: x, why: '', plus: x === 'added' && !!SHOTS[shot].have }, o || {});
     if (st === 'sure') { S.point = 'vanilla'; S.runs = [run('vanilla', 'added')]; }                 // the catalog holds it: it lands
-    if (st === 'add-new') { S.point = 'boon'; S.runs = [run('boon', 'needs', { why: 'new' })]; }      // RA-2: new to the catalog asks one tap
+    if (st === 'add-new' || st === 'add-new-busy') { S.point = 'boon'; S.runs = [run('boon', 'needs', { why: 'new' })]; }
+    if (st === 'add-new-busy') S.busy = S.runs[0].id;                          // round 8 · the one tap that adds, in flight (L1-19)      // RA-2: new to the catalog asks one tap
     if (st === 'bad-photo') { S.aim.bottle = 2; S.runs = [run('aero', 'failed', { why: 'blur' })]; }
     // N-21, N-22: a barcode read waits at the top of the frame; the next code replaces it; closing keeps it.
     if (st === 'barcode') { S.point = 'zacapa'; S.bc = { shot: 'zacapa', was: '' }; }
     if (st === 'barcode-replaced') { S.point = 'blanco'; S.bc = { shot: 'blanco', was: 'zacapa' }; }
     if (st === 'ask-kind') { S.point = 'oolong'; S.runs = [run('oolong', 'needs', { why: 'kind' })]; S.ask = S.runs[0].id; S.sheet = 'kind'; }
-    if (st === 'queue' || st === 'queue-sheet' || st === 'needs-you') {
+    if (st === 'queue' || st === 'queue-sheet' || st === 'queue-sheet-pressed' || st === 'needs-you') {
       S.point = 'vanilla'; S.runs = QUEUE.map(([k, x, o]) => run(k, x, o));
       S.lastRun = S.runs[1].id;   // the last result in: the strip's first line names it, with Undo
-      if (st === 'queue-sheet') S.sheet = 'queue';
+      if (st === 'queue-sheet' || st === 'queue-sheet-pressed') S.sheet = 'queue';
+      if (st === 'queue-sheet-pressed') S.pressed = 0;                          // round 8 · the first row, held (R8 §2)
       if (st === 'needs-you') {
         const r = S.runs.filter((x) => x.st === 'needs')[0];
         S.ask = r.id; S.sheet = 'ask';
@@ -1328,7 +1428,7 @@ class Component extends DCLogic {
     const i = text.lastIndexOf(' · ');
     let what = (i > 0 ? text.slice(0, i) : text).replace(/^Opens /, '').replace(/^The /, 'the ');
     let where = i > 0 ? text.slice(i + 3) : '';
-    const TAB = { Cellars: 'Cellar-flow', Search: 'Recipes-Search', Map: 'settled Map', Lists: 'Social-Lists', More: 'Shell-Home', Home: 'Shell-Home', Me: 'Shell-Me', Add: 'Capture-Camera' };
+    const TAB = { Home: 'Landing', Cellars: 'Cellar-flow', Lists: 'Social-Lists', Map: 'Map', Me: 'Shell-Me', Add: 'Capture-Camera' };   // R8: five slots, More is gone (RA-18)
     if (/^(tab|its own board|opens its tab)$/.test(where)) { what = what.replace(/ tab$/, ''); where = TAB[what] || 'its tab'; }
     return 'Board note · Opens ' + what + (where ? ' (' + where + ')' : '');
   }
@@ -1361,8 +1461,8 @@ class Component extends DCLogic {
     this.setState({ camOut: true });
     this.after(this.dur(DUR.short), () => {
       this.setState({ view: 'behind', camOut: false, read: null, codeAt: '', carry: false, torch: false, sheet: '', sheetOut: false });
-      if (sending) this.toast('Reading your menu', 'See it', () => this.door('Menu scan · Places-Menus board'));
-      else if (asks) this.toast(asks === 1 ? 'Kept in To finish' : asks + ' kept in To finish', 'Open', () => { this.hideToast(); this.door('To finish · Add-bottle board'); });
+      if (sending) this.toast('Reading your menu', 'View', () => this.door('Menu scan · Places-Menus board'));
+      else if (asks) this.toast(asks === 1 ? 'Kept in To finish' : asks + ' kept in To finish', 'View', () => { this.hideToast(); this.door('To finish · Add-bottle board'); });
       else if (going) this.toast('Still reading ' + count(going, ['label', 'labels']));
       else if (s.tray.length && s.mode === 'bottle') this.door(HQ.name + ' with ' + s.tray.length + ' added · Cellar flow board');
     });
@@ -1769,18 +1869,18 @@ class Component extends DCLogic {
     // camera trouble, first ask, no reading here
     const PM = noRead ? (mode === 'menu'
       ? { glyph: G.menu, title: 'Menu reading isn’t set up', body: 'Labels and places still work.', mainWord: 'Add an item', mainCls: 'solid', main: () => this.pickMode('bottle') }
-      : { glyph: G.glass, title: 'Recipe reading isn’t set up', body: 'You can still write one.', mainWord: 'Open Recipes', mainCls: 'solid', main: () => this.door('Recipes · Recipes-Browse board') })
+      : { glyph: G.glass, title: 'Recipe reading isn’t set up', body: 'You can still write one.', mainWord: 'Write a recipe', mainCls: 'solid', main: () => this.door('Recipes · Recipes-Browse board') })
       : ({
         ask: { glyph: G.cam, title: 'Read labels with the camera', body: 'Only while you scan.', mainWord: 'Allow camera', mainCls: 'solid',
           main: () => { this.buzz('tick'); this.setState({ cam: 'starting' }); this.after(TIME.start, () => { this.setState({ cam: 'live' }); this.armLock(); }); },
           secondWord: 'Not now', second: () => this.door('Typed draft · Add-bottle board') },
-        blocked: { glyph: G.camOff, title: 'Camera is off', body: 'Turn it on in Settings to scan.', mainWord: 'Open Settings', mainCls: 'solid', main: () => this.door('the phone’s Settings · outside the app'),
-          secondWord: 'Use a photo', second: () => this.library() },
+        blocked: { glyph: G.camOff, title: 'Camera is off', body: 'Turn it on in Settings to scan.', mainWord: 'Use a photo', mainCls: 'solid', main: () => this.library(),
+          secondWord: 'How to turn it on', second: () => this.openSheet('help') },
         none: { glyph: G.camOff, title: 'No camera here', body: 'Use a photo, or type it in.', mainWord: 'Use a photo', mainCls: 'solid', main: () => this.library() },
-        busy: { glyph: G.camOff, title: 'Camera is in use', body: 'Another app has it.', mainWord: 'Try again', mainCls: 'solid',
+        busy: { glyph: G.camOff, title: 'Camera is in use', body: 'Another app has it.', mainWord: 'Try again', mainCls: 'ghost',
           main: () => { this.buzz('tick'); this.setState({ cam: 'starting' }); this.after(TIME.start, () => { this.setState({ cam: 'live' }); this.armLock(); }); },
           secondWord: 'Use a photo', second: () => this.library() },
-        slow: { glyph: G.camOff, title: 'Camera didn’t start', body: 'It took too long.', mainWord: 'Try again', mainCls: 'solid',
+        slow: { glyph: G.camOff, title: 'Camera didn’t start', body: 'It took too long.', mainWord: 'Try again', mainCls: 'ghost',
           main: () => { this.buzz('tick'); this.setState({ cam: 'starting' }); this.after(TIME.start, () => { this.setState({ cam: 'live' }); this.armLock(); }); },
           secondWord: 'Use a photo', second: () => this.library() }
       }[s.cam] || { glyph: G.cam, title: '', body: '', mainWord: '', mainCls: 'ghost', main: n });
@@ -1820,10 +1920,10 @@ class Component extends DCLogic {
     const T = (id, label, path, icCls) => ({ label, path, icCls: icCls || '', cls: id === 'cellars' ? 'on' : '', cur: id === 'cellars' ? 'page' : 'false',
       go: () => this.door(label + ' tab · its own board') });
     const tabs = {
-      meIni: ME.ini,
-      left: [T('cellars', 'Cellars', G.cellar), T('search', 'Search', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6'), T('map', 'Map', 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14')],
-      right: [T('lists', 'Lists', 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'), T('more', 'More', 'M5 12h.01M12 12h.01M19 12h.01', 'dots')],
-      plus: () => this.openCam(false), me: () => this.door('Me · Shell-Me board')
+      // R8 sweep: the 5-slot bar, Cellars lit (the page behind the camera is a cellar). More is gone; Me is the avatar on a tab root.
+      left: [T('home', 'Home', 'M4 20V9l8-5 8 5v11h-5v-6H9v6z'), T('cellars', 'Cellars', 'M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2')],
+      right: [T('lists', 'Lists', 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'), T('map', 'Map', 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14')],
+      plus: () => this.openCam(false), plusAria: maya ? 'Add' : 'Add, into ' + HQ.name
     };
 
     // sheets
@@ -1921,6 +2021,7 @@ class Component extends DCLogic {
       glyph: lastR ? LEAD[lastR.st] : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
       hasAct: !!lineText && !(lw && lw.solid), hasBtn: !!lineText && !!(lw && lw.solid), actText: lineText, actAria: lw ? (lastR.st === 'failed' ? lineText : lw.actAria || '') : '',
       act: lw ? (lastR.st === 'failed' ? lw.lineAct : lw.act || n) : n,
+      busy: !!(lastR && s.busy === lastR.id), busyCls: lastR && s.busy === lastR.id ? 'busy' : '',
       aria: 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', open: () => this.openSheet('queue'),
       thumbs: byNeed.slice(0, runs.length > 6 ? 5 : 6).map((r) => ({
         photo: SHOTS[r.shot].photo, cls: r.st + (r.st === 'failed' && r.why === 'blur' ? ' blur' : ''), hasMark: !!MARK[r.st], mark: MARK[r.st] || ''
@@ -1928,13 +2029,13 @@ class Component extends DCLogic {
       hasMore: runs.length > 6, more: '+' + (runs.length - 5),
       hasSum: runs.length > 1, sum: s.offline ? nWait + ' waiting' : (nFin ? nFin + ' to finish' : (nGoing ? nGoing + ' reading' : nAdded + ' added'))
     };
-    const rowOf = (r) => {
+    const rowOf = (r, i) => {
       const it = SHOTS[r.shot];
       const w = wordsOf(r);
       const title = w.row || w.title;
-      return { cls: r.st, photo: it.photo, phCls: r.st === 'failed' && r.why === 'blur' ? 'blur' : '', title, hasMeta: !!w.meta, meta: w.meta,
+      return { cls: r.st + (s.pressed === i ? ' prs' : ''), popup: r.st === 'needs' ? 'dialog' : 'false', photo: it.photo, phCls: r.st === 'failed' && r.why === 'blur' ? 'blur' : '', title, hasMeta: !!w.meta, meta: w.meta,
         hasStatus: !!w.status, status: w.status, bad: !!w.bad, hasAct: !!w.actText, actText: w.actText || '', actAria: w.actAria || '', act: w.act || n,
-        going: !!w.going, aria: facts([title, w.status]).replace(/ · /g, ', '),
+        going: !!w.going, aria: 'Photo ' + (i + 1) + ' of ' + runs.length + ', ' + (w.going ? 'reading' : facts([title, w.status]).replace(/ · /g, ', ')),
         // the row itself opens what its action opens; an added row opens the item; a new read opens every field, to correct it
         open: r.st === 'added' ? () => this.door('The item · Add-bottle board')
           : (r.st === 'needs' && r.why === 'new' ? () => this.door('The read, every field · Add-bottle board')
@@ -1967,8 +2068,11 @@ class Component extends DCLogic {
     };
 
     const t = s.toast;
+    const onCam = s.view === 'cam' && !vf.hasPerm;
+    const sb = { cls: onCam ? 'w' : '', hiCls: onCam && !s.sheet ? 'w' : '' };
+    const hp = { close: () => this.closeSheet(), steps: [['1', 'Open Settings, then Apps'], ['2', 'Tap Safari, then Camera'], ['3', 'Choose Allow']].map(([n1, x]) => ({ n: n1, t: x })) };
     return {
-      spk: G.spk, alertG: G.alert, q, qs, ak, kd, bc,
+      spk: G.spk, sb, hp, hasHelp: s.sheet === 'help', alertG: G.alert, q, qs, ak, kd, bc,
       hasQueue: s.sheet === 'queue', hasAsk: s.sheet === 'ask' && !!askIt, hasKind: s.sheet === 'kind' && !!askIt,
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
       hasDoor: !!s.door, doorText: s.door,

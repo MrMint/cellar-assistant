@@ -41,6 +41,54 @@
       "owner": "K"
     },
     {
+      "board": "kit-rules",
+      "step": "tab-bar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "kit-rules",
+      "step": "me-avatar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "kit-rules",
+      "step": "row-rule",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "kit-rules",
+      "step": "row-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "kit-rules",
+      "step": "feed-row",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "kit-rules",
+      "step": "row-pick",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
       "board": "Capture-Camera",
       "step": "add",
       "route": "/add",
@@ -252,6 +300,38 @@
       "owner": "add"
     },
     {
+      "board": "Capture-Camera",
+      "step": "blocked-help",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Capture-Camera",
+      "step": "queue-sheet-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Capture-Camera",
+      "step": "add-new-busy",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Capture-Camera",
+      "step": "pick-cellar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
       "board": "Add-bottle",
       "step": "reads",
       "prop": "ai",
@@ -394,6 +474,69 @@
     {
       "board": "Add-bottle",
       "step": "back-label",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "cellar-scrolled",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "check-details-scrolled",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "to-finish-pressed",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "unsure-keyboard",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "unsure-busy",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "resume-typed",
+      "prop": "start",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "add"
+    },
+    {
+      "board": "Add-bottle",
+      "step": "shelf-none",
       "prop": "start",
       "route": null,
       "viewport": "phone",
@@ -551,7 +694,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "brand-empty",
-      "route": "/brands",
+      "route": "/makers",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -559,7 +702,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "brands",
-      "route": "/brands",
+      "route": "/makers",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -567,7 +710,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "brands-none",
-      "route": "/brands",
+      "route": "/makers",
       "viewport": "phone",
       "fixture": "first-run",
       "owner": "E1"
@@ -587,6 +730,38 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
+    },
+    {
+      "board": "Cellars-Shelves",
+      "step": "index-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Shelves",
+      "step": "add-keyboard",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Shelves",
+      "step": "add-busy",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Shelves",
+      "step": "brands-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
     },
     {
       "board": "Cellar-flow",
@@ -658,6 +833,17 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
+    },
+    {
+      "board": "Cellar-flow",
+      "step": "list-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars",
+      "props": {
+        "view": "rows"
+      }
     },
     {
       "board": "Cellars-Bottles",
@@ -893,6 +1079,30 @@
       "owner": "E1"
     },
     {
+      "board": "Cellars-Bottles",
+      "step": "page-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Bottles",
+      "step": "add-busy",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Bottles",
+      "step": "photo-denied-help",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
       "board": "Cellars-Pour",
       "step": "page",
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
@@ -1057,6 +1267,46 @@
       "owner": "E1"
     },
     {
+      "board": "Cellars-Pour",
+      "step": "page-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Pour",
+      "step": "band-removed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Pour",
+      "step": "log-keyboard",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Pour",
+      "step": "log-busy",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
+      "board": "Cellars-Pour",
+      "step": "log-draft",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "cellars"
+    },
+    {
       "board": "Shell-Home",
       "step": "Home",
       "route": "/",
@@ -1145,9 +1395,120 @@
       "owner": "home"
     },
     {
+      "board": "Shell-Home",
+      "step": "Feed-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Feed, loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Feed, error",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Me",
+      "route": "/me",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Me, accepting",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Me, scrolled",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Search results",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Search results, Places",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Search, nothing found",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Search, loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Search, error",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Plus",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Plus, at a place",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Shell-Home",
+      "step": "Search results, scrolled",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
       "board": "Landing",
       "step": "home",
-      "prop": "where",
       "route": "/",
       "viewport": "phone",
       "fixture": "full",
@@ -1156,7 +1517,6 @@
     {
       "board": "Landing",
       "step": "bar",
-      "prop": "where",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -1165,7 +1525,6 @@
     {
       "board": "Landing",
       "step": "found",
-      "prop": "gps",
       "route": "/",
       "viewport": "phone",
       "fixture": "full",
@@ -1174,7 +1533,6 @@
     {
       "board": "Landing",
       "step": "searching",
-      "prop": "gps",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -1183,7 +1541,6 @@
     {
       "board": "Landing",
       "step": "off",
-      "prop": "gps",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -1192,7 +1549,6 @@
     {
       "board": "Landing",
       "step": "offline",
-      "prop": "gps",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -1201,7 +1557,6 @@
     {
       "board": "Landing",
       "step": "near",
-      "prop": "scroll",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -1210,11 +1565,42 @@
     {
       "board": "Landing",
       "step": "end",
-      "prop": "scroll",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
+    },
+    {
+      "board": "Landing",
+      "step": "end-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Landing",
+      "step": "feed-loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Landing",
+      "step": "feed-error",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
+    },
+    {
+      "board": "Landing",
+      "step": "where-sheet",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "home"
     },
     {
       "board": "Tier-list",
@@ -1373,6 +1759,87 @@
       "owner": "lists"
     },
     {
+      "board": "Tier-list",
+      "step": "ranked-pressed",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "search",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "scrolled",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "list-menu",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "edit-order",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "edit-moving",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "moved",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "quick-look",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Tier-list",
+      "step": "large-text",
+      "prop": "show",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
       "board": "Social-Lists",
       "step": "lists",
       "route": "/tier-lists",
@@ -1463,6 +1930,54 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E3"
+    },
+    {
+      "board": "Social-Lists",
+      "step": "lists-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Lists",
+      "step": "lists-refresh",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Lists",
+      "step": "new-typing",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Lists",
+      "step": "new-saving",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Lists",
+      "step": "new-draft",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Lists",
+      "step": "add-place-saved",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
     },
     {
       "board": "Social-Placing",
@@ -1556,6 +2071,38 @@
       "owner": "lists"
     },
     {
+      "board": "Social-Placing",
+      "step": "list-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Placing",
+      "step": "place-saving",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Placing",
+      "step": "add-search",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
+      "board": "Social-Placing",
+      "step": "list-menu",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "lists"
+    },
+    {
       "board": "Map",
       "step": "places",
       "route": "/map",
@@ -1598,6 +2145,14 @@
     {
       "board": "Map",
       "step": "list",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Map",
+      "step": "list-pressed",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -1686,6 +2241,22 @@
     },
     {
       "board": "Places-Place",
+      "step": "ranked",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Places-Place",
+      "step": "ranked-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Places-Place",
       "step": "sample",
       "route": null,
       "viewport": "phone",
@@ -1709,6 +2280,14 @@
       "fixture": "full",
       "owner": "E2",
       "writes": true
+    },
+    {
+      "board": "Places-Place",
+      "step": "mine-menu",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
     },
     {
       "board": "Places-Place",
@@ -1807,6 +2386,30 @@
     },
     {
       "board": "Places-Place",
+      "step": "create-keys",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Places-Place",
+      "step": "create-busy",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Places-Place",
+      "step": "create-draft",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Places-Place",
       "step": "details",
       "route": null,
       "viewport": "phone",
@@ -1856,11 +2459,27 @@
     },
     {
       "board": "Capture-Place",
+      "step": "picker-pressed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Capture-Place",
       "step": "picker-no-location",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
+    },
+    {
+      "board": "Capture-Place",
+      "step": "picker-location-help",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
     },
     {
       "board": "Capture-Place",
@@ -1880,6 +2499,30 @@
         "tap Add a place"
       ],
       "owner": "E2"
+    },
+    {
+      "board": "Capture-Place",
+      "step": "new-place-keys",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Capture-Place",
+      "step": "new-place-busy",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
+    },
+    {
+      "board": "Capture-Place",
+      "step": "new-place-draft",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "places"
     },
     {
       "board": "Capture-Place",

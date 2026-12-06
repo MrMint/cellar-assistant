@@ -97,3 +97,79 @@ Round 4 drew no lists index, so the cards follow the cellar card's rules.
   Toasts keep their outline.
 
 Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`.
+
+## Revision (round 8, 2026-12-06)
+
+- **RA-18 pins.** The Lists index pins three compact page rows above "Yours": Top rated (was More ›
+  Rankings), Favorites and Want to try (were Me › Lists). 48 px rows, a glyph, the count, an ink-3
+  chevron, `edge` separators inset to 52 px. They stay compact so the owner's lists still lead
+  the page. Counts are **NEEDS SEED**: Top rated sums the rated rows (190); Favorites 8 and Want to
+  try 10 come from the IA sketch until the seed carries them. 0 on `lists-empty`, blank until the
+  index is ready.
+- **Segment word.** "Rankings" → "Ranked" (RA-18). Friends ranked is not here: it goes to Home's
+  activity feed.
+- **Index.** Title collapses to a 44 px "Lists" bar on scroll; pull to refresh (`lists-refresh`);
+  list cards are links with a chevron and a pressed fill (`lists-pressed`). Cards stay cards (strips
+  and band bars) rather than compact rows: flagged to the owner.
+- **New list sheet.** `new-typing` (keyboard up, Create list stays in view), `new-saving` (spinner,
+  `aria-busy`, "Creating"), `new-draft` (reopened with "Your draft").
+- **Subject pages (L3-01, L3-02).** `add-drink` is drawn from Cellars-Pour `page`: photo hero,
+  34 px title and maker line, about, "Your rating" with the public average, five large stars, the
+  score and the heart, one "Your rank" panel (40×40 band tile; the row opens the band sheet, no
+  chevron; "Not ranked" with an outline Add to a list). The bottle block and level gauge are not
+  drawn: the cast holds no bottle of this item. `add-place` is drawn from Places-Place `page`:
+  map header with the pin (opens the Map), title and kind, Your rank card with the public average,
+  address card with Directions, four tiles (Want to try, which becomes Add photo once visited;
+  Visited; Favorite; Share), On your lists, Menu with Scan a menu. `add-place-saved` draws the tiles
+  on and the Want to try row. The recipe page keeps its hero.
+- **Empty and error (§4)** use the 96 px disc.
+
+### Doors
+
+| Row | Goes to |
+|---|---|
+| Top rated pin | /top-rated · not drawn in this area |
+| Favorites pin | /favorites · not drawn in this area |
+| Want to try pin / row | /want-to-try · not drawn in this area |
+| List card | the list (Tier-list) |
+| Map header, address | Map · Places-Place |
+| Directions | Maps, outside the app |
+| Add photo | Capture-Place |
+| Scan a menu | Places-Menus |
+| Your rank row | band sheet (this board) |
+
+### Accessibility
+
+| Control | Role | Name pattern | Announces |
+|---|---|---|---|
+| Pin row | link | "Top rated, 190" | opens the page |
+| List card | link | "name, count, updated" | opens the list |
+| Rating stars | img | "Your rating 4.5 of 5" / "Not rated yet" | — |
+| Heart / Favorite tile | toggle button | "Favorite" | `aria-pressed` |
+| Want to try, Visited tiles | toggle button | the word | `aria-pressed` |
+| Share, Add photo tiles | button | the word | opens a sheet or door |
+| Your rank row | button, `aria-haspopup=dialog` | "#N in band on list. Change" | the band sheet |
+| Create list | button, `aria-busy` while saving | "Create list" | "Creating" |
+
+### Desktop (next round)
+
+The index becomes a grid of cards with the pins as a left column at `md`; subject pages follow
+their owners' desktop boards. Not drawn this round.
+
+## Round 8 sweep (2026-12-06) · tab bar and loose ends; this section wins where it differs
+
+- **Tab bar (RA-18 (1)).** kit-rules' five slots, Home · Cellars · ＋ · Lists · Map, at 64 + 34. The four tabs are links; the lit one carries the `sel` pill, an ink label at 700 and `aria-current="page"` (the pill alone parts from the bar at about 1.5:1, so the label weight and `aria-current` carry the state). ＋ is neutral (owner, 2026-12-06): `raised` fill, 1.5 px `ink-3` ring, ink glyph, `sel` when pressed; it keeps its size and its "Add …" name.
+- **Lit tab:** Lists, on every tabbed state. The subject pages (`add-place`, `add-place-saved`, `add-drink`, `recipe-share`) are reached from a list here, so they keep Lists lit; the shared list (`shared-*`) still draws no tab bar.
+- **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
+- **Me avatar** (kit-rules `me-avatar`, badge included) at the right end of the Lists index header, after New list, and at the right of the compact bar once the title scrolls away (`lists-more`, `lists-partial`). The compact bar's title stays centred and `aria-hidden`; the avatar in it is a live link. It pushes the Me page (Shell-Me).
+- **Doors.** Home: Landing. Cellars: Cellars-Shelves. Lists: back to the index. Map: the Map board.
+- **`add-place` re-diffed against the final Places-Place `page`.** Kept: the map-snippet hero with the pin (opens the Map), Directions as the address row's trailing button, one Your rank card, four tiles bounded by `edge-2`. Changed to match: the card heads (Your rank, On your lists, Menu) are 20/24 300 ink section heads, not 12/16 labels; "Not ranked" is body text in `ink-2` and Add to a list has no glyph; page-row chevrons are 16 px `ink-3`. The place itself is still the cast's Night Heron, not Places-Place's Copper Still, and it has no summary, so no description line is drawn.
+- **`new-draft`.** The "From my ratings" switch renders off, as the draft sets it (the switch is now two branches, checked and unchecked, instead of a `checked="false"` attribute that rendered on).
+
+### Accessibility (tab bar)
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
+| ＋ | button | "Add …" (where it adds) | opens the camera |
+| Me avatar | link | "Me, 1 friend request" ("Me" with none) | pushes the Me page |

@@ -36,6 +36,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* a control's outline on the map follows the map look: today's edge-2, dark and light */
 .app{--mp-ctl-edge:#71678a}
 .app.lite{--mp-ctl-edge:#867f99}
+/* round 8 · the system keyboard (R8-STANDARD §3); board paint, not app tokens */
+.app{--kb:#1b1a21;--kb-k:#4a4657;--kb-f:#2f2c38;--kb-ink:#ffffff}
+.app.light{--kb:#d4d2db;--kb-k:#ffffff;--kb-f:#aca8b8;--kb-ink:#17151c}
 /* ==== end of the token block ==== */
 /* ---- board tokens: map-marker shadows the kit has no token for ------------------------------ */
 .app{
@@ -73,7 +76,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:96px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
 .noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding-bottom:40px;background:var(--raised);color:var(--glyph)}
 .noph .gl{width:56px;height:56px;stroke-width:1.25}
-.addph{position:relative;z-index:1;height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--card);color:var(--ink)}
+.addph{position:relative;z-index:1;height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:8px;border:1px solid var(--edge-2);background:var(--card);color:var(--ink)}
 .addph .ic{color:var(--act-ink)}
 .hgrab{position:absolute;left:50%;top:6px;z-index:2;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--on-glass);opacity:.72}
 .discs{position:absolute;left:8px;right:8px;top:12px;z-index:2;display:flex;justify-content:space-between}
@@ -139,14 +142,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .card>.btn,.mbox>.btn,.aform>.btn,.abar>.btn{flex:none}
 .solid{background:var(--act);color:var(--on-act)}
 .solid:disabled{opacity:.4}
-.ghost{border:1px solid var(--edge);color:var(--ink)}
+.ghost{border:1px solid var(--edge-2);color:var(--ink)}
 .ghost.on{background:var(--sel);border-color:var(--edge-2)}
 .dngb{border:1px solid var(--dng);color:var(--dng)}
 .tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-micro) linear}
-.kchip{height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2);white-space:nowrap}
+.kchip{height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-2);white-space:nowrap}
 .kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
 .kchip .cnt{color:var(--ink-3)}
-.sq{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sq{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
 .sq:disabled{opacity:.4}
 .ibtn:active,.ghost:active,.dngb:active,.kchip:active,.sq:active,.nb:active,.opt:active,.crow:active,.mline:active,.adr:active,.rkb:active,.qrk:active{background:var(--raised)}
 .kchip.on:active{background:var(--sel)}
@@ -411,7 +414,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .fchips{display:flex;gap:8px;height:44px;margin:0 -16px;padding:0 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
 .fchips::-webkit-scrollbar{display:none}
 .fc{height:44px;flex:none;display:flex;align-items:center;color:var(--ink-2)}
-.fc-in{height:36px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;border:1px solid var(--edge);border-radius:18px}
+.fc-in{height:36px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;border:1px solid var(--edge-2);border-radius:18px}
 .fc .num{color:var(--ink-3)}
 .fc.on{color:var(--ink)}
 .fc.on .fc-in{background:var(--sel);border-color:var(--edge-2)}
@@ -423,13 +426,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .fc .t-cap{color:var(--ink-2)}
 .fc.on .t-cap{color:var(--ink)}
 .qc-n{display:flex;align-items:center;gap:8px;height:44px;flex:none;margin:0 -10px 0 0}
-.qc-a{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.qc-a{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
 .qc-a.off{opacity:.4;cursor:default}
 .qc-n .clr{margin-left:auto;color:var(--ink)}
 .qc-h{display:flex;flex-direction:column;gap:4px;min-width:0}
 .qc-v{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
 .qc-acts{display:flex;gap:8px}
-.qa{flex:1;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.qa{flex:1;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
 .qa .ic{color:var(--ink-2)}
 .qa.on{background:var(--sel);border-color:var(--edge-2)}
 .qa.on .ic{color:var(--ink)}
@@ -538,9 +541,154 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .abar{border-top-color:transparent;box-shadow:var(--sh-dock)}
 .mline{border-top-color:var(--hair)}
 /* ==== end of round 6 ==== */
+
+/* ==== round 8 · R8-STANDARD (2026-12-06): frame, rows, states. Identical on Map, Places-Place and
+   Capture-Place (RA-10); each board's own part follows it. ==== */
+/* ---- §1 the frame: a 54 px status bar over the page, a 34 px home-indicator inset ---------------- */
+.sb{position:absolute;left:0;right:0;top:0;height:54px;z-index:60;display:flex;align-items:center;justify-content:space-between;pointer-events:none;color:var(--ink)}
+.sb-t{width:127px;padding-top:4px;text-align:center;font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sb-i{width:127px;padding-top:4px;display:flex;align-items:center;justify-content:center;gap:6px}
+.sb-i svg{display:block;fill:currentColor}
+.sb-i .bat{fill:none;stroke:currentColor;stroke-width:1}
+.sb.w{color:var(--x-oi)}
+.sb.mp{color:var(--mp-ink)}
+.hi{position:absolute;left:50%;bottom:8px;z-index:60;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--ink);pointer-events:none}
+.hi.w{background:var(--x-oi)}
+.hi.mp{background:var(--mp-ink)}
+.tabs{height:98px;padding-bottom:34px}
+.sheet{padding-bottom:34px}
+/* ---- §2 rows: page rows end in a chevron; sheet and card rows have none; picker rows a radio -------- */
+.chev{width:16px;height:16px;flex:none;margin-left:12px;color:var(--ink-3);stroke-width:1.75}
+.rk8{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.rk8.d3{font-size:13px;line-height:16px}
+.rad{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--ink-3);border-radius:11px;color:var(--on-act)}
+.rad svg{width:12px;height:12px;opacity:0;stroke-width:2.5}
+[aria-selected="true"] .rad{background:var(--act);border-color:var(--act-ink)}
+[aria-selected="true"] .rad svg{opacity:1}
+/* a run of rows: 8 px above and below a 40 px lead, hairlines in edge inset to the text column, and a
+   pressed row fills raised from edge to edge with the hairlines either side hidden */
+.r8rows{display:flex;flex-direction:column}
+.r8row{position:relative;width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 0;color:var(--ink);text-align:left}
+.r8row::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--edge)}
+.r8row:first-child::before,.r8row.prs::before,.r8row.prs+.r8row::before,.r8row:active::before,.r8row:active+.r8row::before{display:none}
+.r8row.prs,.r8row:active{background:var(--raised);box-shadow:-16px 0 0 var(--raised),16px 0 0 var(--raised)}
+.r8row:focus-visible{outline-offset:-2px}
+.r8row>.r8th{position:relative;width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);background:var(--raised);color:var(--glyph);overflow:hidden}
+.r8row>.r8th img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.r8row>.r8th svg{width:22px;height:22px;stroke-width:1.5}
+.r8row .r8tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.r8row .r8nm{font-size:17px;line-height:22px;font-weight:var(--w-reg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.r8row .r8mt{display:flex;align-items:center;gap:8px;min-width:0;color:var(--ink-2)}
+.r8row .r8mt>.line1{flex:0 1 auto}
+/* ---- §3 states: busy button, compact bar, keyboard -------------------------------------------- */
+.bsy{display:block;width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;animation:r8spin 800ms linear infinite}
+@keyframes r8spin{to{transform:rotate(360deg)}}
+.cbar{position:absolute;left:0;right:0;top:0;z-index:12;height:98px;padding:54px 4px 0;display:flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.cbar .cbar-t{flex:1;min-width:0;font-size:17px;line-height:22px;font-weight:var(--w-med);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;color:var(--ink)}
+.cbar>button{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-m);color:var(--ink)}
+.kb{position:absolute;left:0;right:0;bottom:0;z-index:50;height:380px;display:flex;flex-direction:column;background:var(--kb);color:var(--kb-ink)}
+.kb-acc{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--kb-f)}
+.kb-acc .kb-a{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--kb-ink)}
+.kb-acc .kb-done{margin-left:auto;padding:0 8px;font-size:17px;line-height:22px;font-weight:600}
+.kb-rows{display:flex;flex-direction:column;gap:12px;padding:8px 3px 0}
+.kb-row{display:flex;justify-content:center;gap:6px}
+.kb-row>span{height:42px;flex:0 0 33px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:var(--kb-k);font-size:22px;line-height:26px;font-weight:var(--w-reg);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.kb-row>span.f{flex:0 0 42px;background:var(--kb-f);font-size:15px}
+.kb-row>span.w{flex:0 0 88px;background:var(--kb-f);font-size:16px;line-height:20px}
+.kb-row>span.sp{flex:1 1 auto;font-size:16px}
+.kb-row.r2{padding:0 18px}
+.kb-row.r3>span.f:first-child{margin-right:8px}
+.kb-row.r3>span.f:last-child{margin-left:8px}
+.kb-sys{flex:1;display:flex;align-items:flex-start;justify-content:space-between;padding:16px 26px 0}
+.kb-sys svg{width:26px;height:26px;stroke:var(--kb-ink);fill:none;stroke-width:1.5}
+.kb-row>span.k-cur{background:var(--kb-k)}
+/* ---- §4 the empty and error frame: a 48 px glyph in a 96 px disc, one head, one action ------------ */
+.emp{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;color:var(--ink)}
+.emp-d{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.emp-d svg{width:48px;height:48px;stroke-width:1.5}
+.emp>p.t-head{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+.emp>.t-body{margin-top:-8px;color:var(--ink-2)}
+.emp>.btn{flex:none;min-width:160px;padding:0 20px}
+/* on a card surface (a sheet, the dock) the disc takes the next tone so it shows */
+.dock .emp-d,.sheet .emp-d,.card .emp-d,.qk .emp-d,.dsh .emp-d,.psheet .emp-d{background:var(--raised)}
+
+/* ---- Places-Place · round 8 ------------------------------------------------------------------- */
+/* the frame: pages stop at the 98 px tab bar; bars sit under the status bar */
+.scr{bottom:98px}
+.scr>.bar{padding-top:60px;min-height:110px}
+.scr.insheet{top:62px}
+/* the map, as screens/Map draws it in round 8 (RA-10) */
+.mapv{height:746px}
+.dock{bottom:98px;height:684px}
+.app.adding .tabs{display:none}
+.app.adding .dock{bottom:0;height:782px}
+.m-towns{top:62px}
+.m-towns.low{top:122px}
+.m-towns.off{top:106px}
+/* keyboard up: the add sheet rides above the keyboard; Add here stays in view at its foot */
+.app.adding .dock.kbup{transform:none !important;top:auto;bottom:380px;height:auto;max-height:316px;transition:none}
+.dock.kbup .dbody{flex:none}
+.abar{bottom:98px}
+.hpin .hdisc{position:absolute;left:4px;top:4px;width:36px;height:36px;border-radius:18px;color:var(--mp-ink);box-shadow:0 0 0 3px var(--mp-ink),var(--sh-pin-on)}
+.dock.kbup .dbody.aform{overflow-y:auto;padding-bottom:0}
+.dock.kbup .aform>.btn.solid{position:sticky;bottom:0;box-shadow:0 12px 0 var(--card)}
+.dock.kbup .aform .aaddr,.dock.kbup .aform .hint{display:none}
+.field.foc{border-color:var(--act-ink);box-shadow:inset 0 0 0 1px var(--act-ink)}
+.field .caret{width:2px;height:22px;margin-left:-6px;background:var(--act-ink);flex:none}
+.btn[aria-busy="true"]{gap:8px}
+/* the place page: a map snippet (or the photo) under a clear bar, glass buttons over it */
+.r8pbar{position:sticky;top:0;z-index:4;height:98px;margin-bottom:-98px;padding:54px 8px 0;display:flex;align-items:center;justify-content:space-between;gap:4px;background:transparent}
+.r8pbar .pbar-t{display:none;flex:1;min-width:0;font-size:17px;line-height:22px;font-weight:var(--w-med);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;color:var(--ink)}
+.at-foot .r8pbar{background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 1px 0 var(--edge)}
+.at-foot .r8pbar .pbar-t{display:block}
+.at-foot .r8pbar .circ{color:var(--ink)}
+.at-foot .r8pbar .circ::before{background:none}
+.insheet .r8pbar{top:0;height:56px;margin-bottom:-56px;padding-top:8px}
+.hero.hmap{position:relative;display:block;width:100%;height:248px;padding:0;background:var(--map-paper);overflow:hidden;text-align:left}
+.app.lite .hero.hmap{background:var(--lmap-paper)}
+.hero.hmap::after{display:none}
+.hero.hmap>.mapc{position:absolute;left:0;top:0}
+.hero.hmap>.hpin{transform:translate(195px,173px)}
+.hero.hmap:active{opacity:.92}
+.hero{margin-bottom:16px}
+.pbody{padding-top:0}
+.adrw{display:flex;align-items:center;gap:12px}
+.adrw>.adr{flex:1;min-width:0}
+.adrw>.dirb{flex:none;padding:0 14px}
+.card.adrc{padding-top:8px;padding-bottom:8px}
+.offwhy{margin-top:-8px}
+/* Your rank: the tile, the band and where it sits; the row opens the band sheet, so it has no chevron */
+.vrow{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 0;border-radius:var(--r-l);color:var(--ink);text-align:left}
+.vrow:active{background:var(--raised);box-shadow:-8px 0 0 var(--raised),8px 0 0 var(--raised)}
+.vrow-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vrow-t>.t-head{font-size:17px;line-height:22px}
+.card .vrow{margin:-4px 0 -6px}
+/* rows in the dock and on the page (R8 §2) */
+.dbody .r8rows{padding-top:4px}
+.card .r8rows{margin:-4px 0}
+.card .r8row.prs,.card .r8row:active{box-shadow:-14px 0 0 var(--raised),14px 0 0 var(--raised)}
+a.r8row{text-decoration:none}
+/* the empty and error frames */
+.dbody .emp,.qk .emp{padding:16px 0 8px}
+
+/* ---- R8 sweep: the 5-slot tab bar as kit-rules `tab-bar` draws it (RA-18 (1)): Home · Cellars · ＋ · Lists · Map,
+   64 + 34 px, the lit tab a sel pill behind its glyph and a 700 label. ＋ is neutral (owner, 2026-12-06): raised fill,
+   a 1.5 px ink-3 ring, the glyph in ink; pressed fills sel. ------------------------------------------------------ */
+.tabs{height:98px;padding:0 4px 34px;border-top:0;background:var(--card)}
+.tab{gap:3px;color:var(--ink-3);text-decoration:none}
+.tab.on{color:var(--ink)}
+.tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tab.on .tg{background:var(--sel)}
+.tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;margin:0 6px;border-radius:8px;background:var(--raised);border:1.5px solid var(--ink-3);color:var(--ink)}
+.plus:active{background:var(--sel)}
+/* the Me avatar (kit-rules `me-avatar`): a tab root's header end; the badge counts friend requests, ink, never a colour */
+.meb{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.meb .ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
+.meb .badge{position:absolute;top:1px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--bg)}
 </style>
 </helmet>
-<div class="app {{themeCls}}" style="width: 390px; height: 844px">
+<div class="app {{themeCls}} {{appCls}}" style="width: 390px; height: 844px">
 
 <!-- ================================ MAP ================================ -->
 <sc-if value="{{is.map}}" hint-placeholder-val="{{false}}">
@@ -576,14 +724,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <sc-if value="{{mp.isBrowse}}" hint-placeholder-val="{{true}}">
 <div class="dhead">
-<div class="srow"><div class="field"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="text" enterKeyHint="search" placeholder="Search places" aria-label="Search places" autoComplete="off" value="{{mp.q}}" onChange="{{mp.onQ}}"><sc-if value="{{mp.hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear the search" onClick="{{mp.clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if></div><button class="sq" aria-label="Map options" onClick="{{mp.options}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div>
+<div class="srow"><div class="field"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="text" enterKeyHint="search" placeholder="Search places" aria-label="Search places" autoComplete="off" value="{{mp.q}}" onChange="{{mp.onQ}}"><sc-if value="{{mp.hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear the search" onClick="{{mp.clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if></div><button class="sq" aria-label="Map options" onClick="{{mp.options}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button><sc-if value="{{meShow}}" hint-placeholder-val="{{true}}"><a href="#" class="meb" aria-label="Me, 1 friend request" onClick="{{meGo}}"><span class="ava" aria-hidden="true">T</span><span class="badge num" aria-hidden="true">1</span></a></sc-if></div>
 <div class="fchips" role="group" aria-label="Show"><sc-for list="{{mp.chips}}" as="k" hint-placeholder-count="6"><button class="fc {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><span class="fc-in"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></span></button></sc-for></div>
 </div>
 <div class="dbody">
 <sc-if value="{{mp.hasRows}}" hint-placeholder-val="{{false}}"><div class="rhead"><span class="hc"><span class="t-micro">{{mp.rowsHead}}</span><span class="t-cap muted num">{{mp.rowsN}}</span></span></div>
-<sc-for list="{{mp.rows}}" as="r" hint-placeholder-count="3"><button class="nb" style="animation-delay: {{r.delay}}" onClick="{{r.tap}}"><span class="th"><sc-if value="{{r.hasPhoto}}" hint-placeholder-val="{{false}}"><img src="{{r.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{r.noPhoto}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.glyph}}"></path></svg></sc-if></span><span class="grow"><span class="rl"><span class="t-head line1">{{r.name}}</span><sc-if value="{{r.ranked}}" hint-placeholder-val="{{false}}"><span class="rk {{r.bandCls}} t-head num">{{r.chip}}</span></sc-if></span><span class="t-cap sub num line1">{{r.meta}}</span></span><sc-if value="{{r.hasAvg}}" hint-placeholder-val="{{false}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-cap num">{{r.avg}}</span></span></sc-if></button></sc-for>
+<div class="r8rows"><sc-for list="{{mp.rows}}" as="r" hint-placeholder-count="3"><button class="r8row {{r.cls}}" aria-haspopup="dialog" aria-label="{{r.aria}}" style="animation-delay: {{r.delay}}" onClick="{{r.tap}}"><sc-if value="{{r.ranked}}" hint-placeholder-val="{{false}}"><span class="rk8 {{r.bandCls}} {{r.rtCls}}" aria-hidden="true">{{r.rank}}</span></sc-if><sc-if value="{{r.unranked}}" hint-placeholder-val="{{true}}"><span class="r8th" aria-hidden="true"><sc-if value="{{r.hasPhoto}}" hint-placeholder-val="{{false}}"><img src="{{r.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{r.noPhoto}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{r.glyph}}"></path></svg></sc-if></span></sc-if><span class="r8tx"><span class="r8nm">{{r.name}}</span><span class="r8mt"><span class="t-cap sub num line1">{{r.meta}}</span><sc-if value="{{r.hasAvg}}" hint-placeholder-val="{{false}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-cap num">{{r.avg}}</span></span></sc-if></span></span></button></sc-for></div>
 </sc-if>
-<sc-if value="{{mp.none}}" hint-placeholder-val="{{false}}"><div class="empty"><svg class="ic s40" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><p class="t-head">{{mp.noneTxt}}</p><div class="eacts"><sc-if value="{{mp.canWiden}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head" onClick="{{mp.everywhere}}">Search Google Maps</button></sc-if><sc-if value="{{mp.wideNone}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{mp.addPlace}}">Add a place</button></sc-if></div></div></sc-if>
+<sc-if value="{{mp.none}}" hint-placeholder-val="{{false}}"><div class="emp"><span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg></span><p class="t-head">{{mp.noneTxt}}</p><sc-if value="{{mp.canWiden}}" hint-placeholder-val="{{true}}"><button class="btn solid t-head" onClick="{{mp.everywhere}}">Search Google Maps</button></sc-if><sc-if value="{{mp.wideNone}}" hint-placeholder-val="{{false}}"><button class="btn solid t-head" onClick="{{mp.addPlace}}">Add a place</button></sc-if></div></sc-if>
 </div>
 </sc-if>
 
@@ -597,16 +745,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button class="ibtn qc-x" aria-label="Close" onClick="{{q.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
 </div>
 <sc-if value="{{q.skel}}" hint-placeholder-val="{{false}}"><div class="sk" style="height: 28px; width: 70%"></div><div class="sk" style="height: 17px; width: 50%; animation-delay: 90ms"></div><div class="sk" style="height: 44px; width: 44%; animation-delay: 180ms"></div><div class="sk" style="height: 52px; animation-delay: 270ms"></div><div class="sk" style="height: 46px; animation-delay: 360ms"></div></sc-if>
-<sc-if value="{{q.error}}" hint-placeholder-val="{{false}}"><div class="empty"><svg class="ic s40" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg><p class="t-head">Couldn’t load this place</p><div class="eacts"><button class="btn ghost t-head" onClick="{{q.retry}}">Try again</button></div></div></sc-if>
+<sc-if value="{{q.error}}" hint-placeholder-val="{{false}}"><div class="emp" role="alert"><span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></span><p class="t-head">Couldn’t load this place</p><button class="btn ghost t-head" onClick="{{q.retry}}">Try again</button></div></sc-if>
 <sc-if value="{{q.ready}}" hint-placeholder-val="{{true}}">
 <sc-if value="{{q.hasPhoto}}" hint-placeholder-val="{{false}}"><div class="qph"><img src="{{q.photo}}" alt="{{q.name}}" draggable="false"></div></sc-if>
 <button class="qc-h" aria-label="{{q.openAria}}" onClick="{{q.openPg}}"><span class="qc-ht"><span class="t-title clamp2" role="heading" aria-level="2">{{q.name}}</span><span class="t-cap sub num line1">{{q.meta}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
 <sc-if value="{{q.isMine}}" hint-placeholder-val="{{false}}"><div class="note t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"></path></svg>{{q.whoSees}}</div></sc-if>
 <div class="qc-v">
-<sc-if value="{{q.ranked}}" hint-placeholder-val="{{true}}"><button class="qrk" aria-label="{{q.bandAria}}" onClick="{{q.openBand}}"><span class="rk {{q.bandCls}} t-head num">{{q.chip}}</span><span class="t-body">{{q.band}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<sc-if value="{{q.ranked}}" hint-placeholder-val="{{true}}"><button class="vrow" aria-haspopup="dialog" aria-label="{{q.bandAria}}" onClick="{{q.openBand}}"><span class="rk8 {{q.bandCls}} {{q.rtCls}}" aria-hidden="true">{{q.rank}}</span><span class="vrow-t"><span class="t-head">{{q.band}}</span><span class="t-cap sub num line1">{{q.ofN}}</span></span></button></sc-if>
 <sc-if value="{{q.unranked}}" hint-placeholder-val="{{false}}"><span class="t-body sub">Not ranked</span></sc-if>
 <sc-if value="{{q.hasAvg}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{q.avgAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{q.avg}}</span><span class="t-cap num">{{q.avgN}}</span></span></sc-if>
-<sc-if value="{{q.canRank}}" hint-placeholder-val="{{false}}"><button class="btn {{q.rankCls}} t-head qc-rank" onClick="{{q.rankIt}}">Rank it</button></sc-if>
+<sc-if value="{{q.canRank}}" hint-placeholder-val="{{false}}"><button class="btn {{q.rankCls}} t-head qc-rank" onClick="{{q.rankIt}}">Add to a list</button></sc-if>
 </div>
 <sc-if value="{{q.open}}" hint-placeholder-val="{{true}}"><div class="acts"><button class="btn {{q.dirCls}} t-head" onClick="{{q.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>{{q.dirWord}}</button></div></sc-if>
 <div class="qc-acts" role="group" aria-label="Actions"><sc-for list="{{q.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-disabled="{{a.off}}" onClick="{{a.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.text}}</span></button></sc-for></div>
@@ -619,7 +767,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="dbody aform">
 <div class="ah"><h2 class="t-title">Add a place</h2><button class="ibtn" aria-label="Cancel" onClick="{{ad.cancel}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
 <span class="t-cap sub">Drag the map to set the spot</span>
-<div class="field {{ad.nameCls}}"><input class="t-body" type="text" placeholder="Name of the place" aria-label="Name of the place" autoComplete="off" maxLength="200" value="{{ad.name}}" onChange="{{ad.onName}}"></div>
+<div class="field {{ad.nameCls}}"><input class="t-body" type="text" enterKeyHint="done" placeholder="Name of the place" aria-label="Name of the place" autoComplete="off" maxLength="200" value="{{ad.name}}" onChange="{{ad.onName}}"><sc-if value="{{ad.caret}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></div>
 <sc-if value="{{ad.nameBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if>
 <sc-if value="{{ad.checking}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8"></path></svg>Looking nearby</span></sc-if>
 <sc-if value="{{ad.found}}" hint-placeholder-val="{{false}}"><div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span>
@@ -629,8 +777,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="akinds" role="group" aria-label="Kind"><sc-for list="{{ad.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></button></sc-for></div>
 <sc-if value="{{ad.kindBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Pick a kind</span></sc-if>
 <div class="aaddr"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-cap line1">{{ad.addr}}</span><button class="tbtn t-head" onClick="{{ad.details}}">More details</button></div>
-<sc-if value="{{ad.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub hint">{{ad.hint}}</span></sc-if>
-<button class="btn solid t-head {{ad.offCls}}" aria-disabled="{{ad.off}}" onClick="{{ad.submit}}">Add here</button>
+<sc-if value="{{ad.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub hint" id="pp-ad-why">{{ad.hint}}</span></sc-if>
+<button class="btn solid t-head {{ad.offCls}}" aria-disabled="{{ad.off}}" aria-describedby="pp-ad-why" aria-busy="{{ad.busy}}" onClick="{{ad.submit}}"><sc-if value="{{ad.isBusy}}" hint-placeholder-val="{{false}}"><svg class="bsy" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8a6 6 0 1 1-6-6"></path></svg></sc-if>Add here</button>
 </div>
 </sc-if>
 </section>
@@ -640,12 +788,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- ================================ PLACE PAGE ================================ -->
 <sc-if value="{{is.page}}" hint-placeholder-val="{{true}}">
 <main class="scr {{pg.sheetCls}} {{pg.atCls}}" ref="{{setScroller}}" aria-label="{{pg.name}}">
-<div class="pbar">
+<div class="pbar r8pbar">
 <sc-if value="{{pg.inSheet}}" hint-placeholder-val="{{false}}"><span class="hgrab" aria-hidden="true"></span></sc-if>
-<button class="ibtn" aria-label="{{pg.backAria}}" onClick="{{pg.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.backGlyph}}"></path></svg></button>
-<button class="ibtn" aria-label="More for this place" onClick="{{pg.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+<button class="circ" aria-label="{{pg.backAria}}" onClick="{{pg.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.backGlyph}}"></path></svg></button>
+<span class="pbar-t" aria-hidden="true">{{pg.name}}</span>
+<button class="circ" aria-label="More for this place" onClick="{{pg.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
 </div>
 <sc-if value="{{pg.hasPhoto}}" hint-placeholder-val="{{false}}"><div class="hero"><img src="{{pg.photo}}" alt="{{pg.name}}" draggable="false"></div></sc-if>
+<sc-if value="{{pg.noPhoto}}" hint-placeholder-val="{{true}}"><button class="hero hmap" aria-label="{{pg.mapAria}}" onClick="{{pg.toMap}}"><span class="mapc" style="transform: {{pg.heroAt}}"><svg class="m-base {{bm.cls}}" style="width: 720px; height: 900px" aria-hidden="true"><path class="bp" d="{{bm.park}}"></path><path class="b1" d="{{bm.minor}}"></path><path class="b2c" d="{{bm.major}}"></path><path class="b2" d="{{bm.major}}"></path><path class="bw" d="{{bm.water}}"></path></svg></span><span class="m-pin hpin on" aria-hidden="true"><sc-if value="{{pg.ranked}}" hint-placeholder-val="{{false}}"><span class="m-tag {{pg.pinCls}}"><span class="m-disc"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><span class="t-pin num">{{pg.chip}}</span></span></sc-if><sc-if value="{{pg.unranked}}" hint-placeholder-val="{{true}}"><span class="m-disc hdisc"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span></sc-if></span></button></sc-if>
 <div class="pbody">
 <div class="tt"><h1 class="t-title">{{pg.name}}</h1><span class="t-cap sub">{{pg.kinds}}</span></div>
 <sc-if value="{{pg.standIn}}" hint-placeholder-val="{{false}}"><p class="bnote t-cap">Board note · stand-in photo. No place has a photo in the seed.</p></sc-if>
@@ -657,7 +807,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p class="t-body sub">{{pg.rvText}}</p>
 <div class="acts">
 <button class="btn {{pg.editCls}} t-head" onClick="{{pg.edit}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg>{{pg.editWord}}</button>
-<button class="btn ghost t-head" onClick="{{pg.del}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"></path></svg>Delete</button>
 </div>
 </section></sc-if>
 
@@ -665,16 +814,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="rkh"><span class="t-micro muted">Your rank</span>
 <sc-if value="{{pg.hasAvg}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{pg.avgAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pg.avg}}</span><span class="t-cap num">{{pg.avgN}}</span></span></sc-if>
 </div>
-<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="rkb" aria-label="{{pg.bandAria}}" onClick="{{pg.openBand}}"><span class="rk big {{pg.bandCls}} t-title num">{{pg.chip}}</span><span class="grow"><span class="t-head">{{pg.band}}</span><span class="t-cap sub num">{{pg.ofN}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
-<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><sc-if value="{{pg.canRank}}" hint-placeholder-val="{{true}}"><button class="btn {{pg.rankCls}} t-head nf qc-rank" onClick="{{pg.rankIt}}">Rank it</button></sc-if></div></sc-if>
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="vrow" aria-haspopup="dialog" aria-label="{{pg.bandAria}}" onClick="{{pg.openBand}}"><span class="rk8 {{pg.bandCls}} {{pg.rtCls}}" aria-hidden="true">{{pg.rank}}</span><span class="vrow-t"><span class="t-head">{{pg.band}}</span><span class="t-cap sub num line1">{{pg.ofN}}</span></span></button></sc-if>
+<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><sc-if value="{{pg.canRank}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head nf" onClick="{{pg.rankIt}}">Add to a list</button></sc-if></div></sc-if>
 </section>
 
-<sc-if value="{{pg.open}}" hint-placeholder-val="{{true}}"><div class="acts"><button class="btn {{pg.dirCls}} t-head" onClick="{{pg.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>{{pg.dirWord}}</button></div></sc-if>
-<div class="qc-acts" role="group" aria-label="Actions"><sc-for list="{{pg.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-disabled="{{a.off}}" onClick="{{a.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.text}}</span></button></sc-for></div>
+<section class="card adrc" aria-label="Address"><div class="adrw">
+<button class="adr" aria-label="{{pg.mapAria}}" onClick="{{pg.toMap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="grow"><span class="t-body clamp2">{{pg.addr}}</span><span class="t-cap sub num line1">{{pg.addr2}}</span></span></button>
+<sc-if value="{{pg.open}}" hint-placeholder-val="{{true}}"><button class="btn {{pg.dirCls}} t-head nf dirb" onClick="{{pg.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>{{pg.dirWord}}</button></sc-if>
+</div></section>
 
-<section class="card" aria-label="Address">
-<button class="adr" aria-label="{{pg.mapAria}}" onClick="{{pg.toMap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="grow"><span class="t-body line1">{{pg.addr}}</span><span class="t-cap sub num line1">{{pg.addr2}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></button>
-</section>
+<div class="qc-acts" role="group" aria-label="Actions"><sc-for list="{{pg.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-disabled="{{a.off}}" aria-describedby="{{a.why}}" onClick="{{a.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.text}}</span></button></sc-for></div>
+<sc-if value="{{pg.hasOff}}" hint-placeholder-val="{{false}}"><p id="pp-off-why" class="t-cap sub offwhy">{{pg.offWhy}}</p></sc-if>
 
 <sc-if value="{{pg.hasSugg}}" hint-placeholder-val="{{false}}"><section class="card" aria-label="Suggestions">
 <sc-if value="{{pg.hasSuggCats}}" hint-placeholder-val="{{true}}">
@@ -690,8 +840,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <sc-if value="{{pg.onAny}}" hint-placeholder-val="{{true}}"><section class="card" aria-label="On your lists">
 <span class="t-micro muted">On your lists</span>
-<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="crow" onClick="{{pg.toList}}"><span class="grow"><span class="rl"><span class="t-head line1">{{pg.listHead}}</span><span class="rk {{pg.bandCls}} t-head num">{{pg.chip}}</span></span><span class="t-cap sub num line1">{{pg.listSub}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
-<sc-if value="{{pg.want}}" hint-placeholder-val="{{false}}"><button class="crow" onClick="{{pg.toWant}}"><span class="wslot"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"></path></svg></span><span class="grow"><span class="t-head line1">Want to try</span><span class="t-cap sub">Saved today</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<div class="r8rows">
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><a href="#" class="r8row {{pg.listCls}}" onClick="{{pg.toList}}"><span class="rk8 {{pg.bandCls}} {{pg.rtCls}}" aria-hidden="true">{{pg.rank}}</span><span class="r8tx"><span class="r8nm">{{pg.listHead}}</span><span class="r8mt"><span class="t-cap sub num line1">{{pg.listSub}}</span></span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a></sc-if>
+<sc-if value="{{pg.want}}" hint-placeholder-val="{{false}}"><a href="#" class="r8row" onClick="{{pg.toWant}}"><span class="r8th" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"></path></svg></span><span class="r8tx"><span class="r8nm">Want to try</span><span class="r8mt"><span class="t-cap sub">Saved today</span></span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a></sc-if>
+</div>
 </section></sc-if>
 
 <sc-if value="{{pg.hasMenu}}" hint-placeholder-val="{{true}}"><section class="card" aria-label="Menu">
@@ -787,10 +939,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- ================================ TAB BAR ================================ -->
 <nav class="tabs" aria-label="Main">
-<sc-for list="{{tabs.left}}" as="t" hint-placeholder-count="3"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
-<button class="plus" aria-label="Add" onClick="{{tabs.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-<sc-for list="{{tabs.right}}" as="t" hint-placeholder-count="2"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24 {{t.icCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
-<button class="tab me" onClick="{{tabs.me}}"><span class="ava t-micro">T</span><span class="t-micro">Me</span></button>
+<sc-for list="{{tabs.left}}" as="t" hint-placeholder-count="2"><a href="#" class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg></span><span class="t-micro">{{t.label}}</span></a></sc-for>
+<button class="plus" aria-label="{{tabs.plusAria}}" onClick="{{tabs.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<sc-for list="{{tabs.right}}" as="t" hint-placeholder-count="2"><a href="#" class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg></span><span class="t-micro">{{t.label}}</span></a></sc-for>
 </nav>
 
 <!-- ================================ SHEETS ================================ -->
@@ -838,12 +989,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{toast.show}}" hint-placeholder-val="{{false}}">
 <div class="toast {{toast.cls}}" role="status" style="bottom: {{toast.bottom}}"><span class="t-body tmsg">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actLabel}}</button></sc-if></div>
 </sc-if>
+<sc-if value="{{kbUp}}" hint-placeholder-val="{{false}}"><div class="kb" aria-hidden="true"><div class="kb-acc"><span class="kb-a"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"></path></svg></span><span class="kb-a"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="kb-done">Done</span></div><div class="kb-rows"><div class="kb-row "><span>q</span><span>w</span><span>e</span><span>r</span><span>t</span><span>y</span><span>u</span><span>i</span><span>o</span><span>p</span></div><div class="kb-row r2"><span>a</span><span>s</span><span>d</span><span>f</span><span>g</span><span>h</span><span>j</span><span>k</span><span>l</span></div><div class="kb-row r3"><span class="f"><svg class="ic s20" viewBox="0 0 24 24"><path d="M12 4l7 8h-4v7H9v-7H5z"></path></svg></span><span>z</span><span>x</span><span>c</span><span>v</span><span>b</span><span>n</span><span>m</span><span class="f"><svg class="ic s20" viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"></path></svg></span></div><div class="kb-row"><span class="w">123</span><span class="sp">space</span><span class="w">Done</span></div></div><div class="kb-sys"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9M12 3c-2.5 2.5-3.5 5.5-3.5 9s1 6.5 3.5 9"></path></svg><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"></path></svg></div></div>
+</sc-if>
+<div class="sb {{sbCls}}" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.3c2.3 0 4.4.9 6 2.4l1.3-1.3A10.6 10.6 0 0 0 8 .5 10.6 10.6 0 0 0 .7 3.4L2 4.7a8.7 8.7 0 0 1 6-2.4zm0 3.6c1.4 0 2.6.5 3.6 1.4l1.3-1.3A7.2 7.2 0 0 0 8 4.1a7.2 7.2 0 0 0-4.9 1.9l1.3 1.3c1-.9 2.2-1.4 3.6-1.4zm0 3.5c.5 0 1 .2 1.4.5L8 11.4 6.6 9.9c.4-.3.9-.5 1.4-.5z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2.5" y="2.5" width="19" height="8" rx="2"></rect><path d="M25 4.5v4c.8-.3 1.4-1.1 1.4-2s-.6-1.7-1.4-2z"></path></svg></span></div>
+<span class="hi {{hiCls}}" aria-hidden="true"></span>
 <sc-if value="{{doorOn}}" hint-placeholder-val="{{false}}">
 <p class="doorx t-cap" aria-label="Board note, not part of the app">{{doorMsg}}</p>
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","sample","closed","mine","rejected","offline","noscan","scan-slow","scan-failed","map","link","drawer-load","drawer-error","gone","create","details","details-noaddr","photo","sample-more","mine-more"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","ranked","ranked-pressed","sample","closed","mine","mine-menu","rejected","offline","noscan","scan-slow","scan-failed","map","link","drawer-load","drawer-error","gone","create","create-keys","create-busy","create-draft","details","details-noaddr","photo","sample-more","mine-more"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Places · Place. The place page and what hangs off it: its menu, a menu scan started from it, the
 // map's quick look on one place, a map search that finds nothing, a link that opens one place on
 // the map, and adding or fixing a place of your own. The map, its markers and its Add a place sheet
@@ -856,7 +1011,7 @@ const HAPTIC = { tick: [10], detent: [8], undo: [8, 30, 8], success: [12, 40, 18
 // The files are not on this board; the build plays them where buzz() is called.
 // The map is screens/Map's (RA-10). This board keeps the closer zoom its add-a-place pin, address
 // lookup and form strip measure in: 720 x 900 px, you at 360, 389.
-const MAPG = { name: 'near', mx: 1.743, my: 2.112, w: 720, h: 900, you: [360, 389], c: [360, 389], vw: 390, vh: 780, labelMax: 124 };
+const MAPG = { name: 'near', mx: 1.743, my: 2.112, w: 720, h: 900, you: [360, 389], c: [360, 389], vw: 390, vh: 746, labelMax: 124 };
 // One sentence for who sees a place you added, here and on Capture-Place (S11).
 const WHO_SEES = 'Only you see it until it’s checked';
 const CAM = 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z';
@@ -907,7 +1062,7 @@ if (/gastropub|bistro|grill/.test(c)) return GLYPH.food;
 return GLYPH[k];
 };
 
-const DOCK = { peek: 136, half: 334, list: 436, add: 468, addTall: 610, vh: 780 };
+const DOCK = { peek: 136, half: 334, list: 436, add: 468, addTall: 610, vh: 746 };
 const STRIP = { w: 358, h: 180 };
 // CAST:begin full
 // Fixture `full`, as test@test.com: casts/full.json + casts/full.rows.json (places, tier_list_items of
@@ -1095,6 +1250,8 @@ class Component extends DCLogic {
   startState(start) {
     // A state taller than the screen has a second step, scrolled to its end (RA-13).
     start = start.replace(/-more$/, '');
+    // round 8: the pressed row, the "…" sheet, the add sheet with the keyboard up, busy and reopened
+    const r8 = start; if (start === 'ranked-pressed') start = 'ranked'; if (start === 'mine-menu') start = 'mine'; if (/^create-/.test(start)) start = 'create';
     const s = {
       shot: start === 'photo',
       scr: 'page', pid: VEN, from: 'route', loved: {}, visited: {}, want: {}, band: {}, unlisted: {},
@@ -1116,6 +1273,11 @@ class Component extends DCLogic {
       if (start === 'drawer-load') { s.qLoad = true; s.qSkel = true; } else s.qErr = true;
     }
     if (start === 'create') { s.scr = 'map'; s.adding = true; s.f = this.newForm('', [], this.spotOf(s.cam, DOCK.add)); }
+    if (start === 'ranked') { s.band = { [VEN]: 5 }; if (r8 === 'ranked-pressed') s.press = 'list'; }
+    if (r8 === 'mine-menu') s.sheet = 'more';
+    if (r8 === 'create-keys') { Object.assign(s.f, { name: 'Night Heron' }); s.kb = true; }
+    if (r8 === 'create-busy') { Object.assign(s.f, { name: 'Night Heron Mezcaleria', cats: ['bar'], match: 'none' }); s.f.busy = true; }
+    if (r8 === 'create-draft') Object.assign(s.f, { name: 'Night Heron Mez', cats: ['bar'] });
     if (start === 'details' || start === 'details-noaddr') {
       s.scr = 'details'; s.adding = true; s.f = this.formOf(start === 'details-noaddr' ? FORMS.noaddr : FORMS.details); s.f.match = 'none';
       if (start === 'details-noaddr') Object.assign(s.f, { street: '', noAddr: true, fromPin: false });
@@ -1123,7 +1285,7 @@ class Component extends DCLogic {
     return s;
   }
   afterStart(start) {
-    if (/-more$/.test(start)) [0, 80, 300].forEach((ms) => this.later(() => { if (this.scroller) this.scroller.scrollTop = this.scroller.scrollHeight; }, ms));
+    if (/-more$|-pressed$/.test(start)) [0, 80, 300].forEach((ms) => this.later(() => { if (this.scroller) this.scroller.scrollTop = this.scroller.scrollHeight; }, ms));
     start = start.replace(/-more$/, '');
     if (start === 'gone') this.later(() => this.toast('That place isn’t on the map anymore'), 300);
     if (start === 'link') this.later(() => this.toMap(VEN), 500);
@@ -1565,7 +1727,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
     const i = text.lastIndexOf(' · ');
     let what = (i > 0 ? text.slice(0, i) : text).replace(/^Opens /, '').replace(/^The /, 'the ');
     let where = i > 0 ? text.slice(i + 3) : '';
-    const TAB = { Cellars: 'Cellar-flow', Search: 'Recipes-Search', Map: 'settled Map', Lists: 'Social-Lists', More: 'Shell-Home', Home: 'Shell-Home', Me: 'Shell-Me', Add: 'Capture-Camera' };
+    const TAB = { Home: 'Landing', Cellars: 'Cellar-flow', Lists: 'Social-Lists', Map: 'Map', Me: 'Shell-Me', Add: 'Capture-Camera' };   // R8: five slots, More is gone (RA-18)
     if (/^(tab|its own board|opens its tab)$/.test(where)) { what = what.replace(/ tab$/, ''); where = TAB[what] || 'its tab'; }
     return 'Board note · Opens ' + what + (where ? ' (' + where + ')' : '');
   }
@@ -1671,7 +1833,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
   checkVals(f, editing, from) {
     const blocked = !editing && (f.match === 'checking' || f.match === 'found' || (f.match === 'idle' && f.name.trim().length >= 3));
     const off = !f.name.trim() || !f.cats.length || blocked;
-    const hint = !editing && f.match === 'found' ? 'Open it, or say it’s new' : !editing && blocked ? 'Checking for it nearby' : '';
+    const hint = !f.name.trim() ? 'Name it to add it' : !f.cats.length ? 'Pick a kind to add it' : !editing && f.match === 'found' ? 'Open it, or say it’s new' : !editing && blocked ? 'Checking for it nearby' : '';
     return {
       name: f.name, nameCls: f.nameTouched && !f.name.trim() ? 'bad' : '', nameBad: f.nameTouched && !f.name.trim(),
       onName: (e) => this.nameChanged(e.target.value),
@@ -1681,7 +1843,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       clear: !editing && (f.match === 'none' || f.match === 'settled'), clearTxt: f.match === 'settled' ? 'A new place' : 'Nothing like it nearby',
       kinds: ADD_KINDS.map(([c, k]) => ({ word: KIND[k], glyph: GL[k], cls: f.cats.indexOf(c) >= 0 ? 'on' : '', on: f.cats.indexOf(c) >= 0, pick: () => this.toggleCat(c) })),
       kindBad: f.kindTouched && !f.cats.length,
-      hasHint: !!hint && !!f.name.trim(), hint, off: String(off), offCls: off ? 'off' : '', blocked
+      hasHint: !!hint, hint, off: String(off), offCls: off ? 'off' : '', blocked
     };
   }
   toggleCat(c) {
@@ -1714,7 +1876,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
   // The four things you do to a place, each a glyph over its word: never a glyph alone (W-19).
   actsOf(p, s) {
     const mine = p.i === 'mine', closed = p.st === 'CLOSED_PERMANENTLY', vis = this.seen(p, s), want = !!s.want[p.i];
-    const A = (text, glyph, on, tap, cls, off) => ({ text, glyph, cls: [cls || '', on ? 'on' : '', off ? 'off' : ''].join(' '), on: !!on, off: off ? 'true' : 'false', tap: off ? () => this.buzz('refuse') : tap });
+    const A = (text, glyph, on, tap, cls, off, why) => ({ text, glyph, cls: [cls || '', on ? 'on' : '', off ? 'off' : ''].join(' '), on: !!on, off: off ? 'true' : 'false', why: off && why ? why : '', tap: off ? () => this.buzz('refuse') : tap });
     const flip = (k, was, buzz) => { const on = !was; this.buzz(on ? buzz : 'tick'); this.setState({ [k]: Object.assign({}, s[k], { [p.i]: on }) }); };
     // Four slots, always. The first is Want to try until you have been, then Add photo. A closed place
     // takes neither; one not yet checked cannot be shared.
@@ -1723,7 +1885,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
         : A('Want to try', ACT.want, want, () => this.toggleWant(p), '', closed && !want),
       A('Visited', GL.tick, vis, () => flip('visited', vis, 'tick')),
       A('Favorite', ACT.heart, !!s.loved[p.i], () => flip('loved', !!s.loved[p.i], 'success'), 'lv'),
-      A('Share', GL.share, false, () => { this.buzz('tick'); this.toast('Link copied'); }, '', mine)
+      A('Share', GL.share, false, () => { this.buzz('tick'); this.toast('Link copied'); }, '', mine, 'pp-off-why')
     ];
   }
   pageVals(s) {
@@ -1744,6 +1906,9 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) : '', avgN: p.rv ? '(' + p.rv.toLocaleString('en-US') + ')' : '',
       avgAria: p.ra ? 'Public rating ' + p.ra.toFixed(1) + ' from ' + (p.rv || 0) + ' reviews' : '',
       ranked, unranked: !ranked, chip: '#' + rank, bandCls: 'k' + k, band, ofN: 'of ' + count(TOTAL, PLACE),
+      rank: '#' + rank, rtCls: rank >= 100 ? 'd3' : '', listCls: s.press === 'list' ? 'prs' : '', noPhoto: !(!!s.shot || !!p.p),
+      pinCls: ranked ? 'k' + k : '', heroAt: 'translate(' + Math.round(195 - (p.x ?? MAPG.you[0])) + 'px, ' + Math.round(173 - (p.y ?? MAPG.you[1])) + 'px)',
+      hasOff: isMine && !rej, offWhy: 'Share opens once it’s checked', atCls: /-more$|-pressed$/.test(this.props.start ?? '') ? 'at-foot' : '',
       bandAria: ranked ? 'Rank ' + rank + ', ' + band + '. Change the band' : '',
       openBand: () => this.openSheet('band'), addList: this.door('Opens Add to a list · Social-Lists'),
       addr: p.a || 'No street address', addr2: facts([[p.ci, p.r || p.cc].filter(Boolean).join(', '), shortDist(p.d)]),
@@ -1821,8 +1986,10 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
   }
   rowVals(p, i, tap) {
     const k = this.bandOf(p);
-    return { name: p.n, meta: facts([label('place_type', p.c[0]), p.x === undefined ? p.ci : shortDist(p.d), p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : '']),
+    return { name: p.n, meta: facts([k ? BANDS.find((b) => b.k === k).name : '', label('place_type', p.c[0]), p.x === undefined ? p.ci : shortDist(p.d), p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : '']),
       photo: p.p || '', hasPhoto: !!p.p, noPhoto: !p.p, glyph: GL[kindOf(p)], ranked: k > 0, chip: '#' + this.rankOf(p), bandCls: 'k' + k,
+      unranked: !k, rank: '#' + this.rankOf(p), rtCls: this.rankOf(p) >= 100 ? 'd3' : '', cls: '',
+      aria: [p.n, k ? 'rank ' + this.rankOf(p) + ', ' + BANDS.find((b) => b.k === k).name : '', label('place_type', p.c[0]), p.x === undefined ? p.ci : shortDist(p.d)].filter(Boolean).join(', '),
       hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) + ' (' + (p.rv || 0).toLocaleString('en-US') + ')' : '',
       delay: Math.min(i, TIME.staggerMax) * TIME.stagger + 'ms', tap };
   }
@@ -1873,7 +2040,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
   }
   mapVals(s) {
     const dockH = this.dockH(s), onPage = s.scr !== 'map';
-    const drag = s.dockDrag, dockY = 724 - dockH + drag;
+    const drag = s.dockDrag, dockY = (s.adding ? 782 - 34 : 684) - dockH + drag;
     const q = fold(s.q.trim());
     const kindOn = (p) => !s.filt || (s.filt === 'mine' ? this.bandOf(p) > 0 : kindOf(p) === s.filt);
     let rows = [], none = false, rowsHead = '';
@@ -1897,7 +2064,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
         name: p.n, photo: p.p || '', hasPhoto: !!p.p, noPhoto: !p.p, glyph: GL[kindOf(p)], closed: p.st === 'CLOSED_PERMANENTLY', open: p.st !== 'CLOSED_PERMANENTLY',
         meta: facts([label('place_type', p.c[0]), p.a, shortDist(p.d), p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : '']), acts: this.actsOf(p, s), heartCls: s.loved[p.i] ? 'on' : '', loved: !!s.loved[p.i],
         love: () => { const on = !s.loved[p.i]; this.buzz(on ? 'success' : 'tick'); this.setState({ loved: Object.assign({}, s.loved, { [p.i]: on }) }); },
-        isMine: p.i === 'mine', ranked: k > 0, unranked: !k, chip: '#' + rank, bandCls: 'k' + k, band,
+        isMine: p.i === 'mine', ranked: k > 0, unranked: !k, chip: '#' + rank, bandCls: 'k' + k, band, rank: '#' + rank, rtCls: rank >= 100 ? 'd3' : '', ofN: 'of ' + count(TOTAL, PLACE),
         bandAria: k ? 'Rank ' + rank + ', ' + band + '. Change the band' : '', openBand: () => this.openSheet('band'), addList: this.door('Opens Add to a list · Social-Lists'),
         hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) : '', avgN: p.rv ? '(' + p.rv.toLocaleString('en-US') + ')' : '', avgAria: p.ra ? 'Public rating ' + p.ra.toFixed(1) : '',
         directions: this.door(p.a ? 'Opens directions in Maps · outside the app' : 'Opens Maps at the pin · outside the app'), dirWord: p.a ? 'Directions' : 'Directions to the pin', addPhoto: this.door('Opens the camera for a place photo · Capture-Place'),
@@ -1907,7 +2074,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
         openPg: () => this.openPage(p.i, 'map')
       };
     }
-    const ctlTop = DOCK.vh - dockH + Math.max(0, drag);
+    const ctlTop = DOCK.vh - dockH + Math.max(0, drag) + (s.adding ? 64 : 0);
     const f = s.f;
     // While adding, the camera keeps the spot in the middle of the map above the sheet, so the spot
     // moves up with the sheet when the sheet grows to show places like it.
@@ -1916,7 +2083,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       aria: s.adding ? 'Map. Drag it to set the spot' : 'Map', addCls: s.adding ? 'adding' : '',
       img: this.isLight() ? DATA.map.light : DATA.map.dark, camAt: 'translate(' + cam[0] + 'px, ' + cam[1] + 'px)', glideCls: s.glide || (s.adding && !s.panning) ? 'glide' : '',
       pins: this.pinVals(s), adding: s.adding, towns: s.adding ? [] : this.townsOf(s, cam), hasTowns: !s.adding, spotAt: f ? 'translate(' + (f.pin[0] + cam[0]) + 'px, ' + (f.pin[1] + cam[1]) + 'px)' : 'none',
-      credAt: 'translateY(' + (ctlTop - 26) + 'px)', locAt: 'translateY(' + (s.adding ? 8 : ctlTop - 60) + 'px)',
+      credAt: 'translateY(' + (ctlTop - 26) + 'px)', locAt: 'translateY(' + (s.adding ? 62 : ctlTop - 60) + 'px)',
       locate: () => { this.buzz('tick'); this.setState({ glide: !this.calm(), cam: this.camFor(null, dockH) }); this.later(() => this.setState({ glide: false }), TIME.long + 40); },
       pDown: (e) => { if (!s.adding || (e.target.closest && e.target.closest('button'))) return; this.panAt = [e.clientX, e.clientY, cam[0], cam[1]]; this.setState({ panning: true }); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } },
       pMove: (e) => { if (!this.panAt || !this.state.adding) return; const a = this.panAt, dh = this.dockH(this.state), cam = this.clampAdd([a[2] + e.clientX - a[0], a[3] + e.clientY - a[1]], dh); this.setState({ cam: this.clamp(cam), f: Object.assign({}, this.state.f, { pin: this.spotOf(cam, dh) }) }); },
@@ -1926,7 +2093,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
         this.setF(a ? Object.assign({ noAddr: false, fromPin: true, match: m }, a) : { street: '', city: '', region: '', noAddr: true, fromPin: false, match: m });
         this.later(() => this.queueCheck(), 0);
       },
-      hasDock: !onPage, dockAt: 'translateY(' + dockY + 'px)', dockCls: s.dockDragging ? 'drag' : '',
+      hasDock: !onPage, dockAt: 'translateY(' + dockY + 'px)', dockCls: (s.dockDragging ? 'drag' : '') + (s.kb ? ' kbup' : ''),
       isBrowse: !p && !s.adding, isQuick: !!p && !s.adding, isAdd: s.adding,
       q: s.q, hasQ: !!s.q, onQ: (e) => this.setState({ q: e.target.value, qAll: false }),
       clearQ: () => { this.buzz('tick'); this.setState({ q: '', qAll: false }); }, options: this.door('Opens map options · settled Map'),
@@ -1955,7 +2122,8 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       cancel: () => { this.buzz('tick'); clearTimeout(this.checkT1); clearTimeout(this.checkT2); this.setState({ adding: false, f: null }); },
       addr: f.noAddr ? 'No address here' : [f.street, f.city].filter(Boolean).join(', '),
       details: () => { this.buzz('tick'); this.setState({ scr: 'details' }); },
-      submit: () => { if (c.blocked) { this.buzz('refuse'); return; } this.addPlace(); }
+      submit: () => { if (c.blocked || f.busy) { this.buzz('refuse'); return; } this.addPlace(); },
+      busy: f.busy ? 'true' : 'false', isBusy: !!f.busy, caret: !!s.kb, nameCls: (c.nameCls || '') + (s.kb ? ' foc' : '')
     });
   }
   formVals(s) {
@@ -2041,23 +2209,28 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
     const mp = is.map ? this.mapVals(s) : { qv: { ready: false }, pins: [], chips: [], rows: [], towns: [] };
     const T = (id, label, path, icCls) => ({ label, path, icCls: icCls || '', cls: id === 'map' ? 'on' : '', cur: id === 'map' ? 'page' : 'false',
       go: id === 'map' ? () => { this.buzz('tick'); this.setState({ scr: 'map', sel: null, adding: false }); } : this.door('Opens ' + label + ' · tab') });
-    let bottom = '76px', top = false;
+    let bottom = '110px', top = false;
     if (s.sheet && this.sheetEl) {
       const h = this.sheetEl.offsetHeight;
       if (h > 844 * 0.7) { bottom = 'auto'; top = true; } else bottom = (h + 12) + 'px';
     }
-    else if (is.form) bottom = '146px';
-    else if (s.scr === 'map') bottom = (64 + this.dockH(s) + 12) + 'px';
+    else if (is.form) bottom = '180px';
+    else if (s.scr === 'map') bottom = ((s.adding ? 34 : 98) + this.dockH(s) + 12) + 'px';
+    const pgv = is.page ? this.pageVals(s) : {};
+    const sbCls = is.map && !inSheet ? 'mp' : is.page && !/-more$|-pressed$/.test(this.props.start ?? '') && !s.sheet ? (pgv.hasPhoto ? 'w' : 'mp') : '';
     return { doorOn: !!this.state.doorMsg, doorMsg: this.state.doorMsg || '', homeName: HOME,
+      sbCls, hiCls: '', appCls: is.map && s.adding ? 'adding' : '', kbUp: !!s.kb,
       setScroller: this.setScroller, setSheet: this.setSheet, themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light lite' : '', is, bm: this.base,
-      pg: is.page ? this.pageVals(s) : {}, mn: is.menu ? this.menuVals() : { groups: [] }, mp, q: mp.qv,
+      meShow: !mp.hasQ, meGo: this.door('Opens Me · Shell-Me'),
+      pg: pgv, mn: is.menu ? this.menuVals() : { groups: [] }, mp, q: mp.qv,
       ad: is.map && s.adding ? this.addVals(s) : { kinds: [], foundRows: [] },
       fm: is.form ? this.formVals(s) : { kinds: [], foundRows: [], extra: [] },
       sh: s.sheet ? this.sheetVals(s) : { open: false, opts: [], bands: [], kinds: [], danger: {} },
       tabs: {
-        left: [T('cellars', 'Cellars', 'M4 20V9l8-5 8 5v11h-5v-6H9v6z'), T('search', 'Search', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6'), T('map', 'Map', 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14')],
-        right: [T('lists', 'Lists', 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'), T('more', 'More', 'M5 12h.01M12 12h.01M19 12h.01', 'dots')],
-        plus: this.door('Opens Add a bottle · Capture-Camera'), me: this.door('Opens Me · Shell-Me')
+        // R8 sweep: the 5-slot bar, Map lit. More is gone; Me is the avatar on the map's search row (a tab root).
+        left: [T('home', 'Home', 'M4 20V9l8-5 8 5v11h-5v-6H9v6z'), T('cellars', 'Cellars', 'M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2')],
+        right: [T('lists', 'Lists', 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'), T('map', 'Map', 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14')],
+        plus: this.door('Opens Add a bottle · Capture-Camera'), plusAria: is.page && pgv.name ? 'Add, at ' + pgv.name : 'Add'
       },
       toast: s.toast ? { show: true, text: s.toast.text, cls: (s.toastOut ? 'out' : '') + (top ? ' top' : ''), bottom, hasAct: !!s.toast.act, actLabel: s.toast.act ? s.toast.act.label : '', act: s.toast.act ? s.toast.act.fn : () => {} } : { show: false }
     };

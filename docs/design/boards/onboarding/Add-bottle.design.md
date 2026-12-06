@@ -176,3 +176,128 @@ mid-round rule that controls still look like controls. Look only: no state, cont
 - **The toast** keeps today's edge, as the other areas do.
 - **The camera** is the Capture-Camera board's, refined the same way, and its viewfinder stays dark in
   light theme.
+
+## Round 8 (2026-12-06)
+
+Round 8 applies `review-r7/R8-STANDARD.md` to every state and fixes the findings that name this board.
+No state, job, control or word is removed. Where something moved, the old place and the new one are
+both given below.
+
+### The shelf matches Cellars-Shelves (L3-03, L3-14)
+
+- **Tiles.** Every tile is a standard Shelves tile: the cast photo, and the Shelves meta under the name
+  (kind word, vintage or style, and whether it is open).
+- **No wide tile.** The wide note tile is gone. The note it carried (`for Friday`, `tonight`) lives on
+  the item page's `Add a note` row (`vfoot`).
+- **Stars.** An unrated bottle shows no stars. It keeps the crowd average where there is one.
+- **Drawn from the cast.** Bottles that have no cast photo in the demo seed are drawn with their kind
+  glyph in a raised well.
+
+### The item page matches Cellars-Pour (RA-14, L1-14)
+
+`check-details` is the one item page, and its bottle block is Pour's.
+
+- **Hero.** 240 px, with an `Update photo` chip.
+- **Ask card.** The `Is this right?` check card sits on `card`. `Change` is an `ink-2` outline, and
+  `Looks right` is solid (L3-01).
+- **Verdict row.**
+  - the rating input: `aria-valuetext` reads "4½ stars" or "Not rated";
+  - the heart, moved here from the title;
+  - `Add a note`.
+- **Bottle block.** `Check in` is the solid verb. The bottle row ("This bottle · Added today") opens its
+  sheet, and its ghost verb is `Open one`. Once the bottle is open, the verb becomes `Pour…`, or
+  `Steep…` for tea, or `Brew…` for coffee (the Pour sheet in grams). An open beer has no verb. `Open one` gives an `Opened · Undo` toast.
+- **Cellar row.** A page row, `<a>` with a chevron, to the cellar.
+- **Rank.** The rank panel shows `Not ranked` and `Add to a list`.
+- **About.** Keeps `Read from the label`.
+- **Scrolled.** Past the hero, the bar compacts to 44 px with bg at 92% and a blur
+  (`check-details-scrolled`).
+
+### New states
+
+| state | what it draws |
+|---|---|
+| `cellar-scrolled` | The shelf, scrolled under the compact bar (R8 §1, L2-01). |
+| `check-details-scrolled` | The item page, scrolled to the bottle block, rank and About, under the compact bar. |
+| `to-finish-pressed` | A To finish row, held: a raised fill, with the hairlines either side hidden (R8 §2, L1-05). |
+| `unsure-keyboard` | The draft sheet with the name field focused. The sheet rides above the 336 + 44 px keyboard, and the focus ring shows (R8 §6, L2-06). |
+| `unsure-busy` | `Add it` in flight: a 16 px spinner and `aria-busy` (R8 §3, L1-19). |
+| `resume-typed` | A draft that was typed, not shot (`Hay Loft Pils`). The typed name is kept, and `Add an item` is disabled with the reason `Pick one` (L2-07). |
+| `shelf-none` | A search with no match: the empty frame, `Check the spelling, or add it.`, and a solid `Add it` (R8 §4). |
+
+### Words changed, and why
+
+- **Toasts.** They say `View` where they used to say `Open`, because "Open" is only for a bottle. `Undo
+  last` becomes `Undo` (L1-04, L1-17).
+- **Retries are outlines.** `Try again` on `to-finish-error` and on the camera error is a ghost button.
+  `Add it` and `Add an item` stay solid, because they are ways forward (R8 §4).
+
+### Doors, per row type (R8 §2)
+
+- **Page rows.** Each is an `<a>` with a 16 px ink-3 chevron:
+  - the shelf's `n to finish` row, to `/to-finish` (L5-07);
+  - the item page's cellar row, to the cellar.
+- **Sheet rows** (a To finish row that asks; the bottle row): a button with `aria-haspopup="dialog"`,
+  and no chevron.
+- **Action rows** (the To finish row's `Finish` or `Add new`): the verb stays teal. The body of a `Finish`
+  row does what its verb does. A `New` row's body opens the draft, and its verb adds (RA-17 §8, as on
+  Capture-Camera). This is an open owner question.
+- **Separators.** Each is a 1 px `edge` line, inset 74 px to the text column, between To finish rows.
+
+### Empty and error frames (R8 §4)
+
+`shelf-none`, `to-finish-empty`, `to-finish-error` and the camera's `no-camera` use the kit's frame:
+- a 48 px glyph in a 96 px card disc;
+- a head at 20/24, weight 300;
+- one line of body;
+- one action.
+
+### Drag down (L2-08)
+
+Dragging the draft sheet down is `Finish later`. It keeps the draft in To finish and shows the
+`Kept in To finish · View` toast. It never discards the draft.
+
+### Accessibility
+
+| control | role and name | notes |
+|---|---|---|
+| `n to finish` row | link | chevron; goes to `/to-finish` |
+| To finish rows | button, `aria-haspopup` on rows that ask | the name clamps to 2 lines; a row that is reading says "Reading the label" |
+| Rating | slider, `max="5"`, `aria-valuetext` | "Not rated" when empty |
+| Heart | button, `Favorite` / `Remove from favorites`, `aria-pressed` | |
+| Bottle row | button, `aria-haspopup="dialog"`, "This bottle, …" ("This bag" for tea and coffee) | |
+| Cellar row | link, "<cellar>, …" | chevron |
+| `Add it` busy | button, `aria-busy="true"` | the label stays in the tree |
+| Draft fields | the focused field shows the focus ring | in the draft sheet only |
+| Status bar, home indicator | `aria-hidden` | drawing only |
+
+Contrast was audited on all 18 states in both themes. Text is at least 4.5:1, and glyphs and
+boundaries, every control outline included, are at least 3:1. The audit flags the light `.circ` at
+1.09, but that is a false positive: the glass disc is drawn by a `::before`, which the audit reads
+past, and the render shows a dark disc. The pressed fill (`raised` on `card`) is about 1.25:1 against
+the rest; that is a surface change, not a boundary, per L4-02.
+
+### Desktop (next round) (L5-16)
+
+`/to-finish` becomes a two-pane list:
+- the rows on the left;
+- the selected draft on the right, in place of the sheet.
+
+`Add` opens the 560 px camera dialog from Capture-Camera. Not drawn this round.
+
+### Open IA question (L5-08)
+
+`Add a place` from `Type it`, and a context-aware `+`, are an IA call for the owner. Neither is drawn.
+
+### Scrolled stills
+
+A board cannot hold a scroll position in a render, so `cellar-scrolled` and `check-details-scrolled`
+use a static offset class (`at`) on the scroller. The live app scrolls.
+
+## Round 8 sweep (2026-12-06)
+
+- **Tab bar (RA-18 (1)).** Five slots, copied from kit-rules `tab-bar`: Home · Cellars · ＋ · Lists · Map, 64 + 34 px. The lit tab has a `sel` pill behind its glyph, a 700 ink label and `aria-current="page"`; the pill parts from the bar at only about 1.5:1, so the label weight and `aria-current` carry the state. Each tab is a link.
+- **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
+- **Lit tab.** Cellars, on the cellar page and on To finish. ＋ is named "Add, into Home Cellar". The cellar page is pushed, so it has no Me avatar.
+- **More and Me.** The More and Me slots are gone; More's rows moved to their areas and Me is the avatar on a tab root (RA-18).
+- **Brew… (loose end).** An open coffee's ghost verb is `Brew…`; it opens the Pour sheet in grams, as on Cellars-Pour. An open beer has no verb.
