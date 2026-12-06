@@ -1,0 +1,157 @@
+# Shell-Home · design note (round A, part home, after the revision)
+
+Home is the main landing page (owner row N-09). Round A redrew the friends feed (N-10), drew the
+moment the search field is tapped (W-16), and applied the kit rules (`round-a/kit-rules.md`).
+Scan and Photo are unchanged (N-11). The revision answered the critic's list
+(`round-a/CRITIC-home.md`) and rulings RA-1, RA-4, RA-6, RA-11 and RA-13.
+
+## What is primary
+
+1. The field: search, Scan, Photo. It is the first thing under the greeting in every state.
+2. What needs you: one status row for work in flight, then "Waiting on you".
+3. Your own shelf: Open, Drink soon.
+4. Friends: who ranked what, then five rows of what friends did. It is last because it is other
+   people's news. Home is not a social feed; the full feed is one tap away.
+
+## Section headings
+
+Every section has the same frame: heading, its count right after it, and one action at the right end.
+
+- **"See all"** is teal text at the right end of a heading. It goes to the full list.
+- **"Show more"** is a full-width ghost button under a list. It grows the list in place. Home has
+  none; the Friends page and Landing's lists do.
+- Neither carries a count. The count is on the heading.
+
+## Waiting on you (RA-1, RA-11)
+
+- One **status row** above it for work in flight: "Reading your beer label", or "Working on 4 things".
+  Offline it adds "Waits for a connection". It opens the Waiting on you page.
+- The heading's count is the number of rows that need the person. Work in flight is not counted;
+  on the page it sits under "Working on it".
+- Every row's title is one line. A second line is one fact at most.
+- **"N to finish"** is the door to To finish (RA-1). It counts what blocks landing: reads that ask
+  "Which one?", unknown kinds, and failed label photos (RA-11). "1 photo not read" appears under it
+  only when a label photo failed.
+- A failed read that is not a label (a recipe) is its own row: "Recipe not read", with "Try again",
+  or "Later" when the limit is reached, and a dismiss.
+- A friend request is the person's name, "Wants to be friends", and a solid "Accept". It is the one
+  solid button in the block, so it reads as the action from a distance.
+- Home shows four rows. "See all" opens the page with all of them.
+
+## The friends row (N-10)
+
+The owner's complaint was wrapping, uneven spacing and marks that float. The row is now the kit's
+item row, about 75 px, with the person as the first fact.
+
+| Part | What it is |
+|---|---|
+| Picture | the photo; with no photo the type glyph alone (kit rule for plates under 75 px); a two-picture mosaic for several things |
+| Line 1 | the name, one line, cut with an ellipsis. Its end mark is the bookmark (44 px target) |
+| Line 2 | `person · when · where`, one caption line. Its end mark is the verdict: their stars, or their rank chip |
+
+- One vocabulary, the same on the row and on the chips: **Rated** is stars, **Ranked** is the rank
+  chip, **Had** and **Added** are the words in the when fact ("Had today", "Added Nov 20").
+- The date follows kit rule 3.4: Today, Yesterday, "4 days ago", then the date. Never both.
+- A friend's stars are ink-2, never gold. Their #1 gets a crown in ink-2.
+- The rank chip sits on line 2, not at the end of the name as the kit puts it, because line 1's end
+  mark is the bookmark and a line has one end mark.
+- The bookmark saves the item to "Want to try" and fires a toast with Undo. Its right edge lines up
+  with the stars under it. A row for several things has no bookmark.
+- Several logs by one person on one day are one row: "2 drinks", "Omar Haddad · Had Nov 20".
+- A friend's note, tags and the names inside a burst are no longer on the row. They are on the item.
+
+## The Friends page (drawn as "Feed, scrolled")
+
+Home shows five rows and "See all". The page behind it has the chips (All, Rated, Ranked, Had,
+Added) stuck under its app bar, the same rows, "Show more" at the end, a loading and an error form.
+This page belongs to Social-Friends, which is not in round A. It is drawn here so the feed at
+volume is in a frame.
+
+## Components
+
+- Kit: `.tile.sm` (160 px, name two lines, two meta lines, foot with 75 px stars, score, heart),
+  the label-card plate with a two-line name, `.rk` rank chip, `.stars`, `.ava` (32 px everywhere),
+  `.crail` chips, `.btn`, `.tbtn`, skeletons, toast with Undo, the offline strip.
+- This board: `.wl` list with `.wm` rows (Waiting on you, Friends ranked, the feed, Search
+  recents all share it), `.fr` feed row (`.fmk` end mark, `.fsv` bookmark), `.pinb` scroll pin,
+  the search form of `.field` (`.field.act`, caret), `.sres` results area, `.kbd` drawn keyboard
+  (scaffold, not a kit component).
+
+## States
+
+| State | What it shows |
+|---|---|
+| Home | the fold: field, status row, Waiting on you (4 rows), Open rail |
+| Waiting on you | the page: every row that needs the person, then "Working on it" |
+| AI busy | "Working on 4 things"; a read that hit the limit ("Limit reached", "Later"); "1 photo not read" |
+| Loading | skeletons |
+| Offline | the kit strip "Offline · changes wait", cached content, "Waits for a connection" on the status row |
+| New person | "Start with one item", "Snap its label", "Add an item" |
+| No friends | a full Home (the foot is in frame) with one row where the feed would be: "Taste is better compared", "Invite" |
+| Feed | the foot of Home: Friends ranked, then five friends rows and "See all" |
+| Feed, scrolled | the Friends page at volume: chips, 48 rows, a row for several things, a cut long name, "Show more" |
+| Feed, empty | friends, but nothing from them: one row, "Nothing yet", "See friends" |
+| Search | the field is focused in place: caret, Cancel, scope chips (All, Items, Places, Lists), "Recent" with "Clear", three recent rows, the keyboard; Scan and Photo stay at the field's end |
+
+Stills hold their scroll position with a CSS snap (`.pin-end` and `.pinb`), because the checker
+draws a still page.
+
+Reached by tap, not separate states: a chip with no rows ("Nothing here yet"); "Show more" loading
+(skeleton rows); "Show more" failing ("More couldn’t be loaded", "Try again"); friends failing to
+load ("Couldn’t load friends", "Try again"); typing in Search (one row, "Search for “q”", which
+goes to Landing's results in the chosen scope); "Clear" (toast "Recents cleared" with Undo).
+
+## Doors
+
+| Tap | Goes to |
+|---|---|
+| The field | Search state, in place. Typing goes into the field. Return opens Landing's results. Cancel closes it |
+| Scan, Photo | Capture-Camera (unchanged) |
+| Status row; "See all" on Waiting on you | the Waiting on you page |
+| "N to finish" | To finish · Add-bottle (RA-1) |
+| Menu matches row | the menu's matches · Capture-Place |
+| "Accept" | accepts in place; the row reads "Now your friend" |
+| "See all" on Open, Drink soon | that list · Cellar-flow |
+| "Open" on a Drink soon row | opens the sealed bottle. This is the only bare "Open" on the board |
+| "See all" on Friends ranked | all tier lists · Tier-list |
+| A friends row | the item page · Cellar-flow; a rank opens the list · Tier-list; a row for several things opens that person · Social-Friends |
+| Bookmark | saves to Want to try; toast with Undo, or "View" |
+| "See all" on Friends; "See friends" | the Friends page · Social-Friends |
+| "Invite" | invite a friend · Social-Friends |
+| A recent row | that item, place or list |
+| Plus | "Add an item" · Capture-Camera |
+
+## What was rejected
+
+- The wrapping sentence ("Maya rated X 4 stars at Y 3 days ago"). It is the form the owner called terrible.
+- The first pass's two-zone card (112 px, avatar strip above the thing). It was mostly air, and it
+  made Home read as a social feed.
+- The whole feed on Home with chips and paging. Home keeps five rows; the rest is one tap away.
+- A full-width photo. Most things friends log have no photo, so most rows would be a grey plate.
+- Day headings. They cost a row each and the date is already on the row.
+- An AI tray that lists every running read on Home. One status row says the same in one line.
+- A separate "Needs details" row and a separate draft row. Both are "to finish" (RA-1).
+- A dimmed Home behind Search. Recents and scopes are more use than a scrim.
+- An empty shell for someone with items and no friends. They still have a shelf.
+- Sending the field to another screen before typing. That is how typed characters were lost (W-16).
+
+## Rules sibling boards keep
+
+1. A friends row is the kit item row with the person as the first fact. One line per text.
+2. Another person's stars are ink-2. Gold is only the owner's.
+3. A feed date is `dateAgo`; a fact about a thing is `dateFact`. Never both on one row.
+4. Line 1's end mark is the bookmark; line 2's end mark is the verdict. The heart is the tile foot's last mark.
+5. "See all" at a heading's right end goes somewhere; "Show more" under a list grows it. No counts in either.
+6. Offline is the 40 px strip, the cached content, and one light row for each part that could not load.
+7. Tapping a search field focuses it where it is. Scan and Photo sit at the field's end and are
+   never the default action of the keyboard.
+8. A rail tile is 160 px wide with 75 px stars (RA-6). A plate's name is two lines.
+9. A dimmed control is a class plus `aria-disabled`, never the `disabled` attribute (RA-4).
+10. An item with no style shows its type word ("Beer") as the style fact.
+
+## Needs a seed
+
+- Someone with items and no friends (the No friends step draws the full cast and hides the friends).
+- Recent searches and opens (the Search step stands in three rows built from the cast).
+- Reads that block landing, for "N to finish" (the cast's two are items missing details, which RA-11 says would not queue).
+- Recent friend rows with photos, and friends with no activity (kept from the first pass).

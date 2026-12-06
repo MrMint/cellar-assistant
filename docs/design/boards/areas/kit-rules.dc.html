@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kit · kit-rules</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+input{font:inherit;color:inherit;margin:0}
+h1,h2,h3,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.t-pin{font-size:12px;line-height:15px;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.on .muted,[aria-pressed="true"] .muted{color:var(--ink-2)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}.s28{width:28px;height:28px}
+.so{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{display:block;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.fillc{fill:currentColor;stroke:none}
+.app{--d-micro:90ms;--d-short:160ms;--d-med:240ms;--d-long:400ms;--d-cel:597ms;--d-hold:400ms;--d-sheet:350ms;--d-snappy:302ms;
+--e-std:cubic-bezier(.2,0,0,1);--e-enter:cubic-bezier(0,0,0,1);--e-exit:cubic-bezier(.3,0,1,1);--e-sheet:linear(0.000, 0.016, 0.056, 0.116, 0.182, 0.256, 0.328, 0.398, 0.469, 0.532, 0.593, 0.646, 0.697, 0.739, 0.777, 0.812, 0.841, 0.867, 0.889, 0.907, 0.924, 0.937, 0.949, 0.958, 0.966, 0.973, 0.978, 0.983, 0.987, 0.990, 0.992, 0.994, 0.996, 0.997, 0.998, 0.998, 1.000);--e-snappy:linear(0.000, 0.016, 0.058, 0.118, 0.187, 0.257, 0.332, 0.406, 0.476, 0.538, 0.599, 0.654, 0.703, 0.744, 0.783, 0.817, 0.847, 0.871, 0.893, 0.912, 0.928, 0.940, 0.951, 0.961, 0.969, 0.975, 0.980, 0.985, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1.000);--e-cel:linear(0.000, 0.038, 0.134, 0.266, 0.416, 0.568, 0.712, 0.842, 0.947, 1.028, 1.087, 1.124, 1.143, 1.147, 1.139, 1.124, 1.103, 1.081, 1.059, 1.038, 1.020, 1.005, 0.994, 0.986, 0.981, 0.979, 0.979, 0.980, 0.982, 0.985, 0.989, 0.992, 0.995, 0.998, 1.000, 1.001, 1.000)}
+
+/* ---- settled parts, copied unchanged from Cellars-Shelves ------------------------------------ */
+.hdr{display:flex;align-items:center;gap:2px;min-height:52px;padding:6px 16px 0 6px;background:var(--bg)}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 6px 0 2px}
+.bar{display:flex;flex-direction:column;gap:6px}
+.brow{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder{color:var(--ink-3);opacity:1}
+.sortb{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sortb .ic{color:var(--ink-3)}
+.chip{width:60px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
+.chip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.strip{flex:1;min-width:0;height:46px;display:flex;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.seg{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.seg.on{background:var(--sel);color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.tmain{width:100%;flex:1;display:flex;flex-direction:column}
+.ph{position:relative;display:block;height:169px;flex:none;background:var(--raised);overflow:hidden}
+.ph img,.rph img,.pk-ph img,.hero img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.lbl{width:52%;height:58%;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.lbl svg{width:44%;height:auto;aspect-ratio:1;stroke-width:1.25}
+.pill{position:absolute;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.openb{left:8px;bottom:10px}
+.tx{display:flex;flex-direction:column;flex:1;min-height:69px;padding:5px 12px 6px}
+.foot{flex:none;height:45px;display:flex;align-items:center;gap:8px;padding:0 10px 0 11px;border-top:1px solid var(--rule);background:var(--raised);white-space:nowrap;overflow:hidden}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px}
+.st-on{position:absolute;left:0;top:0;height:15px;display:block;overflow:hidden;color:var(--gold)}
+.hrt{position:absolute;right:0;bottom:38px;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:11px;color:var(--ink-3)}
+.hrt i,.bigh i{display:flex}
+.hrt .ic{width:18px;height:18px}
+.hrt.on,.bigh.on{color:var(--heart)}
+.hrt.on .ic,.bigh.on .ic{fill:currentColor}
+.rows{display:flex;flex-direction:column;gap:8px}
+.rowt{position:relative;display:flex;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.rmain{flex:1;min-width:0;display:flex;align-items:stretch;min-height:56px}
+.rph{position:relative;display:block;width:54px;min-height:54px;flex:none;align-self:stretch;background:var(--raised);overflow:hidden}
+.rph .lbl{width:64%;height:64%;border-radius:4px}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:6px 10px}
+.rk{flex:none;height:24px;min-width:38px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-k)}
+.k5{background:var(--k5);box-shadow:inset 0 0 0 1px var(--k-edge)}.k4{background:var(--k4);box-shadow:inset 0 0 0 1px var(--k-edge)}.k3{background:var(--k3);box-shadow:inset 0 0 0 1px var(--k-edge)}.k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}.k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.sec-h{display:flex;align-items:center;gap:8px;height:34px}
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-micro) var(--e-std),opacity var(--d-micro) linear}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-micro) linear}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.ava.oth{background:var(--raised);border-color:var(--edge);color:var(--ink-3)}
+.ihdr{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 16px 4px}
+.ihdr h1{flex:1;min-width:0;margin:0}
+.ihdr .btn{flex:none;height:44px;padding:0 14px 0 10px}
+.pad{display:flex;flex-direction:column;gap:12px;padding:8px 16px 28px}
+.top{position:sticky;top:0;z-index:4;display:flex;flex-direction:column;background:var(--bg)}
+.top .bar{padding:2px 16px 10px}
+.ccard{position:relative;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.cmain{display:flex;flex-direction:column;width:100%}
+.cmos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;height:88px;background:var(--hair)}
+.cm{position:relative;display:block;background:var(--raised);overflow:hidden}
+.cm img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.cm .lbl{width:52%;height:58%;border-radius:4px}
+.cbody{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px}
+.cname{padding-right:60px}
+.cedit{position:absolute;right:2px;top:91px}
+.fth .lbl,.rph .lbl,.tray .lbl,.dph .lbl,.th .lbl{border-radius:4px}
+.fth .lbl>svg.ic,.rph .lbl>svg.ic,.tray .lbl>svg.ic,.dph .lbl>svg.ic,.th .lbl>svg.ic{width:50%;height:auto}
+.lbl.big{flex-direction:column;gap:8px;padding:8px;border-radius:8px;text-align:center}
+.lbl.big>svg.ic{width:34%;height:auto;flex:none}
+.lbl .pn{hyphens:auto;-webkit-hyphens:auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--ink);overflow-wrap:anywhere}
+.cm .lbl.big{width:80%;height:72%;padding:4px;gap:0}
+.cm .lbl.big .pn{-webkit-line-clamp:3}
+
+/* ==== kit rules: what the shared rules add to, or change in, the settled parts above ============ */
+.pg{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.pg::-webkit-scrollbar{display:none}
+.grp{display:flex;flex-direction:column}
+/* rule 1 · a count on a heading sits right after the heading; the right end is for the section's one action */
+.sec-h{align-items:baseline;padding-top:8px}
+.sec-h h2{flex:0 1 auto;min-width:0;margin:0}
+.sec-h .tbtn{margin-left:auto}
+/* rule 1 · a person's thing: one 32 px avatar leads the meta block and spans its two lines; never inside a line */
+.cmeta{display:flex;align-items:center;gap:8px;min-width:0}
+.cmeta>span:last-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+/* rule 4 · a tile's name block is always two lines high; the two meta lines under it are always there */
+.tx{flex:none;min-height:0;gap:2px;padding:8px 12px 10px}
+.nm2{height:40px}
+/* rule 1 · the heart is the last mark of the verdict foot, never beside text */
+.foot .hrt{position:static;flex:none;margin:0 -10px 0 auto}
+/* rule 4 · a row's name is one line; each line may end in one fixed mark (rank chip, or the owner's stars) */
+.rl{display:flex;align-items:center;gap:8px;min-width:0}
+.rl>.line1{flex:1}
+.rl .rk{margin:-2px 0}
+.chev{align-self:center;margin-right:10px;color:var(--ink-3)}
+/* specimen tables (this board only) */
+.trow{display:grid;grid-template-columns:70px 62px 70px minmax(0,1fr);column-gap:8px;align-items:center;min-height:28px;border-bottom:1px solid var(--hair)}
+.kv{display:flex;align-items:baseline;gap:12px;min-height:22px}
+.kv>:first-child{flex:1}
+.kv>:last-child{flex:none}
+.kv.b{min-height:26px}
+.lgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}
+.lgrid.one{grid-template-columns:minmax(0,1fr)}
+.drow{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);column-gap:12px;align-items:baseline;min-height:24px}
+.capn{display:block;padding-top:4px}
+.act-t{color:var(--act-ink)}
+</style>
+</helmet>
+
+<div class="app {{themeCls}}" style="width: 390px; height: 844px">
+
+<!-- ============ meta-cards · rule 1 on the cellar card (N-02), heading counts ============ -->
+<sc-if value="{{isCards}}" hint-placeholder-val="{{true}}">
+<div class="pg">
+<div class="ihdr"><h1 class="t-title">Cellars</h1><button class="btn ghost" aria-label="New cellar" onClick="{{noop}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-head">New</span></button></div>
+<div class="pad">
+<sc-for list="{{cards.groups}}" as="g" hint-placeholder-count="2"><div class="grp">
+<div class="sec-h"><h2 class="t-head">{{g.head}}</h2><span class="t-cap muted num">{{g.n}}</span></div>
+<div class="rows" style="gap: 12px"><sc-for list="{{g.cards}}" as="c" hint-placeholder-count="2"><article class="ccard"><button class="cmain" aria-label="{{c.aria}}" onClick="{{noop}}"><span class="cmos"><sc-for list="{{c.mos}}" as="m" hint-placeholder-count="4"><span class="cm"><span class="noph" aria-hidden="true"><span class="lbl big"><span class="pn t-micro">{{m.name}}</span></span></span><sc-if value="{{m.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{m.photo}}" alt="" draggable="false"></sc-if></span></sc-for></span><span class="cbody"><span class="t-head line1 cname">{{c.name}}</span><span class="cmeta"><sc-if value="{{c.hasAva}}" hint-placeholder-val="{{false}}"><span class="ava oth t-cap" aria-hidden="true">{{c.ini}}</span></sc-if><span><span class="t-cap sub num line1">{{c.l1}}</span><span class="t-cap muted num line1">{{c.l2}}</span></span></span></span></button><sc-if value="{{c.mine}}" hint-placeholder-val="{{true}}"><button class="tbtn cedit" aria-label="{{c.editAria}}" onClick="{{noop}}"><span class="t-head">Edit</span></button></sc-if></article></sc-for></div>
+</div></sc-for>
+</div>
+</div>
+</sc-if>
+
+<!-- ============ meta-bar · rule 1 on the sticky bar (N-04) and the item tile (N-06), rule 4 on tiles (N-05) ============ -->
+<sc-if value="{{isBar}}" hint-placeholder-val="{{false}}">
+<div class="pg">
+<div class="top">
+<div class="hdr"><button class="back" aria-label="Back to cellars" onClick="{{noop}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div class="ttl"><h1 class="t-head line1">{{bar.name}}</h1></div></div>
+<div class="bar">
+<div class="brow"><label class="field"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="search" placeholder="Search" aria-label="Search this cellar"></label><button class="sortb" aria-label="Sort, A to Z" onClick="{{noop}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">A–Z</span></button></div>
+<div class="brow"><button class="chip" aria-pressed="false" aria-label="{{bar.openAria}}" onClick="{{noop}}"><span class="t-head num">{{bar.open}}</span><span class="t-micro">Open</span></button><div class="strip" role="group" aria-label="Type"><sc-for list="{{bar.segs}}" as="k" hint-placeholder-count="5"><button class="seg {{k.cls}}" aria-pressed="{{k.pressed}}" aria-label="{{k.aria}}" onClick="{{noop}}"><span class="t-head num">{{k.n}}</span><span class="t-micro">{{k.label}}</span></button></sc-for></div></div>
+</div>
+</div>
+<div class="pad" style="padding-top: 4px">
+<div class="grid2"><sc-for list="{{bar.tiles}}" as="b" hint-placeholder-count="4"><article class="tile"><button class="tmain" aria-label="{{b.aria}}" onClick="{{noop}}"><span class="ph"><span class="noph" aria-hidden="true"><span class="lbl big"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg><span class="pn t-cap">{{b.name}}</span></span></span><sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{b.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{b.open}}" hint-placeholder-val="{{false}}"><span class="pill openb t-micro num">{{b.pill}}</span></sc-if></span><span class="tx"><span class="t-head clamp2 nm2">{{b.name}}</span><span class="t-cap sub num line1">{{b.m1}}</span><span class="t-cap muted line1">{{b.m2}}</span></span></button><div class="foot"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span><sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="t-head num">{{b.score}}</span></sc-if><button class="hrt {{b.favCls}}" aria-pressed="{{b.favPressed}}" aria-label="{{b.favAria}}" onClick="{{noop}}"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button></div></article></sc-for></div>
+</div>
+</div>
+</sc-if>
+
+<!-- ============ meta-rows · rule 1 and rule 4 on rows: items, places (W-21), cellars, lists ============ -->
+<sc-if value="{{isRows}}" hint-placeholder-val="{{false}}">
+<div class="pg">
+<div class="ihdr"><h1 class="t-title">Rows</h1></div>
+<div class="pad" style="padding-top: 0">
+<sc-for list="{{rows.groups}}" as="g" hint-placeholder-count="4"><div class="grp">
+<div class="sec-h"><h2 class="t-head">{{g.head}}</h2><span class="t-cap muted num">{{g.n}}</span></div>
+<div class="rows"><sc-for list="{{g.rows}}" as="b" hint-placeholder-count="3"><article class="rowt"><button class="rmain" aria-label="{{b.aria}}" onClick="{{noop}}"><sc-if value="{{b.hasPh}}" hint-placeholder-val="{{true}}"><span class="rph"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span><sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{false}}"><img src="{{b.photo}}" alt="" draggable="false"></sc-if></span></sc-if><span class="rtx"><span class="rl"><span class="t-head line1">{{b.name}}</span><sc-if value="{{b.ranked}}" hint-placeholder-val="{{false}}"><span class="rk {{b.kCls}} t-head num">{{b.rank}}</span></sc-if></span><span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if></span></span><sc-if value="{{b.chev}}" hint-placeholder-val="{{false}}"><svg class="ic s20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></sc-if></button></article></sc-for></div>
+</div></sc-for>
+</div>
+</div>
+</sc-if>
+
+<!-- ============ nouns · rule 2 (N-23, W-12) ============ -->
+<sc-if value="{{isNouns}}" hint-placeholder-val="{{false}}">
+<div class="pg">
+<div class="ihdr"><h1 class="t-title">Nouns</h1></div>
+<div class="pad" style="padding-top: 0">
+<div class="grp"><div class="trow"><span class="t-micro muted">Type</span><span class="t-micro muted">One</span><span class="t-micro muted">Many</span><span class="t-micro muted">Button</span></div>
+<sc-for list="{{nouns.types}}" as="t" hint-placeholder-count="7"><div class="trow"><span class="t-cap">{{t.type}}</span><span class="t-cap sub">{{t.one}}</span><span class="t-cap sub">{{t.many}}</span><span class="t-head act-t line1">{{t.add}}</span></div></sc-for></div>
+<div class="grp"><div class="sec-h"><h2 class="t-head">Cellars</h2><span class="t-cap muted num">{{nouns.n}}</span></div>
+<sc-for list="{{nouns.cellars}}" as="c" hint-placeholder-count="10"><div class="kv"><span class="t-cap line1">{{c.name}}</span><span class="t-cap sub num">{{c.line}}</span></div></sc-for></div>
+<sc-for list="{{nouns.held}}" as="h" hint-placeholder-count="2"><div class="grp"><span class="t-micro muted line1 capn">{{h.item}}</span><div class="sec-h"><h2 class="t-head">{{h.head}}</h2><span class="t-cap muted num">{{h.n}}</span></div>
+<sc-for list="{{h.rows}}" as="r" hint-placeholder-count="2"><div class="kv b"><span class="t-body line1">{{r.name}}</span><span class="t-cap sub num">{{r.line}}</span></div></sc-for></div></sc-for>
+</div>
+</div>
+</sc-if>
+
+<!-- ============ labels · rule 3 (W-13, W-21, W-24) ============ -->
+<sc-if value="{{isLabels}}" hint-placeholder-val="{{false}}">
+<div class="pg">
+<div class="ihdr"><h1 class="t-title">Labels</h1></div>
+<div class="pad" style="padding-top: 0">
+<sc-for list="{{labels.groups}}" as="g" hint-placeholder-count="4"><div class="grp"><div class="sec-h"><h2 class="t-head">{{g.head}}</h2></div>
+<div class="lgrid {{g.cls}}"><sc-for list="{{g.list}}" as="l" hint-placeholder-count="6"><span class="t-body line1">{{l.text}}</span></sc-for></div></div></sc-for>
+<div class="grp"><div class="sec-h"><h2 class="t-head">Dates</h2></div>
+<div class="drow"><span class="t-micro muted">Stored</span><span class="t-micro muted">On a page</span><span class="t-micro muted">In a feed</span></div>
+<sc-for list="{{labels.dates}}" as="d" hint-placeholder-count="5"><div class="drow"><span class="t-cap muted num">{{d.iso}}</span><span class="t-body num line1">{{d.fact}}</span><span class="t-body num line1">{{d.ago}}</span></div></sc-for></div>
+</div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["meta-cards","meta-bar","meta-rows","nouns","labels"],"default":"meta-cards"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+/* kit-rules · the shared rules of round A, drawn once: five states, two themes, the full fixture.
+   The blocks marked "kit rule" are written to be copied into a board as they are; round-a/kit-rules.md
+   says when each applies. Nothing here is typed that the cast can give: counts, nouns, labels, ranks
+   and dates are worked out from the rows in the CAST block. */
+// CAST:begin
+const CAST = {"today":"2026-12-02","cellars":[{"name":"My Cellar","owner":"Test","mine":true,"co":[],"kinds":{},"open":0,"mos":[]},{"name":"Home Cellar","owner":"Test","mine":true,"co":[],"kinds":{"beer":3,"tea":1,"wine":21,"spirit":2},"open":5,"mos":[{"p":"../photos/x_b025.jpg"},{"p":"../photos/x_s013.jpg"},{"p":"../photos/x_w014.jpg"},{"p":"../photos/x_w004.jpg"}]},{"name":"Bar Cart & Pantry","owner":"Test","mine":true,"co":[],"kinds":{"coffee":3,"sake":2,"spirit":11,"tea":4},"open":16,"mos":[{"n":"Colombia Huila Geisha"},{"n":"Kikusui Funaguchi Nama Genshu"},{"n":"Ethiopia Yirgacheffe Kochere"},{"n":"Redbreast 12 Year Old"}]},{"name":"Lake House Fridge","owner":"Test","mine":true,"co":["Maya Chen"],"kinds":{"beer":12,"sake":1},"open":0,"mos":[{"n":"New Glarus Spotted Cow"},{"n":"Augustiner Lagerbier Hell"},{"n":"Tree House Julius"},{"n":"3 Floyds Zombie Dust"}]},{"name":"Apartment Fridge","owner":"Test Two","mine":false,"co":[],"kinds":{"beer":7,"coffee":1,"wine":1,"spirit":1},"open":2,"mos":[{"n":"Allagash White"},{"n":"Guatemala Huehuetenango"},{"n":"Sierra Nevada Pale Ale"},{"n":"Bell's Two Hearted IPA"}]},{"name":"Maya's Wine Rack","owner":"Maya Chen","mine":false,"co":[],"kinds":{"wine":6},"open":1,"mos":[{"n":"Billecart-Salmon Brut Rosé"},{"n":"Dr. Loosen Blue Slate Riesling Kabinett"},{"n":"Domaine Tempier Bandol Rouge"},{"n":"Produttori del Barbaresco"}]},{"name":"Basement Racks","owner":"Test","mine":true,"co":[],"kinds":{"wine":52},"open":0,"mos":[{"p":"../photos/x_w044.jpg"},{"p":"../photos/x_w034.jpg"},{"p":"../photos/x_w028.jpg"},{"p":"../photos/x_w050.jpg"}]},{"name":"Garage Beer Fridge","owner":"Test","mine":true,"co":[],"kinds":{"beer":54,"sake":6},"open":0,"mos":[{"p":"../photos/x_b005.jpg"},{"p":"../photos/x_b003.jpg"},{"p":"../photos/x_b009.jpg"},{"p":"../photos/x_b001.jpg"}]},{"name":"Whisky & Amaro Shelf","owner":"Test","mine":true,"co":[],"kinds":{"spirit":29},"open":9,"mos":[{"p":"../photos/x_s013.jpg"},{"p":"../photos/x_s007.jpg"},{"p":"../photos/x_s027.jpg"},{"p":"../photos/x_s003.jpg"}]},{"name":"Coffee & Tea Drawer","owner":"Test","mine":true,"co":[],"kinds":{"coffee":11,"tea":13},"open":4,"mos":[{"p":"../photos/x_c007.jpg"},{"p":"../photos/x_c009.jpg"},{"p":"../photos/x_c001.jpg"},{"n":"Guji Hambela Finca La Ladera"}]}],"items":{"ridge":{"t":"wine","name":"Ridge Lytton Springs","maker":"Ridge Vineyards","style":"RED","variety":"ZINFANDEL","type":null,"category":null,"roast":null,"vintage":"2019-01-01","score":4.5,"fav":true,"photo":null,"open":false,"pct":null,"heldIn":["Home Cellar","Home Cellar"]},"petrus":{"t":"beer","name":"Petrus Oud Bruin","maker":"Petrus","style":"OUD_BRUIN","variety":null,"type":null,"category":null,"roast":null,"vintage":null,"score":4.5,"fav":false,"photo":"../photos/x_b025.jpg","open":false,"pct":null,"heldIn":["Home Cellar","Garage Beer Fridge"]},"lockworks":{"t":"spirit","name":"Old Lockworks 8 Year Old Straight Bourbon Single Barrel","maker":"Old Lockworks","style":null,"variety":null,"type":"BOURBON","category":null,"roast":null,"vintage":null,"score":null,"fav":false,"photo":null,"open":true,"pct":60,"heldIn":["Home Cellar","Whisky & Amaro Shelf"]},"tempier":{"t":"wine","name":"Domaine Tempier Bandol Rouge","maker":"Domaine Tempier","style":"RED","variety":"MOURVEDRE_MONASTRELL","type":null,"category":null,"roast":null,"vintage":"2018-01-01","score":4.5,"fav":false,"photo":null,"open":false,"pct":null,"heldIn":["Home Cellar"]},"cascina":{"t":"wine","name":"Cascina Tessaro Vigna Alta","maker":"Cascina Tessaro","style":"RED","variety":"BARBERA","type":null,"category":null,"roast":null,"vintage":"2016-01-01","score":4,"fav":false,"photo":null,"open":false,"pct":null,"heldIn":["Home Cellar","Basement Racks","Basement Racks","Basement Racks"]},"clos":{"t":"wine","name":"Clos Delorme Vieilles Vignes Cuvée Réservée Lieu-dit Les Grandes Côtes Élevé en Fût de Chêne","maker":"Clos Delorme","style":"WHITE","variety":"SAUVIGNON_BLANC","type":null,"category":null,"roast":null,"vintage":"2024-01-01","score":4,"fav":false,"photo":null,"open":false,"pct":null,"heldIn":["Basement Racks","Basement Racks"]},"flush":{"t":"tea","name":"Second Flush Estate Black, 2023 Harvest","maker":"Paper Lantern Teas","style":null,"variety":null,"type":null,"category":"black","roast":null,"vintage":2023,"score":5,"fav":false,"photo":null,"open":false,"pct":null,"heldIn":["Home Cellar","Coffee & Tea Drawer"]}},"list":{"name":"Every place I've been, ranked","n":113,"privacy":"FRIENDS"},"listsN":5,"placesN":123,"places":[{"name":"Saint Agnes Cocktail Club","kind":"cocktail_bar","city":"Madison","rank":2,"band":5},{"name":"Division Street Whiskey Club","kind":"whiskey_bar","city":"Chicago","rank":59,"band":3},{"name":"Hollow Oak Brewing","kind":"brewery","city":"Madison","rank":null,"band":null}],"labels":{"words":[["beer_style","INDIA_PALE_ALE"],["beer_style","OUD_BRUIN"],["sake_category","junmai_daiginjo"],["tea_category","black"],["roast_level","LIGHT"],["wine_style","RED"],["place","cocktail_bar"],["place","liquor_store"]],"names":[["wine_variety","SAUVIGNON_BLANC"],["wine_variety","GRUNER_VELTLINER"],["coffee_cultivar","BLUE_MOUNTAIN"],["country","NEW_ZEALAND"]],"pairs":[["wine_variety","MOURVEDRE_MONASTRELL"],["wine_variety","SYRAH_SHIRAZ"],["wine_variety","PINOT_GRIGIO_PINOT_GRIS"],["spirit_type","AMARO_APERITIF_VERMOUTH"],["spirit_type","BRANDY_COGNAC"],["beer_style","PILSENER_PILSNER_PILS"]],"countries":[["country","COTE_DIVOIRE"],["country","CONGO_DEMOCRATIC_REPUBLIC_OF_THE"],["country","CAPE_VERDE_CABO_VERDE"],["country","GUINEA_BISSAU"],["country","TIMOR_LESTE"],["country","TRINIDAD_AND_TOBAGO"]]},"dates":["2026-12-02","2026-12-01","2026-11-30","2026-11-24","2024-06-16"]};
+// CAST:end
+
+const G = {
+  beer: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+  wine: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+  spirit: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+  coffee: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+  tea: 'M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2 2 0 0 1 0 4H16M4 21h13M9 3.5c0 1.5 1.5 1.5 1.5 3M12.5 3.5c0 1.5 1.5 1.5 1.5 3',
+  sake: 'M5 8h14l-2 11H7zM5 8l2-3h10l2 3',
+  place: 'M12 21c-3.8-3.5-6-6.7-6-10a6 6 0 0 1 12 0c0 3.3-2.2 6.5-6 10zM12 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'
+};
+
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
+  const present = KINDS.filter((k) => kinds[k]);
+  if (present.length < 2) return present.length ? cap(KIND_WORD[present[0]][0]) : '';
+  const top = present.length > 4 ? [...present].sort((a, b) => kinds[b] - kinds[a]).slice(0, 3) : present;
+  const shown = present.filter((k) => top.includes(k));
+  return facts([...shown.map((k) => count(kinds[k], KIND_WORD[k])), present.length > shown.length ? '+' + (present.length - shown.length) + ' more' : '']);
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+// one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MONTHS[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+
+class Component extends DCLogic {
+  constructor() { super(...arguments); }
+
+  starW(v) { return Math.round(((v || 0) / 5) * 75 * 10) / 10 + 'px'; }
+
+  tile(it) {
+    const rated = it.score != null;
+    const m1 = facts([yearOf(it), styleFact(it)]);
+    return { name: it.name, glyph: G[it.t], hasPhoto: !!it.photo, photo: it.photo || '', open: it.open, pill: facts(['Open', it.pct != null ? it.pct + '%' : '']),
+      m1: m1 || ' ', m2: it.maker || ' ', rated, score: rated ? it.score.toFixed(1) : '', starW: this.starW(it.score),
+      favCls: it.fav ? 'on' : '', favPressed: it.fav ? 'true' : 'false', favAria: it.fav ? 'Remove from favorites' : 'Add to favorites',
+      aria: facts([it.name, m1, it.maker, rated ? 'Your score ' + it.score.toFixed(1) : 'Not rated']) };
+  }
+
+  renderVals() {
+    const show = this.props.start ?? 'meta-cards';
+    const mine = CAST.cellars.filter((c) => c.mine);
+    const theirs = CAST.cellars.filter((c) => !c.mine).sort((a, b) => a.owner.localeCompare(b.owner));   // friends' cellars: by owner name
+    const byName = (n) => CAST.cellars.find((c) => c.name === n);
+
+    // meta-cards
+    const card = (c) => {
+      const who = c.mine ? (c.co.length ? 'With ' + c.co[0] + (c.co.length > 1 ? ' +' + (c.co.length - 1) : '') : '') : c.owner;
+      const l1 = facts([who, cellarLine(c.kinds, c.open)]);
+      return { name: c.name, mine: c.mine, hasAva: !c.mine, ini: c.owner.charAt(0), l1, l2: kindsLine(c.kinds) || ' ', aria: facts([c.name, l1]), editAria: 'Edit ' + c.name,
+        mos: c.mos.map((m) => ({ hasPhoto: !!m.p, photo: m.p || '', name: m.n || '' })) };
+    };
+    const cards = { groups: [
+      { head: 'Yours', n: mine.length, cards: [byName('Home Cellar'), byName('Lake House Fridge')].map(card) },
+      { head: 'From friends', n: theirs.length, cards: theirs.map(card) }] };
+
+    // meta-bar
+    const home = byName('Home Cellar'); const present = KINDS.filter((k) => home.kinds[k]); const total = present.reduce((s, k) => s + home.kinds[k], 0);
+    const bar = { name: home.name, open: home.open, openAria: 'Open only, ' + home.open,
+      segs: [{ n: total, label: 'All', cls: 'on', pressed: 'true', aria: 'All, ' + total }].concat(present.map((k) => ({ n: home.kinds[k], label: cap(KIND_WORD[k][0]), cls: '', pressed: 'false', aria: count(home.kinds[k], KIND_WORD[k]) }))),
+      tiles: ['ridge', 'petrus', 'lockworks', 'tempier'].map((k) => this.tile(CAST.items[k])) };
+
+    // meta-rows
+    const row = (o) => Object.assign({ hasPh: false, glyph: '', hasPhoto: false, photo: '', rated: false, starW: '0px', ranked: false, rank: '', kCls: '', chev: false }, o, { aria: facts([o.name, o.meta]) });
+    const itemRow = (it) => row({ name: it.name, meta: facts([yearOf(it), styleFact(it), it.maker]), hasPh: true, glyph: G[it.t], hasPhoto: !!it.photo, photo: it.photo || '', rated: it.score != null, starW: this.starW(it.score) });
+    const placeRow = (p) => row({ name: p.name, meta: facts([label('place', p.kind), p.city]), hasPh: true, glyph: G.place, ranked: p.rank != null, rank: p.rank != null ? '#' + p.rank : '', kCls: p.band ? 'k' + p.band : '' });
+    const cellarRow = (c) => row({ name: c.name, meta: cellarLine(c.kinds, c.open), chev: true });
+    const held = mine.reduce((s, c) => s + KINDS.reduce((t, k) => t + (c.kinds[k] || 0), 0), 0);
+    const rows = { groups: [
+      { head: 'Items', n: held.toLocaleString('en-US'), rows: ['cascina', 'clos', 'lockworks'].map((k) => itemRow(CAST.items[k])) },
+      { head: 'Places', n: CAST.placesN.toLocaleString('en-US'), rows: CAST.places.map(placeRow) },
+      { head: 'Cellars', n: mine.length, rows: [byName('Basement Racks'), byName('Coffee & Tea Drawer')].map(cellarRow) },
+      { head: 'Lists', n: CAST.listsN, rows: [row({ name: CAST.list.name, meta: facts([label('privacy', CAST.list.privacy), count(CAST.list.n, ['place', 'places'])]), chev: true })] }] };
+
+    // nouns
+    const nouns = {
+      types: KINDS.map((k) => ({ type: cap(KIND_WORD[k][0]), one: UNIT[k][0], many: UNIT[k][1], add: 'Add ' + article(UNIT[k][0]) })).concat([{ type: 'Mixed', one: MIXED[0], many: MIXED[1], add: 'Add ' + article(MIXED[0]) }]),
+      n: CAST.cellars.length, cellars: CAST.cellars.map((c) => ({ name: c.name, line: cellarLine(c.kinds, c.open) })),
+      held: ['cascina', 'flush'].map((k) => { const it = CAST.items[k]; const by = {}; for (const n of it.heldIn) by[n] = (by[n] || 0) + 1;
+        return { item: it.name, head: 'Your ' + UNIT[it.t][1], n: it.heldIn.length, rows: Object.keys(by).map((n) => ({ name: n, line: count(by[n], UNIT[it.t]) })) }; }) };
+
+    // labels
+    const group = (head, list, cls) => ({ head, cls: cls || '', list: list.map(([f, v]) => ({ text: label(f, v) })) });
+    const labels = { groups: [group('Styles and types', CAST.labels.words), group('Names', CAST.labels.names), group('Two names, one value', CAST.labels.pairs, 'one'), group('Countries', CAST.labels.countries)],
+      dates: CAST.dates.map((d) => ({ iso: d, fact: dateFact(d, CAST.today), ago: dateAgo(d, CAST.today) })) };
+
+    return { themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '', noop: () => {},
+      isCards: show === 'meta-cards', isBar: show === 'meta-bar', isRows: show === 'meta-rows', isNouns: show === 'nouns', isLabels: show === 'labels',
+      cards, bar, rows, nouns, labels };
+  }
+}
+</script>
+
+</body>
+</html>

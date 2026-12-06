@@ -8,7 +8,7 @@ measured against design boards. The owner's reasons are in `docs/design/2026-12/
 
 | Name | Path |
 |---|---|
-| `$BOARDS` | the boards: the redesign's canvas export, `<primary checkout>/.builds/redesign-2026-11/canvas/project/` (gitignored; it holds the owner's data until the phase-3 recast) |
+| `$BOARDS` | the boards: `docs/design/boards/{areas,screens,combined,onboarding}/`, recast on the fixture cast (no owner data), with `photos/` a link to the fixture photos. The Design canvas (https://claude.ai/artifact/B68a5ZaAq5GCRYsc2r2tNW) shows the same boards; a board edited there is copied back here in the same change. The pre-recast export in `<primary checkout>/.builds/redesign-2026-11/canvas/project/` holds owner data and is not the spec |
 | The manifest | `docs/design/boards/manifest.json`, in the repo, no owner data |
 | The amendments | `docs/design/boards/AMENDMENTS.md`, beside the manifest, from [`templates/AMENDMENTS.md`](templates/AMENDMENTS.md) |
 | The tools | `packages/board-harness` (its [README](../../../packages/board-harness/README.md)): `board-shot`, `cast-check`, `outline-gate`, `board-tokens` |

@@ -1,0 +1,1892 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social · Social-Lists</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+input{font:inherit;color:inherit;margin:0}
+h1,h2,h3,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree keeps the dark values in either theme. -------------------------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.t-pin{font-size:12px;line-height:15px;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}.s28{width:28px;height:28px}
+.so{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{display:block;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.fillc{fill:currentColor;stroke:none}
+
+/* ---- the kit's own page --------------------------------------------------------------------- */
+.scroll{position:absolute;left:0;right:0;top:0;bottom:64px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.khdr{display:flex;align-items:baseline;gap:10px;height:56px;padding:16px 16px 0}
+.kbar{position:sticky;top:0;z-index:4;padding:6px 16px;background:var(--bg);border-bottom:1px solid var(--hair)}
+.kbar.stuck{box-shadow:var(--sh-bar)}
+.ks{display:flex;flex-direction:column;gap:28px;padding:24px 16px 8px;scroll-margin-top:57px}
+.ks-h{display:flex;flex-direction:column;gap:2px}
+.blk{display:flex;flex-direction:column;gap:12px;min-width:0}
+.blk > .btn{flex:none}
+.blk-h{display:flex;align-items:center;gap:8px;min-height:20px}
+.blk-h .t-head{flex:1;min-width:0}
+.src{flex:none;color:var(--ink-3)}
+.ptag{flex:none;padding:1px 6px;border:1px dashed var(--dash);border-radius:6px;color:var(--ink-2)}
+.cap{color:var(--ink-2)}
+.door{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--ink-3)}
+.door b{font-weight:600;color:var(--ink-2)}
+.hr{display:block;height:1px;background:var(--rule)}
+
+/* swatches, type, space, radii, elevation */
+.swg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.sw{display:flex;align-items:center;gap:10px;min-width:0}
+.sw-c{width:40px;height:40px;flex:none;border-radius:8px;border:1px solid var(--edge)}
+.sw-t{min-width:0;display:flex;flex-direction:column}
+.ty{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.spc{display:flex;flex-direction:column;gap:8px}
+.spr{display:flex;align-items:center;gap:12px}
+.spr i{display:block;height:16px;border-radius:2px;background:var(--act)}
+.spr .num{width:24px;flex:none}
+.spr .muted{flex:1;min-width:0}
+.rad{display:flex;gap:10px;flex-wrap:wrap}
+.rad span{display:flex;flex-direction:column;align-items:center;gap:6px}
+.rad i{display:block;width:56px;height:56px;background:var(--raised);border:1px solid var(--edge)}
+.elv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ev-box{position:relative;height:96px;border-radius:8px;overflow:hidden;background:var(--bg);border:1px solid var(--hair)}
+.ev-box>.t-micro{position:absolute;left:8px;top:6px;color:var(--ink-3)}
+.ev-card{position:absolute;left:12px;right:12px;bottom:12px;height:40px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.ev-bar{position:absolute;left:0;right:0;top:26px;height:30px;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar)}
+.ev-scr{position:absolute;left:0;right:0;top:0;bottom:0;background:var(--scrim)}
+.ev-sh{position:absolute;left:0;right:0;bottom:0;height:44px;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0}
+.ev-ph{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.ev-disc{position:absolute;right:10px;bottom:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:22px;background:var(--glass);color:var(--on-glass)}
+
+/* motion and haptics */
+.mrow{display:flex;align-items:center;gap:10px;min-height:48px}
+.mrow .mt{width:118px;flex:none;display:flex;flex-direction:column}
+.trk{position:relative;flex:1;min-width:0;height:28px;border-radius:14px;background:var(--card);border:1px solid var(--edge)}
+.trk i{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:var(--ink-2)}
+.play{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--act-ink)}
+.play:active{background:var(--raised)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.kv .t-cap:nth-child(even){text-align:right}
+.hp{display:flex;align-items:center;gap:0;height:20px;flex:1;min-width:0}
+.hp i{display:block;flex:none;height:14px;border-radius:2px;background:var(--ink-2)}
+.hp.go i{background:var(--act-ink)}
+
+/* ---- settled parts, copied from the boards ------------------------------------------------- */
+.hdr{display:flex;align-items:center;gap:2px;height:52px;padding:6px 16px 0 6px;background:var(--bg)}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 6px 0 2px}
+.view{flex:none;display:flex;height:44px;padding:1px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.vbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.vbtn.on{background:var(--sel);color:var(--ink)}
+.frame{position:relative;margin:0 -16px;overflow:hidden;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.pfr{position:relative;height:150px;overflow:hidden;background:var(--raised)}
+.pfr img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.pbar{position:absolute;left:0;right:0;top:0;z-index:2;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px}
+.pbar::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar);opacity:0;transition:opacity var(--d-short) linear}
+.pbar.stuck::before{opacity:1}
+.circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-micro) var(--e-std)}
+.circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass);transition:opacity var(--d-short) linear}
+.circ .ic{position:relative}
+.pbar.stuck .circ{color:var(--ink)}
+.pbar.stuck .circ::before{opacity:0}
+.pbar-t{position:relative;flex:1;min-width:0;text-align:center;opacity:0;transform:translateY(6px);transition:opacity var(--d-short) linear,transform var(--d-short) var(--e-enter)}
+.pbar.stuck .pbar-t{opacity:1;transform:none}
+.bar{display:flex;flex-direction:column;gap:6px}
+.brow{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field:focus-within{border-color:var(--act-ink)}
+.field.bad{border-color:var(--dng)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder{color:var(--ink-3);opacity:1}
+.clr{width:44px;height:44px;margin:-1px -1px -1px 0;flex:none;display:flex;align-items:center;justify-content:center;border-radius:0 8px 8px 0;color:var(--ink-3)}
+.sortb{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sortb .ic{color:var(--ink-3)}
+.chip{width:60px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
+.chip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.strip{flex:1;min-width:0;height:46px;display:flex;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.seg{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.seg.on{background:var(--sel);color:var(--ink)}
+.seg.row{flex-direction:row;gap:6px}
+
+/* tiles */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:scale(.97);transition-duration:var(--d-hold)}
+.tile:has(.tmain:focus-visible),.rowt:has(.rmain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.tmain:focus-visible,.rmain:focus-visible{outline:0}
+.tmain,.rmain{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tmain{width:100%;flex:1;display:flex;flex-direction:column}
+.tile.wide{grid-column:span 2}
+.ph{position:relative;display:block;height:169px;flex:none;background:var(--raised);overflow:hidden}
+.ph img,.rph img,.pk-ph img,.hero img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.lbl{width:52%;height:58%;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.lbl svg{width:44%;height:auto;aspect-ratio:1;stroke-width:1.25}
+.pill{position:absolute;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.openb{left:8px;bottom:10px}
+.tx{display:flex;flex-direction:column;flex:1;min-height:69px;padding:5px 12px 6px}
+.txb{margin-top:auto;padding-top:2px;display:flex;flex-direction:column;gap:2px}
+.subl{height:17px;margin-right:26px;display:flex;align-items:center;gap:6px;color:var(--glyph)}
+.wbody{display:flex;align-items:stretch;height:169px;flex:none}
+.wbody .ph{width:169px}
+.wnote{flex:1;min-width:0;display:flex;align-items:center;padding:12px 14px;text-align:left;border-left:1px solid var(--rule);color:var(--ink)}
+.wide .tx{min-height:0}
+.foot{flex:none;height:45px;display:flex;align-items:center;gap:8px;padding:0 10px 0 11px;border-top:1px solid var(--rule);background:var(--raised);white-space:nowrap;overflow:hidden}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px}
+.st-on{position:absolute;left:0;top:0;height:15px;display:block;overflow:hidden;color:var(--gold)}
+.stars.lg,.stars.lg svg{width:90px;height:18px}
+.stars.lg .st-on{height:18px}
+.st-on.oth{color:var(--ink-2)}
+.hrt{position:absolute;right:0;bottom:38px;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:11px;color:var(--ink-3)}
+.hrt i,.bigh i{display:flex}
+.hrt .ic{width:18px;height:18px}
+.hrt.on,.bigh.on{color:var(--heart)}
+.hrt.on .ic,.bigh.on .ic{fill:currentColor}
+.hrt .ic,.bigh .ic{transition:transform var(--d-micro) var(--e-std)}
+.hrt:active .ic,.bigh:active .ic{transform:scale(.82)}
+.hrt.pop i,.bigh.pop i{animation:pop var(--d-cel) var(--e-cel) both}
+.avgm{display:flex;align-items:center;gap:4px;min-width:0;color:var(--ink-2)}
+.avgm .t-cap{color:var(--ink-3)}
+
+/* place rows, rank chips, bands */
+.rows{display:flex;flex-direction:column;gap:8px}
+.rowt{position:relative;display:flex;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.rmain{flex:1;min-width:0;display:flex;align-items:stretch;min-height:56px}
+.rmain:active{background:var(--raised)}
+.rph{position:relative;display:block;width:54px;min-height:54px;flex:none;align-self:stretch;background:var(--raised);overflow:hidden}
+.rph .noph .ic{width:24px;height:24px}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:6px 10px}
+.rl1,.rl2{display:flex;min-width:0;gap:8px}
+.rl1{align-items:flex-start}
+.rnm{flex:1;min-width:0;overflow-wrap:anywhere}
+.rl1 .rk,.rl1 .rkt{margin:-2px 0}
+.rl2{align-items:center;flex-wrap:wrap}
+.rwh{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.rwh>.ic{color:var(--glyph)}
+.rk{flex:none;height:24px;min-width:38px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-k)}
+.rkt{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--gold)}
+.rkt .t-head{color:var(--ink)}
+.k5{background:var(--k5);box-shadow:inset 0 0 0 1px var(--k-edge)}.k4{background:var(--k4);box-shadow:inset 0 0 0 1px var(--k-edge)}.k3{background:var(--k3);box-shadow:inset 0 0 0 1px var(--k-edge)}.k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}.k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.bmk{display:block;width:6px;height:20px;flex:none;border-radius:3px}
+.sec-h{display:flex;align-items:center;gap:8px;height:34px}
+.sec-n{margin-left:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* stars you set */
+.rate{position:relative;display:flex;align-items:center;height:48px}
+.rst{position:relative;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.rst svg{width:40px;height:40px;stroke-width:1}
+.rst-on{position:absolute;left:4px;top:4px;height:40px;display:block;overflow:hidden;color:var(--gold)}
+.rnum{margin-left:10px}
+.rin{position:absolute;left:0;top:0;width:240px;height:48px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.rin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:44px}
+.rring{position:absolute;left:0;width:240px;top:0;bottom:0;display:block;border-radius:8px;pointer-events:none}
+.rin:focus-visible+.rring{outline:2px solid var(--act-ink)}
+.srow{display:flex;align-items:center;gap:12px;min-height:44px}
+.bigh{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--ink-3)}
+.bigh .ic{width:24px;height:24px}
+
+/* buttons, chips */
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-micro) var(--e-std),opacity var(--d-micro) linear}
+.solid{background:var(--act);color:var(--on-act)}
+.solid:disabled{opacity:.4;cursor:default}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.dngb{border:1px solid var(--dng);color:var(--dng)}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-micro) linear}
+.acts{display:flex;gap:10px}
+.kchip{height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2);white-space:nowrap}
+.kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.kchip.guess{border-style:dashed;border-color:var(--dash)}
+.kchip .num{color:var(--ink-3)}
+.kchip.on .num{color:var(--ink-2)}
+.crail{display:flex;gap:8px;margin:0 -16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+.crail::-webkit-scrollbar{display:none}
+.crail .kchip{flex:none}
+
+/* toast, sheet, quick look */
+.toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);animation:toast-in var(--d-med) var(--e-enter) both}
+.toast .tbtn{color:var(--toast-act)}.tmsg{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast.out{animation:toast-out var(--d-short) var(--e-exit) both}
+.tspec{position:relative;left:auto;right:auto;bottom:auto;z-index:auto;animation:none}
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;cursor:default;background:var(--scrim);animation:fade-in var(--d-med) linear both}
+.sheet{position:relative;max-height:788px;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;overflow:hidden;animation:sheet-in var(--d-sheet) var(--e-sheet) both}
+.scrim.out .scrim-x{animation:fade-out var(--d-short) linear both}
+.scrim.out .sheet{animation:sheet-out var(--d-short) var(--e-exit) both}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 16px 16px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sheet-h{display:flex;align-items:baseline;gap:8px;padding:4px 0 0}
+.sheet-h .tbtn{align-self:center;margin:-8px -10px -8px auto}
+.way{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink);width:calc(100% + 32px)}
+.way .lead{color:var(--act-ink)}
+.way.dng,.way.dng .lead{color:var(--dng)}
+.way:active,.opt:active{background:var(--raised)}
+.rule{display:block;height:1px;flex:none;background:var(--rule)}
+.opt{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink-2);width:calc(100% + 32px)}
+.opt.on{color:var(--ink)}
+.opt .ic{color:var(--act-ink)}
+.bopt{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;width:calc(100% + 32px);color:var(--ink)}
+.bopt:active{background:var(--raised)}
+.bopt .t-head{flex:1}
+.bopt .tick{color:var(--act-ink)}
+.sstat{position:relative;overflow:hidden;margin:0 -16px;border-top:1px solid var(--hair);background:var(--bg)}
+.sstat .sheet{animation:none;margin-top:32px}
+.pk{padding:0 16px 16px}
+.pk .scrim-x{background:var(--scrim-pk);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.peek{position:relative;display:flex;flex-direction:column;animation:peek-in var(--d-snappy) var(--e-snappy) both;transform-origin:50% 60%}
+.pk.out .peek{animation:peek-out var(--d-short) var(--e-exit) both}
+.pk-top{display:flex;align-items:center;justify-content:space-between;height:52px;padding-left:2px;color:var(--on-glass)}
+.pk-ph{position:relative;display:block;height:300px;flex:none;background:var(--raised);border-radius:16px 16px 0 0;overflow:hidden}
+.pk-body{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;background:var(--card);border:1px solid var(--edge);border-top:0;border-radius:0 0 16px 16px}
+.pk-v{display:flex;align-items:center;gap:8px;min-height:28px}
+.pk-n{display:flex;align-items:flex-start;gap:8px}
+.pk-n .t-title{flex:1;min-width:0}
+.pk-n .bigh{margin:-8px -10px -8px 0}
+.navd{width:46px;flex:none}
+.pk-lv{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.pk-lv .line1{min-width:0}
+
+/* page hero, history, skeleton, empty */
+.hero{position:relative;height:300px;background:var(--raised);overflow:hidden}
+.fade{position:absolute;left:0;right:0;bottom:0;height:88px;display:block;background:linear-gradient(transparent,var(--bg))}
+.hbody{display:flex;flex-direction:column;gap:6px;padding:4px 16px 12px}
+.hname{display:flex;align-items:flex-start;gap:8px}
+.hname .t-title{flex:1;min-width:0}
+.hname .bigh{margin:-8px -10px 0 0}
+.evs{position:relative;display:flex;flex-direction:column;gap:4px}
+.evs::before{content:'';position:absolute;left:16px;top:14px;bottom:14px;width:1px;background:var(--dash)}
+.ev{position:relative;display:flex;align-items:center;gap:12px;min-height:40px}
+.ev-d{width:28px;height:28px;margin:0 2px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--raised);border:1px solid var(--edge);color:var(--ink-2)}
+.ev-d.you{color:var(--gold)}
+.ev-d.you .ic{fill:currentColor}
+.ev-t{flex:1;min-width:0}
+.sk{animation:breathe 1300ms ease-in-out infinite both}
+.skb{display:block;height:12px;border-radius:4px;background:var(--skel)}
+.skt{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 8px 20px;text-align:center;color:var(--glyph)}
+.empty p{color:var(--ink)}
+.empty .btn{flex:none;padding:0 20px}
+.box{background:var(--card);border:1px solid var(--edge);border-radius:8px;padding:12px 14px}
+
+/* ---- pilots --------------------------------------------------------------------------------- */
+.set{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.set>*+*{border-top:1px solid var(--rule)}
+.srw{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 14px;color:var(--ink)}
+.srw:active{background:var(--raised)}
+.srw .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.srw .val{color:var(--ink-2)}
+.srw .ic.chev{color:var(--glyph)}
+.scol{display:flex;flex-direction:column;gap:8px;padding:12px 14px}
+.swt{position:relative;width:52px;height:32px;flex:none;margin:0;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);-webkit-appearance:none;appearance:none;cursor:pointer;transition:background var(--d-short) linear}
+.swt::before{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:var(--ink-2);transition:transform var(--d-short) var(--e-std)}
+.swt:checked{background:var(--act);border-color:var(--act)}
+.swt:checked::before{transform:translateX(20px);background:var(--on-glass);box-shadow:0 0 0 1px var(--on-act)}
+.lbx{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 14px;cursor:pointer}
+.df{display:flex;flex-direction:column;gap:8px}
+.df-h{display:flex;align-items:center;gap:8px;min-height:20px}
+.from{display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.tag{margin-left:auto;padding:2px 7px;border-radius:6px;background:var(--sel);color:var(--ink)}
+.suf{flex:none;padding:0 12px 0 0;color:var(--ink-3)}
+.err{display:flex;align-items:center;gap:6px;color:var(--dng)}
+.pickb{width:100%;height:44px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.pickb .t-body{flex:1}
+.pickb .ic{color:var(--ink-3)}
+.sbar{display:flex;gap:10px;padding-top:4px}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.ava.oth{background:var(--raised);border-color:var(--edge);color:var(--ink-3)}
+.ava.m{width:40px;height:40px;border-radius:20px}
+.ava.l{width:64px;height:64px;border-radius:32px}
+.prow{display:flex;align-items:center;gap:12px;min-height:56px}
+.prow .pmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;border-radius:8px}
+.prow .pmain:active{background:var(--raised)}
+.prow .btn{flex:none;height:44px;padding:0 14px}
+.feed{display:flex;flex-direction:column;gap:8px}
+.fi{display:flex;gap:12px;padding:12px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px;width:100%}
+.fi:active{background:var(--raised)}
+.fi-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.fi-l{display:flex;align-items:center;gap:8px;min-width:0}
+.fth{position:relative;width:44px;height:44px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised)}
+.fth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.fth .lbl{width:64%;height:64%;border-radius:4px}
+.fth .noph .ic{width:20px;height:20px}
+.chart{display:flex;flex-direction:column;gap:8px}
+.ch-h{display:flex;align-items:baseline;gap:8px}
+.ch-h .t-head{flex:1}
+.plot{position:relative;display:flex;align-items:flex-end;gap:4px;height:132px;border-bottom:1px solid var(--edge)}
+.plot.tight{gap:2px}
+.bcol{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;border-radius:4px 4px 0 0}
+.bcol i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--ink-3)}
+.bcol.on i{background:var(--ink)}
+.bcol.z i{height:2px;border-radius:1px;background:var(--rule)}
+.xl{display:flex;gap:4px;color:var(--ink-3)}
+.xl span{flex:1;min-width:0;text-align:center}
+.xl.yr{position:relative;height:14px}
+.xl.yr span{position:absolute;flex:none;text-align:left}
+.stg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stt{display:flex;flex-direction:column;gap:2px;padding:12px 14px;min-height:88px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.stt:active{background:var(--raised)}
+.qrp{align-self:center;width:216px;height:216px;padding:16px;background:#ffffff;border-radius:8px}
+.qrp svg{display:block;width:184px;height:184px}
+.fscr{position:relative;margin:0 -16px;padding:32px 24px 28px;display:flex;flex-direction:column;gap:14px;background:var(--bg);border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.mark{display:flex;gap:8px;color:var(--glyph)}
+.mark i{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised)}
+.pw{width:64px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--act-ink)}
+.perm{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 4px;text-align:center}
+.perm .big{width:64px;height:64px;display:flex;align-items:center;justify-content:center;border-radius:32px;background:var(--raised);color:var(--ink-2)}
+.perm .acts{align-self:stretch;flex-direction:column}
+.off{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:8px;background:var(--raised);color:var(--ink)}
+.off .ic{color:var(--ink-2)}
+.wait{flex:none;display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.ofr{display:flex;flex-direction:column;gap:8px;padding:0 16px 16px}
+
+/* ---- tab bar -------------------------------------------------------------------------------- */
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:64px;display:flex;align-items:stretch;padding:0 4px;background:var(--card);border-top:1px solid var(--hair)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);transition:opacity var(--d-micro) linear}
+.tab.on{color:var(--ink)}
+.tab.me{gap:1px}
+.plus{width:52px;height:44px;flex:none;align-self:center;margin:0 2px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--act);color:var(--on-act);transition:transform var(--d-micro) var(--e-std)}
+
+/* press: surfaces go raised, filled things shrink to .97, text actions dim */
+.chip:active,.seg:active,.sortb:active,.vbtn:active,.kchip:active,.back:active,.ghost:active,.dngb:active,.clr:active,.pickb:active{background:var(--raised)}
+.chip.on:active,.seg.on:active,.vbtn.on:active,.kchip.on:active{background:var(--sel)}
+.solid:active,.plus:active,.circ:active{transform:scale(.97)}
+.solid:active{opacity:.85}
+.tbtn:active,.tab:active{opacity:.6}
+.way:focus-visible,.opt:focus-visible,.bopt:focus-visible,.seg:focus-visible,.vbtn:focus-visible{outline-offset:-2px}
+.tab:focus-visible{outline-offset:-4px;border-radius:8px}
+
+.app{--d-micro:90ms;--d-short:160ms;--d-med:240ms;--d-long:400ms;--d-cel:597ms;--d-hold:400ms;--d-sheet:350ms;--d-snappy:302ms;
+--e-std:cubic-bezier(.2,0,0,1);--e-enter:cubic-bezier(0,0,0,1);--e-exit:cubic-bezier(.3,0,1,1);--e-sheet:linear(0.000, 0.016, 0.056, 0.116, 0.182, 0.256, 0.328, 0.398, 0.469, 0.532, 0.593, 0.646, 0.697, 0.739, 0.777, 0.812, 0.841, 0.867, 0.889, 0.907, 0.924, 0.937, 0.949, 0.958, 0.966, 0.973, 0.978, 0.983, 0.987, 0.990, 0.992, 0.994, 0.996, 0.997, 0.998, 0.998, 1.000);--e-snappy:linear(0.000, 0.016, 0.058, 0.118, 0.187, 0.257, 0.332, 0.406, 0.476, 0.538, 0.599, 0.654, 0.703, 0.744, 0.783, 0.817, 0.847, 0.871, 0.893, 0.912, 0.928, 0.940, 0.951, 0.961, 0.969, 0.975, 0.980, 0.985, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1.000);--e-cel:linear(0.000, 0.038, 0.134, 0.266, 0.416, 0.568, 0.712, 0.842, 0.947, 1.028, 1.087, 1.124, 1.143, 1.147, 1.139, 1.124, 1.103, 1.081, 1.059, 1.038, 1.020, 1.005, 0.994, 0.986, 0.981, 0.979, 0.979, 0.980, 0.982, 0.985, 0.989, 0.992, 0.995, 0.998, 1.000, 1.001, 1.000)}
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes peek-in{from{opacity:0;transform:scale(.94)}}
+@keyframes peek-out{to{opacity:0;transform:scale(.97)}}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes toast-out{to{opacity:0;transform:translateY(8px)}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes pop{from{transform:scale(.6)}}
+@media (prefers-reduced-motion:reduce){
+.sk,.scrim-x,.sheet,.scrim.out .scrim-x,.scrim.out .sheet,.peek,.pk.out .peek,.toast,.toast.out,.hrt.pop i,.bigh.pop i{animation:none}
+.tile,.rowt,.btn,.circ,.plus,.pbar::before,.pbar-t,.swt,.swt::before{transition:none}
+.tile:has(.tmain:active),.rowt:has(.rmain:active),.solid:active,.plus:active,.circ:active{transform:none}
+.scrim.out,.pk.out{opacity:0}
+}
+
+/* ---- Social-Lists: the lot's own parts, in the kit's tokens -------------------------------- */
+.app:focus{outline:0}
+.scr{position:absolute;left:0;right:0;top:0;bottom:0;animation:rt-in var(--d-med) var(--e-enter) both}
+.scr.bk{animation-name:rt-bk}
+.scr.flat{animation:fade-in var(--d-med) linear both}
+@keyframes rt-in{from{opacity:0;transform:translateX(60px)}}
+@keyframes rt-bk{from{opacity:0;transform:translateX(-60px)}}
+.nobar{bottom:0}
+
+/* lists index */
+.lhdr{display:flex;align-items:center;gap:12px;height:64px;padding:8px 16px 0}
+.lhdr h1{flex:1;min-width:0}
+.nbtn{flex:none;height:44px;padding:0 14px 0 10px}
+.lsecs{display:flex;flex-direction:column;gap:20px;padding:4px 16px 24px}
+.lsec{display:flex;flex-direction:column;gap:8px}
+.lsec>.sec-h{height:30px}
+.lc{position:relative;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.lc:has(.lmain:active){transform:scale(.97);transition-duration:var(--d-hold)}
+.lc:has(.lmain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.lmain{width:100%;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+.lmain:focus-visible{outline:0}
+.lmain:active{background:var(--raised)}
+.lstrip{display:flex;gap:2px;height:76px;background:var(--card)}
+.lth{position:relative;flex:1;min-width:0;display:block;background:var(--raised);overflow:hidden}
+.lth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.lth .noph .ic{width:26px;height:26px;stroke-width:1.5}
+.lth .pill{left:6px;bottom:6px;padding:1px 6px}
+.lbody{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px}
+.lr1{display:flex;align-items:center;gap:8px;min-width:0}
+.lr1 .t-head{flex:1;min-width:0}
+.lr1 .ic{color:var(--glyph)}
+.lr2{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-2)}
+.lr2 .ic{color:var(--glyph)}
+.lbands{display:flex;gap:2px;height:6px;margin-top:2px}
+.lbands i{display:block;min-width:4px;height:6px;border-radius:3px}
+.lbands i.z{flex:0 0 4px;background:var(--rule)}
+.lmini{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 12px}
+.lmini .lbody{flex:1;min-width:0;padding:0;gap:4px}
+.lghost{display:flex;flex-direction:column;align-items:center;gap:8px}
+.ghostr{width:100%;min-height:88px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px dashed var(--act-ink);border-radius:8px;color:var(--ink)}
+.ghostr:active{background:var(--raised)}
+.gplus{width:52px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--act-ink);color:var(--act-ink)}
+.ierr{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 4px 6px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-2)}
+.ierr .t-body{flex:1;min-width:0;color:var(--ink)}
+.ierr>.ic{color:var(--glyph)}
+.skc{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.skc .lstrip i{flex:1;display:block;background:var(--skel)}
+.sample{padding:0 16px 20px;text-align:center}
+
+/* list page (borrowed from the settled Tier-list board) */
+.hdr2{display:flex;align-items:center;gap:2px;height:60px;padding:6px 16px 0 6px}
+.ttl-b{min-width:0;max-width:100%;min-height:48px;padding:0 6px 0 2px;display:flex;flex-direction:column;justify-content:center;border-radius:8px}
+.ttl-b:active{background:var(--raised)}
+.ttl-s{min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 6px 0 2px}
+.intro{display:flex;flex-direction:column;gap:8px;padding:0 16px 4px}
+.by{display:flex;align-items:center;gap:8px;min-height:32px}
+.tools{display:flex;gap:8px}
+.tools .seg{flex-direction:row}
+.tools .view .tl{width:52px;flex-direction:column;gap:1px;color:var(--ink-2)}
+.tools .view .tl .t-micro{color:var(--ink-2)}
+.bar2{position:sticky;top:0;z-index:3;display:flex;gap:8px;padding:6px 16px;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar)}
+.bar2 .sortb{width:104px;justify-content:center}
+.list{padding:8px 16px 24px}
+.sec{display:flex;flex-direction:column}
+.sec+.sec{margin-top:12px}
+.list .sec-h{position:sticky;top:57px;z-index:2;flex:none;margin:-4px -16px 4px;padding:0 16px;background:var(--bg)}
+.list.top0 .sec-h{top:0}
+.sec-h .t-head{flex:0 1 auto}
+.sec-z{padding:0 0 4px;color:var(--ink-3)}
+.rowt .pimg{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.fl{background:var(--raised)}
+.fl>.ic{width:40%;height:40%;stroke-width:1.5}
+.rmeta{display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.cls{color:var(--ink-3)}
+.endnote{padding:16px 0 4px;text-align:center}
+.haslock .scroll{bottom:120px}
+.editing .scroll{bottom:154px}
+.dock{position:absolute;left:0;right:0;bottom:64px;z-index:6;height:56px;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;background:var(--bg);border-top:1px solid var(--hair)}
+.lockb{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px 0 13px;background:var(--raised);border:1px solid var(--edge-2);border-radius:22px;color:var(--ink);transition:transform var(--d-micro) var(--e-std)}
+.lockb:active{transform:scale(.97);background:var(--sel)}
+.ebar{position:absolute;left:0;right:0;bottom:64px;z-index:6;height:90px;display:flex;flex-direction:column;gap:8px;padding:8px 16px 10px;background:var(--card);border-top:1px solid var(--edge);animation:toast-in var(--d-med) var(--e-enter) both}
+.sq{width:48px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink);transition:transform var(--d-micro) var(--e-std)}
+.sq:active{background:var(--raised)}
+.sq[disabled]{color:var(--dash);border-color:var(--raised);cursor:default}
+.erow .emain{flex:1;min-width:0;display:flex;align-items:stretch;min-height:56px}
+.erow.on{background:var(--raised);border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
+.ehand{width:28px;flex:none;padding-left:4px;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.erow.on .ehand{color:var(--act-ink)}
+.erow .rph{width:48px}
+.erow:has(.emain:active){background:var(--raised)}
+.erow:has(.emain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.emain:focus-visible{outline:0}
+
+/* sheets */
+.lab{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pv3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pv3 .kchip{padding:0 6px}
+.bopt .bar5{display:block;width:6px;height:20px;flex:none;border-radius:3px}
+.bopt .t-cap{flex:none}
+.bopt .tk{width:20px;flex:none;display:flex;color:var(--act-ink)}
+.lopt{min-height:56px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:6px 16px;width:calc(100% + 32px);color:var(--ink)}
+.lopt:active{background:var(--raised)}
+.lopt .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.lopt .tk{width:20px;flex:none;display:flex;color:var(--act-ink)}
+.lands{display:flex;align-items:center;gap:8px;min-height:28px;color:var(--ink-2)}
+.go{margin-left:auto;color:var(--glyph)}
+.pt-t{display:flex;flex-direction:column;gap:2px;padding:4px 0 8px}
+
+/* share: the link preview (the card a link unfurls into) */
+.og{position:relative;display:flex;width:100%;aspect-ratio:1200/630;background:var(--bg);border:1px solid var(--edge);border-radius:8px;overflow:hidden;color:var(--ink);text-align:left}
+.og:active{transform:scale(.97)}
+.og-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding:10px 10px 8px 12px}
+.og-l .t-micro{color:var(--ink-2)}
+.og-l .t-cap{color:var(--ink-2)}
+.og-e{display:flex;align-items:center;gap:5px;min-width:0;color:var(--ink)}
+.og-e .dot{display:block;width:6px;height:6px;flex:none;border-radius:3px}
+.og-f{margin-top:auto;display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.og-f i{display:block;width:14px;height:3px;border-radius:2px;background:var(--act)}
+.og-r{position:relative;width:40%;flex:none;background:var(--raised);overflow:hidden}
+.og-r img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.og-r .noph{color:var(--glyph)}
+.og-r .noph .ic{width:40%;height:40%;stroke-width:1.25}
+.oglab{display:flex;align-items:center;gap:6px;color:var(--ink-3)}
+
+/* subject pages behind the Add and Share sheets (doors from other lots) */
+.sbar{position:absolute;left:0;right:0;top:0;z-index:2;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.lv{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
+.lv .btn{flex:none}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px}
+.addr{display:flex;flex-direction:column;gap:12px}
+.addr .arow{display:flex;gap:12px;align-items:flex-start}
+.addr .arow>.ic{color:var(--glyph);margin-top:2px}
+.onl{display:flex;align-items:center;gap:10px;min-height:56px;width:100%;padding:0 10px 0 0;border-radius:8px}
+.onl:active{background:var(--raised)}
+.onl .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+
+/* signed-out shared pages */
+.sfr{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;background:var(--bg)}
+.stop{flex:none;z-index:3;height:56px;display:flex;align-items:center;gap:8px;padding:0 6px 0 16px;background:var(--bg);border-bottom:1px solid var(--hair)}
+.stop .mk{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.mkg{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);color:var(--act-ink)}
+.sscr{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sscr::-webkit-scrollbar{display:none}
+.sscr .list .sec-h{top:0}
+.sbody{display:flex;flex-direction:column;gap:10px;padding:16px 16px 8px}
+.sjoin{flex:none;display:flex;align-items:center;gap:12px;min-height:76px;padding:10px 16px 12px;background:var(--card);border-top:1px solid var(--edge)}
+.sjoin .t-cap{flex:1;min-width:0}
+.sjoin .btn{flex:none;padding:0 20px}
+.srow .rk{margin-left:auto}
+.score{display:flex;align-items:center;gap:12px}
+.score .grow{display:flex;flex-direction:column;gap:4px}
+.ings{display:flex;flex-direction:column}
+.ing{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:44px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.ing .t-body{flex:1;min-width:0}
+.steps{display:flex;flex-direction:column;gap:14px}
+.stp{display:flex;gap:12px;align-items:flex-start}
+.stp .n{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--raised);color:var(--ink)}
+.stp .t-body{padding-top:3px}
+.hero .noph .lbl{width:150px;height:170px}
+.hero .noph .lbl svg{stroke-width:1}
+.facts{color:var(--ink-2)}
+
+@media (prefers-reduced-motion:reduce){
+.scr,.scr.bk{animation:fade-in var(--d-short) linear both}
+.ebar,.og:active{animation:none;transform:none}
+.lc,.lc:has(.lmain:active),.lockb,.lockb:active,.sq{transition:none;transform:none}
+}
+.lmain.lmini{flex-direction:row}
+.steps{list-style:none;margin:0;padding:0}
+.og-e .dot.n{display:none}
+.addr .btn{flex:none}
+
+/* ---- fix round ---------------------------------------------------------------------------- */
+.dock{gap:8px}
+.dock .dk{flex:none;height:44px;padding:0 16px 0 13px;border-radius:22px}
+.dock .ghost.dk{background:var(--card)}
+.toast.top{top:12px;bottom:auto}
+.rkt{color:var(--gold)}
+.rph .lbl{width:64%;height:64%;border-radius:4px}
+.rph .lbl .ic{width:20px;height:20px}
+.noph.flat .lbl{width:auto;height:auto;background:none;border:0;border-radius:0}
+.rph .noph.flat .lbl .ic{width:24px;height:24px;stroke-width:1.5}
+.lth .lbl{width:60%;height:64%;border-radius:4px}
+.lth .lbl .ic{width:20px;height:20px;stroke-width:1.25}
+.lth .noph.flat .lbl .ic{width:26px;height:26px;stroke-width:1.5}
+.hero .lbl{flex-direction:column;gap:10px;padding:12px;text-align:center}
+.hero .lbl svg{width:56px}
+.hero .lbl .t-micro{color:var(--ink-2);overflow-wrap:anywhere}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pp{position:relative;display:flex;flex-direction:column;gap:16px;padding:0 16px 32px}
+.pp-ttl{position:relative;z-index:1;display:flex;align-items:flex-start;gap:4px;margin-top:-52px}
+.pp-tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pp-hrt{width:44px;height:44px;flex:none;margin:-8px -10px 0 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.pp-hrt.on{color:var(--heart)}
+.pp-hrt.on .ic{fill:currentColor}
+.pp-rkh{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:20px}
+.rkb{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;margin:-6px 0;border-radius:8px;color:var(--ink);text-align:left}
+.rkb:active,.pp-crow:active,.pp-adr:active{background:var(--raised)}
+.rkb>.ic{margin-left:auto;margin-right:6px;color:var(--glyph)}
+.rkb .grow,.pp-crow .grow,.pp-adr .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rkc{display:inline-flex;align-items:center;justify-content:center;flex:none;height:26px;padding:0 7px;border-radius:6px;color:var(--on-k)}
+.rkc.big{height:44px;min-width:56px;padding:0 12px;border-radius:8px}
+.unr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.unr .btn{flex:none}
+.pp-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;border-radius:8px;background:var(--card)}
+.pp-card>.btn{flex:none}
+.pp-cardh{display:flex;align-items:center;min-height:20px;color:var(--ink-3)}
+.pp-adr{width:100%;display:flex;align-items:center;gap:12px;min-height:48px;border-radius:8px;text-align:left}
+.pp-adr>.ic{flex:none;color:var(--glyph)}
+.pp-mrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.pp-mrow .btn{flex:none}
+.pp-crow{width:100%;display:flex;align-items:center;gap:12px;min-height:52px;border-radius:8px;text-align:left}
+.pp-crow>.ic{flex:none;margin-left:auto;color:var(--glyph)}
+.pp .ghost.on{background:var(--sel);border-color:var(--edge-2)}
+.avgm.pub{align-self:flex-start;min-height:28px}
+.sgone{padding-top:96px}
+.acts.ft{justify-content:space-between;align-items:center}
+.acts.ft .btn{flex:none;padding:0 24px}
+.tbtn.q{color:var(--ink-2);margin-left:-10px}
+.bnote{display:block;align-self:stretch;margin:8px 0 0;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center}
+
+/* final sweep: a door that leaves the board is scaffold, never UI. Capture-Camera's drawing: a dashed
+   "Board note · Opens <screen> (<board>)" marker at the top that taps pass through, cleared after 2.5 s. */
+.doorx{position:absolute;left:16px;right:16px;top:8px;z-index:400;margin:0;background:var(--note);pointer-events:none;animation:fade-in var(--d-short,160ms) linear both}
+@media (prefers-reduced-motion:reduce){.doorx{animation:none}}
+/* final sweep: list-strip thumbs (88 x 76) carry the drink's name on an r8 plate; the rank pill keeps its corner */
+.lth .noph.nmw{align-items:flex-start;padding-top:6px}
+.lth .lbl.nm{width:80%;height:46px;padding:3px 4px;border-radius:8px;color:var(--ink-2);text-align:center;overflow:hidden}
+.lth .lbl.nm svg{display:none}
+.lth .lbl .t-micro:empty{display:none}
+.lth .lbl.nm .t-micro{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;hyphens:auto}
+.og-r .lbl.ogl{width:76%;height:64%;flex-direction:column;gap:6px;padding:6px;text-align:center;background:var(--card);border-color:var(--edge);border-radius:8px}
+.og-r .lbl.ogl svg{width:28px;height:28px}
+.og-r .lbl.ogl .t-micro{color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* final sweep: no-photo plates (KIT): under 75 px the kind glyph is 50 % of an r4 plate on the raised well */
+.rph .noph:not(.flat):not(.fl) .lbl{width:30px;height:36px;border-radius:4px}
+.rph .noph:not(.flat):not(.fl) .lbl svg{width:16px;height:16px;stroke-width:1.5}
+.app.light .qrp{box-shadow:inset 0 0 0 1px var(--edge-2)}.scr:has(.hero .noph) .sbar .circ{color:var(--ink)}.scr:has(.hero .noph) .sbar .circ::before{background:var(--card)}.seg:disabled,.vbtn:disabled,.ghost:disabled{opacity:.4;cursor:default}
+/* ==== round A · kit rules (round-a/kit-rules.md §5, pasted as written) ==== */
+/* rule 1 · a count on a heading sits right after the heading; the right end is for the section's one action */
+.sec-h{align-items:baseline;padding-top:8px}
+.sec-h h2{flex:0 1 auto;min-width:0;margin:0}
+.sec-h .tbtn{margin-left:auto}
+/* rule 1 · a person's thing: one 32 px avatar leads the meta block and spans its two lines; never inside a line */
+.cmeta{display:flex;align-items:center;gap:8px;min-width:0}
+.cmeta>span:last-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+/* rule 4 · a tile's name block is always two lines high; the two meta lines under it are always there */
+.tx{flex:none;min-height:0;gap:2px;padding:8px 12px 10px}
+.nm2{height:40px}
+/* rule 1 · the heart is the last mark of the verdict foot, never beside text */
+.foot .hrt{position:static;flex:none;margin:0 -10px 0 auto}
+/* rule 4 · a row's name is one line; each line may end in one fixed mark (rank chip, or the owner's stars) */
+.rl{display:flex;align-items:center;gap:8px;min-width:0}
+.rl>.line1{flex:1}
+.rl .rk{margin:-2px 0}
+.chev{align-self:center;margin-right:10px;color:var(--ink-3)}
+/* ==== round A · part lists ==== */
+.rtx{gap:3px}
+.rl .rkt,.rl .avgm{flex:none}
+.rl .rkt{margin:-2px 0}
+.rl .avgm{gap:4px}
+/* rv-lists · revision */
+.pre{display:block;height:0}
+[data-off="true"]{opacity:.4;cursor:default}
+/* a list card without photos is a compact row: its name, who sees it, its top three, its bands */
+.ltop{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink-2)}
+.lsecs .empty{padding-top:72px}
+.skc.row{gap:8px;padding:12px}
+.skc.row .skb.bar{height:6px;border-radius:3px}
+.clamp4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.pp-rkh .pp-hrt{margin:-12px -10px -12px 0}
+.pp-rkh .avgm{margin-left:auto}
+</style>
+</helmet>
+<div class="app {{themeCls}}" style="width: 390px; height: 844px" ref="{{setApp}}" tabIndex="-1" onKeyDown="{{onKey}}">
+
+<sc-if value="{{isLists}}" hint-placeholder-val="{{true}}">
+<div class="scr {{scrCls}}">
+<main class="scroll" ref="{{setScroller}}">
+<i class="pre" style="margin-top: {{pre}}" aria-hidden="true"></i>
+<header class="lhdr"><h1 class="t-title">Lists</h1><sc-if value="{{ix.hasNew}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head nbtn" onClick="{{openNew}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New list</button></sc-if></header>
+
+<sc-if value="{{ix.offline}}" hint-placeholder-val="{{false}}">
+<div class="empty" role="alert"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><p class="t-head">Couldn’t load your lists</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head" onClick="{{ix.retry}}">Try again</button></div>
+</sc-if>
+
+<sc-if value="{{ix.loading}}" hint-placeholder-val="{{false}}">
+<div class="lsecs" role="status" aria-label="Loading your lists">
+<sc-for list="{{ix.skel}}" as="s" hint-placeholder-count="2">
+<section class="lsec"><span class="sec-h" aria-hidden="true"><span class="skb sk" style="width: {{s.w}}"></span></span>
+<sc-for list="{{s.cards}}" as="k" hint-placeholder-count="3"><div class="skc row sk" style="animation-delay: {{k.delay}}" aria-hidden="true"><span class="skb" style="width: {{k.w}}"></span><span class="skb" style="width: 36%; height: 10px"></span><span class="skb" style="width: 82%; height: 10px"></span><span class="skb bar" style="width: 100%"></span></div></sc-for>
+</section>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ix.ready}}" hint-placeholder-val="{{true}}">
+<div class="lsecs">
+<section class="lsec" aria-label="Your lists">
+<sc-if value="{{ix.hasMine}}" hint-placeholder-val="{{true}}"><div class="sec-h"><h2 class="t-head">Yours</h2><span class="t-cap muted num">{{ix.mineN}}</span></div></sc-if>
+<sc-if value="{{ix.mineEmpty}}" hint-placeholder-val="{{false}}">
+<div class="empty"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><p class="t-head">No lists yet</p><button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openNew}}">New list</button></div>
+</sc-if>
+<sc-for list="{{ix.mine}}" as="c" hint-placeholder-count="2">
+<article class="lc"><button class="lmain" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<sc-if value="{{c.hasStrip}}" hint-placeholder-val="{{false}}"><span class="lstrip" aria-hidden="true"><sc-for list="{{c.strip}}" as="t" hint-placeholder-count="4"><span class="lth"><span class="noph {{t.phCls}}"><span class="lbl {{t.lblCls}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{t.glyph}}"></path></svg><span class="t-micro">{{t.name}}</span></span></span><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{t.photo}}" alt="" loading="lazy" draggable="false"></sc-if><sc-if value="{{t.hasRank}}" hint-placeholder-val="{{true}}"><span class="pill t-micro num">{{t.rank}}</span></sc-if></span></sc-for></span></sc-if>
+<span class="lbody">
+<span class="lr1"><span class="t-head line1">{{c.name}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></span>
+<span class="lr2"><span class="t-cap num line1">{{c.meta}}</span></span>
+<sc-if value="{{c.hasTop}}" hint-placeholder-val="{{true}}"><span class="t-cap ltop">{{c.top}}</span></sc-if>
+<sc-if value="{{c.hasBands}}" hint-placeholder-val="{{true}}"><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="flex-grow: {{b.n}}"></i></sc-for></span></sc-if>
+</span>
+</button></article>
+</sc-for>
+</section>
+
+<sc-if value="{{ix.hasFriends}}" hint-placeholder-val="{{true}}"><section class="lsec" aria-label="From friends">
+<div class="sec-h"><h2 class="t-head">From friends</h2><span class="t-cap muted num">{{ix.friendsN}}</span></div>
+<sc-for list="{{ix.friends}}" as="c" hint-placeholder-count="2">
+<article class="lc"><button class="lmain lmini" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<span class="ava oth m t-head" aria-hidden="true">{{c.ini}}</span>
+<span class="lbody"><span class="lr1"><span class="t-head line1">{{c.name}}</span></span><span class="lr2"><span class="t-cap num line1">{{c.meta}}</span></span><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="flex-grow: {{b.n}}"></i></sc-for></span></span>
+<svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</button></article>
+</sc-for>
+</section></sc-if>
+
+<sc-if value="{{ix.hasDisc}}" hint-placeholder-val="{{true}}"><section class="lsec" aria-label="Discover">
+<div class="sec-h"><h2 class="t-head">Discover</h2><sc-if value="{{ix.discOk}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num">{{ix.discN}}</span></sc-if></div>
+<sc-if value="{{ix.discErr}}" hint-placeholder-val="{{false}}"><div class="ierr" role="alert"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><span class="t-body">Couldn’t load these</span><button class="tbtn t-head" onClick="{{ix.retryDisc}}">Try again</button></div></sc-if>
+<sc-if value="{{ix.discLoading}}" hint-placeholder-val="{{false}}"><div class="skc sk" role="status" aria-label="Loading"><span class="lmini"><span class="ava m" style="background: var(--skel); border-color: var(--skel)"></span><span class="skt" style="flex: 1; padding: 0"><span class="skb" style="width: 64%"></span><span class="skb" style="width: 40%; height: 10px"></span></span></span></div></sc-if>
+<sc-for list="{{ix.disc}}" as="c" hint-placeholder-count="1">
+<article class="lc"><button class="lmain lmini" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<span class="ava oth m t-head" aria-hidden="true">{{c.ini}}</span>
+<span class="lbody"><span class="lr1"><span class="t-head line1">{{c.name}}</span></span><span class="lr2"><span class="t-cap num line1">{{c.meta}}</span></span><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="flex-grow: {{b.n}}"></i></sc-for></span></span>
+<svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</button></article>
+</sc-for>
+</section></sc-if>
+</div>
+</sc-if>
+</main>
+</div>
+</sc-if>
+
+<sc-if value="{{isList}}" hint-placeholder-val="{{false}}">
+<div class="scr {{scrCls}}">
+<main class="scroll" ref="{{setListScroller}}">
+<header class="hdr2">
+<button class="back" aria-label="{{lp.backAria}}" onClick="{{back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<sc-if value="{{lp.mine}}" hint-placeholder-val="{{true}}"><h1 class="ttl"><button class="ttl-b" aria-label="{{lp.ttlAria}}" onClick="{{openDetails}}"><span class="t-title line1">{{lp.name}}</span><span class="t-cap muted num line1">{{lp.meta}}</span></button></h1></sc-if>
+<sc-if value="{{lp.visit}}" hint-placeholder-val="{{false}}"><h1 class="ttl"><span class="ttl-s"><span class="t-title line1">{{lp.name}}</span><span class="t-cap muted num line1">{{lp.meta}}</span></span></h1></sc-if>
+</header>
+<div class="intro">
+<sc-if value="{{lp.hasAbout}}" hint-placeholder-val="{{true}}"><p class="t-cap sub line1">{{lp.about}}</p></sc-if>
+<sc-if value="{{lp.visit}}" hint-placeholder-val="{{false}}"><div class="by"><span class="ava oth t-micro" aria-hidden="true">{{lp.ini}}</span><span class="t-cap sub">{{lp.by}}</span></div></sc-if>
+<sc-if value="{{lp.mine}}" hint-placeholder-val="{{true}}">
+<div class="tools">
+<div class="strip" role="group" aria-label="Show"><button class="seg on" aria-pressed="true"><span class="t-head">Rankings</span></button><button class="seg" aria-pressed="false" aria-disabled="{{lp.toolsOff}}" data-off="{{lp.toolsOff}}" onClick="{{lp.insights}}"><span class="t-head">Insights</span></button></div>
+<div class="view" role="group" aria-label="List actions">
+<sc-if value="{{lp.isPlace}}" hint-placeholder-val="{{true}}"><button class="vbtn tl" aria-label="Show this list on the map" aria-disabled="{{lp.toolsOff}}" data-off="{{lp.toolsOff}}" onClick="{{lp.map}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button></sc-if>
+<button class="vbtn tl" aria-label="Share this list" onClick="{{openShareList}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-micro">Share</span></button>
+<button class="vbtn tl" aria-label="List details: name, description and who can see it" onClick="{{openDetails}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg><span class="t-micro">Details</span></button>
+</div>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{lp.hasBar}}" hint-placeholder-val="{{true}}">
+<div class="bar2">
+<label class="field"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="text" placeholder="Search this list" aria-label="Search this list by name or city" autoComplete="off" value="{{q}}" onChange="{{onQ}}"><sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if></label>
+<button class="sortb" aria-label="Arrange: sort and show only" onClick="{{lp.arrange}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">Rank</span></button>
+</div>
+</sc-if>
+
+<div class="list {{lp.listCls}}">
+<sc-if value="{{lp.bare}}" hint-placeholder-val="{{false}}">
+<div class="rows"><button class="ghostr" onClick="{{lp.add}}"><span class="gplus" aria-hidden="true"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span class="t-head">{{lp.addWord}}</span></button><p class="t-cap sub" style="text-align: center">Nothing ranked yet</p></div>
+</sc-if>
+<sc-if value="{{lp.noMatch}}" hint-placeholder-val="{{false}}">
+<div class="empty"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><p class="t-head">{{lp.noMatchText}}</p><button class="btn ghost t-head" onClick="{{clearQ}}">Clear search</button></div>
+</sc-if>
+<sc-for list="{{lp.secs}}" as="g" hint-placeholder-count="5">
+<section class="sec" aria-label="{{g.aria}}">
+<div class="sec-h"><span class="bmk {{g.kCls}}" aria-hidden="true"></span><h2 class="t-head">{{g.title}}</h2><span class="t-cap muted num">{{g.meta}}</span></div>
+<sc-if value="{{g.isEmpty}}" hint-placeholder-val="{{false}}"><p class="sec-z t-cap">Empty</p></sc-if>
+<sc-if value="{{g.view}}" hint-placeholder-val="{{true}}">
+<div class="rows">
+<sc-for list="{{g.rows}}" as="b" hint-placeholder-count="8">
+<article class="rowt"><button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="rph"><span class="noph {{b.phCls}}" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span><sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false"></sc-if></span>
+<span class="rtx">
+<span class="rl"><span class="t-head line1">{{b.name}}</span><sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rkt" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></span></sc-if><span class="rk {{b.rk.kCls}} t-head num">{{b.rk.text}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.crowd}}</span><span class="t-cap num">{{b.reviews}}</span></span></sc-if></span>
+</span>
+</button></article>
+</sc-for>
+</div>
+</sc-if>
+</section>
+</sc-for>
+<sc-if value="{{lp.hasEnd}}" hint-placeholder-val="{{true}}"><p class="endnote t-cap muted num">{{lp.end}}</p></sc-if>
+
+</div>
+</main>
+
+<sc-if value="{{lp.hasDock}}" hint-placeholder-val="{{true}}">
+<div class="dock"><sc-if value="{{lp.canOrder}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head dk" aria-label="{{lp.editAria}}" onClick="{{lp.editOrder}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5"></path></svg>Edit order</button></sc-if><button class="btn solid t-head dk" onClick="{{lp.add}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>{{lp.addWord}}</button></div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isSubj}}" hint-placeholder-val="{{false}}">
+<div class="scr {{scrCls}}">
+<main class="scroll">
+<div class="hero"><sc-if value="{{sj.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{sj.photo}}" alt=""></sc-if><sc-if value="{{sj.noPhoto}}" hint-placeholder-val="{{false}}"><span class="noph"><span class="lbl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sj.glyph}}"></path></svg><span class="t-micro clamp3">{{sj.name}}</span></span></span></sc-if><span class="fade" aria-hidden="true"></span></div>
+<sc-if value="{{sj.notPlace}}" hint-placeholder-val="{{false}}"><div class="hbody">
+<div class="hname"><h1 class="t-title">{{sj.name}}</h1></div>
+<p class="t-cap sub">{{sj.sub}}</p>
+</div></sc-if>
+
+<sc-if value="{{sj.isPlace}}" hint-placeholder-val="{{true}}">
+<div class="pp">
+<div class="pp-ttl"><div class="pp-tt"><h1 class="t-title clamp2">{{sj.name}}</h1><span class="t-cap sub clamp2">{{sj.sub}}</span></div></div>
+<div class="pp-rkh"><span class="t-cap muted">Your rank</span><sc-if value="{{sj.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{sj.crowdAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sj.crowd}}</span><span class="t-cap num">{{sj.reviews}}</span></span></sc-if><button class="pp-hrt {{sj.heartCls}}" aria-label="Favorite" aria-pressed="{{sj.loved}}" onClick="{{sj.love}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></div>
+<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><button class="rkb" aria-label="{{sj.onAria}}" onClick="{{sj.openBand}}"><span class="rkc big {{sj.kCls}}"><span class="t-title num">{{sj.rank}}</span></span><span class="grow"><span class="t-head">{{sj.band}}</span><span class="t-cap sub num line1">{{sj.ofN}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<sc-if value="{{sj.off}}" hint-placeholder-val="{{true}}"><div class="unr"><span class="t-body sub">Not ranked</span><button class="btn ghost t-head" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>Add to a list</button></div></sc-if>
+<section class="pp-card" aria-label="Address"><button class="pp-adr" aria-label="{{sj.mapAria}}" onClick="{{sj.toMap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="grow"><span class="t-body line1">{{sj.addr}}</span><sc-if value="{{sj.hasWhere}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{sj.where}}</span></sc-if></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></button><button class="btn solid t-head" onClick="{{sj.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>Directions</button></section>
+<div class="acts"><button class="btn ghost t-head {{sj.visCls}}" aria-pressed="{{sj.visited}}" onClick="{{sj.visit}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8L16.2 9.7"></path></svg>Visited</button><button class="btn ghost t-head" onClick="{{openShareSubj}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
+<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><section class="pp-card" aria-label="On your lists"><span class="t-micro muted">On your lists</span><button class="pp-crow" onClick="{{sj.toList}}"><span class="rkc {{sj.kCls}}"><span class="t-micro num">{{sj.rank}}</span></span><span class="grow"><span class="t-head line1">{{sj.listName}}</span><span class="t-cap sub num">{{sj.listSub}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></section></sc-if>
+<section class="pp-card" aria-label="Menu"><div class="pp-cardh"><span class="t-micro">Menu</span></div><div class="pp-mrow"><span class="t-body">No menu yet</span><button class="btn ghost t-head" onClick="{{sj.scan}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Scan a menu</button></div></section>
+</div>
+</sc-if>
+
+<sc-if value="{{sj.isDrink}}" hint-placeholder-val="{{false}}">
+<div class="hbody" style="gap: 10px; padding-top: 6px">
+<div class="srow"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{sj.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span><span class="t-head num">{{sj.stars}}</span><sc-if value="{{sj.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm" style="margin-left: auto"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sj.crowd}}</span><span class="t-cap num">{{sj.reviews}}</span></span></sc-if></div>
+<div class="pp-rkh"><span class="t-cap muted">Your rank</span></div>
+<sc-if value="{{sj.off}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><button class="btn solid t-head" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>Add to a list</button></div></sc-if>
+<sc-if value="{{sj.on}}" hint-placeholder-val="{{false}}"><button class="rkb" aria-label="{{sj.onAria}}" onClick="{{sj.openBand}}"><span class="rkc big {{sj.kCls}}"><span class="t-title num">{{sj.rank}}</span></span><span class="grow"><span class="t-head">{{sj.band}}</span><span class="t-cap sub num line1">{{sj.ofN}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<p class="t-body sub clamp4">{{sj.about}}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{sj.isRecipe}}" hint-placeholder-val="{{false}}">
+<div class="hbody" style="gap: 12px; padding-top: 6px">
+<p class="t-body sub">{{sj.about}}</p>
+<div class="acts"><button class="btn ghost t-head" onClick="{{sj.make}}">Make it</button><button class="btn ghost t-head" onClick="{{openShareSubj}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
+</div>
+</sc-if>
+</main>
+<div class="sbar"><button class="circ" aria-label="Back" onClick="{{sj.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><button class="circ" aria-label="{{sj.rightAria}}" onClick="{{sj.right}}"><svg class="ic s24 {{sj.rightCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sj.rightGlyph}}"></path></svg></button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{isShared}}" hint-placeholder-val="{{false}}">
+<div class="scr {{scrCls}}">
+<div class="sfr">
+<header class="stop"><span class="mk"><span class="mkg" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7"></path></svg></span><span class="t-head">Cellar Assistant</span></span><sc-if value="{{sh.topSign}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{sh.signIn}}">Sign in</button></sc-if></header>
+<div class="sscr" ref="{{setSharedScroller}}">
+<sc-if value="{{sh.isGone}}" hint-placeholder-val="{{false}}"><div class="empty sgone"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"></path></svg><p class="t-head">Can’t open this list</p><span class="t-cap sub">It’s gone, or it isn’t shared with you.</span><button class="btn ghost t-head" onClick="{{sh.signIn}}">Sign in</button></div></sc-if>
+<sc-if value="{{sh.isErr}}" hint-placeholder-val="{{false}}"><div class="empty sgone" role="alert"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><p class="t-head">Couldn’t load this list</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head" aria-disabled="{{sh.busy}}" data-off="{{sh.busy}}" onClick="{{sh.retry}}">Try again</button></div></sc-if>
+
+<sc-if value="{{sh.isList}}" hint-placeholder-val="{{true}}">
+<div class="sbody">
+<span class="t-cap muted">{{sh.over}}</span>
+<h1 class="t-title">{{sh.name}}</h1>
+<div class="by"><span class="ava t-micro" aria-hidden="true">{{sh.ini}}</span><span class="t-cap sub num">{{sh.by}}</span></div>
+<sc-if value="{{sh.hasAbout}}" hint-placeholder-val="{{true}}"><p class="t-body sub">{{sh.about}}</p></sc-if>
+</div>
+<div class="list">
+<sc-for list="{{sh.secs}}" as="g" hint-placeholder-count="5">
+<section class="sec" aria-label="{{g.aria}}">
+<div class="sec-h"><span class="bmk {{g.kCls}}" aria-hidden="true"></span><h2 class="t-head">{{g.title}}</h2><span class="t-cap muted num">{{g.count}}</span></div>
+<div class="rows">
+<sc-for list="{{g.rows}}" as="b" hint-placeholder-count="8">
+<div class="rowt"><span class="rmain">
+<span class="rph"><span class="noph {{b.phCls}}" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span><sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false"></sc-if></span>
+<span class="rtx"><span class="rl"><span class="t-head line1">{{b.name}}</span><span class="rk {{b.kCls}} t-head num">{{b.rank}}</span></span><span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span></span>
+</span></div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+<sc-if value="{{sh.hasMore}}" hint-placeholder-val="{{true}}"><p class="endnote t-cap muted num">{{sh.more}}</p></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{sh.isItem}}" hint-placeholder-val="{{false}}">
+<div class="hero" style="height: 340px"><sc-if value="{{sh.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{sh.photo}}" alt="{{sh.name}}"></sc-if><sc-if value="{{sh.noPhoto}}" hint-placeholder-val="{{false}}"><span class="noph"><span class="lbl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sh.glyph}}"></path></svg><span class="t-micro clamp3">{{sh.name}}</span></span></span></sc-if><span class="fade" aria-hidden="true"></span></div>
+<div class="sbody" style="padding-top: 4px">
+<span class="t-cap muted">{{sh.over}}</span>
+<h1 class="t-title">{{sh.name}}</h1>
+<p class="t-cap sub num">{{sh.sub}}</p>
+<sc-if value="{{sh.hasAvg}}" hint-placeholder-val="{{true}}"><span class="avgm pub" aria-label="{{sh.avgAria}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{sh.avg}}</span><span class="t-cap num">{{sh.from}}</span></span></sc-if>
+<sc-if value="{{sh.hasAbout}}" hint-placeholder-val="{{true}}"><p class="t-body sub">{{sh.about}}</p></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{sh.isRecipe}}" hint-placeholder-val="{{false}}">
+<div class="hero" style="height: 220px"><span class="noph"><span class="lbl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l-1.5 16h-9zM6.6 10h10.8"></path></svg><span class="t-micro clamp3">{{sh.name}}</span></span></span><span class="fade" aria-hidden="true"></span></div>
+<div class="sbody" style="padding-top: 4px">
+<span class="t-cap muted num">{{sh.over}}</span>
+<h1 class="t-title">{{sh.name}}</h1>
+<p class="t-body sub">{{sh.about}}</p>
+<h2 class="t-head" style="padding-top: 10px">Ingredients</h2>
+<div class="ings"><sc-for list="{{sh.ings}}" as="n" hint-placeholder-count="4"><div class="ing"><span class="t-body">{{n.name}}</span><span class="t-body sub num">{{n.amt}}</span></div></sc-for></div>
+<h2 class="t-head" style="padding-top: 14px">Method</h2>
+<ol class="steps"><sc-for list="{{sh.steps}}" as="n" hint-placeholder-count="3"><li class="stp"><span class="n t-cap num" aria-hidden="true">{{n.n}}</span><span class="t-body">{{n.text}}</span></li></sc-for></ol>
+<span style="height: 12px; display: block"></span>
+</div>
+</sc-if>
+
+</div>
+<sc-if value="{{sh.hasJoin}}" hint-placeholder-val="{{true}}"><div class="sjoin"><span class="t-cap sub">{{sh.pitch}}</span><button class="btn solid t-head" onClick="{{sh.join}}">Join</button></div></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{hasTabs}}" hint-placeholder-val="{{true}}">
+<nav class="tabs" aria-label="Main">
+<button class="tab {{tb.cellars}}" onClick="{{tb.goCellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
+<button class="tab" onClick="{{tb.goSearch}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
+<button class="tab {{tb.map}}" onClick="{{tb.goMap}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
+<button class="plus" aria-label="{{tb.plusAria}}" onClick="{{tb.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button class="tab {{tb.lists}}" aria-current="{{tb.listsCur}}" onClick="{{tb.goLists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
+<button class="tab" onClick="{{tb.goMore}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
+<button class="tab me" onClick="{{tb.goMe}}"><span class="ava t-micro" aria-hidden="true">{{tb.meIni}}</span><span class="t-micro">Me</span></button>
+</nav>
+</sc-if>
+
+<sc-if value="{{hasSheet}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="{{sheetAria}}" ref="{{setSheetEl}}">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in {{sheetInCls}}">
+
+<sc-if value="{{sNew}}" hint-placeholder-val="{{false}}">
+<div class="sheet-h"><h2 class="t-title">New list</h2></div>
+<div class="df"><div class="df-h"><span class="t-head">Kind</span></div><div class="crail" role="group" aria-label="Kind"><sc-for list="{{nf.kinds}}" as="k" hint-placeholder-count="7"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
+<div class="df"><div class="df-h"><span class="t-head">Name</span></div><label class="field {{nf.nameCls}}"><input class="t-body" type="text" aria-label="Name" autoComplete="off" value="{{nf.name}}" onChange="{{nf.onName}}"></label><sc-if value="{{nf.bad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
+<div class="df"><div class="df-h"><span class="t-head">Description</span></div><label class="field"><input class="t-body" type="text" aria-label="Description, optional" autoComplete="off" value="{{nf.about}}" onChange="{{nf.onAbout}}"></label></div>
+<div class="df"><div class="df-h"><span class="t-head">Who can see it</span></div><div class="pv3" role="group" aria-label="Who can see it"><sc-for list="{{nf.who}}" as="k" hint-placeholder-count="3"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
+<sc-if value="{{nf.canRate}}" hint-placeholder-val="{{false}}"><div class="set"><label class="lbx"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="t-body">From my ratings</span><span class="t-cap sub num">{{nf.rateSub}}</span></span><input class="swt" type="checkbox" role="switch" aria-label="Start from my ratings" checked="{{nf.fromRatings}}" onChange="{{nf.toggle}}"></label></div></sc-if>
+<div class="acts ft"><button class="tbtn q t-head" onClick="{{closeSheet}}">Cancel</button><button class="btn solid t-head" onClick="{{nf.create}}">Create list</button></div>
+</sc-if>
+
+<sc-if value="{{sDetails}}" hint-placeholder-val="{{false}}">
+<div class="sheet-h"><h2 class="t-title">List details</h2></div>
+<div class="df"><div class="df-h"><span class="t-head">Name</span></div><label class="field {{dt.nameCls}}"><input class="t-body" type="text" aria-label="Name" autoComplete="off" value="{{dt.name}}" onChange="{{dt.onName}}"></label><sc-if value="{{dt.bad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
+<div class="df"><div class="df-h"><span class="t-head">Description</span></div><label class="field"><input class="t-body" type="text" aria-label="Description" autoComplete="off" value="{{dt.about}}" onChange="{{dt.onAbout}}"></label></div>
+<div class="df"><div class="df-h"><span class="t-head">Who can see it</span></div><div class="pv3" role="group" aria-label="Who can see it"><sc-for list="{{dt.who}}" as="k" hint-placeholder-count="3"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
+<div class="acts ft"><button class="tbtn q t-head" onClick="{{closeSheet}}">Cancel</button><button class="btn solid t-head" aria-disabled="{{dt.off}}" data-off="{{dt.off}}" onClick="{{dt.save}}">Save</button></div>
+<span class="rule" aria-hidden="true"></span>
+<button class="way dng" onClick="{{dt.del}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Delete this list</span></button>
+</sc-if>
+
+<sc-if value="{{sDel}}" hint-placeholder-val="{{false}}">
+<div class="pt-t" style="gap: 4px"><h2 class="t-title">{{del.title}}</h2><span class="t-body sub num">{{del.text}}</span></div>
+<div class="acts"><button class="btn ghost t-head" onClick="{{closeSheet}}">Keep it</button><button class="btn dngb t-head" onClick="{{del.go}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg>Delete</button></div>
+</sc-if>
+
+<sc-if value="{{sAdd}}" hint-placeholder-val="{{false}}">
+<div class="pt-t"><h2 class="t-title">Add to a list</h2><span class="t-cap sub line1">{{ad.subject}}</span></div>
+<sc-if value="{{ad.hasLands}}" hint-placeholder-val="{{true}}"><div class="lands"><span class="bmk {{ad.kCls}}" aria-hidden="true"></span><span class="t-cap">{{ad.lands}}</span></div></sc-if>
+<div>
+<sc-for list="{{ad.lists}}" as="l" hint-placeholder-count="1">
+<button class="lopt" aria-label="{{l.aria}}" onClick="{{l.pick}}"><span class="grow"><span class="t-body line1">{{l.name}}</span><span class="t-cap muted num">{{l.count}}</span></span><sc-if value="{{l.on}}" hint-placeholder-val="{{false}}"><span class="rk {{l.kCls}} t-head num">{{l.rank}}</span><span class="tk"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if></button>
+</sc-for>
+</div>
+<sc-if value="{{ad.newOpen}}" hint-placeholder-val="{{false}}">
+<div class="df" style="padding: 8px 0 4px"><div class="df-h"><span class="t-head">{{ad.newWord}}</span></div><label class="field {{ad.nameCls}}"><input class="t-body" type="text" aria-label="Name of the new list" autoComplete="off" value="{{ad.newName}}" onChange="{{ad.onName}}"></label><sc-if value="{{ad.bad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
+<div class="acts" style="padding-bottom: 8px"><button class="btn solid t-head" onClick="{{ad.create}}">Create and add</button></div>
+</sc-if>
+<sc-if value="{{ad.newClosed}}" hint-placeholder-val="{{true}}"><button class="way" onClick="{{ad.openNew}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-body">{{ad.newWord}}</span></button></sc-if>
+<span class="rule" aria-hidden="true"></span>
+<button class="way" onClick="{{ad.all}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-body">All lists</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</sc-if>
+
+<sc-if value="{{sBand}}" hint-placeholder-val="{{false}}">
+<div class="pt-t"><h2 class="t-title clamp2">{{bs.title}}</h2><span class="t-cap sub num line1">{{bs.sub}}</span></div>
+<div>
+<sc-for list="{{bs.bands}}" as="o" hint-placeholder-count="5">
+<button class="bopt" aria-label="{{o.aria}}" aria-pressed="{{o.on}}" onClick="{{o.pick}}"><span class="bar5 {{o.kCls}}" aria-hidden="true"></span><span class="t-head">{{o.word}}</span><span class="t-cap muted num">{{o.n}}</span><span class="tk"><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span></button>
+</sc-for>
+</div>
+<span class="rule" aria-hidden="true"></span>
+<sc-if value="{{bs.hasExact}}" hint-placeholder-val="{{true}}"><button class="way" onClick="{{bs.exact}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5"></path></svg><span class="t-body">Exact position…</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<sc-if value="{{bs.hasNew}}" hint-placeholder-val="{{false}}"><button class="way" onClick="{{bs.newList}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-body">{{bs.newWord}}</span></button></sc-if>
+<sc-if value="{{bs.hasRemove}}" hint-placeholder-val="{{true}}"><button class="way dng" onClick="{{bs.remove}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Remove from list</span></button></sc-if>
+</sc-if>
+
+<sc-if value="{{sShare}}" hint-placeholder-val="{{false}}">
+<div class="sheet-h" style="padding-bottom: 4px"><h2 class="t-title">Share</h2><span class="t-cap muted line1">{{sr.what}}</span></div>
+<sc-if value="{{sr.isList}}" hint-placeholder-val="{{true}}"><div class="strip" role="group" aria-label="Who can open the link"><sc-for list="{{sr.who}}" as="k" hint-placeholder-count="3"><button class="seg {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><span class="t-head">{{k.label}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{sr.showCard}}" hint-placeholder-val="{{true}}">
+<button class="og keep-dark" aria-label="{{sr.cardAria}}" onClick="{{sr.open}}">
+<span class="og-l"><span class="t-micro">{{og.over}}</span><span class="t-head clamp2">{{og.title}}</span><span class="t-cap line1">{{og.by}}</span>
+<sc-for list="{{og.top}}" as="e" hint-placeholder-count="3"><span class="og-e"><span class="dot {{e.kCls}}" aria-hidden="true"></span><span class="t-cap line1">{{e.text}}</span></span></sc-for>
+<span class="og-f"><i aria-hidden="true"></i><span class="t-micro">Cellar Assistant</span></span></span>
+<span class="og-r"><span class="noph"><sc-if value="{{og.flat}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{og.glyph}}"></path></svg></sc-if><sc-if value="{{og.plate}}" hint-placeholder-val="{{false}}"><span class="lbl ogl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{og.glyph}}"></path></svg><span class="t-micro">{{og.title}}</span></span></sc-if></span><sc-if value="{{og.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{og.photo}}" alt=""></sc-if></span>
+</button>
+</sc-if>
+<sc-if value="{{sr.showCode}}" hint-placeholder-val="{{false}}"><div class="qrp" role="img" aria-label="{{sr.qrAria}}"><svg viewBox="-2 -2 29 29" aria-hidden="true"><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM14 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM15 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM15 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM16 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM15 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM17 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM12 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM21 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM1 12h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM1 13h1v1h-1zM2 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM8 13h1v1h-1zM11 13h1v1h-1zM16 13h1v1h-1zM20 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM0 14h1v1h-1zM2 14h1v1h-1zM6 14h1v1h-1zM9 14h1v1h-1zM14 14h1v1h-1zM17 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM4 15h1v1h-1zM9 15h1v1h-1zM10 15h1v1h-1zM11 15h1v1h-1zM14 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM3 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM23 16h1v1h-1zM24 16h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM24 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM11 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM19 21h1v1h-1zM22 21h1v1h-1zM23 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM23 22h1v1h-1zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM11 23h1v1h-1zM21 23h1v1h-1zM22 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM13 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1z" fill="#111015"></path></svg></div></sc-if>
+<div>
+<button class="way" onClick="{{sr.copy}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg><span class="t-body">Copy link</span></button>
+<button class="way" onClick="{{sr.toggleCode}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sr.codeGlyph}}"></path></svg><span class="t-body">{{sr.codeWord}}</span></button>
+<button class="way" onClick="{{sr.send}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4L3 11l7 3 3 7zM10 14L20 4"></path></svg><span class="t-body">Send to a friend</span></button>
+<button class="way" onClick="{{sr.more}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-body">More ways</span></button>
+</div>
+</sc-if>
+
+<sc-if value="{{sMenu}}" hint-placeholder-val="{{false}}">
+<h2 class="t-title clamp2" style="padding: 4px 0 8px">{{mn.title}}</h2>
+<div>
+<sc-for list="{{mn.rows}}" as="m" hint-placeholder-count="8">
+<button class="way {{m.cls}}" onClick="{{m.go}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="{{m.glyph}}"></path></svg><span class="t-body">{{m.label}}</span></button>
+</sc-for>
+<sc-if value="{{mn.owned}}" hint-placeholder-val="{{true}}"><span class="rule" aria-hidden="true"></span>
+<button class="way dng" onClick="{{mn.del}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Delete this bottle</span></button></sc-if>
+<sc-if value="{{mn.rated}}" hint-placeholder-val="{{false}}"><span class="rule" aria-hidden="true"></span>
+<button class="way dng" onClick="{{mn.unrate}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM3 3l18 18"></path></svg><span class="t-body">Remove my rating</span></button></sc-if>
+</div>
+</sc-if>
+
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div class="toast {{toast.cls}}" role="status" style="bottom: {{toast.bottom}}"><span class="t-cap tmsg">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
+</sc-if>
+
+<sc-if value="{{hasDoor}}" hint-placeholder-val="{{false}}">
+<p class="bnote doorx t-cap" aria-label="Board note, not part of the app">{{doorText}}</p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["lists","lists-more","lists-empty","lists-loading","lists-offline","lists-partial","add-place","add-drink","recipe-share","shared-gone","shared-error"],"default":"lists"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Every movement and every buzz on this board is named here, and nowhere else. Values are the
+// motion study's (DP/motion/SPEC.md) and lib/motion.ts. Only transform and opacity move; with
+// reduce motion on, nothing slides.
+const DUR = { micro: 90, short: 160, medium: 240, long: 400, celebrate: 700 };
+const EXIT = 2 / 3; // an exit takes two thirds of its entry
+const EASE = { standard: 'cubic-bezier(.2,0,0,1)', enter: 'cubic-bezier(0,0,0,1)', exit: 'cubic-bezier(.3,0,1,1)' };
+// Springs as CSS linear() curves, sampled from stiffness/damping (snappy 520/42, sheet 380/36,
+// celebrate 300/18); ms is when each one settles.
+const SPRING = {"snappy": {"ms": 302, "ease": "linear(0.000, 0.016, 0.058, 0.118, 0.187, 0.257, 0.332, 0.406, 0.476, 0.538, 0.599, 0.654, 0.703, 0.744, 0.783, 0.817, 0.847, 0.871, 0.893, 0.912, 0.928, 0.940, 0.951, 0.961, 0.969, 0.975, 0.980, 0.985, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1.000)"}, "sheet": {"ms": 350, "ease": "linear(0.000, 0.016, 0.056, 0.116, 0.182, 0.256, 0.328, 0.398, 0.469, 0.532, 0.593, 0.646, 0.697, 0.739, 0.777, 0.812, 0.841, 0.867, 0.889, 0.907, 0.924, 0.937, 0.949, 0.958, 0.966, 0.973, 0.978, 0.983, 0.987, 0.990, 0.992, 0.994, 0.996, 0.997, 0.998, 0.998, 1.000)"}, "celebrate": {"ms": 597, "ease": "linear(0.000, 0.038, 0.134, 0.266, 0.416, 0.568, 0.712, 0.842, 0.947, 1.028, 1.087, 1.124, 1.143, 1.147, 1.139, 1.124, 1.103, 1.081, 1.059, 1.038, 1.020, 1.005, 0.994, 0.986, 0.981, 0.979, 0.979, 0.980, 0.982, 0.985, 0.989, 0.992, 0.995, 0.998, 1.000, 1.001, 1.000)"}};
+const DIST = { route: 60, list: 8, press: 0.97, lift: 1.03, sheetFrom: 0.94, fan: 56 };
+const GESTURE = { edge: 20, backAt: 0.35, fling: 0.5, slop: 10, claim: 6, hold: 400, pull: 64, swipeAt: 0.3, dismissAt: 0.3 };
+const TIME = { skelAfter: 120, skelHold: 300, toast: 5000, stagger: 30, staggerMax: 6, back: 1600 };
+// Fettle's names. Each pulse at most 40 ms, each pattern at most 400 ms.
+const HAPTIC = {
+  tick: [10], detent: [8], hold: [14], undo: [8, 30, 8], success: [12, 40, 18],
+  medium: [14, 50, 14, 50, 20], big: [18, 60, 18, 60, 30, 90, 40], refuse: [30, 40, 30]
+};
+// Quiet UI sound (DECISIONS 42): Josh Comeau's button-sounds, Asus keyboard set. Files are not on
+// this board; these are the names the build loads.
+const SOUND = {
+  press: { file: 'asus-kbd-soft', note: 'press + release' },
+  primary: { file: 'asus-kbd-medium', note: 'primary action' },
+  toggle: { file: 'asus-kbd-space', note: 'toggle, success' },
+  volume: 0.3, pitchVary: 0.05
+};
+const CALMED = { success: true, medium: true, big: true }; // reduced motion plays these as one beat
+const GL = {"beer":"M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7","wine":"M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7","spirit":"M4 4h16l-8 9zM12 13v7M8 20h8","coffee":"M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13","food":"M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3.5 3.5-3.5 7v3H17","bar":"M6 4h12l-1.5 16h-9zM6.6 10h10.8","mine":"M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z","star":"M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z","open":"M10 3h4v4l2 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9l2-3zM8 14h8","plus":"M12 5v14M5 12h14","camera":"M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z","camOff":"M3 3l18 18M9.5 5H15l2 3h3v10.5M17.5 19H4V8h3.5M10.3 10.6a3.5 3.5 0 0 0 4.6 4.8","pinOff":"M12 21s-7-6-7-11c0-1.3.3-2.5 1-3.5M8.6 4A7 7 0 0 1 19 10c0 1.7-.8 3.6-1.9 5.4M14.8 18.3C13.3 20 12 21 12 21M3 3l18 18","wifiOff":"M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01","tick":"M5 12.5l4.5 4.5L19 7.5","crownFill":"M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z","crownLine":"M5.5 20h13","trophyFill":"M7 4h10v4.5a5 5 0 0 1-10 0zM10.5 13h3v4h-3zM8 17h8v3H8z","trophyLine":"M7 6H4.5v1a3.5 3.5 0 0 0 3.2 3.5M17 6h2.5v1a3.5 3.5 0 0 1-3.2 3.5","search":"M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6","x":"M6 6l12 12M18 6L6 18","sort":"M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5","back":"M15 5l-7 7 7 7","chev":"M9 5l7 7-7 7","map":"M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14","share":"M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1","edit":"M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4","people":"M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8","reorder":"M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5","up":"M6 15l6-6 6 6","down":"M6 9l6 6 6-6","list":"M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01","home":"M4 20V9l8-5 8 5v11h-5v-6H9v6z","pin":"M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z","dir":"M12 3l9 9-9 9-9-9zM9.5 14v-3h5M12.5 8.5l2 2.5-2 2.5","trash":"M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13","alert":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01","link":"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1","send":"M20 4L3 11l7 3 3 7zM10 14L20 4","qr":"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1M20 14v1","lock":"M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3","globe":"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 12h17M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z","dots":"M5 12h.01M12 12h.01M19 12h.01","card":"M3.5 5.5h17v13h-17zM12.5 5.5v13M6 9h4M6 12h4","checkin":"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l3 3 5-6","tea":"M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13M10.5 9V4.5l3 1.5","sake":"M10 3h4v3.5l2.5 3.5V19a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-9l2.5-3.5zM7.5 13h9"};
+// CAST:begin full (lists-empty reads FIRST_RUN, from first-run)
+// Your lists, newest first; a place row is [name, glyph, town, crowd, (reviews), photo, band, closed, town and region, id],
+// a drink row [name, maker, photo, band, id, your stars]. BEERS/OTHER are your rated drinks, best first.
+const MINE = [{"id":"dd2ab39d","name":"Empty list","about":"","who":"ME","kind":"place","upd":"Dec 2","rows":[]},{"id":"814000ec","name":"Every place I've been, ranked","about":"Bars, breweries, shops and cafés, best first.","who":"FRIENDS","kind":"place","upd":"Nov 30","rows":[["Clark Street Roasters","coffee","Chicago","","","",5,0,"Chicago, IL","a12d233d"],["Saint Agnes Cocktail Club","bar","Madison","","","",5,0,"Madison, WI","d7f124f0"],["Midnight Circus","bar","Chicago","","","",5,0,"Chicago, IL","ab65a8c4"],["The Lantern Room","bar","Minneapolis","","","",5,0,"Minneapolis, MN","a1c96efb"],["North Loop Brewing","beer","Minneapolis","","","",5,0,"Minneapolis, MN","e9f73154"],["Juneau Whiskey Room","bar","Milwaukee","","","",5,0,"Milwaukee, WI","2fb25219"],["Vineland Wine Bar","wine","Minneapolis","","","",5,0,"Minneapolis, MN","96f7711a"],["Badger Lantern Pub","bar","Madison","","","",5,0,"Madison, WI","1de89f3f"],["Lyndale Tap","beer","Minneapolis","","","",5,0,"Minneapolis, MN","a428a7cd"],["The Gilded Lily","bar","Madison","","","",5,0,"Madison, WI","61cb7ee2"],["Steeple & Stein","beer","Milwaukee","","","",5,0,"Milwaukee, WI","97a6791e"],["The Northern Light","bar","Minneapolis","","","",4,0,"Minneapolis, MN","0fc3c604"],["Pine & Paddle","beer","Minneapolis","","","",4,0,"Minneapolis, MN","c898a53a"],["Picnic Point Coffee","coffee","Madison","","","",4,0,"Madison, WI","e5a35b3b"],["Willy Street Wine & Spirits","wine","Madison","","","",4,0,"Madison, WI","80e2c4c0"],["Corkscrew & Cleaver","food","Madison","","","",4,0,"Madison, WI","c796636d"],["Minnehaha Pub","bar","Minneapolis","","","",4,0,"Minneapolis, MN","4faf78c9"],["The Velvet Rope","bar","Chicago","","","",4,0,"Chicago, IL","eabe877b"],["Kinnickinnic Kitchen","food","Milwaukee","","","",4,0,"Milwaukee, WI","cfbca30c"],["The Driftless Dram","bar","Madison","","","",4,0,"Madison, WI","99af21c1"],["Five Points Pub","bar","Milwaukee","","","",4,0,"Milwaukee, WI","6df4e3e6"],["Cardinal Bar & Grill","bar","Madison","","","",4,0,"Madison, WI","e61d5503"],["Brass Rail Saloon","bar","Milwaukee","","","",4,0,"Milwaukee, WI","ceca462f"],["The Iron Gate","bar","Milwaukee","","","",4,0,"Milwaukee, WI","3ff588cd"],["Como Avenue Coffee","coffee","Minneapolis","","","",4,0,"Minneapolis, MN","23ef0fb2"],["Blackbird Roasting Co.","coffee","Minneapolis","","","",4,0,"Minneapolis, MN","2efea4e2"],["Saint Lazarus","bar","Chicago","","","",3,0,"Chicago, IL","5fa04c50"],["Union Corners Tavern","bar","Madison","","","",3,0,"Madison, WI","11708b57"],["Ukrainian Village Liquors","wine","Chicago","","","",3,0,"Chicago, IL","4ce61337"],["Twin Rivers Distillery","bar","Minneapolis","","","",3,0,"Minneapolis, MN","4179e712"],["Copper Hen","bar","Minneapolis","","","",3,0,"Minneapolis, MN","d59bad7f"],["Tannery Taproom","beer","Milwaukee","","","",3,0,"Milwaukee, WI","1ba64fb2"],["The Night Owl","bar","Milwaukee","","","",3,0,"Milwaukee, WI","b33f6fa4"],["Linden Hills Bistro","food","Minneapolis","","","",3,0,"Minneapolis, MN","7e916eb2"],["Lakeview Tea & Coffee","coffee","Chicago","","","",3,0,"Chicago, IL","c8db9bf4"],["Matsu","food","Minneapolis","","","",3,0,"Minneapolis, MN","bb631405"],["Bean There Café","coffee","Madison","","","",3,0,"Madison, WI","c7fbc556"],["Nordeast Brewing Co.","beer","Minneapolis","","","",3,0,"Minneapolis, MN","bcfffe93"],["Ninebark Café","coffee","Milwaukee","","","",3,0,"Milwaukee, WI","56923c9b"],["Hilltop Kitchen & Bar","food","Madison","","","",3,0,"Madison, WI","0de4e854"],["Cream City Brewing","beer","Milwaukee","","","",3,0,"Milwaukee, WI","96d7b593"],["Taverna Kyma","food","Chicago","","","",3,0,"Chicago, IL","aef35ea0"],["Hinoki Sake Bar","food","Chicago","","","",3,0,"Chicago, IL","f4f24b39"],["Vin Rouge","wine","Madison","","","",3,0,"Madison, WI","04ca632c"],["Ironhorse Roasters","coffee","Madison","","","",3,0,"Madison, WI","f9916c99"],["Brady Street Wine Cellar","wine","Milwaukee","","","",3,0,"Milwaukee, WI","7f627f27"],["Lucky Penny Lounge","bar","Madison","","","",3,0,"Madison, WI","b1e23750"],["Yahara River Brewing","beer","Madison","","","",3,0,"Madison, WI","e4a592e3"],["Kingfield Kitchen","food","Minneapolis","","","",3,0,"Minneapolis, MN","cf44e522"],["Pearl Street Teahouse","coffee","Madison","","","",3,0,"Madison, WI","89cbf5d1"],["Bay View Brewing Collective","beer","Milwaukee","","","",3,0,"Milwaukee, WI","0c9bf3b0"],["Bitter Root Lounge","bar","Minneapolis","","","",3,0,"Minneapolis, MN","469033a5"],["The Gilded Pigeon","bar","Chicago","","","",3,0,"Chicago, IL","2b3f702f"],["Lindenhof Biergarten","beer","Milwaukee","","","",3,0,"Milwaukee, WI","df23af86"],["Mill City Taproom","beer","Minneapolis","","","",3,0,"Minneapolis, MN","74fc872c"],["Old World Taphouse","beer","Milwaukee","","","",3,0,"Milwaukee, WI","692375ce"],["Kanpai House","food","Chicago","","","",3,0,"Chicago, IL","74de1083"],["Sedgwick Ale Room","bar","Chicago","","","",3,0,"Chicago, IL","56245ae0"],["Division Street Whiskey Club","bar","Chicago","","","",3,0,"Chicago, IL","1b3539eb"],["Tanuki","food","Madison","","","",3,0,"Madison, WI","79095b68"],["Old Sauk Taphouse","beer","Madison","","","",3,0,"Madison, WI","0db010dd"],["Paper Boat Coffee","coffee","Minneapolis","","","",3,0,"Minneapolis, MN","accd15fb"],["Golden Crane Tea Room","coffee","Milwaukee","","","",3,0,"Milwaukee, WI","1ca1c50e"],["Uptown Wine & Spirits","wine","Minneapolis","","","",3,0,"Minneapolis, MN","e048fabb"],["Seward Supper Club","food","Minneapolis","","","",3,0,"Minneapolis, MN","7039ff2b"],["Mendota Beer Garden","beer","Madison","","","",3,0,"Madison, WI","12ba3af1"],["La Petite Cave","wine","Milwaukee","","","",3,0,"Milwaukee, WI","deb45a07"],["Lindenwood Bistro","food","Madison","","","",3,0,"Madison, WI","8afaa205"],["Kinzie Distilling","bar","Chicago","","","",2,0,"Chicago, IL","7c80fc43"],["Nicollet Whiskey Bar","bar","Minneapolis","","","",2,0,"Minneapolis, MN","6284aaf2"],["Fox & Fiddle","bar","Madison","","","",2,0,"Madison, WI","db00f0dd"],["Elmwood Beer Garden","beer","Minneapolis","","","",2,0,"Minneapolis, MN","596e0d52"],["Two Lakes Taproom","beer","Madison","","","",2,0,"Madison, WI","54050d6e"],["Hob & Hearth","bar","Milwaukee","","","",2,0,"Milwaukee, WI","5ef513ad"],["Bucktown Bistro","food","Chicago","","","",2,0,"Chicago, IL","7c3d8d90"],["Third Wave Bakehouse","coffee","Madison","","","",2,0,"Madison, WI","3834243e"],["Dinkytown Tavern","bar","Minneapolis","","","",2,0,"Minneapolis, MN","5356e7e6"],["Riverwest Alehouse","bar","Milwaukee","","","",2,0,"Milwaukee, WI","9ad77762"],["Blue Line Brewing","beer","Chicago","","","",2,0,"Chicago, IL","7549fe11"],["Atwood Supper Club","food","Madison","","","",2,0,"Madison, WI","8b2c64ec"],["Spruce & Thistle","bar","Madison","","","",2,0,"Madison, WI","4c37d540"],["Humboldt Bottle Co.","wine","Chicago","","","",2,0,"Chicago, IL","12c611f6"],["Velvet Hour","bar","Milwaukee","","","",2,0,"Milwaukee, WI","5fca96f4"],["Southport Coffee Co.","coffee","Chicago","","","",2,0,"Chicago, IL","b11a2d2e"],["The Wandering Moose","bar","Minneapolis","","","",2,0,"Minneapolis, MN","3662b0d5"],["Little Sprout Coffee","coffee","Madison","","","",2,0,"Madison, WI","845c14e9"],["Third Ward Spirits","wine","Milwaukee","","","",2,0,"Milwaukee, WI","d93b3b2c"],["Menomonee Valley Distillery","bar","Milwaukee","","","",2,0,"Milwaukee, WI","6d380445"],["Loring Park Coffee","coffee","Minneapolis","","","",2,0,"Minneapolis, MN","e01ecf9f"],["Wrigley Corner Pub","bar","Chicago","","","",2,0,"Chicago, IL","51132930"],["Bramble & Bone","food","Chicago","","","",1,0,"Chicago, IL","92ac8fb5"],["Wicker & Vine","wine","Chicago","","","",1,0,"Chicago, IL","156b25ad"],["Kettle Moraine Coffee","coffee","Milwaukee","","","",1,0,"Milwaukee, WI","f7c4c356"],["Harbor Light Roasters","coffee","Milwaukee","","","",1,0,"Milwaukee, WI","84c640aa"],["Andersonville Wine Shop","wine","Chicago","","","",1,0,"Chicago, IL","4e8c7304"],["Lincoln Square Biergarten","beer","Chicago","","","",1,0,"Chicago, IL","812232bd"],["Bluff Street Bistro","food","Milwaukee","","","",1,0,"Milwaukee, WI","14376472"],["Shiroi","food","Milwaukee","","","",1,0,"Milwaukee, WI","4e45e0a7"],["Pilsen Yards Brewing","beer","Chicago","","","",1,0,"Chicago, IL","41af1059"],["Stone Arch Tavern","bar","Minneapolis","","","",1,0,"Minneapolis, MN","f74e48a3"],["Brickyard Distilling","bar","Madison","","","",1,0,"Madison, WI","5ed4be9f"],["Hiawatha Liquors","wine","Minneapolis","","","",1,0,"Minneapolis, MN","c418d8ee"],["Polonia Tavern","bar","Milwaukee","","","",1,0,"Milwaukee, WI","20cdd051"],["Ashland Avenue Tap","beer","Chicago","","","",1,0,"Chicago, IL","41f515d1"],["Lotus Tea Room","coffee","Minneapolis","","","",1,0,"Minneapolis, MN","80d59dbf"],["Northpoint Café","coffee","Milwaukee","","","",1,0,"Milwaukee, WI","22d947c6"],["Capitol Square Liquors","wine","Madison","","","",1,0,"Madison, WI","a0199df1"],["Damen Avenue Taproom","beer","Chicago","","","",1,0,"Chicago, IL","c553c645"],["Copper Kettle Supper Club","food","Milwaukee","","","",1,0,"Milwaukee, WI","bd3d18ef"],["Fulton Grind","coffee","Chicago","","","",1,0,"Chicago, IL","380f3160"],["Monona Bay Brewing Co.","beer","Madison","","","",1,0,"Madison, WI","a02a1f2a"],["Jade Leaf Tea House","coffee","Chicago","","","",1,0,"Chicago, IL","6a1bb3d1"],["Logan Hound Tavern","bar","Chicago","","","",1,0,"Chicago, IL","54ae9643"]]},{"id":"2fb5a785","name":"Madison drinking spots","about":"Where I send visitors.","who":"PUBLIC","kind":"place","upd":"Oct 12","rows":[["Copper Still Cocktail Room","bar","Madison","","","",5,0,"Madison, WI","d1cefe77"],["Lakeside Tap House","beer","Madison","","","",5,0,"Madison, WI","93dae6a9"],["Sakura Izakaya","food","Madison","","","",4,0,"Madison, WI","d47c3f24"],["Kettle & Kiln Coffee","coffee","Madison","","","",4,0,"Madison, WI","690b9140"],["Hollow Oak Brewing","beer","Madison","","","",3,0,"Madison, WI","e4547f67"],["Isthmus Bottle Shop","wine","Madison","","","",3,0,"Madison, WI","2eb620ca"]]},{"id":"88413d17","name":"Wine shelf","about":"Started from my ratings.","who":"FRIENDS","kind":"wine","upd":"Oct 9","rows":[["López de Heredia Viña Tondonia Blanco Reserva","R. López de Heredia","",5,"db8e0045",4.5],["Château Musar Rouge","Château Musar","",5,"e7a4a17f",4.5],["Billecart-Salmon Brut Rosé","Billecart-Salmon","",5,"39e52ff2",4.5],["Domaine Tempier Bandol Rouge","Domaine Tempier","",5,"24765b04",4.5],["Ridge Lytton Springs","Ridge Vineyards","",5,"79a67bbf",4.5],["Catena Zapata Malbec Argentino","Bodega Catena Zapata","",4,"14765870",4],["Dr. Loosen Blue Slate Riesling Kabinett","Dr. Loosen","",4,"bbdec5e7",4],["Produttori del Barbaresco","Produttori del Barbaresco","",4,"c72519bb",4],["Muga Reserva Rioja","Bodegas Muga","",4,"2fff1fce",3.5],["Cloudy Bay Sauvignon Blanc","Cloudy Bay","",4,"d0a6bf5c",3.5]]},{"id":"f2ec140a","name":"Beers, ranked","about":"Everything I'd order again, best first.","who":"FRIENDS","kind":"beer","upd":"Sep 24","rows":[["Cantillon Gueuze 100% Lambic Bio","Brasserie Cantillon","",5,"f6a04340",4.5],["Pliny the Elder","Russian River Brewing Company","",5,"1260b1f4",4.5],["Saison Dupont","Brasserie Dupont","",5,"0636310e",4.5],["Orval","Brasserie d'Orval","",5,"36b6da2e",4.5],["Hill Farmstead Edward","Hill Farmstead Brewery","",4,"f3e49d85",4.5],["Tree House Julius","Tree House Brewing Company","",4,"dcc1fc17",4.5],["Bell's Two Hearted IPA","Bell's Brewery","",4,"756583f8",4],["3 Floyds Zombie Dust","Three Floyds Brewing","",4,"7a2e4b23",4],["Weihenstephaner Hefeweissbier","Bayerische Staatsbrauerei Weihenstephan","",4,"7e098b00",4],["Augustiner Lagerbier Hell","Augustiner-Bräu","",3,"440979eb",null],["Ayinger Celebrator Doppelbock","Privatbrauerei Ayinger","",3,"83401d2c",null],["Founders Breakfast Stout","Founders Brewing Co.","",3,"02ef0ac5",null],["Duvel","Duvel Moortgat","",3,"47480936",null],["New Glarus Spotted Cow","New Glarus Brewing Co.","",2,"353d3595",3.5],["Pilsner Urquell","Plzeňský Prazdroj","",2,"3cdad913",3.5],["Sierra Nevada Pale Ale","Sierra Nevada Brewing Co.","",2,"bbbb677b",null],["Allagash White","Allagash Brewing Company","",2,"92b7e41c",null],["Guinness Draught","Guinness","",1,"00595901",3],["North Coast Old Rasputin","North Coast Brewing Co.","",1,"14853534",null]]}];
+const BEERS = [["Blanche de Namur","","../photos/x_b013.jpg",5,"c4bf301c",5],["Dog Days","Quiet Barn Brewing Company","",5,"b799be91",5],["Kingfisher Pils","Burnt Orchard Lockworks Brewing Company","",5,"92020ebd",5],["Sleeper Car Doppelbock","Saltmarsh Ferry Brewing Company","",5,"9d45103a",5],["Sleeper Car Saison","","",5,"74f0c0dc",5],["ÆRØ India Pale Ale","ÆRØ","../photos/x_b003.jpg",5,"672506b5",4.5],["Camden Town Pale Ale","","../photos/x_b029.jpg",5,"329dd251",4.5],["Cantillon Gueuze 100% Lambic Bio","Brasserie Cantillon","",5,"f6a04340",4.5],["Cold Frame Imperial Stout","","",5,"cb85d171",4.5],["Coopers Best Extra Stout","Coopers Brewery","../photos/x_b031.jpg",5,"dbbc166f",4.5],["Corn Moon Wit","Copper Lockworks Brewing Company","",5,"c409a15f",4.5],["Hill Farmstead Edward","Hill Farmstead Brewery","",5,"f3e49d85",4.5],["La Cambre IPA","","../photos/x_b007.jpg",5,"0a2cc537",4.5],["Morning Fog","Northbound Kettle Brewing Company","",5,"7bc93d48",4.5],["Night Swim","Burnt Orchard Lockworks Brewery","",5,"41feeb5b",4.5],["Orval","Brasserie d'Orval","",5,"36b6da2e",4.5],["Petrus Oud Bruin","Petrus","../photos/x_b025.jpg",5,"feb8993d",4.5],["Pliny the Elder","Russian River Brewing Company","",5,"1260b1f4",4.5],["Saison Dupont","Brasserie Dupont","",5,"0636310e",4.5],["Tree House Julius","Tree House Brewing Company","",5,"dcc1fc17",4.5],["Wild Plum Flanders Red","Northbound Kettle Brewing Company","",5,"9a7e1705",4.5],["3 Floyds Zombie Dust","Three Floyds Brewing","",4,"7a2e4b23",4],["Back Forty","","",4,"29683242",4],["Bell's Two Hearted IPA","Bell's Brewery","",4,"756583f8",4],["Draught Pils","","../photos/x_b015.jpg",4,"8d7e510e",4],["Hay Loft Pils","Ironweed Kettle Brewing Company","",4,"7e9d991c",4],["Kingfisher Imperial Stout","","",4,"27f84908",4],["Liefmans Vondel","","../photos/x_b011.jpg",4,"b3d5e215",4],["Nitro Stout","","../photos/x_b049.jpg",4,"930a78dc",4],["Pocket Change Wild Ale","Saltmarsh Foundry Brewing Company","",4,"202ea088",4],["Porch Light","Copper Kettle Brewing Company","",4,"ab0e7cef",4],["Porch Light Saison","","",4,"27e95e2c",4],["Rock Leopard Step Up Stout","Rock Leopard","../photos/x_b001.jpg",4,"73333593",4],["Rodenbach","","../photos/x_b045.jpg",4,"f2f8e362",4],["Slow Ferry","Driftless Signal Brewing Company","",4,"7d605aa6",4],["Slow Ferry Helles","Tall Pines Ferry Brewing Company","",4,"10e0d8f1",4],["Vogelsberger Naturbursche Helles","Vogelsberger","../photos/x_b059.jpg",4,"4651d5dd",4],["Weihenstephaner Hefeweissbier","Bayerische Staatsbrauerei Weihenstephan","",4,"7e098b00",4],["Bellegems Bruin","","../photos/x_b041.jpg",4,"dcf170c8",3.5],["Cut Bank Hefeweizen","Ridgeback Ferry Brewery","",4,"e43b40a7",3.5],["Grain Elevator Flanders Red","","",4,"6b40eac5",3.5],["Hay Loft Pale Ale","Driftless Kettle Brewing Company","",4,"69c7489c",3.5],["Lake Effect","","",4,"199a6dc1",3.5],["Morning Fog Wit","","",4,"e8cf8208",3.5],["New Glarus Spotted Cow","New Glarus Brewing Co.","",4,"353d3595",3.5],["Pilsner Urquell","Plzeňský Prazdroj","",4,"3cdad913",3.5],["Pocket Change","Ridgeback Barn Brewing Company","",4,"9fe939dd",3.5],["Rust Belt Pils","","",4,"85129449",3.5],["Wunderbraeu Helles","Wunderbraeu","../photos/x_b035.jpg",4,"ef043267",3.5],["Back Forty Wild Ale","Little Otter Lockworks Brewery","",3,"9addabed",3],["Brass Lantern Pale Ale","Ironweed Kettle Brewing Company","",3,"77b651d7",3],["Dog Days Pale Ale","Ironweed Signal Brewing Company","",3,"72e4f7e0",3],["Draught Stout","","../photos/x_b023.jpg",3,"83107442",3],["Fence Line Hefeweizen","Tall Pines Barn Brewing Company","",3,"aa7b792e",3],["Guinness Draught","Guinness","",3,"00595901",3],["Morning Fog Wild Ale","Ironweed Lockworks Brewing Company","",3,"c0382ff2",3],["Night Swim Hefeweizen","Northbound Barn Brewing Company","",3,"6d0a7d50",3],["Old Glory Hefeweizen","Lantern Signal Brewing Company","",3,"1a9d0910",3],["Pocket Change Belgian Blonde","","",3,"3c8c40e0",3],["Second Shift","","",3,"090ba30f",3],["Tin Roof Hefeweizen","","",3,"6001e7aa",3],["Brass Lantern","","",3,"8a23524b",2.5],["Quiet Hours Wit","","",3,"b98e2927",2.5],["Rothaus Hefe Weizen Zäpfle","Badische Staatsbrauerei Rothaus","../photos/x_b005.jpg",3,"71254f26",2.5],["Arcobräu Schloss Hell","","../photos/x_b057.jpg",2,"af23473c",2]];
+const OTHER = {"wine":[["Bodega Arrieta Ladera Norte","Bodega Arrieta","",5,"85691f57",5],["Bodegas Montalbán Ladera Norte","","",5,"2839059a",5],["Château Qanafar Grand Vin","","",5,"319e72d3",5],["Clos Ferrandière Vieilles Vignes","Clos Ferrandière","",5,"dc9c67ed",5],["Domaine Pradelle Coteau des Fées","","",5,"a16ccf39",5],["Enebral Tinta de Toro","Enebral","../photos/x_w028.jpg",5,"ed600bb3",5],["Weingut Lindenhof Alte Reben","Weingut Lindenhof","",5,"54ef5112",5],["Woodward Canyon Dry White Riesling","Woodward Canyon","../photos/x_w030.jpg",5,"4294ca5b",5],["Argentinian Trio","","../photos/x_w026.jpg",5,"61701b5d",4.5],["Barons de Rothschild Sélection Prestige Blanc","","../photos/x_w054.jpg",5,"fb1a4c30",4.5],["Billecart-Salmon Brut Rosé","Billecart-Salmon","",5,"39e52ff2",4.5],["Château Magneau Graves","Château Magneau","../photos/x_w000.jpg",5,"1abc9782",4.5],["Château Musar Rouge","Château Musar","",5,"e7a4a17f",4.5],["Domaine Tempier Bandol Rouge","Domaine Tempier","",5,"24765b04",4.5],["López de Heredia Viña Tondonia Blanco Reserva","R. López de Heredia","",5,"db8e0045",4.5],["Popov Sauvignon Blanc","Popov","../photos/x_w050.jpg",5,"c19362dc",4.5],["Red Table Wine","","../photos/x_w042.jpg",5,"502ec3fd",4.5],["Ridge Lytton Springs","Ridge Vineyards","",5,"79a67bbf",4.5],["Viña Don Francisco Grand Coupage","Viña Don Francisco","../photos/x_w014.jpg",5,"6d29ef7d",4.5],["Viñedos Montalbán Finca El Cerro","","",5,"a0eaf095",4.5],["Viñedos Montalbán Viñas Viejas","Viñedos Montalbán","",5,"dee9f9bc",4.5],["Bodegas Rocamora Alto de la Cruz","Bodegas Rocamora","",4,"147032c8",4],["Cascina Tessaro Vigna Alta","Cascina Tessaro","",4,"237cb088",4],["Catena Zapata Malbec Argentino","Bodega Catena Zapata","",4,"14765870",4],["Clos Delorme Vieilles Vignes Cuvée Réservée Lieu-dit Les Grandes Côtes Élevé en Fût de Chêne","Clos Delorme","",4,"749f31ae",4],["Dr. Loosen Blue Slate Riesling Kabinett","Dr. Loosen","",4,"bbdec5e7",4],["Hallowell Cellars Hillside","Hallowell Cellars","",4,"88eebfeb",4],["House Red","","../photos/x_w048.jpg",4,"478e0edf",4],["Produttori del Barbaresco","Produttori del Barbaresco","",4,"c72519bb",4],["Tom Thomson White Canoe","","../photos/x_w038.jpg",4,"d53f8e14",4],["Viñedos Oyarzún Reserva Familiar","","",4,"f8c6d38e",4],["Weingut Brückner Kabinett trocken","","",4,"e1895a63",4],["Château Delorme Les Pierres Hautes","Château Delorme","",4,"2c6bf040",3.5],["Château Kfardane Cuvée des Cèdres","Château Kfardane","",4,"9f8fd2dd",3.5],["Château Les Arromans Entre-Deux-Mers","Château Les Arromans","../photos/x_w018.jpg",4,"12b49ae0",3.5],["Clos Brévannes Terrasses du Midi","Clos Brévannes","",4,"aaf2e6e0",3.5],["Cloudy Bay Sauvignon Blanc","Cloudy Bay","",4,"d0a6bf5c",3.5],["Finca Valdefrío Alto de la Cruz","Finca Valdefrío","",4,"daac5f5f",3.5],["Kantina Kokomani Shesh i Zi","Kantina Kokomani","../photos/x_w044.jpg",4,"033c06e5",3.5],["Muga Reserva Rioja","Bodegas Muga","",4,"2fff1fce",3.5],["Norton Reserva Malbec","Bodega Norton","../photos/x_w004.jpg",4,"096ce359",3.5],["Thornbury Cellars Estate Grown","","",4,"f4ca270e",3.5],["Viñedos Rocamora Viñas Viejas","Viñedos Rocamora","",4,"6eb51d62",3.5],["Weingut Kesselring Kabinett trocken","","",4,"33f93c19",3.5],["Weingut Lindenhof Kabinett trocken","Weingut Lindenhof","",4,"ba61be24",3.5],["Barefoot White Zinfandel","Barefoot","../photos/x_w034.jpg",3,"0dbcd776",3],["Bodegas Montalbán Reserva Familiar","Bodegas Montalbán","",3,"d4d8668e",3],["Château Maucourt Terrasses du Midi","Château Maucourt","",3,"5b8b51a9",3],["Clos Castellort Clos des Merles","","",3,"809b7f87",3],["Clos Floridène Graves","Clos Floridène","../photos/x_w012.jpg",3,"4f8e6519",3],["Domaine Castellort Vieilles Vignes","","",3,"53852182",3],["Grão Vasco Dão","","../photos/x_w006.jpg",3,"a5362bc1",3],["Maucourt & Fils Extra Brut","","",3,"7862e7bf",3],["Varenne & Fils Brut Réserve","Varenne & Fils","",3,"a75f16c1",3],["Viñedos Oyarzún Viñas Viejas","","",3,"715b1509",3],["Château Carbonnieux Pessac-Léognan Blanc","","../photos/x_w040.jpg",3,"846c2304",2.5],["Tenuta Marchetti-Orsoni Riserva del Fondatore","Tenuta Marchetti-Orsoni","",3,"da350ca8",2.5],["Zlatan Otok Zlatan Crljenak","Zlatan Otok","../photos/x_w008.jpg",3,"374eaba6",2.5],["Château Qanafar Cuvée des Cèdres","","",2,"5bfb7336",2]],"coffee":[["Aceh Small Holders Lot","","",5,"91ea39b4",5],["Kirinyaga Small Holders Lot","","",5,"903f3098",5],["Aceh Finca La Ladera","Morning Signal","",5,"4257be45",4.5],["Colombia Huila Geisha","Intelligentsia","",5,"644098db",4.5],["Dark Roast Espresso Blend","","../photos/x_c003.jpg",5,"e95f7776",4.5],["Ethiopia Yirgacheffe Kochere","Counter Culture Coffee","",5,"acc4f443",4.5],["Guji Hambela Finca La Ladera","Ostavel & Sons Roasting Co.","",5,"1dc4cf30",4.5],["Victor Allen's Morning Blend","Victor Allen's","../photos/x_c001.jpg",5,"f7338c33",4.5],["Gold Emblem French Vanilla","Gold Emblem","../photos/x_c009.jpg",4,"99ca1f78",4],["Kirinyaga Washing Station 7","","",4,"31ef35e9",4],["Nariño Finca El Mirador","Lantern Coffee Roasters","",4,"f804c369",4],["Panera Bread Light Roast","Panera Bread","../photos/x_c007.jpg",4,"6d63a79d",4],["Kirinyaga Finca La Ladera","Morning Signal","",4,"78f95f00",3.5],["La Colombe Corsica","","../photos/x_c011.jpg",3,"71fb6d90",2.5]],"spirit":[["Black Heron Straight Rye","Black Heron","",5,"1f70f5b1",5],["Corralejo Reposado","Tequila Corralejo","../photos/x_s007.jpg",5,"1feb25ea",5],["Dark Rum","","../photos/x_s009.jpg",5,"3890112e",5],["Kilbrannon 10 Year Old Single Pot Still","Kilbrannon","",5,"37fd45bf",5],["Mezcal Joven","","../photos/x_s019.jpg",5,"57417408",5],["Tres Cerros Tequila Reposado","Tres Cerros","",5,"67e583c4",5],["Ballycroft 12 Year Old Single Pot Still","","",5,"97045b77",4.5],["Chattanooga Whiskey 1816 Reserve","Chattanooga Whiskey Co.","../photos/x_s029.jpg",5,"36dd60c4",4.5],["Fortaleza Blanco Tequila","Tequila Fortaleza","",5,"8c1a8888",4.5],["Lagavulin 16 Year Old","Lagavulin","",5,"a703761e",4.5],["Old Bourbon Whiskey","","../photos/x_s017.jpg",5,"f9b4c075",4.5],["Redbreast 12 Year Old","Redbreast","",5,"f33168d4",4.5],["The Scotch Malt Whisky Society Cask No. 37.31","","../photos/x_s025.jpg",5,"7a92b4e4",4.5],["Amaro Lucano","","../photos/x_s021.jpg",4,"6379cee9",4],["Ardcraig 8 Year Old Single Malt Sherry Cask","Ardcraig","",4,"91ecca0b",4],["Fratelli Tessaro Amaro Riserva","Fratelli Tessaro","",4,"e11f6829",4],["Glen Ostavel 15 Year Old Single Malt Port Finish","Glen Ostavel","",4,"18934689",4],["Buffalo Trace Kentucky Straight Bourbon","Buffalo Trace Distillery","",4,"6b7649b4",3.5],["Campari","Campari","",4,"2e74ce96",3.5],["Captain Morgan Original Rum","","../photos/x_s005.jpg",4,"91174491",3.5],["Harrowgate Dry Gin","","",4,"285bccd4",3.5],["Pinebluff 18 Year Old Straight Rye Bottled in Bond","Pinebluff","",4,"1461d68d",3.5],["Casa Valdefrío Tequila Añejo","Casa Valdefrío","",3,"9e8b8c9f",3],["Kasser's 51 American Whiskey","Kasser Distillers Products Corp.","../photos/x_s027.jpg",3,"d6e229bb",3],["Saltmarsh Dry Gin Navy Strength","Saltmarsh","",3,"31c4aa18",3],["Bellacqua Amaro Riserva","Bellacqua","",3,"7a827057",2.5],["Black Heron 18 Year Old Straight Rye","Black Heron","",3,"9ed6a865",2.5],["Ron Zacapa Centenario XO","Ron Zacapa","../photos/x_s003.jpg",3,"c0a2032d",2.5],["Black Heron Straight Rye Bottled in Bond","","",2,"e5606231",2],["Kesselring & Daughters Craft Distilling Company of the Upper Driftless 12 Year Old Straight Bourbon","","",2,"3a0c525b",2]]};
+const RATED = {"coffee":14,"beer":65,"wine":59,"spirit":30,"sake":11,"tea":11};
+const DUCH = {"id":"dbbc166f","name":"Coopers Best Extra Stout","maker":"Coopers Brewery","style":"Stout","country":"Australia","abv":"6.3","stars":4.5,"avg":4.5,"reviews":1,"photo":"../photos/x_b031.jpg","about":"Worth the price, though only just; I would pick it again for a dinner rather than for an ordinary weeknight. We drank it with roast chicken and a sharp cheddar and it held its own against both without getting lost. Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour. The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip."};
+const CM = {"name":"Night Heron Mezcaleria","cats":"Cocktail bar","city":"Madison","region":"WI","addr":"27 S Park St","crowd":"","reviews":"","dist":"","photo":"","glyph":"bar"};
+// Drinks in your cellars (a rated drink not here has no "Delete this bottle"), and the cellar "Add to" names.
+const OWNED = new Set(["0052f6a4","0181bccd","02547e34","02caef13","02ef0ac5","033c06e5","0636310e","074b36aa","096ce359","0dbcd776","10e0d8f1","1260b1f4","12b49ae0","1461d68d","147032c8","14765870","1618d626","18934689","1a9d0910","1abc9782","1dc4cf30","1f70f5b1","1feb25ea","202ea088","213d6728","237cb088","24765b04","2c6bf040","2d96e175","2e74ce96","2fff1fce","31c4aa18","353d3595","36b6da2e","36dd60c4","374eaba6","37fd45bf","39e52ff2","3c83c821","3dbb3699","3ff6c1b6","40f5bda5","4257be45","4294ca5b","440979eb","4651d5dd","478e0edf","4f8e6519","54ef5112","59287339","59e0e3e6","5b8b51a9","644098db","6464d699","672506b5","67e583c4","69c7489c","6b249ee4","6b7649b4","6d0a7d50","6d29ef7d","6d63a79d","6eb51d62","71254f26","72277925","72e4f7e0","73333593","749f31ae","77b651d7","78f95f00","79a67bbf","7a2e4b23","7a827057","7bc93d48","7d605aa6","7e9d991c","80035673","83107442","83287780","83401d2c","85691f57","88eebfeb","8c1a8888","8d7e510e","91ecca0b","92020ebd","963bc134","97d81808","99ca1f78","9a7e1705","9addabed","9b142269","9d45103a","9e8b8c9f","9ed6a865","9f8fd2dd","9fe939dd","a26dc912","a2fb0245","a4c2ca8a","a54ac82c","a703761e","a75f16c1","aa7b792e","aaf2e6e0","ab0e7cef","abc70c27","ac3d15c4","acc4f443","ae88231b","b041c462","b3cbfbea","b6201fc4","b799be91","ba61be24","bbdec5e7","c0382ff2","c0a2032d","c19362dc","c2fd7fb6","c409a15f","c72519bb","caa96c26","ccf70e5c","d0054415","d0a6bf5c","d4d8668e","d53f8e14","d6e229bb","da350ca8","daac5f5f","db31991b","db8e0045","dbbc166f","dc9c67ed","dcc1fc17","dcc57174","dcf170c8","dd09b357","dee9f9bc","e11f6829","e43b40a7","e7a4a17f","ea3d38d1","ed600bb3","ef043267","efad197e","f32bf9f3","f33168d4","f373b1a5","f3e49d85","f4b8a9e3","f6a04340","f7338c33","f804c369","feb8993d"]);
+const HOME_CELLAR = "Garage Beer Fridge";
+// Other people's lists.
+const SEED = [{"id":"2739f96c","name":"Beers I'd defend","about":"Unpopular opinions, ranked.","who":"FRIENDS","kind":"beer","owner":"Omar Haddad","ini":"OH","group":"friends","rows":[[4,"Petrus Oud Bruin","Petrus · Belgium"],[4,"Rock Leopard Step Up Stout","Rock Leopard · United kingdom"],[4,"Blanche de Namur","Belgium"],[3,"Draught Pils","Germany"],[3,"Night Swim","Burnt Orchard Lockworks Brewery · United states"],[3,"Vogelsberger Naturbursche Helles","Vogelsberger · Germany"]]},{"id":"cc8ba101","name":"Fridge favorites","about":"The cans I keep restocking.","who":"FRIENDS","kind":"beer","owner":"Test Two","ini":"TT","group":"friends","rows":[[5,"Tree House Julius","Tree House Brewing Company · United states"],[5,"Pliny the Elder","Russian River Brewing Company · United states"],[4,"Bell's Two Hearted IPA","Bell's Brewery · United states"],[4,"Duvel","Duvel Moortgat · Belgium"],[3,"Sierra Nevada Pale Ale","Sierra Nevada Brewing Co. · United states"],[2,"Guinness Draught","Guinness · Ireland"]]},{"id":"a187208f","name":"Reds worth the splurge","about":"Special-occasion bottles.","who":"FRIENDS","kind":"wine","owner":"Maya Chen","ini":"MC","group":"friends","rows":[[5,"Château Musar Rouge","Château Musar · Bekaa Valley, Lebanon"],[5,"Domaine Tempier Bandol Rouge","Domaine Tempier · Bandol, France"],[4,"Produttori del Barbaresco","Produttori del Barbaresco · Piedmont, Italy"],[4,"Ridge Lytton Springs","Ridge Vineyards · Dry Creek Valley, United states"],[3,"Catena Zapata Malbec Argentino","Bodega Catena Zapata · Mendoza, Argentina"]]}];
+const RECIPE = {"name":"Old Fashioned","over":"Cocktail · 3 min · Easy","about":"Bourbon, a little sugar, bitters, an orange twist.","ings":[["Bourbon","2 oz"],["Simple syrup","¼ oz"],["Angostura bitters","2 dashes"],["Orange peel","1 twist"]],"steps":["Stir bourbon, syrup and bitters with ice until well chilled.","Strain over a large cube.","Express the orange peel over the top and drop it in."]};
+const FIRST_RUN = {"mine":[],"seed":[]};
+const TODAY = "Dec 2";
+const ME = {"name":"Test","ini":"T"};
+// CAST:end
+// ---- Social-Lists: the lists index, a list's own sheets, Add to a list, and the pages a shared
+// link opens for someone signed out. The list page itself is the settled Tier-list board's;
+// it is redrawn here only so these flows can be played end to end.
+const BANDS = [{ k: 5, word: 'Outstanding' }, { k: 4, word: 'Very Good' }, { k: 3, word: 'Good' }, { k: 2, word: 'Mediocre' }, { k: 1, word: 'Bad' }];
+const WORD = { 5: 'Outstanding', 4: 'Very Good', 3: 'Good', 2: 'Mediocre', 1: 'Bad' };
+const WHO = [['ME', 'Only me'], ['FRIENDS', 'Friends'], ['PUBLIC', 'Everyone']];
+const WHO_WORD = { ME: 'Only me', FRIENDS: 'Friends', PUBLIC: 'Everyone' };
+const WHO_GL = { ME: GL.lock, FRIENDS: GL.people, PUBLIC: GL.globe };
+const OPENS = { ME: 'Only you can open it', FRIENDS: 'Friends can open the link', PUBLIC: 'Anyone with the link' };
+const KIND = {
+  place: { chip: 'Places', name: 'My places', one: 'place', many: 'places', glyph: 'mine', over: 'Ranked places' },
+  wine: { chip: 'Wines', name: 'My wines', one: 'wine', many: 'wines', glyph: 'wine', over: 'Ranked wines' },
+  beer: { chip: 'Beers', name: 'My beers', one: 'beer', many: 'beers', glyph: 'beer', over: 'Ranked beers' },
+  spirit: { chip: 'Spirits', name: 'My spirits', one: 'spirit', many: 'spirits', glyph: 'spirit', over: 'Ranked spirits' },
+  coffee: { chip: 'Coffees', name: 'My coffees', one: 'coffee', many: 'coffees', glyph: 'coffee', over: 'Ranked coffees' },
+  sake: { chip: 'Sake', name: 'My sake', one: 'sake', many: 'sake', glyph: 'sake', over: 'Ranked sake' },
+  tea: { chip: 'Teas', name: 'My teas', one: 'tea', many: 'teas', glyph: 'tea', over: 'Ranked teas' }
+};
+const KIND_ORDER = ['place', 'beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const NB = ' ';
+
+// A row is { key, name, glyph, where, crowd, reviews, photo, band, closed, loc, stars }.
+const TYPE_WORD = { beer: 'Beer', wine: 'Wine', spirit: 'Spirit', coffee: 'Coffee', sake: 'Sake', tea: 'Tea' };
+// a distance always names its origin (CROSS-LOT); with no device position there is none
+const away = (w) => (/ · /.test(w) ? w + ' away' : w);
+const placeRow = (r) => ({ key: 'p' + r[9], name: r[0], glyph: r[1], where: away(r[2]), crowd: r[3], reviews: r[4], photo: r[5], band: r[6], closed: !!r[7], loc: r[8] });
+const CM_ROW = { key: 'cm', name: CM.name, glyph: CM.glyph, where: CM.city + (CM.dist ? ' · ' + CM.dist + ' away' : ''), crowd: CM.crowd, reviews: CM.reviews, photo: CM.photo, band: 0, closed: false, loc: [CM.city, CM.region].filter(Boolean).join(', '), cats: CM.cats, addr: CM.addr };
+const drinkRow = (kind) => (r) => ({ key: 'i' + r[4], name: r[0], glyph: kind, where: r[1] || TYPE_WORD[kind], crowd: '', reviews: '', photo: r[2], band: r[3], closed: false, loc: r[1] || TYPE_WORD[kind], stars: r[5] });
+const RATED_ROWS = { beer: BEERS.map(drinkRow('beer')), wine: OTHER.wine.map(drinkRow('wine')), coffee: OTHER.coffee.map(drinkRow('coffee')), spirit: OTHER.spirit.map(drinkRow('spirit')) };
+const MINE_LISTS = MINE.map((m) => Object.assign({}, m, { rows: m.rows.map(m.kind === 'place' ? placeRow : drinkRow(m.kind)) }));
+const SHARED_ID = (MINE.find((m) => m.rows.length) || MINE[0]).id; // the list a shared link opens
+const PLACE_ROWS = [].concat(...MINE_LISTS.filter((m) => m.kind === 'place').map((m) => m.rows));
+
+const PITCH = { list: 'Rank what you drink, too.', item: 'Keep track of every bottle.', recipe: 'See what your bar can make.' };
+const PLACE_KIND = { coffee: 'Café', bar: 'Bar', beer: 'Brewery', food: 'Restaurant', wine: 'Wine bar' };
+
+function emptyOrder() { return { 5: [], 4: [], 3: [], 2: [], 1: [] }; }
+function makeList(o) {
+  const byKey = {}, order = emptyOrder();
+  for (const r of o.rows) { byKey[r.key] = r; order[r.band].push(r.key); }
+  return Object.assign({ about: '', mine: true, upd: TODAY }, o, { byKey, order, rows: undefined });
+}
+function fmtDate(iso) { const d = iso.split('-'); return MONTH[Number(d[1]) - 1] + ' ' + Number(d[2]); }
+
+// Board scaffold: a door marker names where a tap goes, then clears (Capture-Camera's TIME.door).
+const DOOR_MS = 2500;
+// The tab bar's doors, by tab (the boards that draw each tab's first screen).
+const TAB_BOARD = { cellars: 'Cellars-Shelves', search: 'Recipes-Search', map: 'Places-Place', lists: 'Social-Lists', more: 'Shell-Me', add: 'Capture-Camera' };
+// ==== round A · kit rules (round-a/kit-rules.md §6, pasted as written) ====
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
+  const present = KINDS.filter((k) => kinds[k]);
+  if (present.length < 2) return present.length ? cap(KIND_WORD[present[0]][0]) : '';
+  const top = present.length > 4 ? [...present].sort((a, b) => kinds[b] - kinds[a]).slice(0, 3) : present;
+  const shown = present.filter((k) => top.includes(k));
+  return facts([...shown.map((k) => count(kinds[k], KIND_WORD[k])), present.length > shown.length ? '+' + (present.length - shown.length) + ' more' : '']);
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+// one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MONTHS[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+// ==== round A · part lists ====
+// A place row's one meta line (kit §1.2): type · city, then Closed. This board's rows hold a glyph group, not
+// the place's primary category, so the type is the group's word until the cast row carries the category.
+const placeMeta = (r) => facts([PLACE_KIND[r.glyph], String(r.where || r.loc || '').replace(/ away$/, ''), r.closed ? 'Closed' : '']);
+// NEEDS SEED · Discover. The cast has no public list by someone who is not a friend, so these two stand in:
+// the people are the cast's two accounts that are not friends, and every row is a place or a beer the cast holds.
+const SEED_DISC = [
+  { id: 'seed-d1', name: 'Milwaukee, start to finish', about: 'A day of it, in order.', who: 'PUBLIC', kind: 'place', owner: 'Lena Okafor', ini: 'LO', group: 'disc',
+    rows: [[5, 'Juneau Whiskey Room', 'Whiskey bar · Milwaukee', 'bar'], [5, 'Cream City Brewing', 'Brewery · Milwaukee', 'beer'], [4, 'Ninebark Café', 'Coffee shop · Milwaukee', 'coffee'], [4, 'Steeple & Stein', 'Beer bar · Milwaukee', 'beer'], [3, 'Brady Street Wine Cellar', 'Liquor store · Milwaukee', 'wine']] },
+  { id: 'seed-d2', name: 'Stouts for cold nights', about: 'Dark, and worth the wait.', who: 'PUBLIC', kind: 'beer', owner: 'Theo Lindqvist', ini: 'TL', group: 'disc',
+    rows: [[5, 'Coopers Best Extra Stout', 'Coopers Brewery · Australia'], [4, 'Rock Leopard Step Up Stout', 'Rock Leopard · United Kingdom'], [4, 'Kingfisher Imperial Stout', ''], [3, 'Cold Frame Imperial Stout', '']] }
+];
+// RA-13 · starts that open scrolled, so the foot of Lists is in a frame. Measured from the render (scratch/rv-lists-measure.mjs).
+const PRE = { 'lists-more': 468, 'lists-partial': 360 };
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.timers = [];
+    this.seq = 0;
+    this.restore = {};
+    this.run = null;
+    this.ids = 0;
+    const start = this.props.start || 'lists';
+    const lists = {};
+    for (const m of MINE_LISTS) lists[m.id] = makeList(m);
+    this.seed = start === 'lists-empty' ? FIRST_RUN.seed : SEED.concat(SEED_DISC);
+    for (const s of this.seed) {
+      lists[s.id] = makeList(Object.assign({}, s, { mine: false, rows: s.rows.map((r, i) => ({ key: s.id + i, name: r[1], glyph: r[3] || s.kind, where: r[2], photo: '', band: r[0], loc: r[2] })) }));
+    }
+    let scr = 'lists', subj = null, sheet = null, share = null, shared = null;
+    if (start === 'add-place') { scr = 'subj'; subj = { kind: 'place', key: 'cm' }; }
+    if (start === 'add-drink') { scr = 'subj'; subj = { kind: 'drink', key: 'i' + DUCH.id }; }
+    if (start === 'shared-gone') { scr = 'shared'; shared = { kind: 'gone' }; }
+    if (start === 'shared-error') { scr = 'shared'; shared = { kind: 'list', id: SHARED_ID, err: true }; lists[SHARED_ID] = Object.assign({}, lists[SHARED_ID], { who: 'PUBLIC' }); }
+    if (start === 'recipe-share') { scr = 'subj'; subj = { kind: 'recipe', key: 'recipe' }; sheet = 'share'; share = { kind: 'recipe', code: false }; }
+    this.state = Object.assign({}, this.state, {
+      scr, dir: 'flat', stack: [], subj, listId: null, shared, pLoved: false, pVisited: false,
+      lists, mineIds: start === 'lists-empty' ? FIRST_RUN.mine : MINE.map((m) => m.id),
+      ix: start === 'lists-loading' ? 'loading' : start === 'lists-offline' ? 'offline' : 'ready',
+      disc: start === 'lists-partial' ? 'err' : 'ok',
+      q: '', editing: false, picked: null,
+      sheet, sheetOut: false, nf: null, dt: null, band: null, add: null, share, delId: null,
+      toast: null, toastOut: false, door: '', unrated: {}, pre: PRE[start] || 0
+    });
+    this.onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (this.state.sheet) this.closeSheet();
+      else if (this.state.stack.length) this.back();
+    };
+    this.setApp = (el) => { this.appEl = el; };
+    this.setScroller = (el) => {
+      this.scroller = el; this.putBack(el, 'lists');
+      if (el && this.state.pre) { const y = this.state.pre; this.later(() => { this.setState({ pre: 0 }); el.scrollTop = y; }, 0); }
+    };
+    this.setListScroller = (el) => { this.listScroller = el; this.putBack(el, 'list'); };
+    this.setSharedScroller = (el) => { this.sharedScroller = el; };
+    this.setSheetEl = (el) => { this.sheetEl = el; };
+    this.noop = () => {};
+    this.back = () => this.pop();
+    this.closeSheet = () => this.shut();
+    this.openNew = () => this.openSheet('new', { nf: { kind: 'place', name: KIND.place.name, typed: false, about: '', who: 'ME', rate: true, bad: false } });
+    this.openDetails = () => { const l = this.cur(); this.openSheet('details', { dt: { name: l.name, about: l.about, who: l.who, bad: false } }); };
+    this.openShareList = () => this.openSheet('share', { share: { kind: 'list', id: this.state.listId, code: false } });
+    this.openShareSubj = () => this.openSheet('share', { share: this.state.subj.kind === 'recipe' ? { kind: 'recipe', code: false } : { kind: 'item', key: this.state.subj.key, code: false } });
+    this.openAdd = () => this.startAdd();
+    this.onQ = (e) => this.setState({ q: e.target.value });
+    this.clearQ = () => this.setState({ q: '' });
+  }
+
+  componentDidUpdate() { this.reToast(); }
+  componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); clearTimeout(this.toastTimer); }
+
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  calm() { return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  dur(ms) { return this.calm() ? 0 : ms; }
+  buzz(name) {
+    let p = HAPTIC[name] || HAPTIC.tick;
+    if (this.calm() && CALMED[name]) p = [Math.max.apply(null, p.filter((_, i) => i % 2 === 0))];
+    try { if (typeof navigator !== 'undefined' && navigator.vibrate) return navigator.vibrate(p); } catch (err) { return false; }
+    return false;
+  }
+
+  // ---- screens: a stack, so Back always returns where you came from -------------------------
+  snap() {
+    const s = this.state;
+    if (s.scr === 'lists' && this.scroller) this.restore.lists = this.scroller.scrollTop;
+    if (s.scr === 'list' && this.listScroller) this.restore.list = this.listScroller.scrollTop;
+    return { scr: s.scr, listId: s.listId, subj: s.subj, shared: s.shared, q: s.q };
+  }
+  putBack(el, which) {
+    if (!el || this.restore[which] == null || !this.restoring) return;
+    el.scrollTop = this.restore[which];
+    this.restore[which] = null;
+  }
+  push(next, extra) {
+    const stack = this.state.stack.concat([this.snap()]);
+    this.restoring = false;
+    this.hideToast();
+    this.setState(Object.assign({ stack, dir: next.scr === 'shared' ? 'flat' : '', editing: false, picked: null, q: '' }, next, extra || {}));
+  }
+  pop() {
+    const stack = this.state.stack.slice();
+    const prev = stack.pop() || { scr: 'lists', listId: null, subj: null, shared: null, q: '' };
+    this.restoring = true;
+    this.setState(Object.assign({ stack, dir: this.state.scr === 'shared' ? 'flat' : 'bk', editing: false, picked: null }, prev));
+  }
+  home() {
+    if (this.state.scr === 'lists') { if (this.scroller) this.scroller.scrollTop = 0; return; }
+    this.restoring = true;
+    this.setState({ stack: [], scr: 'lists', dir: 'bk', listId: null, subj: null, shared: null, editing: false, picked: null, q: '' });
+  }
+  door(text) { this.buzz('tick'); this.mark(text); }
+  // A door to another board is scaffold, not UI: a dashed marker at the top that taps pass through,
+  // "Board note · Opens <screen> (<board>)", cleared after DOOR_MS. Never a toast; in-app toasts stay.
+  mark(text) {
+    clearTimeout(this.doorT);
+    let t = String(text).replace(/^Board note · /, '');
+    const opens = /^(Opens|opens|Back to) /.test(t) || t.indexOf(' · ') > 0;
+    t = t.replace(/^(Opens|opens|Back to) /, '');
+    const i = t.lastIndexOf(' · ');
+    if (i > 0) t = t.slice(0, i) + ' (' + t.slice(i + 3) + ')';
+    this.setState({ door: 'Board note · ' + (opens ? 'Opens ' + t : t) });
+    this.doorT = setTimeout(() => this.setState({ door: '' }), DOOR_MS);
+  }
+
+  // ---- toast: above a sheet, else above whatever bar is showing ---------------------------
+  floor() {
+    const s = this.state;
+    // 12 above an open sheet; at the top only when the sheet is taller than 70 % of the screen
+    if (s.sheet && this.sheetEl) { const h = this.sheetEl.offsetHeight; return h > 844 * 0.7 ? 'top' : h + 12; }
+    if (s.scr === 'shared') return 88;
+    if (s.scr === 'list' && this.hasDock()) return 132;
+    return 76;
+  }
+  toast(text, act) {
+    clearTimeout(this.toastTimer);
+    const k = ++this.seq;
+    const f = this.floor();
+    this.setState({ toast: { text, act: act || null, bottom: f === 'top' ? 'auto' : f + 'px', top: f === 'top', k }, toastOut: false });
+    this.toastTimer = this.later(() => this.hideToast(), TIME.toast);
+    return k;
+  }
+  hideToast() {
+    if (!this.state.toast) return;
+    clearTimeout(this.toastTimer);
+    this.setState({ toastOut: true });
+    this.later(() => this.setState({ toast: null, toastOut: false }), this.dur(Math.round(DUR.short * EXIT)));
+  }
+  reToast() {
+    const t = this.state.toast; if (!t) return;
+    const f = this.floor(), bottom = f === 'top' ? 'auto' : f + 'px';
+    if (bottom !== t.bottom) this.setState({ toast: Object.assign({}, t, { bottom, top: f === 'top' }) });
+  }
+
+  // ---- sheets ------------------------------------------------------------------------------
+  openSheet(kind, extra) {
+    this.buzz('tick');
+    // a plain notice (a door) does not follow you into a sheet; an Undo toast does
+    const quiet = this.state.toast && !this.state.toast.act ? { toast: null, toastOut: false } : {};
+    if (quiet.toastOut === false) clearTimeout(this.toastTimer);
+    this.setState(Object.assign({ sheet: kind, sheetOut: false }, quiet, extra || {}));
+    this.later(() => this.reToast(), 0);
+  }
+  swapSheet(kind, extra) { this.setState(Object.assign({ sheet: kind }, extra || {})); this.later(() => this.reToast(), 0); }
+  // Remove my rating: reversible, so Undo instead of a confirm; the drink stays on its lists
+  removeRating(key) {
+    this.shut(() => {
+      this.buzz('tick');
+      this.setState({ unrated: Object.assign({}, this.state.unrated, { [key]: true }) });
+      this.toast('Rating removed', { text: 'Undo', fn: () => {
+        this.buzz('undo');
+        const u = Object.assign({}, this.state.unrated); delete u[key];
+        this.setState({ unrated: u }); this.toast('Put back');
+      } });
+    });
+  }
+  shut(then) {
+    if (!this.state.sheet) { if (then) then(); return; }
+    this.setState({ sheetOut: true });
+    this.later(() => { this.setState({ sheet: null, sheetOut: false }); this.later(() => this.reToast(), 0); if (then) then(); }, this.dur(Math.round(DUR.medium * EXIT)));
+  }
+
+  // ---- lists -------------------------------------------------------------------------------
+  cur() { return this.state.lists[this.state.listId]; }
+  setList(l) { const lists = Object.assign({}, this.state.lists); lists[l.id] = l; return lists; }
+  withOrder(l, order) { return Object.assign({}, l, { order, upd: TODAY }); }
+  copyOrder(o) { const n = {}; for (const b of BANDS) n[b.k] = o[b.k].slice(); return n; }
+  total(l) { let n = 0; for (const b of BANDS) n += l.order[b.k].length; return n; }
+  ranks(l) {
+    const rank = {}, band = {}; let r = 0;
+    for (const b of BANDS) for (const k of l.order[b.k]) { rank[k] = ++r; band[k] = b.k; }
+    return { rank, band };
+  }
+  count(l) { const n = this.total(l), K = KIND[l.kind]; return n + ' ' + (n === 1 ? K.one : K.many); }
+  hasDock() { const l = this.state.listId && this.cur(); return !!(l && l.mine && this.total(l) > 0); }
+  rk(rank, band, own) {
+    if (!rank) return { top: false, band: false, text: '', fill: '', line: '', kCls: '' };
+    // one token on every row: the filled band chip; gold only for the owner's own #1 (a crown beside it)
+    return { top: !!own && rank === 1, band: true, text: '#' + rank, fill: GL.crownFill, line: GL.crownLine, kCls: 'k' + band };
+  }
+  openList(id) {
+    const l = this.state.lists[id];
+    if (l.door) { this.door(l.name + ' · Tier-list board'); return; }
+    this.buzz('tick');
+    this.push({ scr: 'list', listId: id });
+  }
+
+  // a row moved to the end of a band, onto a list, or off it, with Undo
+  placeAt(l, key, k) {
+    const o = this.copyOrder(l.order);
+    for (const b of BANDS) { const i = o[b.k].indexOf(key); if (i >= 0) o[b.k].splice(i, 1); }
+    o[k].push(key);
+    return o;
+  }
+  undoable(text, lists, after, undoText) {
+    const was = this.state.lists, wasMine = this.state.mineIds;
+    this.setState(Object.assign({ lists }, after || {}));
+    this.toast(text, { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ lists: was, mineIds: wasMine }); this.toast(undoText || 'Undone'); } });
+  }
+  addTo(listId, row, k) {
+    const l = this.state.lists[listId];
+    const byKey = Object.assign({}, l.byKey); byKey[row.key] = row;
+    const nl = Object.assign(this.withOrder(l, this.placeAt(l, row.key, k)), { byKey });
+    const rank = this.ranks(nl).rank[row.key];
+    this.buzz('success');
+    const lists = this.setList(nl);
+    this.undoable('Added to ' + WORD[k] + ' · #' + rank + ' · ' + row.name, lists, null, 'Taken off ' + l.name);
+  }
+  moveTo(listId, key, k) {
+    const l = this.state.lists[listId];
+    const was = this.ranks(l);
+    const nl = this.withOrder(l, this.placeAt(l, key, k));
+    const rank = this.ranks(nl).rank[key];
+    this.buzz('detent');
+    this.undoable('Moved to ' + WORD[k] + ' · #' + rank + ' · ' + (l.byKey[key] ? l.byKey[key].name : ''), this.setList(nl), null, 'Back to #' + was.rank[key] + ' in ' + WORD[was.band[key]]);
+  }
+  removeFrom(listId, key) {
+    const l = this.state.lists[listId];
+    const o = this.copyOrder(l.order);
+    for (const b of BANDS) { const i = o[b.k].indexOf(key); if (i >= 0) o[b.k].splice(i, 1); }
+    this.buzz('tick');
+    this.undoable('Removed from ' + l.name, this.setList(this.withOrder(l, o)), { picked: null }, 'Back on ' + l.name);
+  }
+
+  // ---- Add to a list ---------------------------------------------------------------------
+  subjRow() {
+    const sj = this.state.subj;
+    if (!sj || sj.kind === 'recipe') return null;
+    if (sj.key === 'cm') return CM_ROW;
+    for (const id of this.state.mineIds) { const r = this.state.lists[id].byKey[sj.key]; if (r) return r; }
+    const all = PLACE_ROWS.concat(RATED_ROWS.beer, RATED_ROWS.wine, RATED_ROWS.coffee, RATED_ROWS.spirit);
+    return all.find((r) => r.key === sj.key) || null;
+  }
+  subjKind() { const sj = this.state.subj, r = this.subjRow(); if (!sj || !r) return null; return sj.kind === 'place' ? 'place' : r.glyph; }
+  homesOf(kind) { const s = this.state; return s.mineIds.map((id) => s.lists[id]).filter((l) => l.kind === kind); }
+  onList(key) { for (const id of this.state.mineIds) { const l = this.state.lists[id]; if (l.byKey[key] && this.ranks(l).rank[key]) return l; } return null; }
+  startAdd() {
+    const kind = this.subjKind(), homes = this.homesOf(kind);
+    if (kind === 'place' && homes.length === 1) { this.openSheet('band', { band: { mode: 'add', listId: homes[0].id } }); return; }
+    this.openSheet('add', { add: { open: homes.length === 0, name: KIND[kind].name, bad: false } });
+  }
+  createFromAdd() {
+    const s = this.state, a = s.add, kind = this.subjKind(), row = this.subjRow();
+    const name = String(a.name).trim();
+    if (!name) { this.buzz('refuse'); this.setState({ add: Object.assign({}, a, { bad: true }) }); return; }
+    const id = 'n' + (++this.ids);
+    const l = makeList({ id, name, who: 'ME', kind, rows: [] });
+    const lists = this.setList(l), mineIds = [id].concat(s.mineIds);
+    if (kind === 'place') { this.setState({ lists, mineIds }); this.swapSheet('band', { band: { mode: 'add', listId: id, fresh: true } }); return; }
+    const k = row.band || 5;
+    this.shut(() => {
+      const byKey = {}; byKey[row.key] = row;
+      const order = emptyOrder(); order[k].push(row.key);
+      const nl = Object.assign({}, l, { byKey, order });
+      const was = s.lists, wasMine = s.mineIds;
+      this.buzz('success');
+      const l2 = Object.assign({}, lists); l2[id] = nl;
+      this.setState({ lists: l2, mineIds });
+      this.toast('Added to ' + WORD[k] + ' · #1 · ' + row.name, { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ lists: was, mineIds: wasMine }); this.toast('Removed ' + name); } });
+    });
+  }
+
+  // ---- New list ----------------------------------------------------------------------------
+  createList() {
+    const s = this.state, f = s.nf, name = String(f.name).trim();
+    if (!name) { this.buzz('refuse'); this.setState({ nf: Object.assign({}, f, { bad: true }) }); return; }
+    const id = 'n' + (++this.ids);
+    const ranked = f.rate && RATED_ROWS[f.kind] ? RATED_ROWS[f.kind] : [];
+    const l = makeList({ id, name, about: String(f.about).trim(), who: f.who, kind: f.kind, rows: ranked });
+    const was = s.lists, wasMine = s.mineIds;
+    this.shut(() => {
+      this.buzz('success');
+      this.push({ scr: 'list', listId: id }, { lists: this.setList(l), mineIds: [id].concat(wasMine) });
+      this.later(() => {
+        if (ranked.length) {
+          this.toast('Placed ' + ranked.length + ' from your ratings', { text: 'Undo', fn: () => {
+            const cur = this.state.lists[id]; if (!cur) return;
+            this.buzz('undo');
+            this.setState({ lists: this.setList(Object.assign({}, cur, { order: emptyOrder(), byKey: {} })) });
+            this.toast('Started empty');
+          } });
+        } else {
+          this.toast('Created ' + name, { text: 'Undo', fn: () => { this.buzz('undo'); this.home(); this.setState({ lists: was, mineIds: wasMine }); this.toast('Removed ' + name); } });
+        }
+      }, 0);
+    });
+  }
+
+  // ---- what the screen shows -----------------------------------------------------------------
+  strip(l) {
+    const own = l.mine, R = this.ranks(l), out = [];
+    for (const b of BANDS) for (const k of l.order[b.k]) { if (out.length < 4) { const r = l.byKey[k]; out.push({ glyph: GL[r.glyph] || GL[KIND[l.kind].glyph], phCls: l.kind === 'place' ? 'flat' : (r.name ? 'nmw' : ''), lblCls: l.kind === 'place' || !r.name ? '' : 'nm', name: l.kind === 'place' ? '' : r.name || '', hasPhoto: !!r.photo, photo: r.photo || '', hasRank: true, rank: '#' + R.rank[k] }); } }
+    while (out.length < 4) out.push({ glyph: GL[KIND[l.kind].glyph], phCls: l.kind === 'place' ? 'flat' : '', lblCls: '', name: '', hasPhoto: false, photo: '', hasRank: false, rank: '' });
+    return out;
+  }
+  bandBar(l) { return BANDS.map((b) => { const n = l.order[b.k].length; return { cls: n ? 'k' + b.k : 'z', n: n }; }); }
+  card(l) {
+    const n = this.count(l);
+    const top = [];
+    for (const b of BANDS) for (const k of l.order[b.k]) top.push(l.byKey[k]);
+    // The photo strip is for a list whose top four all have photos; any other list names its top three.
+    const hasStrip = top.length >= 4 && top.slice(0, 4).every((r) => !!r.photo);
+    return {
+      hasStrip, hasTop: !hasStrip && top.length > 0, top: top.slice(0, 3).map((r) => r.name).join(' · '), hasBands: top.length > 0,
+      name: l.name, meta: facts([l.mine ? WHO_WORD[l.who] : l.owner, top.length ? n : 'Empty']), ini: l.ini || '',
+      privGlyph: WHO_GL[l.who], aria: l.name + ', ' + n + ', ' + (l.mine ? WHO_WORD[l.who] : 'by ' + l.owner),
+      strip: hasStrip ? this.strip(l) : [], bands: this.bandBar(l), open: () => this.openList(l.id)
+    };
+  }
+  rowsOf(l, q, own) {
+    const R = this.ranks(l), s = this.state, out = {};
+    const ql = q.trim().toLowerCase();
+    for (const b of BANDS) {
+      out[b.k] = l.order[b.k].map((k) => l.byKey[k]).filter((r) => !ql || (r.name + ' ' + (r.where || '')).toLowerCase().indexOf(ql) >= 0).map((r) => {
+        const rank = R.rank[r.key], picked = s.picked === r.key;
+        return {
+          key: r.key, name: r.name || 'Unnamed', glyph: GL[r.glyph] || GL[KIND[l.kind].glyph], phCls: l.kind === 'place' ? 'flat' : '', hasPhoto: !!r.photo, photo: r.photo || '',
+          where: r.where || '', meta: l.kind === 'place' ? placeMeta(r) : (r.where || ''), closed: !!r.closed, hasCrowd: !!r.crowd, crowd: r.crowd || '', reviews: r.reviews || '',
+          rk: this.rk(rank, b.k, own),
+          aria: '#' + rank + ', ' + r.name + ', ' + WORD[b.k] + (r.closed ? ', closed' : ''),
+          go: own ? () => { this.buzz('tick'); this.push({ scr: 'subj', subj: { kind: l.kind === 'place' ? 'place' : 'drink', key: r.key } }); }
+            : () => this.door(l.kind === 'place' ? 'Place page · Places-Place' : 'Item page · Cellars-Pour'),
+          picked, pickCls: picked ? 'on' : '',
+          editAria: (picked ? 'Picked: ' : 'Pick to move: ') + '#' + rank + ' ' + r.name,
+          pick: () => { this.buzz('tick'); this.setState({ picked: picked ? null : r.key }); }
+        };
+      });
+    }
+    return out;
+  }
+
+  // the board's door marker rides on every screen
+  renderVals() { return Object.assign(this.appVals(), { hasDoor: !!this.state.door, doorText: this.state.door || '' }); }
+  appVals() {
+    const s = this.state, L = s.lists;
+    const isLists = s.scr === 'lists', isList = s.scr === 'list', isSubj = s.scr === 'subj', isShared = s.scr === 'shared';
+    const v = {
+      themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
+      setApp: this.setApp, onKey: this.onKey,
+      setScroller: this.setScroller, setListScroller: this.setListScroller, setSharedScroller: this.setSharedScroller, setSheetEl: this.setSheetEl,
+      isLists, isList, isSubj, isShared, back: this.back, openNew: this.openNew, openDetails: this.openDetails,
+      openShareList: this.openShareList, openShareSubj: this.openShareSubj, openAdd: this.openAdd,
+      q: s.q, hasQ: !!s.q, onQ: this.onQ, clearQ: this.clearQ, editing: false, closeSheet: this.closeSheet
+    };
+
+    // the lists index
+    const mine = s.mineIds.map((id) => L[id]);
+    const friends = this.seed.filter((x) => x.group === 'friends').map((x) => L[x.id]);
+    const disc = this.seed.filter((x) => x.group === 'disc').map((x) => L[x.id]);
+    const retry = () => { this.buzz('tick'); this.setState({ ix: 'loading' }); this.later(() => this.setState({ ix: 'ready' }), 900); };
+    v.pre = s.pre ? '-' + s.pre + 'px' : '0';
+    v.ix = {
+      offline: s.ix === 'offline', loading: s.ix === 'loading', ready: s.ix === 'ready', retry,
+      skel: [{ w: '56px', cards: [{ w: '58%', delay: '0ms' }, { w: '70%', delay: '60ms' }, { w: '52%', delay: '120ms' }, { w: '34%', delay: '180ms' }] }, { w: '104px', cards: [{ w: '48%', delay: '240ms' }, { w: '56%', delay: '300ms' }] }],
+      mineN: String(mine.length), mineEmpty: mine.length === 0, hasMine: mine.length > 0, hasNew: true, mine: mine.map((l) => this.card(l)),
+      hasFriends: friends.length > 0, hasDisc: disc.length > 0 || s.disc !== 'ok', friendsN: String(friends.length), friends: friends.map((l) => this.card(l)),
+      discOk: s.disc === 'ok', discErr: s.disc === 'err', discLoading: s.disc === 'loading', discN: String(disc.length),
+      disc: s.disc === 'ok' ? disc.map((l) => this.card(l)) : [],
+      retryDisc: () => { this.buzz('tick'); this.setState({ disc: 'loading' }); this.later(() => this.setState({ disc: 'ok' }), 900); }
+    };
+
+    // a list
+    const l = isList ? this.cur() : null;
+    const own = !!(l && l.mine);
+    const total = l ? this.total(l) : 0;
+    const K = l ? KIND[l.kind] : KIND.place;
+    const editing = isList && own && s.editing;
+    v.editing = editing;
+    const hasDock = isList && this.hasDock();
+    const lp = { mine: own, visit: !!(l && !l.mine), name: l ? l.name : '', meta: '', ttlAria: '', about: l ? l.about : '', hasAbout: !!(l && l.about),
+      ini: l ? l.ini || '' : '', by: l ? l.owner || '' : '', isPlace: !!(l && l.kind === 'place'), toolsOff: total === 0,
+      insights: () => this.door('Insights · Social-Placing'), map: () => this.door('Map of this list · Places-Place'),
+      arrange: () => this.door('Arrange · Tier-list board'), editOrder: () => this.door('Opens Arrange · Tier-list board'), canOrder: total > 1, add: () => this.door((l && l.kind === 'place' ? 'Add a place' : 'Add a ' + K.one) + ' · Social-Placing'),
+      addWord: 'Add a ' + K.one, editAria: 'Edit order, in Arrange', hasBar: total > 12, listCls: total > 12 ? '' : 'top0', bare: !!l && total === 0,
+      noMatch: false, noMatchText: '', secs: [], hasEnd: false, end: '', hasDock,
+      backAria: (() => { const p = s.stack[s.stack.length - 1]; if (!p || p.scr === 'lists') return 'Back to Lists'; if (p.scr === 'subj' && p.subj) return 'Back to ' + this.subjName(p.subj); return 'Back'; })() };
+    if (l) {
+      lp.meta = own ? WHO_WORD[l.who] + ' · ' + this.count(l) : this.count(l);
+      lp.ttlAria = 'List details: ' + l.name + ', ' + lp.meta;
+      const rows = this.rowsOf(l, s.q, own);
+      let r0 = 0, shown = 0;
+      if (total > 0) {
+        lp.secs = BANDS.map((b) => {
+          const n = l.order[b.k].length, rs = rows[b.k];
+          const sec = { aria: b.word + ', ' + n, kCls: 'k' + b.k, title: b.word, hasRange: n > 0, range: n > 1 ? '#' + (r0 + 1) + '–' + (r0 + n) : '#' + (r0 + 1), count: String(n), meta: n ? facts([String(n), s.q ? '' : (n > 1 ? '#' + (r0 + 1) + '–' + (r0 + n) : '#' + (r0 + 1))]) : '',
+            isEmpty: n === 0 && !s.q, view: !editing, edit: editing, rows: rs, hide: !!s.q && rs.length === 0 };
+          r0 += n; shown += rs.length;
+          return sec;
+        }).filter((g) => !g.hide);
+      }
+      if (s.q && total > 0 && shown === 0) { lp.noMatch = true; lp.noMatchText = 'No ' + K.one + ' matches “' + s.q.trim() + '”'; }
+      lp.hasEnd = own && total > 0 && !s.q; lp.end = 'Updated ' + l.upd;
+    }
+    v.lp = lp;
+    v.scrCls = s.dir + (hasDock ? ' haslock' : '');
+
+    // the page behind Add and Share (a place, a drink or a recipe: other lots draw them)
+    const sj = s.subj, row = isSubj ? this.subjRow() : null;
+    const home = row ? this.onList(row.key) : null;
+    const hr = home ? this.ranks(home) : null;
+    const isD = !!(sj && sj.kind === 'drink'), isP = !!(sj && sj.kind === 'place'), isR = !!(sj && sj.kind === 'recipe');
+    const duch = !!(row && row.key === 'i' + DUCH.id);
+    const crowd = isP ? (row && row.crowd) || '' : duch ? DUCH.avg.toFixed(1) : '';
+    const pDist = isP && row ? (row.key === 'cm' ? (CM.dist ? CM.dist + ' away' : '') : (String(row.where || '').split(' · ')[1] || '')) : '';
+    const pWhere = isP && row ? (row.addr ? [row.loc, pDist].filter(Boolean).join(' · ') : pDist) : '';
+    v.sj = {
+      isPlace: isP, isDrink: isD, isRecipe: isR,
+      notPlace: !isP, hasPhoto: !!(row && row.photo), noPhoto: !(row && row.photo), photo: (row && row.photo) || '', glyph: GL[isR ? 'bar' : (row && row.glyph) || 'mine'],
+      name: isR ? RECIPE.name : row ? row.name : '',
+      sub: isR ? RECIPE.over : isP ? (row.cats || PLACE_KIND[row.glyph] || 'Place') : duch ? DUCH.maker + ' · ' + DUCH.style + ' · ' + DUCH.abv + '%' : (row ? row.where : ''),
+      hasCrowd: !!crowd, crowd, reviews: isP ? (row && row.reviews) || '' : duch ? '(' + DUCH.reviews + ')' : '',
+      off: !home, on: !!home, rank: home ? '#' + hr.rank[row.key] : '', kCls: home ? 'k' + hr.band[row.key] : '', band: home ? WORD[hr.band[row.key]] : '',
+      listName: home ? home.name : '', onAria: home ? '#' + hr.rank[row.key] + ' in ' + WORD[hr.band[row.key]] + ' on ' + home.name + '. Change' : '',
+      openBand: () => this.openSheet('band', { band: { mode: 'move', listId: home.id, key: row.key } }),
+      addr: isP ? row.addr || row.loc || row.where : '', where: pWhere, hasWhere: !!pWhere, mapAria: isP ? 'Show ' + row.name + ' on the map' : '',
+      toMap: () => this.door('Map · Places-Place'), scan: () => this.door('Scan a menu · Places-Menus'),
+      ofN: home ? 'of ' + this.count(home) + (isP ? '' : ' · ' + home.name) : '', listSub: home ? this.count(home) + ' · updated ' + home.upd : '',
+      toList: () => { this.buzz('tick'); this.push({ scr: 'list', listId: home.id }); },
+      loved: !!s.pLoved, heartCls: s.pLoved ? 'on' : '', love: () => { this.buzz(s.pLoved ? 'tick' : 'success'); this.setState({ pLoved: !s.pLoved }); },
+      visited: !!s.pVisited, visCls: s.pVisited ? 'on' : '', visit: () => { this.buzz('tick'); this.setState({ pVisited: !s.pVisited }); },
+      crowdAria: crowd ? 'Public rating ' + crowd + ' from ' + String((isP ? (row && row.reviews) : DUCH.reviews) || '').replace(/[()]/g, '') + ' reviews' : '',
+      directions: () => this.door('Directions · Places-Place'),
+      stars: row && row.stars && !s.unrated[row.key] ? Number(row.stars).toFixed(1) : '', starW: row && row.stars && !s.unrated[row.key] ? Math.round(row.stars / 5 * 90 * 10) / 10 + 'px' : '0px',
+      about: isR ? RECIPE.about : duch ? DUCH.about : '',
+      make: () => this.door('Make mode · Recipes-Make'),
+      back: this.back, rightAria: isD ? 'More for this drink' : isP ? 'More for this place' : 'More for this recipe', rightGlyph: GL.dots, rightCls: 'dots',
+      right: isD ? () => this.openSheet('menu') : isP ? () => this.door('Place menu · Places-Place') : () => this.door('Recipe menu · Recipes-Page')
+    };
+
+    // a shared page, signed out
+    const sh = s.shared, shL = sh && sh.kind === 'list' && !sh.err ? L[sh.id] : null;
+    v.sh = { isList: !!shL, isItem: !!(sh && sh.kind === 'item'), isRecipe: !!(sh && sh.kind === 'recipe'), over: '', name: '', ini: ME.ini, by: '', hasAbout: false, about: '',
+      secs: [], hasMore: false, more: '', photo: '', hasPhoto: false, noPhoto: true, glyph: GL.beer, hasAvg: false, sub: '', avg: '', starW: '0px', from: '', ings: [], steps: [], pitch: PITCH.list,
+      signIn: () => { this.door('Sign in · Shell-Entry'); this.later(() => this.pop(), 1400); }, join: () => this.door('Join · Shell-Entry'),
+      isGone: !!(sh && sh.kind === 'gone'), isErr: !!(sh && sh.err), busy: !!(sh && sh.busy), topSign: !(sh && sh.kind === 'gone'), hasJoin: !!(sh && sh.kind !== 'gone' && !sh.err), avgAria: '',
+      retry: () => { this.buzz('tick'); this.setState({ shared: Object.assign({}, sh, { busy: true }) }); this.later(() => this.setState({ shared: { kind: 'list', id: sh.id } }), 900); } };
+    if (shL) {
+      const SR = this.ranks(shL); let left = 100, more = 0;
+      Object.assign(v.sh, { over: KIND[shL.kind].over, name: shL.name, by: facts([ME.name, this.count(shL)]), hasAbout: !!shL.about, about: shL.about });
+      v.sh.secs = BANDS.filter((b) => shL.order[b.k].length).map((b) => {
+        const keys = shL.order[b.k], take = keys.slice(0, Math.max(0, left));
+        left -= take.length; more += keys.length - take.length;
+        return { aria: b.word + ', ' + keys.length, kCls: 'k' + b.k, title: b.word, count: String(keys.length),
+          rows: take.map((k) => { const r = shL.byKey[k]; return { glyph: GL[r.glyph] || GL.mine, hasPhoto: !!r.photo, photo: r.photo || '', name: r.name, loc: r.loc || r.where || '', meta: shL.kind === 'place' ? placeMeta(r) : (r.loc || r.where || ''), rank: '#' + SR.rank[k], kCls: 'k' + b.k }; }) };
+      }).filter((g) => g.rows.length);
+      v.sh.hasMore = more > 0; v.sh.more = 'And ' + more + ' more';
+    }
+    if (sh && sh.kind === 'item') {
+      const it = this.item(sh.key);
+      Object.assign(v.sh, { over: it.kind + (it.style ? ' · ' + it.style.split(' · ')[0] : ''), name: it.name, sub: it.sub, photo: it.photo, hasPhoto: !!it.photo, noPhoto: !it.photo, glyph: GL[it.glyph],
+        hasAvg: !!it.avg, avg: it.avg, starW: it.avgW, from: it.from, avgAria: it.avg ? 'Public rating ' + it.avg + ' from ' + DUCH.reviews + ' ratings' : '', hasAbout: !!it.about, about: it.about, pitch: PITCH.item });
+    }
+    if (sh && sh.kind === 'recipe') {
+      Object.assign(v.sh, { over: RECIPE.over, name: RECIPE.name, about: RECIPE.about, pitch: PITCH.recipe,
+        ings: RECIPE.ings.map((x) => ({ name: x[0], amt: x[1] })), steps: RECIPE.steps.map((t, i) => ({ n: String(i + 1), text: t })) });
+    }
+
+    // the tab bar
+    const onLists = isLists || isList;
+    v.hasTabs = !isShared;
+    v.tb = { meIni: ME.ini, cellars: '', map: '', lists: onLists ? 'on' : '', listsCur: onLists ? 'page' : 'false', plusAria: 'Add',
+      goCellars: () => this.door('Cellars · Cellars-Shelves'), goSearch: () => this.door('Search · Recipes-Search'), goMap: () => this.door('Map · Places-Place'),
+      plus: () => this.door('Add · Capture-Camera'), goLists: () => { this.buzz('tick'); this.home(); }, goMore: () => this.door('More · Shell-Me'), goMe: () => this.door('Me · Shell-Me') };
+
+    // sheets
+    const sk = s.sheet;
+    v.hasSheet = !!sk; v.scrimCls = s.sheetOut ? 'out' : ''; v.sheetInCls = '';
+    v.sNew = sk === 'new'; v.sDetails = sk === 'details'; v.sDel = sk === 'del'; v.sAdd = sk === 'add'; v.sBand = sk === 'band'; v.sShare = sk === 'share'; v.sMenu = sk === 'menu';
+    v.sheetAria = { new: 'New list', details: 'List details', del: 'Delete this list', add: 'Add to a list', band: 'Choose a band', share: 'Share', menu: 'More for this drink' }[sk] || '';
+
+    // New list
+    const f = s.nf || { kind: 'place', name: '', typed: false, about: '', who: 'ME', rate: true, bad: false };
+    const setF = (x) => this.setState({ nf: Object.assign({}, this.state.nf, x) });
+    const rated = RATED[f.kind] || 0, canRate = !!RATED_ROWS[f.kind] && rated > 0;
+    v.nf = {
+      kinds: KIND_ORDER.map((k) => ({ label: KIND[k].chip, on: f.kind === k, cls: f.kind === k ? 'on' : '', pick: () => { this.buzz('tick'); setF(Object.assign({ kind: k }, f.typed ? {} : { name: KIND[k].name, bad: false })); } })),
+      name: f.name, nameCls: f.bad ? 'bad' : '', bad: f.bad, onName: (e) => setF({ name: e.target.value, typed: true, bad: false }),
+      about: f.about, onAbout: (e) => setF({ about: e.target.value }),
+      who: WHO.map(([w, word]) => ({ label: word, on: f.who === w, cls: f.who === w ? 'on' : '', pick: () => { this.buzz('tick'); setF({ who: w }); } })),
+      canRate, fromRatings: !!f.rate, toggle: (e) => { this.buzz('tick'); setF({ rate: !!e.target.checked }); },
+      rateSub: rated > 100 ? 'Best 100 of ' + rated + ' ' + KIND[f.kind].many : 'Your ' + rated + ' ' + (rated === 1 ? KIND[f.kind].one : KIND[f.kind].many),
+      create: () => this.createList()
+    };
+
+    // List details
+    const d = s.dt || { name: '', about: '', who: 'ME', bad: false };
+    const dl = s.listId ? L[s.listId] : null;
+    const setD = (x) => this.setState({ dt: Object.assign({}, this.state.dt, x) });
+    v.dt = { name: d.name, about: d.about, nameCls: d.bad ? 'bad' : '', bad: d.bad,
+      onName: (e) => setD({ name: e.target.value, bad: !String(e.target.value).trim() }), onAbout: (e) => setD({ about: e.target.value }),
+      who: WHO.map(([w, word]) => ({ label: word, on: d.who === w, cls: d.who === w ? 'on' : '', pick: () => { this.buzz('tick'); setD({ who: w }); } })),
+      off: !dl || !String(d.name).trim() || (d.name === dl.name && d.about === dl.about && d.who === dl.who),
+      save: () => {
+        const was = this.state.lists, nl = Object.assign({}, dl, { name: String(d.name).trim(), about: String(d.about).trim(), who: d.who });
+        this.shut(() => { this.buzz('success'); this.setState({ lists: this.setList(nl) }); this.toast('Saved', { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ lists: was }); this.toast('Put back'); } }); });
+      },
+      del: () => this.swapSheet('del', { delId: s.listId })
+    };
+    const dd = s.delId ? L[s.delId] : null;
+    v.del = { title: dd ? 'Delete ' + dd.name + '?' : '', text: dd ? 'Its ' + this.count(dd) + ' and their order go too.' : '',
+      go: () => { const name = dd.name, id = dd.id; this.buzz('medium'); this.shut(() => { this.home(); this.setState({ mineIds: this.state.mineIds.filter((x) => x !== id) }); this.later(() => this.toast('Deleted ' + name), 0); }); } };
+
+    // Add to a list
+    const a = s.add || { open: false, name: '', bad: false };
+    const akind = isSubj ? this.subjKind() : null, arow = isSubj ? row : null;
+    const homes = akind ? this.homesOf(akind) : [];
+    const lands = arow && akind !== 'place' ? (arow.band || 5) : 0;
+    v.ad = { subject: arow ? arow.name : '', hasLands: !!lands, kCls: 'k' + lands, lands: lands ? WORD[lands] + ' · from your stars' : '',
+      lists: homes.map((h) => {
+        const HR = this.ranks(h), r = arow ? HR.rank[arow.key] : 0;
+        return { name: h.name, count: this.count(h), on: !!r, rank: r ? '#' + r : '', kCls: r ? 'k' + HR.band[arow.key] : '',
+          aria: h.name + (r ? ', already #' + r + '. Change' : ''),
+          pick: () => {
+            if (r) { this.swapSheet('band', { band: { mode: 'move', listId: h.id, key: arow.key } }); return; }
+            if (akind === 'place') { this.swapSheet('band', { band: { mode: 'add', listId: h.id } }); return; }
+            this.shut(() => this.addTo(h.id, arow, lands));
+          } };
+      }),
+      newOpen: !!a.open, newClosed: !a.open, newWord: 'New ' + (akind ? KIND[akind].one : '') + ' list',
+      newName: a.name, nameCls: a.bad ? 'bad' : '', bad: a.bad,
+      onName: (e) => this.setState({ add: Object.assign({}, this.state.add, { name: e.target.value, bad: false }) }),
+      openNew: () => { this.buzz('tick'); this.setState({ add: Object.assign({}, a, { open: true }) }); this.later(() => this.reToast(), 0); },
+      create: () => this.createFromAdd(),
+      all: () => this.shut(() => this.home())
+    };
+
+    // the band sheet: one tap puts it at the end of a band
+    const bd = s.band, bl = bd ? L[bd.listId] : null;
+    const bkey = bd ? (bd.mode === 'add' ? (arow && arow.key) : bd.key) : null;
+    const brow = bl && bkey ? (bl.byKey[bkey] || arow) : null;
+    const BR = bl ? this.ranks(bl) : null;
+    const nowBand = bl && bkey && BR.rank[bkey] ? BR.band[bkey] : 0;
+    v.bs = { title: brow ? brow.name : '', sub: '', bands: [], hasExact: !!(bd && bd.mode === 'move'), hasNew: !!(bd && bd.mode === 'add' && !bd.fresh), hasRemove: !!nowBand,
+      newWord: 'New ' + (bl ? KIND[bl.kind].one : '') + ' list',
+      exact: () => this.shut(() => this.door('Opens Arrange with it picked · Tier-list board')),
+      newList: () => { this.buzz('tick'); this.swapSheet('add', { add: { open: true, name: KIND[bl.kind].name, bad: false } }); },
+      remove: () => { const id = bl.id, key = bkey; this.shut(() => this.removeFrom(id, key)); } };
+    if (bl && brow) {
+      v.bs.sub = nowBand ? '#' + BR.rank[bkey] + ' · ' + WORD[nowBand] + ' · ' + bl.name : bl.name + ' · ' + this.count(bl);
+      v.bs.bands = BANDS.map((b) => {
+        const n = bl.order[b.k].length, on = nowBand === b.k;
+        return { kCls: 'k' + b.k, word: b.word, n: String(n), on, aria: b.word + ', ' + n + (on ? ', now here' : ''),
+          pick: () => {
+            if (on) { this.shut(); return; }
+            const id = bl.id, k = b.k, r = brow;
+            this.shut(() => { if (nowBand) this.moveTo(id, r.key, k); else this.addTo(id, r, k); });
+          } };
+      });
+    }
+
+    // Share
+    const sr = s.share;
+    const srL = sr && sr.kind === 'list' ? L[sr.id] : null;
+    const og = { over: '', title: '', by: '', top: [], glyph: GL.mine, hasPhoto: false, photo: '' };
+    if (srL) {
+      const SR = this.ranks(srL), keys = []; for (const b of BANDS) for (const k of srL.order[b.k]) keys.push(k);
+      const firstPhoto = keys.map((k) => srL.byKey[k]).find((r) => r.photo);
+      Object.assign(og, { over: KIND[srL.kind].over, title: srL.name, by: 'by ' + facts([ME.name, this.count(srL)]), glyph: GL[KIND[srL.kind].glyph],
+        top: keys.slice(0, 3).map((k) => ({ kCls: 'k' + SR.band[k], text: '#' + SR.rank[k] + ' ' + srL.byKey[k].name })), hasPhoto: !!firstPhoto, photo: firstPhoto ? firstPhoto.photo : '' });
+    } else if (sr && sr.kind === 'item') {
+      const it = this.item(sr.key);
+      Object.assign(og, { over: it.kind, title: it.name, by: it.maker, glyph: GL[it.glyph], hasPhoto: !!it.photo, photo: it.photo,
+        top: [it.style, it.avg ? it.avg + ' ' + it.from : ''].filter(Boolean).map((x) => ({ kCls: 'n', text: x })) });
+    } else if (sr && sr.kind === 'recipe') {
+      Object.assign(og, { over: RECIPE.over.split(' · ')[0], title: RECIPE.name, by: RECIPE.over.split(' · ').slice(1).join(' · '), glyph: GL.bar, top: [{ kCls: 'n', text: RECIPE.about }] });
+    }
+    og.plate = !og.hasPhoto && !srL && !!(sr && (sr.kind === 'item' || sr.kind === 'recipe')); og.flat = !og.plate;
+    v.og = og;
+    const setWho = (w) => {
+      const was = this.state.lists, nl = Object.assign({}, srL, { who: w });
+      this.buzz('tick');
+      this.setState({ lists: this.setList(nl) });
+      this.toast(WHO_WORD[w] + ' can see it', { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ lists: was }); this.toast('Put back'); } });
+    };
+    v.sr = { isList: !!srL, what: srL ? OPENS[srL.who] : OPENS.PUBLIC,
+      who: WHO.map(([w, word]) => ({ label: word, on: !!srL && srL.who === w, cls: srL && srL.who === w ? 'on' : '', pick: () => { if (srL.who !== w) setWho(w); } })),
+      showCard: !(sr && sr.code), showCode: !!(sr && sr.code), codeWord: sr && sr.code ? 'Show preview' : 'Show code', codeGlyph: sr && sr.code ? GL.card : GL.qr,
+      qrAria: 'Code that opens ' + (srL ? srL.name : sr && sr.kind === 'item' ? this.item(sr.key).name : RECIPE.name),
+      cardAria: 'Link preview. Open it as someone signed out',
+      open: () => {
+        if (srL && srL.who === 'ME') { this.door('Only you can open it'); return; }
+        if (srL && srL.who === 'FRIENDS') { this.door('Sign in · Shell-Entry'); return; }
+        const target = srL ? { kind: 'list', id: srL.id } : { kind: sr.kind, key: sr.key };
+        this.shut(() => this.push({ scr: 'shared', shared: target }));
+      },
+      copy: () => { this.buzz('success'); this.toast('Link copied'); },
+      toggleCode: () => { this.buzz('tick'); this.setState({ share: Object.assign({}, sr, { code: !sr.code }) }); this.later(() => this.reToast(), 0); },
+      send: () => this.door('Send · Social-Friends'), more: () => this.door('More ways · your phone’s share sheet') };
+
+    // the drink's menu (Cellars-Bottles draws it; two rows lead into this lot)
+    const md = (label, glyph, go, cls) => ({ label, glyph: GL[glyph], go, cls: cls || '' });
+    // the same rows, in the same order, as Cellars-Bottles' menu (CROSS-LOT: Item menu)
+    // a drink rated but not owned has no bottle to delete: it offers Remove my rating, with Undo (lead's ruling 3)
+    const owned = !!(row && OWNED.has(String(row.key).slice(1))), unrated = !!(row && s.unrated[row.key]);
+    v.mn = { title: row ? row.name : '', owned, rated: !owned && !unrated, del: () => this.door('Delete this bottle · Cellars-Bottles'),
+      unrate: () => this.removeRating(row.key), rows: [
+      md('Add to a list', 'list', () => this.swapToAdd()),
+      owned ? md('Add another to ' + HOME_CELLAR, 'plus', () => this.door('Add to cellar · Cellars-Bottles')) : md('Add to ' + HOME_CELLAR, 'plus', () => this.door('Add to cellar · Cellars-Bottles')),
+      md('Share', 'share', () => this.swapSheet('share', { share: { kind: 'item', key: sj ? sj.key : '', code: false } })),
+      md('Update photo', 'camera', () => this.door('Photo · Cellars-Bottles')),
+      md('Edit details', 'edit', () => this.door('Edit details · Cellars-Pour'))
+    ] };
+
+    // toast
+    const t = s.toast;
+    v.hasToast = !!t;
+    v.toast = { cls: (s.toastOut ? 'out' : '') + (t && t.top ? ' top' : ''), bottom: t ? t.bottom : '76px', text: t ? t.text : '', hasAct: !!(t && t.act), actText: t && t.act ? t.act.text : '',
+      act: () => { const a2 = this.state.toast && this.state.toast.act; if (a2) { clearTimeout(this.toastTimer); a2.fn(); } } };
+    return v;
+  }
+
+  item(key) {
+    if (key === 'i' + DUCH.id) {
+      const avg = Number(DUCH.avg);
+      return { name: DUCH.name, kind: 'Beer', glyph: 'beer', maker: DUCH.maker, sub: DUCH.maker + ' · ' + DUCH.country + ' · ' + DUCH.abv + '%', style: DUCH.style + ' · ' + DUCH.country,
+        photo: DUCH.photo, avg: avg.toFixed(1), avgW: Math.round(avg / 5 * 90 * 10) / 10 + 'px', from: '(' + DUCH.reviews + ')', about: DUCH.about };
+    }
+    const r = this.subjRowByKey(key) || { name: '', glyph: 'beer', where: '', photo: '' };
+    return { name: r.name, kind: TYPE_WORD[r.glyph] || 'Drink', glyph: r.glyph, maker: r.where, sub: r.where, style: '', photo: r.photo, avg: '', avgW: '0px', from: '', about: '' };
+  }
+  subjName(subj) {
+    if (subj.kind === 'recipe') return RECIPE.name;
+    if (subj.key === 'cm') return CM.name;
+    const r = this.subjRowByKey(subj.key) || PLACE_ROWS.find((x) => x.key === subj.key);
+    return r ? r.name : 'Back';
+  }
+  subjRowByKey(key) {
+    for (const id of this.state.mineIds) { const r = this.state.lists[id].byKey[key]; if (r) return r; }
+    return RATED_ROWS.beer.concat(RATED_ROWS.wine, RATED_ROWS.coffee, RATED_ROWS.spirit).find((r) => r.key === key) || null;
+  }
+  swapToAdd() {
+    const kind = this.subjKind(), homes = this.homesOf(kind);
+    this.buzz('tick');
+    this.swapSheet('add', { add: { open: homes.length === 0, name: KIND[kind].name, bad: false } });
+  }
+  reveal(key) {
+    const el = this.listScroller && this.listScroller.querySelector('[data-k="' + key + '"]');
+    if (!el) return;
+    const top = el.offsetTop - this.listScroller.clientHeight / 2 + el.offsetHeight / 2;
+    this.listScroller.scrollTop = Math.max(0, top);
+  }
+}
+</script>
+</body>
+</html>

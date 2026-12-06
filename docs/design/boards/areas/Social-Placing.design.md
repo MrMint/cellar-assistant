@@ -1,0 +1,104 @@
+# Social-Placing · design note (round A, part lists)
+
+Placing something on a list: the list page as you land on it, the add sheets, and the Insights tab
+in every state.
+
+## Revision (round A) · read first; where this and the sections below disagree, this holds
+
+- **The list page here is Tier-list's drawing (RA-12).** The header, filter chips row, empty state, Insights,
+  scrubber, dock and filter sheet, their css and the Insights script are marked blocks copied from
+  `screens/Tier-list.dc.html` by `scratch/rv-lists-sync.mjs`. Never edit them here: edit Tier-list and run the script.
+- **What this board owns.** Adding a place (search, suggestions, failed add), picking drinks from a cellar,
+  the dropped link, a drinks list (beers), and Insights when the AI is off or still reading.
+- **States.** Added `drink-filter`. `link` is drawn scrolled to the linked row (#12), which is ringed. `drink`
+  has one row picked and the footer "Add 1 beer". `insights-few` is the same meter drawing as Tier-list's
+  `empty-insights`. `place-failed` reads "Couldn’t add <place>" / "Nothing changed".
+- **Drinks filter.** Style (five, then "more"), Country (three), Maker (two, then "N more"), Band; footer
+  "Show N beers". Needs seed: a list row carries neither style nor country, so `BEER_FACTS` reads them from
+  the cast's beers rows. Maker is weak in the cast (one beer per maker).
+- **Doors, not copies.** On a places list here, Filter, Near me and every Insights row are doors to Tier-list
+  (the door text names it). On a beers list a band bar filters this list.
+- **Cellar pick row.** Count first, then maker, on one line, so the ellipsis never eats the count.
+- **Rows.** No crowd rating on a ranked row (Tier-list's row has none); the "Crowd's rating" sort carries it.
+- **People.** The other people on this board are the cast's accounts (Test Two, Omar Haddad, Maya Chen). The
+  note that said so no longer sits inside the phone frame.
+- **Scrolled step.** `PRE.link` is measured (`scratch/rv-lists-measure.mjs`); measure again when rows above change.
+- **RA-4.** No `disabled` holes; `aria-disabled` and `data-off` instead.
+
+## What is primary
+
+On the Rankings tab, the rows, with `Add a place` (or `Add a beer`) as the one solid action. On the
+Insights tab, the Shape chart.
+
+## Hierarchy
+
+Same as the Tier-list board: title, one meta line, tabs, search and sort, band sections, rows, dock.
+The Insights tab reads top to bottom from the least to the most specific: the AI's one-line read,
+the list's shape, what stands out, what to try, then the tables behind those.
+
+## Components
+
+- **Row** (kit-rules §4), the same markup as Tier-list. A place's meta is `Coffee shop · Chicago`;
+  a drink's is its maker.
+- **Scrubber** (N-30): left, 280 px, bottom-anchored, with a 48 px lane.
+- **Dock** (N-31): `Filter` (place lists only), `Edit order`, and the solid add button, in an opaque
+  bar. Filter and Edit order are doors to the Tier-list board.
+- **Add sheet rows**: one-line name, one-line meta with the count first (`2 beers · maker`), so a
+  long maker is what gets cut.
+- **Insights blocks** (N-33), computed from the rows between the `nx` markers:
+  - **AI read**: sparkle, `Written by AI · Nov 30`, `Rewrite`, a name and two sentences.
+  - **Shape**: five columns in band colours with their counts.
+  - **Standouts**: up to two tiles (`7 of 12 · Cocktail bar · In your top two bands`), each with a
+    band-mix bar.
+  - **Try this next**: a rail of nearby places not on the list, each with its reason
+    (`Like Saint Agnes Cocktail Club, which you ranked Outstanding`).
+  - **Kinds you rank highest**, **Cities you rank highest**: rows of name, count and band-mix bar,
+    ordered by share in the top two bands.
+  - **Added by month**: twelve bars ending at the newest add, the peak in ink.
+  - **More from the AI**, then the `Your taste profile` door.
+
+## States
+
+| State | What it shows |
+|---|---|
+| `list` | The 113-place list, as on Tier-list. |
+| `link` | The list opened from a link. |
+| `empty` | Dashed add tile, `Nothing ranked yet`, no dock. |
+| `drink` | The `Add a beer` sheet. |
+| `insights` (new) | Every Insights block, populated. |
+| `insights-loading` | `Reading 113 places` with a skeleton in the AI card. The charts are already drawn: they do not wait for the AI. |
+| `insights-off` | `AI insights are off`, `Your charts still update`, then the charts. |
+| `insights-few` (new) | `Insights start at 3 places`, a 3-step meter, a solid `Add a place`, the taste-profile door. No charts. |
+| `add-error` | `Couldn't load suggestions`, `Search still works`, `Try again`. |
+| `place-failed` | `Couldn't save the spot`, `Start over`, `Try again`. |
+
+## Doors
+
+- A Shape column: Rankings, scrolled to that band.
+- A Standouts tile, a kind row, a city row: the list filtered to it (Tier-list board).
+- `Show all 14`: the full kinds list in place.
+- A Try this next card: the place page. `Want to try`: saves it.
+- `Rewrite`: asks the AI again (the card goes to its loading state).
+- `Add a place` in the too-few state: the add sheet.
+- `Your taste profile`: the taste profile page.
+
+## Honesty rules for Insights
+
+The same as Tier-list: nothing below 3 places; a group needs 4 places to be ranked and 8 to stand
+out; a standout must be 1.5 times the list's own share; a section with nothing to say is not drawn.
+Added by month needs adds in 3 or more months. The AI's words are the only part not computed, and
+they carry the sparkle and a date.
+
+## Rejected
+
+- Waiting for the AI before showing anything: the charts are facts and can show at once.
+- A sentence explaining why there are no insights: the meter shows how far there is to go.
+- Teal on the AI byline: teal is action only.
+- Putting the full filter sheet on this board too: one board draws it, this one links to it.
+
+## Rules sibling boards keep
+
+- The cast block (PLACES, NEARBY, INSIGHTS) and the `nx` block are byte-identical with Tier-list.
+  Change both or neither.
+- Charts never wait on the AI, and the AI card is the only block with a loading state.
+- A count in a heading follows the heading (`Shape 113 places`).

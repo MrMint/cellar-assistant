@@ -1,0 +1,2876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Combined · Cellar flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,textarea{font:inherit;color:inherit;margin:0}
+h1,h2,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+
+.t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2,.q2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.q3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.q4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.q5{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.q6{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}
+.s16{width:16px;height:16px}
+.s20{width:20px;height:20px}
+.s24{width:24px;height:24px}
+.s28{width:28px;height:28px}
+.so{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{display:block;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+
+.scroll{position:absolute;left:0;right:0;top:0;bottom:64px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar,.pscroll::-webkit-scrollbar{display:none}
+
+.hdr{display:flex;align-items:center;gap:2px;height:52px;padding:6px 16px 0 6px}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.ttl{flex:1;min-width:0;display:flex}
+.ttl-b{min-width:0;max-width:100%;min-height:46px;padding:0 6px 0 2px;display:flex;flex-direction:column;justify-content:center;border-radius:8px}
+.view{flex:none;display:flex;height:46px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.vbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.vbtn.on{background:var(--sel);color:var(--ink)}
+
+.bar{position:sticky;top:0;z-index:3;display:flex;flex-direction:column;gap:6px;padding:6px 16px 6px;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar)}
+.find,.filt{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field:focus-within{border-color:var(--act-ink)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder,.note::placeholder,.inp::placeholder{color:var(--ink-3);opacity:1}
+.clr{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.sortb{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sortb .ic{color:var(--ink-3)}
+.chip{width:60px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
+.chip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.strip{flex:1;min-width:0;height:46px;display:flex;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.seg{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.seg.on{background:var(--sel);color:var(--ink)}
+.ctop{display:flex;align-items:center;gap:4px}
+
+.list{padding:8px 16px 28px}
+.grid{animation:fade-in var(--d-photo,220ms) linear both}
+
+.tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:scale(.965);transition-duration:var(--d-hold,380ms)}
+.tile:has(.tmain:focus-visible),.rowt:has(.rmain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.tmain:focus-visible,.rmain:focus-visible{outline:0}
+.tmain,.rmain{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tmain{width:100%;flex:1;display:flex;flex-direction:column}
+.ph{position:relative;display:block;height:169px;flex:none;background:var(--raised);overflow:hidden}
+.ph img,.rph img,.hero img,.nb-ph img,.pk-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.pimg{opacity:0;transition:opacity var(--d-photo,220ms) linear}
+.pimg.in{opacity:1}
+.pimg.bad{visibility:hidden}
+.away .ph,.away .rph{visibility:hidden}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.lbl{width:52%;height:58%;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.lbl svg{width:44%;height:auto;aspect-ratio:1;stroke-width:1.25}
+.rph .lbl{width:60%;height:60%;border-radius:6px}
+.hero .noph{flex-direction:column;gap:20px}
+.hero .lbl{width:150px;height:170px;flex:none}
+.hero .lbl svg{stroke-width:1}
+.pill{position:absolute;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.openb{left:8px;bottom:10px}
+.qty{left:8px;top:8px}
+.hrt{position:absolute;right:0;bottom:38px;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:11px;color:var(--ink-3)}
+.hrt i{display:flex}
+.hrt .ic{width:18px;height:18px}
+.hrt.on{color:var(--heart)}
+.hrt.on .ic,.pfav.on .ic,.fav.on .ic{fill:currentColor}
+.tx{display:flex;flex-direction:column;flex:1;min-height:69px;padding:5px 12px 6px}
+.txb{margin-top:auto;padding-top:2px;display:flex;flex-direction:column;gap:2px}
+.sk .tx{display:block;height:69px}
+.txi{display:block;height:40px;overflow:hidden}
+.ev-w{flex:none;color:var(--ink-3)}
+.subl{height:17px;margin-right:26px;display:flex;align-items:center;gap:6px;color:var(--glyph)}
+.foot{flex:none;height:45px;display:flex;align-items:center;gap:8px;padding:0 10px 0 11px;border-top:1px solid var(--rule);background:var(--raised);white-space:nowrap;overflow:hidden}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px}
+.st-on{position:absolute;left:0;top:0;height:15px;display:block;overflow:hidden;color:var(--gold)}
+.stars.lg,.stars.lg svg{width:90px;height:18px}
+.stars.lg .st-on{height:18px}
+.st-on.oth{color:var(--ink-2)}
+.avg{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.avgm{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-2)}
+.avgm .t-cap{color:var(--ink-3)}
+
+.sm{width:160px;flex:none}
+.sm .ph{height:146px}
+.sm .foot{height:40px}
+.sm .hrt{bottom:33px}
+.tile.wide{grid-column:span 2}
+.wbody{display:flex;align-items:stretch;height:169px;flex:none}
+.wbody .ph{width:169px}
+.wide .tx{min-height:0}
+.wnote{flex:1;min-width:0;display:flex;align-items:center;padding:12px 14px;text-align:left;border-left:1px solid var(--rule);color:var(--ink);white-space:normal;text-wrap:balance}
+.wdate{margin-left:auto}
+.sm .stars.lg,.sm .stars.lg svg{width:75px;height:15px}
+.sm .stars.lg .st-on{height:15px}
+
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;grid-auto-flow:row dense}
+.rows{display:flex;flex-direction:column;gap:8px}
+.rail{display:flex;gap:12px;margin:0 -16px;padding:0 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding-left:16px}
+.rail::-webkit-scrollbar{display:none}
+.rail>*{scroll-snap-align:start}
+.sec{display:flex;flex-direction:column}
+.sec+.sec{margin-top:12px}
+.sec-h{position:sticky;top:107px;z-index:2;display:flex;align-items:center;height:34px;flex:none;margin:-4px -16px 4px;padding:0 16px;background:var(--bg)}
+.sec-b{flex:1;min-width:0;height:44px;margin:-5px 0;display:flex;align-items:center;gap:8px;border-radius:8px}
+.sec-b .t-head{flex:0 1 auto}
+.sec-r{margin-left:auto;flex:none;display:flex;align-items:center;color:var(--act-ink)}
+.sec-r.jmp{color:var(--glyph)}
+.rec{flex:none;display:flex;align-items:center;gap:4px;color:var(--ink)}
+.rec .sf{width:14px;height:14px;color:var(--gold)}
+
+.rowt{position:relative;display:flex;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.rmain{flex:1;min-width:0;display:flex}
+.rph{position:relative;display:block;width:92px;min-height:92px;flex:none;background:var(--raised);overflow:hidden}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:9px 4px 9px 12px}
+.rmeta{display:flex;align-items:center;gap:8px;min-height:20px}
+.fav{width:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.fav.on,.pfav.on{color:var(--heart)}
+
+.sk{animation:breathe var(--d-skel,1300ms) ease-in-out infinite both}
+.skb{display:block;height:12px;border-radius:4px;background:var(--skel)}
+.foot .skb{background:var(--sel)}
+.sk .txi{padding-top:4px}
+.sk .txi .skb+.skb{margin-top:10px;height:10px}
+.skc{display:block;height:44px;border-radius:8px;background:var(--card);border:1px solid var(--hair)}
+.ghostt{display:block;height:285px;border:1px dashed var(--dash);border-radius:8px}
+.ghostt.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-color:var(--act-ink);color:var(--ink)}
+.gplus{width:52px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--act-ink);color:var(--act-ink)}
+
+.endnote{padding:20px 0 0;text-align:center}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:56px 8px 24px;text-align:center;color:var(--glyph)}
+.empty p{color:var(--ink)}
+
+.page{position:absolute;left:0;right:0;top:0;bottom:64px;z-index:4}
+.pgbg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;background:var(--bg)}
+.pscroll{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.pbar{position:absolute;left:0;right:0;top:0;z-index:2;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px}
+.pbar::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar);opacity:0;transition:opacity var(--d-bar,200ms) linear}
+.pbar.stuck::before{opacity:1}
+.circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass);transition:opacity var(--d-bar,200ms) linear}
+.circ .ic{position:relative}
+.pbar.stuck .circ::before{opacity:0}
+.pbar.stuck .circ{color:var(--ink)}
+.page:has(.hero .noph) .pbar .circ{color:var(--ink)}
+.page:has(.hero .noph) .pbar .circ::before{background:var(--card)}
+.pbar-t{position:relative;flex:1;min-width:0;text-align:center;opacity:0;transform:translateY(6px);transition:opacity var(--d-bar,200ms) linear,transform var(--d-bar,200ms) var(--e-out,ease-out)}
+.pbar.stuck .pbar-t{opacity:1;transform:none}
+.hero{position:relative;height:365px;background:var(--raised);overflow:hidden;transform-origin:0 0}
+.fin .hero img{opacity:.45}
+.fade{position:absolute;left:0;right:0;bottom:0;height:88px;display:block;background:linear-gradient(transparent,var(--bg))}
+.pbody{position:relative;display:flex;flex-direction:column;gap:16px;margin-top:-24px;padding:0 16px 32px}
+.tease{display:flex;align-items:flex-end;gap:8px;width:100%;min-height:44px;margin:-11px 0 -5px;padding:5px 0;border-radius:8px}
+.tease>span{flex:1;min-width:0}
+.tease .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.tease.open .ic{transform:rotate(180deg)}
+.tease .ic{color:var(--act-ink);margin-bottom:1px}
+.pt{display:flex;align-items:flex-start;gap:4px}
+.pt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pfav{width:44px;height:44px;flex:none;margin:-8px -10px 0 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-3)}
+
+.verdict{display:flex;flex-direction:column;gap:4px}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:17px}
+.rt{position:relative;display:flex;align-items:center;height:48px;flex:none;margin:0 -16px;padding:0 16px 0 12px}
+.rring{position:absolute;left:8px;right:8px;top:0;bottom:0;display:block;border-radius:8px;pointer-events:none}
+.rin:focus-visible+.rring{outline:2px solid var(--act-ink)}
+.rst{position:relative;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.rst svg{width:40px;height:40px;stroke-width:1}
+.rst-on{position:absolute;left:4px;top:4px;height:40px;display:block;overflow:hidden;color:var(--gold)}
+.rnum{margin-left:10px}
+.rin{position:absolute;left:0;top:0;width:264px;height:48px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.rin::-webkit-slider-thumb,.lin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:44px}
+.rin::-moz-range-thumb,.lin::-moz-range-thumb{width:2px;height:44px;border:0}
+.quote{display:block;width:100%;min-height:44px;padding:4px 0 2px;border-radius:8px;color:var(--ink)}
+.vfoot{display:flex;align-items:center;min-height:44px;margin:-4px 0 -12px}
+.note{display:block;width:100%;height:112px;flex:none;resize:none;margin-top:6px;padding:9px 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.note:focus-visible,.inp:focus-visible{outline:0;border-color:var(--act-ink)}
+
+.card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.crow{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;margin:-4px 0}
+.crow-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.go{margin-left:auto;color:var(--glyph)}
+.lv{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lbar{position:relative;height:44px;margin:-8px 0 -10px}
+.ltrack{position:absolute;left:12px;right:12px;top:16px;height:12px;display:block;border-radius:6px;background:var(--sel);overflow:hidden}
+.ltrack i{display:block;width:100%;height:100%;background:var(--ink-2);transform-origin:0 50%}
+.lthumb{position:absolute;left:0;top:10px;width:24px;height:24px;display:block;border-radius:12px;background:var(--on-glass);box-shadow:0 0 0 1px var(--k-edge),0 1px 4px var(--scrim-pk);pointer-events:none}
+.glide .ltrack i,.glide .lthumb{transition:transform var(--d-level,450ms) var(--e-io,ease-in-out)}
+.lin{position:absolute;left:12px;top:0;width:calc(100% - 24px);height:44px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.lin:focus-visible+.lthumb{outline:2px solid var(--act-ink);outline-offset:2px}
+.two{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:-4px -10px -10px 0}
+.hist{display:flex;flex-direction:column;margin:-2px 0}
+.ev{position:relative;display:flex;align-items:center;gap:12px;min-height:40px}
+.ev.in{animation:land var(--d-land,320ms) var(--e-out,ease-out) both}
+.ev+.ev::before{content:'';position:absolute;left:15.5px;top:-6px;width:1px;height:12px;background:var(--dash)}
+.ev-d{width:28px;height:28px;margin:0 2px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--raised);border:1px solid var(--edge);color:var(--ink-2)}
+.ev-d.you{color:var(--gold)}
+.ev-d.you .ic{fill:currentColor}
+.ev-t{flex:1;min-width:0}
+.ev-n{margin-left:8px;color:var(--ink-3)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fct{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+.psec{display:flex;flex-direction:column;gap:8px}
+.chead{display:flex;align-items:baseline;gap:8px;min-height:28px}
+.chead .tbtn{align-self:center;margin:-12px -10px -12px auto}
+.jgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.jl{height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.jr{flex:none;display:flex;align-items:center;gap:12px}
+.faces{display:flex;flex:none}
+.faces .ava+.ava{margin-left:-14px}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
+.eavg{display:flex;align-items:baseline;gap:8px}
+.rev{display:flex;align-items:center;gap:10px;min-height:40px}
+.rev-n{flex:1;min-width:0;display:flex;flex-direction:column}
+.mk{flex-direction:row;align-items:center;gap:12px;width:100%;min-height:70px}
+.mk-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mono{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);border:1px solid var(--edge);color:var(--ink)}
+.pnav{display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.nb{min-width:0;height:66px;display:flex;align-items:center;gap:10px;padding-right:8px;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.nb-ph{position:relative;display:block;width:64px;height:64px;flex:none;background:var(--raised);overflow:hidden}
+.nb-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;cursor:default;background:var(--scrim);animation:fade-in var(--d-sheet-in,300ms) linear both}
+.sheet{position:relative;max-height:788px;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;overflow:hidden;animation:sheet-in var(--d-sheet-in,300ms) var(--e-out,ease-out) both}
+.scrim.swap .scrim-x{animation:none}
+.scrim.out .scrim-x{animation:fade-out var(--d-sheet-out,200ms) linear both}
+.scrim.out .sheet{animation:sheet-out var(--d-sheet-out,200ms) var(--e-in,ease-in) both}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 16px 16px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sheet-in::-webkit-scrollbar{display:none}
+.sheet-h{display:flex;align-items:baseline;gap:8px;padding:4px 0 0}
+.sheet-h .tbtn{align-self:center;margin:-8px -10px -8px auto}
+
+.pk{padding:0 16px 16px}
+.pk .scrim-x{background:var(--scrim-pk)}
+.peek{position:relative;display:flex;flex-direction:column}
+.pk-top{display:flex;align-items:center;justify-content:space-between;height:52px;padding-left:2px;color:var(--on-glass)}
+.pk-ph{position:relative;display:block;height:335px;flex:none;background:var(--raised);border-radius:16px 16px 0 0;overflow:hidden;transform-origin:0 0}
+.pk-body{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;background:var(--card);border:1px solid var(--edge);border-top:0;border-radius:0 0 16px 16px}
+.pk-v{display:flex;align-items:center;gap:8px;min-height:28px}
+.pk-lv{display:flex;align-items:center;gap:12px}
+.pk-l{flex:1;min-width:0}
+
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-press,130ms) var(--e-out,ease-out),opacity var(--d-press,130ms) linear}
+.solid{background:var(--act);color:var(--on-act)}
+.solid[aria-disabled="true"]{opacity:.4;cursor:default}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.ci{flex:none;width:148px}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-press,130ms) linear}
+.undo{margin:-14px -10px -14px 0}
+.pull{margin-left:-10px}
+
+.acts{display:flex;gap:8px}
+.way{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink)}
+.way .lead{color:var(--act-ink)}
+.way.dng,.way.dng .lead{color:var(--dng)}
+.inp{display:block;width:100%;height:48px;flex:none;padding:0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.lab{display:flex;flex-direction:column;gap:4px;min-width:0}
+.kchip{height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2)}
+.kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.rule{display:block;height:1px;flex:none;background:var(--rule)}
+.opt{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink-2)}
+.opt.on{color:var(--ink)}
+.step{display:flex;align-items:center;justify-content:center;gap:20px}
+.sq{width:48px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.sq[aria-disabled="true"],.seg[aria-disabled="true"],.vbtn[aria-disabled="true"]{opacity:.4;cursor:default}
+
+.toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);transition:opacity var(--d-toast-out,160ms) linear,transform var(--d-toast-out,160ms) var(--e-in,ease-in)}
+.toast .tbtn{color:var(--toast-act)}
+.toast.out{opacity:0;transform:translateY(8px)}
+
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:64px;display:flex;align-items:stretch;padding:0 4px;background:var(--card);border-top:1px solid var(--hair)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);transition:opacity var(--d-press,130ms) linear}
+.tab.on{color:var(--ink)}
+.tab.me{gap:1px}
+.plus{width:52px;height:44px;flex:none;align-self:center;margin:0 2px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--act);color:var(--on-act);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.ava.oth{background:var(--raised);border-color:var(--edge);color:var(--ink-3)}
+
+.chip:active,.seg:active,.sortb:active,.vbtn:active,.way:active,.opt:active,.kchip:active,.back:active,.ttl-b:active,.clr:active,.nb:active,.sq:active,.ghost:active,.jl:active{background:var(--raised)}
+.chip.on:active,.seg.on:active,.vbtn.on:active,.kchip.on:active{background:var(--sel)}
+.solid:active,.plus:active,.circ:active,.sq:active,.gplus:active{transform:scale(.95)}
+.solid:active{opacity:.85}
+.solid[aria-disabled="true"]:active{transform:none;opacity:.4}
+.sq[aria-disabled="true"]:active,.seg[aria-disabled="true"]:active,.vbtn[aria-disabled="true"]:active{transform:none;opacity:.4;background:none}
+.tbtn:active,.tab:active,.crow:active,.tease:active,.quote:active,.sec-b:active{opacity:.6}
+.hrt .ic,.pfav .ic,.fav .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.hrt:active .ic,.pfav:active .ic,.fav:active .ic{transform:scale(.82)}
+.way:focus-visible,.opt:focus-visible,.seg:focus-visible,.vbtn:focus-visible,.nb:focus-visible,.scrim-x:focus-visible{outline-offset:-2px}
+.tab:focus-visible{outline-offset:-4px;border-radius:8px}
+
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes land{from{opacity:0;transform:translateY(-12px)}}
+@media (prefers-reduced-motion:reduce){
+.sk,.grid,.scrim-x,.sheet,.scrim.out .scrim-x,.scrim.out .sheet,.ev.in{animation:none}
+.tile,.rowt,.btn,.circ,.sq,.plus,.pimg,.toast,.pbar::before,.circ::before,.pbar-t,.glide .ltrack i,.glide .lthumb{transition:none}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:none}
+.pimg{opacity:1}
+}
+
+/* ==== round A · kit rules §5 (round-a/kit-rules.md), pasted as written ==== */
+/* rule 1 · a count on a heading sits right after the heading; the right end is for the section's one action */
+.sec-h{align-items:baseline;padding-top:8px}
+.sec-h h2{flex:0 1 auto;min-width:0;margin:0}
+.sec-h .tbtn{margin-left:auto}
+/* rule 1 · a person's thing: one 32 px avatar leads the meta block and spans its two lines; never inside a line */
+.cmeta{display:flex;align-items:center;gap:8px;min-width:0}
+.cmeta>span:last-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+/* rule 4 · a tile's name block is always two lines high; the two meta lines under it are always there */
+.tx{flex:none;min-height:0;gap:2px;padding:8px 12px 10px}
+.nm2{height:40px}
+/* rule 1 · the heart is the last mark of the verdict foot, never beside text */
+.foot .hrt{position:static;flex:none;margin:0 -10px 0 auto}
+/* rule 4 · a row's name is one line; each line may end in one fixed mark (rank chip, or the owner's stars) */
+.rl{display:flex;align-items:center;gap:8px;min-width:0}
+.rl>.line1{flex:1}
+.rl .rk{margin:-2px 0}
+.chev{align-self:center;margin-right:10px;color:var(--ink-3)}
+/* ==== round A · cellars: what the kit's markup needs on this board ==== */
+/* this board's section heading is a sticky 44 px button; its count already follows the title */
+.sec-h{align-items:center;padding-top:0}
+.sk .tx{height:96px}
+/* N-06 · the verdict foot is the tile's last row: stars, score (or everyone's average), heart */
+.tile>.foot{gap:6px}
+.foot .hrt{justify-content:center;padding:0}
+.foot .avgm{flex:0 1 auto;overflow:hidden}
+.foot .wdate{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.foot .wdate+.hrt{margin-left:0}
+/* rows: the same 56 px row as Cellars-Shelves; name, then one meta line that may end in one mark */
+.rmain{min-height:56px;align-items:stretch}
+.rph{width:54px;min-height:54px}
+.rtx{gap:1px;padding:6px 10px}
+.rl .avgm{flex:none}
+/* ==== round A · cellars: the item page top (N-07, N-08, W-14). The same block on Cellar-flow, Cellars-Bottles and Cellars-Pour ==== */
+/* a photo gets a 240 px hero; an item with no photo gets no hero, only room for the glass discs */
+.hero{height:240px}
+.hero.bare{height:56px;background:none}
+.hero.bare .fade{display:none}
+.hero.bare+.pbody{margin-top:8px}
+/* W-14 · the photo door on a photo is a glass chip: the same ink on glass in both themes */
+.hchip{position:absolute;right:12px;bottom:36px;height:32px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.hchip::after{content:'';position:absolute;left:0;right:0;top:-6px;bottom:-6px}
+.hchip .ic{width:16px;height:16px}
+/* with no photo the plate beside the name is the photo door */
+.pt{gap:12px}
+.pplate{width:64px;height:64px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;background:var(--card);border:1px dashed var(--edge-2);color:var(--ink-2)}
+.pplate .ic{width:24px;height:24px;color:var(--glyph)}
+button.pplate:active{background:var(--raised)}
+.pt-t{gap:4px;align-self:center}
+/* N-07 · the description sits under the name, before the verdict: body text, three lines, then More */
+.pdesc{display:flex;flex-direction:column;align-items:flex-start;margin-top:-4px}
+.pdesc p{margin:0}
+.pdesc .tbtn{margin-top:-6px;margin-bottom:-12px}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* N-08 · the verdict row: five 44 px stars, the score, and the heart as its last mark (kit §1.6) */
+.rst{width:44px}
+.rst-on{left:2px}
+.rin{width:242px}
+.rt .pfav,.rt .bigh{position:relative;margin:0 -10px 0 auto}
+span.pplate{border-style:solid}
+/* round A · revision: the Cellars-Pour bottle block (RA-14), aria-disabled (RA-4), a scrolled step (RA-13) */
+[aria-disabled="true"]{pointer-events:none}
+.bot{gap:8px}
+.lbar.ro{height:28px;margin:-6px 0 -8px}
+.lbar.ro .ltrack{left:0;right:0;top:8px}
+.bot .lbar.ro{margin:-4px 0 -6px}
+.opened{display:flex;align-items:center;gap:4px;min-height:44px;padding-right:6px;border-radius:8px;color:var(--ink-3)}
+.opened .ic{color:var(--glyph)}
+.opened:active{background:var(--raised)}
+.botrs{display:flex;flex-direction:column;margin:-4px 0 -6px}
+.botr{display:flex;align-items:center;gap:8px;min-height:44px;margin-right:-10px}
+.botr .opened{flex:1;min-width:0;padding-right:0}
+.botr .opened .line1{flex:0 1 auto}
+.botr.solo{margin:0 0 0 -10px}
+.bot .crow{margin:-2px 0 -4px}
+.bot .mono{width:32px;height:32px;color:var(--ink-2)}
+.cmpb{min-height:44px;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:8px;color:var(--ink-2);margin:-14px -8px -14px 0}
+.cmpb .ic{color:var(--glyph);margin-left:6px}
+.cmpb .t-cap{color:var(--ink-3)}
+.cmpb:active{background:var(--raised)}
+.rhead h2{margin:0}
+.psec{gap:6px}
+.psec .card .crow{margin:-6px 0}
+.seen{flex-direction:row;align-items:center;gap:12px}
+.seen p{flex:1;min-width:0}
+.pscroll.at-foot .pbody>:last-child{scroll-initial-target:nearest}
+</style>
+</helmet>
+
+<div class="app {{themeCls}}" style="width: 390px; height: 844px" ref="{{setApp}}">
+
+<main class="scroll" ref="{{setScroller}}">
+
+<header class="hdr">
+<button class="back" aria-label="Back to Cellars" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<h1 class="ttl"><button class="ttl-b" onClick="{{go.cellar}}"><span class="t-title line1">{{cel.name}}</span><sc-if value="{{total.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{total.text}}</span></sc-if><sc-if value="{{isLoading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 72px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
+<button class="tbtn t-head" aria-label="{{cel.editAria}}" onClick="{{cel.edit}}">Edit</button>
+<sc-if value="{{hasView}}" hint-placeholder-val="{{true}}"><div class="view" role="group" aria-label="Tile">
+<button class="vbtn {{view.cardCls}}" aria-label="Photo cards" aria-pressed="{{view.cardOn}}" onClick="{{view.card}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button>
+<button class="vbtn {{view.rowCls}}" aria-label="Rows" aria-pressed="{{view.rowOn}}" onClick="{{view.row}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button>
+</div></sc-if>
+</header>
+
+<sc-if value="{{hasBar}}" hint-placeholder-val="{{true}}">
+<div class="bar" ref="{{setBarEl}}">
+<div class="find">
+<div class="field">
+<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<input class="t-body" type="text" placeholder="{{cel.search}}" aria-label="{{cel.searchAria}}" autoComplete="off" value="{{q}}" onChange="{{onQ}}">
+<sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
+</div>
+<button class="sortb" aria-label="{{sort.aria}}" onClick="{{openSort}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">{{sort.short}}</span></button>
+</div>
+<sc-if value="{{hasFilt}}" hint-placeholder-val="{{true}}">
+<div class="filt">
+<button class="chip {{open.cls}}" aria-label="{{open.aria}}" aria-pressed="{{open.on}}" onClick="{{open.toggle}}"><span class="t-head num">{{open.n}}</span><span class="t-micro">Open</span></button>
+<div class="strip" role="group" aria-label="Type">
+<button class="seg {{allSeg.cls}}" aria-label="{{allSeg.aria}}" aria-pressed="{{allSeg.on}}" onClick="{{allSeg.pick}}"><span class="t-head num">{{allSeg.n}}</span><span class="t-micro">All</span></button>
+<sc-for list="{{kinds}}" as="k" hint-placeholder-count="1">
+<button class="seg {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.toggle}}"><span class="t-head num">{{k.n}}</span><span class="t-micro">{{k.word}}</span></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isLoading}}" hint-placeholder-val="{{false}}">
+<div class="filt sk" aria-hidden="true"><span class="skc" style="width: 60px; flex: none"></span><span class="skc" style="flex: 1"></span></div>
+</sc-if>
+</div>
+</sc-if>
+
+<div class="list" ref="{{setListEl}}">
+
+<sc-if value="{{isLoading}}" hint-placeholder-val="{{false}}">
+<div class="grid2" role="status" aria-label="{{cel.loading}}">
+<sc-for list="{{skel}}" as="k" hint-placeholder-count="6">
+<div class="tile sk" style="animation-delay: {{k.delay}}">
+<span class="ph"></span>
+<span class="tx"><span class="txi"><span class="skb" style="width: 104px"></span><span class="skb" style="width: 68px"></span></span></span>
+<span class="foot"><span class="skb" style="width: 90px"></span></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{isError}}" hint-placeholder-val="{{false}}">
+<div class="empty" role="alert">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg>
+<p class="t-head">{{cel.error}}</p>
+<span class="t-cap sub">You’re offline</span>
+<button class="btn ghost t-head" style="flex: none" onClick="{{retry}}">Try again</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isBare}}" hint-placeholder-val="{{false}}">
+<div class="empty">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg>
+<p class="t-head">{{cel.bare}}</p>
+<button class="btn solid t-head" style="flex: none" onClick="{{openAdd}}">Add an item</button>
+</div>
+</sc-if>
+
+<sc-if value="{{hasSecs}}" hint-placeholder-val="{{true}}">
+<div class="grid">
+<sc-for list="{{secs}}" as="g" hint-placeholder-count="1">
+<section class="sec" aria-label="{{g.aria}}" data-sec="{{g.key}}">
+<sc-if value="{{g.hasHead}}" hint-placeholder-val="{{false}}">
+<div class="sec-h">
+<sc-if value="{{g.acts}}" hint-placeholder-val="{{true}}"><button class="sec-b" aria-label="{{g.actAria}}" onClick="{{g.act}}"><span class="t-head line1">{{g.title}}</span><span class="t-cap muted num">{{g.count}}</span><sc-if value="{{g.hasRec}}" hint-placeholder-val="{{false}}"><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-cap num">{{g.rec}}</span></span></sc-if><sc-if value="{{g.hasLink}}" hint-placeholder-val="{{false}}"><span class="sec-r t-head">See all</span></sc-if><sc-if value="{{g.hasJump}}" hint-placeholder-val="{{true}}"><span class="sec-r jmp"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"></path></svg></span></sc-if></button></sc-if>
+<sc-if value="{{g.plain}}" hint-placeholder-val="{{false}}"><span class="sec-b"><span class="t-head line1">{{g.title}}</span><span class="t-cap muted num">{{g.count}}</span></span></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{g.isCard}}" hint-placeholder-val="{{true}}">
+<div class="{{g.boxCls}}">
+<sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="6">
+<sc-if value="{{b.std}}" hint-placeholder-val="{{true}}">
+<article class="tile {{b.cls}}" data-id="{{b.did}}">
+<button class="tmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
+<span class="ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+<sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="pill qty t-micro num">{{b.qtyText}}</span></sc-if>
+<sc-if value="{{b.open}}" hint-placeholder-val="{{false}}"><span class="pill openb t-micro num">{{b.openText}}</span></sc-if>
+</span>
+<span class="tx">
+<span class="t-head clamp2 nm2">{{b.title}}</span>
+<span class="t-cap sub num line1">{{b.m1}}</span>
+<span class="t-cap muted line1">{{b.m2}}</span>
+</span>
+</button>
+<div class="foot">
+<sc-if value="{{b.showStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starWs}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if>
+<sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="t-head num">{{b.starsText}}</span></sc-if>
+<sc-if value="{{b.showAvg}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span><span class="t-cap num line1">{{b.avgSub}}</span></span></sc-if>
+<button class="hrt {{b.favCls}}" aria-label="{{b.favAria}}" aria-pressed="{{b.fav}}" onClick="{{b.toggleFav}}"><i><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</div>
+</article>
+</sc-if>
+<sc-if value="{{b.wide}}" hint-placeholder-val="{{false}}">
+<article class="tile wide {{b.cls}}" data-id="{{b.did}}">
+<button class="tmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
+<span class="wbody">
+<span class="ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+<sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="pill qty t-micro num">{{b.qtyText}}</span></sc-if>
+<sc-if value="{{b.open}}" hint-placeholder-val="{{false}}"><span class="pill openb t-micro num">{{b.openText}}</span></sc-if>
+</span>
+<span class="wnote"><span class="{{b.noteCls}}">{{b.noteQ}}</span></span>
+</span>
+<span class="tx">
+<span class="t-head clamp2">{{b.title}}</span>
+<span class="t-cap sub num line1">{{b.meta}}</span>
+</span>
+</button>
+<div class="foot">
+<sc-if value="{{b.showStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starWs}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if>
+<sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="t-head num">{{b.starsText}}</span></sc-if>
+<sc-if value="{{b.showAvg}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span><span class="t-cap num line1">{{b.avgSub}}</span></span></sc-if>
+<span class="t-cap muted num wdate">{{b.notedOn}}</span>
+<button class="hrt {{b.favCls}}" aria-label="{{b.favAria}}" aria-pressed="{{b.fav}}" onClick="{{b.toggleFav}}"><i><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</div>
+</article>
+</sc-if>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{g.isRow}}" hint-placeholder-val="{{false}}">
+<div class="rows">
+<sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="8">
+<article class="rowt {{b.cls}}" data-id="{{b.did}}">
+<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
+<span class="rph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx">
+<span class="rl"><span class="t-head line1">{{b.title}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.rmeta}}</span><sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starWs}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><sc-if value="{{b.showAvg}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span></span></sc-if></span>
+</span>
+</button>
+</article>
+</sc-for>
+</div>
+</sc-if>
+</section>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{isEmpty}}" hint-placeholder-val="{{false}}">
+<div class="empty">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6M8.8 8.8l4.4 4.4M13.2 8.8l-4.4 4.4"></path></svg>
+<p class="t-head">{{empty.text}}</p>
+<sc-if value="{{empty.canAdd}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" style="flex: none" onClick="{{empty.add}}">{{empty.addText}}</button></sc-if>
+<button class="tbtn t-head" onClick="{{clearAll}}">{{empty.allText}}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{hasEnd}}" hint-placeholder-val="{{true}}"><p class="endnote t-cap muted num">{{endNote}}</p></sc-if>
+
+</div>
+</main>
+
+<sc-if value="{{hasPage}}" hint-placeholder-val="{{false}}">
+<section class="page {{pg.pageCls}}" aria-label="{{pg.title}}" ref="{{setPageRoot}}">
+<span class="pgbg" aria-hidden="true"></span>
+<div class="pscroll {{pg.atCls}}" ref="{{setPageEl}}" onScroll="{{onPageScroll}}">
+
+<div class="hero {{pg.heroCls}}">
+<sc-if value="{{pg.noPhoto}}" hint-placeholder-val="{{true}}"><span class="noph" aria-hidden="true"></span></sc-if>
+<sc-if value="{{pg.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{pg.photo}}" alt="" draggable="false"><button class="hchip t-cap" onClick="{{go.photo}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Update photo</button></sc-if>
+<span class="fade" aria-hidden="true"></span>
+</div>
+
+<div class="pbody">
+
+<div class="pt">
+<sc-if value="{{pg.noPhoto}}" hint-placeholder-val="{{true}}"><button class="pplate" aria-label="Add a photo" onClick="{{go.photo}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg><span class="t-micro">Add photo</span></button></sc-if>
+<div class="pt-t">
+<h1 class="t-title">{{pg.title}}</h1>
+<p class="t-cap sub num line1">{{pg.meta}}</p>
+</div>
+</div>
+
+<sc-if value="{{pg.hasDesc}}" hint-placeholder-val="{{true}}"><div class="pdesc"><p class="t-body sub {{pg.descCls}}">{{pg.desc}}</p><sc-if value="{{pg.descMore}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head pull" aria-expanded="{{pg.descOpen}}" onClick="{{pg.toggleDesc}}">{{pg.descWord}}</button></sc-if></div></sc-if>
+
+<section class="verdict" aria-label="Your rating and note">
+<div class="rhead"><span class="t-micro muted num">{{pg.rateHead}}</span><sc-if value="{{pg.showCmp}}" hint-placeholder-val="{{false}}"><button class="cmpb" aria-label="{{pg.cmpAria}}" onClick="{{pg.openCmp}}"><sc-if value="{{pg.hasFr}}" hint-placeholder-val="{{true}}"><span class="t-cap">Friends</span><span class="t-head num">{{pg.frAvg}}</span></sc-if><sc-if value="{{pg.hasAll}}" hint-placeholder-val="{{true}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pg.allAvg}}</span><span class="t-cap num">{{pg.allN}}</span></sc-if></button></sc-if></div>
+<div class="rt">
+<sc-for list="{{pg.big}}" as="s" hint-placeholder-count="5">
+<span class="rst" aria-hidden="true"><svg class="so" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="rst-on" style="width: {{s.w}}"><svg class="sf" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span>
+</sc-for>
+<span class="t-score num rnum">{{pg.starsText}}</span>
+<input class="rin" type="range" min="0" max="5.5" step="0.5" aria-label="Your rating, in half stars up to 5" value="{{pg.rateVal}}" onChange="{{pg.onRate}}"><span class="rring" aria-hidden="true"></span>
+<button class="pfav {{pg.favCls}}" aria-label="{{pg.favAria}}" aria-pressed="{{pg.fav}}" onClick="{{pg.toggleFav}}"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button>
+</div>
+<sc-if value="{{pg.showNote}}" hint-placeholder-val="{{true}}"><button class="quote" aria-label="Edit your note" onClick="{{pg.editNote}}"><span class="t-quote">{{pg.noteQ}}</span></button></sc-if>
+<sc-if value="{{pg.editing}}" hint-placeholder-val="{{false}}">
+<textarea class="note t-body" placeholder="What did you think?" aria-label="Your note" ref="{{setNoteEl}}" value="{{pg.note}}" onChange="{{pg.onNote}}"></textarea>
+</sc-if>
+<sc-if value="{{pg.hasNoteBtn}}" hint-placeholder-val="{{true}}"><div class="vfoot"><button class="tbtn t-head pull" onClick="{{pg.noteBtn}}">{{pg.noteWord}}</button></div></sc-if>
+</section>
+
+<!-- In your cellar: the bottle block, drawn as Cellars-Pour draws it (RA-14) -->
+<sc-if value="{{pg.showBot}}" hint-placeholder-val="{{true}}">
+<section class="card bot" aria-label="In your cellar">
+<div class="lv">
+<span class="t-title num">{{pg.status}}</span>
+<sc-if value="{{pg.canCheck}}" hint-placeholder-val="{{true}}"><button class="btn solid ci t-head" onClick="{{pg.checkIn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l-1.5 16h-9zM6.6 10h10.8"></path></svg>Check in</button></sc-if>
+</div>
+<sc-if value="{{pg.finAsk}}" hint-placeholder-val="{{false}}"><div class="acts"><button class="btn ghost t-head" onClick="{{pg.notYet}}">Not yet</button><button class="btn solid t-head" onClick="{{pg.finished}}">Finished</button></div></sc-if>
+<sc-if value="{{pg.isOpen}}" hint-placeholder-val="{{false}}"><div class="lbar ro" role="img" aria-label="{{pg.levelAria}}"><span class="ltrack"><i style="transform: {{pg.leftS}}"></i></span></div></sc-if>
+<div class="botrs">
+<sc-for list="{{pg.rows}}" as="r" hint-placeholder-count="1"><div class="botr {{r.cls}}"><sc-if value="{{r.hasText}}" hint-placeholder-val="{{true}}"><button class="opened t-cap num" aria-label="{{r.aria}}" onClick="{{r.open}}"><span class="line1">{{r.text}}</span><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if><sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{r.act}}">{{r.actText}}</button></sc-if></div></sc-for>
+</div>
+<sc-if value="{{pg.hasCellars}}" hint-placeholder-val="{{true}}">
+<span class="rule" aria-hidden="true"></span>
+<sc-for list="{{pg.cellars}}" as="c" hint-placeholder-count="1"><button class="crow" aria-label="{{c.aria}}" onClick="{{c.go}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="crow-t"><span class="t-head line1">{{c.name}}</span><span class="t-cap muted num line1">{{c.fact}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-for>
+</sc-if>
+</section>
+</sc-if>
+
+<section class="psec" aria-label="Your rank">
+<div class="rhead"><span class="t-micro muted">Your rank</span></div>
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="crow" onClick="{{pg.openTier}}"><span class="crow-t"><span class="t-head line1">{{pg.tierTitle}}</span><span class="t-cap muted line1">{{pg.tierSub}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="lv"><span class="t-head">Not ranked</span><button class="btn ghost t-head" style="flex: none; padding: 0 14px" onClick="{{pg.openTier}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add to a list</button></div></sc-if>
+</section>
+
+<sc-if value="{{pg.hasOthers}}" hint-placeholder-val="{{false}}">
+<section class="card" aria-label="Everyone's reviews">
+<div class="ehead"><span class="t-micro muted">Everyone</span><sc-if value="{{pg.hasAvg}}" hint-placeholder-val="{{true}}"><span class="eavg"><span class="t-title num">{{pg.avgText}}</span><span class="t-cap muted num">{{pg.avgSub}}</span></span></sc-if></div>
+<sc-if value="{{pg.hasOthers}}" hint-placeholder-val="{{true}}">
+<div class="rev">
+<span class="faces" aria-hidden="true"><sc-for list="{{pg.faces}}" as="f" hint-placeholder-count="1"><span class="ava oth"><svg class="ic s16" viewBox="0 0 24 24"><path d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5.5 19a6.5 6.5 0 0 1 13 0"></path></svg></span></sc-for></span>
+<span class="rev-n"><span class="t-head line1">{{pg.othWho}}</span><sc-if value="{{pg.othMany}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">Their average</span></sc-if></span>
+<span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on oth" style="width: {{pg.othW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span>
+<span class="t-head num">{{pg.othScore}}</span>
+</div>
+</sc-if>
+</section>
+</sc-if>
+
+<section class="psec" aria-label="Your log">
+<div class="rhead"><h2 class="t-micro muted">Your log</h2></div>
+<div class="card">
+<sc-if value="{{pg.hasLogs}}" hint-placeholder-val="{{true}}"><button class="crow" onClick="{{pg.goLog}}"><span class="crow-t"><span class="t-head num">{{pg.logText}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<sc-if value="{{pg.logEmpty}}" hint-placeholder-val="{{false}}"><p class="t-body muted">No check-ins yet</p></sc-if>
+</div>
+</section>
+
+<section class="psec" aria-label="Seen at">
+<div class="rhead"><h2 class="t-micro muted">Seen at</h2></div>
+<div class="card seen"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"></path></svg></span><p class="t-body">Seen it on a menu?</p><button class="btn ghost t-head" style="flex: none; padding: 0 14px" onClick="{{pg.scanMenu}}">Scan a menu</button></div>
+</section>
+
+<section class="card" aria-label="About" ref="{{setAboutEl}}">
+<span class="t-micro muted">About</span>
+<div class="facts">
+<sc-for list="{{pg.facts}}" as="f" hint-placeholder-count="4"><span class="fct"><span class="t-micro muted">{{f.k}}</span><span class="t-head num">{{f.v}}</span></span></sc-for>
+</div>
+<span class="rule" aria-hidden="true"></span>
+<sc-if value="{{pg.hasTrk}}" hint-placeholder-val="{{false}}"><button class="crow" aria-label="{{pg.trkAria}}" onClick="{{pg.trkGo}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><span class="crow-t"><span class="t-head line1">{{pg.trkName}}</span><span class="t-cap muted num line1">{{pg.trkSub}}</span></span><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-head num">{{pg.trkMean}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<button class="crow" aria-label="{{pg.makerAria}}" onClick="{{pg.makerGo}}"><span class="mono t-head" aria-hidden="true">{{pg.makerMark}}</span><span class="crow-t"><span class="t-head line1">{{pg.maker}}</span><span class="t-cap muted num line1">{{pg.makerSub}}</span></span><sc-if value="{{pg.hasMakerRec}}" hint-placeholder-val="{{false}}"><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-head num">{{pg.makerRec}}</span></span></sc-if><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</section>
+
+<sc-if value="{{pg.hasMore}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="{{pg.moreHead}}">
+<div class="chead"><h2 class="t-head num">{{pg.moreHead}}</h2><sc-if value="{{pg.moreAll}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{pg.moreAria}}" onClick="{{pg.moreGo}}">See all</button></sc-if></div>
+<sc-if value="{{pg.moreRail}}" hint-placeholder-val="{{true}}">
+<div class="rail">
+<sc-for list="{{pg.more}}" as="b" hint-placeholder-count="3">
+<article class="tile {{b.cls}}" data-id="{{b.did}}">
+<button class="tmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
+<span class="ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+<sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="pill qty t-micro num">{{b.qtyText}}</span></sc-if>
+<sc-if value="{{b.open}}" hint-placeholder-val="{{false}}"><span class="pill openb t-micro num">{{b.openText}}</span></sc-if>
+</span>
+<span class="tx">
+<span class="t-head clamp2 nm2">{{b.title}}</span>
+<span class="t-cap sub num line1">{{b.m1}}</span>
+<span class="t-cap muted line1">{{b.m2}}</span>
+</span>
+</button>
+<div class="foot">
+<sc-if value="{{b.showStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starWs}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if>
+<sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="t-head num">{{b.starsText}}</span></sc-if>
+<sc-if value="{{b.showAvg}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span><span class="t-cap num line1">{{b.avgSub}}</span></span></sc-if>
+<button class="hrt {{b.favCls}}" aria-label="{{b.favAria}}" aria-pressed="{{b.fav}}" onClick="{{b.toggleFav}}"><i><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</div>
+</article>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{pg.moreRows}}" hint-placeholder-val="{{false}}">
+<div class="rows">
+<sc-for list="{{pg.more}}" as="b" hint-placeholder-count="2">
+<article class="rowt {{b.cls}}" data-id="{{b.did}}">
+<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
+<span class="rph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx">
+<span class="rl"><span class="t-head line1">{{b.title}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.rmeta}}</span><sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starWs}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><sc-if value="{{b.showAvg}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span></span></sc-if></span>
+</span>
+</button>
+</article>
+</sc-for>
+</div>
+</sc-if>
+</section>
+</sc-if>
+<sc-if value="{{pg.hasNav}}" hint-placeholder-val="{{true}}">
+<nav class="pnav" aria-label="{{cel.more}}">
+<span class="t-micro muted num">{{pg.posText}}</span>
+<div class="grid2">
+<sc-for list="{{pg.nav}}" as="n" hint-placeholder-count="2">
+<sc-if value="{{n.on}}" hint-placeholder-val="{{true}}"><button class="nb" aria-label="{{n.aria}}" onClick="{{n.go}}"><span class="nb-ph"><sc-if value="{{n.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{n.photo}}" alt="" loading="lazy" draggable="false"></sc-if></span><span class="nb-t"><span class="t-micro muted">{{n.word}}</span><span class="t-cap clamp2">{{n.title}}</span></span></button></sc-if>
+<sc-if value="{{n.off}}" hint-placeholder-val="{{false}}"><span aria-hidden="true"></span></sc-if>
+</sc-for>
+</div>
+</nav>
+</sc-if>
+
+</div>
+</div>
+
+<div class="pbar {{pg.barCls}}">
+<button class="circ" aria-label="Back to the list" onClick="{{closePage}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span class="pbar-t t-head line1" aria-hidden="true">{{pg.title}}</span>
+<button class="circ" aria-label="Actions" onClick="{{pg.openMenu}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+</div>
+</section>
+</sc-if>
+
+<nav class="tabs" aria-label="Main">
+<button class="tab on" aria-current="page" onClick="{{tabCellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
+<button class="tab" onClick="{{go.search}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
+<button class="tab" onClick="{{go.map}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
+<button class="plus" aria-label="Add an item" onClick="{{openAdd}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button class="tab" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
+<button class="tab" onClick="{{go.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
+<button class="tab me" onClick="{{go.me}}"><span class="ava t-head" aria-hidden="true">T</span><span class="t-micro">Me</span></button>
+</nav>
+
+<sc-if value="{{hasPeek}}" hint-placeholder-val="{{false}}">
+<div class="scrim pk {{pk.cls}}">
+<button class="scrim-x" aria-label="Close the quick look" onClick="{{pk.close}}"></button>
+<section class="peek" role="dialog" aria-label="{{pk.title}}" ref="{{setPeekEl}}">
+<div class="pk-top"><span class="t-cap num">{{pk.pos}}</span><button class="circ" aria-label="Close the quick look" onClick="{{pk.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="pk-ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{pk.glyph}}"></path></svg></span></span>
+<sc-if value="{{pk.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{pk.photo}}" alt="" draggable="false"></sc-if>
+</div>
+<div class="pk-body">
+<div class="pt">
+<div class="pt-t" style="gap: 4px">
+<h2 class="t-title clamp2">{{pk.title}}</h2>
+<p class="t-cap sub num line1">{{pk.meta}}</p>
+</div>
+<button class="pfav {{pk.favCls}}" aria-label="Favorite" aria-pressed="{{pk.fav}}" onClick="{{pk.toggleFav}}"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button>
+</div>
+<div class="pk-v">
+<sc-if value="{{pk.showStars}}" hint-placeholder-val="{{true}}"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{pk.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if>
+<sc-if value="{{pk.rated}}" hint-placeholder-val="{{true}}"><span class="t-title num">{{pk.starsText}}</span></sc-if>
+<sc-if value="{{pk.showAvg}}" hint-placeholder-val="{{false}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pk.avgText}}</span><span class="t-cap num line1">{{pk.avgSub}}</span></span></sc-if>
+</div>
+<sc-if value="{{pk.hasNote}}" hint-placeholder-val="{{false}}"><p class="t-body q3">{{pk.noteQ}}</p></sc-if>
+<div class="pk-lv">
+<span class="pk-l t-head num">{{pk.leftText}}</span>
+<sc-if value="{{pk.canPour}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head" style="flex: none; width: 132px" onClick="{{pk.pour}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l-1.5 16h-9zM6.6 10h10.8"></path></svg>Check in</button></sc-if>
+</div>
+<div class="acts">
+<button class="sq" aria-label="Previous item" aria-disabled="{{pk.noPrev}}" onClick="{{pk.prev}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button class="btn solid t-head" onClick="{{pk.open}}">Open page</button>
+<button class="sq" aria-label="Next item" aria-disabled="{{pk.noNext}}" onClick="{{pk.next}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasMenu}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Actions">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 0">
+<h2 class="t-title line1" style="padding: 4px 0 8px">{{pg.title}}</h2>
+<sc-for list="{{menu}}" as="m" hint-placeholder-count="7">
+<button class="way {{m.cls}}" onClick="{{m.go}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="{{m.glyph}}"></path></svg><span class="t-body">{{m.label}}</span></button>
+</sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasTier}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Add to tier list">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Add to tier list</h2></div>
+<sc-for list="{{tier.lists}}" as="t" hint-placeholder-count="1">
+<button class="opt {{t.cls}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}"><span class="t-body">{{t.name}}</span><span class="t-cap muted">{{t.band}}</span><sc-if value="{{t.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+</sc-for>
+<sc-if value="{{tier.hasStart}}" hint-placeholder-val="{{false}}"><button class="way" onClick="{{tier.start}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-body">{{tier.startText}}</span></button></sc-if>
+<button class="way" onClick="{{go.lists}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-body">All tier lists</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasEdit}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Edit item">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="sheet-h"><h2 class="t-title">Edit item</h2></div>
+<label class="lab"><span class="t-micro muted">Name</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.name}}" onChange="{{edit.onName}}"></label>
+<label class="lab"><span class="t-micro muted">Maker</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.maker}}" onChange="{{edit.onMaker}}"></label>
+<div class="acts">
+<label class="lab" style="flex: 1"><span class="t-micro muted">Style</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.style}}" onChange="{{edit.onStyle}}"></label>
+<label class="lab" style="width: 96px"><span class="t-micro muted">Strength %</span><input class="inp t-body num" type="text" inputMode="decimal" autoComplete="off" value="{{edit.abv}}" onChange="{{edit.onAbv}}"></label>
+</div>
+<div class="acts">
+<label class="lab" style="width: 96px"><span class="t-micro muted">Year</span><input class="inp t-body num" type="text" inputMode="numeric" autoComplete="off" value="{{edit.year}}" onChange="{{edit.onYear}}"></label>
+<label class="lab" style="flex: 1"><span class="t-micro muted">Country</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.country}}" onChange="{{edit.onCountry}}"></label>
+</div>
+<div class="acts"><button class="btn solid t-head" aria-disabled="{{edit.off}}" onClick="{{edit.save}}">Save</button></div>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasShare}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Share">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Share</h2></div>
+<button class="way" onClick="{{share.copy}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg><span class="t-body">Copy link</span></button>
+<button class="way" onClick="{{go.friend}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4L3 11l7 3 3 7zM10 14L20 4"></path></svg><span class="t-body">Send to a friend</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button class="way" onClick="{{go.shareMore}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-body">More</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasBulk}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Bulk check in">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="sheet-h"><h2 class="t-title">Bulk check in</h2></div>
+<div class="step">
+<button class="sq" aria-label="One fewer" onClick="{{bulk.less}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+<span class="t-score num" style="min-width: 56px; text-align: center">{{bulk.n}}</span>
+<button class="sq" aria-label="One more" onClick="{{bulk.more}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div class="acts"><button class="btn solid t-head" onClick="{{bulk.go}}">{{bulk.text}}</button></div>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasSort}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Sort">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Arrange</h2><sc-if value="{{sort.canJump}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{openJump}}">{{sort.jumpWord}}</button></sc-if></div>
+<sc-for list="{{sorts}}" as="o" hint-placeholder-count="9">
+<sc-if value="{{o.rule}}" hint-placeholder-val="{{false}}"><span class="rule" aria-hidden="true" style="margin: 6px 0"></span></sc-if>
+<button class="opt {{o.cls}}" aria-pressed="{{o.on}}" onClick="{{o.pick}}"><span class="t-body">{{o.label}}</span><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+</sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasJump}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Jump to" style="max-height: 620px">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 12px"><h2 class="t-title">{{jump.title}}</h2></div>
+<sc-if value="{{jump.isGrid}}" hint-placeholder-val="{{true}}">
+<div class="jgrid">
+<sc-for list="{{jump.items}}" as="j" hint-placeholder-count="24">
+<button class="jl" aria-label="{{j.aria}}" onClick="{{j.go}}"><span class="t-head">{{j.label}}</span><span class="t-micro muted num">{{j.n}}</span></button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{jump.isList}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{jump.items}}" as="j" hint-placeholder-count="12">
+<button class="opt on" aria-label="{{j.aria}}" onClick="{{j.go}}"><span class="t-body line1">{{j.label}}</span><span class="jr"><sc-if value="{{j.hasRec}}" hint-placeholder-val="{{false}}"><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-cap num">{{j.rec}}</span></span></sc-if><span class="t-cap muted num" style="min-width: 28px; text-align: right">{{j.n}}</span></span></button>
+</sc-for>
+</sc-if>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasAdd}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Add an item">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="sheet-h"><h2 class="t-title">Add an item</h2><span class="t-cap muted">{{cel.to}}</span></div>
+<div>
+<button class="way" onClick="{{go.scan}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="t-body">Scan the barcode</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button class="way" onClick="{{go.snap}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="t-body">Photograph the label</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+<input class="inp t-body" type="text" placeholder="Or type its name" aria-label="Name of the item" autoComplete="off" value="{{add.name}}" onChange="{{add.onName}}">
+<div role="group" aria-label="Type" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{add.kinds}}" as="k" hint-placeholder-count="6">
+<button class="kchip {{k.cls}} t-head" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.word}}</button>
+</sc-for>
+</div>
+<div class="acts"><button class="btn solid t-head" aria-disabled="{{add.off}}" onClick="{{add.submit}}">{{cel.addTo}}</button></div>
+<span class="rule" aria-hidden="true"></span>
+<button class="way" onClick="{{go.rate}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-body">Rate something you are drinking</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div class="toast {{toast.cls}}" role="status" ref="{{setToastEl}}"><span class="t-cap">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","item","item-more","described"],"default":"list"},"show":{"editor":"enum","options":["shelf","loading","empty","error"],"default":"shelf"},"view":{"editor":"enum","options":["grid","rows"],"default":"grid"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Every movement on this board is timed here. Durations are milliseconds; `slow` multiplies
+// all of them (set it to 8 to study a movement). Only transform and opacity are ever animated,
+// and with "reduce motion" on nothing moves at all.
+const MOTION = {
+slow: 1,
+ease: {
+out: 'cubic-bezier(.2,.8,.2,1)',      // things arriving
+inOut: 'cubic-bezier(.45,0,.2,1)',    // things travelling between two places
+in: 'cubic-bezier(.4,0,1,1)',         // things leaving
+pop: 'cubic-bezier(.25,1.25,.45,1)'   // a small overshoot, for the quick look
+},
+flyRadius: '18px 18px 0 0', // corners of the hero while it flies: 8 px at tile size, like the tile's
+open: 380,       // tile photo grows into the page's hero; the page fades up under it
+close: 300,      // hero shrinks back into its tile
+push: 240,       // plain slide, when there is no tile on screen to grow from or return to
+step: 200,       // Previous / Next on the page; the top bar turning solid
+sheetIn: 300,    // a sheet rises, the scrim fades in
+sheetOut: 200,   // a sheet drops, the scrim fades out
+toastIn: 240,    // a toast rises from the tab bar
+toastOut: 160,
+toastStay: 4500,
+tipStay: 7000,
+tipAfter: 3,     // the quick-look hint waits until this many pages have been opened and closed
+land: 320,       // a new row landing in a bottle's history
+star: 280,       // a star lands
+starGap: 45,     // delay between stars when a rating lands all at once
+tick: 200,       // a number changing (the rating, how much is left)
+heart: 340,      // the heart filling
+level: 450,      // the level bar gliding after a check-in
+press: 130,      // press feedback, down and up
+hold: 380,       // how long a press must last to open the quick look; the tile squeezes meanwhile
+holdSlop: 10,    // finger travel, in px, that cancels a hold
+peekIn: 320,     // quick look: the tile photo grows into the card
+peekOut: 240,
+peekStep: 180,   // quick look: previous / next
+photoIn: 220,    // a photo fading in over its placeholder
+skeleton: 1300,  // one breath of the loading skeleton
+skeletonGap: 90, // delay between skeleton tiles
+load: 700        // how long the board pretends to load when it opens
+};
+
+// CAST:begin
+const CAST = {
+  "full": {
+    today: "2026-12-02", cellar: "Home Cellar", start: "79a67bbf-2ddd-54c4-9798-c66a70380d66",
+    real: {"total":27,"open":5,"kind":{"b":3,"w":21,"s":2,"c":0,"k":0,"t":1}},
+    // [id, kind, maker, name, year, style, abv, country, your stars, rated on, note, photo, open, % left, added,
+    //  fav, bottles, average, reviews, reviewers, your check-ins, description, opened on, check-in days,
+    //  finished here, last finished, each bottle's added day]
+    rows: [
+      ["39e52ff2-b60f-5f18-8b4f-b2032398ac79","w","Billecart-Salmon","Billecart-Salmon Brut Rosé","","Champagne","12","France",4.5,"2026-03-28","","",1,50,"2026-09-04",0,1,4.3,3,3,4,"","2026-12-01",["2026-09-05","2026-09-09","2026-10-13","2026-11-30"],0,null,["2026-09-04"]],
+      ["237cb088-53c8-5683-9121-c065dcf82ca4","w","Cascina Tessaro","Cascina Tessaro Vigna Alta","2016","Barbera","12.5","Italy",4,"2026-10-01","","",0,100,"2026-03-03",0,1,4,1,1,0,"",null,[],0,null,["2026-03-03"]],
+      ["14765870-9c1d-5bc2-880c-93be3bc47515","w","Bodega Catena Zapata","Catena Zapata Malbec Argentino","2019","Malbec","13.5","Argentina",4,"2026-05-04","","",1,70,"2026-07-06",0,1,4,4,4,9,"","2026-11-30",["2025-12-06","2025-12-28","2026-02-05","2026-02-12","2026-10-01","2026-10-14","2026-11-16","2026-11-20","2026-11-21"],1,"2026-05-11",["2026-07-06"]],
+      ["b041c462-0ff5-5f7c-ba3b-cc9c48c54fa7","w","Château Guiraud","Château Guiraud Sauternes","2015","Semillon","13.5","France",null,"","","",1,60,"2025-01-02",0,1,null,0,0,6,"","2026-11-14",["2026-01-23","2026-04-08","2026-09-28","2026-10-02","2026-11-21","2026-11-28"],0,null,["2025-01-02"]],
+      ["9f8fd2dd-b30f-5fbc-8854-a6452c60ba76","w","Château Kfardane","Château Kfardane Cuvée des Cèdres","2015","Red Blend","12","Lebanon",3.5,"2026-09-05","A bit flat tonight.","",0,100,"2026-05-18",0,1,3.3,2,2,0,"",null,[],0,null,["2026-05-18"]],
+      ["5b8b51a9-86cb-599e-b18e-d20c46337b0a","w","Château Maucourt","Château Maucourt Terrasses du Midi","2017","Semillon","13.5","France",3,"2026-07-16","Lovely with dinner.","",0,100,"2026-03-09",0,1,3,1,1,0,"",null,[],0,null,["2026-03-09"]],
+      ["e7a4a17f-676a-555c-a244-e04bfe2d2e75","w","Château Musar","Château Musar Rouge","2016","Red Blend","14","Lebanon",4.5,"2026-01-13","Volatile in the best way — dried cherry, leather, cedar.","",0,100,"2025-03-03",0,1,4.3,3,3,3,"",null,["2025-11-21","2026-06-29","2026-10-19"],0,null,["2025-03-03"]],
+      ["d0a6bf5c-3fbe-52b1-8849-c5e043701b1e","w","Cloudy Bay","Cloudy Bay Sauvignon Blanc","2023","Sauvignon Blanc","13.5","New Zealand",3.5,"2026-07-17","","",1,40,"2026-10-04",0,1,3.8,2,2,1,"","2026-11-28",["2026-10-07"],0,null,["2026-10-04"]],
+      ["02caef13-1a29-5dcd-b413-9899ccbda855","s","Tequila Corralejo","Corralejo Blanco","","Tequila","38","Mexico",null,"","","../photos/x_s013.jpg",0,100,"2025-11-13",0,1,null,0,0,0,"Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour. The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain.",null,[],0,null,["2025-11-13"]],
+      ["b799be91-c0c7-56c8-850f-e1332fa06276","b","Quiet Barn Brewing Company","Dog Days","","Witbier","5.1","United States",5,"2026-06-05","","",0,100,"2026-11-13",0,1,5,1,1,0,"",null,[],0,null,["2026-11-13"]],
+      ["24765b04-ffb8-5b29-b484-4cac7287845d","w","Domaine Tempier","Domaine Tempier Bandol Rouge","2018","Mourvedre/Monastrell","14","France",4.5,"2026-09-29","","",0,100,"2026-02-06",0,1,3.8,3,3,3,"",null,["2025-11-19","2026-08-22","2026-11-13"],0,null,["2026-02-06"]],
+      ["bbdec5e7-3808-5687-8b87-fd1ea291b209","w","Dr. Loosen","Dr. Loosen Blue Slate Riesling Kabinett","2021","Riesling","8","Germany",4,"2026-06-10","","",0,100,"2026-05-17",0,1,3.7,3,3,3,"",null,["2026-07-30","2026-08-31","2026-09-23"],0,null,["2026-05-17"]],
+      ["8d7e510e-8b4f-5cf8-87cc-2ee19db8100d","b","","Draught Pils","","Pilsner","5.1","Germany",4,"2026-03-27","Would buy again.","../photos/x_b015.jpg",0,100,"2026-04-30",0,1,4,1,1,0,"",null,[],0,null,["2026-04-30"]],
+      ["db8e0045-1ee4-5bc4-b356-c19f08d9e559","w","R. López de Heredia","López de Heredia Viña Tondonia Blanco Reserva","2011","Blend","12.5","Spain",4.5,"2026-11-02","","",0,100,"2026-03-18",0,1,4.7,3,3,4,"",null,["2026-09-18","2026-11-14","2026-11-22","2026-11-27"],0,null,["2026-03-18"]],
+      ["2fff1fce-4b9c-5e0e-873e-5715255de8cb","w","Bodegas Muga","Muga Reserva Rioja","2019","Tempranillo","14","Spain",3.5,"2026-02-19","","",0,100,"2025-07-21",0,1,3.8,3,3,1,"",null,["2026-04-26"],0,null,["2025-07-21"]],
+      ["096ce359-a2d0-55d6-9bee-d900f5c1d818","w","Bodega Norton","Norton Reserva Malbec","2006","Malbec","12","Argentina",3.5,"2026-06-22","A bit flat tonight.","../photos/x_w004.jpg",0,100,"2025-01-11",0,1,3.5,1,1,1,"I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes. Worth the price, though only just; I would pick it again for a dinner rather than for an ordinary weeknight. We drank it with roast chicken and a sharp cheddar and it held its own against both without getting lost. Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour.",null,["2026-09-15"],0,null,["2025-01-11"]],
+      ["963bc134-24ec-5021-aa70-1509a1809231","s","Old Lockworks","Old Lockworks 8 Year Old Straight Bourbon Single Barrel","","Bourbon","50","United States",null,"","","",1,60,"2026-07-08",0,1,null,0,0,0,"","2026-11-28",[],0,null,["2026-07-08"]],
+      ["feb8993d-874d-5d96-b727-90efb80910ec","b","Petrus","Petrus Oud Bruin","","Oud Bruin","4.9","Belgium",4.5,"2026-04-21","Would buy again.","../photos/x_b025.jpg",0,100,"2026-11-25",0,1,4.5,1,1,2,"",null,["2026-01-24","2026-03-07"],0,null,["2026-11-25"]],
+      ["c72519bb-23d0-5b59-bad7-42ba2e0f3969","w","Produttori del Barbaresco","Produttori del Barbaresco","2017","Nebbiolo","14","Italy",4,"2026-08-23","","",0,100,"2025-11-18",0,1,4.3,3,3,0,"",null,[],0,null,["2025-11-18"]],
+      ["79a67bbf-2ddd-54c4-9798-c66a70380d66","w","Ridge Vineyards","Ridge Lytton Springs","2019","Zinfandel","14.5","United States",4.5,"2026-11-05","Brambly, peppery, and somehow still fresh. The house red for a reason.","",0,100,"2025-10-09",1,2,4,4,4,4,"",null,["2025-12-05","2026-02-27","2026-07-02","2026-09-26"],0,null,["2025-10-09","2025-10-09"]],
+      ["c2fd7fb6-8188-593d-9845-8900deb4147b","t","Paper Lantern Teas","Second Flush Estate Black, 2023 Harvest","2023","Black","","India",5,"2026-05-26","","",0,100,"2026-11-22",0,1,5,1,1,0,"",null,[],0,null,["2026-11-22"]],
+      ["3c83c821-05f0-5a98-ad02-6a746ac1642b","w","Vietti","Vietti Barbera d'Asti Tre Vigne","2021","Barbera","14","Italy",null,"","","",0,100,"2026-08-05",0,1,null,0,0,0,"",null,[],0,null,["2026-08-05"]],
+      ["6d29ef7d-cadb-56ef-9c52-c563a6b80ffe","w","Viña Don Francisco","Viña Don Francisco Grand Coupage","1996","Blend","13","Chile",4.5,"2026-10-27","","../photos/x_w014.jpg",0,100,"2025-06-03",0,1,4.5,1,1,0,"",null,[],0,null,["2025-06-03"]],
+      ["dee9f9bc-32f2-5845-a167-8b937a804734","w","Viñedos Montalbán","Viñedos Montalbán Viñas Viejas","2019","Mourvedre/Monastrell","13","Spain",4.5,"2026-06-22","","",0,100,"2025-07-24",0,1,4.5,1,1,0,"",null,[],0,null,["2025-07-24"]],
+      ["54ef5112-f838-5230-b70c-9392f0e72732","w","Weingut Lindenhof","Weingut Lindenhof Alte Reben","2023","Riesling","13","Germany",5,"2026-03-27","Better than last time.","",0,100,"2025-02-18",0,1,5,1,1,1,"",null,["2026-06-12"],0,null,["2025-02-18"]],
+      ["ba61be24-e174-5490-8682-ea416d638f37","w","Weingut Lindenhof","Weingut Lindenhof Kabinett trocken","2022","Riesling","12","Germany",3.5,"2026-08-19","Would buy again.","",0,100,"2026-05-19",0,1,3.5,1,1,1,"",null,["2026-01-02"],0,null,["2026-05-19"]],
+    ],
+    offm: {"Château Magneau":[1,4.5],"Clos Delorme":[1,4],"Maucourt & Fils":[1,3],"Hallowell Cellars":[1,4],"Grão Vasco":[1,3],"Château Qanafar":[2,7],"Zlatan Otok":[1,2.5],"Bodegas Montalbán":[2,8],"Thornbury Cellars":[1,3.5],"Clos Floridène":[1,3],"Bodega Arrieta":[1,5],"Clos Ferrandière":[1,5],"Varenne & Fils":[1,3],"Viñedos Oyarzún":[2,7],"Finca Valdefrío":[1,3.5],"Clos Brévannes":[1,3.5],"Château Les Arromans":[1,3.5],"Weingut Kesselring":[1,3.5],"Bodegas Rocamora":[1,4],"Weingut Brückner":[1,4],"Enebral":[1,5],"Tenuta Marchetti-Orsoni":[1,2.5],"Woodward Canyon":[1,5],"Viñedos Rocamora":[1,3.5],"Domaine Pradelle":[1,5],"Château Delorme":[1,3.5],"Clos Castellort":[1,3],"Barefoot":[1,3],"Château Carbonnieux":[1,2.5],"Viñedos Montalbán":[1,4.5],"Barons de Rothschild":[1,4.5],"Kantina Kokomani":[1,3.5],"Domaine Castellort":[1,3],"Popov":[1,4.5],"Russian River Brewing Company":[1,4.5],"Bayerische Staatsbrauerei Weihenstephan":[1,4],"New Glarus Brewing Co.":[1,3.5],"Guinness":[1,3],"Brasserie Dupont":[1,4.5],"Plzeňský Prazdroj":[1,3.5],"Bell's Brewery":[1,4],"Brasserie d'Orval":[1,4.5],"Tree House Brewing Company":[1,4.5],"Brasserie Cantillon":[1,4.5],"Hill Farmstead Brewery":[1,4.5],"Three Floyds Brewing":[1,4],"Ironweed Foundry Brewing Company":[2,5.5],"Burnt Orchard Lockworks Brewing Company":[1,5],"ÆRØ":[1,4.5],"Rock Leopard":[1,4],"Driftless Kettle Brewing Company":[1,3.5],"Badische Staatsbrauerei Rothaus":[1,2.5],"Tall Pines Signal Brewing Company":[1,3.5],"La Cambre":[1,4.5],"Northbound Kettle Brewing Company":[2,9],"Liefmans Breweries":[1,4],"Ironweed Lockworks Brewing Company":[1,3],"Quiet Signal Brewing Company":[1,4],"Saltmarsh Ferry Brewing Company":[2,9],"Tall Pines Barn Brewing Company":[2,6],"Driftless Signal Brewing Company":[1,4],"Burnt Orchard Meadow Brewing Company":[1,3.5],"Quiet Kettle Brewing Company":[1,4.5],"Copper Kettle Brewing Company":[1,4],"Rodenbach":[1,4],"Ironweed Foundry Brewery":[1,2.5],"Ironweed Kettle Brewing Company":[2,7],"Tall Pines Ferry Brewing Company":[1,4],"Ridgeback Ferry Brewery":[1,3.5],"Little Otter Lockworks Brewery":[1,3],"Coopers Brewery":[1,4.5],"Wunderbraeu":[1,3.5],"Northbound Ferry Brewery":[1,3.5],"Ridgeback Barn Brewing Company":[1,3.5],"Lantern Signal Brewing Company":[1,3],"Ironweed Ferry Brewing Company":[1,5],"Camden Town Brewery":[1,4.5],"Northbound Barn Brewing Company":[2,6.5],"Saltmarsh Foundry Brewing Company":[1,4],"Copper Lockworks Brewing Company":[1,4.5],"Copper Kettle Brewery":[1,4],"Tall Pines Lockworks Brewing Company":[1,3],"Ironweed Signal Brewing Company":[1,3],"Burnt Orchard Lockworks Brewery":[1,4.5],"Arcobräu":[1,2],"Vogelsberger":[1,4],"Lagavulin":[1,4.5],"Buffalo Trace Distillery":[1,3.5],"Campari":[1,3.5],"Tequila Fortaleza":[1,4.5],"Redbreast":[1,4.5],"Tres Cerros":[1,5],"Ron Zacapa":[1,2.5],"Casa Valdefrío":[1,3],"Bellacqua":[1,2.5],"Black Heron":[3,9.5],"Ardcraig":[1,4],"Captain Morgan":[1,3.5],"Harrowgate":[1,3.5],"Tequila Corralejo":[1,5],"Saltmarsh":[1,3],"Ballycroft":[1,4.5],"Fratelli Tessaro":[1,4],"Pinebluff":[1,3.5],"Kilbrannon":[1,5],"Kesselring & Daughters Craft Distilling Company of the Upper Driftless":[1,2],"Pasquale Vena & Figli":[1,4],"Glen Ostavel":[1,4],"The Scotch Malt Whisky Society":[1,4.5],"Kasser Distillers Products Corp.":[1,3],"Chattanooga Whiskey Co.":[1,4.5],"Counter Culture Coffee":[1,4.5],"Intelligentsia":[1,4.5],"Lantern Coffee Roasters":[1,4],"Victor Allen's":[1,4.5],"Morning Signal":[2,8],"Ostavel & Sons Roasting Co.":[4,18.5],"Panera Bread":[1,4],"Gold Emblem":[1,4],"La Colombe Coffee Roasters":[1,2.5],"Asahi Shuzo":[1,4.5],"Mizuhara Shuzo":[2,7],"梵":[1,5],"Hoshizora Shuzo":[3,12],"Kurayama Shuzo":[2,9],"Tsukinoya Shuzo":[1,4],"Seven Cups":[1,4],"Darjeeling Tea Boutique":[1,4.5],"Quiet Leaf Tea Co.":[2,9.5],"Hillside Tea Traders":[2,8.5],"Paper Lantern Teas":[2,8.5]},
+    offs: {"w|Blend":[9,35],"w|Sauvignon Blanc":[7,26.5],"w|Champagne":[2,6],"w|Zinfandel":[3,9.5],"w|Red Blend":[5,18.5],"w|Tempranillo":[4,16],"w|Malbec":[2,8.5],"w|Mourvedre/Monastrell":[2,7.5],"w|Riesling":[3,12.5],"w|Nebbiolo":[1,2.5],"w|Semillon":[2,8.5],"w|Red":[1,3.5],"b|India Pale Ale":[5,22],"b|Hefeweizen":[9,30],"b|Cream Ale":[2,7.5],"b|Stout":[8,30],"b|Saison":[3,13.5],"b|Pilsner":[6,24.5],"b|Pale Ale":[7,27],"b|Geuze":[1,4.5],"b|Witbier":[4,15.5],"b|Flanders Red Ale":[4,14.5],"b|Brown Ale":[1,4],"b|Wild Beer":[4,13.5],"b|Blonde Ale":[2,7],"b|Helles":[4,13.5],"b|Oud Bruin":[1,3.5],"b|Doppelbock":[1,5],"s|Scotch":[4,17],"s|Bourbon":[3,10],"s|Amaro, Aperitif & Vermouth":[4,14],"s|Tequila":[4,17.5],"s|Whiskey":[9,34.5],"s|Rum":[3,11],"s|Gin":[2,6.5],"s|Mezcal":[1,5],"c|Light":[10,42.5],"c|Dark":[4,16.5],"k|Junmai Daiginjo":[4,17],"k|Tokubetsu Honjozo":[4,14],"k|Ginjo":[1,5],"k|Namazake":[2,9.5],"t|Green":[7,30.5],"t|Black":[3,11.5]},
+    tier: {"db8e0045-1ee4-5bc4-b356-c19f08d9e559":{"Wine shelf":"Outstanding"},"e7a4a17f-676a-555c-a244-e04bfe2d2e75":{"Wine shelf":"Outstanding"},"39e52ff2-b60f-5f18-8b4f-b2032398ac79":{"Wine shelf":"Outstanding"},"24765b04-ffb8-5b29-b484-4cac7287845d":{"Wine shelf":"Outstanding"},"79a67bbf-2ddd-54c4-9798-c66a70380d66":{"Wine shelf":"Outstanding"},"14765870-9c1d-5bc2-880c-93be3bc47515":{"Wine shelf":"Very Good"},"bbdec5e7-3808-5687-8b87-fd1ea291b209":{"Wine shelf":"Very Good"},"c72519bb-23d0-5b59-bad7-42ba2e0f3969":{"Wine shelf":"Very Good"},"2fff1fce-4b9c-5e0e-873e-5715255de8cb":{"Wine shelf":"Very Good"},"d0a6bf5c-3fbe-52b1-8849-c5e043701b1e":{"Wine shelf":"Very Good"}},
+    lists: {"b":["Beers, ranked"],"w":["Wine shelf"]}
+  },
+  "empty-cellar": {
+    today: "2026-12-02", cellar: "Gift Closet", start: null,
+    real: {"total":0,"open":0,"kind":{"b":0,"w":0,"s":0,"c":0,"k":0,"t":0}},
+    // [id, kind, maker, name, year, style, abv, country, your stars, rated on, note, photo, open, % left, added,
+    //  fav, bottles, average, reviews, reviewers, your check-ins, description, opened on, check-in days,
+    //  finished here, last finished, each bottle's added day]
+    rows: [
+    ],
+    offm: {"Ridge Vineyards":[1,4.5],"Domaine Tempier":[1,4.5],"Produttori del Barbaresco":[1,4],"Cloudy Bay":[1,3.5],"Dr. Loosen":[1,4],"Bodega Catena Zapata":[1,4],"Billecart-Salmon":[1,4.5],"Bodegas Muga":[1,3.5],"Château Musar":[1,4.5],"R. López de Heredia":[1,4.5],"Château Magneau":[1,4.5],"Cascina Tessaro":[1,4],"Hallowell Cellars":[1,4],"Bodega Norton":[1,3.5],"Clos Delorme":[1,4],"Maucourt & Fils":[1,3],"Grão Vasco":[1,3],"Bodegas Montalbán":[2,8],"Thornbury Cellars":[1,3.5],"Château Qanafar":[2,7],"Zlatan Otok":[1,2.5],"Viñedos Montalbán":[2,9],"Weingut Lindenhof":[2,8.5],"Viña Don Francisco":[1,4.5],"Clos Ferrandière":[1,5],"Bodega Arrieta":[1,5],"Clos Floridène":[1,3],"Varenne & Fils":[1,3],"Finca Valdefrío":[1,3.5],"Clos Brévannes":[1,3.5],"Viñedos Oyarzún":[2,7],"Château Les Arromans":[1,3.5],"Enebral":[1,5],"Bodegas Rocamora":[1,4],"Château Kfardane":[1,3.5],"Château Maucourt":[1,3],"Woodward Canyon":[1,5],"Barefoot":[1,3],"Viñedos Rocamora":[1,3.5],"Tenuta Marchetti-Orsoni":[1,2.5],"Château Carbonnieux":[1,2.5],"Clos Castellort":[1,3],"Kantina Kokomani":[1,3.5],"Popov":[1,4.5],"Château Delorme":[1,3.5],"Weingut Brückner":[1,4],"Weingut Kesselring":[1,3.5],"Domaine Castellort":[1,3],"Domaine Pradelle":[1,5],"Barons de Rothschild":[1,4.5],"Russian River Brewing Company":[1,4.5],"Bayerische Staatsbrauerei Weihenstephan":[1,4],"New Glarus Brewing Co.":[1,3.5],"Guinness":[1,3],"Brasserie Dupont":[1,4.5],"Plzeňský Prazdroj":[1,3.5],"Bell's Brewery":[1,4],"Brasserie d'Orval":[1,4.5],"Tree House Brewing Company":[1,4.5],"Brasserie Cantillon":[1,4.5],"Hill Farmstead Brewery":[1,4.5],"Three Floyds Brewing":[1,4],"Rock Leopard":[1,4],"Burnt Orchard Lockworks Brewing Company":[1,5],"Driftless Kettle Brewing Company":[1,3.5],"Ironweed Foundry Brewing Company":[2,5.5],"ÆRØ":[1,4.5],"La Cambre":[1,4.5],"Tall Pines Signal Brewing Company":[1,3.5],"Northbound Kettle Brewing Company":[2,9],"Badische Staatsbrauerei Rothaus":[1,2.5],"Liefmans Breweries":[1,4],"Ironweed Lockworks Brewing Company":[1,3],"Quiet Signal Brewing Company":[1,4],"Saltmarsh Ferry Brewing Company":[2,9],"Tall Pines Barn Brewing Company":[2,6],"Driftless Signal Brewing Company":[1,4],"Quiet Kettle Brewing Company":[1,4.5],"Burnt Orchard Meadow Brewing Company":[1,3.5],"Coopers Brewery":[1,4.5],"Lantern Signal Brewing Company":[1,3],"Ironweed Ferry Brewing Company":[1,5],"Ridgeback Ferry Brewery":[1,3.5],"Northbound Barn Brewing Company":[2,6.5],"Little Otter Lockworks Brewery":[1,3],"Ridgeback Barn Brewing Company":[1,3.5],"Quiet Barn Brewing Company":[1,5],"Tall Pines Ferry Brewing Company":[1,4],"Petrus":[1,4.5],"Camden Town Brewery":[1,4.5],"Copper Kettle Brewing Company":[1,4],"Wunderbraeu":[1,3.5],"Northbound Ferry Brewery":[1,3.5],"Saltmarsh Foundry Brewing Company":[1,4],"Copper Lockworks Brewing Company":[1,4.5],"Ironweed Foundry Brewery":[1,2.5],"Arcobräu":[1,2],"Copper Kettle Brewery":[1,4],"Rodenbach":[1,4],"Ironweed Kettle Brewing Company":[2,7],"Tall Pines Lockworks Brewing Company":[1,3],"Ironweed Signal Brewing Company":[1,3],"Burnt Orchard Lockworks Brewery":[1,4.5],"Vogelsberger":[1,4],"Lagavulin":[1,4.5],"Buffalo Trace Distillery":[1,3.5],"Campari":[1,3.5],"Tequila Fortaleza":[1,4.5],"Redbreast":[1,4.5],"Bellacqua":[1,2.5],"Ron Zacapa":[1,2.5],"Casa Valdefrío":[1,3],"Black Heron":[3,9.5],"Tres Cerros":[1,5],"Captain Morgan":[1,3.5],"Tequila Corralejo":[1,5],"Saltmarsh":[1,3],"Ardcraig":[1,4],"Harrowgate":[1,3.5],"Pinebluff":[1,3.5],"Fratelli Tessaro":[1,4],"Ballycroft":[1,4.5],"Pasquale Vena & Figli":[1,4],"Kilbrannon":[1,5],"Kesselring & Daughters Craft Distilling Company of the Upper Driftless":[1,2],"Glen Ostavel":[1,4],"Kasser Distillers Products Corp.":[1,3],"The Scotch Malt Whisky Society":[1,4.5],"Chattanooga Whiskey Co.":[1,4.5],"Counter Culture Coffee":[1,4.5],"Intelligentsia":[1,4.5],"Morning Signal":[2,8],"Victor Allen's":[1,4.5],"Lantern Coffee Roasters":[1,4],"Ostavel & Sons Roasting Co.":[4,18.5],"Panera Bread":[1,4],"Gold Emblem":[1,4],"La Colombe Coffee Roasters":[1,2.5],"Asahi Shuzo":[1,4.5],"Mizuhara Shuzo":[2,7],"Hoshizora Shuzo":[3,12],"Tsukinoya Shuzo":[1,4],"Kurayama Shuzo":[2,9],"梵":[1,5],"Seven Cups":[1,4],"Darjeeling Tea Boutique":[1,4.5],"Paper Lantern Teas":[3,13.5],"Quiet Leaf Tea Co.":[2,9.5],"Hillside Tea Traders":[2,8.5]},
+    offs: {"w|Zinfandel":[4,14],"w|Mourvedre/Monastrell":[4,16.5],"w|Nebbiolo":[2,6.5],"w|Sauvignon Blanc":[8,30],"w|Riesling":[6,25],"w|Malbec":[4,16],"w|Champagne":[3,10.5],"w|Tempranillo":[5,19.5],"w|Red Blend":[7,26.5],"w|Blend":[11,44],"w|Barbera":[1,4],"w|Semillon":[3,11.5],"w|Red":[1,3.5],"b|India Pale Ale":[5,22],"b|Hefeweizen":[9,30],"b|Cream Ale":[2,7.5],"b|Stout":[8,30],"b|Saison":[3,13.5],"b|Pilsner":[7,28.5],"b|Pale Ale":[7,27],"b|Geuze":[1,4.5],"b|Witbier":[5,20.5],"b|Flanders Red Ale":[4,14.5],"b|Brown Ale":[1,4],"b|Wild Beer":[4,13.5],"b|Blonde Ale":[2,7],"b|Oud Bruin":[2,8],"b|Helles":[4,13.5],"b|Doppelbock":[1,5],"s|Scotch":[4,17],"s|Bourbon":[3,10],"s|Amaro, Aperitif & Vermouth":[4,14],"s|Tequila":[4,17.5],"s|Whiskey":[9,34.5],"s|Rum":[3,11],"s|Gin":[2,6.5],"s|Mezcal":[1,5],"c|Light":[10,42.5],"c|Dark":[4,16.5],"k|Junmai Daiginjo":[4,17],"k|Tokubetsu Honjozo":[4,14],"k|Namazake":[2,9.5],"k|Ginjo":[1,5],"t|Green":[7,30.5],"t|Black":[4,16.5]},
+    tier: {},
+    lists: {"b":["Beers, ranked"],"w":["Wine shelf"]}
+  },
+};
+const STEP_FX = {"empty":"empty-cellar"};
+// CAST:end
+// NEEDS SEED · photos for these Home Cellar items (rc-cellars S20). Until the seed has them the board shows another
+// cast wine's photo as a stand-in, keyed by the first 8 characters of the item id. The same table is on Cellars-Shelves.
+const NEEDS_SEED_PHOTO = { '39e52ff2': 'x_w034', '237cb088': 'x_w048', '14765870': 'x_w044', 'b041c462': 'x_w040', '5b8b51a9': 'x_w038', 'd0a6bf5c': 'x_w050' };
+// FACTS · round A: per item id, [year, stored style fields] from casts/full.rows.json (wines: style, variety; beer style;
+// spirit type; roast; tea and sake category). The kit's yearOf() and styleFact() read these; the CAST rows above
+// hold only a humanised style. Written by scratch/cellars-facts.mjs (26 items); the recast generator should carry them.
+const FACTS = {"8d7e510e-8b4f-5cf8-87cc-2ee19db8100d":["","PILSENER_PILSNER_PILS"],"feb8993d-874d-5d96-b727-90efb80910ec":["","OUD_BRUIN"],"b799be91-c0c7-56c8-850f-e1332fa06276":["","WITBIER"],"79a67bbf-2ddd-54c4-9798-c66a70380d66":["2019","RED","ZINFANDEL"],"24765b04-ffb8-5b29-b484-4cac7287845d":["2018","RED","MOURVEDRE_MONASTRELL"],"c72519bb-23d0-5b59-bad7-42ba2e0f3969":["2017","RED","NEBBIOLO"],"d0a6bf5c-3fbe-52b1-8849-c5e043701b1e":["2023","WHITE","SAUVIGNON_BLANC"],"bbdec5e7-3808-5687-8b87-fd1ea291b209":["2021","WHITE","RIESLING"],"14765870-9c1d-5bc2-880c-93be3bc47515":["2019","RED","MALBEC"],"39e52ff2-b60f-5f18-8b4f-b2032398ac79":["","SPARKLING","CHAMPAGNE"],"2fff1fce-4b9c-5e0e-873e-5715255de8cb":["2019","RED","TEMPRANILLO"],"b041c462-0ff5-5f7c-ba3b-cc9c48c54fa7":["2015","DESSERT","SEMILLON"],"e7a4a17f-676a-555c-a244-e04bfe2d2e75":["2016","RED","RED_BLEND"],"3c83c821-05f0-5a98-ad02-6a746ac1642b":["2021","RED","BARBERA"],"db8e0045-1ee4-5bc4-b356-c19f08d9e559":["2011","WHITE","BLEND"],"096ce359-a2d0-55d6-9bee-d900f5c1d818":["2006","RED","MALBEC"],"237cb088-53c8-5683-9121-c065dcf82ca4":["2016","RED","BARBERA"],"dee9f9bc-32f2-5845-a167-8b937a804734":["2019","RED","MOURVEDRE_MONASTRELL"],"54ef5112-f838-5230-b70c-9392f0e72732":["2023","WHITE","RIESLING"],"6d29ef7d-cadb-56ef-9c52-c563a6b80ffe":["1996","WHITE","BLEND"],"5b8b51a9-86cb-599e-b18e-d20c46337b0a":["2017","DESSERT","SEMILLON"],"9f8fd2dd-b30f-5fbc-8854-a6452c60ba76":["2015","RED","RED_BLEND"],"ba61be24-e174-5490-8682-ea416d638f37":["2022","WHITE","RIESLING"],"02caef13-1a29-5dcd-b413-9899ccbda855":["","TEQUILA"],"963bc134-24ec-5021-aa70-1509a1809231":["","BOURBON"],"c2fd7fb6-8188-593d-9845-8900deb4147b":["2023","black"]};
+// NEEDS_SEED · round A: a description for the item the "item" step opens; the fixture gives it none (16 of 238 items have one).
+const NEEDS_SEED = { '79a67bbf-2ddd-54c4-9798-c66a70380d66': 'A Zinfandel-led red from Dry Creek Valley. Ripe dark fruit, pepper and firm structure; built to age a decade or more.' };
+// DESCRIBED · round A: the item the "described" step opens: a bottle whose photo and long description are the fixture's own.
+const DESCRIBED = '096ce359-a2d0-55d6-9bee-d900f5c1d818';
+// The step's fixture set: the cellar, its bottles as rows (see buildData for the fields), your ratings
+// of drinks not on this shelf by maker and style ([count, sum]), the tier lists holding each drink.
+function useCast(step) { return CAST[STEP_FX[step] || 'full']; }
+
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
+  const present = KINDS.filter((k) => kinds[k]);
+  if (present.length < 2) return present.length ? cap(KIND_WORD[present[0]][0]) : '';
+  const top = present.length > 4 ? [...present].sort((a, b) => kinds[b] - kinds[a]).slice(0, 3) : present;
+  const shown = present.filter((k) => top.includes(k));
+  return facts([...shown.map((k) => count(kinds[k], KIND_WORD[k])), present.length > shown.length ? '+' + (present.length - shown.length) + ' more' : '']);
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+// one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MONTHS[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+
+// ==== round A · cellars: this board's use of the kit helpers ====================================
+const KIND_T = { b: 'beer', w: 'wine', s: 'spirit', c: 'coffee', t: 'tea', k: 'sake' };   // this board's one-letter types
+const NBSP = '\u00a0';                                                                    // an empty meta line keeps its height
+const STYLE_FIELD = { wine: 'wine_variety', beer: 'beer_style', spirit: 'spirit_type', coffee: 'roast_level', tea: 'tea_category', sake: 'sake_category' };
+const onPage = (start) => start === 'item' || start === 'item-more' || start === 'described';
+
+class Component extends DCLogic {
+constructor() {
+super(...arguments);
+this.M = MOTION;
+this.buildData();
+this.timers = [];
+this.seq = 0;
+this.settleNext = false;
+this.pageTop = false;
+this.focusNote = false;
+this.toAbout = false;
+this.enter = null;
+this.fly = null;
+this.leaving = false;
+this.peekEnter = null;
+this.peekLeaving = false;
+this.held = false;
+this.holdTimer = null;
+this.holdAt = null;
+this.peekAt = 0;
+this.opens = 0;
+this.jumpTo = null;
+this.dead = false;
+this.tipped = false;
+this.toastFresh = false;
+this.tickLevel = false;
+this.appEl = null;
+this.aboutEl = null;
+this.scroller = null;
+this.listEl = null;
+this.barEl = null;
+this.pageRoot = null;
+this.pageEl = null;
+this.peekEl = null;
+this.noteEl = null;
+this.toastEl = null;
+this.noop = () => {};
+this.setApp = (el) => { this.appEl = el; if (el) this.applyMotion(el); };
+this.setScroller = (el) => { this.scroller = el; };
+this.setListEl = (el) => { if (el) this.listEl = el; };
+this.setBarEl = (el) => { if (el) this.barEl = el; };
+this.setPageRoot = (el) => { this.pageRoot = el; };
+this.setPageEl = (el) => { this.pageEl = el; };
+this.setPeekEl = (el) => { this.peekEl = el; };
+this.setNoteEl = (el) => { this.noteEl = el; };
+this.setAboutEl = (el) => { this.aboutEl = el; };
+this.setToastEl = (el) => { this.toastEl = el; };
+this.state = Object.assign({}, this.state, {
+q: '', kinds: {}, openOnly: false, sort: 'az', tilePick: null,
+phase: onPage(this.props.start) ? 'ready' : 'loading', retry: null,
+page: undefined, pgSolid: 0, away: null, noteEdit: false, descOpen: false, glide: null,
+peek: null, peekOut: false,
+sheet: null, sheetOut: false, sheetSwap: false, bulkN: 2, draft: null, rev: 0,
+stars: {}, notes: {}, favs: {}, left: {}, opened: {}, openedNow: {}, gone: {}, glasses: {},
+fin: {}, more: {}, flash: null, ctx: null, peekCtx: null,
+tiers: {}, myLists: {}, added: [],
+addName: '', addKind: 'b', toast: null, toastOut: false
+});
+this.onQ = (e) => { this.settleNext = true; this.setState({ q: e.target.value }); };
+this.clearQ = () => { this.settleNext = true; this.setState({ q: '' }); };
+this.clearAll = () => { this.settleNext = true; this.setState({ q: '', kinds: {}, openOnly: false }); };
+this.toggleOpen = () => { this.settleNext = true; this.setState({ openOnly: !this.state.openOnly }); };
+this.openSort = () => { this.openSheet('sort'); };
+this.openJump = () => { this.openSheet('jump'); };
+this.openAdd = () => { this.openSheet('add'); };
+this.closeSheet = () => { this.shut(); };
+this.closePage = () => { this.leavePage(); };
+this.tabCellars = () => {
+if (this.state.peek) { this.closePeek(); return; }
+if (this.pageId()) { this.leavePage(); return; }
+if (this.scroller) this.scroller.scrollTop = 0;
+};
+this.onPageScroll = (e) => {
+const t = e.target.scrollTop;
+const hero = e.target.querySelector('.hero');
+const lvl = t > (hero ? hero.offsetHeight : 240) - 56 ? 2 : 0;
+if (lvl !== (this.state.pgSolid || 0)) this.setState({ pgSolid: lvl });
+};
+this.pickCard = () => { this.settleNext = true; this.setState({ tilePick: 'card' }); };
+this.pickRow = () => { this.settleNext = true; this.setState({ tilePick: 'row' }); };
+this.onAddName = (e) => { this.setState({ addName: e.target.value }); };
+this.submitAdd = () => { this.addBottle(); };
+this.retry = () => {
+this.setState({ retry: 'loading' });
+this.timers.push(setTimeout(() => { this.setState({ retry: 'done' }); }, this.M.load * 2));
+};
+this.img = {
+ok: (e) => { e.currentTarget.classList.remove('bad'); e.currentTarget.classList.add('in'); },
+bad: (e) => { e.currentTarget.classList.remove('in'); e.currentTarget.classList.add('bad'); }
+};
+this.hold = {
+move: (e) => { this.holdMove(e); },
+end: () => { this.holdOff(); },
+menu: (e) => { e.preventDefault(); }
+};
+const door = (text) => () => { this.shut(); this.say(text); };
+this.door = door;
+this.go = {
+cellars: door('Goes to Cellars'),
+cellar: door('Goes to the ' + this.CELLAR + ' page'),
+search: door('Goes to Search'),
+map: door('Goes to the Map'),
+lists: door('Goes to Tier lists'),
+more: door('Opens More'),
+me: door('Goes to Me'),
+photo: door('Opens the camera'),
+scan: door('Opens the barcode scanner'),
+snap: door('Opens the camera'),
+rate: door('Opens Rate something'),
+friend: door('Opens your friends'),
+shareMore: door('Opens the phone’s share sheet')
+};
+}
+
+componentDidMount() {
+if (this.state.phase === 'loading') {
+this.timers.push(setTimeout(() => { this.setState({ phase: 'ready' }); }, this.M.load));
+}
+}
+
+componentDidUpdate(prevProps, prevState) {
+if (prevProps && prevProps.start !== this.props.start && this.state.page !== undefined) {
+this.pageTop = true;
+this.setState({ page: undefined, sheet: null, sheetOut: false, noteEdit: false, pgSolid: 0, away: null, peek: null, ctx: null, peekCtx: null });
+}
+if (prevProps && prevProps.show !== this.props.show && this.state.retry) this.setState({ retry: null });
+if (this.settleNext) {
+this.settleNext = false;
+const sc = this.scroller;
+const el = this.listEl;
+const bar = this.barEl;
+if (sc && el && sc.isConnected && el.isConnected) {
+const stuck = (bar && bar.isConnected) ? bar.offsetHeight : 107;
+const anchor = Math.max(0, el.offsetTop - stuck);
+if (sc.scrollTop > anchor) sc.scrollTop = anchor;
+}
+}
+if (this.jumpTo && this.scroller && this.scroller.isConnected) {
+const j = this.jumpTo;
+this.jumpTo = null;
+const sc = this.scroller;
+const stuck = (this.barEl && this.barEl.isConnected) ? this.barEl.offsetHeight : 107;
+let el = j.sec ? Array.prototype.filter.call(sc.querySelectorAll('[data-sec]'), (x) => x.getAttribute('data-sec') === j.sec)[0] : null;
+let pad = 0;
+if (!el && j.did) { el = this.tileEl(j.did); pad = 10; }
+if (el) sc.scrollTop = Math.max(0, el.offsetTop - stuck - pad);
+}
+if (this.pageTop && this.pageEl && this.pageEl.isConnected) {
+this.pageTop = false;
+this.pageEl.scrollTop = 0;
+}
+if (this.enter && this.pageRoot && this.pageRoot.isConnected) {
+const how = this.enter;
+this.enter = null;
+this.runEnter(how);
+}
+if (this.peekEnter && this.peekEl && this.peekEl.isConnected) {
+const how = this.peekEnter;
+this.peekEnter = null;
+this.runPeekEnter(how);
+}
+if (this.toAbout && this.pageEl && this.aboutEl && this.aboutEl.isConnected) {
+this.toAbout = false;
+const top = this.aboutEl.getBoundingClientRect().top - this.pageEl.getBoundingClientRect().top;
+this.pageEl.scrollTop = Math.max(0, this.pageEl.scrollTop + top / this.zoom() - 68);
+}
+if (this.focusNote && this.noteEl && this.noteEl.isConnected) {
+this.focusNote = false;
+this.noteEl.focus();
+}
+if (this.toastFresh && this.toastEl && this.toastEl.isConnected) {
+this.toastFresh = false;
+this.play(this.toastEl, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], this.M.toastIn);
+}
+if (this.tickLevel && this.pageEl && this.pageEl.isConnected) {
+this.tickLevel = false;
+this.play(this.pageEl.querySelector('.lvnum'), [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], this.M.tick);
+}
+const pid = this.pageId();
+if (pid && prevState && this.pageEl && this.pageEl.isConnected && prevState.stars !== this.state.stars) {
+const b = this.find(pid);
+if (b) {
+const was = this.has(prevState.stars, pid) ? prevState.stars[pid] : b.stars;
+const now = this.has(this.state.stars, pid) ? this.state.stars[pid] : b.stars;
+if (was !== now) this.landStars(was, now);
+}
+}
+}
+
+componentWillUnmount() {
+this.dead = true;
+this.timers.forEach((t) => { clearTimeout(t); });
+this.timers = [];
+this.holdOff();
+}
+
+// The manifest step this frame draws: a show state, else the item page or the list.
+stepOf() {
+const show = this.props.show;
+if (show && show !== 'shelf') return show;
+if (this.props.start === 'described') return 'described';
+return this.props.start === 'item' || this.props.start === 'item-more' ? 'item' : 'shelf';
+}
+
+buildData() {
+const C = useCast(this.stepOf());
+const R = C.rows;
+this.CELLAR = C.cellar;
+this.TODAY = C.today;
+this.LISTS = C.lists;
+this.OFFM = C.offm;
+this.OFFS = C.offs;
+this.START = C.start;
+this.KORDER = ['b', 'w', 's', 'c', 't', 'k'];   // KIT order
+this.WORD = Object.fromEntries(Object.keys(KIND_T).map((k) => [k, cap(KIND_WORD[KIND_T[k]][0])]));
+this.PLURAL = Object.fromEntries(Object.keys(KIND_T).map((k) => [k, KIND_WORD[KIND_T[k]][1]]));
+this.ROLE = { b: 'Brewery', w: 'Winery', s: 'Distillery', c: 'Roaster', k: 'Brewery', t: 'Tea maker' };
+this.GLYPH = {
+b: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+w: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+s: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+c: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+k: 'M5 8h14l-2 11H7zM5 8l2-3h10l2 3',
+t: 'M5 11h11v3a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 12h1.5a2 2 0 0 1 0 4H16M8 4c-1 1.2 1 2 0 3.5M12 4c-1 1.2 1 2 0 3.5'
+};
+this.ICON = {
+list: 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+plus: 'M12 5v14M5 12h14',
+bottle: 'M10 3h4v4l2 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9l2-3zM8 14h8',
+star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z',
+edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+share: 'M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1',
+cam: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+glass: 'M6 4h12l-1.5 16h-9zM6.6 10h10.8',
+done: 'M5 12.5l4.5 4.5L19 7.5',
+trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5'
+};
+this.SERVE = { b: 100, w: 20, s: 6, c: 6, k: 15, t: 6 };
+this.REAL = C.real;
+this.NONE = { total: 0, open: 0, kind: { b: 0, w: 0, s: 0, c: 0, k: 0, t: 0 } };
+this.TIER = C.tier;
+this.EVG = { add: this.ICON.plus, open: this.ICON.bottle, ci: this.ICON.glass, rate: this.ICON.star, fin: this.ICON.done };
+// The first four arrange the cellar (and can be jumped through); the rest only order it.
+this.SORTS = [
+{ id: 'az', short: 'A–Z', label: 'Name, A to Z', jump: 'a letter' },
+{ id: 'maker', short: 'Maker', label: 'By maker', jump: 'a maker' },
+{ id: 'style', short: 'Style', label: 'By style', jump: 'a style' },
+{ id: 'shelves', short: 'Shelves', label: 'Shelves' },
+{ id: 'new', short: 'Newest', label: 'Newest first', rule: true },
+{ id: 'late', short: 'Latest', label: 'Latest activity first' },
+{ id: 'best', short: 'Rating', label: 'My rating, best first' },
+{ id: 'todo', short: 'Unrated', label: 'Not rated yet first' },
+{ id: 'left', short: 'Left', label: 'Least left first' }
+];
+// A shelf is the head of a sort the sheet already has; "See all" goes to that sort.
+this.SHELVES = [
+{ id: 'open', title: 'Open now', sort: 'left', pick: (v) => v.open, all: { openOnly: true, sort: 'left' } },
+{ id: 'best', title: 'Your best', sort: 'best', pick: (v) => v.rated && v.stars >= 4.5, all: { sort: 'best' } },
+{ id: 'todo', title: 'Not rated yet', sort: 'todo', pick: (v) => !v.rated, all: { sort: 'todo' } }
+];
+this.MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+this.base = R.map((r) => this.make({
+id: r[0], kind: r[1], maker: r[2], name: r[3], year: r[4], style: r[5], abv: r[6], country: r[7],
+stars: r[8], ratedOn: r[9], note: r[10], photo: r[11] || (NEEDS_SEED_PHOTO[r[0].slice(0, 8)] ? '../photos/' + NEEDS_SEED_PHOTO[r[0].slice(0, 8)] + '.jpg' : null), open: !!r[12], left: r[13], added: r[14],
+fav: !!r[15], qty: r[16], avg: r[17], reviews: r[18], reviewers: r[19], glasses: r[20], desc: r[21] || NEEDS_SEED[r[0]] || '',
+openedOn: r[22], checkIns: r[23], finBefore: r[24], lastFin: r[25], addedAll: r[26]
+}));
+}
+
+// ---- movement -------------------------------------------------------------------------------
+
+calm() {
+return typeof window !== 'undefined' && !!window.matchMedia &&
+window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+dur(ms) {
+return this.calm() ? 0 : ms * this.M.slow;
+}
+
+applyMotion(el) {
+const M = this.M;
+const calm = this.calm();
+const ms = (n) => (calm ? 1 : Math.round(n * M.slow)) + 'ms';
+const set = (k, v) => { el.style.setProperty(k, v); };
+set('--d-press', ms(M.press));
+set('--d-hold', (calm ? 1 : M.hold) + 'ms');
+set('--d-photo', ms(M.photoIn));
+set('--d-bar', ms(M.step));
+set('--d-sheet-in', ms(M.sheetIn));
+set('--d-sheet-out', ms(M.sheetOut));
+set('--d-toast-out', ms(M.toastOut));
+set('--d-level', ms(M.level));
+set('--d-land', ms(M.land));
+set('--d-skel', M.skeleton + 'ms');
+set('--e-out', M.ease.out);
+set('--e-io', M.ease.inOut);
+set('--e-in', M.ease.in);
+}
+
+play(el, frames, ms, opts) {
+if (!el || !el.animate || this.calm()) return null;
+const o = Object.assign({ duration: Math.max(1, ms * this.M.slow), easing: this.M.ease.out, fill: 'backwards' }, opts || {});
+if (o.delay) o.delay = o.delay * this.M.slow;
+try { return el.animate(frames, o); } catch (err) { return null; }
+}
+
+zoom() {
+const r = this.appEl ? this.appEl.getBoundingClientRect() : null;
+return (r && r.width) ? r.width / 390 : 1;
+}
+
+box(el) {
+if (!el || !this.appEl) return null;
+const a = this.appEl.getBoundingClientRect();
+const r = el.getBoundingClientRect();
+const k = this.zoom();
+return { x: (r.left - a.left) / k, y: (r.top - a.top) / k, w: r.width / k, h: r.height / k };
+}
+
+// A tile is found by its `did`: the bottle's id on the main list, "<shelf>:<id>" on a shelf.
+tileEl(did) {
+const sc = this.scroller;
+if (!sc || !sc.isConnected) return null;
+return Array.prototype.filter.call(sc.querySelectorAll('[data-id]'), (x) => x.getAttribute('data-id') === did)[0] || null;
+}
+
+// The tile a bottle flies home to: its shelf tile when it was opened from a shelf and is still
+// on it, otherwise its tile on the main list.
+homeDid(id, ctx) {
+if (ctx && ctx.t === 'shelf' && this.tileEl(ctx.id + ':' + id)) return ctx.id + ':' + id;
+return id;
+}
+
+// Where a bottle's photo sits on the list, in board pixels. Read from layout, so a pressed
+// (squeezed) tile does not skew it.
+tileBox(did) {
+const sc = this.scroller;
+const t = this.tileEl(did);
+if (!t) return null;
+const ph = t.querySelector('.ph,.rph');
+if (!ph) return null;
+const rail = t.closest('.rail');
+const r = {
+x: t.offsetLeft + t.clientLeft + ph.offsetLeft - (rail ? rail.scrollLeft : 0),
+y: t.offsetTop + t.clientTop + ph.offsetTop - sc.scrollTop,
+w: ph.offsetWidth, h: ph.offsetHeight
+};
+if (r.y + r.h < 8 || r.y > sc.clientHeight - 8) return null;
+if (r.x + r.w < 8 || r.x > 382) return null;
+return r;
+}
+
+// Scroll the list (and a shelf, sideways) just enough that this bottle's tile is whole, so a
+// photo always has a home to fly back to. A tile already in view does not move.
+revealTile(did) {
+const sc = this.scroller;
+const t = this.tileEl(did);
+if (!t) return;
+const bar = (this.barEl && this.barEl.isConnected) ? this.barEl.offsetHeight : 0;
+const top = t.offsetTop - sc.scrollTop;
+if (top < bar + 44) sc.scrollTop = Math.max(0, t.offsetTop - bar - 44);
+else if (top + t.offsetHeight > sc.clientHeight - 10) sc.scrollTop = t.offsetTop + t.offsetHeight - sc.clientHeight + 10;
+const rail = t.closest('.rail');
+if (rail) {
+const x = t.offsetLeft - rail.offsetLeft;
+if (x - rail.scrollLeft < 16 || x + t.offsetWidth - rail.scrollLeft > rail.clientWidth - 16) rail.scrollLeft = Math.max(0, x - 16);
+}
+}
+
+openFromTile(id, did, ctx) {
+const from = this.tileBox(did || id);
+this.enter = from ? { kind: 'grow', from: from } : { kind: 'push' };
+this.openPage(id, from ? (did || id) : null, ctx || null);
+}
+
+openFromPeek(id) {
+const ph = this.peekEl ? this.peekEl.querySelector('.pk-ph') : null;
+const from = this.box(ph);
+const ctx = this.state.peekCtx;
+this.enter = from ? { kind: 'grow', from: from, solid: true } : { kind: 'push' };
+this.peekLeaving = false;
+this.openPage(id, this.homeDid(id, ctx), ctx);
+}
+
+// `ctx` is where the bottle was opened from (null: the main list; a shelf; a maker's bottles).
+// Previous and Next follow it. Leaving it out keeps the one the page already has.
+openPage(id, away, ctx) {
+this.pageTop = true;
+this.leaving = false;
+this.setState({
+page: id, sheet: null, sheetOut: false, toast: null, noteEdit: false, descOpen: false, pgSolid: 0,
+peek: null, peekOut: false, peekCtx: null, glide: null, flash: null,
+away: away === undefined ? this.state.away : away,
+ctx: ctx === undefined ? this.state.ctx : ctx
+});
+}
+runEnter(how) {
+const root = this.pageRoot;
+const M = this.M;
+const q = (sel) => root.querySelector(sel);
+if (how.kind === 'grow') {
+const f = how.from;
+const start = 'translate(' + f.x + 'px,' + f.y + 'px) scale(' + (f.w / 390) + ',' + (f.h / 240) + ')';
+const hero = q('.hero');
+const fly = this.play(hero, [{ transform: start }, { transform: 'none' }], M.open, { easing: M.ease.inOut });
+if (fly && hero) { hero.style.borderRadius = M.flyRadius; fly.finished.then(() => { hero.style.borderRadius = ''; }).catch(() => {}); }
+this.play(q('.fade'), [{ opacity: 0 }, { opacity: 1 }], M.open, { easing: 'linear' });
+if (!how.solid) this.play(q('.pgbg'), [{ opacity: 0 }, { opacity: 1 }], M.open * 0.6, { easing: 'linear' });
+this.play(q('.pbody'), [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], M.open * 0.55, { delay: M.open * 0.45 });
+this.play(q('.pbar'), [{ opacity: 0 }, { opacity: 1 }], M.open * 0.5, { delay: M.open * 0.5, easing: 'linear' });
+return;
+}
+if (how.kind === 'step') {
+this.play(q('.pscroll'), [{ opacity: 0, transform: 'translateX(' + (how.dir * 28) + 'px)' }, { opacity: 1, transform: 'none' }], M.step);
+return;
+}
+this.play(root, [{ transform: 'translateX(100%)' }, { transform: 'none' }], M.push);
+}
+
+leavePage(plain) {
+if (this.leaving) return;
+const id = this.pageId();
+if (!id) return;
+const root = this.pageRoot;
+const M = this.M;
+const done = () => {
+this.leaving = false;
+this.setState({ page: null, pgSolid: 0, sheet: null, sheetOut: false, noteEdit: false, away: null, glide: null, ctx: null, flash: null });
+this.opens += 1;
+if (this.opens >= this.M.tipAfter) this.tip();
+};
+const home = this.homeDid(id, this.state.ctx);
+if (!root || !root.isConnected || this.calm()) { done(); return; }
+this.leaving = true;
+root.style.pointerEvents = 'none';
+const q = (sel) => root.querySelector(sel);
+const scrolled = this.pageEl ? this.pageEl.scrollTop : 0;
+let to = null;
+if (!plain && scrolled < 140) {
+this.revealTile(home);
+to = this.tileBox(home);
+}
+if (!to) {
+if (this.state.away) this.setState({ away: null });
+this.play(root, [{ transform: 'none' }, { transform: 'translateX(100%)' }], M.push, { easing: M.ease.in, fill: 'both' });
+this.timers.push(setTimeout(done, this.dur(M.push)));
+return;
+}
+if (this.state.away !== home) this.setState({ away: home });
+const end = 'translate(' + to.x + 'px,' + (to.y + scrolled) + 'px) scale(' + (to.w / 390) + ',' + (to.h / 240) + ')';
+const gone = [{ opacity: 1 }, { opacity: 0 }];
+this.play(q('.pbody'), gone, M.close * 0.4, { easing: 'linear', fill: 'both' });
+this.play(q('.pbar'), gone, M.close * 0.4, { easing: 'linear', fill: 'both' });
+this.play(q('.fade'), gone, M.close * 0.5, { easing: 'linear', fill: 'both' });
+this.play(q('.pgbg'), gone, M.close * 0.7, { delay: M.close * 0.3, easing: 'linear', fill: 'both' });
+if (q('.hero')) q('.hero').style.borderRadius = M.flyRadius;
+this.play(q('.hero'), [{ transform: 'none' }, { transform: end }], M.close, { easing: M.ease.inOut, fill: 'both' });
+this.timers.push(setTimeout(done, this.dur(M.close)));
+}
+
+tip() {
+if (this.tipped || this.state.toast) return;
+this.tipped = true;
+this.say('Press and hold an item for a quick look', '', null, this.M.tipStay);
+}
+
+holdStart(id, did, ctx, e) {
+this.holdOff();
+this.held = false;
+if (e.pointerType === 'mouse' && e.button !== 0) return;
+const at = { x: e.clientX, y: e.clientY, top: this.scroller ? this.scroller.scrollTop : 0 };
+this.holdAt = at;
+this.holdTimer = setTimeout(() => {
+this.holdTimer = null;
+if (this.scroller && Math.abs(this.scroller.scrollTop - at.top) > 2) return;
+this.held = true;
+this.openPeek(id, did, ctx);
+}, this.M.hold);
+}
+
+holdMove(e) {
+if (!this.holdTimer || !this.holdAt) return;
+const far = Math.hypot(e.clientX - this.holdAt.x, e.clientY - this.holdAt.y) / this.zoom();
+if (far > this.M.holdSlop) this.holdOff();
+}
+
+holdOff() {
+if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; }
+}
+
+openPeek(id, did, ctx) {
+this.tipped = true;
+this.peekEnter = { from: this.tileBox(did) };
+this.peekAt = Date.now();
+this.peekLeaving = false;
+this.setState({ peek: id, peekCtx: ctx || null, peekOut: false, toast: null, away: did });
+}
+
+runPeekEnter(how) {
+const el = this.peekEl;
+const M = this.M;
+const ph = el.querySelector('.pk-ph');
+const body = el.querySelector('.pk-body');
+const top = el.querySelector('.pk-top');
+if (how.step) {
+const nudge = [{ opacity: 0, transform: 'translateX(' + (how.step * 28) + 'px)' }, { opacity: 1, transform: 'none' }];
+this.play(ph, nudge, M.peekStep);
+this.play(body, [{ opacity: 0.3 }, { opacity: 1 }], M.peekStep, { easing: 'linear' });
+return;
+}
+const to = this.box(ph);
+const f = how.from;
+if (f && to) {
+const start = 'translate(' + (f.x - to.x) + 'px,' + (f.y - to.y) + 'px) scale(' + (f.w / to.w) + ',' + (f.h / to.h) + ')';
+this.play(ph, [{ transform: start }, { transform: 'none' }], M.peekIn, { easing: M.ease.pop });
+this.play(body, [{ opacity: 0, transform: 'translateY(-20px)' }, { opacity: 1, transform: 'none' }], M.peekIn * 0.65, { delay: M.peekIn * 0.35 });
+this.play(top, [{ opacity: 0 }, { opacity: 1 }], M.peekIn * 0.5, { delay: M.peekIn * 0.5, easing: 'linear' });
+return;
+}
+this.play(el, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], M.peekIn);
+}
+
+peekGo(id, dir) {
+this.peekEnter = { step: dir };
+this.setState({ peek: id, away: this.homeDid(id, this.state.peekCtx) });
+}
+
+closePeek(then) {
+const id = this.state.peek;
+if (!id || this.peekLeaving) return;
+const done = () => {
+this.peekLeaving = false;
+this.setState({ peek: null, peekOut: false, peekCtx: null, away: null });
+if (then) then();
+};
+const home = this.homeDid(id, this.state.peekCtx);
+const el = this.peekEl;
+if (!el || !el.isConnected || this.calm()) { done(); return; }
+this.peekLeaving = true;
+const M = this.M;
+const ph = el.querySelector('.pk-ph');
+this.revealTile(home);
+const to = this.tileBox(home);
+const at = this.box(ph);
+this.setState({ peekOut: true });
+const gone = [{ opacity: 1 }, { opacity: 0 }];
+if (to && at) {
+const end = 'translate(' + (to.x - at.x) + 'px,' + (to.y - at.y) + 'px) scale(' + (to.w / at.w) + ',' + (to.h / at.h) + ')';
+this.play(el.querySelector('.pk-body'), gone, M.peekOut * 0.4, { easing: 'linear', fill: 'both' });
+this.play(el.querySelector('.pk-top'), gone, M.peekOut * 0.4, { easing: 'linear', fill: 'both' });
+this.play(ph, [{ transform: 'none' }, { transform: end }], M.peekOut, { easing: M.ease.inOut, fill: 'both' });
+} else {
+this.play(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], M.peekOut, { easing: M.ease.in, fill: 'both' });
+}
+this.timers.push(setTimeout(done, this.dur(M.peekOut)));
+}
+
+openSheet(name, extra) {
+const swap = !!this.state.sheet && !this.state.sheetOut;
+this.setState(Object.assign({ sheet: name, sheetOut: false, sheetSwap: swap, toast: null }, extra || {}));
+}
+
+shut(extra) {
+const name = this.state.sheet;
+if (!name) { if (extra) this.setState(extra); return; }
+this.setState(Object.assign({ sheetOut: true, sheetSwap: false }, extra || {}));
+this.timers.push(setTimeout(() => {
+if (this.state.sheet === name && this.state.sheetOut) this.setState({ sheet: null, sheetOut: false });
+}, this.dur(this.M.sheetOut)));
+}
+
+say(text, actText, act, stay) {
+const t = { text: text, actText: actText || '', act: act || this.noop, hasAct: !!act };
+this.toastFresh = true;
+this.setState({ toast: t, toastOut: false });
+this.timers.push(setTimeout(() => { this.hush(t); }, stay || this.M.toastStay));
+return t;
+}
+
+hush(t) {
+if (this.state.toast !== t) return;
+this.setState({ toastOut: true });
+this.timers.push(setTimeout(() => {
+if (this.state.toast === t) this.setState({ toast: null, toastOut: false });
+}, this.dur(this.M.toastOut)));
+}
+
+// The rating landing: each newly filled star drops in, one after the other, then the number.
+landStars(was, now) {
+const el = this.pageEl;
+if (!el) return;
+const M = this.M;
+const num = el.querySelector('.rnum');
+if (now === null || now === undefined) return;
+this.play(num, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], M.tick);
+const from = (was === null || was === undefined) ? 0 : was;
+if (now <= from) return;
+const cells = el.querySelectorAll('.rst');
+const pop = [
+{ transform: 'scale(.5)', opacity: 0.3 },
+{ transform: 'scale(1.2)', opacity: 1, offset: 0.6 },
+{ transform: 'scale(1)', opacity: 1 }
+];
+let k = 0;
+for (let i = Math.floor(from); i < Math.ceil(now) && i < cells.length; i += 1) {
+this.play(cells[i], pop, M.star, { delay: k * M.starGap });
+k += 1;
+}
+}
+
+fav(id, on, e) {
+const ic = (e && e.currentTarget) ? e.currentTarget.querySelector('.ic') : null;
+this.setState({ favs: this.put('favs', id, on) });
+if (on) {
+this.play(ic, [{ transform: 'scale(.6)' }, { transform: 'scale(1.3)', offset: 0.55 }, { transform: 'scale(1)' }], this.M.heart);
+}
+}
+
+// ---- data -----------------------------------------------------------------------------------
+
+fold(text) {
+return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+make(b) {
+b.title = b.name;
+const f = FACTS[b.id], t = KIND_T[b.kind];
+if (b.style0 === undefined) b.style0 = b.style;
+b.yr = yearOf({ vintage: b.year || (f ? f[0] : '') });
+b.sfact = (f && b.style === b.style0 && styleFact({ t: t, style: f[1], variety: f[2], type: f[1], roast: f[1], category: f[1] })) || label(STYLE_FIELD[t], b.style);
+b.unit = UNIT[t] || MIXED;
+b.key = this.fold(b.name);
+b.hay = this.fold([b.name, b.maker, b.style, this.WORD[b.kind], b.year].join(' '));
+return b;
+}
+
+today() {
+return this.TODAY;
+}
+
+fmt(iso) {
+if (!iso) return '';
+const parts = iso.split('-');
+return dateFact(iso, this.today());
+}
+
+has(map, id) {
+return Object.prototype.hasOwnProperty.call(map, id);
+}
+
+pageId() {
+const p = this.state.page;
+if (p === undefined) return this.props.start === 'described' ? DESCRIBED : this.props.start === 'item' || this.props.start === 'item-more' ? this.START : null;
+return p;
+}
+
+find(id) {
+return this.base.concat(this.state.added).filter((x) => x.id === id)[0] || null;
+}
+
+days(iso) {
+const a = iso.split('-');
+const t = this.today().split('-');
+return Math.round((Date.UTC(Number(t[0]), Number(t[1]) - 1, Number(t[2])) - Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2]))) / 86400000);
+}
+
+// A date as the tile says it: near dates in words, older ones as "Nov 2023".
+ago(iso) {
+const n = this.days(iso);
+if (n <= 0) return 'today';
+if (n === 1) return 'yesterday';
+if (n < 14) return n + ' days ago';
+if (n < 56) return Math.floor(n / 7) + ' weeks ago';
+const a = iso.split('-');
+return this.MONTHS[Number(a[1]) - 1] + ' ' + a[0];
+}
+
+ord(n) {
+const t = n % 100;
+if (t >= 11 && t <= 13) return n + 'th';
+return n + (['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+}
+
+// Everything that happened to a bottle, newest first: what the data already holds, then what
+// was done on this board today. One list feeds the history on the page, the trace on a tile
+// and the "Latest activity" sort.
+events(v) {
+const b = v.b;
+const T = this.today();
+const out = [];
+const put = (date, rank, kind, title, extra) => {
+if (date) out.push(Object.assign({ date: date, rank: rank, kind: kind, title: title, n: 1, again: false, note: '' }, extra || {}));
+};
+const cis = b.checkIns || [];
+const before = (d) => (b.ratedOn && b.ratedOn < d) || cis.some((c) => c < d) || (b.finBefore > 0 && b.lastFin && b.lastFin < d);
+const adds = {};
+const addDays = [];
+(b.addedAll && b.addedAll.length ? b.addedAll : [b.added]).forEach((d) => { if (!adds[d]) { adds[d] = 0; addDays.push(d); } adds[d] += 1; });
+addDays.sort();
+addDays.forEach((d, i) => {
+const again = i > 0 || before(d);
+const n = adds[d];
+put(d, 0, 'add', again ? (n > 1 ? 'Added ' + n + ' more' : 'Added another') : (n > 1 ? 'Added ' + count(n, b.unit) : 'Added'), { again: again });
+});
+const firstAdd = addDays[0];
+const gone = (d) => d < firstAdd || (!b.open && b.finBefore > 0);
+const was = (d) => (gone(d) ? { note: 'earlier ' + b.unit[0] } : null);
+if (b.openedOn) put(b.openedOn, 1, 'open', 'Opened', was(b.openedOn));
+const ciDays = {};
+cis.forEach((d) => { ciDays[d] = (ciDays[d] || 0) + 1; });
+Object.keys(ciDays).forEach((d) => { put(d, 2, 'ci', 'Checked in' + (ciDays[d] > 1 ? ' ×' + ciDays[d] : ''), was(d)); });
+if (!v.touched && b.stars !== null && b.stars !== undefined) put(b.ratedOn, 3, 'rate', 'Rated ' + Number(b.stars).toFixed(1));
+const finWord = (n) => (n > 1 ? 'Finished the ' + this.ord(n) + ' ' + b.unit[0] : 'Finished ' + article(b.unit[0]));
+if (b.finBefore > 0) put(b.lastFin, 4, 'fin', finWord(b.finBefore), { n: b.finBefore });
+if (v.moreLive > 0) put(T, 5, 'add', v.moreLive > 1 ? 'Added ' + v.moreLive + ' more' : 'Added another', { again: true });
+if (v.openedNow) put(T, 6, 'open', 'Opened');
+if (v.ciLive > 0) put(T, 7, 'ci', 'Checked in' + (v.ciLive > 1 ? ' ×' + v.ciLive : ''));
+if (v.touched && v.rated) put(T, 8, 'rate', 'Rated ' + v.stars.toFixed(1));
+if (v.finLive > 0) put(T, 9, 'fin', finWord((b.finBefore || 0) + v.finLive), { n: (b.finBefore || 0) + v.finLive });
+out.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : y.rank - x.rank));
+return out;
+}
+
+// The newest event as one short line for a tile. `tiny` is the small tile, which has room
+// for a year but not a month.
+traceOf(e, long, tiny) {
+const full = this.ago(e.date);
+const dated = /\d{4}$/.test(full);
+const yr = e.date.slice(0, 4);
+const w = (tiny && dated) ? yr : full;
+if (e.kind === 'rate') return 'Rated ' + w;
+if (e.kind === 'ci') return (long || !dated ? 'Checked in ' : 'Check-in ') + w;
+if (e.kind === 'open') return 'Opened ' + w;
+if (e.kind === 'fin') return (tiny ? 'Finished ' : ((e.n > 1 ? this.ord(e.n) : 'One') + ' finished ')) + (long || !dated ? full : yr);
+if (e.again) return 'Added again ' + (long || !dated ? full : yr);
+return 'Added ' + w;
+}
+
+// Marks the history row that was just made, so it lands with a movement, once.
+mark(id, kind) {
+const f = { id: id, kind: kind };
+this.timers.push(setTimeout(() => { if (this.state.flash === f) this.setState({ flash: null }); }, this.dur(this.M.land) + 200));
+return f;
+}
+
+// Your own average for a maker ('m') or a style ('s'): the bottles on the shelf plus the ones
+// already finished (OFFM / OFFS hold those as [count, sum]). Nothing is said under two ratings.
+record(type, key, all) {
+const off = (type === 'm' ? this.OFFM : this.OFFS)[key] || [0, 0];
+let n = off[0];
+let sum = off[1];
+all.forEach((v) => {
+if (!v.rated) return;
+const k = type === 'm' ? v.b.maker : (v.kind + '|' + v.b.style);
+if (k === key) { n += 1; sum += v.stars; }
+});
+return n >= 2 ? { n: n, text: (sum / n).toFixed(1) } : null;
+}
+
+shelfList(sh, shown) {
+return shown.filter(sh.pick).sort(this.sorter(sh.sort));
+}
+
+// The list in its current arrangement: the sections to draw, the same bottles as one flat run
+// (what Previous / Next and the quick look walk), and the places Jump can go.
+arrange(shown, all) {
+const mode = this.state.sort;
+const byName = this.sorter('az');
+const sec = (o) => Object.assign({ key: 'all', title: '', head: false, plain: false, list: [], rail: false, pre: '', ctx: null, hide: null, rec: null, link: null, jump: false }, o);
+if (mode === 'maker' || mode === 'style') {
+const isM = mode === 'maker';
+const keyOf = (v) => (isM ? v.b.maker : (v.b.style ? v.kind + '|' + v.b.style : ''));
+const label = (k) => (isM ? k : k.slice(k.indexOf('|') + 1));
+const map = {};
+const keys = [];
+shown.forEach((v) => { const k = keyOf(v); if (!map[k]) { map[k] = []; keys.push(k); } map[k].push(v); });
+const big = keys.filter((k) => k && map[k].length >= 2);
+big.sort((a, b) => (map[b].length - map[a].length) || (this.fold(label(a)) < this.fold(label(b)) ? -1 : 1));
+const rest = shown.filter((v) => big.indexOf(keyOf(v)) < 0).sort(byName);
+const secs = big.map((k) => {
+const r = this.record(isM ? 'm' : 's', k, all);
+return sec({ key: mode + '|' + k, title: label(k), head: true, list: map[k].sort(byName), hide: mode, rec: r ? r.text : null, jump: true });
+});
+if (rest.length) secs.push(sec({ key: mode + '|', title: big.length ? (isM ? 'Other makers' : 'Other styles') : 'All drinks', head: true, list: rest, jump: big.length > 0, plain: big.length === 0 }));
+return {
+secs: secs,
+flat: secs.reduce((a, g) => a.concat(g.list), []),
+jump: secs.map((g) => ({ label: g.title, n: g.list.length, rec: g.rec, to: { sec: g.key } }))
+};
+}
+if (mode === 'shelves') {
+const flat = shown.slice().sort(byName);
+const secs = [];
+this.SHELVES.forEach((sh) => {
+const list = this.shelfList(sh, shown);
+if (!list.length || list.length === shown.length) return;
+secs.push(sec({ key: 'shelf|' + sh.id, title: sh.title, head: true, list: list.slice(0, 8), n: list.length, rail: true, pre: sh.id + ':', ctx: { t: 'shelf', id: sh.id }, link: sh }));
+});
+secs.push(sec({ title: 'All drinks', head: secs.length > 0, plain: true, list: flat }));
+return { secs: secs, flat: flat, jump: [] };
+}
+if (mode === 'late') {
+// Sections by month of the newest thing that happened. A thin month joins the months before it
+// in the same year ("Feb–Jun 2026"), so a quiet stretch is not a column of one-tile sections.
+const flat = shown.slice().sort(this.sorter('late'));
+const groups = [];
+flat.forEach((v) => {
+const d = v.ev[0].date;
+const k = this.days(d) <= 0 ? 'today' : d.slice(0, 7);
+let g = groups[groups.length - 1];
+if (!g || g.to !== k) {
+const join = g && g.k !== 'today' && k !== 'today' && g.list.length < 4 && g.k.slice(0, 4) === k.slice(0, 4);
+if (join) { g.to = k; } else { g = { k: k, to: k, list: [] }; groups.push(g); }
+}
+g.list.push(v);
+});
+const mon = (k) => this.MONTHS[Number(k.slice(5, 7)) - 1];
+const secs = groups.map((g) => sec({
+key: 'late|' + g.k,
+title: g.k === 'today' ? 'Today' : ((g.to !== g.k ? mon(g.to) + '–' : '') + mon(g.k) + ' ' + g.k.slice(0, 4)),
+head: true, plain: true, list: g.list
+}));
+return { secs: secs, flat: flat, jump: [] };
+}
+const flat = shown.slice().sort(this.sorter(mode));
+const jump = [];
+if (mode === 'az') {
+flat.forEach((v) => {
+const c = v.b.key.charAt(0).toUpperCase();
+const l = (c >= 'A' && c <= 'Z') ? c : '#';
+const last = jump[jump.length - 1];
+if (last && last.label === l) last.n += 1;
+else jump.push({ label: l, n: 1, rec: null, to: { did: v.id } });
+});
+}
+return { secs: [sec({ list: flat })], flat: flat, jump: jump };
+}
+
+// The run of bottles a page or a quick look belongs to, and the word that names it.
+ctxInfo(ctx, env) {
+if (ctx && ctx.t === 'shelf') {
+const sh = this.SHELVES.filter((x) => x.id === ctx.id)[0];
+if (sh) return { list: this.shelfList(sh, env.shown), word: sh.title };
+}
+if (ctx && ctx.t === 'maker') {
+return { list: env.all.filter((v) => v.qty > 0 && v.b.maker === ctx.key).sort(this.sorter('az')), word: ctx.key };
+}
+return { list: env.flat, word: env.orderWord };
+}
+
+// Where a bottle stands in its run. A bottle that is not in the run it was opened from
+// (a filter changed, it was finished) falls back to the main list.
+place(id, ctx, env) {
+let c = this.ctxInfo(ctx, env);
+let idx = c.list.map((x) => x.id).indexOf(id);
+if (idx < 0 && ctx) { c = this.ctxInfo(null, env); idx = c.list.map((x) => x.id).indexOf(id); }
+const n = c.list.length;
+return {
+idx: idx, n: n,
+prev: idx > 0 ? c.list[idx - 1] : null,
+next: idx >= 0 ? (c.list[idx + 1] || null) : null,
+text: idx >= 0 ? ((idx + 1) + ' of ' + n + (n === 1 ? ' drink · ' : ' drinks · ') + c.word) : ''
+};
+}
+
+live(b) {
+const s = this.state;
+const touched = this.has(s.stars, b.id);
+const stars = touched ? s.stars[b.id] : b.stars;
+const rated = stars !== null && stars !== undefined;
+const own = b.stars !== null ? 1 : 0;
+const othRev = Math.max(0, b.reviews - own);
+const othPeople = Math.max(0, b.reviewers - own);
+const othSum = b.avg !== null ? Math.max(0, b.avg * b.reviews - (own ? b.stars : 0)) : 0;
+const othMean = othRev > 0 ? Math.max(0.5, Math.min(5, othSum / othRev)) : null;
+const n = othRev + (rated ? 1 : 0);
+const v = {
+b: b,
+id: b.id,
+kind: b.kind,
+stars: rated ? stars : null,
+rated: rated,
+touched: touched,
+note: this.has(s.notes, b.id) ? s.notes[b.id] : b.note,
+fav: this.has(s.favs, b.id) ? s.favs[b.id] : b.fav,
+left: this.has(s.left, b.id) ? s.left[b.id] : b.left,
+open: this.has(s.opened, b.id) ? s.opened[b.id] : b.open,
+openedNow: !!s.openedNow[b.id],
+qty: b.qty - (s.gone[b.id] || 0),
+glasses: b.glasses + (s.glasses[b.id] || 0),
+ciLive: s.glasses[b.id] || 0,
+finLive: s.fin[b.id] || 0,
+moreLive: s.more[b.id] || 0,
+othPeople: othPeople,
+othMean: othMean,
+revN: n,
+avg: n > 0 ? (othSum + (rated ? stars : 0)) / n : null
+};
+v.ev = this.events(v);
+return v;
+}
+put(key, id, value) {
+const next = Object.assign({}, this.state[key]);
+next[id] = value;
+return next;
+}
+
+rateTo(id, raw) {
+const n = Math.max(0, Math.min(5, Math.round(Number(raw) * 2) / 2));
+const fl = this.state.flash;
+this.setState({
+stars: this.put('stars', id, n > 0 ? n : null),
+flash: (fl && fl.id === id && fl.kind === 'rate') ? fl : this.mark(id, 'rate')
+});
+const text = n > 0 ? ('Rated ' + n.toFixed(1)) : 'Rating cleared';
+const cur = this.rateToast;
+if (cur && cur.id === id && this.state.toast === cur.t && !this.state.toastOut) {
+const t = Object.assign({}, cur.t, { text: text });
+this.rateToast = { id: id, t: t };
+this.setState({ toast: t });
+this.timers.push(setTimeout(() => { this.hush(t); }, this.M.toastStay));
+return;
+}
+const made = this.say(text, 'Undo', () => { this.unrate(id); this.setState({ toast: null }); });
+this.rateToast = { id: id, t: made };
+}
+
+unrate(id) {
+const next = Object.assign({}, this.state.stars);
+delete next[id];
+this.setState({ stars: next });
+}
+
+keep() {
+const s = this.state;
+return { left: s.left, opened: s.opened, openedNow: s.openedNow, glasses: s.glasses, gone: s.gone, fin: s.fin, more: s.more };
+}
+
+pour(id, count) {
+const s = this.state;
+const b = this.find(id);
+if (!b) return;
+const v = this.live(b);
+if (v.qty <= 0) return;
+const n = Math.max(1, count || 1);
+const before = this.keep();
+const undo = () => { this.tickLevel = true; this.setState(Object.assign({ toast: null, glide: id }, before)); };
+const glasses = this.put('glasses', id, (s.glasses[id] || 0) + n);
+const next = v.left - this.SERVE[b.kind] * n;
+this.tickLevel = true;
+if (next > 0) {
+this.shut({
+left: this.put('left', id, next), opened: this.put('opened', id, true),
+openedNow: v.open ? s.openedNow : this.put('openedNow', id, true), glasses: glasses, glide: id,
+flash: this.mark(id, 'ci')
+});
+this.say('Checked in · ' + next + '% left', 'Undo', undo);
+return;
+}
+const used = b.kind === 'b' ? Math.min(n, v.qty) : 1;
+const rem = v.qty - used;
+this.shut({
+gone: this.put('gone', id, (s.gone[id] || 0) + used), left: this.put('left', id, 100),
+opened: this.put('opened', id, false), openedNow: this.put('openedNow', id, false),
+glasses: glasses, glide: null, fin: this.put('fin', id, (s.fin[id] || 0) + used), flash: this.mark(id, 'fin')
+});
+this.say(rem > 0 ? ('Checked in · ' + rem + ' left') : 'Checked in · that was the last one', 'Undo', undo);
+}
+
+finish(id) {
+const s = this.state;
+const b = this.find(id);
+if (!b) return;
+const before = this.keep();
+this.shut({
+gone: this.put('gone', id, (s.gone[id] || 0) + 1), left: this.put('left', id, 100),
+opened: this.put('opened', id, false), openedNow: this.put('openedNow', id, false), glide: null,
+fin: this.put('fin', id, (s.fin[id] || 0) + 1), flash: this.mark(id, 'fin')
+});
+this.say('Finished ' + b.title, 'Undo', () => { this.setState(Object.assign({ toast: null }, before)); });
+}
+
+another(id) {
+const s = this.state;
+const before = { gone: s.gone, more: s.more };
+this.shut({ gone: this.put('gone', id, (s.gone[id] || 0) - 1), more: this.put('more', id, (s.more[id] || 0) + 1), flash: this.mark(id, 'add') });
+this.say('Added another to ' + this.CELLAR, 'Undo', () => { this.setState(Object.assign({ toast: null }, before)); });
+}
+
+remove(id) {
+const s = this.state;
+const b = this.find(id);
+if (!b) return;
+const v = this.live(b);
+const before = { gone: s.gone };
+this.shut({ gone: this.put('gone', id, (s.gone[id] || 0) + Math.max(0, v.qty)) });
+this.leavePage(true);
+this.say('Deleted ' + b.title, 'Undo', () => {
+this.enter = { kind: 'push' };
+this.pageTop = true;
+this.setState(Object.assign({ toast: null, page: id, pgSolid: 0 }, before));
+});
+}
+
+saveEdit(id) {
+const d = this.state.draft;
+const b = this.find(id);
+if (!b || !d || !d.name.trim()) return;
+b.name = d.name.trim();
+b.maker = d.maker.trim();
+b.style = d.style.trim();
+b.abv = d.abv.trim().replace(/%$/, '');
+b.year = d.year.trim();
+b.country = d.country.trim();
+this.make(b);
+this.shut({ draft: null, rev: this.state.rev + 1 });
+this.say('Saved');
+}
+
+addBottle() {
+const s = this.state;
+const name = s.addName.trim();
+if (!name) return;
+this.seq += 1;
+const id = 'new' + this.seq;
+const nb = this.make({
+id: id, kind: s.addKind, maker: '', name: name, year: '', style: '', abv: '', country: '',
+stars: null, ratedOn: '', note: '', photo: '', open: false, left: 100, added: this.today(),
+fav: false, qty: 1, avg: null, reviews: 0, reviewers: 0, glasses: 0, desc: '',
+openedOn: '', checkIns: [], finBefore: 0, lastFin: '', addedAll: [this.today()]
+});
+this.shut({ added: s.added.concat([nb]), addName: '' });
+this.say('Added ' + name, 'View', () => { this.openFromTile(id); });
+}
+
+sorter(mode) {
+const byName = (a, b) => (a.b.key < b.b.key ? -1 : a.b.key > b.b.key ? 1 : 0);
+const byNew = (a, b) => (a.b.added < b.b.added ? 1 : a.b.added > b.b.added ? -1 : byName(a, b));
+if (mode === 'new') return byNew;
+if (mode === 'best') return (a, b) => ((b.stars || 0) - (a.stars || 0)) || byName(a, b);
+if (mode === 'todo') return (a, b) => ((a.stars === null ? 0 : 1) - (b.stars === null ? 0 : 1)) || byNew(a, b);
+if (mode === 'left') return (a, b) => ((a.open ? a.left : 101) - (b.open ? b.left : 101)) || byName(a, b);
+if (mode === 'late') {
+return (a, b) => {
+const x = a.ev[0]; const y = b.ev[0];
+return (x.date < y.date ? 1 : x.date > y.date ? -1 : 0) || (y.rank - x.rank) || byName(a, b);
+};
+}
+return byName;
+}
+
+renderVals() {
+const s = this.state;
+const M = this.M;
+const tile = s.tilePick || (this.props.view === 'rows' ? 'row' : 'card');
+const show = this.props.show ?? 'shelf';
+let mode = show;
+if (s.retry === 'loading') mode = 'loading';
+else if (s.retry === 'done') mode = 'shelf';
+else if (show === 'shelf' && s.phase === 'loading') mode = 'loading';
+const ready = mode === 'shelf' || mode === 'empty';
+const source = mode === 'empty' ? s.added : this.base.concat(s.added);
+const real = mode === 'empty' ? this.NONE : this.REAL;
+const all = source.map((b) => this.live(b));
+
+const cnt = Object.assign({}, real.kind);
+let total = real.total;
+let openN = real.open;
+all.forEach((v) => {
+const isNew = v.id.indexOf('new') === 0;
+const gone = s.gone[v.id] || 0;
+if (isNew) { cnt[v.kind] += 1; total += 1; }
+cnt[v.kind] -= gone;
+total -= gone;
+openN += ((v.open && v.qty > 0) ? 1 : 0) - ((v.b.open && !isNew) ? 1 : 0);
+});
+
+const anyKind = this.KORDER.some((k) => s.kinds[k]);
+const cntKit = {}; this.KORDER.forEach((k) => { if (cnt[k] > 0) cntKit[KIND_T[k]] = cnt[k]; });
+const unitNow = unitOf(Object.keys(cntKit));
+const toks = this.fold(s.q).split(/\s+/).filter(Boolean);
+const shown = all.filter((v) => v.qty > 0 &&
+(!anyKind || s.kinds[v.kind]) &&
+(!s.openOnly || v.open) &&
+toks.every((t) => v.b.hay.indexOf(t) >= 0));
+const arr = this.arrange(shown, all);
+const flat = arr.flat;
+const card = tile === 'card';
+
+const isBare = mode === 'empty' && all.every((v) => v.qty <= 0);
+const shownN = shown.reduce((n, v) => n + v.qty, 0);
+
+// Counting: "bottles" are what stands on the shelf (the header, the filter chips); "drinks"
+// are the tiles (the quick look, the pager). The end of the list says both, once.
+const qShown = s.q.trim();
+let endNote;
+if (toks.length) endNote = shown.length + (shown.length === 1 ? ' match' : ' matches');
+else if (s.openOnly) endNote = shownN + ' open';
+else endNote = count(shownN, unitNow);
+
+const sortNow = this.SORTS.filter((o) => o.id === s.sort)[0] || this.SORTS[0];
+const filtered = anyKind || s.openOnly || toks.length > 0;
+const orderWord = (sortNow.jump && sortNow.id !== 'az' ? sortNow.label : sortNow.short) + (filtered ? ' · filtered' : '');
+const env = { shown: shown, all: all, flat: flat, orderWord: orderWord };
+const secs = !ready ? [] : arr.secs.map((g) => {
+const n = g.n || g.list.length;
+const list = (g.rail && !card) ? g.list.slice(0, 3) : g.list;
+const link = g.link;
+return {
+key: g.key,
+aria: g.title || 'Bottles',
+hasHead: g.head,
+acts: g.head && !g.plain,
+plain: g.head && g.plain,
+title: g.title,
+count: n,
+hasRec: !!g.rec,
+rec: g.rec || '',
+hasLink: !!link,
+hasJump: g.jump && !link,
+actAria: link ? ('See all ' + n + ', ' + g.title) : (g.title + ', ' + n + '. Jump to ' + (sortNow.jump || '')),
+act: link ? (() => { this.settleNext = true; this.setState(link.all); }) : this.openJump,
+isCard: card,
+isRow: !card,
+boxCls: g.rail ? 'rail' : 'grid2',
+tiles: list.map((v) => this.tileVals(v, { card: card, small: g.rail && card, away: s.away, pre: g.pre, ctx: g.ctx, hide: g.hide, late: s.sort === 'late' }))
+};
+});
+const pid = this.pageId();
+const pb = pid ? this.find(pid) : null;
+const pv = pb ? this.live(pb) : null;
+const pg = pv ? this.pageVals(pv, env) : this.pageStub();
+const kv = s.peek ? all.filter((v) => v.id === s.peek)[0] : null;
+const sheet = pv ? s.sheet : (['sort', 'add', 'jump'].indexOf(s.sheet) >= 0 ? s.sheet : null);
+
+return {
+cel: { edit: this.door('Edit ' + this.CELLAR + ' · Cellars-Shelves'), editAria: 'Edit ' + this.CELLAR, name: this.CELLAR, search: 'Search ' + this.CELLAR, searchAria: 'Search ' + this.CELLAR + ' by name, maker or style', loading: 'Loading ' + this.CELLAR, error: 'Couldn’t load ' + this.CELLAR, bare: 'Nothing in ' + this.CELLAR + ' yet', more: 'More from ' + this.CELLAR, to: 'to ' + this.CELLAR, addTo: 'Add to ' + this.CELLAR },
+themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
+setApp: this.setApp,
+setScroller: this.setScroller,
+setListEl: this.setListEl,
+setBarEl: this.setBarEl,
+setPageRoot: this.setPageRoot,
+setPageEl: this.setPageEl,
+setPeekEl: this.setPeekEl,
+setNoteEl: this.setNoteEl,
+setAboutEl: this.setAboutEl,
+setToastEl: this.setToastEl,
+onPageScroll: this.onPageScroll,
+go: this.go,
+hold: this.hold,
+img: this.img,
+retry: this.retry,
+q: s.q,
+hasQ: s.q.length > 0,
+onQ: this.onQ,
+clearQ: this.clearQ,
+clearAll: this.clearAll,
+openSort: this.openSort,
+openAdd: this.openAdd,
+closeSheet: this.closeSheet,
+closePage: this.closePage,
+tabCellars: this.tabCellars,
+scrimCls: (s.sheetOut ? 'out' : '') + (s.sheetSwap ? ' swap' : ''),
+total: { known: ready && !isBare, text: cellarLine(cntKit, 0) },
+allSeg: { n: total, on: !anyKind, cls: anyKind ? '' : 'on', aria: 'All, ' + total, pick: () => { this.settleNext = true; this.setState({ kinds: {} }); } },
+view: {
+cardCls: tile === 'card' ? 'on' : '', cardOn: tile === 'card', card: this.pickCard,
+rowCls: tile === 'row' ? 'on' : '', rowOn: tile === 'row', row: this.pickRow
+},
+sort: {
+short: sortNow.short, aria: 'Sort: ' + sortNow.label,
+canJump: !!sortNow.jump && arr.jump.length > 1, jumpWord: 'Jump to ' + (sortNow.jump || '')
+},
+openJump: this.openJump,
+open: {
+n: openN, on: s.openOnly, cls: s.openOnly ? 'on' : '', toggle: this.toggleOpen,
+aria: 'Open only, ' + openN
+},
+kinds: this.KORDER.filter((k) => cnt[k] > 0 || s.kinds[k]).map((k) => ({
+n: cnt[k], word: this.WORD[k], glyph: this.GLYPH[k], on: !!s.kinds[k], cls: s.kinds[k] ? 'on' : '',
+aria: count(cnt[k], KIND_WORD[KIND_T[k]]),
+toggle: () => { this.settleNext = true; this.setState({ kinds: this.put('kinds', k, !s.kinds[k]) }); }
+})),
+isLoading: mode === 'loading',
+isError: mode === 'error',
+isBare: isBare,
+hasView: !isBare,
+hasBar: mode === 'loading' || (ready && !isBare),
+hasFilt: ready,
+skel: [0, 1, 2, 3, 4, 5].map((i) => ({ delay: (i * M.skeletonGap) + 'ms' })),
+hasSecs: ready && flat.length > 0,
+secs: secs,
+isEmpty: ready && !isBare && flat.length === 0,
+empty: {
+text: qShown ? ('No ' + unitNow[0] + ' matches “' + qShown + '”') : ('No ' + unitNow[0] + ' matches these filters'),
+allText: 'Show every ' + unitNow[0],
+canAdd: !!qShown,
+addText: 'Add “' + qShown + '”',
+add: () => { this.openSheet('add', { addName: qShown }); }
+},
+hasEnd: ready && flat.length > 0,
+endNote: endNote,
+hasPage: !!pv,
+pg: pg,
+hasPeek: !!kv,
+pk: kv ? this.peekVals(kv, env) : this.peekStub(),
+hasMenu: sheet === 'menu',
+menu: pg.menu,
+hasTier: sheet === 'tier',
+tier: pg.tier,
+hasEdit: sheet === 'edit',
+edit: pg.edit,
+hasShare: sheet === 'share',
+share: { copy: () => { this.shut(); this.say('Link copied'); } },
+hasBulk: sheet === 'bulk',
+bulk: pg.bulk,
+hasSort: sheet === 'sort',
+sorts: this.SORTS.map((o) => ({
+label: o.label, on: o.id === s.sort, cls: o.id === s.sort ? 'on' : '', rule: !!o.rule,
+pick: () => { this.settleNext = true; this.shut({ sort: o.id }); }
+})),
+hasJump: sheet === 'jump',
+jump: {
+sub: sortNow.jump || '',
+title: 'Jump to ' + (sortNow.jump || ''),
+isGrid: s.sort === 'az',
+isList: s.sort !== 'az',
+items: arr.jump.map((j) => ({
+label: j.label, n: j.n, hasRec: !!j.rec, rec: j.rec || '', aria: j.label + ', ' + j.n,
+go: () => { this.jumpTo = j.to; this.shut(); }
+}))
+},
+hasAdd: sheet === 'add',
+add: {
+name: s.addName,
+onName: this.onAddName,
+off: s.addName.trim().length === 0,
+submit: this.submitAdd,
+kinds: this.KORDER.map((k) => ({
+word: this.WORD[k], on: s.addKind === k, cls: s.addKind === k ? 'on' : '',
+pick: () => { this.setState({ addKind: k }); }
+}))
+},
+hasToast: !!s.toast,
+toast: Object.assign({ cls: s.toastOut ? 'out' : '' }, s.toast || { text: '', actText: '', act: this.noop, hasAct: false })
+};
+}
+
+// One tile, for every place a bottle is drawn: the grid, a shelf, a maker's rail on the page
+// (`small`), and the rows. `o.ctx` is the run it belongs to; `o.hide` drops the field its
+// section header already says.
+tileVals(v, o) {
+const b = v.b;
+const did = (o.pre || '') + b.id;
+const starsText = v.rated ? v.stars.toFixed(1) : '';
+const note = String(v.note || '').trim();
+const hasNote = note.length > 0;
+const showAvg = !v.rated && v.avg !== null;
+const avgText = showAvg ? v.avg.toFixed(1) : '';
+const mk = o.hide === 'maker' ? '' : b.maker;
+const st = o.hide === 'style' ? '' : b.style;
+const both = !!mk && !!st;
+// A bottle with a note gets the wide tile in any two-up grid; in a rail it stays a small tile.
+const wide = !!o.card && !o.small && hasNote;
+// Rows have a spare line: the note, or the newest thing worth saying (an opening, a check-in,
+// a repeat buy). A rating is not said twice.
+const tr = v.ev.filter((e) => e.kind === 'ci' || e.kind === 'open' || e.kind === 'fin' || (e.kind === 'add' && e.again))[0];
+const line = hasNote ? ('“' + note + '”') : (tr ? this.traceOf(tr, true) : '');
+const ctx = o.ctx || null;
+return {
+did: did,
+cls: (o.small ? 'sm ' : '') + (o.away === did ? 'away' : ''),
+std: !wide,
+wide: wide,
+noteQ: '“' + note + '”',
+noteCls: note.length <= 24 ? 't-title q4' : (note.length <= 62 ? 't-quote q5' : 't-body q6'),
+// The wide tile has room for one grey date: when the note was written, or in the Latest
+// activity order, the thing that put the bottle where it is.
+notedOn: o.late ? this.traceOf(v.ev[0], true) : (v.rated ? (v.touched ? 'Today' : this.fmt(b.ratedOn)) : ''),
+title: b.title,
+m1: facts([b.yr, b.sfact]) || NBSP,
+m2: b.maker || NBSP,
+meta: facts([b.yr, b.sfact, b.maker]) || this.WORD[b.kind],
+rmeta: facts([v.open ? 'Open' : '', v.open ? v.left + '%' : '', v.qty > 1 ? count(v.qty, b.unit) : '', b.yr, b.sfact, b.maker]) || this.WORD[b.kind],
+favAria: v.fav ? 'Remove from favorites' : 'Add to favorites',
+glyph: this.GLYPH[b.kind],
+photo: b.photo,
+hasPhoto: !!b.photo,
+multi: v.qty > 1,
+qtyText: '×' + v.qty,
+open: v.open,
+openText: 'Open · ' + v.left + '%',
+rated: v.rated,
+starsText: starsText,
+numCls: o.small ? 't-head' : 't-title',
+starW: v.rated ? (v.stars * (o.small ? 15 : 18)) + 'px' : '0px',
+starWs: v.rated ? (v.stars * 15) + 'px' : '0px',
+showAvg: showAvg,
+showStars: !showAvg,
+avgText: avgText,
+avgSub: '· ' + v.revN + (v.revN === 1 ? ' review' : ' reviews'),
+line: line,
+hasLine: line !== '',
+fav: v.fav,
+favCls: v.fav ? 'on' : '',
+aria: b.title + (b.maker ? ', ' + b.maker : '') +
+(v.rated ? ', your rating ' + starsText : (showAvg ? ', not rated by you, everyone’s average ' + avgText : ', not rated')) +
+(v.open ? ', open, ' + v.left + '% left' : '') + (hasNote ? ', your note: ' + note : ''),
+go: () => {
+if (this.held) { this.held = false; return; }
+if (o.onPage) { this.enter = { kind: 'step', dir: 1 }; this.openPage(b.id, undefined, ctx); return; }
+this.openFromTile(b.id, did, ctx);
+},
+down: o.onPage ? this.noop : ((ev) => { this.holdStart(b.id, did, ctx, ev); }),
+toggleFav: (ev) => { this.fav(b.id, !v.fav, ev); }
+};
+}
+
+peekVals(v, env) {
+const s = this.state;
+const b = v.b;
+const id = b.id;
+const pl = this.place(id, s.peekCtx, env);
+const note = String(v.note || '').trim();
+const showAvg = !v.rated && v.avg !== null;
+// A check-in from the quick look may pour a glass, never the last one.
+const canPour = v.qty > 0 && (v.left - this.SERVE[b.kind]) > 0;
+return {
+cls: s.peekOut ? 'out' : '',
+close: () => { if (Date.now() - (this.peekAt || 0) > 350) this.closePeek(); },
+title: b.title,
+meta: facts([b.yr, b.sfact, b.maker]) || this.WORD[b.kind],
+pos: pl.text,
+glyph: this.GLYPH[b.kind],
+photo: b.photo,
+hasPhoto: !!b.photo,
+fav: v.fav,
+favCls: v.fav ? 'on' : '',
+toggleFav: (e) => { this.fav(id, !v.fav, e); },
+rated: v.rated,
+starsText: v.rated ? v.stars.toFixed(1) : '',
+starW: v.rated ? (v.stars * 18) + 'px' : '0px',
+showAvg: showAvg,
+showStars: !showAvg,
+avgText: showAvg ? v.avg.toFixed(1) : '',
+avgSub: '· ' + v.revN + (v.revN === 1 ? ' review' : ' reviews'),
+hasNote: note.length > 0,
+noteQ: '“' + note + '”',
+leftText: v.open ? (v.left + '% left') : (v.qty > 1 ? (v.qty + ' sealed') : 'Sealed'),
+canPour: canPour,
+pour: this.door('Opens Check in · Cellars-Pour'),
+open: () => { this.openFromPeek(id); },
+noPrev: !pl.prev,
+noNext: !pl.next,
+prev: () => { if (pl.prev) this.peekGo(pl.prev.id, -1); },
+next: () => { if (pl.next) this.peekGo(pl.next.id, 1); }
+};
+}
+
+peekStub() {
+const n = this.noop;
+return {
+cls: '', close: n, title: '', meta: '', pos: '', glyph: '', photo: '', hasPhoto: false, fav: false, favCls: '',
+toggleFav: n, rated: false, starsText: '', starW: '0px', showAvg: false, showStars: false, avgText: '', avgSub: '',
+hasNote: false, noteQ: '', leftText: '', canPour: false, pour: n, open: n, noPrev: true, noNext: true, prev: n, next: n
+};
+}
+
+pageVals(v, env) {
+const s = this.state;
+const b = v.b;
+const id = b.id;
+const T = this.today();
+const note = String(v.note || '');
+const hasNote = note.trim().length > 0;
+const meta = facts([b.yr, b.sfact, b.abv ? b.abv + '%' : '', b.maker]) || this.WORD[b.kind];
+const inCellar = v.qty > 0;
+const level = v.open ? v.left : 100;
+let leftText;
+if (v.open) leftText = v.left > 0 ? (v.left + '% left') : 'Empty';
+else leftText = v.qty > 1 ? (v.qty + ' sealed') : 'Sealed';
+let openedText;
+if (!v.open) openedText = '';
+else if (v.openedNow) openedText = 'Opened ' + this.fmt(this.today());
+else openedText = b.openedOn ? ('Opened ' + this.fmt(b.openedOn)) : 'Open';
+const finN = (b.finBefore || 0) + v.finLive;
+const ciN = (b.checkIns || []).length + v.ciLive;
+const since = [
+inCellar ? count(v.qty, b.unit) : '',
+finN > 0 ? (finN + ' finished') : '',
+ciN > 0 ? (ciN + (ciN === 1 ? ' check-in' : ' check-ins')) : ''
+].filter(Boolean).join(' · ');
+
+// The Cellars-Pour bottle block (RA-14): the open bottle leads; sealed ones share a row. A beer is a single serve: no Pour.
+const single = b.kind === 'b';
+const askFin = inCellar && v.open && v.left <= 0;
+const pourDoor = this.door('Opens the Pour sheet · Cellars-Pour');
+const nSealed = inCellar ? v.qty - (v.open ? 1 : 0) : 0;
+const botRows = [];
+if (inCellar && v.open) botRows.push({ text: openedText, act: askFin || single ? null : ['Pour…', pourDoor] });
+if (nSealed > 0) botRows.push({ text: (b.added ? 'Added ' + this.fmt(b.added) : 'Sealed') + (nSealed > 1 ? ' · ' + count(nSealed, b.unit) : ''), act: !v.open && !single ? ['Pour…', pourDoor] : null });
+if (!inCellar) botRows.push({ text: '', act: ['Add another', () => { this.another(id); }] });
+
+// History, newest first. The open bottle's own "Opened" is the caption above the rows, so it
+// is not said twice.
+const events = v.ev.filter((e) => !(e.kind === 'open' && !e.note && v.open)).map((e) => ({
+title: e.title,
+note: e.note,
+hasNote: !!e.note,
+when: e.date === T ? 'Today' : this.fmt(e.date),
+glyph: this.EVG[e.kind],
+dotCls: e.kind === 'rate' ? 'you' : '',
+cls: (s.flash && s.flash.id === id && s.flash.kind === e.kind && e.date === T) ? 'in' : ''
+}));
+
+const hasOthers = v.othPeople > 0 && v.othMean !== null;
+let avgSub;
+if (!v.rated) avgSub = v.revN + (v.revN === 1 ? ' review' : ' reviews');
+else if (!hasOthers) avgSub = 'only you';
+else avgSub = 'you and ' + v.othPeople + (v.othPeople === 1 ? ' other' : ' others');
+
+const desc = String(b.desc || '');
+const descLong = desc.length > 130;
+const factRows = [
+{ k: 'Type', v: this.WORD[b.kind] },
+{ k: 'Style', v: b.sfact },
+{ k: b.kind === 'w' ? 'Vintage' : 'Year', v: b.year },
+{ k: 'Strength', v: b.abv ? b.abv + '%' : '' },
+{ k: 'Country', v: b.country }
+].filter((f) => f.v);
+
+// Leaving the page for a place on the list: the list is re-arranged under the page, then the
+// page slides away.
+const toList = (state, to, text) => () => {
+this.jumpTo = to;
+this.setState(Object.assign({ q: '', kinds: {}, openOnly: false }, state));
+this.leavePage(true);
+if (text) this.say(text);
+};
+const onShelf = env.all.filter((x) => x.qty > 0);
+const skey = b.kind + '|' + b.style;
+const srec = b.style ? this.record('s', skey, env.all) : null;
+const sShelf = onShelf.filter((x) => x.kind === b.kind && x.b.style === b.style).length;
+const mrec = b.maker ? this.record('m', b.maker, env.all) : null;
+const mates = b.maker ? onShelf.filter((x) => x.b.maker === b.maker && x.id !== id).sort(this.sorter('az')) : [];
+const mShelf = mates.length + (inCellar ? 1 : 0);
+const rail = mates.length >= 3;
+const mctx = { t: 'maker', key: b.maker };
+
+const baseTier = this.TIER[id] || {};
+const names = (this.LISTS[b.kind] || []).concat(s.myLists[b.kind] ? [this.WORD[b.kind] + ' tier list'] : []);
+const lists = names.map((name) => {
+const key = id + '|' + name;
+const on = this.has(s.tiers, key) ? s.tiers[key] : this.has(baseTier, name);
+return {
+name: name, on: on, cls: on ? 'on' : '', band: on ? (baseTier[name] || 'Not ranked yet') : '',
+pick: () => {
+this.shut({ tiers: this.put('tiers', key, !on) });
+this.say(on ? ('Removed from ' + name) : ('Added to ' + name));
+}
+};
+});
+const onLists = lists.filter((t) => t.on);
+
+const pl = this.place(id, s.ctx, env);
+// The rail leaves out the two bottles Previous / Next already show, when it has others to show.
+const nb = [pl.prev, pl.next].filter(Boolean).map((x) => x.id);
+const notNb = mates.filter((x) => nb.indexOf(x.id) < 0);
+const railMates = notNb.length >= 3 ? notNb : mates;
+const navOne = (x, word, dir) => {
+if (!x) return { on: false, off: true, word: word, title: '', photo: '', hasPhoto: false, aria: '', go: this.noop };
+return {
+on: true, off: false, word: word, title: x.b.title, photo: x.b.photo, hasPhoto: !!x.b.photo,
+aria: word + ': ' + x.b.title, go: () => { this.enter = { kind: 'step', dir: dir }; this.openPage(x.id); }
+};
+};
+
+const d = s.draft || { name: '', maker: '', style: '', abv: '', year: '', country: '' };
+const setDraft = (key) => (e) => {
+const next = Object.assign({}, this.state.draft);
+next[key] = e.target.value;
+this.setState({ draft: next });
+};
+const openTier = () => { this.openSheet('tier'); };
+const openBulk = () => { this.openSheet('bulk', { bulkN: 2 }); };
+const openEdit = () => {
+this.openSheet('edit', { draft: { name: b.name, maker: b.maker, style: b.style, abv: b.abv, year: b.year, country: b.country } });
+};
+const startNote = () => { this.focusNote = true; this.setState({ noteEdit: true }); };
+const kindWord = this.WORD[b.kind].toLowerCase();
+
+return {
+pageCls: inCellar ? '' : 'fin',
+title: b.title,
+meta: meta,
+glyph: this.GLYPH[b.kind],
+photo: b.photo,
+hasPhoto: !!b.photo,
+noPhoto: !b.photo,
+heroCls: b.photo ? '' : 'bare',
+favAria: v.fav ? 'Remove from favorites' : 'Add to favorites',
+descMore: descLong,
+descWord: s.descOpen ? 'Less' : 'More',
+fav: v.fav,
+favCls: v.fav ? 'on' : '',
+toggleFav: (e) => { this.fav(id, !v.fav, e); },
+starsText: v.rated ? v.stars.toFixed(1) : '',
+rateVal: v.rated ? v.stars : 0,
+onRate: (e) => { this.rateTo(id, e.target.value); },
+// the Cellars-Pour bottle block (RA-14): one status, Check in, a row per bottle group, the cellar
+atCls: this.props.start === 'item-more' ? 'at-foot' : '',
+showBot: true,
+status: !inCellar ? (finN > 0 ? 'Finished' : 'No ' + b.unit[1]) : askFin ? 'Finished it?' : leftText,
+canCheck: !askFin, checkIn: this.door('Opens Check in · Cellars-Pour'),
+finAsk: askFin, notYet: () => { this.shut({ left: this.put('left', id, 5) }); }, finished: () => { this.finish(id); },
+levelAria: leftText, rows: botRows.map((r) => ({
+cls: r.text ? '' : 'solo', hasText: !!r.text, text: r.text, aria: r.text + '. Dates, price, where it lives', open: this.door('Opens This ' + b.unit[0] + ' · Cellars-Pour'),
+hasAct: !!r.act, actText: r.act ? r.act[0] : '', act: r.act ? r.act[1] : () => {}
+})),
+hasCellars: inCellar,
+cellars: [{ name: this.CELLAR, fact: count(v.qty, b.unit), aria: 'In ' + this.CELLAR + ', ' + count(v.qty, b.unit) + '. Open the cellar', go: this.go.cellar }],
+ranked: onLists.length > 0, unranked: onLists.length === 0,
+// one compare button, as on Cellars-Pour; friends' average is not in this cast (needs seed)
+showCmp: v.avg !== null, hasFr: false, frAvg: '', hasAll: v.avg !== null, allAvg: v.avg !== null ? v.avg.toFixed(1) : '', allN: '(' + v.revN + ')',
+cmpAria: v.avg !== null ? 'Everyone ' + v.avg.toFixed(1) + ', from ' + count(v.revN, ['rating', 'ratings']) + '. See them' : '', openCmp: this.door('Opens Everyone’s ratings · Cellars-Pour'),
+hasLogs: ciN > 0, logEmpty: ciN === 0, logText: 'All ' + count(ciN, ['check-in', 'check-ins']), goLog: this.door('Opens Your log · Cellars-Pour'),
+scanMenu: this.door('Opens Scan a menu · Capture-Camera'),
+isOpen: v.open && !askFin,
+showOthers: !v.rated && !v.touched && v.avg !== null,
+othersText: v.avg !== null ? (v.avg.toFixed(1) + ' · ' + v.revN + (v.revN === 1 ? ' review' : ' reviews')) : '',
+big: [1, 2, 3, 4, 5].map((n) => ({
+w: !v.rated ? '0px' : (v.stars >= n ? '40px' : (v.stars >= n - 0.5 ? '20px' : '0px'))
+})),
+showNote: hasNote && !s.noteEdit,
+noteQ: '“' + note.trim() + '”',
+editNote: startNote,
+editing: s.noteEdit,
+note: note,
+onNote: (e) => { this.setState({ notes: this.put('notes', id, e.target.value) }); },
+hasNoteBtn: !hasNote || s.noteEdit,                      // a note that exists is its own Edit door
+noteWord: s.noteEdit ? 'Done' : 'Add a note',
+rateHead: 'Your rating' + (v.rated ? (' · ' + (v.touched ? 'Today' : this.fmt(b.ratedOn))) : ''),
+noteBtn: s.noteEdit ? (() => { this.setState({ noteEdit: false }); }) : startNote,
+inCellar: inCellar,
+outCellar: !inCellar,
+where: inCellar ? this.CELLAR : 'Was in ' + this.CELLAR,
+since: since,
+openedText: openedText,
+events: events,
+left: level,
+leftText: leftText,
+leftS: 'scaleX(' + (level / 100) + ')',
+thumbT: 'translateX(' + (Math.round(304 * level) / 100) + 'px)',
+glideCls: s.glide === id ? 'glide' : '',
+onLeft: (e) => {
+const n = Number(e.target.value);
+const opens = n < 100;
+this.setState({
+glide: null,
+left: this.put('left', id, n),
+opened: this.put('opened', id, opens ? true : v.open),
+openedNow: (opens && !v.open) ? this.put('openedNow', id, true) : s.openedNow
+});
+},
+pour: () => { this.pour(id, 1); },
+another: () => { this.another(id); },
+openBulk: openBulk,
+hasAvg: v.avg !== null,
+avgText: v.avg !== null ? v.avg.toFixed(1) : '',
+avgSub: avgSub,
+hasOthers: hasOthers,
+faces: hasOthers ? [1, 2, 3].slice(0, Math.min(3, v.othPeople)).map((n) => ({ n: n })) : [],
+othWho: v.othPeople === 1 ? '1 other' : (v.othPeople + ' others'),
+othMany: v.othPeople > 1,
+othW: hasOthers ? (Math.round(v.othMean * 10) / 10 * 15) + 'px' : '0px',
+othScore: hasOthers ? v.othMean.toFixed(1) : '',
+noRevs: v.avg === null,
+hasDesc: desc.length > 0,
+desc: desc,
+descOpen: s.descOpen,
+descCls: s.descOpen || !descLong ? '' : 'clamp3',
+teaseCls: s.descOpen ? 'open' : '',
+toggleDesc: () => { this.setState({ descOpen: !s.descOpen }); },
+facts: factRows,
+hasTrk: !!srec,
+trkName: b.style,
+trkSub: srec ? (srec.n + ' rated · ' + sShelf + ' on your shelf') : '',
+trkMean: srec ? srec.text : '',
+trkAria: srec ? ('Your ' + b.style + ' record: ' + srec.n + ' rated, average ' + srec.text + '. See them by style') : '',
+trkGo: toList({ sort: 'style' }, { sec: 'style|' + skey, did: id }, b.style + ' · ' + sShelf + ' on your shelf'),
+maker: b.maker || 'Add the maker',
+makerMark: b.maker ? b.maker.trim().charAt(0).toUpperCase() : '+',
+makerSub: b.maker ? [(mrec && mShelf > 1) ? '' : this.ROLE[b.kind], mrec ? (mrec.n + ' rated') : '', mShelf > 1 ? (mShelf + ' on your shelf') : ''].filter(Boolean).join(' · ') : 'Not set',
+makerAria: b.maker ? (b.maker + ', ' + this.ROLE[b.kind]) : 'Add the maker',
+hasMakerRec: !!mrec,
+makerRec: mrec ? mrec.text : '',
+makerGo: b.maker ? this.door('Goes to ' + b.maker) : openEdit,
+hasMore: mates.length > 0,
+moreHead: mates.length + ' more on your shelf',
+moreAll: rail,
+moreRail: rail,
+moreRows: !rail && mates.length > 0,
+moreAria: 'See all from ' + b.maker,
+moreGo: toList({ sort: 'maker' }, { sec: 'maker|' + b.maker, did: id }),
+more: railMates.slice(0, 8).map((x) => this.tileVals(x, { card: rail, small: rail, onPage: true, pre: 'mk:', ctx: mctx, hide: 'maker', away: null })),
+tierTitle: onLists.length ? onLists[0].band : '',
+tierSub: onLists.map((t) => t.name).join(', '),
+openTier: openTier,
+hasNav: pl.idx >= 0 && pl.n > 1,
+posText: pl.text,
+nav: [navOne(pl.prev, 'Previous', -1), navOne(pl.next, 'Next', 1)],
+barCls: s.pgSolid === 2 ? 'stuck' : '',
+openMenu: () => { this.openSheet('menu'); },
+menu: [
+{ label: 'Add to tier list', glyph: this.ICON.list, cls: '', go: openTier },
+{ label: 'Add another to ' + this.CELLAR, glyph: this.ICON.plus, cls: '', go: () => { this.another(id); } },
+{ label: 'Edit item', glyph: this.ICON.edit, cls: '', go: openEdit },
+{ label: 'Share', glyph: this.ICON.share, cls: '', go: () => { this.openSheet('share'); } },
+{ label: b.photo ? 'Update photo' : 'Add a photo', glyph: this.ICON.cam, cls: '', go: this.go.photo }
+].concat(inCellar ? [
+{ label: 'Bulk check in', glyph: this.ICON.glass, cls: '', go: openBulk },
+{ label: 'Mark as finished', glyph: this.ICON.done, cls: '', go: () => { this.finish(id); } },
+{ label: 'Delete from ' + this.CELLAR, glyph: this.ICON.trash, cls: 'dng', go: () => { this.remove(id); } }
+] : []),
+tier: {
+lists: lists,
+hasStart: lists.length === 0,
+startText: 'Start a ' + kindWord + ' tier list',
+start: () => {
+const name = this.WORD[b.kind] + ' tier list';
+this.shut({ myLists: this.put('myLists', b.kind, true), tiers: this.put('tiers', id + '|' + name, true) });
+this.say('Started a ' + kindWord + ' tier list with it');
+}
+},
+edit: {
+name: d.name, maker: d.maker, style: d.style, abv: d.abv, year: d.year, country: d.country,
+onName: setDraft('name'), onMaker: setDraft('maker'), onStyle: setDraft('style'), onAbv: setDraft('abv'),
+onYear: setDraft('year'), onCountry: setDraft('country'),
+off: d.name.trim().length === 0,
+save: () => { this.saveEdit(id); }
+},
+bulk: {
+n: s.bulkN,
+less: () => { this.setState({ bulkN: Math.max(2, s.bulkN - 1) }); },
+more: () => { this.setState({ bulkN: Math.min(12, s.bulkN + 1) }); },
+text: 'Check in ' + s.bulkN,
+go: () => { this.pour(id, s.bulkN); }
+}
+};
+}
+
+pageStub() {
+const n = this.noop;
+return {
+pageCls: '', title: '', meta: '', glyph: '', photo: '', hasPhoto: false, noPhoto: false, heroCls: '', favAria: '', descMore: false, descWord: '',
+fav: false, favCls: '', toggleFav: n, starsText: '', rateVal: 0, onRate: n,
+big: [], showNote: false, noteQ: '', editNote: n, editing: false, note: '', onNote: n,
+hasNoteBtn: false, noteWord: '', noteBtn: n,
+atCls: '', showBot: false, status: '', canCheck: false, checkIn: n, finAsk: false, notYet: n, finished: n, levelAria: '', rows: [], hasCellars: false, cellars: [], ranked: false, unranked: false,
+showCmp: false, hasFr: false, frAvg: '', hasAll: false, allAvg: '', allN: '', cmpAria: '', openCmp: n, hasLogs: false, logEmpty: false, logText: '', goLog: n, scanMenu: n,
+isOpen: false, inCellar: false, outCellar: false, where: '', since: '', openedText: '', events: [], left: 100, leftText: '',
+leftS: 'scaleX(1)', thumbT: 'translateX(304px)', glideCls: '', onLeft: n, pour: n, another: n, openBulk: n,
+hasAvg: false, avgText: '', avgSub: '', hasOthers: false, faces: [], othWho: '', othMany: false, othW: '0px', othScore: '', noRevs: false,
+hasDesc: false, desc: '', descOpen: false, descCls: '', teaseCls: '', rateHead: '', toggleDesc: n, facts: [],
+hasTrk: false, trkName: '', trkSub: '', trkMean: '', trkAria: '', trkGo: n,
+maker: '', makerMark: '', makerSub: '', makerAria: '', hasMakerRec: false, makerRec: '', makerGo: n,
+hasMore: false, moreHead: '', moreAll: false, moreRail: false, moreRows: false, moreAria: '', moreGo: n, more: [],
+tierTitle: '', tierSub: '', openTier: n,
+hasNav: false, posText: '', nav: [], showOthers: false, othersText: '', barCls: '', openMenu: n, menu: [],
+tier: { lists: [], hasStart: false, startText: '', start: n },
+edit: { name: '', maker: '', style: '', abv: '', year: '', country: '', onName: n, onMaker: n, onStyle: n, onAbv: n, onYear: n, onCountry: n, off: true, save: n },
+bulk: { n: 2, less: n, more: n, text: '', go: n }
+};
+}
+}
+</script>
+</body>
+</html>
