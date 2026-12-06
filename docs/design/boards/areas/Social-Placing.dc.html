@@ -1,0 +1,2344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social · Social-Placing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,textarea{font:inherit;color:inherit;margin:0}
+h1,h2,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree keeps the dark values in either theme. -------------------------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+
+.t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2,.q2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.q3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.q4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.q5{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.q6{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}
+.s16{width:16px;height:16px}
+.s20{width:20px;height:20px}
+.s24{width:24px;height:24px}
+.s28{width:28px;height:28px}
+.so{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{display:block;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+
+.scroll{position:absolute;left:0;right:0;top:0;bottom:64px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar,.pscroll::-webkit-scrollbar{display:none}
+
+.hdr{display:flex;align-items:center;gap:2px;height:52px;padding:6px 16px 0 6px}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.ttl{flex:1;min-width:0;display:flex}
+.ttl-b{min-width:0;max-width:100%;min-height:46px;padding:0 6px 0 2px;display:flex;flex-direction:column;justify-content:center;border-radius:8px}
+.view{flex:none;display:flex;height:46px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.vbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.vbtn.on{background:var(--sel);color:var(--ink)}
+
+.bar{position:sticky;top:0;z-index:3;display:flex;flex-direction:column;gap:6px;padding:6px 16px 6px;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar)}
+.find,.filt{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field:focus-within{border-color:var(--act-ink)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder,.note::placeholder,.inp::placeholder{color:var(--ink-3);opacity:1}
+.clr{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.sortb{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sortb .ic{color:var(--ink-3)}
+.chip{width:60px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
+.chip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.strip{flex:1;min-width:0;height:46px;display:flex;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.seg{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.seg.on{background:var(--sel);color:var(--ink)}
+.ctop{display:flex;align-items:center;gap:4px}
+
+.list{padding:8px 16px 28px}
+.grid{animation:fade-in var(--d-photo,220ms) linear both}
+
+.tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:scale(.965);transition-duration:var(--d-hold,380ms)}
+.tile:has(.tmain:focus-visible),.rowt:has(.rmain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.tmain:focus-visible,.rmain:focus-visible{outline:0}
+.tmain,.rmain{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tmain{width:100%;flex:1;display:flex;flex-direction:column}
+.ph{position:relative;display:block;height:169px;flex:none;background:var(--raised);overflow:hidden}
+.ph img,.rph img,.hero img,.nb-ph img,.pk-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.pimg{opacity:0;transition:opacity var(--d-photo,220ms) linear}
+.pimg.in{opacity:1}
+.pimg.bad{visibility:hidden}
+.away .ph,.away .rph{visibility:hidden}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.lbl{width:52%;height:58%;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.lbl svg{width:44%;height:auto;aspect-ratio:1;stroke-width:1.25}
+.rph .lbl{width:64%;height:64%;border-radius:4px}
+.rph .noph .ic{width:24px;height:24px}
+.athumb .lbl{width:64%;height:64%;border-radius:4px}
+.athumb .lbl .ic{width:20px;height:20px}
+.hero .noph{flex-direction:column;gap:20px}
+.hero .lbl{width:150px;height:170px;flex:none}
+.hero .lbl svg{stroke-width:1}
+.pill{position:absolute;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.openb{left:8px;bottom:10px}
+.qty{left:8px;top:8px}
+.hrt{position:absolute;right:0;bottom:38px;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:11px;color:var(--ink-3)}
+.hrt i{display:flex}
+.hrt .ic{width:18px;height:18px}
+.hrt.on{color:var(--heart)}
+.hrt.on .ic,.pfav.on .ic,.fav.on .ic{fill:currentColor}
+.tx{display:flex;flex-direction:column;flex:1;min-height:69px;padding:5px 12px 6px}
+.txb{margin-top:auto;padding-top:2px;display:flex;flex-direction:column;gap:2px}
+.sk .tx{display:block;height:69px}
+.txi{display:block;height:40px;overflow:hidden}
+.ev-w{flex:none;color:var(--ink-3)}
+.subl{height:17px;margin-right:26px;display:flex;align-items:center;gap:6px;color:var(--glyph)}
+.foot{flex:none;height:45px;display:flex;align-items:center;gap:8px;padding:0 10px 0 11px;border-top:1px solid var(--rule);background:var(--raised);white-space:nowrap;overflow:hidden}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px}
+.st-on{position:absolute;left:0;top:0;height:15px;display:block;overflow:hidden;color:var(--gold)}
+.stars.lg,.stars.lg svg{width:90px;height:18px}
+.stars.lg .st-on{height:18px}
+.st-on.oth{color:var(--ink-2)}
+.avg{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.avgm{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-2)}
+.avgm .t-cap{color:var(--ink-3)}
+
+.sm{width:150px;flex:none}
+.sm .ph{height:146px}
+.sm .foot{height:40px}
+.sm .hrt{bottom:33px}
+.tile.wide{grid-column:span 2}
+.wbody{display:flex;align-items:stretch;height:169px;flex:none}
+.wbody .ph{width:169px}
+.wide .tx{min-height:0}
+.wnote{flex:1;min-width:0;display:flex;align-items:center;padding:12px 14px;text-align:left;border-left:1px solid var(--rule);color:var(--ink);white-space:normal;text-wrap:balance}
+.wdate{margin-left:auto}
+.sm .stars.lg,.sm .stars.lg svg{width:75px;height:15px}
+.sm .stars.lg .st-on{height:15px}
+
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;grid-auto-flow:row dense}
+.rows{display:flex;flex-direction:column;gap:6px}
+.rail{display:flex;gap:12px;margin:0 -16px;padding:0 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding-left:16px}
+.rail::-webkit-scrollbar{display:none}
+.rail>*{scroll-snap-align:start}
+.sec{display:flex;flex-direction:column}
+.sec+.sec{margin-top:12px}
+.sec-h{position:sticky;top:57px;z-index:2;display:flex;align-items:center;gap:8px;height:34px;flex:none;margin:-4px -16px 4px;padding:0 16px;background:var(--bg)}
+.filtered .sec-h{top:107px}
+.sec-h .t-head{flex:0 1 auto}
+.sec-n{margin-left:auto;flex:none}
+.rec{flex:none;display:flex;align-items:center;gap:4px;color:var(--ink)}
+.rec .sf{width:14px;height:14px;color:var(--gold)}
+
+.rowt{position:relative;display:flex;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.rmain{flex:1;min-width:0;display:flex}
+.rph{position:relative;display:block;width:54px;min-height:54px;flex:none;align-self:stretch;background:var(--raised);overflow:hidden}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:6px 10px 6px 10px}
+.rmeta{display:flex;align-items:center;gap:8px;min-height:20px}
+.fav{width:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.fav.on,.pfav.on{color:var(--heart)}
+
+.sk{animation:breathe var(--d-skel,1300ms) ease-in-out infinite both}
+.skb{display:block;height:12px;border-radius:4px;background:var(--skel)}
+.foot .skb{background:var(--sel)}
+.sk .txi{padding-top:4px}
+.sk .txi .skb+.skb{margin-top:10px;height:10px}
+.skc{display:block;height:44px;border-radius:8px;background:var(--card);border:1px solid var(--hair)}
+.ghostt{display:block;height:285px;border:1px dashed var(--dash);border-radius:8px}
+.ghostt.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-color:var(--act-ink);color:var(--ink)}
+.gplus{width:52px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--act-ink);color:var(--act-ink)}
+
+.endnote{padding:20px 0 0;text-align:center}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:56px 8px 24px;text-align:center;color:var(--glyph)}
+.empty p{color:var(--ink)}
+
+.page{position:absolute;left:0;right:0;top:0;bottom:64px;z-index:4}
+.pgbg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;background:var(--bg)}
+.pscroll{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.pbar{position:absolute;left:0;right:0;top:0;z-index:2;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px}
+.pbar::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar);opacity:0;transition:opacity var(--d-bar,200ms) linear}
+.pbar.stuck::before{opacity:1}
+.circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass);transition:opacity var(--d-bar,200ms) linear}
+.circ .ic{position:relative}
+.pbar.stuck .circ::before{opacity:0}
+.pbar-t{position:relative;flex:1;min-width:0;text-align:center;opacity:0;transform:translateY(6px);transition:opacity var(--d-bar,200ms) linear,transform var(--d-bar,200ms) var(--e-out,ease-out)}
+.pbar.stuck .pbar-t{opacity:1;transform:none}
+.hero{position:relative;height:365px;background:var(--raised);overflow:hidden;transform-origin:0 0}
+.fin .hero img{opacity:.45}
+.fade{position:absolute;left:0;right:0;bottom:0;height:88px;display:block;background:linear-gradient(transparent,var(--bg))}
+.pbody{position:relative;display:flex;flex-direction:column;gap:16px;margin-top:-24px;padding:0 16px 32px}
+.tease{display:flex;align-items:flex-end;gap:8px;width:100%;min-height:44px;margin:-11px 0 -5px;padding:5px 0;border-radius:8px}
+.tease>span{flex:1;min-width:0}
+.tease .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.tease.open .ic{transform:rotate(180deg)}
+.tease .ic{color:var(--act-ink);margin-bottom:1px}
+.pt{display:flex;align-items:flex-start;gap:4px}
+.pt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pfav{width:44px;height:44px;flex:none;margin:-8px -10px 0 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-3)}
+
+.verdict{display:flex;flex-direction:column;gap:4px}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:17px}
+.rt{position:relative;display:flex;align-items:center;height:48px;flex:none;margin:0 -16px;padding:0 16px 0 12px}
+.rring{position:absolute;left:8px;right:8px;top:0;bottom:0;display:block;border-radius:8px;pointer-events:none}
+.rin:focus-visible+.rring{outline:2px solid var(--act-ink)}
+.rst{position:relative;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.rst svg{width:40px;height:40px;stroke-width:1}
+.rst-on{position:absolute;left:4px;top:4px;height:40px;display:block;overflow:hidden;color:var(--gold)}
+.rnum{margin-left:10px}
+.rin{position:absolute;left:0;top:0;width:264px;height:48px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.rin::-webkit-slider-thumb,.lin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:44px}
+.rin::-moz-range-thumb,.lin::-moz-range-thumb{width:2px;height:44px;border:0}
+.quote{display:block;width:100%;min-height:44px;padding:4px 0 2px;border-radius:8px;color:var(--ink)}
+.vfoot{display:flex;align-items:center;min-height:44px;margin:-4px 0 -12px}
+.note{display:block;width:100%;height:112px;flex:none;resize:none;margin-top:6px;padding:9px 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.note:focus-visible,.inp:focus-visible{outline:0;border-color:var(--act-ink)}
+
+.card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.crow{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;margin:-4px 0}
+.crow-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.go{margin-left:auto;color:var(--glyph)}
+.lv{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lbar{position:relative;height:44px;margin:-8px 0 -10px}
+.ltrack{position:absolute;left:12px;right:12px;top:16px;height:12px;display:block;border-radius:6px;background:var(--sel);overflow:hidden}
+.ltrack i{display:block;width:100%;height:100%;background:var(--ink-2);transform-origin:0 50%}
+.lthumb{position:absolute;left:0;top:10px;width:24px;height:24px;display:block;border-radius:12px;background:var(--on-glass);box-shadow:0 1px 4px var(--scrim-pk);pointer-events:none}
+.glide .ltrack i,.glide .lthumb{transition:transform var(--d-level,450ms) var(--e-io,ease-in-out)}
+.lin{position:absolute;left:12px;top:0;width:calc(100% - 24px);height:44px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.lin:focus-visible+.lthumb{outline:2px solid var(--act-ink);outline-offset:2px}
+.two{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:-4px -10px -10px 0}
+.hist{display:flex;flex-direction:column;margin:-2px 0}
+.ev{position:relative;display:flex;align-items:center;gap:12px;min-height:40px}
+.ev.in{animation:land var(--d-land,320ms) var(--e-out,ease-out) both}
+.ev+.ev::before{content:'';position:absolute;left:15.5px;top:-6px;width:1px;height:12px;background:var(--dash)}
+.ev-d{width:28px;height:28px;margin:0 2px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--raised);border:1px solid var(--edge);color:var(--ink-2)}
+.ev-d.you{color:var(--gold)}
+.ev-d.you .ic{fill:currentColor}
+.ev-t{flex:1;min-width:0}
+.ev-n{margin-left:8px;color:var(--ink-3)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fct{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+.psec{display:flex;flex-direction:column;gap:8px}
+.chead{display:flex;align-items:baseline;gap:8px;min-height:28px}
+.chead .tbtn{align-self:center;margin:-12px -10px -12px auto}
+.jgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.jl{height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.jr{flex:none;display:flex;align-items:center;gap:12px}
+.faces{display:flex;flex:none}
+.faces .ava+.ava{margin-left:-14px}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
+.eavg{display:flex;align-items:baseline;gap:8px}
+.rev{display:flex;align-items:center;gap:10px;min-height:40px}
+.rev-n{flex:1;min-width:0;display:flex;flex-direction:column}
+.mk{flex-direction:row;align-items:center;gap:12px;width:100%;min-height:70px}
+.mk-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mono{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);border:1px solid var(--edge);color:var(--ink)}
+.pnav{display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.nb{min-width:0;height:66px;display:flex;align-items:center;gap:10px;padding-right:8px;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.nb-ph{position:relative;display:block;width:64px;height:64px;flex:none;background:var(--raised);overflow:hidden}
+.nb-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;cursor:default;background:var(--scrim);animation:fade-in var(--d-sheet-in,300ms) linear both}
+.sheet{position:relative;max-height:788px;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;overflow:hidden;animation:sheet-in var(--d-sheet-in,300ms) var(--e-out,ease-out) both}
+.scrim.swap .scrim-x{animation:none}
+.scrim.out .scrim-x{animation:fade-out var(--d-sheet-out,200ms) linear both}
+.scrim.out .sheet{animation:sheet-out var(--d-sheet-out,200ms) var(--e-in,ease-in) both}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 16px 16px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sheet-in::-webkit-scrollbar{display:none}
+.sheet-h{display:flex;align-items:baseline;gap:8px;padding:4px 0 0}
+.sheet-h .tbtn{align-self:center;margin:-8px -10px -8px auto}
+
+.pk{padding:0 16px 16px}
+.pk .scrim-x{background:var(--scrim-pk)}
+.peek{position:relative;display:flex;flex-direction:column}
+.pk-top{display:flex;align-items:center;justify-content:space-between;height:52px;padding-left:2px;color:var(--on-glass)}
+.pk-ph{position:relative;display:block;height:335px;flex:none;background:var(--raised);border-radius:16px 16px 0 0;overflow:hidden;transform-origin:0 0}
+.pk-body{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;background:var(--card);border:1px solid var(--edge);border-top:0;border-radius:0 0 16px 16px}
+.pk-v{display:flex;align-items:center;gap:8px;min-height:28px}
+.pk-lv{display:flex;align-items:center;gap:12px}
+.pk-l{flex:1;min-width:0}
+
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-press,130ms) var(--e-out,ease-out),opacity var(--d-press,130ms) linear}
+.solid{background:var(--act);color:var(--on-act)}
+.solid[disabled]{background:var(--raised);color:var(--ink-3);cursor:default}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.ci{flex:none;width:148px}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-press,130ms) linear}
+.undo{margin:-14px -10px -14px 0}
+.pull{margin-left:-10px}
+
+.acts{display:flex;gap:8px}
+.way{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink)}
+.way .lead{color:var(--act-ink)}
+.way.dng,.way.dng .lead{color:var(--dng)}
+.inp{display:block;width:100%;height:48px;flex:none;padding:0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.lab{display:flex;flex-direction:column;gap:4px;min-width:0}
+.kchip{height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2)}
+.kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.rule{display:block;height:1px;flex:none;background:var(--rule)}
+.opt{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink-2)}
+.opt.on{color:var(--ink)}
+.step{display:flex;align-items:center;justify-content:center;gap:20px}
+.sq{width:48px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.sq[disabled]{color:var(--dash);border-color:var(--raised);cursor:default}
+
+.toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);transition:opacity var(--d-toast-out,160ms) linear,transform var(--d-toast-out,160ms) var(--e-in,ease-in)}
+.toast.out{opacity:0;transform:translateY(8px)}
+.toast .tbtn{color:var(--toast-act)}
+
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:64px;display:flex;align-items:stretch;padding:0 4px;background:var(--card);border-top:1px solid var(--hair)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);transition:opacity var(--d-press,130ms) linear}
+.tab.on{color:var(--ink)}
+.tab.me{gap:1px}
+.plus{width:52px;height:44px;flex:none;align-self:center;margin:0 2px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--act);color:var(--on-act);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.ava.oth{background:var(--raised);border-color:var(--edge);color:var(--ink-3)}
+
+.chip:active,.seg:active,.sortb:active,.vbtn:active,.way:active,.opt:active,.kchip:active,.back:active,.ttl-b:active,.clr:active,.nb:active,.sq:active,.ghost:active,.jl:active{background:var(--raised)}
+.chip.on:active,.seg.on:active,.vbtn.on:active,.kchip.on:active{background:var(--sel)}
+.solid:active,.plus:active,.circ:active,.sq:active,.gplus:active{transform:scale(.95)}
+.solid:active{opacity:.85}
+.solid[disabled]:active,.sq[disabled]:active{transform:none;opacity:1;background:none}
+.solid[disabled]:active{background:var(--raised)}
+.tbtn:active,.tab:active,.crow:active,.tease:active,.quote:active{opacity:.6}
+.hrt .ic,.pfav .ic,.fav .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.hrt:active .ic,.pfav:active .ic,.fav:active .ic{transform:scale(.82)}
+.way:focus-visible,.opt:focus-visible,.seg:focus-visible,.vbtn:focus-visible,.nb:focus-visible,.scrim-x:focus-visible{outline-offset:-2px}
+.tab:focus-visible{outline-offset:-4px;border-radius:8px}
+
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes land{from{opacity:0;transform:translateY(-12px)}}
+@media (prefers-reduced-motion:reduce){
+.sk,.grid,.scrim-x,.sheet,.scrim.out .scrim-x,.scrim.out .sheet,.ev.in{animation:none}
+.tile,.rowt,.btn,.circ,.sq,.plus,.pimg,.toast,.pbar::before,.circ::before,.pbar-t,.glide .ltrack i,.glide .lthumb,.sc-rail,.sc-win,.sc-notch{transition:none}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:none}
+.pimg{opacity:1}
+}
+
+/* ---- Tier list: rules this screen adds to the combined board's look ---- */
+.intro{display:flex;flex-direction:column;gap:8px;padding:0 16px 4px}
+.tile .ph{height:100px}
+.tile .tx{display:block;flex:none;height:auto;min-height:0;padding:6px 8px 8px 10px}
+.tile .wl{margin-right:-2px}
+.tclip{display:flex;flex-direction:column;gap:2px;height:59px;overflow:hidden}
+.tile.sk .tx{height:73px}
+.tclip>*{flex:none}
+.pk-lv{gap:8px}
+.rln{display:flex;min-width:0;white-space:nowrap}.rln>.line1{flex:0 1 auto}.rkm{flex:none;white-space:pre}
+.wl{display:flex;align-items:center;gap:4px;min-width:0;height:17px;flex:none}
+.wl>.ic{color:var(--glyph)}
+.wl .wc{flex:0 1 auto}
+.wl .wd{flex:none;margin-left:2px}
+.tile .foot{height:40px;gap:5px;padding:0 8px 0 10px}
+.foot .avgm{gap:3px}
+.rmeta .avgm,.rcr{gap:4px}
+.dis{width:12px;height:14px;color:var(--ink-3);stroke-width:2}
+.rl1,.rl2{display:flex;min-width:0;gap:8px}
+.rl1{align-items:flex-start}
+.rnm{flex:1;min-width:0;overflow-wrap:anywhere}
+.rl1 .rk,.rl1 .rkt{margin:-2px 0}
+.rl2{align-items:center;flex-wrap:wrap;row-gap:0}
+.rwh{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.rwh>.ic{flex:none;color:var(--glyph)}
+.rwh>.t-cap{min-width:0;overflow-wrap:anywhere}
+.rl2 .avgm{margin-left:auto;flex:none;gap:4px}
+.rowt.cmp{width:100%;min-height:56px;align-items:center;color:var(--ink);text-align:left}
+.rowt.cmp .rph{min-height:54px}
+.rowt.cmp .rtx{padding:6px 10px 6px 10px;gap:1px}
+.rowt.cmp .t-head,.rowt.cmp .t-cap{overflow-wrap:anywhere}
+.rowt.sk .rtx{gap:8px}
+.ghostr{width:100%;min-height:88px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px dashed var(--act-ink);border-radius:8px;color:var(--ink)}
+/* The scrubber: a lane beside the rows, clear of the edge that swipes back. */
+.scr-l .list{padding-left:64px}
+.scr-r .list{padding-right:44px}
+.scrub{position:absolute;top:196px;bottom:136px;z-index:3;width:44px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.scr-l .scrub{left:20px}
+.scr-r .scrub{right:0}
+.editing .scrub{bottom:170px}
+.filtered .scrub{top:246px}
+.sc-rail{position:absolute;left:20px;top:0;bottom:0;width:4px;opacity:.6;transform-origin:50% 50%;transition:transform var(--d-scrub,160ms) var(--e-out,ease-out),opacity var(--d-scrub,160ms) linear}
+.sc-seg{position:absolute;left:0;width:100%;border-radius:2px}
+.sc-seg.g1{background:var(--glyph)}
+.sc-seg.g2{background:var(--edge-2)}
+.sc-seg.sk{background:var(--rule)}
+.sc-win{position:absolute;left:15px;width:14px;min-height:12px;border:2px solid var(--ink);border-radius:7px;pointer-events:none;transition:opacity var(--d-scrub,160ms) linear}
+.sc-notch{position:absolute;left:12px;width:20px;height:2px;margin-top:-1px;border-radius:1px;background:var(--ink);opacity:0;transition:opacity var(--d-scrub,160ms) linear}
+.held .sc-rail{transform:scaleX(2.5);opacity:1}
+.held .sc-win{opacity:0}
+.held .sc-notch{opacity:.7}
+.sc-notch.hit{opacity:1}
+.sc-thumb{position:absolute;left:12px;width:20px;height:20px;margin-top:-10px;border-radius:10px;background:var(--ink);border:3px solid var(--bg);pointer-events:none}
+.sc-bub{position:absolute;width:244px;min-height:60px;display:flex;align-items:center;gap:10px;margin-top:-30px;padding:8px 12px 8px 8px;background:var(--raised);border:1px solid var(--edge-2);border-radius:12px;box-shadow:var(--sh-pop);pointer-events:none}
+.scr-l .sc-bub{left:52px}
+.scr-r .sc-bub{right:52px}
+.sc-bub .pv-t{flex:1;gap:2px}
+.sc-bub .t-head{overflow-wrap:anywhere}
+.sc-bl{display:flex;align-items:center;gap:6px}
+.sc-bl .bmk{width:4px;height:14px}
+.sc-key{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rcr{flex:none;display:flex;align-items:center;padding-right:12px;color:var(--ink-2)}
+.rcr .t-cap{color:var(--ink-3)}
+.rowt.cmp:active{background:var(--raised)}
+.rowt.new .rph{background:none;border-right:1px dashed var(--dash)}
+.rowt.new .noph{color:var(--act-ink)}
+.rowt.new .rph .ic{width:24px;height:24px}
+.ring{outline:2px solid var(--act-ink);outline-offset:2px}
+.alist{display:flex;flex-direction:column;gap:8px}
+.ahead{padding-top:4px}
+.ahead+.rowt{margin-top:-2px}
+.cwrap{position:relative}
+.cwrap .chart{position:absolute;left:84px;top:0;bottom:0;right:0;width:auto}
+.caxis,.cax{margin-left:84px}
+.creg .dis{position:absolute}
+.cax{display:flex;align-items:center;gap:6px;padding-top:2px}
+.bar .sortb{width:104px;justify-content:center}
+.tools{display:flex;gap:8px}
+.tools .seg{flex-direction:row}
+.tools .view .tl{width:52px;flex-direction:column;gap:1px;color:var(--ink-2)}
+.tools .view .tl .t-micro{color:var(--ink-2)}
+.tools .vbtn[disabled],.tools .vbtn[disabled] .t-micro,.strip .seg[disabled]{color:var(--dash);cursor:default}
+.fl{background:var(--raised)}
+.fl>.ic{width:40%;height:40%;stroke-width:1.5}
+.athumb .ic{width:40%;height:40%;stroke-width:1.5}
+.noph.col{flex-direction:column;gap:16px}
+.noph.col>.ic{width:72px;height:72px;stroke-width:1.5}
+.noph.col>.btn{white-space:nowrap}
+.athumb{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);color:var(--glyph);overflow:hidden}
+.athumb img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.dock{position:absolute;left:0;right:0;bottom:64px;z-index:6;height:56px;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;background:var(--bg);border-top:1px solid var(--hair)}
+.haslock .scroll{bottom:120px}
+.lockb{height:44px;display:flex;align-items:center;gap:8px;padding:0 16px 0 13px;background:var(--raised);border:1px solid var(--edge-2);border-radius:22px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.lockb:active{transform:scale(.96);background:var(--sel)}
+.toast.lift1{bottom:132px}
+/* Over the list, a toast keeps to the rows' column so it never covers the scrubber. */
+.toast.col-l{left:64px}
+.toast.col-r{right:44px}
+.pk-top .cnt{padding:5px 10px;border-radius:14px;background:var(--glass);color:var(--on-glass)}
+.toast.up{top:12px;bottom:auto}
+.pvb{width:calc(100% + 20px);display:flex;align-items:center;gap:12px;min-height:56px;margin:0 -10px;padding:4px 10px;border-radius:8px;color:var(--ink);text-align:left}
+.pvb:active,.bandb:active,.lrow:active{background:var(--raised)}
+.pvb .go,.lrow .go{margin-left:auto;flex:none;color:var(--glyph)}
+.vrow{display:flex;align-items:center;gap:8px;min-height:44px;margin:-6px 0}
+.bandb{min-width:0;height:44px;display:flex;align-items:center;gap:8px;margin-left:-10px;padding:0 10px;border-radius:8px;color:var(--ink)}
+.vrow .avgm{margin-left:auto;flex:none}
+.lrow{width:calc(100% + 20px);min-height:56px;display:flex;align-items:center;gap:12px;margin:-4px -10px;padding:4px 10px;border-radius:8px;color:var(--ink);text-align:left}
+.lv{display:flex;align-items:center;gap:12px;min-height:44px}
+.lv .t-body{flex:1;min-width:0}
+.pfav.on{color:var(--heart)}
+.pfav.on .ic{fill:currentColor}
+.btn.ghost.vis{background:var(--sel);border-color:var(--edge-2)}
+.k5{background:var(--k5);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.k4{background:var(--k4);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.k3{background:var(--k3);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.dot{display:block;width:8px;height:8px;flex:none;border-radius:4px}
+.bmk{display:block;width:6px;height:20px;flex:none;border-radius:3px}
+.rk{flex:none;height:24px;min-width:38px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-k)}
+.rkt{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--gold)}
+.fillc{fill:currentColor;stroke:none}
+.rk.big{height:44px;min-width:72px;padding:0 10px;border-radius:8px}
+.rkt.big{gap:6px}
+.rkt.big .ic{width:34px;height:34px}
+.foot .avgm{margin-left:auto}
+.foot .avgm .t-cap{color:var(--ink-3)}
+.erow.on{background:var(--raised);border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
+.ehand{width:24px;flex:none;padding-left:2px;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.erow.on .ehand{color:var(--act-ink)}
+.erow .rph{width:48px}
+.erow .rtx{padding-right:8px}
+.erow .rl2{column-gap:6px}
+.erow .rl2 .avgm{gap:3px}
+.ern{width:58px;flex:none;display:flex;justify-content:center}
+.editing .scroll{bottom:154px}
+.ebar{position:absolute;left:0;right:0;bottom:64px;z-index:6;height:90px;display:flex;flex-direction:column;gap:8px;padding:8px 16px 10px;background:var(--card);border-top:1px solid var(--edge)}
+.ebar .sq{width:52px}
+.toast.lift{bottom:170px}
+.pv{display:flex;align-items:center;gap:12px;min-height:48px}
+.pv-t{display:flex;flex-direction:column;gap:1px;min-width:0}
+.arow{min-height:60px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:6px 16px;color:var(--ink)}
+.ins{display:flex;flex-direction:column;gap:20px;padding:0 16px 28px}
+.chart{position:relative;display:block;width:100%;border-radius:8px;cursor:pointer}
+.chart:focus-visible{outline-offset:2px}
+.cl{position:absolute;left:0;display:flex;align-items:center;gap:6px;color:var(--ink-3)}
+.cl .bmk{width:4px;height:14px}
+.cgrid{position:absolute;top:0;width:1px;background:var(--raised)}
+.cband{position:absolute;left:0;right:0;height:1px;background:var(--hair)}
+.creg{position:absolute;border-radius:6px;background:var(--raised)}
+.cdot{position:absolute;width:7px;height:7px;border-radius:4px}
+.cdot.ring{outline-offset:1px}
+.ctick{position:absolute;top:0;transform:translateX(-50%);color:var(--ink-3)}
+.caxis{position:relative;height:17px}
+.cleg{display:flex;flex-direction:column;gap:8px}
+.cleg .cchip{justify-content:flex-start}
+.cleg .cchip .dis{color:var(--ink-2)}
+.cleg .cchip .t-head{margin-left:auto}
+.drow{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;margin:-2px 0;border-radius:8px}
+.dname{width:100px;flex:none}
+.dbar{flex:1;min-width:0;height:12px;display:block;border-radius:6px;background:var(--raised);overflow:hidden}
+.dbar i{display:block;height:100%;border-radius:6px;transform-origin:0 50%}
+.dbar i.gr{background:var(--ink-2)}
+.dbar i.ac{background:var(--act)}
+.dn{width:30px;flex:none;text-align:right}
+.dcr{width:50px;flex:none;justify-content:flex-end;gap:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.cchip{height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.mtxt{white-space:pre-line}
+.erow:has(.emain:active),.cchip:active,.arow:active,.drow:active{background:var(--raised)}
+.erow:has(.emain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.emain:focus-visible{outline:0}
+.arow:focus-visible,.drow:focus-visible{outline-offset:-2px}
+.strip .seg{position:relative}
+.strip .seg::after{content:"";position:absolute;left:0;right:0;top:-1px;bottom:-1px}
+
+/* ---- Social-Placing: what this lot adds to the settled tier list's look ---- */
+.rl1 .crown{flex:none;margin:-2px -4px -2px 0;color:var(--gold)}
+.hdr .ttl-b .t-cap{display:block}
+/* An add row: the row opens Which band? for that one; the circle picks it for a several-at-once add. */
+.sprow{position:relative;display:flex;align-items:stretch;min-width:0;min-height:56px;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,90ms) var(--e-out,ease-out)}
+.sprow:has(.amain:active){transform:scale(.97);background:var(--raised)}
+.sprow.on{border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
+.amain{flex:1;min-width:0;display:flex;align-items:stretch;color:var(--ink)}
+.amain:focus-visible{outline-offset:-2px}
+.amain .rph{min-height:54px}
+.amain .rtx{padding:6px 8px 6px 10px}
+.amain .t-head,.amain .t-cap{overflow-wrap:anywhere}
+.aside{flex:none;display:flex;align-items:center;gap:6px;padding-right:4px;color:var(--ink-2)}
+.aside .bmk{height:16px;width:5px}
+.pick{width:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.pick i{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--edge-2);border-radius:12px;color:var(--on-act);transition:transform var(--d-press,90ms) var(--e-out,ease-out)}
+.pick i .ic{opacity:0}
+.pick.on i{background:var(--act);border-color:var(--act)}
+.pick.on i .ic{opacity:1}
+.pick:active i{transform:scale(.9)}
+.pick:focus-visible{outline-offset:-4px}
+.onl{flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 4px}
+.morer{height:44px;flex:none;display:flex;align-items:center;gap:6px;align-self:flex-start;margin:-4px 0 0 -10px;padding:0 10px;border-radius:8px;color:var(--act-ink)}
+.morer:active{opacity:.6}
+.sheet.tall{height:780px}
+.sfoot{flex:none;display:flex;gap:8px;padding:10px 16px 14px;background:var(--card);border-top:1px solid var(--rule);animation:fade-in var(--d-short,160ms) linear both}
+.ava.sm{width:24px;height:24px;border-radius:12px;font-size:10px;line-height:12px}
+.sample{padding:4px 0 0}
+.sugl{margin-top:-6px}
+.opt.sug{background:var(--raised);border-radius:8px;margin:0 -8px;padding:0 8px}
+.stepin{animation:fade-in var(--d-short,160ms) linear both}
+.bknote{padding:0 0 2px}
+.athumb>.t-head{color:var(--ink)}
+/* Which do you like more: two cards, the new one on the left. */
+.pq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pc{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--raised);border:1px solid var(--edge);border-radius:8px;overflow:hidden;color:var(--ink);transition:transform var(--d-press,90ms) var(--e-out,ease-out)}
+.pc:active{transform:scale(.97)}
+.pc:focus-visible{outline-offset:2px}
+.pc-ph{position:relative;display:block;height:150px;background:var(--raised)}
+.pc-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.pc-ph .noph .ic{width:56px;height:56px;stroke-width:1.5}
+.pc-ph .lbl{width:58%;height:70%;flex-direction:column;gap:8px;padding:8px;text-align:center}
+.pc-ph .lbl .ic{width:32px;height:32px}
+.pc-ph .lbl .t-micro{color:var(--ink-2);overflow-wrap:anywhere}
+.pc-b{flex:1;display:flex;flex-direction:column;gap:4px;padding:10px 10px 12px}
+.pc-b .t-head{overflow-wrap:anywhere}
+.pc-tag{display:flex;align-items:center;gap:4px;min-height:24px}
+.newt{height:24px;display:inline-flex;align-items:center;padding:0 8px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink)}
+.swapA .pc.riv{animation:rival-a var(--d-short,160ms) var(--e-out,ease-out) both}
+.swapB .pc.riv{animation:rival-b var(--d-short,160ms) var(--e-out,ease-out) both}
+.prog{display:flex;gap:4px;padding:2px 0 0}
+.prog i{flex:1;height:4px;border-radius:2px;background:var(--rule)}
+.prog i.on{background:var(--ink-2)}
+.phead{display:flex;align-items:center;gap:8px;min-height:44px}
+.phead .t-title{flex:1;min-width:0}
+/* Where it landed: its neighbours, drawn instead of said. */
+.lh{display:flex;align-items:center;gap:12px}
+.lh .athumb{width:56px;height:56px;border-radius:8px}
+.lh-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.lh-r{display:flex;align-items:center;gap:8px}
+.nb3{display:flex;flex-direction:column;gap:6px}
+.nr{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 12px 4px 4px;background:var(--card);border:1px solid var(--rule);border-radius:8px}
+.nr .athumb{width:44px;height:44px}
+.nr .t-body{flex:1;min-width:0;overflow-wrap:anywhere}
+.nr.me{background:var(--raised);border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink);animation:land var(--d-land,320ms) var(--e-out,ease-out) both}
+.nr.gap{min-height:0;padding:0;background:none;border:0;justify-content:center;color:var(--glyph)}
+.fail{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 8px 8px;text-align:center;color:var(--glyph)}
+.fail p{color:var(--ink)}
+/* The row you came to, or just placed: ringed, then the ring goes. */
+.rowt.hit{border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
+/* Insights: the AI at work, the AI turned off, too few yet, and Try this next. */
+.aiw{display:flex;flex-direction:column;gap:10px;padding:14px 14px 16px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.aiw-h{display:flex;align-items:center;gap:8px;color:var(--ink-2)}
+.aiw-h .ic{color:var(--ink-2)}
+.aiw .sk{animation-duration:var(--d-skel,1300ms)}
+.note2{display:flex;align-items:flex-start;gap:12px;padding:14px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.note2 .ic{color:var(--glyph);margin-top:1px}
+.note2-t{display:flex;flex-direction:column;gap:2px}
+.meter{display:flex;gap:4px;width:120px;padding-top:8px}
+.meter i{flex:1;height:6px;border-radius:3px;background:var(--rule)}
+.meter i.on{background:var(--ink-2)}
+.tn{width:232px;flex:none;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.tn-o{display:flex;flex-direction:column;color:var(--ink);transition:transform var(--d-press,90ms) var(--e-out,ease-out)}
+.tn-o:active{transform:scale(.97)}
+.tn-o:focus-visible{outline-offset:-2px}
+.tn-ph{position:relative;display:block;height:116px;background:var(--raised)}
+.tn-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.tn-ph .noph .ic{width:44px;height:44px;stroke-width:1.5}
+.tn-ph .lbl{width:44%;height:64%}
+.tn-b{display:flex;flex-direction:column;gap:3px;padding:10px 12px 8px}
+.tn-b .t-head{overflow-wrap:anywhere}
+.tn-r{display:flex;align-items:flex-start;gap:6px;padding-top:3px;color:var(--ink-2)}
+.tn-f{display:flex;padding:0 12px 12px;margin-top:auto}
+.tn-f .btn{height:44px}
+.tn-f .btn.on{background:var(--sel);border-color:var(--edge-2)}
+.tn-f .btn .fillc{fill:currentColor}
+.tn-e{display:flex;align-items:center;gap:12px;padding:14px;background:var(--card);border:1px dashed var(--dash);border-radius:8px;color:var(--glyph)}
+.tn-e-t{display:flex;flex-direction:column;gap:2px}
+.tn-e-t .t-head{color:var(--ink)}
+.toast.ovt{top:12px;bottom:auto}
+.toast.ovd{bottom:132px}
+.toast.ins{position:relative;left:auto;right:auto;top:auto;bottom:auto;z-index:1;flex:none;margin:0 16px 12px}
+.aiby{display:flex;align-items:center;gap:6px;color:var(--act-ink)}
+@keyframes rival-a{from{opacity:0;transform:translateX(24px)}}
+@keyframes rival-b{from{opacity:0;transform:translateX(24px)}}
+@media (prefers-reduced-motion:reduce){
+.sprow,.pick i,.pc,.tn-o,.sfoot,.stepin,.swapA .pc.riv,.swapB .pc.riv,.nr.me{animation:none !important;transition:none !important}
+.sprow:has(.amain:active),.pc:active,.tn-o:active{transform:none}
+}
+.bnote{display:block;align-self:stretch;margin:8px 0 0;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center}
+
+/* final sweep: a door that leaves the board is scaffold, never UI. Capture-Camera's drawing: a dashed
+   "Board note · Opens <screen> (<board>)" marker at the top that taps pass through, cleared after 2.5 s. */
+.doorx{position:absolute;left:16px;right:16px;top:8px;z-index:400;margin:0;background:var(--note);pointer-events:none;animation:fade-in var(--d-short,160ms) linear both}
+@media (prefers-reduced-motion:reduce){.doorx{animation:none}}
+/* final sweep: no-photo plates (KIT): under 75 px the kind glyph is 50 % of an r4 plate on the raised well */
+.rph .noph:not(.flat):not(.fl) .lbl{width:30px;height:36px;border-radius:4px}
+.rph .noph:not(.flat):not(.fl) .lbl svg{width:16px;height:16px;stroke-width:1.5}
+.athumb .lbl .ic{width:14px;height:14px}
+.pc-ph{background:var(--raised)}
+/* final sweep: insight tiles (116 px) carry the drink's name on the plate, as the pair cards do */
+.tn-ph .lbl{width:58%;height:76%;flex-direction:column;gap:6px;padding:6px;text-align:center}
+.tn-ph .lbl .ic{width:24px;height:24px}
+.tn-ph .lbl .t-micro{color:var(--ink-2);overflow-wrap:anywhere}
+/* ==== round A · kit rules (round-a/kit-rules.md §5, pasted as written) ==== */
+/* rule 1 · a count on a heading sits right after the heading; the right end is for the section's one action */
+.sec-h{align-items:baseline;padding-top:8px}
+.sec-h h2{flex:0 1 auto;min-width:0;margin:0}
+.sec-h .tbtn{margin-left:auto}
+/* rule 1 · a person's thing: one 32 px avatar leads the meta block and spans its two lines; never inside a line */
+.cmeta{display:flex;align-items:center;gap:8px;min-width:0}
+.cmeta>span:last-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+/* rule 4 · a tile's name block is always two lines high; the two meta lines under it are always there */
+.tx{flex:none;min-height:0;gap:2px;padding:8px 12px 10px}
+.nm2{height:40px}
+/* rule 1 · the heart is the last mark of the verdict foot, never beside text */
+.foot .hrt{position:static;flex:none;margin:0 -10px 0 auto}
+/* rule 4 · a row's name is one line; each line may end in one fixed mark (rank chip, or the owner's stars) */
+.rl{display:flex;align-items:center;gap:8px;min-width:0}
+.rl>.line1{flex:1}
+.rl .rk{margin:-2px 0}
+.chev{align-self:center;margin-right:10px;color:var(--ink-3)}
+/* ==== round A · part lists ==== */
+.rtx{gap:3px}
+.rl .rkt,.rl .avgm{flex:none}
+.rl .avgm{gap:4px}
+.rl .crown{flex:none;margin:-2px -4px -2px 0;color:var(--gold)}
+/* lp:begin */
+/* ==== the list page, drawn once (ruling RA-12). Tier-list owns this block; Social-Placing carries a copy. ==== */
+/* kit-rules 4.3 · a page header shows the whole name, wrapping */
+.hdr{height:auto;min-height:52px;align-items:flex-start;padding-bottom:4px}
+.ttl-b{justify-content:flex-start;align-items:flex-start;padding-top:8px;padding-bottom:2px;text-align:left}
+.ttl-b .t-title{overflow-wrap:anywhere}
+.tools .vbtn.off,.strip .seg.off{opacity:.4;cursor:default}
+/* RA-13 · a first block that starts the page scrolled, for the steps that show what sits below the fold */
+.pre{display:block;height:0}
+/* KIT empty state: glyph, title, one action */
+.lp-bare{padding-top:72px}
+.meter{display:flex;gap:4px;width:120px;padding-top:0}
+.meter i{flex:1;height:6px;border-radius:3px;background:var(--rule)}
+.meter i.on{background:var(--ink-2)}
+/* N-30 · the scrubber: a short rail low on the left, in the bands' own colours. The thumb is where the list is. */
+.scr-l .list{padding-left:48px}
+.scrub,.filtered .scrub,.scr-l .scrub{top:auto;bottom:132px;left:0;width:44px;height:280px}
+.sc-rail{left:19px;width:6px;opacity:1}
+.sc-seg{border-radius:3px}
+.held .sc-rail{transform:scaleX(1.67)}
+.sc-thumb{left:10px;width:24px;height:24px;margin-top:-12px;border-radius:12px;box-shadow:var(--sh-pop)}
+.held .sc-thumb{transform:scale(1.17)}
+.sc-bub .sc-bl .t-cap{white-space:nowrap}
+.sc-key.off{display:none}
+.toast.col-l{left:48px}
+/* N-31 · the list's actions sit in a docked bar the list ends above. KIT buttons: 44 px, r8, one primary. */
+.dock{justify-content:flex-start;gap:8px}
+.dk{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.dk .ic{color:var(--ink-3)}
+.dk:active{transform:scale(.96)}
+.dk.on{background:var(--sel)}
+.dk.on .ic{color:var(--ink)}
+.dk.push{margin-left:auto}
+.dk.solid{border-color:var(--act);background:var(--act);color:var(--on-act)}
+.dk.solid .ic{color:var(--on-act)}
+/* N-32 · filters: what is on shows under the search field; the choices are a bottom sheet */
+.frow{align-items:center;gap:10px;min-width:0;min-height:46px}
+.frow .fn{flex:none}
+.fscroll{flex:1;min-width:0;display:flex;gap:8px;margin-right:-16px;padding-right:16px;overflow-x:auto;scrollbar-width:none}
+.fscroll::-webkit-scrollbar{display:none}
+.fchip{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-2)}
+.fchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.fchip .ic,.fchip .n{color:var(--ink-3)}
+.fchip:active{background:var(--raised)}
+.fgrp{display:flex;flex-direction:column;gap:8px}
+.fgrp .chips{display:flex;flex-wrap:wrap;gap:8px}
+/* N-33 · insights the rows support: the bands' colours for the owner's own bands, ink for everything else */
+.aiby{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.nx-hero{gap:8px;padding-bottom:6px}
+.nx-ai{display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
+.nx-shape{display:flex;flex-direction:column;margin:2px -8px 0}
+.nx-b{height:44px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:8px;color:var(--ink);text-align:left}
+.nx-bw{width:84px;flex:none;color:var(--ink-2)}
+.nx-bt{flex:1;min-width:0;height:16px;display:flex}
+.nx-bt i{display:block;min-width:4px;border-radius:4px}
+.nx-bn{width:28px;flex:none;text-align:right}
+.nx-b:active,.nx-tile:active,.nx-row:active,.nx-save:active{opacity:.6}
+.nx-tiles{display:flex;gap:8px}
+.nx-tile{flex:1;min-width:0;gap:2px;align-items:stretch;text-align:left;color:var(--ink)}
+.nx-big{display:flex;align-items:baseline;gap:6px}
+.nx-what{display:flex;align-items:center;gap:4px;min-width:0}
+.nx-mix{flex:1;min-width:0;height:8px;display:flex;gap:2px}
+.nx-mix i{display:block;flex:0 0 0;min-width:2px;border-radius:2px}
+.nx-tile .nx-mix{flex:none;margin-top:8px}
+.nx-row .dname{width:108px}
+.nx-pct{width:52px;flex:none;display:flex;flex-direction:column;align-items:flex-end}
+.nx-try .rtx{gap:1px;padding-top:7px;padding-bottom:7px}
+.nx-save{width:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.nx-save.on{color:var(--ink)}
+.nx-months{flex-direction:row;align-items:flex-end;gap:3px;padding:12px 12px 10px}
+.nx-m{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.nx-m i{display:block;width:100%;min-height:2px;border-radius:3px;background:var(--ink-3)}
+.nx-m .nx-w{height:14px;color:var(--ink-2);white-space:nowrap}
+.nx-few{padding-top:40px}
+.nx-door{margin:-8px 0 0;padding:0}
+/* lp:end */
+/* this board only */
+[data-off="true"]{opacity:.4;cursor:default}
+</style>
+</helmet>
+
+<div class="app {{themeCls}} {{appCls}}" style="width: 390px; height: 844px" ref="{{setApp}}">
+
+<main class="scroll" ref="{{setScroller}}">
+<i class="pre" style="margin-top: {{pre}}" aria-hidden="true"></i>
+
+<!-- lp-head:begin -->
+<header class="hdr">
+<button class="back" aria-label="Back to Lists" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<h1 class="ttl"><button class="ttl-b" aria-label="{{head.aria}}" onClick="{{head.open}}"><span class="t-title">{{head.name}}</span><sc-if value="{{head.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{head.meta}}</span></sc-if><sc-if value="{{head.loading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 96px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
+</header>
+
+<div class="intro">
+<div class="tools">
+<div class="strip" role="group" aria-label="Show">
+<button class="seg {{tab2.rankCls}}" aria-pressed="{{tab2.rankOn}}" onClick="{{tab2.rank}}"><span class="t-head">Rankings</span></button>
+<button class="seg {{tab2.insCls}} {{head.offCls}}" aria-pressed="{{tab2.insOn}}" aria-disabled="{{head.off}}" onClick="{{tab2.ins}}"><span class="t-head">Insights</span></button>
+</div>
+<div class="view" role="group" aria-label="List actions">
+<sc-if value="{{head.isPlace}}" hint-placeholder-val="{{true}}"><button class="vbtn tl {{head.offCls}}" aria-label="Show this list on the map" aria-disabled="{{head.off}}" onClick="{{head.map}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button></sc-if>
+<button class="vbtn tl {{head.offCls}}" aria-label="Share this list" aria-disabled="{{head.off}}" onClick="{{head.share}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-micro">Share</span></button>
+<button class="vbtn tl {{head.offCls}}" aria-label="List details: name, description and privacy" aria-disabled="{{head.off}}" onClick="{{head.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg><span class="t-micro">Details</span></button>
+</div>
+</div>
+</div>
+<!-- lp-head:end -->
+
+<sc-if value="{{isRank}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{hasBar}}" hint-placeholder-val="{{true}}">
+<div class="bar">
+<div class="find">
+<label class="field">
+<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<input class="t-body" type="text" placeholder="Search this list" aria-label="Search this list by name or town" autoComplete="off" value="{{q}}" onChange="{{onQ}}">
+<sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
+</label>
+<button class="sortb" aria-label="Sorted by rank: change the order" onClick="{{go.sort}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">Rank</span></button>
+</div>
+<!-- lp-frow:begin -->
+<sc-if value="{{flt.row}}" hint-placeholder-val="{{false}}">
+<div class="filt frow" role="group" aria-label="Filters on">
+<span class="t-cap sub num fn">{{flt.count}}</span>
+<div class="fscroll">
+<sc-for list="{{flt.on}}" as="c" hint-placeholder-count="2">
+<button class="fchip on" aria-label="{{c.aria}}" onClick="{{c.off}}"><sc-if value="{{c.hasDot}}" hint-placeholder-val="{{false}}"><span class="dot {{c.kCls}}" aria-hidden="true"></span></sc-if><span class="t-head">{{c.label}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<!-- lp-frow:end -->
+</div>
+</sc-if>
+<div class="list">
+
+<!-- lp-bare:begin -->
+<sc-if value="{{isBare}}" hint-placeholder-val="{{false}}">
+<div class="empty lp-bare">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>
+<p class="t-head">Nothing ranked yet</p>
+<button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openAdd}}">{{bare.add}}</button>
+</div>
+</sc-if>
+<!-- lp-bare:end -->
+
+<sc-if value="{{hasSecs}}" hint-placeholder-val="{{true}}">
+<div class="grid">
+<sc-for list="{{secs}}" as="g" hint-placeholder-count="2">
+<section class="sec" aria-label="{{g.aria}}" data-sec="{{g.key}}">
+<div class="sec-h"><span class="bmk {{g.kCls}}" aria-hidden="true"></span><h2 class="t-head">{{g.title}}</h2><span class="t-cap muted num">{{g.meta}}</span></div>
+<div class="rows">
+<sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="6">
+<article class="rowt {{b.cls}}" data-id="{{b.did}}">
+<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="rph">
+<sc-if value="{{b.flat}}" hint-placeholder-val="{{true}}"><span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{b.plate}}" hint-placeholder-val="{{false}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span></sc-if>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx">
+<span class="rl"><span class="t-head line1">{{b.title}}</span><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s20 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="rk {{b.rkCls}} t-head num">{{b.rkText}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.crowd}}</span><span class="t-cap num">{{b.reviewsB}}</span></span></sc-if></span>
+</span>
+</button>
+</article>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{noMatch}}" hint-placeholder-val="{{false}}">
+<div class="empty">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<p class="t-head">{{noMatchText}}</p>
+<button class="btn ghost t-head" style="flex: none" onClick="{{addFromQ}}">{{bareText}}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{hasEnd}}" hint-placeholder-val="{{true}}"><p class="endnote t-cap muted num">{{endNote}}</p></sc-if>
+
+</div>
+</sc-if>
+
+<sc-if value="{{isIns}}" hint-placeholder-val="{{false}}">
+<div class="ins">
+<!-- lp-ins:begin -->
+<sc-if value="{{nx.few}}" hint-placeholder-val="{{false}}">
+<div class="empty nx-few">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"></path></svg>
+<p class="t-head">{{nx.fewText}}</p>
+<span class="meter" role="img" aria-label="{{nx.fewAria}}"><sc-for list="{{nx.fewMeter}}" as="m" hint-placeholder-count="3"><i class="{{m.cls}}"></i></sc-for></span>
+<button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{nx.add}}">{{nx.addText}}</button>
+</div>
+</sc-if>
+<sc-if value="{{nx.hasShape}}" hint-placeholder-val="{{true}}">
+<section class="card nx-hero" aria-label="{{nx.heroAria}}">
+<sc-if value="{{ins.ready}}" hint-placeholder-val="{{true}}">
+<div class="rhead"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-micro muted num">{{ins.when}}</span></span><button class="tbtn t-head" style="margin: -12px -10px -12px 0" onClick="{{ins.rewrite}}">Rewrite</button></div>
+<h2 class="t-title">{{ins.name}}</h2>
+<p class="t-body sub">{{ins.desc}}</p>
+</sc-if>
+<sc-if value="{{ins.loading}}" hint-placeholder-val="{{false}}">
+<div class="nx-ai" role="status" aria-label="{{ins.loadText}}"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-micro muted num">{{ins.loadText}}</span></span><span class="skb sk" style="width: 72%; height: 22px" aria-hidden="true"></span><span class="skb sk" style="width: 100%; animation-delay: 90ms" aria-hidden="true"></span><span class="skb sk" style="width: 64%; animation-delay: 180ms" aria-hidden="true"></span></div>
+</sc-if>
+<sc-if value="{{ins.off}}" hint-placeholder-val="{{false}}">
+<div class="rhead"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM3 3l18 18"></path></svg><span class="t-micro muted">AI is off</span></span><button class="tbtn t-head" style="margin: -12px -10px -12px 0" onClick="{{ins.settings}}">Settings</button></div>
+<h2 class="t-title num">{{nx.total}}</h2>
+</sc-if>
+<sc-if value="{{ins.none}}" hint-placeholder-val="{{false}}">
+<h2 class="t-title num">{{nx.total}}</h2>
+</sc-if>
+<div class="nx-shape" role="group" aria-label="How many in each band">
+<sc-for list="{{nx.cols}}" as="c" hint-placeholder-count="5">
+<button class="nx-b" aria-label="{{c.aria}}" onClick="{{c.go}}"><span class="t-cap nx-bw">{{c.word}}</span><span class="nx-bt" aria-hidden="true"><i class="{{c.kCls}}" style="width: {{c.w}}"></i></span><span class="t-head num nx-bn">{{c.n}}</span></button>
+</sc-for>
+</div>
+<sc-if value="{{ins.hasSince}}" hint-placeholder-val="{{false}}"><span class="t-cap muted num" style="padding-bottom: 6px">{{ins.since}}</span></sc-if>
+</section>
+</sc-if>
+<sc-if value="{{nx.hasStand}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="Standouts">
+<div class="chead"><h2 class="t-head">Standouts</h2></div>
+<div class="nx-tiles">
+<sc-for list="{{nx.stand}}" as="t" hint-placeholder-count="2">
+<button class="card nx-tile" aria-label="{{t.aria}}" onClick="{{t.go}}"><span class="nx-big"><span class="t-score num">{{t.n}}</span><span class="t-cap muted num">{{t.of}}</span></span><span class="t-head line1">{{t.name}}</span><span class="nx-what"><sc-for list="{{t.dots}}" as="d" hint-placeholder-count="2"><span class="dot {{d.kCls}}" aria-hidden="true"></span></sc-for><span class="t-cap sub line1">{{t.what}}</span></span><span class="nx-mix" aria-hidden="true"><sc-for list="{{t.mix}}" as="m" hint-placeholder-count="4"><i class="{{m.kCls}}" style="flex-grow: {{m.n}}"></i></sc-for></span></button>
+</sc-for>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{ch.has}}" hint-placeholder-val="{{false}}">
+<section class="psec" aria-label="You and the crowd">
+<div class="chead"><h2 class="t-head">You and the crowd</h2><span class="t-cap muted num">{{ch.count}}</span></div>
+<div class="card" style="gap: 6px; padding: 14px 12px 12px">
+<div class="cwrap" style="height: {{ch.h}}">
+<sc-for list="{{ch.lanes}}" as="l" hint-placeholder-count="5"><span class="cl t-micro" style="top: {{l.y}}; height: {{l.h}}"><span class="bmk {{l.kCls}}" aria-hidden="true"></span>{{l.word}}</span></sc-for>
+<button class="chart" aria-label="{{ch.aria}}" onClick="{{ch.tap}}">
+<sc-for list="{{ch.regs}}" as="r" hint-placeholder-count="2"><span class="creg" style="left: {{r.x}}; top: {{r.y}}; width: {{r.w}}; height: {{r.h}}" aria-hidden="true"><svg class="ic dis" viewBox="0 0 24 24" style="left: {{r.ax}}; top: {{r.ay}}"><path d="{{r.glyph}}"></path></svg></span></sc-for>
+<sc-for list="{{ch.grid}}" as="t" hint-placeholder-count="4"><span class="cgrid" style="left: {{t.x}}; height: {{ch.h}}" aria-hidden="true"></span></sc-for>
+<sc-for list="{{ch.seps}}" as="t" hint-placeholder-count="4"><span class="cband" style="top: {{t.y}}" aria-hidden="true"></span></sc-for>
+<sc-for list="{{ch.dots}}" as="d" hint-placeholder-count="40"><span class="cdot {{d.cls}}" data-n="{{d.n}}" style="left: {{d.x}}; top: {{d.y}}" aria-hidden="true"></span></sc-for>
+</button>
+</div>
+<div class="caxis" aria-hidden="true"><sc-for list="{{ch.ticks}}" as="t" hint-placeholder-count="4"><span class="ctick t-micro num" style="left: {{t.x}}">{{t.word}}</span></sc-for></div>
+<div class="cax t-cap muted"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg>Everyone’s rating</div>
+</div>
+<div class="cleg">
+<sc-for list="{{ch.legs}}" as="g" hint-placeholder-count="2"><button class="cchip" aria-label="{{g.aria}}" onClick="{{g.go}}"><svg class="ic s16 dis" viewBox="0 0 24 24" aria-hidden="true"><path d="{{g.glyph}}"></path></svg><span class="t-body">{{g.word}}</span><span class="t-head num">{{g.n}}</span></button></sc-for>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{nx.hasBest}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="Top of each kind">
+<div class="chead"><h2 class="t-head">Top of each kind</h2></div>
+<div class="rows">
+<sc-for list="{{nx.best}}" as="b" hint-placeholder-count="5">
+<article class="rowt">
+<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="rph">
+<span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx">
+<span class="rl"><span class="t-head line1">{{b.title}}</span><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><span class="rkt"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg><span class="rk {{b.kCls}} t-head num">{{b.rank}}</span></span></sc-if><sc-if value="{{b.plain}}" hint-placeholder-val="{{true}}"><span class="rk {{b.kCls}} t-head num">{{b.rank}}</span></sc-if></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
+</span>
+</button>
+</article>
+</sc-for>
+</div>
+<sc-if value="{{nx.bestMore}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" style="align-self: flex-start; margin: -4px -10px -8px" onClick="{{nx.bestAll}}">{{nx.bestMoreText}}</button></sc-if>
+</section>
+</sc-if>
+<sc-if value="{{tn.has}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="Try this next">
+<div class="chead"><h2 class="t-head">Try this next</h2><span class="t-cap muted">{{tn.why}}</span></div>
+<div class="rows">
+<sc-for list="{{tn.cards}}" as="c" hint-placeholder-count="3">
+<article class="rowt nx-try">
+<button class="rmain" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<span class="rph">
+<span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{c.glyph}}"></path></svg></span>
+<sc-if value="{{c.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{c.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx"><span class="t-head line1">{{c.title}}</span><span class="t-cap sub num line1">{{c.sub}}</span><span class="t-cap muted line1">{{c.reason}}</span></span>
+</button>
+<button class="nx-save {{c.saveCls}}" aria-pressed="{{c.saved}}" aria-label="{{c.saveAria}}" onClick="{{c.save}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path class="{{c.saveFill}}" d="M7 4h10v16l-5-4-5 4z"></path></svg></button>
+</article>
+</sc-for>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{nx.hasKinds}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="Kinds you rank highest">
+<div class="chead"><h2 class="t-head">Kinds you rank highest</h2><span class="t-cap muted">In your top two bands</span></div>
+<div class="card" style="gap: 4px">
+<sc-for list="{{nx.kinds}}" as="d" hint-placeholder-count="5">
+<button class="drow nx-row" aria-label="{{d.aria}}" onClick="{{d.go}}"><span class="dname t-body line1">{{d.word}}</span><span class="nx-mix" aria-hidden="true"><sc-for list="{{d.mix}}" as="m" hint-placeholder-count="4"><i class="{{m.kCls}}" style="flex-grow: {{m.n}}"></i></sc-for></span><span class="nx-pct"><span class="t-head num">{{d.pct}}</span><span class="t-micro muted num">{{d.of}}</span></span></button>
+</sc-for>
+<sc-if value="{{nx.kindsMore}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" style="align-self: flex-start; margin: 0 -10px -8px" onClick="{{nx.kindsAll}}">{{nx.kindsMoreText}}</button></sc-if>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{nx.hasCities}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="Cities you rank highest">
+<div class="chead"><h2 class="t-head">Cities you rank highest</h2><span class="t-cap muted">In your top two bands</span></div>
+<div class="card" style="gap: 4px">
+<sc-for list="{{nx.cities}}" as="d" hint-placeholder-count="4">
+<button class="drow nx-row" aria-label="{{d.aria}}" onClick="{{d.go}}"><span class="dname t-body line1">{{d.word}}</span><span class="nx-mix" aria-hidden="true"><sc-for list="{{d.mix}}" as="m" hint-placeholder-count="4"><i class="{{m.kCls}}" style="flex-grow: {{m.n}}"></i></sc-for></span><span class="nx-pct"><span class="t-head num">{{d.pct}}</span><span class="t-micro muted num">{{d.of}}</span></span></button>
+</sc-for>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{nx.hasMonths}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-label="Added by month">
+<div class="chead"><h2 class="t-head">Added by month</h2><span class="t-cap muted num">{{nx.monthsCap}}</span></div>
+<div class="card nx-months" role="img" aria-label="{{nx.monthsAria}}">
+<sc-for list="{{nx.months}}" as="m" hint-placeholder-count="12"><span class="nx-m"><span class="t-micro num">{{m.n}}</span><i style="height: {{m.h}}"></i><span class="t-micro nx-w">{{m.word}}</span></span></sc-for>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{ins.hasMore}}" hint-placeholder-val="{{false}}">
+<section class="psec" aria-label="More from the AI">
+<div class="chead"><h2 class="t-head">More from the AI</h2></div>
+<sc-for list="{{ins.more}}" as="m" hint-placeholder-count="2">
+<div class="card" style="gap: 6px">
+<span class="t-micro muted">{{m.title}}</span>
+<button class="tease {{m.cls}}" aria-label="{{m.title}}" aria-expanded="{{m.open}}" onClick="{{m.toggle}}"><span class="t-body {{m.textCls}}">{{m.text}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"></path></svg></button>
+</div>
+</sc-for>
+</section>
+</sc-if>
+<sc-if value="{{nx.hasShape}}" hint-placeholder-val="{{true}}">
+<button class="way nx-door" onClick="{{go.taste}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"></path></svg><span class="t-body">Your taste profile</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</sc-if>
+<!-- lp-ins:end -->
+</div>
+</sc-if>
+
+</main>
+
+<!-- lp-scrub:begin -->
+<sc-if value="{{sc.show}}" hint-placeholder-val="{{true}}">
+<div class="scrub {{sc.cls}}" ref="{{setScrubEl}}" onPointerDown="{{sc.down}}" onPointerMove="{{sc.move}}" onPointerUp="{{sc.up}}" onPointerCancel="{{sc.cancel}}" onContextMenu="{{sc.menu}}">
+<span class="sc-rail" aria-hidden="true"><sc-for list="{{sc.segs}}" as="g" hint-placeholder-count="5"><span class="sc-seg {{g.cls}}" style="top: {{g.top}}; height: {{g.h}}"></span></sc-for></span>
+<sc-for list="{{sc.notches}}" as="m" hint-placeholder-count="4"><span class="sc-notch" data-n="{{m.i}}" style="top: {{m.top}}" aria-hidden="true"></span></sc-for>
+<sc-if value="{{sc.live}}" hint-placeholder-val="{{true}}"><span class="sc-thumb" ref="{{setWinEl}}" style="top: {{sc.y}}" aria-hidden="true"></span></sc-if>
+<input class="sc-key {{sc.offCls}}" type="range" min="1" max="{{sc.max}}" value="{{sc.val}}" aria-label="Move through the list" aria-valuetext="{{sc.valText}}" onChange="{{sc.key}}">
+<sc-if value="{{sc.held}}" hint-placeholder-val="{{false}}">
+<div class="sc-bub" style="top: {{sc.bubY}}" aria-hidden="true">
+<span class="athumb"><svg class="ic" viewBox="0 0 24 24"><path d="{{sc.glyph}}"></path></svg><sc-if value="{{sc.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{sc.photo}}" alt="" draggable="false"></sc-if></span>
+<span class="pv-t"><span class="sc-bl"><sc-if value="{{sc.rk.top}}" hint-placeholder-val="{{false}}"><span class="rkt"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg><span class="rk {{sc.rk.kCls}} t-head num">{{sc.rk.text}}</span></span></sc-if><sc-if value="{{sc.rk.band}}" hint-placeholder-val="{{true}}"><span class="rk {{sc.rk.kCls}} t-head num">{{sc.rk.text}}</span></sc-if><span class="t-cap sub num">{{sc.where}}</span></span><span class="t-head line1">{{sc.name}}</span></span>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<!-- lp-scrub:end -->
+
+<!-- lp-dock:begin -->
+<sc-if value="{{dock.show}}" hint-placeholder-val="{{true}}">
+<div class="dock" role="toolbar" aria-label="List actions">
+<button class="dk {{flt.dkCls}}" aria-label="{{flt.dkAria}}" onClick="{{openFilter}}"><sc-if value="{{flt.none}}" hint-placeholder-val="{{true}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></sc-if><span class="t-head">Filter</span><sc-if value="{{flt.any}}" hint-placeholder-val="{{false}}"><span class="t-head num">{{flt.n}}</span></sc-if></button>
+<sc-if value="{{dock.hasNear}}" hint-placeholder-val="{{true}}"><button class="dk {{dock.nearCls}}" aria-pressed="{{dock.nearOn}}" aria-label="{{dock.nearAria}}" onClick="{{dock.near}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"></path></svg><span class="t-head">Near me</span></button></sc-if>
+<button class="dk solid push" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-head">{{bare.add}}</span></button>
+</div>
+</sc-if>
+<!-- lp-dock:end -->
+
+<nav class="tabs" aria-label="Main">
+<button class="tab" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
+<button class="tab" onClick="{{go.search}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
+<button class="tab" onClick="{{go.mapTab}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
+<button class="plus" aria-label="Open the camera" onClick="{{go.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button class="tab on" aria-current="page" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
+<button class="tab" onClick="{{go.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
+<button class="tab me" onClick="{{go.me}}"><span class="ava t-head" aria-hidden="true">{{meIni}}</span><span class="t-micro">Me</span></button>
+</nav>
+
+<!-- lp-filter:begin -->
+<sc-if value="{{hasFilter}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="Filter">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 14px">
+<div class="sheet-h"><h2 class="t-title">Filter</h2><sc-if value="{{flt.any}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{clearF}}">Clear</button></sc-if></div>
+<sc-for list="{{flt.groups}}" as="g" hint-placeholder-count="4">
+<div class="fgrp" role="group" aria-label="{{g.title}}">
+<span class="t-micro muted">{{g.title}}</span>
+<div class="chips">
+<sc-for list="{{g.chips}}" as="c" hint-placeholder-count="6">
+<button class="fchip {{c.cls}}" aria-pressed="{{c.on}}" aria-label="{{c.aria}}" onClick="{{c.toggle}}"><sc-if value="{{c.hasDot}}" hint-placeholder-val="{{false}}"><span class="dot {{c.kCls}}" aria-hidden="true"></span></sc-if><sc-if value="{{c.hasPin}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"></path></svg></sc-if><span class="t-body">{{c.label}}</span><sc-if value="{{c.hasN}}" hint-placeholder-val="{{true}}"><span class="t-cap num n">{{c.n}}</span></sc-if></button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<button class="btn solid t-head" style="flex: none" onClick="{{closeSheet}}">{{flt.showText}}</button>
+</div>
+</section>
+</div>
+</sc-if>
+<!-- lp-filter:end -->
+
+<sc-if value="{{hasSheet}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<sc-if value="{{toastS}}" hint-placeholder-val="{{false}}"><div class="toast ins {{toast.cls}}" role="status"><span class="t-cap">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div></sc-if>
+<section class="sheet {{sh.cls}}" role="dialog" aria-label="{{sh.aria}}">
+<span class="grab" aria-hidden="true"></span>
+
+<sc-if value="{{sh.isPick}}" hint-placeholder-val="{{true}}">
+<div class="sheet-in stepin" ref="{{setPickScroll}}">
+<div class="sheet-h"><h2 class="t-title">{{pk.title}}</h2><span class="t-cap muted line1">{{pk.to}}</span></div>
+<label class="field" style="flex: none">
+<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<input class="t-body" type="text" placeholder="{{pk.placeholder}}" aria-label="{{pk.placeholder}}" autoComplete="off" value="{{pk.q}}" onChange="{{pk.onQ}}">
+<sc-if value="{{pk.hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{pk.clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
+</label>
+<div class="alist">
+<sc-if value="{{pk.err}}" hint-placeholder-val="{{false}}">
+<div class="empty" role="alert" style="padding: 32px 8px 8px">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg>
+<p class="t-head">Couldn’t load suggestions</p>
+<span class="t-cap sub">Search still works</span>
+<button class="btn ghost t-head" style="flex: none" onClick="{{pk.retry}}">Try again</button>
+</div>
+</sc-if>
+<sc-for list="{{pk.groups}}" as="g" hint-placeholder-count="2">
+<span class="t-micro muted ahead">{{g.head}}</span>
+<sc-for list="{{g.items}}" as="a" hint-placeholder-count="5">
+<div class="sprow {{a.cls}}">
+<button class="amain" aria-label="{{a.aria}}" onClick="{{a.open}}">
+<span class="rph">
+<sc-if value="{{a.flat}}" hint-placeholder-val="{{true}}"><span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{a.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{a.plate}}" hint-placeholder-val="{{false}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{a.glyph}}"></path></svg></span></span></sc-if>
+<sc-if value="{{a.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{a.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx"><span class="t-head line1">{{a.title}}</span><span class="t-cap sub num line1">{{a.sub}}</span></span>
+<sc-if value="{{a.hasCrowd}}" hint-placeholder-val="{{false}}"><span class="aside"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{a.crowd}}</span><span class="t-cap muted num">{{a.reviewsB}}</span></span></sc-if>
+<sc-if value="{{a.hasSug}}" hint-placeholder-val="{{false}}"><span class="aside"><sc-if value="{{a.hasFriend}}" hint-placeholder-val="{{false}}"><span class="ava oth sm t-micro" aria-hidden="true">{{a.friendAva}}</span></sc-if><span class="bmk {{a.sugK}}" aria-hidden="true"></span><span class="t-micro">{{a.sugWord}}</span></span></sc-if>
+<sc-if value="{{a.onList}}" hint-placeholder-val="{{false}}"><span class="onl"><span class="t-micro muted">On list</span><span class="rk {{a.rkCls}} t-head num">{{a.rkText}}</span></span></sc-if>
+</button>
+<sc-if value="{{a.canPick}}" hint-placeholder-val="{{true}}"><button class="pick {{a.pickCls}}" aria-pressed="{{a.picked}}" aria-label="{{a.pickAria}}" onClick="{{a.toggle}}"><i><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></i></button></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{g.hasMore}}" hint-placeholder-val="{{false}}"><button class="morer t-head num" onClick="{{g.more}}">{{g.moreText}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"></path></svg></button></sc-if>
+</sc-for>
+<sc-if value="{{pk.none}}" hint-placeholder-val="{{false}}">
+<div class="empty" style="padding: 32px 8px 8px">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<p class="t-head">{{pk.noneText}}</p>
+<button class="btn ghost t-head" style="flex: none" onClick="{{pk.addNew}}">{{pk.newText}}</button>
+</div>
+</sc-if>
+</div>
+</div>
+<sc-if value="{{pk.hasFoot}}" hint-placeholder-val="{{false}}">
+<div class="sfoot"><button class="btn ghost t-head" style="flex: none; width: 104px" onClick="{{pk.clearPicks}}">Clear</button><button class="btn solid t-head num" onClick="{{pk.footGo}}">{{pk.footText}}</button></div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{sh.isBand}}" hint-placeholder-val="{{false}}">
+<div class="sheet-in stepin">
+<div class="sheet-h"><button class="back" aria-label="Back" style="margin: -10px 0 -10px -12px" onClick="{{bd.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h2 class="t-title">Which band?</h2></div>
+<div class="crow" style="margin: 0">
+<span class="athumb" aria-hidden="true">
+<sc-if value="{{bd.many}}" hint-placeholder-val="{{false}}"><span class="t-head num">{{bd.manyN}}</span></sc-if>
+<sc-if value="{{bd.flat}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{bd.glyph}}"></path></svg></sc-if>
+<sc-if value="{{bd.plate}}" hint-placeholder-val="{{false}}"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{bd.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{bd.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{bd.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="crow-t"><span class="t-head line1">{{bd.title}}</span><span class="t-cap sub line1 num">{{bd.sub}}</span></span>
+</div>
+<sc-if value="{{bd.hasSug}}" hint-placeholder-val="{{false}}"><span class="t-cap sub num bknote">{{bd.sugText}}</span></sc-if>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{bd.bands}}" as="o" hint-placeholder-count="5">
+<button class="opt on {{o.cls}}" aria-label="{{o.aria}}" onClick="{{o.pick}}"><span class="jr"><span class="bmk {{o.kCls}}" aria-hidden="true"></span><span class="t-body">{{o.word}}</span></span><span class="jr"><span class="t-cap muted num">{{o.n}}</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></span></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{sh.isPair}}" hint-placeholder-val="{{false}}">
+<div class="sheet-in stepin" style="gap: 14px">
+<div class="phead"><button class="back" aria-label="Back to bands" style="margin: -10px 0 -10px -12px" onClick="{{pq.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h2 class="t-title">Which do you like more?</h2></div>
+<div class="prog" role="progressbar" aria-label="{{pq.stepAria}}" aria-valuemin="0" aria-valuemax="{{pq.max}}" aria-valuenow="{{pq.now}}"><sc-for list="{{pq.segs}}" as="s" hint-placeholder-count="6"><i class="{{s.cls}}"></i></sc-for></div>
+<div class="pq {{pq.swapCls}}">
+<sc-for list="{{pq.cards}}" as="c" hint-placeholder-count="2">
+<button class="pc {{c.cls}}" aria-label="{{c.aria}}" onClick="{{c.pick}}">
+<span class="pc-ph">
+<sc-if value="{{c.flat}}" hint-placeholder-val="{{true}}"><span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{c.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{c.plate}}" hint-placeholder-val="{{false}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{c.glyph}}"></path></svg><span class="t-micro clamp2">{{c.title}}</span></span></span></sc-if>
+<sc-if value="{{c.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{c.photo}}" alt="" loading="lazy" draggable="false"></sc-if>
+</span>
+<span class="pc-b">
+<span class="pc-tag"><sc-if value="{{c.isNew}}" hint-placeholder-val="{{true}}"><span class="newt t-micro">New</span></sc-if><sc-if value="{{c.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s20 crown" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--gold)"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><sc-if value="{{c.isRival}}" hint-placeholder-val="{{true}}"><span class="rk {{c.rkCls}} t-head num">{{c.rkText}}</span></sc-if></span>
+<span class="t-head clamp2">{{c.title}}</span>
+<span class="t-cap sub num line1">{{c.sub}}</span>
+</span>
+</button>
+</sc-for>
+</div>
+<button class="btn ghost t-head" style="flex: none" onClick="{{pq.same}}">About the same</button>
+<button class="tbtn t-head num" style="align-self: center; color: var(--ink-2)" onClick="{{pq.skip}}">{{pq.skipText}}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{sh.isLanded}}" hint-placeholder-val="{{false}}">
+<div class="sheet-in stepin" style="gap: 16px">
+<div class="lh" style="padding-top: 4px">
+<span class="athumb" aria-hidden="true">
+<sc-if value="{{ld.flat}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{ld.glyph}}"></path></svg></sc-if>
+<sc-if value="{{ld.plate}}" hint-placeholder-val="{{false}}"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{ld.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{ld.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{ld.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="lh-t"><h2 class="t-title clamp2">{{ld.title}}</h2><span class="lh-r"><sc-if value="{{ld.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s20 crown" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--gold)"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="rk {{ld.rkCls}} t-head num">{{ld.rkText}}</span><span class="t-head">{{ld.where}}</span></span></span>
+</div>
+<sc-if value="{{ld.hasRows}}" hint-placeholder-val="{{true}}"><div class="nb3" role="list" aria-label="{{ld.aria}}">
+<sc-for list="{{ld.rows}}" as="n" hint-placeholder-count="3">
+<div class="nr {{n.cls}}" role="listitem">
+<span class="athumb" aria-hidden="true">
+<sc-if value="{{n.flat}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{n.glyph}}"></path></svg></sc-if>
+<sc-if value="{{n.plate}}" hint-placeholder-val="{{false}}"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{n.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{n.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{n.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="t-body">{{n.title}}</span>
+<sc-if value="{{n.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="color: var(--gold)"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if>
+<span class="rk {{n.rkCls}} t-head num">{{n.rkText}}</span>
+</div>
+</sc-for>
+</div></sc-if>
+<div class="acts"><button class="btn ghost t-head" style="flex: none; width: 112px; color: var(--ink-2)" onClick="{{ld.undo}}">Undo</button><button class="btn solid t-head" onClick="{{ld.done}}">Done</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{sh.isUndone}}" hint-placeholder-val="{{false}}">
+<div class="sheet-in stepin" style="gap: 16px">
+<div class="fail">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+<p class="t-head">{{ud.title}}</p>
+<span class="t-cap sub">Not on the list</span>
+</div>
+<div class="acts"><button class="btn ghost t-head" onClick="{{ud.choose}}">Choose again</button><button class="btn solid t-head" onClick="{{ud.again}}">Place it again</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{sh.isFailed}}" hint-placeholder-val="{{false}}">
+<div class="sheet-in stepin" style="gap: 16px">
+<div class="fail" role="alert">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg>
+<p class="t-head">{{fl.title}}</p>
+<span class="t-cap sub">{{fl.text}}</span>
+</div>
+<div class="acts"><button class="btn ghost t-head" style="color: var(--ink-2)" onClick="{{fl.over}}">Start over</button><button class="btn solid t-head" onClick="{{fl.retry}}">Try again</button></div>
+</div>
+</sc-if>
+
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{toastA}}" hint-placeholder-val="{{false}}">
+<div class="toast {{toast.cls}}" role="status"><span class="t-cap">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
+</sc-if>
+
+<sc-if value="{{hasDoor}}" hint-placeholder-val="{{false}}">
+<p class="bnote doorx t-cap" aria-label="Board note, not part of the app">{{doorText}}</p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","link","empty","drink","insights-loading","insights-off","add-error","place-failed","insights","insights-few","drink-filter"],"default":"list"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// ---- Social-Placing: putting something on a tier list, and what the list says back ----------------
+// Add entry (suggestions, search, nothing found), Which band?, the two-at-a-time questions that find
+// its exact spot, where it landed (Undo), a failed save, Insights (ready, the AI at work, AI off, too
+// few entries), Try this next (cards, saved to Want to try, empty), an empty list, and a link that
+// lands on one entry. The list page itself is the settled Tier-list board's, redrawn so these flows
+// play end to end. Doors into other lots end in a toast naming the screen and the lot.
+
+// Motion: the kit's durations (micro 90, short 160, medium 240, long 400 ms); transform and opacity
+// only; with "reduce motion" on nothing moves.
+const MOTION = {
+  press: 90,      // micro: a press scaling to .97
+  step: 160,      // short: a sheet step fading in, the next rival sliding in
+  sheetIn: 300,   // sheet spring 380/36, settled as a 300 ms curve on the tier list
+  sheetOut: 200,
+  land: 320,      // a placed entry dropping into its row
+  toastOut: 160,
+  toastStay: 5000,
+  ring: 1600,     // the ring round an entry you were sent to, then it goes
+  think: 2600,    // how long the board lets the AI "write" after Rewrite
+  photo: 220,
+  skel: 1300
+};
+// Fettle's names. Each pulse at most 40 ms, each pattern at most 400 ms.
+const HAPTIC = {
+  tick: [10], detent: [8], hold: [14], undo: [8, 30, 8], success: [12, 40, 18],
+  medium: [14, 50, 14, 50, 20], refuse: [30, 40, 30]
+};
+// Quiet UI sound (DECISIONS 42): button-sounds' Asus keyboard set. Files are not on this board;
+// these are the names the build loads.
+const SOUND = {
+  press: { file: 'asus-kbd-soft', note: 'press + release' },
+  primary: { file: 'asus-kbd-medium', note: 'primary action' },
+  toggle: { file: 'asus-kbd-space', note: 'toggle, success' },
+  volume: 0.3, pitchVary: 0.05
+};
+const CALMED = { success: true, medium: true }; // reduced motion plays these as one beat
+
+// CAST:begin full
+// The places list in its order (band, then position), the fixture's other places, and the
+// stored Insights (none: no AI provider). Row: id, name, kind, city, region, country, crowd
+// rating, reviews, metres away (none: no device position), photo, closed for good, summary,
+// address, placed on, price, band, other kinds.
+const PLACES = [["a12d233d","Clark Street Roasters","coffee_shop","Chicago","IL","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","1834 W Division St","2026-04-16",null,5,["coffee_roastery"]],["d7f124f0","Saint Agnes Cocktail Club","cocktail_bar","Madison","WI","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","1243 Williamson St","2026-07-16",null,5,[]],["ab65a8c4","Midnight Circus","cocktail_bar","Chicago","IL","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","1701 W Division St","2026-07-13",null,5,[]],["a1c96efb","The Lantern Room","cocktail_bar","Minneapolis","MN","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2535 Central Ave NE","2025-12-24",null,5,[]],["e9f73154","North Loop Brewing","brewery","Minneapolis","MN","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","2450 Hennepin Ave S","2026-06-28",null,5,["taproom"]],["2fb25219","Juneau Whiskey Room","whiskey_bar","Milwaukee","WI","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","1009 N Water St","2026-11-17",null,5,[]],["96f7711a","Vineland Wine Bar","wine_bar","Minneapolis","MN","US",null,0,null,"",0,"Small room, long list, friendly staff.","251 Washington Ave N","2026-04-05",null,5,[]],["1de89f3f","Badger Lantern Pub","pub","Madison","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","658 Williamson St","2026-02-23",null,5,[]],["a428a7cd","Lyndale Tap","beer_bar","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","150 Washington Ave N","2026-06-11",null,5,[]],["61cb7ee2","The Gilded Lily","cocktail_bar","Madison","WI","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","350 E Johnson St","2026-02-08",null,5,[]],["97a6791e","Steeple & Stein","beer_bar","Milwaukee","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","2835 S Kinnickinnic Ave","2026-06-17",null,5,[]],["0fc3c604","The Northern Light","cocktail_bar","Minneapolis","MN","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2801 Lyndale Ave S","2026-01-22",null,4,[]],["c898a53a","Pine & Paddle","beer_bar","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","3335 Lyndale Ave S","2026-01-27",null,4,[]],["e5a35b3b","Picnic Point Coffee","coffee_shop","Madison","WI","US",null,0,null,"",0,"Roasts on site on Tuesdays; the whole block smells of it.","2627 Monroe St","2025-12-14",null,4,[]],["80e2c4c0","Willy Street Wine & Spirits","liquor_store","Madison","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","1009 Williamson St","2026-03-22",null,4,["wine_shop"]],["c796636d","Corkscrew & Cleaver","restaurant","Madison","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","227 State St","2026-07-25",null,4,[]],["4faf78c9","Minnehaha Pub","pub","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","2551 Hennepin Ave S","2026-03-19",null,4,[]],["eabe877b","The Velvet Rope","cocktail_bar","Chicago","IL","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","1751 N Milwaukee Ave","2026-06-12",null,4,[]],["cfbca30c","Kinnickinnic Kitchen","restaurant","Milwaukee","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","926 N Old World 3rd St","2026-03-26",null,4,[]],["99af21c1","The Driftless Dram","whiskey_bar","Madison","WI","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","393 State St","2025-12-06",null,4,[]],["6df4e3e6","Five Points Pub","pub","Milwaukee","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","1026 N Old World 3rd St","2026-04-11",null,4,[]],["e61d5503","Cardinal Bar & Grill","pub","Madison","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","476 State St","2026-07-21",null,4,[]],["ceca462f","Brass Rail Saloon","pub","Milwaukee","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","1600 E Brady St","2026-04-22",null,4,[]],["3ff588cd","The Iron Gate","cocktail_bar","Milwaukee","WI","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","1201 E Brady St","2026-06-05",null,4,[]],["23ef0fb2","Como Avenue Coffee","coffee_shop","Minneapolis","MN","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","1450 W Lake St","2026-03-03",null,4,[]],["2efea4e2","Blackbird Roasting Co.","coffee_shop","Minneapolis","MN","US",null,0,null,"",0,"Roasts on site on Tuesdays; the whole block smells of it.","350 Washington Ave N","2026-07-11",null,4,["coffee_roastery"]],["5fa04c50","Saint Lazarus","gastropub","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","1093 W Randolph St","2026-08-13",null,3,[]],["11708b57","Union Corners Tavern","pub","Madison","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","1126 Williamson St","2026-01-14",null,3,[]],["4ce61337","Ukrainian Village Liquors","liquor_store","Chicago","IL","US",null,0,null,"",0,"A short list by the glass that changes every week.","5151 N Clark St","2026-10-26",null,3,["wine_shop"]],["4179e712","Twin Rivers Distillery","distillery","Minneapolis","MN","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2267 Central Ave NE","2026-06-15",null,3,[]],["d59bad7f","Copper Hen","gastropub","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","451 Washington Ave N","2026-01-01",null,3,[]],["1ba64fb2","Tannery Taproom","beer_bar","Milwaukee","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","2700 S Kinnickinnic Ave","2026-06-15",null,3,[]],["b33f6fa4","The Night Owl","cocktail_bar","Milwaukee","WI","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","1243 N Water St","2026-03-25",null,3,[]],["7e916eb2","Linden Hills Bistro","restaurant","Minneapolis","MN","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","3200 Lyndale Ave S","2026-10-27",null,3,[]],["c8db9bf4","Lakeview Tea & Coffee","coffee_shop","Chicago","IL","US",null,0,null,"",0,"Good pastries, and the line moves fast.","2235 W Division St","2026-10-06",null,3,[]],["bb631405","Matsu","izakaya","Minneapolis","MN","US",null,0,null,"",0,"Sake by the glass and small plates late into the night.","1250 W Lake St","2026-03-02",null,3,["sake_bar"]],["c7fbc556","Bean There Café","coffee_shop","Madison","WI","US",null,0,null,"",0,"Roasts on site on Tuesdays; the whole block smells of it.","892 Williamson St","2026-11-13",null,3,[]],["bcfffe93","Nordeast Brewing Co.","brewery","Minneapolis","MN","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","2666 Lyndale Ave S","2026-01-19",null,3,["taproom"]],["56923c9b","Ninebark Café","coffee_shop","Milwaukee","WI","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","2434 S Kinnickinnic Ave","2026-01-11",null,3,[]],["0de4e854","Hilltop Kitchen & Bar","restaurant","Madison","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","559 State St","2026-07-26",null,3,[]],["96d7b593","Cream City Brewing","brewery","Milwaukee","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","1066 E Brady St","2026-06-19",null,3,["taproom"]],["aef35ea0","Taverna Kyma","restaurant","Chicago","IL","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","5450 N Clark St","2026-04-23",null,3,[]],["f4f24b39","Hinoki Sake Bar","izakaya","Chicago","IL","US",null,0,null,"",0,"Sake by the glass and small plates late into the night.","1008 W Randolph St","2026-06-24",null,3,["sake_bar"]],["04ca632c","Vin Rouge","wine_bar","Madison","WI","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","2101 Atwood Ave","2025-12-05",null,3,[]],["f9916c99","Ironhorse Roasters","coffee_shop","Madison","WI","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","2234 Atwood Ave","2026-05-30",null,3,["coffee_roastery"]],["7f627f27","Brady Street Wine Cellar","liquor_store","Milwaukee","WI","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","777 N Water St","2026-07-12",null,3,["wine_shop"]],["b1e23750","Lucky Penny Lounge","cocktail_bar","Madison","WI","US",null,0,null,"",0,"Small room, long list, friendly staff.","777 Williamson St","2026-11-23",null,3,[]],["e4a592e3","Yahara River Brewing","brewery","Madison","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","142 State St","2026-09-11",null,3,["taproom"]],["cf44e522","Kingfield Kitchen","restaurant","Minneapolis","MN","US",null,0,null,"",0,"A short list by the glass that changes every week.","2850 Hennepin Ave S","2026-02-21",null,3,[]],["89cbf5d1","Pearl Street Teahouse","tea_house","Madison","WI","US",null,0,null,"",0,"Loose-leaf tins on the wall and a quiet back room.","550 E Johnson St","2026-04-14",null,3,[]],["0c9bf3b0","Bay View Brewing Collective","brewery","Milwaukee","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","158 S 2nd St","2026-04-20",null,3,["taproom"]],["469033a5","Bitter Root Lounge","cocktail_bar","Minneapolis","MN","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2001 Central Ave NE","2026-11-15",null,3,[]],["2b3f702f","The Gilded Pigeon","cocktail_bar","Chicago","IL","US",null,0,null,"",0,"Small room, long list, friendly staff.","1176 W Randolph St","2026-11-07",null,3,[]],["df23af86","Lindenhof Biergarten","beer_garden","Milwaukee","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","2567 S Kinnickinnic Ave","2026-11-05",null,3,[]],["74fc872c","Mill City Taproom","beer_bar","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","1866 Central Ave NE","2026-04-13",null,3,[]],["692375ce","Old World Taphouse","beer_bar","Milwaukee","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","2166 S Kinnickinnic Ave","2026-04-07",null,3,[]],["74de1083","Kanpai House","izakaya","Chicago","IL","US",null,0,null,"",0,"Sake by the glass and small plates late into the night.","5250 N Clark St","2026-11-24",null,3,["sake_bar"]],["56245ae0","Sedgwick Ale Room","pub","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","5351 N Clark St","2026-10-07",null,3,[]],["1b3539eb","Division Street Whiskey Club","whiskey_bar","Chicago","IL","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2085 N Milwaukee Ave","2026-05-24",null,3,[]],["79095b68","Tanuki","izakaya","Madison","WI","US",null,0,null,"",0,"Sake by the glass and small plates late into the night.","2176 Monroe St","2026-01-15",null,3,["sake_bar"]],["0db010dd","Old Sauk Taphouse","beer_bar","Madison","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","1966 Atwood Ave","2026-09-17",null,3,[]],["accd15fb","Paper Boat Coffee","coffee_shop","Minneapolis","MN","US",null,0,null,"",0,"Roasts on site on Tuesdays; the whole block smells of it.","2134 Central Ave NE","2026-03-13",null,3,[]],["1ca1c50e","Golden Crane Tea Room","tea_house","Milwaukee","WI","US",null,0,null,"",0,"Loose-leaf tins on the wall and a quiet back room.","392 S 2nd St","2026-07-30",null,3,[]],["e048fabb","Uptown Wine & Spirits","liquor_store","Minneapolis","MN","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","1151 W Lake St","2026-06-16",null,3,["wine_shop"]],["7039ff2b","Seward Supper Club","restaurant","Minneapolis","MN","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","550 Washington Ave N","2026-05-02",null,3,[]],["12ba3af1","Mendota Beer Garden","beer_garden","Madison","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","651 E Johnson St","2026-07-16",null,3,[]],["deb45a07","La Petite Cave","wine_bar","Milwaukee","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","1077 N Old World 3rd St","2026-07-17",null,3,[]],["8afaa205","Lindenwood Bistro","restaurant","Madison","WI","US",null,0,null,"",0,"Small room, long list, friendly staff.","2635 Atwood Ave","2025-12-11",null,3,[]],["7c80fc43","Kinzie Distilling","distillery","Chicago","IL","US",null,0,null,"",0,"Small room, long list, friendly staff.","1967 W Division St","2026-03-13",null,2,[]],["6284aaf2","Nicollet Whiskey Bar","whiskey_bar","Minneapolis","MN","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","3067 Lyndale Ave S","2026-10-23",null,2,[]],["db00f0dd","Fox & Fiddle","pub","Madison","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","2500 Atwood Ave","2026-06-28",null,2,[]],["596e0d52","Elmwood Beer Garden","beer_garden","Minneapolis","MN","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","1351 W Lake St","2026-05-11",null,2,[]],["54050d6e","Two Lakes Taproom","beer_bar","Madison","WI","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","750 E Johnson St","2026-05-07",null,2,[]],["5ef513ad","Hob & Hearth","gastropub","Milwaukee","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","1467 E Brady St","2026-09-03",null,2,[]],["7c3d8d90","Bucktown Bistro","restaurant","Chicago","IL","US",null,0,null,"",0,"A short list by the glass that changes every week.","2100 W Division St","2026-08-09",null,2,[]],["3834243e","Third Wave Bakehouse","coffee_shop","Madison","WI","US",null,0,null,"",0,"Good pastries, and the line moves fast.","308 State St","2026-03-15",null,2,[]],["5356e7e6","Dinkytown Tavern","pub","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","2400 Central Ave NE","2026-07-16",null,2,[]],["9ad77762","Riverwest Alehouse","pub","Milwaukee","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","658 N Water St","2026-11-14",null,2,[]],["7549fe11","Blue Line Brewing","brewery","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","842 W Randolph St","2026-06-21",null,2,["taproom"]],["8b2c64ec","Atwood Supper Club","restaurant","Madison","WI","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","2027 Monroe St","2025-12-15",null,2,[]],["4c37d540","Spruce & Thistle","gastropub","Madison","WI","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","2327 Monroe St","2026-09-25",null,2,[]],["12c611f6","Humboldt Bottle Co.","liquor_store","Chicago","IL","US",null,0,null,"",0,"A short list by the glass that changes every week.","5551 N Clark St","2026-02-28",null,2,["wine_shop"]],["5fca96f4","Velvet Hour","cocktail_bar","Milwaukee","WI","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2301 S Kinnickinnic Ave","2026-05-25",null,2,[]],["b11a2d2e","Southport Coffee Co.","coffee_shop","Chicago","IL","US",null,0,null,"",0,"Good pastries, and the line moves fast.","1916 N Milwaukee Ave","2025-12-30",null,2,[]],["3662b0d5","The Wandering Moose","pub","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","2951 Hennepin Ave S","2026-11-20",null,2,[]],["845c14e9","Little Sprout Coffee","coffee_shop","Madison","WI","US",null,0,null,"",0,"Good pastries, and the line moves fast.","451 E Johnson St","2026-09-19",null,2,[]],["d93b3b2c","Third Ward Spirits","liquor_store","Milwaukee","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","277 S 2nd St","2026-06-29",null,2,["wine_shop"]],["6d380445","Menomonee Valley Distillery","distillery","Milwaukee","WI","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","509 S 2nd St","2026-03-22",null,2,[]],["e01ecf9f","Loring Park Coffee","coffee_shop","Minneapolis","MN","US",null,0,null,"",0,"Good pastries, and the line moves fast.","2934 Lyndale Ave S","2026-08-24",null,2,[]],["51132930","Wrigley Corner Pub","pub","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","3676 N Southport Ave","2026-05-02",null,2,[]],["92ac8fb5","Bramble & Bone","restaurant","Chicago","IL","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","2250 N Milwaukee Ave","2025-12-24",null,1,[]],["156b25ad","Wicker & Vine","wine_bar","Chicago","IL","US",null,0,null,"",0,"Small room, long list, friendly staff.","1566 W Division St","2026-08-04",null,1,[]],["f7c4c356","Kettle Moraine Coffee","coffee_shop","Milwaukee","WI","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","1334 E Brady St","2026-05-21",null,1,[]],["84c640aa","Harbor Light Roasters","coffee_shop","Milwaukee","WI","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","977 N Old World 3rd St","2026-07-10",null,1,["coffee_roastery"]],["4e8c7304","Andersonville Wine Shop","liquor_store","Chicago","IL","US",null,0,null,"",0,"Small room, long list, friendly staff.","927 W Randolph St","2026-08-27",null,1,["wine_shop"]],["812232bd","Lincoln Square Biergarten","beer_garden","Chicago","IL","US",null,0,null,"",0,"A patio in summer and a fireplace in winter.","3593 N Southport Ave","2026-01-19",null,1,[]],["14376472","Bluff Street Bistro","restaurant","Milwaukee","WI","US",null,0,null,"",0,"Small room, long list, friendly staff.","1126 N Old World 3rd St","2026-04-24",null,1,[]],["4e45e0a7","Shiroi","izakaya","Milwaukee","WI","US",null,0,null,"",0,"Sake by the glass and small plates late into the night.","892 N Water St","2026-04-26",null,1,["sake_bar"]],["41af1059","Pilsen Yards Brewing","brewery","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","3342 N Southport Ave","2026-06-27",null,1,["taproom"]],["f74e48a3","Stone Arch Tavern","pub","Minneapolis","MN","US",null,0,null,"",0,"Rotating taps and a short food menu.","1050 W Lake St","2026-03-21",null,1,[]],["5ed4be9f","Brickyard Distilling","distillery","Madison","WI","US",null,0,null,"",0,"Ask for the bartender's pick; it is usually right.","2476 Monroe St","2026-03-16",null,1,[]],["c418d8ee","Hiawatha Liquors","liquor_store","Minneapolis","MN","US",null,0,null,"",0,"Quiet weekday afternoons, good for a slow glass.","2650 Hennepin Ave S","2026-05-06",null,1,["wine_shop"]],["20cdd051","Polonia Tavern","pub","Milwaukee","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","1735 E Brady St","2026-04-21",null,1,[]],["41f515d1","Ashland Avenue Tap","beer_bar","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","2417 N Milwaukee Ave","2026-11-10",null,1,[]],["80d59dbf","Lotus Tea Room","tea_house","Minneapolis","MN","US",null,0,null,"",0,"Loose-leaf tins on the wall and a quiet back room.","2751 Hennepin Ave S","2026-11-20",null,1,[]],["22d947c6","Northpoint Café","coffee_shop","Milwaukee","WI","US",null,0,null,"",0,"Pour-over bar and a few tables by the window.","626 S 2nd St","2026-11-30",null,1,[]],["a0199df1","Capitol Square Liquors","liquor_store","Madison","WI","US",null,0,null,"",0,"A short list by the glass that changes every week.","2367 Atwood Ave","2026-04-02",null,1,["wine_shop"]],["c553c645","Damen Avenue Taproom","beer_bar","Chicago","IL","US",null,0,null,"",0,"Rotating taps and a short food menu.","5050 N Clark St","2026-01-01",null,1,[]],["bd3d18ef","Copper Kettle Supper Club","restaurant","Milwaukee","WI","US",null,0,null,"",0,"Small room, long list, friendly staff.","1126 N Water St","2026-08-08",null,1,[]],["380f3160","Fulton Grind","coffee_shop","Chicago","IL","US",null,0,null,"",0,"Roasts on site on Tuesdays; the whole block smells of it.","3427 N Southport Ave","2026-02-08",null,1,[]],["a02a1f2a","Monona Bay Brewing Co.","brewery","Madison","WI","US",null,0,null,"",0,"Rotating taps and a short food menu.","1876 Monroe St","2026-08-15",null,1,["taproom"]],["6a1bb3d1","Jade Leaf Tea House","tea_house","Chicago","IL","US",null,0,null,"",0,"Loose-leaf tins on the wall and a quiet back room.","3508 N Southport Ave","2026-05-14",null,1,[]],["54ae9643","Logan Hound Tavern","pub","Chicago","IL","US",null,0,null,"",0,"Busy on weekends; go early for a seat at the bar.","1584 N Milwaukee Ave","2026-11-03",null,1,[]]];
+const NEARBY = [["d1cefe77","Copper Still Cocktail Room","cocktail_bar","Madison","WI","US",null,0,null,"",0,"Low-lit bar off the Square; stirred drinks and a deep amaro shelf.","118 King St","",null],["7d9a7eab","Fennel Street Coffee Cart","coffee_shop","","","US",null,0,null,"",0,"A coffee cart that parks by the lake on weekend mornings.","","",null],["e4547f67","Hollow Oak Brewing","brewery","Madison","WI","US",null,0,null,"",0,"Neighborhood brewery: hazy IPAs, a farmhouse saison, and a fresh-hop release every fall.","2210 Atwood Ave","",null],["2eb620ca","Isthmus Bottle Shop","liquor_store","Madison","WI","US",null,0,null,"",0,"Small shop, big Old World wine section, Saturday tastings.","1340 E Washington Ave","",null],["690b9140","Kettle & Kiln Coffee","coffee_shop","Madison","WI","US",null,0,null,"",0,"Light-roast pour-overs and a rotating single-origin.","655 State St","",null],["93dae6a9","Lakeside Tap House","beer_bar","Madison","WI","US",null,0,null,"",0,"Thirty taps, a patio over the water, and a Belgian bottle list.","402 W Gorman St","",null],["30872e6a","Larkspur Wine Room","wine_bar","Madison","WI","US",null,0,null,"",1,"A narrow wine bar with a long by-the-glass list.","1450 Williamson St","",null],["8dfd166d","Night Heron Mezcaleria","cocktail_bar","Madison","WI","US",null,0,null,"",0,"New agave bar on Park Street — mezcal flights and a short taco menu.","27 S Park St","",null],["5023f6a4","Quarry Lane Bottle Shop","liquor_store","Madison","WI","US",null,0,null,"",0,"Bottles to go.","2310 Atwood Ave","",null],["d47c3f24","Sakura Izakaya","izakaya","Madison","WI","US",null,0,null,"",0,"Yakitori and forty sakes by the glass.","1012 Regent St","",null]];
+const INSIGHTS = {};
+// "Beers, ranked" (row: id, name, maker, photo, band, your stars); BEER_OFF your rated beers neither
+// on it nor in a cellar (id, name, maker, photo, stars, glasses); BEER_CEL the beers in your cellars
+// not on it (id, name, maker, photo, stars or null, bottles), newest first, and the cellars they are in.
+const BEER_ON = [["f6a04340","Cantillon Gueuze 100% Lambic Bio","Brasserie Cantillon","",5,4.5],["1260b1f4","Pliny the Elder","Russian River Brewing Company","",5,4.5],["0636310e","Saison Dupont","Brasserie Dupont","",5,4.5],["36b6da2e","Orval","Brasserie d'Orval","",5,4.5],["f3e49d85","Hill Farmstead Edward","Hill Farmstead Brewery","",4,4.5],["dcc1fc17","Tree House Julius","Tree House Brewing Company","",4,4.5],["756583f8","Bell's Two Hearted IPA","Bell's Brewery","",4,4],["7a2e4b23","3 Floyds Zombie Dust","Three Floyds Brewing","",4,4],["7e098b00","Weihenstephaner Hefeweissbier","Bayerische Staatsbrauerei Weihenstephan","",4,4],["440979eb","Augustiner Lagerbier Hell","Augustiner-Bräu","",3,null],["83401d2c","Ayinger Celebrator Doppelbock","Privatbrauerei Ayinger","",3,null],["02ef0ac5","Founders Breakfast Stout","Founders Brewing Co.","",3,null],["47480936","Duvel","Duvel Moortgat","",3,null],["353d3595","New Glarus Spotted Cow","New Glarus Brewing Co.","",2,3.5],["3cdad913","Pilsner Urquell","Plzeňský Prazdroj","",2,3.5],["bbbb677b","Sierra Nevada Pale Ale","Sierra Nevada Brewing Co.","",2,null],["92b7e41c","Allagash White","Allagash Brewing Company","",2,null],["00595901","Guinness Draught","Guinness","",1,3],["14853534","North Coast Old Rasputin","North Coast Brewing Co.","",1,null]];
+const BEER_OFF = [["c4bf301c","Blanche de Namur","","../photos/x_b013.jpg",5,1],["74f0c0dc","Sleeper Car Saison","","",5,1],["cb85d171","Cold Frame Imperial Stout","","",4.5,1],["0a2cc537","La Cambre IPA","","../photos/x_b007.jpg",4.5,2],["29683242","Back Forty","","",4,2],["27f84908","Kingfisher Imperial Stout","","",4,3],["b3d5e215","Liefmans Vondel","","../photos/x_b011.jpg",4,1],["930a78dc","Nitro Stout","","../photos/x_b049.jpg",4,0],["27e95e2c","Porch Light Saison","","",4,1],["f2f8e362","Rodenbach","","../photos/x_b045.jpg",4,0],["6b40eac5","Grain Elevator Flanders Red","","",3.5,1],["199a6dc1","Lake Effect","","",3.5,2],["e8cf8208","Morning Fog Wit","","",3.5,1],["85129449","Rust Belt Pils","","",3.5,1],["3c8c40e0","Pocket Change Belgian Blonde","","",3,0],["090ba30f","Second Shift","","",3,1],["b98e2927","Quiet Hours Wit","","",2.5,2],["af23473c","Arcobräu Schloss Hell","","../photos/x_b057.jpg",2,2]];
+const BEER_CEL = [["9fe939dd","Pocket Change","Ridgeback Barn Brewing Company","",3.5,2],["d0054415","Wheat Beer on Draught","","../photos/x_b019.jpg",null,1],["7d605aa6","Slow Ferry","Driftless Signal Brewing Company","",4,1],["c409a15f","Corn Moon Wit","Copper Lockworks Brewing Company","",4.5,3],["71254f26","Rothaus Hefe Weizen Zäpfle","Badische Staatsbrauerei Rothaus","../photos/x_b005.jpg",2.5,2],["9d45103a","Sleeper Car Doppelbock","Saltmarsh Ferry Brewing Company","",5,2],["6d0a7d50","Night Swim Hefeweizen","Northbound Barn Brewing Company","",3,3],["feb8993d","Petrus Oud Bruin","Petrus","../photos/x_b025.jpg",4.5,2],["69c7489c","Hay Loft Pale Ale","Driftless Kettle Brewing Company","",3.5,2],["202ea088","Pocket Change Wild Ale","Saltmarsh Foundry Brewing Company","",4,1],["9a7e1705","Wild Plum Flanders Red","Northbound Kettle Brewing Company","",4.5,1],["672506b5","ÆRØ India Pale Ale","ÆRØ","../photos/x_b003.jpg",4.5,1],["7bc93d48","Morning Fog","Northbound Kettle Brewing Company","",4.5,1],["9addabed","Back Forty Wild Ale","Little Otter Lockworks Brewery","",3,1],["92020ebd","Kingfisher Pils","Burnt Orchard Lockworks Brewing Company","",5,1],["aa7b792e","Fence Line Hefeweizen","Tall Pines Barn Brewing Company","",3,1],["ea3d38d1","Nevel Minne","Nevel","../photos/x_b009.jpg",null,1],["ab0e7cef","Porch Light","Copper Kettle Brewing Company","",4,2],["dcf170c8","Bellegems Bruin","","../photos/x_b041.jpg",3.5,2],["10e0d8f1","Slow Ferry Helles","Tall Pines Ferry Brewing Company","",4,3],["b799be91","Dog Days","Quiet Barn Brewing Company","",5,3],["83107442","Draught Stout","","../photos/x_b023.jpg",3,3],["8d7e510e","Draught Pils","","../photos/x_b015.jpg",4,3],["73333593","Rock Leopard Step Up Stout","Rock Leopard","../photos/x_b001.jpg",4,3],["e43b40a7","Cut Bank Hefeweizen","Ridgeback Ferry Brewery","",3.5,1],["7e9d991c","Hay Loft Pils","Ironweed Kettle Brewing Company","",4,1],["c0382ff2","Morning Fog Wild Ale","Ironweed Lockworks Brewing Company","",3,1],["ef043267","Wunderbraeu Helles","Wunderbraeu","../photos/x_b035.jpg",3.5,1],["1a9d0910","Old Glory Hefeweizen","Lantern Signal Brewing Company","",3,1],["f32bf9f3","Snow Day Hefeweizen","Driftless Lockworks Brewing Company","",null,1],["dbbc166f","Coopers Best Extra Stout","Coopers Brewery","../photos/x_b031.jpg",4.5,1],["f4b8a9e3","Boon Oude Geuze Mariage Parfait","Boon","../photos/x_b051.jpg",null,1],["3dbb3699","Głoger Wilczy Dół","Głoger","../photos/x_b047.jpg",null,1],["72e4f7e0","Dog Days Pale Ale","Ironweed Signal Brewing Company","",3,1],["4651d5dd","Vogelsberger Naturbursche Helles","Vogelsberger","../photos/x_b059.jpg",4,1],["77b651d7","Brass Lantern Pale Ale","Ironweed Kettle Brewing Company","",3,1]];
+const BEER_CEL_IN = ["Garage Beer Fridge","Home Cellar"];
+// A friend's list (band per beer).
+const FRIEND = {"who":"Test Two","ava":"TT","rows":[["dcc1fc17","Tree House Julius","Tree House Brewing Company",5],["1260b1f4","Pliny the Elder","Russian River Brewing Company",5],["756583f8","Bell's Two Hearted IPA","Bell's Brewery",4],["47480936","Duvel","Duvel Moortgat",4],["bbbb677b","Sierra Nevada Pale Ale","Sierra Nevada Brewing Co.",3],["00595901","Guinness Draught","Guinness",2]]};
+// Try next and the AI's read of a list need the AI: none in this fixture.
+const TRY_NEXT = [];
+const BEER_READ = { name: '', desc: '' };
+const LINK_TO = "The Northern Light"; // ?item= lands here
+const FAIL_WITH = "d1cefe77"; // the failed-save start places this one
+const LISTS = {"cafe":{"name":"Every place I've been, ranked","about":"Bars, breweries, shops and cafés, best first.","who":"Friends","kind":"place","one":"place","many":"places","near":"any"},"beers":{"name":"Beers, ranked","about":"Everything I'd order again, best first.","who":"Friends","kind":"beer","one":"beer","many":"beers"},"bars":{"name":"Empty list","about":"","who":"Only me","kind":"place","one":"place","many":"places","near":"bar"}};
+const TODAY = "2026-12-02";
+const ME = {"name":"Test","ini":"T"};
+// CAST:end
+const HOME = 'you'; // no named home: distances are from the phone
+const BANDS = [
+  { v: 5, word: 'Outstanding', k: 'k5' }, { v: 4, word: 'Very Good', k: 'k4' }, { v: 3, word: 'Good', k: 'k3' },
+  { v: 2, word: 'Mediocre', k: 'k2' }, { v: 1, word: 'Bad', k: 'k1' }
+];
+const WORD = { 5: 'Outstanding', 4: 'Very Good', 3: 'Good', 2: 'Mediocre', 1: 'Bad' };
+const KCLS = { 5: 'k5', 4: 'k4', 3: 'k3', 2: 'k2', 1: 'k1' };
+const COUNTRY = { US: 'United States' };
+const CAFE_KINDS = { cafe: 1, coffee_shop: 1, coffee_roastery: 1, tea_house: 1, coffee_stand: 1 };
+const BAR_KINDS = { bar: 1, pub: 1, brewery: 1, beer_bar: 1, sports_bar: 1, wine_bar: 1, cocktail_bar: 1, lounge: 1, beer_garden: 1 };
+const GLYPH = {
+  cup: 'M5 9h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v3M12 3.5v3',
+  fork: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1.5-3 4-3 7h3v11',
+  wine: 'M8 3h8l-.5 5a3.5 3.5 0 0 1-7 0zM12 11.5V20M8.5 20h7',
+  beer: 'M6 8h9v12H6zM15 11h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M6 8a2.5 2.5 0 0 1 4.5-1.5A2.5 2.5 0 0 1 15 8',
+  shop: 'M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8',
+  pin: 'M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'
+};
+const KIND_GLYPH = {
+  coffee_shop: 'cup', cafe: 'cup', wine_bar: 'wine', lounge: 'wine', cocktail_bar: 'wine',
+  brewery: 'beer', bar: 'beer', pub: 'beer', beer_bar: 'beer', beer_garden: 'beer', sports_bar: 'beer',
+  beverage_store: 'shop', grocery_store: 'shop', liquor_store: 'shop', supermarket: 'shop',
+  hotel: 'pin', casino: 'pin', music_venue: 'pin'
+};
+
+// Everything the board can show, by id.
+const IT = {};
+PLACES.forEach((r) => { IT[r[0]] = { id: r[0], name: r[1], kind: 'place', cat: r[2], city: r[3], region: r[4], cc: r[5], rating: r[6], reviews: r[7], dist: r[8], photo: r[9] || '', closed: r[10], placedOn: r[13], band0: r[15] }; });
+NEARBY.forEach((r) => { if (!IT[r[0]]) IT[r[0]] = { id: r[0], name: r[1], kind: 'place', cat: r[2], city: r[3], region: r[4], cc: r[5], rating: r[6], reviews: r[7], dist: r[8], photo: r[9] || '' }; });
+BEER_ON.forEach((r) => { IT[r[0]] = { id: r[0], name: r[1], kind: 'beer', maker: r[2], photo: r[3], band0: r[4], stars: r[5] }; });
+BEER_OFF.forEach((r) => { IT[r[0]] = { id: r[0], name: r[1], kind: 'beer', maker: r[2], photo: r[3], stars: r[4], glasses: r[5] }; });
+BEER_CEL.forEach((r) => { IT[r[0]] = { id: r[0], name: r[1], kind: 'beer', maker: r[2], photo: r[3], stars: r[4], bottles: r[5] }; });
+FRIEND.rows.forEach((r) => { IT[r[0]] = Object.assign(IT[r[0]] || { id: r[0], name: r[1], kind: 'beer', maker: r[2], photo: '' }, { friendBand: r[3] }); });
+
+function emptyOrder() { return { 5: [], 4: [], 3: [], 2: [], 1: [] }; }
+function startOrders() {
+  const cafe = emptyOrder();
+  PLACES.forEach((r) => cafe[r[15]].push(r[0]));
+  const beers = emptyOrder();
+  BEER_ON.forEach((r) => beers[r[4]].push(r[0]));
+  return { cafe, beers, bars: emptyOrder() };
+}
+function copyOrder(o) { const c = {}; Object.keys(o).forEach((k) => { c[k] = o[k].slice(); }); return c; }
+function bandForStars(s) { if (s === null || s === undefined) return 0; return s >= 4.5 ? 5 : s >= 3.5 ? 4 : s >= 2.5 ? 3 : s >= 1.5 ? 2 : s > 0 ? 1 : 0; }
+
+// Board scaffold: a door marker names where a tap goes, then clears (Capture-Camera's TIME.door).
+const DOOR_MS = 2500;
+// The tab bar's doors, by tab (the boards that draw each tab's first screen).
+const TAB_BOARD = { cellars: 'Cellars-Shelves', search: 'Recipes-Search', map: 'Places-Place', lists: 'Social-Lists', more: 'Shell-Me', add: 'Capture-Camera' };
+// ==== round A · kit rules (round-a/kit-rules.md §6, pasted as written) ====
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
+  const present = KINDS.filter((k) => kinds[k]);
+  if (present.length < 2) return present.length ? cap(KIND_WORD[present[0]][0]) : '';
+  const top = present.length > 4 ? [...present].sort((a, b) => kinds[b] - kinds[a]).slice(0, 3) : present;
+  const shown = present.filter((k) => top.includes(k));
+  return facts([...shown.map((k) => count(kinds[k], KIND_WORD[k])), present.length > shown.length ? '+' + (present.length - shown.length) + ' more' : '']);
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'place_type:cafe': 'Café', 'place_type:coffee_shop': 'Coffee shop', 'place_type:tea_room': 'Tea room', 'place_type:eat_and_drink': 'Food and drink', 'place_type:smoothie_juice_bar': 'Juice bar',
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+// one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MONTHS[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+// ==== round A · part lists ====
+// nx:begin
+// ==== the list page's shared logic (ruling RA-12): Tier-list owns it, Social-Placing carries a copy ====
+const NX_MIN = { page: 3, group: 4, stand: 8, lift: 1.5 }; // rows for the page · for a row · for a standout; how far from the list's own share
+const NX_TOP = 5; // rows shown before "Show all"
+const NX_RAIL = 280; // the scrubber's height (N-30)
+// NEEDS SEED · the AI's read of the place list. The fixture's INSIGHTS is empty, so this stands in for it: the
+// same keys, and every number in it is one the rows give. Its title has to pass the test its own body sets.
+const NX_READ = {
+  archetype: 'Cocktail bars come out on top',
+  archetypeDescription: '7 of your top 26 places are cocktail bars. Chicago holds 10 of the 23 in Bad.',
+  generatedAt: '2026-11-30'
+};
+// NEEDS SEED · "Try this next". The fixture has no rows for it, so these come from the cast: a nearby place
+// that is not on the list, beside the best-ranked place of the same kind in the same town from the top two
+// bands. That is all the reason there is, so the screen says so ("Same kind, same town").
+function nxTry(places, nearby) {
+  const on = {};
+  places.forEach((p) => { on[p[0]] = true; });
+  const out = [];
+  nearby.forEach((r) => {
+    if (on[r[0]] || !r[3]) return;
+    const a = places.filter((p) => p[2] === r[2] && p[3] === r[3] && p[15] >= 4).sort((x, y) => y[15] - x[15])[0];
+    if (a) out.push([r[0], a[0]]);
+  });
+  return out.slice(0, 3);
+}
+// One filter chip.
+const nxChip = (text, n, on, toggle, kCls, many) => ({
+  label: text, n: n === null ? '' : String(n), hasN: n !== null, hasDot: !!kCls, hasPin: false, kCls: kCls || '', on: !!on, cls: on ? 'on' : '',
+  aria: text + (n === null ? '' : ', ' + n + ' ' + many) + (on ? ', on' : ''), toggle: toggle, off: toggle
+});
+// The scrubber: the sections as segments, each as tall as its share of the rows shown; the thumb at row `at`.
+const nxThumb = (at, n) => Math.round(Math.max(12, Math.min(NX_RAIL - 12, (at + 0.5) / Math.max(1, n) * NX_RAIL))) + 'px';
+function nxRail(groups, n) {
+  const segs = [];
+  const notches = [];
+  const map = [];
+  let a = 0;
+  groups.forEach((g, k) => {
+    const f0 = a / n;
+    const f1 = (a + g.n) / n;
+    map.push({ key: g.key, a: a, b: a + g.n, f0: f0, f1: f1, title: g.title });
+    segs.push({ cls: g.cls, top: 'calc(' + (f0 * 100).toFixed(3) + '% + 1px)', h: 'max(1px, calc(' + ((f1 - f0) * 100).toFixed(3) + '% - 2px))' });
+    if (k > 0) notches.push({ i: String(k), top: (f0 * 100).toFixed(3) + '%' });
+    a += g.n;
+  });
+  return { segs: segs, notches: notches, map: map };
+}
+// ==== insights the rows support (N-33) ====
+// One pure function: the list's rows in ({ id, rank, v: band, cat, city, on: date added }), facts out. Nothing
+// is typed, and a fact without enough rows behind it is absent, not empty.
+function nxFacts(rows, grouped) {
+  const BV = [5, 4, 3, 2, 1];
+  const mixOf = (rs) => BV.map((v) => rs.filter((r) => r.v === v).length);
+  const n = rows.length;
+  const bands = mixOf(rows);
+  const out = { n, bands, kinds: [], cities: [], stand: [], best: [], months: [] };
+  if (n < NX_MIN.page || !grouped) return out;
+  const groups = (by) => {
+    const g = {};
+    rows.forEach((r) => { if (r[by]) (g[r[by]] = g[r[by]] || []).push(r); });
+    return Object.keys(g).map((k) => { const mix = mixOf(g[k]); return { k, n: g[k].length, mix, top: mix[0] + mix[1], low: mix[4] }; })
+      .filter((x) => x.n >= NX_MIN.group)
+      .sort((a, b) => b.top / b.n - a.top / a.n || b.n - a.n || (a.k < b.k ? -1 : 1));
+  };
+  out.kinds = groups('cat');
+  out.cities = groups('city');
+  // A standout is a kind or a city, with enough places, that sits well above the list's own share of a band.
+  const topAll = (bands[0] + bands[1]) / n;
+  const lowAll = bands[4] / n;
+  const cand = [];
+  [['cat', out.kinds], ['city', out.cities]].forEach((pair) => pair[1].forEach((g) => {
+    if (g.n < NX_MIN.stand) return;
+    if (topAll > 0 && g.top / g.n >= topAll * NX_MIN.lift) cand.push({ by: pair[0], g, high: true, lift: g.top / g.n / topAll });
+    if (lowAll > 0 && g.low / g.n >= lowAll * NX_MIN.lift) cand.push({ by: pair[0], g, high: false, lift: g.low / g.n / lowAll });
+  }));
+  const strongest = (high) => cand.filter((c) => c.high === high).sort((a, b) => b.lift - a.lift)[0];
+  out.stand = [strongest(true), strongest(false)].filter(Boolean);
+  // The best-ranked place of each kind that has enough places, best first.
+  out.best = out.kinds.map((g) => rows.filter((r) => r.cat === g.k).sort((a, b) => a.rank - b.rank)[0]).sort((a, b) => a.rank - b.rank);
+  // The twelve months that end at the newest add.
+  const ms = rows.map((r) => String(r.on || '').slice(0, 7)).filter(Boolean).sort();
+  if (ms.length) {
+    const last = ms[ms.length - 1].split('-').map(Number);
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(Date.UTC(last[0], last[1] - 1 - i, 1));
+      const k7 = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+      out.months.push({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, n: ms.filter((x) => x === k7).length });
+    }
+  }
+  return out;
+}
+// The facts as view values. `h` carries the board's own doors and words: many, total, open { kinds, best },
+// kind(cat), band(v), toBand(v), filter(by, key, name, bands), face(id), openAll(key), add, addText.
+function nxView(f, h) {
+  const BV = [5, 4, 3, 2, 1];
+  const KC = ['k5', 'k4', 'k3', 'k2', 'k1'];
+  const mix = (m) => m.map((c, i) => ({ kCls: KC[i], n: String(c) })).filter((x) => x.n !== '0');
+  const few = f.n < NX_MIN.page;
+  const maxBand = Math.max.apply(null, f.bands.concat([1]));
+  // A row prints its measure (the share in the top two bands), with the count beside it as a caption.
+  const row = (g, name, by) => ({
+    word: name, pct: Math.round(g.top / g.n * 100) + '%', of: g.top + ' of ' + g.n, mix: mix(g.mix),
+    aria: name + ': ' + g.top + ' of ' + g.n + ' in your top two bands. Show them', go: h.filter(by, g.k, name, null)
+  });
+  const kinds = f.kinds.map((g) => row(g, h.kind(g.k), 'cat'));
+  const cities = f.cities.map((g) => row(g, g.k, 'city'));
+  const allKinds = h.open.kinds || kinds.length <= NX_TOP + 1;
+  const best = f.best.map((r) => Object.assign({ rank: '#' + r.rank, kCls: KC[5 - r.v], crown: r.rank === 1, plain: r.rank !== 1 }, h.face(r.id)));
+  const allBest = h.open.best || best.length <= NX_TOP + 1;
+  const withAdds = f.months.filter((m) => m.n > 0).length;
+  const maxM = Math.max.apply(null, f.months.map((m) => m.n).concat([1]));
+  const a = f.months[0];
+  const z = f.months[f.months.length - 1];
+  return {
+    few, fewText: 'Insights start at ' + NX_MIN.page + ' ' + h.many, fewAria: f.n + ' of ' + NX_MIN.page,
+    fewMeter: [0, 1, 2].map((i) => ({ cls: i < f.n ? 'on' : '' })), add: h.add, addText: h.addText,
+    hasShape: !few, total: h.total, heroAria: 'Your bands, ' + h.total,
+    cols: f.bands.map((c, i) => ({ word: h.band(BV[i]), kCls: KC[i], n: String(c), w: c ? Math.max(3, Math.round(c / maxBand * 100)) + '%' : '0', aria: h.band(BV[i]) + ', ' + c + ': show them', go: h.toBand(BV[i]) })),
+    hasStand: f.stand.length > 0,
+    stand: f.stand.map((t) => {
+      const name = t.by === 'cat' ? h.kind(t.g.k) : t.g.k;
+      const c = t.high ? t.g.top : t.g.low;
+      const what = t.high ? 'Top two bands' : 'Bottom band';
+      return {
+        n: String(c), of: 'of ' + t.g.n, name, what, dots: (t.high ? ['k5', 'k4'] : ['k1']).map((k) => ({ kCls: k })), mix: mix(t.g.mix),
+        aria: name + ': ' + c + ' of ' + t.g.n + ' in your ' + what.toLowerCase() + '. Show them', go: h.filter(t.by, t.g.k, name, t.high ? [5, 4] : [1])
+      };
+    }),
+    hasBest: best.length > 1, best: allBest ? best : best.slice(0, NX_TOP), bestMore: !allBest, bestMoreText: 'Show all ' + best.length, bestAll: h.openAll('best'),
+    hasKinds: kinds.length > 1, kinds: allKinds ? kinds : kinds.slice(0, NX_TOP), kindsMore: !allKinds, kindsMoreText: 'Show all ' + kinds.length, kindsAll: h.openAll('kinds'),
+    hasCities: cities.length > 1, cities,
+    hasMonths: withAdds >= 3,
+    months: f.months.map((m, i) => ({ n: m.n ? String(m.n) : '', h: Math.round(m.n / maxM * 56) + 'px', word: i % 2 === 0 ? MONTHS[m.m - 1] : '' })),
+    monthsCap: a ? MONTHS[a.m - 1] + ' ' + a.y + ' – ' + MONTHS[z.m - 1] + ' ' + z.y : '',
+    monthsAria: a ? 'Places added each month, ' + f.months.map((m) => MONTHS[m.m - 1] + ' ' + m.n).join(', ') : ''
+  };
+}
+// nx:end
+const READ = INSIGHTS.archetype ? INSIGHTS : NX_READ;
+const TRY = TRY_NEXT.length ? TRY_NEXT : nxTry(PLACES, NEARBY); // [a nearby place, the ranked place it is like]
+// RA-13 · a start that opens scrolled. The offset is measured from the render (scratch/rv-lists-measure.mjs).
+const PRE = { link: 592 };
+// NEEDS SEED · a ranked beer’s style and country. The fixture’s list rows carry neither, so these are the
+// cast’s own beers rows (casts/full.rows.json), keyed by the row id: [style, country], both enum values.
+const BEER_FACTS = {"14853534":["STOUT","UNITED_STATES"],"47480936":["BLONDE_ALE","BELGIUM"],"f6a04340":["GEUZE","BELGIUM"],"1260b1f4":["INDIA_PALE_ALE","UNITED_STATES"],"0636310e":["SAISON","BELGIUM"],"36b6da2e":["PALE_ALE","BELGIUM"],"f3e49d85":["PALE_ALE","UNITED_STATES"],"dcc1fc17":["INDIA_PALE_ALE","UNITED_STATES"],"756583f8":["INDIA_PALE_ALE","UNITED_STATES"],"7a2e4b23":["PALE_ALE","UNITED_STATES"],"7e098b00":["HEFEWEIZEN","GERMANY"],"440979eb":["HELLES","GERMANY"],"83401d2c":["DOPPELBOCK","GERMANY"],"02ef0ac5":["STOUT","UNITED_STATES"],"353d3595":["CREAM_ALE","UNITED_STATES"],"3cdad913":["PILSENER_PILSNER_PILS","CZECH_REPUBLIC"],"bbbb677b":["PALE_ALE","UNITED_STATES"],"92b7e41c":["WITBIER","UNITED_STATES"],"00595901":["STOUT","IRELAND"]};
+const FACETS = ['style', 'country', 'maker', 'band'];
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.timers = [];
+    this.state = this.fresh(this.props.start || 'list');
+    this.setApp = (el) => { this.appEl = el; if (el) this.applyMotion(el); };
+    this.setScroller = (el) => { this.scroller = el; };
+    this.setPickScroll = (el) => { this.pickScroller = el; };
+    this.img = { ok: (e) => { e.target.classList.add('in'); }, bad: (e) => { e.target.classList.add('bad'); } };
+    this.onQ = (e) => this.setState({ q: e.target.value });
+    this.clearQ = () => this.setState({ q: '' });
+    this.openAdd = () => this.openAddSheet('');
+    this.addFromQ = () => this.openAddSheet(this.state.q);
+    this.closeSheet = () => this.shut();
+    this.noop = () => {};
+  }
+
+  // The state a start lands in. `list` is the café list's top; the rest are states a person
+  // cannot tap their way into (a link, an empty list, the AI at work or off, a failed load or save).
+  fresh(start) {
+    const s = {
+      start, list: 'cafe', tab: 'rank', q: '', editing: false, orders: startOrders(), added: {},
+      sheet: false, sheetOut: false, step: 'pick', aq: '', picks: [], shown: {}, addErr: false,
+      subj: [], pair: null, landed: null, undone: null, pending: null, failNext: false, swap: 0, beerAt: '',
+      ring: [], beerAi: 'none', ins: 'ready', insAt: String(READ.generatedAt || '').slice(0, 10), open: {}, saved: {},
+      toast: null, toastOut: false, door: '', pre: 0, at: 0, f: {}, fsheet: false
+    };
+    if (start === 'empty') s.list = 'bars';
+    // Finding 11 · the link start opens at the linked row, ringed.
+    if (start === 'link') {
+      const id = this.idByName(LINK_TO);
+      let at = 0;
+      let seen = false;
+      BANDS.forEach((B) => s.orders.cafe[B.v].forEach((x) => { if (x === id) seen = true; if (!seen) at += 1; }));
+      s.ring = [id]; s.pre = PRE.link; s.at = at;
+    }
+    // Finding 10 · one beer picked, so the sheet shows its one primary.
+    if (start === 'drink') { s.list = 'beers'; s.sheet = true; s.picks = [BEER_CEL[0][0]]; }
+    // Finding 19 · a drinks list's filter: style, country, maker, band.
+    if (start === 'drink-filter') { s.list = 'beers'; s.fsheet = true; s.f = { country: { BELGIUM: true } }; }
+    if (start === 'insights-loading') { s.tab = 'ins'; s.ins = 'loading'; }
+    if (start === 'insights-off') { s.tab = 'ins'; s.ins = 'off'; }
+    if (start === 'insights') s.tab = 'ins';
+    if (start === 'insights-few') { s.list = 'bars'; s.tab = 'ins'; }
+    if (start === 'add-error') { s.sheet = true; s.addErr = true; }
+    if (start === 'place-failed') {
+      s.sheet = true; s.step = 'failed'; s.subj = [FAIL_WITH];
+      const good = s.orders.cafe[3];
+      s.pending = { id: FAIL_WITH, v: 3, pos: 20, asked: 5 };
+      s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) + 1 };
+    }
+    return s;
+  }
+
+  componentDidMount() {
+    const st = this.state.start;
+    // In the live board the drawn offset becomes a real scroll position.
+    if (this.scroller && this.state.pre) this.setState({ pre: 0 });
+    if (st === 'link') { const id = this.idByName(LINK_TO); this.later(() => this.goTo([id], true, true), 60); }
+    if (st === 'insights-loading') this.later(() => this.setState({ ins: READ.archetype ? 'ready' : 'off', insAt: TODAY }), MOTION.think * 2); // long enough to be seen
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps && prevProps.start !== this.props.start) {
+      this.timers.forEach((t) => clearTimeout(t)); this.timers = []; this.retried = false;
+      this.setState(this.fresh(this.props.start || 'list'));
+      this.later(() => this.componentDidMount(), 0);
+      return;
+    }
+    if (this.jump) { const j = this.jump; this.jump = null; this.scrollToIds(j.ids, j.centre); }
+  }
+  componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); clearTimeout(this.toastTimer); }
+
+  // ---- small helpers --------------------------------------------------------------------------
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  calm() { return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  dur(ms) { return this.calm() ? 0 : ms; }
+  applyMotion(el) {
+    const v = (ms) => this.dur(ms) + 'ms';
+    const set = { '--d-press': v(MOTION.press), '--d-short': v(MOTION.step), '--d-sheet-in': v(MOTION.sheetIn), '--d-sheet-out': v(MOTION.sheetOut),
+      '--d-land': v(MOTION.land), '--d-toast-out': v(MOTION.toastOut), '--d-photo': v(MOTION.photo), '--d-skel': MOTION.skel + 'ms',
+      '--e-out': 'cubic-bezier(.2,.8,.2,1)', '--e-in': 'cubic-bezier(.4,0,1,1)' };
+    Object.keys(set).forEach((k) => el.style.setProperty(k, set[k]));
+  }
+  buzz(name) {
+    let p = HAPTIC[name] || HAPTIC.tick;
+    if (this.calm() && CALMED[name]) p = [Math.max.apply(null, p.filter((_, i) => i % 2 === 0))];
+    try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(p); } catch (err) { /* no haptics here */ }
+  }
+  sound(name) { this.lastSound = SOUND[name] ? SOUND[name].file : ''; } // the build plays it at SOUND.volume
+  fold(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  km(m) {
+    if (m === null || m === undefined) return '';
+    if (m < 1000) return (m < 100 ? m : Math.round(m / 10) * 10) + ' m';
+    if (m < 10000) return (m / 1000).toFixed(1) + ' km';
+    if (m >= 1000000) return this.group(Math.round(m / 100000) * 100) + ' km';
+    if (m >= 100000) return this.group(Math.round(m / 10000) * 10) + ' km';
+    return this.group(Math.round(m / 1000)) + ' km';
+  }
+  word(cat) { return label('place_type', cat || 'place'); }
+  // A row's one meta line (kit §1.2): type · city, or type · distance once located; a drink gives its maker.
+  meta(it) {
+    if (it.kind !== 'place') return it.maker || 'Beer';
+    const located = it.dist !== null && it.dist !== undefined && it.dist < 1000000;
+    return facts([this.word(it.cat), located ? this.km(it.dist) : this.city(it), it.closed ? 'Closed' : '']);
+  }
+  glyphOf(it) {
+    if (it.kind === 'beer') return GLYPH.beer;
+    const g = KIND_GLYPH[it.cat] || (/restaurant|steakhouse|tapas|bistro|diner|bakery|deli|pizz/.test(it.cat) ? 'fork' : 'pin');
+    return GLYPH[g];
+  }
+  city(p) { return p.city || COUNTRY[p.cc] || p.cc || ''; }
+  rowWhere(p) { return this.city(p) + (p.dist !== null && p.dist !== undefined && p.dist < 1000000 ? ' · ' + this.km(p.dist).replace(' ', ' ') : ''); }
+  // List rows give town and distance from you (past 1,000 km the town alone); within 25 m "Here".
+  near(p) {
+    if (p.dist === null || p.dist === undefined || p.dist >= 1000000) return this.city(p);
+    return p.dist <= 25 ? 'Here' : this.city(p) + ' · ' + this.km(p.dist).replace(' ', ' ') + ' away';
+  }
+  fromHome(p) { if (p.dist === null || p.dist === undefined) return this.city(p); return p.dist <= 25 ? 'Here' : this.km(p.dist).replace(' ', ' ') + ' away'; }
+  revs(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); }
+  idByName(name) { const r = PLACES.find((x) => x[1] === name); return r ? r[0] : ''; }
+  L() { return LISTS[this.state.list]; }
+  order() { return this.state.orders[this.state.list]; }
+  count(o) { return BANDS.reduce((a, B) => a + (o || this.order())[B.v].length, 0); }
+  plural(n, L) { return n + ' ' + (n === 1 ? L.one : L.many); }
+  // An entry's rank across the whole list and its band, from an order.
+  place0(id, o) {
+    let rank = 0;
+    for (const B of BANDS) { const i = o[B.v].indexOf(id); if (i >= 0) return { rank: rank + i + 1, v: B.v, i }; rank += o[B.v].length; }
+    return null;
+  }
+  face(it) {
+    const has = !!it.photo;
+    return { hasPhoto: has, photo: it.photo || '', flat: !has && it.kind === 'place', plate: !has && it.kind !== 'place', glyph: this.glyphOf(it) };
+  }
+  subOf(it) { return this.meta(it); }
+  // A ranked row reads as Tier-list draws it: kind and city.
+  rowMeta(it) { return it.kind !== 'place' ? (it.maker || 'Beer') : facts([this.word(it.cat), this.city(it), it.closed ? 'Closed' : '']); }
+  facet(g, id, v) { return g === 'band' ? String(v) : g === 'maker' ? (IT[id].maker || '') : (BEER_FACTS[id] || [])[g === 'style' ? 0 : 1] || ''; }
+  filterOn() { const f = this.state.f || {}; return FACETS.filter((g) => f[g] && Object.keys(f[g]).some((k) => f[g][k])); }
+  short(name) { return name.length > 24 ? name.slice(0, 22).replace(/[\s|,.]+$/, '') + '…' : name; }
+
+  // ---- toasts: 5 s, Undo where it undoes; over a tall sheet they sit at the top ------------------
+  say(text, act) {
+    clearTimeout(this.toastTimer);
+    this.setState({ toast: { text, act: act || null }, toastOut: false });
+    this.toastTimer = setTimeout(() => {
+      this.setState({ toastOut: true });
+      this.toastTimer = setTimeout(() => this.setState({ toast: null, toastOut: false }), this.dur(MOTION.toastOut));
+    }, MOTION.toastStay);
+  }
+  door(text) { return () => { this.sound('press'); if (this.state.ring.length) this.setState({ ring: [] }); this.mark(text); }; }
+  // A door to another board is scaffold, not UI: a dashed marker at the top that taps pass through,
+  // "Board note · Opens <screen> (<board>)", cleared after DOOR_MS. Never a toast; in-app toasts stay.
+  mark(text) {
+    clearTimeout(this.doorT);
+    let t = String(text).replace(/^Board note · /, '');
+    const opens = /^(Opens|opens|Back to) /.test(t) || t.indexOf(' · ') > 0;
+    t = t.replace(/^(Opens|opens|Back to) /, '');
+    const i = t.lastIndexOf(' · ');
+    if (i > 0) t = t.slice(0, i) + ' (' + t.slice(i + 3) + ')';
+    this.setState({ door: 'Board note · ' + (opens ? 'Opens ' + t : t) });
+    this.doorT = setTimeout(() => this.setState({ door: '' }), DOOR_MS);
+  }
+
+  // ---- getting to an entry: scroll it to the middle and ring it ---------------------------------
+  // A link (?item=) keeps its ring until the next tap; anything else drops it after MOTION.ring.
+  goTo(ids, centre, keep) {
+    this.jump = { ids, centre };
+    this.setState({ tab: 'rank', q: '', ring: ids });
+    if (!keep) this.later(() => this.setState({ ring: [] }), MOTION.ring + 200);
+  }
+  scrollToIds(ids, centre) {
+    const sc = this.scroller;
+    if (!sc || !ids.length) return;
+    const el = sc.querySelector('[data-id="' + ids[0] + '"]');
+    if (!el) return;
+    const sr = sc.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const k = sc.clientHeight ? sr.height / sc.clientHeight : 1;
+    const y = sc.scrollTop + (r.top - sr.top) / k;
+    sc.scrollTop = Math.max(0, centre ? y - sc.clientHeight / 2 + (r.height / k) / 2 : y - 104);
+  }
+  jumpBand(v) {
+    const sc = this.scroller;
+    if (!sc) return;
+    const el = sc.querySelector('[data-sec="' + v + '"]');
+    if (!el) return;
+    const sr = sc.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const k = sc.clientHeight ? sr.height / sc.clientHeight : 1;
+    sc.scrollTop = sc.scrollTop + (r.top - sr.top) / k - 57;
+    this.buzz('detent');
+  }
+
+  // ---- the add sheet ----------------------------------------------------------------------------
+  openAddSheet(q) {
+    this.sound('press');
+    clearTimeout(this.toastTimer);
+    this.setState({ toast: null, toastOut: false, sheet: true, sheetOut: false, step: 'pick', aq: q || '', picks: [], shown: {}, subj: [], pair: null, landed: null, undone: null });
+  }
+  shut(after) {
+    this.setState({ sheetOut: true });
+    this.later(() => {
+      this.setState({ sheet: false, sheetOut: false, step: 'pick', aq: '', picks: [], shown: {}, subj: [], pair: null, landed: null, undone: null, pending: null });
+      if (after) after();
+    }, this.dur(MOTION.sheetOut));
+  }
+  togglePick(id) {
+    const p = this.state.picks;
+    this.buzz('tick'); this.sound('toggle');
+    this.setState({ picks: p.indexOf(id) >= 0 ? p.filter((x) => x !== id) : p.concat([id]) });
+  }
+  toBand(ids) { this.sound('press'); this.setState({ step: 'band', subj: ids }); }
+  chooseBand(v) {
+    const s = this.state;
+    const ids = s.subj;
+    this.buzz('detent'); this.sound('press');
+    if (ids.length > 1) {
+      const prev = copyOrder(this.order());
+      const o = copyOrder(prev);
+      ids.forEach((id) => { o[v].push(id); });
+      const added = Object.assign({}, s.added); ids.forEach((id) => { added[id] = TODAY; });
+      const L = this.L();
+      this.shut(() => {
+        this.setState({ orders: Object.assign({}, this.state.orders, { [s.list]: o }), added });
+        this.goTo(ids, false);
+        this.buzz('success');
+        const a = this.place0(ids[0], o).rank;
+        const b = this.place0(ids[ids.length - 1], o).rank;
+        this.say('Added to ' + WORD[v] + ' · #' + a + '–' + b + ' · ' + this.plural(ids.length, L), { label: 'Undo', fn: () => this.revert(prev, 'Took back ' + this.plural(ids.length, L)) });
+      });
+      return;
+    }
+    const id = ids[0];
+    const inBand = this.order()[v].slice();
+    if (!inBand.length) return this.commit({ id, v, inBand, asked: 0 }, v, 0);
+    this.setState({ step: 'pair', swap: s.swap + 1, pair: { id, v, inBand, lo: 0, hi: inBand.length, phase: 'BAND', asked: 0, budget: Math.ceil(Math.log2(inBand.length + 1)) + 1 } });
+  }
+  rivalOf(p) { return p.phase === 'BAND' ? p.inBand[Math.floor((p.lo + p.hi) / 2)] : p.rivalId; }
+  // The settled placement: a binary search through the band, then at most one question against
+  // the nearest entry of the band next door. NEW = the new one wins, OLD = the rival wins.
+  answer(a) {
+    const s = this.state;
+    const p = Object.assign({}, s.pair);
+    const o = this.order();
+    p.asked += 1;
+    this.buzz('tick'); this.sound('press');
+    if (p.phase === 'BAND') {
+      const mid = Math.floor((p.lo + p.hi) / 2);
+      if (a === 'SAME') return this.commit(p, p.v, mid + 1);
+      if (a === 'NEW') p.hi = mid; else p.lo = mid + 1;
+      if (p.lo >= p.hi) {
+        const n = p.inBand.length;
+        const up = o[p.v + 1];
+        const dn = o[p.v - 1];
+        if (p.lo === 0 && up && up.length) { p.phase = 'ABOVE'; p.rivalId = up[up.length - 1]; return this.setState({ pair: p, swap: s.swap + 1 }); }
+        if (p.lo === n && dn && dn.length) { p.phase = 'BELOW'; p.rivalId = dn[0]; return this.setState({ pair: p, swap: s.swap + 1 }); }
+        return this.commit(p, p.v, p.lo);
+      }
+      return this.setState({ pair: p, swap: s.swap + 1 });
+    }
+    if (p.phase === 'ABOVE') return a === 'NEW' ? this.commit(p, p.v + 1, o[p.v + 1].length - 1) : this.commit(p, p.v, 0);
+    return a === 'OLD' ? this.commit(p, p.v - 1, 1) : this.commit(p, p.v, p.inBand.length);
+  }
+  skip() { const p = this.state.pair; this.sound('press'); this.commit(p, p.v, p.inBand.length); }
+  commit(p, v, pos) {
+    const s = this.state;
+    if (s.failNext || s.start === 'place-failed' && !this.retried) {
+      this.buzz('refuse');
+      return this.setState({ step: 'failed', pair: p, pending: { id: p.id, v, pos, asked: p.asked } });
+    }
+    const prev = copyOrder(this.order());
+    const o = copyOrder(prev);
+    o[v].splice(pos, 0, p.id);
+    this.buzz('success'); this.sound('toggle');
+    this.setState({ step: 'landed', pair: p, orders: Object.assign({}, s.orders, { [s.list]: o }), added: Object.assign({}, s.added, { [p.id]: TODAY }), landed: { id: p.id, v, asked: p.asked, prev } });
+  }
+  takeBack(prev, placed, name) {
+    this.revert(prev);
+    this.say('Took back ' + name, { label: 'Place it again', fn: () => { this.buzz('success'); this.setState({ orders: Object.assign({}, this.state.orders, { [this.state.list]: placed }) }); } });
+  }
+  revert(prev, text) {
+    const s = this.state;
+    this.buzz('undo');
+    this.setState({ orders: Object.assign({}, s.orders, { [s.list]: prev }) });
+    if (text) this.say(text);
+  }
+
+  // ---- what each part of the screen shows -------------------------------------------------------
+  listVM() {
+    const s = this.state;
+    const L = this.L();
+    const o = this.order();
+    const n = this.count(o);
+    const q = this.fold(s.q.trim());
+    const secs = [];
+    let rank = 0;
+    let shown = 0;
+    const fOn = this.filterOn();
+    const fl = s.f || {};
+    BANDS.forEach((B) => {
+      const ids = o[B.v];
+      const first = rank + 1;
+      const tiles = [];
+      ids.forEach((id, i) => {
+        const it = IT[id];
+        const r = rank + i + 1;
+        if (fOn.some((g) => !fl[g][this.facet(g, id, B.v)])) return;
+        if (q && this.fold(it.name + ' ' + (it.city || '') + ' ' + (it.maker || '') + ' ' + (COUNTRY[it.cc] || '') + ' ' + (it.kind === 'place' ? this.word(it.cat) : '')).indexOf(q) < 0) return;
+        const f = this.face(it);
+        const hasCrowd = it.kind === 'place' && it.rating !== null && it.rating !== undefined;
+        tiles.push(Object.assign(f, {
+          did: id, title: it.name, crown: r === 1, rkCls: B.k, rkText: '#' + r,
+          cls: s.ring.indexOf(id) >= 0 ? 'hit' : '',
+          meta: this.rowMeta(it),
+          hasCrowd: false, crowd: '', reviewsB: '',
+          aria: '#' + r + ', ' + WORD[B.v] + ': ' + it.name,
+          go: this.door(it.kind === 'place' ? 'Opens the place page · Places-Place' : 'Opens the drink page · Cellars-Pour')
+        }));
+      });
+      rank += ids.length;
+      if (!tiles.length) return;
+      shown += tiles.length;
+      secs.push({ key: String(B.v), aria: B.word, kCls: B.k, title: B.word, meta: facts([String(tiles.length), q || fOn.length ? '' : (ids.length > 1 ? '#' + first + '–' + rank : '#' + first)]), tiles });
+    });
+    return { n, secs, shown, q, fn: fOn.length };
+  }
+
+  pickVM() {
+    const s = this.state;
+    const L = this.L();
+    const o = this.order();
+    const on = {};
+    BANDS.forEach((B) => o[B.v].forEach((id) => { on[id] = true; }));
+    const q = this.fold(s.aq.trim());
+    const hit = (it) => !q || this.fold(it.name + ' ' + (it.maker || '') + ' ' + (it.city || '')).indexOf(q) >= 0;
+    const picking = s.picks.length > 0;
+    const row = (id, extra) => {
+      const it = IT[id];
+      const f = this.face(it);
+      const picked = s.picks.indexOf(id) >= 0;
+      const hasCrowd = it.kind === 'place' && it.rating !== null && it.rating !== undefined;
+      return Object.assign(f, {
+        did: id, title: it.name, sub: this.subOf(it), canPick: true, onList: false, picked, pickCls: picked ? 'on' : '', cls: picked ? 'on' : '',
+        hasCrowd, crowd: hasCrowd ? it.rating.toFixed(1) : '', reviewsB: hasCrowd && it.reviews ? '(' + this.revs(it.reviews) + ')' : '',
+        hasSug: false, sugK: '', sugWord: '', hasFriend: false, friendAva: '', rkCls: '', rkText: '',
+        aria: it.name + (picking ? (picked ? ': picked, tap to unpick' : ': pick it too') : ': choose its band'),
+        pickAria: (picked ? 'Unpick ' : 'Pick ') + it.name,
+        toggle: () => this.togglePick(id),
+        open: () => (picking ? this.togglePick(id) : this.toBand([id]))
+      }, extra || {});
+    };
+    const groups = [];
+    const addGroup = (key, head, ids, mk, sample) => {
+      const all = ids.filter((id) => !on[id] && hit(IT[id]));
+      if (!all.length) return;
+      const open = q || s.shown[key];
+      const items = (open ? all : all.slice(0, 5)).map(mk);
+      const rest = all.length - items.length;
+      groups.push({ head, items, hasMore: rest > 0, moreText: 'Show ' + rest + ' more', more: () => { this.sound('press'); this.setState({ shown: Object.assign({}, s.shown, { [key]: true }) }); } });
+    };
+    if (!s.addErr) {
+      if (L.kind === 'place') {
+        const near = NEARBY.map((r) => r[0]).filter((id) => IT[id]).sort((a, b) => IT[a].dist - IT[b].dist);
+        const kinds = L.near === 'bar' ? BAR_KINDS : L.near === 'cafe' ? CAFE_KINDS : null;
+        addGroup('k', (L.near === 'bar' ? 'Bars' : L.near === 'cafe' ? 'Cafés' : 'Places') + ' near ' + HOME, near.filter((id) => !kinds || kinds[IT[id].cat]), (id) => row(id));
+        if (q && kinds) addGroup('o', 'Other places', near.filter((id) => !kinds[IT[id].cat]), (id) => row(id));
+      } else {
+        const sug = (it) => { const b = bandForStars(it.stars); return b ? { hasSug: true, sugK: KCLS[b], sugWord: WORD[b] } : {}; };
+        addGroup('c', 'In ' + (BEER_CEL_IN.length === 1 ? BEER_CEL_IN[0] : 'your cellars'), BEER_CEL.map((r) => r[0]), (id) => {
+          const it = IT[id];
+          return row(id, Object.assign({ sub: facts([count(it.bottles, UNIT.beer), it.maker]) }, sug(it)));
+        });
+        addGroup('t', 'Tasted, not ranked', BEER_OFF.map((r) => r[0]), (id) => {
+          const it = IT[id];
+          return row(id, Object.assign({ sub: facts(['Rated ' + it.stars.toFixed(1), it.maker]) }, sug(it)));
+        });
+        addGroup('f', 'Friends ranked', FRIEND.rows.map((r) => r[0]), (id) => {
+          const it = IT[id];
+          return row(id, { hasSug: true, hasFriend: true, friendAva: FRIEND.ava, sugK: KCLS[it.friendBand], sugWord: WORD[it.friendBand], aria: it.name + ', ' + FRIEND.who + ' ranks it ' + WORD[it.friendBand] + (picking ? ': pick it too' : ': choose its band') });
+        }, true);
+      }
+    }
+    // A search also finds what is already on the list, and takes you to it.
+    if (q) {
+      const mine = [];
+      BANDS.forEach((B) => o[B.v].forEach((id) => { if (hit(IT[id])) mine.push(id); }));
+      if (mine.length) {
+        const items = mine.slice(0, 8).map((id) => {
+          const it = IT[id];
+          const pl = this.place0(id, o);
+          return Object.assign(this.face(it), {
+            did: id, title: it.name, sub: this.subOf(it), canPick: false, onList: true, picked: false, pickCls: '', cls: '',
+            hasCrowd: false, crowd: '', reviewsB: '', hasSug: false, sugK: '', sugWord: '', hasFriend: false, friendAva: '',
+            rkCls: KCLS[pl.v], rkText: '#' + pl.rank, aria: it.name + ', on this list at #' + pl.rank + ': show it',
+            pickAria: '', toggle: this.noop, open: () => { this.sound('press'); this.shut(() => this.goTo([id], true)); }
+          });
+        });
+        groups.push({ head: 'On this list', items, hasMore: false, moreText: '', more: this.noop });
+      }
+    }
+    const none = !!q && !groups.length;
+    const n = s.picks.length;
+    return {
+      title: L.kind === 'place' ? 'Add a place' : 'Add a beer', to: 'To ' + L.name,
+      q: s.aq, hasQ: !!s.aq, placeholder: L.kind === 'place' ? 'Search places' : 'Search beers',
+      onQ: (e) => this.setState({ aq: e.target.value }), clearQ: () => this.setState({ aq: '' }),
+      err: s.addErr && !q, retry: () => { this.sound('press'); this.setState({ addErr: false }); },
+      groups, none, noneText: 'No ' + L.one + ' matches “' + s.aq.trim() + '”',
+      newText: L.kind === 'place' ? 'Add a new place' : 'Scan a new beer',
+      addNew: L.kind === 'place' ? this.door('Opens Create place · Places-Place') : this.door('Opens the camera · Capture-Camera'),
+      hasFoot: n > 0, footText: 'Add ' + this.plural(n, L), footGo: () => this.toBand(s.picks.slice()),
+      clearPicks: () => { this.buzz('tick'); this.setState({ picks: [] }); }
+    };
+  }
+
+  bandVM() {
+    const s = this.state;
+    const L = this.L();
+    const o = this.order();
+    const ids = s.subj;
+    const one = ids.length === 1;
+    const it = one ? IT[ids[0]] : null;
+    const f = one ? this.face(it) : { hasPhoto: false, photo: '', flat: false, plate: false, glyph: '' };
+    const sb = one ? bandForStars(it.stars) : 0;
+    const names = ids.map((id) => IT[id].name);
+    return Object.assign(f, {
+      many: !one, manyN: String(ids.length),
+      title: one ? it.name : this.plural(ids.length, L),
+      sub: one ? this.subOf(it) : this.short(names[0]) + ' and ' + (names.length - 1) + ' more',
+      hasSug: !!sb, sugText: sb ? 'Your ' + it.stars.toFixed(1) + ' suggests ' + WORD[sb] : '',
+      back: () => { this.sound('press'); this.setState({ step: 'pick' }); },
+      bands: BANDS.map((B) => ({
+        word: B.word, kCls: B.k, n: String(o[B.v].length), cls: B.v === sb ? 'sug' : '',
+        aria: B.word + ', ' + this.plural(o[B.v].length, L) + (B.v === sb ? ', suggested by your rating' : ''),
+        pick: () => this.chooseBand(B.v)
+      }))
+    });
+  }
+
+  card(id, isNew, o) {
+    const it = IT[id];
+    const pl = isNew ? null : this.place0(id, o);
+    return Object.assign(this.face(it), {
+      title: it.name, sub: this.meta(it),
+      isNew, isRival: !isNew, crown: !!pl && pl.rank === 1, rkCls: pl ? KCLS[pl.v] : '', rkText: pl ? '#' + pl.rank : '',
+      cls: isNew ? 'new' : 'riv'
+    });
+  }
+  pairVM() {
+    const s = this.state;
+    const p = s.pair;
+    const o = this.order();
+    const L = this.L();
+    if (!p || s.step !== 'pair') return { cards: [], segs: [], swapCls: '', skipText: '', stepAria: '', max: '0', now: '0', back: this.noop, same: this.noop, skip: this.noop };
+    const riv = this.rivalOf(p);
+    const nw = this.card(p.id, true, o);
+    const rv = this.card(riv, false, o);
+    nw.aria = 'I like ' + IT[p.id].name + ' more';
+    nw.pick = () => this.answer('NEW');
+    rv.aria = 'I like ' + IT[riv].name + ' more, ' + rv.rkText + ' ' + WORD[this.place0(riv, o).v];
+    rv.pick = () => this.answer('OLD');
+    const segs = [];
+    for (let i = 0; i < p.budget; i += 1) segs.push({ cls: i < p.asked ? 'on' : '' });
+    return {
+      cards: [nw, rv], segs, swapCls: s.swap % 2 ? 'swapA' : 'swapB',
+      stepAria: 'Question ' + (p.asked + 1) + ', at most ' + p.budget, max: String(p.budget), now: String(p.asked),
+      back: () => { this.sound('press'); this.setState({ step: 'band', pair: null }); },
+      same: () => this.answer('SAME'), skip: () => this.skip(),
+      skipText: 'Skip · last in ' + WORD[p.v]
+    };
+  }
+
+  landedVM() {
+    const s = this.state;
+    const d = s.landed;
+    const L = this.L();
+    const o = this.order();
+    const pl0 = d ? this.place0(d.id, o) : null;
+    if (!d || !pl0) return { rows: [], hasRows: false, title: '', where: '', rkCls: '', rkText: '', crown: false, note: '', aria: '', undo: this.noop, done: this.noop, hasPhoto: false, photo: '', flat: false, plate: false, glyph: '' };
+    const it = IT[d.id];
+    const pl = this.place0(d.id, o);
+    const flat = [];
+    BANDS.forEach((B) => o[B.v].forEach((id) => flat.push({ id, v: B.v })));
+    const at = pl.rank - 1;
+    const pick = [];
+    if (at > 0) pick.push(at - 1);
+    pick.push(at);
+    if (at < flat.length - 1) pick.push(at + 1);
+    const rows = pick.map((k) => {
+      const x = flat[k];
+      const xi = IT[x.id];
+      return Object.assign(this.face(xi), { title: xi.name, rkCls: KCLS[x.v], rkText: '#' + (k + 1), crown: k === 0, cls: x.id === d.id ? 'me' : '' });
+    });
+    const above = at > 0 ? IT[flat[at - 1].id].name : '';
+    const below = at < flat.length - 1 ? IT[flat[at + 1].id].name : '';
+    return Object.assign(this.face(it), {
+      title: it.name, where: 'in ' + WORD[pl.v], rkCls: KCLS[pl.v], rkText: '#' + pl.rank, crown: pl.rank === 1, rows, hasRows: rows.length > 1,
+      aria: (above ? 'Below ' + above : 'First on the list') + (below ? ', above ' + below : ''),
+      undo: () => { const placed = copyOrder(o); this.revert(d.prev); this.setState({ step: 'undone', landed: null, undone: { id: d.id, v: d.v, asked: d.asked, prev: d.prev, placed } }); },
+      done: () => {
+        const name = this.short(it.name);
+        const prev = d.prev;
+        this.sound('primary');
+        this.shut(() => {
+          this.goTo([d.id], true);
+          const placed = copyOrder(this.state.orders[this.state.list]);
+          this.say('Added to ' + WORD[pl.v] + ' · #' + pl.rank + ' · ' + name, { label: 'Undo', fn: () => this.takeBack(prev, placed, name) });
+        });
+      }
+    });
+  }
+
+  insVM() {
+    const s = this.state;
+    const L = this.L();
+    const o = this.order();
+    const n = this.count(o);
+    const all = [];
+    BANDS.forEach((B) => o[B.v].forEach((id) => all.push(id)));
+    const isCafe = s.list === 'cafe';
+    const few = n < NX_MIN.page;
+    const at = (isCafe ? s.insAt : s.beerAt) || TODAY;
+    const since = all.filter((id) => (s.added[id] || IT[id].placedOn || '') > at).length;
+    const more = [['palateProfile', 'Palate'], ['hotTake', 'Hot take'], ['blindSpots', 'Blind spots'], ['recommendation', 'To explore']]
+      .filter((m) => READ[m[0]]).map((m) => {
+        const open = !!s.open[m[0]];
+        return { title: m[1], text: READ[m[0]], open, cls: open ? 'open' : '', textCls: open ? '' : 'q2', toggle: () => { this.sound('press'); this.setState({ open: Object.assign({}, s.open, { [m[0]]: !open }) }); } };
+      });
+    const name = isCafe ? READ.archetype : BEER_READ.name;
+    let aiState = few ? 'few' : (isCafe ? s.ins : s.beerAi);
+    if (aiState === 'ready' && !name) aiState = 'none'; // no words yet: the charts stand alone
+    return {
+      ready: aiState === 'ready', loading: aiState === 'loading', off: aiState === 'off', none: aiState === 'none', few,
+      when: 'Written by AI · ' + dateFact(at, TODAY),
+      rewrite: () => {
+        this.sound('press');
+        if (isCafe) { this.setState({ ins: 'loading' }); this.later(() => this.setState({ ins: 'ready', insAt: TODAY }), MOTION.think); return; }
+        this.writeBeers();
+      },
+      name, desc: isCafe ? READ.archetypeDescription : BEER_READ.desc,
+      hasSince: since > 0, since: this.plural(since, L) + ' added since',
+      loadText: 'Reading ' + this.plural(n, L),
+      hasMore: isCafe && aiState === 'ready' && more.length > 0, more,
+      settings: this.door('Opens Settings · AI')
+    };
+  }
+  // The charts: only what the list's rows give (nxFacts), drawn by the shared block.
+  nxVM() {
+    const s = this.state;
+    const L = this.L();
+    const o = this.order();
+    const isPlace = L.kind === 'place';
+    const rows = [];
+    const rankOf = {};
+    BANDS.forEach((B) => o[B.v].forEach((id) => {
+      const it = IT[id];
+      rankOf[id] = rows.length + 1;
+      rows.push({ id, rank: rows.length + 1, v: B.v, cat: isPlace ? it.cat : '', city: isPlace ? (it.city || '') : '', on: s.added[id] || it.placedOn || '' });
+    }));
+    return nxView(nxFacts(rows, isPlace), {
+      many: L.many, total: this.plural(rows.length, L), open: { kinds: !!s.open.kinds, best: !!s.open.best },
+      kind: (cat) => this.word(cat), band: (v) => WORD[v],
+      // The places filter is Tier-list's: here a chart's tap is a door to it.
+      toBand: (v) => (isPlace ? this.door('Opens this list filtered to ' + WORD[v] + ' · Tier-list board') : () => { this.sound('press'); this.setState({ tab: 'rank', q: '', f: { band: { [v]: true } } }); }),
+      filter: (by, k, name) => this.door('Opens this list filtered to ' + name + ' · Tier-list board'),
+      face: (id) => {
+        const it = IT[id];
+        return Object.assign(this.face(it), { title: it.name, meta: this.rowMeta(it), aria: it.name + ', your #' + rankOf[id] + ': open it', go: this.door('Opens the place page · Places-Place') });
+      },
+      openAll: (key) => () => { this.sound('press'); this.setState({ open: Object.assign({}, s.open, { [key]: true }) }); },
+      add: this.openAdd, addText: isPlace ? 'Add a place' : 'Add a beer'
+    });
+  }
+
+  writeBeers() { this.setState({ beerAi: 'loading' }); this.later(() => this.setState({ beerAi: 'ready', beerAt: TODAY }), MOTION.think); }
+  // Try this next, as the shared block draws it: three compact rows, each with its reason and a bookmark.
+  tnVM() {
+    const s = this.state;
+    const o = this.order();
+    const on = {};
+    BANDS.forEach((B) => o[B.v].forEach((id) => { on[id] = true; }));
+    const mk = (id, reason) => {
+      const it = IT[id];
+      const saved = !!s.saved[id];
+      return Object.assign(this.face(it), {
+        title: it.name, sub: this.rowMeta(it), reason,
+        aria: it.name + ': ' + reason + '. Open it',
+        open: this.door(it.kind === 'place' ? 'Opens the place page · Places-Place' : 'Opens the drink page · Cellars-Pour'),
+        saved, saveCls: saved ? 'on' : '', saveFill: saved ? 'fillc' : '',
+        saveAria: saved ? 'Saved to Want to try: remove ' + it.name : 'Save ' + it.name + ' to Want to try',
+        save: () => {
+          const next = Object.assign({}, s.saved, { [id]: !saved });
+          this.buzz(saved ? 'undo' : 'success'); this.sound('toggle');
+          this.setState({ saved: next });
+          if (!saved) this.say('Saved to Want to try', { label: 'Undo', fn: () => { this.buzz('undo'); this.setState({ saved: Object.assign({}, this.state.saved, { [id]: false }) }); } });
+        }
+      });
+    };
+    let cards = [];
+    let why = '';
+    if (s.list === 'cafe') {
+      why = 'Same kind, same town';
+      cards = TRY.filter((t) => IT[t[0]] && !on[t[0]] && IT[t[1]] && on[t[1]]).map((t) => mk(t[0], 'Like ' + IT[t[1]].name));
+    } else if (s.list === 'beers') {
+      why = 'Ranked high by friends';
+      cards = FRIEND.rows.filter((r) => r[3] >= 4 && !on[r[0]]).map((r) => mk(r[0], FRIEND.who + ' ranks it ' + WORD[r[3]]));
+    }
+    const top2 = o[5].length + o[4].length;
+    const has = this.count(o) >= NX_MIN.page && top2 > 0 && cards.length > 0;
+    return { has, why, cards: has ? cards.slice(0, 3) : [] };
+  }
+  // The filter sheet. A places list's filter is Tier-list's and is a door from here; a drinks list's facets
+  // are drawn here, on the board that has a drinks list.
+  fltVM(lv) {
+    const s = this.state;
+    const L = this.L();
+    const o = this.order();
+    const f = s.f || {};
+    const isOn = (g, k) => !!(f[g] && f[g][k]);
+    const set = (g, k) => () => { this.sound('toggle'); this.setState({ f: Object.assign({}, f, { [g]: Object.assign({}, f[g], { [k]: !isOn(g, k) }) }) }); };
+    const name = { style: (k) => label('beer_style', k), country: (k) => label('country', k), maker: (k) => k, band: (k) => WORD[k] };
+    const tally = (g) => {
+      const c = {};
+      const keys = [];
+      BANDS.forEach((B) => o[B.v].forEach((id) => { const k = this.facet(g, id, B.v); if (!k) return; if (!c[k]) keys.push(k); c[k] = (c[k] || 0) + 1; }));
+      const all = keys.map((k) => ({ k, n: c[k] }));
+      return g === 'band' ? all : all.sort((a, b) => b.n - a.n || (name[g](a.k) < name[g](b.k) ? -1 : 1));
+    };
+    const group = (g, title, cap) => {
+      const all = tally(g);
+      const open = !!s.shown['f-' + g] || all.length <= cap + 1;
+      const chips = (open ? all : all.slice(0, cap)).map((x) => nxChip(name[g](x.k), x.n, isOn(g, x.k), set(g, x.k), g === 'band' ? KCLS[x.k] : '', L.many));
+      if (!open) {
+        const rest = all.length - cap;
+        chips.push(Object.assign(nxChip(rest + ' more', null, false, () => { this.sound('press'); this.setState({ shown: Object.assign({}, s.shown, { ['f-' + g]: true }) }); }, '', L.many), { aria: 'Show ' + rest + ' more' }));
+      }
+      return { title, chips };
+    };
+    const isPlace = L.kind === 'place';
+    const groups = isPlace ? [] : [group('style', 'Style', 5), group('country', 'Country', 3), group('maker', 'Maker', 2), group('band', 'Band', 5)].filter((g) => g.chips.length > 1);
+    const on = [];
+    FACETS.forEach((g) => Object.keys(f[g] || {}).forEach((k) => {
+      if (f[g][k]) on.push(Object.assign(nxChip(name[g](k), null, true, set(g, k), g === 'band' ? KCLS[k] : '', L.many), { aria: name[g](k) + ': remove' }));
+    }));
+    return {
+      row: on.length > 0, on, any: on.length > 0, none: !on.length, n: String(on.length), count: lv.shown + ' of ' + lv.n,
+      groups, showText: 'Show ' + this.plural(lv.shown, L), dkCls: on.length ? 'on' : '', dkAria: 'Filter' + (on.length ? ', ' + on.length + ' on' : ''),
+      open: isPlace ? this.door('Opens Filter · Tier-list board') : () => { this.sound('press'); this.setState({ fsheet: true }); },
+      clear: () => { this.buzz('tick'); this.setState({ f: {} }); }
+    };
+  }
+
+  // the board's door marker rides on every screen
+  renderVals() { return Object.assign(this.appVals(), { hasDoor: !!this.state.door, doorText: this.state.door || '', meIni: ME.ini }); }
+  appVals() {
+    const s = this.state;
+    const L = this.L();
+    const lv = this.listVM();
+    const n = lv.n;
+    const isRank = s.tab === 'rank';
+    const has = n > 0;
+    const laneOn = isRank && has; // the scrubber's lane stays, so a filter or a search never shifts the rows
+    const scrubOn = laneOn && lv.shown > 8;
+    const lockOn = isRank && has && !lv.q;
+    const tall = s.sheet && s.step === 'pick';
+    const nShown = Math.max(1, lv.shown);
+    const rail = nxRail(lv.secs.map((g) => ({ key: g.key, title: g.title, n: g.tiles.length, cls: g.kCls })), nShown);
+    // The scrubber is Tier-list's, drawn here at rest. Here a press on it jumps to that band.
+    const jumpAt = (frac) => { const i = Math.max(0, Math.min(nShown - 1, Math.floor(frac * nShown))); const g = rail.map.filter((m) => i >= m.a && i < m.b)[0]; if (g) this.jumpBand(Number(g.key)); };
+    const flt = this.fltVM(lv);
+    const toast = s.toast ? {
+      cls: (s.toastOut ? 'out ' : '') + (s.sheet && !tall ? '' : tall ? 'ovt' : lockOn ? 'ovd' : ''),
+      text: s.toast.text, hasAct: !!s.toast.act, actText: s.toast.act ? s.toast.act.label : '',
+      act: () => { const a = s.toast && s.toast.act; clearTimeout(this.toastTimer); this.setState({ toast: null }); if (a) a.fn(); }
+    } : { cls: '', text: '', hasAct: false, actText: '', act: this.noop };
+    const step = s.step;
+    const failed = s.pending ? IT[s.pending.id] : null;
+    return {
+      themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
+      appCls: (lockOn ? 'haslock' : '') + (laneOn ? ' scr-l' : ''),
+      setApp: this.setApp, setScroller: this.setScroller, setPickScroll: this.setPickScroll, img: this.img,
+      head: {
+        name: L.name, meta: n ? L.who + ' · ' + this.plural(n, L) : L.who, aria: L.name + ', ' + L.who + ', ' + this.plural(n, L) + ': list details',
+        known: true, loading: false, off: false, offCls: '', isPlace: L.kind === 'place',
+        open: this.door('Opens List details · Social-Lists'), share: this.door('Opens Share · Social-Lists'), map: this.door('Opens Map with these ' + this.plural(n, L))
+      },
+      tab2: {
+        rankCls: isRank ? 'on' : '', rankOn: isRank, insCls: isRank ? '' : 'on', insOn: !isRank,
+        rank: () => { this.sound('press'); clearTimeout(this.toastTimer); this.setState({ tab: 'rank', toast: null }); },
+        ins: () => {
+          this.sound('press'); clearTimeout(this.toastTimer); this.setState({ tab: 'ins', toast: null }); if (this.scroller) this.scroller.scrollTop = 0;
+          if (s.list === 'beers' && s.beerAi === 'none' && n >= 3) this.writeBeers();
+        }
+      },
+      go: {
+        lists: this.door('Opens Lists · Social-Lists'), details: this.door('Opens List details · Social-Lists'), share: this.door('Opens Share · Social-Lists'),
+        map: this.door('Opens Map with these ' + this.plural(n, L)), sort: this.door('Opens Sort · Tier-list board'),
+        cellars: this.door('Opens Cellars · Cellars-Bottles'), search: this.door('Opens Search · Recipes-Search'), mapTab: this.door('Opens Map · Map board'),
+        plus: this.door('Opens the camera · Capture-Camera'), more: this.door('Opens More · Shell-Me'), me: this.door('Opens Me · Shell-Me'),
+        taste: this.door('Opens Taste profile · Social-Recap')
+      },
+      isRank, isIns: !isRank,
+      hasBar: has, q: s.q, onQ: this.onQ, hasQ: !!s.q, clearQ: this.clearQ,
+      isBare: !has, bareText: L.kind === 'place' ? 'Add a place' : 'Add a beer', openAdd: this.openAdd, bare: { add: L.kind === 'place' ? 'Add a place' : 'Add a beer' },
+      hasSecs: lv.secs.length > 0, secs: lv.secs,
+      noMatch: has && !!lv.q && !lv.shown, noMatchText: 'No ' + L.one + ' matches “' + s.q.trim() + '”', addFromQ: this.addFromQ,
+      hasEnd: has && lv.shown > 0, endNote: (lv.q || lv.fn ? lv.shown + ' of ' : '') + this.plural(n, L),
+      ins: this.insVM(), nx: this.nxVM(), tn: this.tnVM(),
+      ch: { has: false },
+      pre: s.pre ? '-' + s.pre + 'px' : '0',
+      setScrubEl: this.noop, setWinEl: this.noop,
+      sc: {
+        show: scrubOn, cls: '', segs: rail.segs, notches: rail.notches, live: true, y: nxThumb(s.at || 0, nShown), offCls: '',
+        max: String(nShown), val: String((s.at || 0) + 1), valText: '#' + ((s.at || 0) + 1) + ' of ' + nShown,
+        down: (e) => { const r = e.currentTarget.getBoundingClientRect(); if (r.height) jumpAt((e.clientY - r.top) / r.height); },
+        move: this.noop, up: this.noop, cancel: this.noop, menu: (e) => { e.preventDefault(); },
+        key: (e) => jumpAt((Number(e.target.value) - 1) / nShown),
+        held: false, bubY: '0', glyph: '', hasPhoto: false, photo: '', rk: { top: false, band: false, kCls: '', text: '' }, where: '', name: ''
+      },
+      dock: {
+        show: lockOn, hasNear: L.kind === 'place', nearOn: false, nearCls: '', nearAria: 'Near me: places within 2 km',
+        near: this.door('Opens this list within 2 km · Tier-list board')
+      },
+      flt, hasFilter: !!s.fsheet, openFilter: flt.open, clearF: flt.clear,
+      hasSheet: s.sheet, scrimCls: s.sheetOut ? 'out' : '',
+      closeSheet: s.fsheet ? () => { this.sound('press'); this.setState({ fsheet: false }); } : this.closeSheet,
+      sh: {
+        cls: tall ? 'tall' : '', aria: tall ? (L.kind === 'place' ? 'Add a place' : 'Add a beer') : step === 'band' ? 'Which band?' : step === 'pair' ? 'Which do you like more?' : 'Placed',
+        isPick: step === 'pick', isBand: step === 'band', isPair: step === 'pair', isLanded: step === 'landed', isUndone: step === 'undone', isFailed: step === 'failed'
+      },
+      pk: this.pickVM(), bd: s.subj.length ? this.bandVM() : { bands: [], back: this.noop }, pq: this.pairVM(), ld: this.landedVM(),
+      ud: {
+        title: 'Took back ' + (s.subj.length ? this.short(IT[s.subj[0]].name) : ''),
+        again: () => {
+          const u = s.undone;
+          if (!u) return;
+          this.buzz('success'); this.sound('toggle');
+          this.setState({ step: 'landed', undone: null, orders: Object.assign({}, s.orders, { [s.list]: u.placed }), landed: { id: u.id, v: u.v, asked: u.asked, prev: u.prev } });
+        },
+        choose: () => { this.sound('press'); this.setState({ step: 'band', landed: null, pair: null, undone: null }); }
+      },
+      fl: {
+        title: failed ? 'Couldn’t add ' + failed.name : '', text: 'Nothing changed',
+        retry: () => { const d = s.pending; this.retried = true; this.setState({ failNext: false }); this.commit(s.pair, d.v, d.pos); },
+        over: () => { this.retried = true; this.sound('press'); this.chooseBand(s.pending ? s.pending.v : 3); }
+      },
+      toastA: !!s.toast && (!s.sheet || tall), toastS: !!s.toast && s.sheet && !tall, toast
+    };
+  }
+}
+</script>
+</body>
+</html>

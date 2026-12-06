@@ -1,0 +1,88 @@
+# kit-rules · design note (round A, part K)
+
+A demo board, not a screen of the app. It draws the four shared rules of `round-a/kit-rules.md` once, on the
+full fixture, in both themes, so the five area designers and the owner can see them before any board changes.
+`route: null` on every step. It changes no other board.
+
+## What is primary
+
+The **meta line**: one line of plain words, facts joined by ` · `, no glyph, chip or avatar inside it. Every
+state shows it on a different subject. Everything else on the board (photos, plates, stars, chips) is the
+boards' settled kit, copied unchanged from `Cellars-Shelves`.
+
+## Hierarchy, the same on every subject
+
+1. The name: `t-head`, ink. Two reserved lines on a tile, one line on a row or card.
+2. Meta line 1: `t-cap`, ink-2.
+3. Meta line 2, where there is one: `t-cap`, ink-3.
+4. One mark at a line's right end, or the verdict foot on a tile. Gold only on the owner's stars; red only
+   on a heart that is on; teal only on Edit and the Add labels.
+
+## States
+
+| State | Shows | Owner rows | Doors |
+|---|---|---|---|
+| `meta-cards` | Cellars index: heading with its count, four cellar cards (mixed, shared, a friend's one-type, a friend's mixed) | N-02, W-11, W-12 | card → that cellar; Edit → edit cellar; New → new cellar |
+| `meta-bar` | Home Cellar: sticky bar (search, sort, Open chip, type strip) and four tiles of equal height | N-04, N-05, N-06 | back → Cellars; chip and segments filter in place; sort → sort sheet; tile → item page; heart toggles in place |
+| `meta-rows` | Rows: three items, three places (two ranked, one not), two cellars, one list | N-05, W-21 | each row → its page |
+| `nouns` | The noun table, every cellar's count line, the item page's "Your bottles" and "Your bags" | N-23, W-12 | none: specimen sheet |
+| `labels` | Written labels from the cast's enum tables; the date table | W-13, W-21, W-24 | none: specimen sheet |
+
+No empty, loading or error states: the board draws rules, and those states belong to each area's own boards.
+`My Cellar` (empty) appears in `nouns` as `Empty`.
+
+## Components
+
+Settled, unchanged: `.ccard`/`.cmos`/`.cm` cellar card and mosaic, `.tile`/`.ph`/`.noph`/`.lbl` tile and plate,
+`.pill`, `.foot`/`.stars`/`.hrt`, `.rowt`/`.rmain`/`.rph`/`.rtx` row, `.rk` rank chip, `.chip`/`.strip`/`.seg`
+filter bar, `.field`, `.sortb`, `.sec-h`, `.ava`, `.btn`, `.tbtn`.
+
+Added or changed by the rules (the CSS block in `kit-rules.md` §5): `.sec-h` (count follows the heading),
+`.cmeta` (32 px avatar beside two meta lines), `.tx` + `.nm2` (two-line name block, two meta lines),
+`.foot .hrt` (heart inside the foot), `.rl` (a row line with one mark at its end), `.chev`.
+
+Board-only specimen classes: `.trow`, `.kv`, `.lgrid`, `.drow`, `.capn`, `.act-t`, `.pg`, `.grp`.
+
+## What the renders showed (390×844, scale 1, each state once per theme)
+
+- `meta-cards`, dark and light: "Yours 8" with the count beside the heading. Home Cellar reads
+  "27 items · 5 open" then "3 beers · 21 wines · 2 spirits · 1 tea"; Lake House Fridge has four name plates,
+  none cut at the sides, and "With Maya Chen · 13 items"; Maya's Wine Rack has the 32 px avatar beside
+  "Maya Chen · 6 bottles · 1 open" and "Wine". All cards are the same height. The fourth card runs under the
+  fold, as a list does.
+- `meta-bar`, dark and light: Open chip "5 / Open" and segments "27 All, 3 Beer, 21 Wine, 2 Spirit, 1 Tea",
+  no glyphs. The four tiles are the same height: a one-line name (Petrus Oud Bruin) leaves line two empty, a
+  55-character name ends in an ellipsis on line two. "2018 · Mourvèdre/M…" shows the tile's limit: the year
+  stays, the long label loses its end. The heart sits at the right end of the stars row, red when on. The
+  unrated tile shows empty stars, no score.
+- `meta-rows`, dark and light: every name is one line; the 92-character wine name ends in an ellipsis.
+  Stars sit at the right end of the meta line on rated items only. "Division Street Whiskey Club" fits beside
+  "#59". Cellar rows read "52 bottles" and "24 bags · 4 open"; the list reads "Friends · 113 places".
+- `nouns`, dark and light: seven table rows; ten cellar lines from "Empty" to "24 bags · 4 open";
+  "Your bottles 4" and "Your bags 2".
+- `labels`, dark and light: all labels on one line each; "Jun 16, 2024" is the only date with a year.
+
+Checker: `board-tokens check` 0 differences; `board-shot check` 5 steps check out; 10 frames rendered.
+
+## Rejected
+
+- **Keeping the glyph and tidying its spacing.** The glyph still repeats the word, three times per card.
+- **A 20 px avatar inside the line.** Not a KIT size (32 or 44), and it is the "picture and name" the owner called unorganised.
+- **Chips for type counts.** A chip is something you tap; these are facts.
+- **Style before year** ("Zinfandel · 2019"). On a 145 px tile line the ellipsis would then eat the year.
+- **One-line names on tiles.** One line holds 16 characters; the median item name is 24.
+- **Free-wrapping names with the meta lines directly under them.** Equal height is the owner's ask (N-05), and
+  lines that sit at the same height across a row are part of it.
+- **Stars on a row's name line** (today's form). They take 83 px from the name, which is the thing a list is for.
+- **Stored values beside the written labels on the `labels` state.** The enum values are capitals; the table is in `kit-rules.md` §3.3.
+
+## Rules sibling boards keep
+
+Everything in `round-a/kit-rules.md`. In short: no glyph in a meta line; facts joined by ` · `; counts through
+`cellarLine` / `kindsLine` / `count`; labels through `label`; dates through `dateFact` / `dateAgo`; tile names
+in a two-line block; row names on one line; one mark at a line's end; the heart in the foot.
+
+## Data
+
+All from `casts/full.json` and `full.rows.json`. Photos are the files `Cellars-Shelves` already uses. Nothing
+needs seed. Counts, nouns, labels, ranks and dates are computed in the script; the CAST block holds only rows.

@@ -1,0 +1,1981 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Places · Place</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+input,textarea{font:inherit;color:inherit;margin:0}
+h1,h2,h3,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* ---- board tokens: map-marker shadows the kit has no token for ------------------------------ */
+.app{
+--sh-pin:0 2px 6px rgba(4,3,8,.55);--sh-pin-own:0 0 0 1px rgba(17,16,21,.7),0 3px 8px rgba(4,3,8,.6);--sh-pin-on:0 3px 10px rgba(4,3,8,.7);
+--sh-you:0 0 0 2px rgba(17,16,21,.5),0 1px 6px rgba(4,3,8,.7);--sh-map:0 2px 8px rgba(4,3,8,.45);--sh-dock:0 -6px 20px rgba(4,3,8,.45)}
+.app.light{
+--sh-pin:0 2px 6px rgba(40,36,52,.32);--sh-pin-own:0 0 0 1px rgba(17,16,21,.4),0 3px 8px rgba(40,36,52,.3);--sh-pin-on:0 3px 10px rgba(40,36,52,.36);
+--sh-you:0 0 0 2px rgba(40,36,52,.24),0 1px 6px rgba(40,36,52,.32);--sh-map:0 2px 8px rgba(40,36,52,.22);--sh-dock:0 -6px 20px rgba(40,36,52,.18)}
+.app{--d-micro:90ms;--d-short:160ms;--d-med:240ms;--d-long:400ms;--d-sheet:350ms;
+--e-std:cubic-bezier(.2,0,0,1);--e-enter:cubic-bezier(0,0,0,1);--e-exit:cubic-bezier(.3,0,1,1);--e-sheet:linear(0.000, 0.016, 0.056, 0.116, 0.182, 0.256, 0.328, 0.398, 0.469, 0.532, 0.593, 0.646, 0.697, 0.739, 0.777, 0.812, 0.841, 0.867, 0.889, 0.907, 0.924, 0.937, 0.949, 0.958, 0.966, 0.973, 0.978, 0.983, 0.987, 0.990, 0.992, 0.994, 0.996, 0.997, 0.998, 0.998, 1.000)}
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.t-pin{font-size:12px;line-height:15px;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}.s40{width:40px;height:40px}
+.dots{stroke-width:3}
+.grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+
+/* ---- pushed pages ------------------------------------------------------------------------------ */
+.scr{position:absolute;left:0;right:0;top:0;bottom:64px;z-index:7;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:var(--bg);animation:scr-in var(--d-med) var(--e-enter) both}
+.scr::-webkit-scrollbar{display:none}
+.scr.insheet{top:56px;border-radius:16px 16px 0 0;box-shadow:var(--sh-pop);animation:sheet-in var(--d-sheet) var(--e-sheet) both}
+.hero{position:relative;height:320px;background:var(--raised);overflow:hidden}
+.hero>img{width:100%;height:100%;object-fit:cover;display:block}
+.hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:96px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding-bottom:40px;background:var(--raised);color:var(--glyph)}
+.noph .gl{width:56px;height:56px;stroke-width:1.25}
+.addph{position:relative;z-index:1;height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:8px;border:1px solid var(--edge);background:var(--card);color:var(--ink)}
+.addph .ic{color:var(--act-ink)}
+.hgrab{position:absolute;left:50%;top:6px;z-index:2;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--on-glass);opacity:.72}
+.discs{position:absolute;left:8px;right:8px;top:12px;z-index:2;display:flex;justify-content:space-between}
+.circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-micro) var(--e-std)}
+.circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass)}
+.circ .ic{position:relative}
+.pill{position:absolute;left:16px;top:64px;z-index:2;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.pbody{display:flex;flex-direction:column;gap:16px;padding:0 16px 32px}
+.ttl{position:relative;z-index:1;display:flex;align-items:flex-start;gap:4px;margin-top:-52px}
+.ttl .tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.hrt{width:44px;height:44px;flex:none;margin:-8px -10px 0 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-3)}
+.hrt.on{color:var(--heart)}
+.hrt.on .ic{fill:currentColor}
+.hrt .ic{transition:transform var(--d-micro) var(--e-std)}
+.hrt:active .ic{transform:scale(.82)}
+.rkh{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:20px}
+.avgm{display:inline-flex;align-items:center;gap:4px;color:var(--ink-3);flex:none}
+.rkb{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;margin:-6px 0;border-radius:8px;color:var(--ink)}
+.rkb>.ic{margin-left:auto;margin-right:6px;color:var(--glyph)}
+.rkc{display:inline-flex;align-items:center;justify-content:center;flex:none;height:26px;padding:0 7px;border-radius:6px;color:var(--on-k)}
+.rkc.big{height:44px;padding:0 12px;border-radius:8px}
+.rkm{display:inline-flex;align-items:center;flex:none;height:18px;padding:0 5px;border-radius:5px;color:var(--on-k);text-shadow:none}
+.k5{background:var(--k5);box-shadow:inset 0 0 0 1px var(--k-edge)}.k4{background:var(--k4);box-shadow:inset 0 0 0 1px var(--k-edge)}.k3{background:var(--k3);box-shadow:inset 0 0 0 1px var(--k-edge)}.k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}.k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.unr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.card{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;border-radius:8px;background:var(--card)}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:20px;color:var(--ink-3)}
+.card-h .ibtn{margin:-12px -10px -12px 0}
+.adr{width:100%;display:flex;align-items:center;gap:12px;min-height:48px;border-radius:8px}
+.adr>.ic{color:var(--glyph)}
+.acts{display:flex;gap:8px}
+.acts .btn{flex:1 1 auto;gap:6px;padding:0 10px;white-space:nowrap}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.crow{width:100%;display:flex;align-items:center;gap:12px;min-height:52px;border-radius:8px}
+.crow>.ic{color:var(--glyph)}
+.crow>.ic.go{margin-left:auto}
+.wslot{width:40px;height:26px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--sel);color:var(--ink)}
+.mline{width:100%;display:flex;align-items:flex-start;gap:12px;min-height:56px;padding:8px 0;border-top:1px solid var(--hair)}
+.mline .pr{flex:none;padding-top:1px}
+.why{display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.why .gold{color:var(--gold)}
+.why .gold path{fill:currentColor}
+.steps{display:flex;gap:8px}
+.step{flex:1;min-width:0;display:flex;align-items:center;gap:6px;color:var(--ink-3)}
+.step.done{color:var(--ink-2)}
+.step.now{color:var(--ink)}
+.spin{animation:spin 900ms linear infinite}
+.offl{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:8px;background:var(--raised);color:var(--ink)}
+.offl .ic{color:var(--ink-2)}
+.rvh{display:flex;align-items:center;gap:8px}
+.rvh .ic{color:var(--ink-2)}
+.ai{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.foot{text-align:center;padding-top:4px}
+.err{display:flex;align-items:center;gap:6px;color:var(--dng)}
+.from{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.ghead{display:flex;align-items:baseline;justify-content:space-between;padding:16px 0 6px;color:var(--ink-3)}
+.bar{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:4px;min-height:56px;padding:6px 8px 6px 4px;background:var(--bg);box-shadow:var(--sh-bar)}
+.ibtn{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink)}
+
+/* ---- buttons and chips (kit) --------------------------------------------------------------- */
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-micro) var(--e-std),opacity var(--d-micro) linear}
+.btn.nf{flex:none;padding:0 14px}
+.card>.btn,.mbox>.btn,.aform>.btn,.abar>.btn{flex:none}
+.solid{background:var(--act);color:var(--on-act)}
+.solid:disabled{opacity:.4}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.ghost.on{background:var(--sel);border-color:var(--edge-2)}
+.dngb{border:1px solid var(--dng);color:var(--dng)}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-micro) linear}
+.kchip{height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2);white-space:nowrap}
+.kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.kchip .cnt{color:var(--ink-3)}
+.sq{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sq:disabled{opacity:.4}
+.ibtn:active,.ghost:active,.dngb:active,.kchip:active,.sq:active,.nb:active,.opt:active,.crow:active,.mline:active,.adr:active,.rkb:active,.qrk:active{background:var(--raised)}
+.kchip.on:active{background:var(--sel)}
+.solid:active,.circ:active,.addph:active{transform:scale(.97)}
+.solid:disabled:active{transform:none}
+.tbtn:active,.tab:active{opacity:.6}
+
+/* ---- map: the settled map's markers, controls and dock ---------------------------------- */
+.mapv.adding{touch-action:none;cursor:grab}
+.mapc{position:absolute;left:0;top:0;width:720px;height:900px}
+.mapc.glide{transition:transform var(--d-long) var(--e-std)}
+.bd5{color:var(--k5)}.bd4{color:var(--k4)}.bd3{color:var(--k3)}.bd2{color:var(--k2)}.bd1{color:var(--k1)}
+.dock{position:absolute;left:0;right:0;bottom:64px;height:724px;z-index:6;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;box-shadow:var(--sh-dock);transition:transform var(--d-sheet) var(--e-sheet)}
+.dock.drag{transition:none}
+.dgz{flex:none;height:24px;display:flex;justify-content:center;align-items:flex-start;touch-action:none;cursor:grab}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.dhead{flex:none;display:flex;flex-direction:column;gap:10px;padding:0 16px 12px}
+.srow{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field:focus-within{border-color:var(--act-ink)}
+.field.bad{border-color:var(--dng)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder,.area textarea::placeholder{color:var(--ink-3);opacity:1}
+.dock .field{background:var(--bg)}
+.clr{width:44px;height:44px;margin:-1px -1px -1px 0;flex:none;display:flex;align-items:center;justify-content:center;border-radius:0 8px 8px 0;color:var(--ink-3)}
+.crail{display:flex;gap:8px;margin:0 -16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+.crail::-webkit-scrollbar{display:none}
+.crail .kchip{flex:none}
+.dbody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 16px 16px;scrollbar-width:none}
+.dbody::-webkit-scrollbar{display:none}
+.rhead{display:flex;align-items:center;justify-content:space-between;min-height:28px;color:var(--ink-3)}
+.nb{width:100%;display:flex;align-items:center;gap:12px;min-height:64px;padding:5px 0;border-radius:8px;animation:row-in var(--d-med) var(--e-enter) both}
+.th{width:54px;height:54px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;overflow:hidden;background:var(--raised);color:var(--glyph)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .ic{width:22px;height:22px}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 8px 16px;text-align:center;color:var(--glyph)}
+.empty p{color:var(--ink)}
+.eacts{display:flex;flex-direction:column;align-items:center;gap:4px}
+.eacts .btn{flex:none;padding:0 20px}
+.qk{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}
+.qk-n{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:-12px -10px -8px 0}
+.qph{position:relative;height:120px;border-radius:8px;overflow:hidden;background:var(--raised);flex:none}
+.qph>img{width:100%;height:100%;object-fit:cover;display:block}
+.qph .noph{padding-bottom:0;flex-direction:row}
+.qr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.qrk{display:flex;align-items:center;gap:10px;min-height:44px;padding-right:6px;border-radius:8px}
+.qrk .ic{color:var(--glyph)}
+.note{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border-radius:8px;background:var(--raised);color:var(--ink)}
+.sk{border-radius:8px;background:var(--skel);animation:breathe 1300ms ease-in-out infinite}
+.aform{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}
+.aform>.field,.aform>.btn,.aform>.mbox{flex:none}
+.ah{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:-6px}
+.ah .ibtn{margin-right:-10px}
+.akinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.akinds .kchip{padding:0 8px}
+.aaddr{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink-2)}
+.aaddr .tbtn{margin-left:auto;margin-right:-10px}
+
+/* ---- the place form page --------------------------------------------------------------------- */
+.fpg{display:flex;flex-direction:column;gap:20px;padding:8px 16px 140px}
+.df{display:flex;flex-direction:column;gap:8px}
+.df-h{display:flex;align-items:center;gap:8px;min-height:20px}
+.df-h .from{margin-left:auto}
+.brow{display:flex;gap:10px}
+.strip{position:relative;height:180px;border-radius:8px;overflow:hidden;background:var(--raised);touch-action:none;cursor:grab}
+.strip .mapc{pointer-events:none}
+.shint{position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:6px;background:var(--glass);color:var(--on-glass);pointer-events:none}
+.mbox{display:flex;flex-direction:column;gap:4px;padding:10px 12px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--edge-2)}
+.fpg .mbox{background:var(--card)}
+.mbox .nb{min-height:56px}
+.mbox .nb .th{width:44px;height:44px}
+.area{display:flex;flex-direction:column;gap:4px;padding:10px 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px}
+.area:focus-within{border-color:var(--act-ink)}
+.area textarea{width:100%;min-height:88px;resize:none;background:none;border:0;outline:0;color:var(--ink);font-size:16px;line-height:22px}
+.abar{position:absolute;left:0;right:0;bottom:64px;z-index:8;display:flex;flex-direction:column;gap:6px;padding:10px 16px 12px;background:var(--bg);border-top:1px solid var(--hair)}
+.abar .t-cap,.aform>.t-cap.hint{text-align:center}
+
+/* ---- tab bar (kit) ----------------------------------------------------------------------------- */
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:9;height:64px;display:flex;align-items:stretch;padding:0 4px;background:var(--card);border-top:1px solid var(--hair)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);transition:opacity var(--d-micro) linear}
+.tab.on{color:var(--ink)}
+.tab.me{gap:1px}
+.plus{width:52px;height:44px;flex:none;align-self:center;margin:0 2px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--act);color:var(--on-act);transition:transform var(--d-micro) var(--e-std)}
+.plus:active{transform:scale(.97)}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.tab:focus-visible{outline-offset:-4px;border-radius:8px}
+
+/* ---- sheet, toast (kit) -------------------------------------------------------------------- */
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;cursor:default;background:var(--scrim);animation:fade-in var(--d-med) linear both}
+.sheet{position:relative;max-height:788px;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;overflow:hidden;box-shadow:var(--sh-pop);animation:sheet-in var(--d-sheet) var(--e-sheet) both;outline:0}
+.scrim.out .scrim-x{animation:fade-out var(--d-short) linear both}
+.scrim.out .sheet{animation:sheet-out var(--d-short) var(--e-exit) both}
+.sgz{flex:none;touch-action:none;cursor:grab}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sheet-h{display:flex;align-items:baseline;gap:8px;padding:4px 0}
+.opt{width:100%;display:flex;align-items:center;gap:12px;min-height:52px;padding:0 6px;border-radius:8px}
+.opt .ic{color:var(--ink-2)}
+.opt.dng{color:var(--dng)}
+.opt.dng .ic{color:var(--dng)}
+.opt .end{margin-left:auto;color:var(--ink)}
+.bsw{width:6px;height:28px;flex:none;border-radius:3px}
+.bopt .bsw{height:20px}
+.bopt .bnm{flex:1;min-width:0}
+.bopt .tk{width:20px;flex:none;display:flex;color:var(--act-ink)}
+.opt .lead{color:var(--act-ink)}
+.opt .go{margin-left:auto;color:var(--glyph)}
+.pt-t{display:flex;flex-direction:column;gap:2px;padding:4px 0 8px}
+.hr{height:1px;background:var(--hair);margin:4px 0}
+.toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);box-shadow:var(--sh-pop);animation:toast-in var(--d-med) var(--e-enter) both}
+.toast.top{top:12px}
+.toast .tbtn{color:var(--toast-act)}
+.tmsg{min-width:0;padding:6px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.toast.out{animation:toast-out var(--d-short) var(--e-exit) both}
+
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes toast-out{to{opacity:0;transform:translateY(8px)}}
+@keyframes scr-in{from{opacity:0;transform:translateY(16px)}}
+@keyframes row-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+.scr,.scr.insheet,.nb,.toast,.scrim-x,.sheet{animation:fade-in var(--d-micro) linear both}
+.toast.out,.scrim.out .scrim-x,.scrim.out .sheet{animation:fade-out var(--d-micro) linear both}
+.sk,.spin{animation:none}
+.mapc.glide,.dock,.m-loc,.m-cred,.btn,.circ,.plus,.m-disc,.hrt .ic{transition:none}
+.solid:active,.plus:active,.circ:active,.addph:active,.hrt:active .ic,.m-pin:active .m-disc{transform:none}
+}
+/* final sweep: the door marker (Capture-Camera's), board scaffold, never a toast */
+.doorx{position:absolute;left:16px;right:16px;top:8px;z-index:80;margin:0;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center;background:var(--note);pointer-events:none;animation:doorx-in var(--d-short) linear both}
+@keyframes doorx-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.doorx{animation:none}}
+/* final sweep: no-photo plates (KIT): under 75 px the kind glyph at 50 % of the plate, r4; 75 px and up the name, r8 */
+.fth .lbl,.rph .lbl,.tray .lbl,.dph .lbl,.th .lbl{border-radius:4px}
+.fth .lbl>svg.ic,.rph .lbl>svg.ic,.tray .lbl>svg.ic,.dph .lbl>svg.ic,.th .lbl>svg.ic{width:50%;height:auto}
+.lbl.big{flex-direction:column;gap:8px;padding:8px;border-radius:8px;text-align:center}
+.lbl.big>svg.ic{width:34%;height:auto;flex:none}
+.lbl .pn{hyphens:auto;-webkit-hyphens:auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--ink);overflow-wrap:anywhere}
+/* final sweep: text buttons 44 x 44, board notes */
+.foot.bnote{display:block;margin:12px 16px 0;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center}
+.hero:has(.noph) .discs .circ{color:var(--ink)}.hero:has(.noph) .discs .circ::before{background:var(--card)}.hero:has(.noph) .pill,.qph:has(.noph) .pill{background:var(--card);color:var(--ink)}
+/* ==== round A · places ============================================================================ */
+/* The map is screens/Map's, as drawn there (RA-10): see the revision block at the end. */
+/* kit: the rank chip, and a row's name line ending in it (kit-rules §5) */
+.rk{flex:none;height:24px;min-width:38px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-k)}
+.rk.big{height:44px;min-width:56px;padding:0 12px;border-radius:8px}
+.rl{display:flex;align-items:center;gap:8px;min-width:0}
+.rl>.line1{flex:1}
+.rl .rk{margin:-2px 0}
+.hc{display:flex;align-items:baseline;gap:8px;min-width:0}
+.card-h.hc{justify-content:flex-start}
+.nb{min-height:56px;padding:1px 0}
+/* quick look: who it is, your verdict, four worded actions, then the way there and the page */
+.tt{min-width:0;display:flex;flex-direction:column;gap:4px}
+.qph{height:104px}
+/* place page: a plain bar, then the name; a photo only when there is one; no empty plate */
+.pbar{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 6px;background:var(--bg)}
+.pbar .hgrab{background:var(--dash);opacity:1}
+.card .rkb{margin:-4px 0 -6px}
+.card .unr{margin:-4px 0}
+/* ==== round A · revision ========================================================================== */
+/* The map is screens/Map's, as drawn there (RA-10): its paper, painted base, street names, user dot,
+   pins, the row of chips for the places beyond this view, the filter chips and the quick card. On
+   the map colour means band and nothing else (RA-9). These rules are copied from that board. */
+.app{--map-paper:#1c1c1e;--map-ink:#ffffff;--map-sub:#aea9bd;--map-halo:#111015;--map-line:#e6e3ee;
+--lmap-paper:#f2efe9;--lmap-ink:#221f2a;--lmap-sub:#5d5870;--lmap-halo:#ffffff;--lmap-line:#332f3e;--lmap-you:0 0 0 2px rgba(61,126,240,.35),0 1px 4px rgba(4,3,8,.45)}
+.app{--mp-ink:var(--map-ink);--mp-sub:var(--map-sub);--mp-halo:var(--map-halo);--mp-rim:var(--map-paper);--mp-card:#26262b;--mp-road:#27272b;--mp-road-2:#313137;--mp-glass:rgba(24,24,27,.92);--mp-edge:#45454d;--mp-act:#8cc0c6;--on-pc:#111015;--on-pct:#111015;--mp-water:#15252f;--mp-park:#1b2a22;--mp-case:#1c1c1e;--mp-st:#8d8898}
+.app.lite{--mp-ink:var(--lmap-ink);--mp-sub:var(--lmap-sub);--mp-halo:var(--lmap-halo);--mp-rim:var(--lmap-paper);--mp-card:#ffffff;--mp-road:#ffffff;--mp-road-2:#ffffff;--mp-glass:rgba(255,255,255,.95);--mp-edge:#cfcbc2;--mp-act:#2d6a71;--on-pc:#ffffff;--mp-road:#ffffff;--mp-road-2:#ffffff;--mp-water:#bdd7e7;--mp-park:#d5e4c6;--mp-case:#d9d3c7;--mp-st:#6d6878}
+.app .mapv{--k-edge:transparent}
+.app.lite .mapv{--k-edge:rgba(17,16,21,.4)}
+.mapv{position:absolute;left:0;top:0;width:390px;height:780px;overflow:hidden;background:var(--map-paper)}
+.app.lite .mapv,.app.lite .strip{background:var(--lmap-paper)}
+.strip{background:var(--map-paper)}
+.m-at{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.m-halo{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:26px;background:color-mix(in srgb,var(--here) 34%,transparent);animation:pulse var(--d-pulse,2200ms) ease-out infinite}
+.m-me{z-index:6}
+.m-you{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:10px;background:var(--here);border:3px solid var(--on-glass);box-shadow:var(--sh-you)}
+.lite .m-you{box-shadow:var(--lmap-you)}
+@keyframes pulse{0%{transform:scale(.4);opacity:.9}80%,100%{transform:scale(1.4);opacity:0}}
+/* ---- pins (round A · revision). On the map, colour means band and nothing else (RA-9). Every pin
+   is a 44 px button centred on its point. A place is a raised disc with its kind's glyph, on the
+   point. One you ranked carries its rank beside that disc, in its band's colour, as one tag. With
+   less room a ranked place is the disc in a band ring, and with none a dot in its band's colour;
+   any other place is a grey dot. Places whose dots would touch are a count disc, ringed in the
+   best band inside. ---- */
+.m-pin{position:absolute;left:-22px;top:-22px;width:44px;height:44px;color:var(--mp-sub);transition:opacity var(--d-theme,280ms) linear}
+.m-pin:focus-visible{outline-offset:0;border-radius:8px}
+.m-disc,.m-tag,.m-pt,.m-shot{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.m-disc{width:26px;height:26px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:13px;background:var(--mp-card)}
+.m-disc .ic{stroke-width:1.9}
+.m-disc .ic,.m-disc .t-pin{color:var(--mp-ink)}
+.m-pin>.m-disc,.m-pt,.m-shot{position:absolute;left:50%;top:50%;translate:-50% -50%}
+.m-pin>.m-disc{box-shadow:0 0 0 1px var(--mp-edge),0 0 0 3px var(--mp-rim),var(--sh-pin)}
+.m-pin.own>.m-disc{box-shadow:0 0 0 3px currentColor,0 0 0 5px var(--mp-rim),var(--sh-pin)}
+.m-pin .m-tag{position:absolute;left:9px;top:9px;height:26px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:13px;color:var(--on-k);white-space:nowrap;transform-origin:13px 50%;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
+.m-pin .m-tag.lft{left:auto;right:9px;flex-direction:row-reverse;padding:0 2px 0 8px;transform-origin:calc(100% - 13px) 50%}
+.m-tag .m-disc{width:22px;height:22px;border-radius:11px}
+.m-pin .m-pt{width:12px;height:12px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
+.m-pin .m-pt.k0{width:10px;height:10px;border-radius:5px;background:var(--mp-sub)}
+.m-pin.grp>.m-disc{width:30px;height:30px;border-radius:15px;box-shadow:0 0 0 3px currentColor,0 0 0 5px var(--mp-rim),var(--sh-pin)}
+.m-pin.grp.big>.m-disc{width:38px;height:38px;border-radius:19px}
+.m-pin.grp .m-disc .t-pin{font-size:13px}
+.m-shot{width:44px;height:44px;border-radius:22px;overflow:hidden;background:var(--mp-card);box-shadow:0 0 0 3px currentColor,0 0 0 5px var(--mp-rim),var(--sh-pin)}
+.m-shot img{width:100%;height:100%;object-fit:cover;display:block}
+.m-pin.f-shot .rk{position:absolute;left:50%;top:calc(50% + 26px);translate:-50% -50%;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
+.m-pin.on{z-index:3}
+.m-pin.on>.m-disc{transform:scale(1.15);box-shadow:0 0 0 3px var(--mp-ink),var(--sh-pin-on)}
+.m-pin.on .m-tag{transform:scale(1.12);box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 3px var(--mp-ink),var(--sh-pin-on)}
+.m-pin.on .m-shot{transform:scale(1.08);box-shadow:0 0 0 3px currentColor,0 0 0 6px var(--mp-ink),var(--sh-pin-on)}
+.m-pin:active>.m-disc,.m-pin:active .m-tag,.m-pin:active .m-pt,.m-pin:active .m-shot{transform:scale(.92)}
+.m-pin.dim{opacity:.25;pointer-events:none}
+.adding .m-pin:not(.m-new){opacity:.4;pointer-events:none}
+.m-bdg{position:absolute;left:27px;top:3px;width:15px;height:15px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--mp-card);color:var(--mp-ink);box-shadow:0 0 0 1px var(--mp-edge)}
+.m-bdg .ic{width:9px;height:9px;stroke-width:2.6}
+.m-bdg.sv{color:var(--heart)}
+.m-bdg.sv .ic{fill:currentColor;stroke-width:1.75}
+.m-lab{position:absolute;display:flex;flex-direction:column;color:var(--mp-ink);white-space:nowrap;pointer-events:none;-webkit-text-stroke:3px var(--mp-halo);paint-order:stroke fill}
+.m-lab.r{transform:translateY(-50%);align-items:flex-start}
+.m-lab.l{transform:translate(-100%,-50%);align-items:flex-end;text-align:right}
+.m-lab.b{transform:translateX(-50%);align-items:center;text-align:center}
+.m-lab.t{transform:translate(-50%,-100%);align-items:center;text-align:center}
+.m-lab .t-pin,.m-lab .t-micro{padding:0 2px}
+.m-lab .t-micro{color:var(--mp-sub)}
+.m-new{z-index:4;pointer-events:none}
+.m-new>.m-disc{background:var(--act);box-shadow:0 0 0 3px var(--mp-rim),var(--sh-pin)}
+.m-new>.m-disc .ic{color:var(--on-act)}
+.nk{color:var(--mp-sub)}
+.bd5{color:var(--k5)}
+.bd4{color:var(--k4)}
+.bd3{color:var(--k3)}
+.bd2{color:var(--k2)}
+.bd1{color:var(--k1)}
+.m-lab{width:max-content}
+.m-lab.one .t-pin{white-space:nowrap}
+.m-lab .t-pin{white-space:normal;text-wrap:balance}
+.m-pin.grp.bd5{color:var(--k5)}.m-pin.grp.bd4{color:var(--k4)}.m-pin.grp.bd3{color:var(--k3)}.m-pin.grp.bd2{color:var(--k2)}.m-pin.grp.bd1{color:var(--k1)}
+.m-base{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.m-base path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.m-base .bw{fill:var(--mp-water)}
+.m-base .bp{fill:var(--mp-park)}
+.m-base .b1{stroke:var(--mp-road);stroke-width:3}
+.m-base .b2c{stroke:var(--mp-case);stroke-width:9}
+.m-base .b2{stroke:var(--mp-road-2);stroke-width:7}
+.m-base.z1 .b1{stroke-width:2}.m-base.z1 .b2c{stroke-width:6}.m-base.z1 .b2{stroke-width:4.5}
+.m-base.z2 .b1{stroke-width:1}.m-base.z2 .b2c{stroke-width:4}.m-base.z2 .b2{stroke-width:2.5}
+.m-base.z3 .b2c{stroke-width:4}.m-base.z3 .b2{stroke-width:2}
+.m-st{position:absolute;left:0;top:0;transform-origin:0 0;white-space:nowrap;color:var(--mp-st);pointer-events:none;-webkit-text-stroke:3px var(--mp-rim);paint-order:stroke fill}
+.m-offl{position:absolute;left:8px;right:8px;top:8px;z-index:3;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:8px;background:var(--mp-glass);border:1px solid var(--mp-edge);box-shadow:var(--sh-map);color:var(--mp-ink)}
+.m-offl .ic{color:var(--mp-sub)}
+.m-towns{position:absolute;left:0;right:0;top:8px;z-index:3;height:44px;display:flex;gap:8px;padding:0 8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.m-towns::-webkit-scrollbar{display:none}
+.m-towns.low{top:68px}
+.m-towns.off{top:52px}
+.m-town{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;border-radius:8px;background:var(--mp-glass);border:1px solid var(--mp-edge);box-shadow:var(--sh-map);color:var(--mp-ink);white-space:nowrap}
+.m-town .ic,.m-town .num{color:var(--mp-sub)}
+.m-town:active{background:var(--mp-card)}
+.m-town:focus-visible{outline-offset:-2px}
+.fchips{display:flex;gap:8px;height:44px;margin:0 -16px;padding:0 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.fchips::-webkit-scrollbar{display:none}
+.fc{height:44px;flex:none;display:flex;align-items:center;color:var(--ink-2)}
+.fc-in{height:36px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;border:1px solid var(--edge);border-radius:18px}
+.fc .num{color:var(--ink-3)}
+.fc.on{color:var(--ink)}
+.fc.on .fc-in{background:var(--sel);border-color:var(--edge-2)}
+.fc.on .num{color:var(--ring)}
+.fc:active .fc-in{background:var(--raised)}
+.fc:focus-visible{outline:0}
+.fc:focus-visible .fc-in{outline:2px solid var(--act-ink);outline-offset:2px}
+.fc-in{height:44px;gap:8px;padding:0 12px 0 10px;border-radius:8px}
+.fc .t-cap{color:var(--ink-2)}
+.fc.on .t-cap{color:var(--ink)}
+.qc-n{display:flex;align-items:center;gap:8px;height:44px;flex:none;margin:0 -10px 0 0}
+.qc-a{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.qc-a.off{opacity:.4;cursor:default}
+.qc-n .clr{margin-left:auto;color:var(--ink)}
+.qc-h{display:flex;flex-direction:column;gap:4px;min-width:0}
+.qc-v{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.qc-acts{display:flex;gap:8px}
+.qa{flex:1;min-width:0;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.qa .ic{color:var(--ink-2)}
+.qa.on{background:var(--sel);border-color:var(--edge-2)}
+.qa.on .ic{color:var(--ink)}
+.qa.lv.on .ic{color:var(--heart);fill:currentColor}
+.qa:active,.qc-a:active{background:var(--raised)}
+.qc-a.off:active,.qa.off:active{background:none}
+.qc-h{flex-direction:row;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;border-radius:8px;color:var(--ink)}
+.qc-ht{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.qc-h>.ic{color:var(--ink-3)}
+.qc-h:active{background:var(--raised)}
+.qc-h:focus-visible{outline-offset:2px}
+.qc-rank{flex:none;padding:0 20px}
+.btn.off,.qa.off{opacity:.4;cursor:default}
+.btn.off:active{transform:none}
+.qk{gap:10px}
+.qk .qc-n{margin:-8px -10px 0 0}
+.qc-x{margin-left:auto}
+.qc-v .qrk{margin-left:-8px;padding-left:8px}
+.m-cred{position:absolute;left:8px;top:0;z-index:5;padding:1px 6px;border-radius:4px;background:var(--mp-glass);color:var(--mp-sub);pointer-events:none;transition:transform var(--d-sheet) var(--e-sheet)}
+.m-loc{position:absolute;right:16px;top:0;z-index:5;color:var(--mp-ink);transition:transform var(--d-sheet) var(--e-sheet)}
+.m-loc::before{background:var(--mp-glass);box-shadow:0 0 0 1px var(--mp-edge),var(--sh-map)}
+.mapv>.m-new{z-index:6}
+.strip .m-new{left:157px;top:86px}
+.strip .m-base{pointer-events:none}
+/* place page: a real photo takes the kit hero; a place with none has no plate */
+.hero{margin-bottom:8px}
+.pbody>.bnote{display:block;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center}
+.scr.at-foot .pbody>:last-child{scroll-initial-target:nearest}
+@media (prefers-reduced-motion: reduce){.m-halo{animation:none;opacity:.5}.m-pin,.m-disc,.m-tag,.m-pt,.m-shot{transition:none}}
+</style>
+</helmet>
+<div class="app {{themeCls}}" style="width: 390px; height: 844px">
+
+<!-- ================================ MAP ================================ -->
+<sc-if value="{{is.map}}" hint-placeholder-val="{{false}}">
+<div class="mapv {{mp.addCls}}" role="region" aria-label="{{mp.aria}}" onPointerDown="{{mp.pDown}}" onPointerMove="{{mp.pMove}}" onPointerUp="{{mp.pUp}}" onPointerCancel="{{mp.pUp}}">
+<div class="mapc {{mp.glideCls}}" style="transform: {{mp.camAt}}">
+<svg class="m-base {{bm.cls}}" style="width: 720px; height: 900px" aria-hidden="true"><path class="bp" d="{{bm.park}}"></path><path class="b1" d="{{bm.minor}}"></path><path class="b2c" d="{{bm.major}}"></path><path class="b2" d="{{bm.major}}"></path><path class="bw" d="{{bm.water}}"></path></svg>
+<sc-for list="{{bm.names}}" as="n" hint-placeholder-count="0">
+<span class="m-st t-micro" style="transform: {{n.at}}" aria-hidden="true">{{n.text}}</span>
+</sc-for>
+<span class="m-at" style="transform: translate(360px, 389px)" aria-hidden="true"><span class="m-halo"></span></span>
+<sc-for list="{{mp.pins}}" as="m" hint-placeholder-count="12">
+<button class="m-pin {{m.cls}}" style="transform: {{m.at}}" aria-label="{{m.aria}}" onClick="{{m.tap}}">
+<sc-if value="{{m.isShot}}" hint-placeholder-val="{{false}}"><span class="m-shot"><img src="{{m.ph}}" alt="" loading="lazy" draggable="false"></span><span class="rk {{m.chipCls}} t-head num" aria-hidden="true">{{m.chip}}</span></sc-if>
+<sc-if value="{{m.isTag}}" hint-placeholder-val="{{true}}"><span class="m-tag {{m.chipCls}} {{m.tagCls}}" aria-hidden="true"><span class="m-disc"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{m.glyph}}"></path></svg></span><span class="t-pin num">{{m.chip}}</span></span></sc-if>
+<sc-if value="{{m.isDisc}}" hint-placeholder-val="{{false}}"><span class="m-disc"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{m.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{m.isCount}}" hint-placeholder-val="{{false}}"><span class="m-disc"><span class="t-pin num">{{m.cnt}}</span></span></sc-if>
+<sc-if value="{{m.isDot}}" hint-placeholder-val="{{false}}"><span class="m-pt {{m.chipCls}}" aria-hidden="true"></span></sc-if>
+<sc-if value="{{m.hasBdg}}" hint-placeholder-val="{{false}}"><span class="m-bdg {{m.bdgCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{m.bdgPath}}"></path></svg></span></sc-if>
+<sc-if value="{{m.hasLab}}" hint-placeholder-val="{{true}}"><span class="m-lab {{m.side}} {{m.one}}" style="left: {{m.lx}}; top: {{m.ly}}; max-width: {{m.labW}}" aria-hidden="true"><span class="t-pin clamp2">{{m.name}}</span><sc-if value="{{m.hasSub}}" hint-placeholder-val="{{false}}"><span class="t-micro num">{{m.sub}}</span></sc-if></span></sc-if>
+</button>
+</sc-for>
+<span class="m-at m-me" style="transform: translate(360px, 389px)"><span class="m-you" role="img" aria-label="You are here"></span></span>
+</div>
+<sc-if value="{{mp.adding}}" hint-placeholder-val="{{false}}"><span class="m-pin m-new" style="transform: {{mp.spotAt}}" aria-hidden="true"><span class="m-disc"><svg class="ic s16" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></span></span></sc-if>
+<span class="m-cred t-micro" style="transform: {{mp.credAt}}">© OpenStreetMap contributors © CARTO</span>
+<button class="circ m-loc" style="transform: {{mp.locAt}}" aria-label="Go to my location" onClick="{{mp.locate}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"></path></svg></button>
+<sc-if value="{{mp.hasTowns}}" hint-placeholder-val="{{true}}"><div class="m-towns" role="group" aria-label="Places beyond this view"><sc-for list="{{mp.towns}}" as="c" hint-placeholder-count="3"><button class="m-town" aria-label="{{c.aria}}" onClick="{{c.go}}"><sc-if value="{{c.isArrow}}" hint-placeholder-val="{{true}}"><svg class="ic s16" style="transform: {{c.rot}}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></sc-if><sc-if value="{{c.isFit}}" hint-placeholder-val="{{false}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"></path></svg></sc-if><span class="t-cap">{{c.text}}</span><span class="t-cap num">{{c.n}}</span></button></sc-for></div></sc-if>
+</div>
+
+<sc-if value="{{mp.hasDock}}" hint-placeholder-val="{{true}}">
+<section class="dock {{mp.dockCls}}" style="transform: {{mp.dockAt}}" aria-label="Places on the map">
+<div class="dgz" aria-hidden="true" onPointerDown="{{mp.gDown}}" onPointerMove="{{mp.gMove}}" onPointerUp="{{mp.gUp}}" onPointerCancel="{{mp.gUp}}"><span class="grab"></span></div>
+
+<sc-if value="{{mp.isBrowse}}" hint-placeholder-val="{{true}}">
+<div class="dhead">
+<div class="srow"><div class="field"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="text" enterKeyHint="search" placeholder="Search places" aria-label="Search places" autoComplete="off" value="{{mp.q}}" onChange="{{mp.onQ}}"><sc-if value="{{mp.hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear the search" onClick="{{mp.clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if></div><button class="sq" aria-label="Map options" onClick="{{mp.options}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div>
+<div class="fchips" role="group" aria-label="Show"><sc-for list="{{mp.chips}}" as="k" hint-placeholder-count="6"><button class="fc {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><span class="fc-in"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></span></button></sc-for></div>
+</div>
+<div class="dbody">
+<sc-if value="{{mp.hasRows}}" hint-placeholder-val="{{false}}"><div class="rhead"><span class="hc"><span class="t-micro">{{mp.rowsHead}}</span><span class="t-cap muted num">{{mp.rowsN}}</span></span></div>
+<sc-for list="{{mp.rows}}" as="r" hint-placeholder-count="3"><button class="nb" style="animation-delay: {{r.delay}}" onClick="{{r.tap}}"><span class="th"><sc-if value="{{r.hasPhoto}}" hint-placeholder-val="{{false}}"><img src="{{r.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{r.noPhoto}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.glyph}}"></path></svg></sc-if></span><span class="grow"><span class="rl"><span class="t-head line1">{{r.name}}</span><sc-if value="{{r.ranked}}" hint-placeholder-val="{{false}}"><span class="rk {{r.bandCls}} t-head num">{{r.chip}}</span></sc-if></span><span class="t-cap sub num line1">{{r.meta}}</span></span><sc-if value="{{r.hasAvg}}" hint-placeholder-val="{{false}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-cap num">{{r.avg}}</span></span></sc-if></button></sc-for>
+</sc-if>
+<sc-if value="{{mp.none}}" hint-placeholder-val="{{false}}"><div class="empty"><svg class="ic s40" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><p class="t-head">{{mp.noneTxt}}</p><div class="eacts"><sc-if value="{{mp.canWiden}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head" onClick="{{mp.everywhere}}">Search Google Maps</button></sc-if><sc-if value="{{mp.wideNone}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{mp.addPlace}}">Add a place</button></sc-if></div></div></sc-if>
+</div>
+</sc-if>
+
+<!-- ================================ QUICK LOOK ================================ -->
+<sc-if value="{{mp.isQuick}}" hint-placeholder-val="{{false}}">
+<div class="qk">
+<div class="qc-n">
+<button class="qc-a {{q.prevCls}}" aria-label="Previous place" aria-disabled="{{q.noPrev}}" onClick="{{q.prev}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span class="t-cap sub num">{{q.count}}</span>
+<button class="qc-a {{q.nextCls}}" aria-label="Next place" aria-disabled="{{q.noNext}}" onClick="{{q.next}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button class="ibtn qc-x" aria-label="Close" onClick="{{q.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<sc-if value="{{q.skel}}" hint-placeholder-val="{{false}}"><div class="sk" style="height: 28px; width: 70%"></div><div class="sk" style="height: 17px; width: 50%; animation-delay: 90ms"></div><div class="sk" style="height: 44px; width: 44%; animation-delay: 180ms"></div><div class="sk" style="height: 52px; animation-delay: 270ms"></div><div class="sk" style="height: 46px; animation-delay: 360ms"></div></sc-if>
+<sc-if value="{{q.error}}" hint-placeholder-val="{{false}}"><div class="empty"><svg class="ic s40" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg><p class="t-head">Couldn’t load this place</p><div class="eacts"><button class="btn ghost t-head" onClick="{{q.retry}}">Try again</button></div></div></sc-if>
+<sc-if value="{{q.ready}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{q.hasPhoto}}" hint-placeholder-val="{{false}}"><div class="qph"><img src="{{q.photo}}" alt="{{q.name}}" draggable="false"></div></sc-if>
+<button class="qc-h" aria-label="{{q.openAria}}" onClick="{{q.openPg}}"><span class="qc-ht"><span class="t-title clamp2" role="heading" aria-level="2">{{q.name}}</span><span class="t-cap sub num line1">{{q.meta}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{q.isMine}}" hint-placeholder-val="{{false}}"><div class="note t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"></path></svg>{{q.whoSees}}</div></sc-if>
+<div class="qc-v">
+<sc-if value="{{q.ranked}}" hint-placeholder-val="{{true}}"><button class="qrk" aria-label="{{q.bandAria}}" onClick="{{q.openBand}}"><span class="rk {{q.bandCls}} t-head num">{{q.chip}}</span><span class="t-body">{{q.band}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<sc-if value="{{q.unranked}}" hint-placeholder-val="{{false}}"><span class="t-body sub">Not ranked</span></sc-if>
+<sc-if value="{{q.hasAvg}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{q.avgAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{q.avg}}</span><span class="t-cap num">{{q.avgN}}</span></span></sc-if>
+<sc-if value="{{q.canRank}}" hint-placeholder-val="{{false}}"><button class="btn {{q.rankCls}} t-head qc-rank" onClick="{{q.rankIt}}">Rank it</button></sc-if>
+</div>
+<sc-if value="{{q.open}}" hint-placeholder-val="{{true}}"><div class="acts"><button class="btn {{q.dirCls}} t-head" onClick="{{q.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>{{q.dirWord}}</button></div></sc-if>
+<div class="qc-acts" role="group" aria-label="Actions"><sc-for list="{{q.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-disabled="{{a.off}}" onClick="{{a.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.text}}</span></button></sc-for></div>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- ================================ ADD A PLACE ================================ -->
+<sc-if value="{{mp.isAdd}}" hint-placeholder-val="{{false}}">
+<div class="dbody aform">
+<div class="ah"><h2 class="t-title">Add a place</h2><button class="ibtn" aria-label="Cancel" onClick="{{ad.cancel}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<span class="t-cap sub">Drag the map to set the spot</span>
+<div class="field {{ad.nameCls}}"><input class="t-body" type="text" placeholder="Name of the place" aria-label="Name of the place" autoComplete="off" maxLength="200" value="{{ad.name}}" onChange="{{ad.onName}}"></div>
+<sc-if value="{{ad.nameBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if>
+<sc-if value="{{ad.checking}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8"></path></svg>Looking nearby</span></sc-if>
+<sc-if value="{{ad.found}}" hint-placeholder-val="{{false}}"><div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span>
+<sc-for list="{{ad.foundRows}}" as="r" hint-placeholder-count="1"><button class="nb" onClick="{{r.tap}}"><span class="th"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.glyph}}"></path></svg></span><span class="grow"><span class="t-head line1">{{r.name}}</span><span class="t-cap sub line1">{{r.meta}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-for>
+<button class="btn ghost t-head" onClick="{{ad.settle}}">It’s a new place</button></div></sc-if>
+<sc-if value="{{ad.clear}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{ad.clearTxt}}</span></sc-if>
+<div class="akinds" role="group" aria-label="Kind"><sc-for list="{{ad.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></button></sc-for></div>
+<sc-if value="{{ad.kindBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Pick a kind</span></sc-if>
+<div class="aaddr"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-cap line1">{{ad.addr}}</span><button class="tbtn t-head" onClick="{{ad.details}}">More details</button></div>
+<sc-if value="{{ad.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub hint">{{ad.hint}}</span></sc-if>
+<button class="btn solid t-head {{ad.offCls}}" aria-disabled="{{ad.off}}" onClick="{{ad.submit}}">Add here</button>
+</div>
+</sc-if>
+</section>
+</sc-if>
+</sc-if>
+
+<!-- ================================ PLACE PAGE ================================ -->
+<sc-if value="{{is.page}}" hint-placeholder-val="{{true}}">
+<main class="scr {{pg.sheetCls}} {{pg.atCls}}" ref="{{setScroller}}" aria-label="{{pg.name}}">
+<div class="pbar">
+<sc-if value="{{pg.inSheet}}" hint-placeholder-val="{{false}}"><span class="hgrab" aria-hidden="true"></span></sc-if>
+<button class="ibtn" aria-label="{{pg.backAria}}" onClick="{{pg.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.backGlyph}}"></path></svg></button>
+<button class="ibtn" aria-label="More for this place" onClick="{{pg.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+</div>
+<sc-if value="{{pg.hasPhoto}}" hint-placeholder-val="{{false}}"><div class="hero"><img src="{{pg.photo}}" alt="{{pg.name}}" draggable="false"></div></sc-if>
+<div class="pbody">
+<div class="tt"><h1 class="t-title">{{pg.name}}</h1><span class="t-cap sub">{{pg.kinds}}</span></div>
+<sc-if value="{{pg.standIn}}" hint-placeholder-val="{{false}}"><p class="bnote t-cap">Board note · stand-in photo. No place has a photo in the seed.</p></sc-if>
+<sc-if value="{{pg.offline}}" hint-placeholder-val="{{false}}"><div class="offl t-cap"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg>Offline · changes wait</div></sc-if>
+<sc-if value="{{pg.hasSummary}}" hint-placeholder-val="{{false}}"><p class="t-body sub">{{pg.summary}}</p></sc-if>
+
+<sc-if value="{{pg.isMine}}" hint-placeholder-val="{{false}}"><section class="card" aria-label="Review">
+<div class="rvh"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.rvGlyph}}"></path></svg><span class="t-head">{{pg.rvHead}}</span></div>
+<p class="t-body sub">{{pg.rvText}}</p>
+<div class="acts">
+<button class="btn {{pg.editCls}} t-head" onClick="{{pg.edit}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg>{{pg.editWord}}</button>
+<button class="btn ghost t-head" onClick="{{pg.del}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"></path></svg>Delete</button>
+</div>
+</section></sc-if>
+
+<section class="card" aria-label="Your rank">
+<div class="rkh"><span class="t-micro muted">Your rank</span>
+<sc-if value="{{pg.hasAvg}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{pg.avgAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pg.avg}}</span><span class="t-cap num">{{pg.avgN}}</span></span></sc-if>
+</div>
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="rkb" aria-label="{{pg.bandAria}}" onClick="{{pg.openBand}}"><span class="rk big {{pg.bandCls}} t-title num">{{pg.chip}}</span><span class="grow"><span class="t-head">{{pg.band}}</span><span class="t-cap sub num">{{pg.ofN}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><sc-if value="{{pg.canRank}}" hint-placeholder-val="{{true}}"><button class="btn {{pg.rankCls}} t-head nf qc-rank" onClick="{{pg.rankIt}}">Rank it</button></sc-if></div></sc-if>
+</section>
+
+<sc-if value="{{pg.open}}" hint-placeholder-val="{{true}}"><div class="acts"><button class="btn {{pg.dirCls}} t-head" onClick="{{pg.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12zM9.5 14.5V12a1 1 0 0 1 1-1h4M13 9l2 2-2 2"></path></svg>{{pg.dirWord}}</button></div></sc-if>
+<div class="qc-acts" role="group" aria-label="Actions"><sc-for list="{{pg.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-disabled="{{a.off}}" onClick="{{a.tap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.text}}</span></button></sc-for></div>
+
+<section class="card" aria-label="Address">
+<button class="adr" aria-label="{{pg.mapAria}}" onClick="{{pg.toMap}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="grow"><span class="t-body line1">{{pg.addr}}</span><span class="t-cap sub num line1">{{pg.addr2}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></button>
+</section>
+
+<sc-if value="{{pg.hasSugg}}" hint-placeholder-val="{{false}}"><section class="card" aria-label="Suggestions">
+<sc-if value="{{pg.hasSuggCats}}" hint-placeholder-val="{{true}}">
+<div class="card-h"><span class="ai t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Suggested kinds</span><button class="ibtn" aria-label="Dismiss suggested kinds" onClick="{{pg.dropCats}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="chips"><sc-for list="{{pg.suggCats}}" as="c" hint-placeholder-count="2"><button class="kchip t-head" onClick="{{c.add}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>{{c.label}}</button></sc-for></div>
+</sc-if>
+<sc-if value="{{pg.hasSuggDesc}}" hint-placeholder-val="{{true}}">
+<div class="card-h"><span class="ai t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Suggested description</span><button class="ibtn" aria-label="Dismiss the suggested description" onClick="{{pg.dropDesc}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<p class="t-quote">{{pg.suggDesc}}</p>
+<div class="acts"><button class="btn ghost t-head" onClick="{{pg.useDesc}}">Use this</button></div>
+</sc-if>
+</section></sc-if>
+
+<sc-if value="{{pg.onAny}}" hint-placeholder-val="{{true}}"><section class="card" aria-label="On your lists">
+<span class="t-micro muted">On your lists</span>
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="crow" onClick="{{pg.toList}}"><span class="grow"><span class="rl"><span class="t-head line1">{{pg.listHead}}</span><span class="rk {{pg.bandCls}} t-head num">{{pg.chip}}</span></span><span class="t-cap sub num line1">{{pg.listSub}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<sc-if value="{{pg.want}}" hint-placeholder-val="{{false}}"><button class="crow" onClick="{{pg.toWant}}"><span class="wslot"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"></path></svg></span><span class="grow"><span class="t-head line1">Want to try</span><span class="t-cap sub">Saved today</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+</section></sc-if>
+
+<sc-if value="{{pg.hasMenu}}" hint-placeholder-val="{{true}}"><section class="card" aria-label="Menu">
+<div class="card-h hc"><span class="t-micro">Menu</span><sc-if value="{{pg.mHasLines}}" hint-placeholder-val="{{false}}"><span class="t-cap muted num">{{pg.mCount}}</span></sc-if></div>
+<sc-if value="{{pg.mEmpty}}" hint-placeholder-val="{{true}}"><div class="mrow"><span class="t-body">No menu yet</span>
+<sc-if value="{{pg.mCanScan}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head nf" onClick="{{pg.scanOpen}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Scan a menu</button></sc-if></div></sc-if>
+<sc-if value="{{pg.mScanning}}" hint-placeholder-val="{{false}}">
+<div class="mrow"><span class="t-head">Reading the menu</span><button class="tbtn t-head" onClick="{{pg.scanStop}}">Stop</button></div>
+<div class="steps"><sc-for list="{{pg.steps}}" as="s" hint-placeholder-count="3"><span class="step {{s.cls}}"><svg class="ic s16 {{s.spin}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{s.glyph}}"></path></svg><span class="t-cap line1">{{s.label}}</span></span></sc-for></div>
+<sc-if value="{{pg.mSlow}}" hint-placeholder-val="{{false}}"><div class="mrow"><span class="t-cap sub">Taking longer than usual</span><button class="btn ghost t-head nf" onClick="{{pg.checkAgain}}">Check again</button></div></sc-if>
+</sc-if>
+<sc-if value="{{pg.mDone}}" hint-placeholder-val="{{false}}">
+<div class="mrow"><span class="grow"><span class="t-head">Menu read</span><span class="t-cap sub">Just now</span></span><button class="btn ghost t-head nf" onClick="{{pg.viewScan}}">View</button></div>
+<button class="tbtn t-head" style="align-self: flex-start; margin-left: -10px" onClick="{{pg.scanOpen}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Scan another</button>
+</sc-if>
+<sc-if value="{{pg.mFailed}}" hint-placeholder-val="{{false}}"><div class="mrow"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Couldn’t read that menu</span><button class="btn ghost t-head nf" onClick="{{pg.scanOpen}}">Try again</button></div></sc-if>
+<sc-if value="{{pg.mHasLines}}" hint-placeholder-val="{{false}}">
+<button class="crow" onClick="{{pg.viewPast}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="grow"><span class="t-cap sub">{{pg.mFrom}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<div><sc-for list="{{pg.mTop}}" as="l" hint-placeholder-count="3"><button class="mline" onClick="{{l.tap}}"><span class="grow"><span class="t-head line1">{{l.name}}</span><sc-if value="{{l.hasWhy}}" hint-placeholder-val="{{true}}"><span class="why t-cap"><svg class="ic s14 {{l.whyCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{l.whyGlyph}}"></path></svg>{{l.why}}</span></sc-if></span><span class="t-head num pr">{{l.price}}</span></button></sc-for></div>
+<div class="acts"><button class="btn ghost t-head" onClick="{{pg.openMenu}}">{{pg.mAll}}</button></div>
+</sc-if>
+</section></sc-if>
+<p class="t-micro muted foot {{pg.footCls}}">{{pg.foot}}</p>
+</div>
+</main>
+</sc-if>
+
+<!-- ================================ MENU PAGE ================================ -->
+<sc-if value="{{is.menu}}" hint-placeholder-val="{{false}}">
+<main class="scr" ref="{{setScroller}}" aria-label="Menu">
+<header class="bar"><button class="ibtn" aria-label="{{mn.backAria}}" onClick="{{mn.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="grow"><h1 class="t-head">Menu</h1><span class="t-cap sub line1">{{mn.place}}</span></span></header>
+<div class="pbody" style="gap: 0; padding-top: 4px">
+<button class="crow" onClick="{{mn.viewPast}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="grow"><span class="t-body">{{mn.from}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{mn.sample}}" hint-placeholder-val="{{false}}"><p class="foot bnote t-cap">Board note · sample place and menu</p></sc-if>
+<sc-for list="{{mn.groups}}" as="g" hint-placeholder-count="2">
+<div class="ghead"><h2 class="t-micro">{{g.title}}</h2><span class="t-cap num">{{g.count}}</span></div>
+<sc-for list="{{g.lines}}" as="l" hint-placeholder-count="4"><button class="mline" onClick="{{l.tap}}"><span class="grow"><span class="t-head">{{l.name}}</span><span class="t-cap sub">{{l.note}}</span><sc-if value="{{l.hasWhy}}" hint-placeholder-val="{{true}}"><span class="why t-cap"><svg class="ic s14 {{l.whyCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{l.whyGlyph}}"></path></svg>{{l.why}}</span></sc-if></span><span class="t-head num pr">{{l.price}}</span></button></sc-for>
+</sc-for>
+<div class="acts" style="padding-top: 16px"><button class="btn ghost t-head" onClick="{{mn.scan}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Scan another</button></div>
+</div>
+</main>
+</sc-if>
+
+<!-- ================================ DETAILS / EDIT PLACE ================================ -->
+<sc-if value="{{is.form}}" hint-placeholder-val="{{false}}">
+<main class="scr" ref="{{setScroller}}" aria-label="{{fm.title}}">
+<header class="bar"><button class="ibtn" aria-label="{{fm.backAria}}" onClick="{{fm.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1 class="t-head grow">{{fm.title}}</h1></header>
+<div class="fpg">
+<sc-if value="{{fm.hasWhy}}" hint-placeholder-val="{{false}}"><section class="card" aria-label="Why it wasn’t approved"><div class="rvh"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg><span class="t-head">Why it wasn’t approved</span></div><p class="t-body sub">{{fm.why}}</p></section></sc-if>
+<div class="strip" role="img" aria-label="Map with the pin at the place" onPointerDown="{{fm.sDown}}" onPointerMove="{{fm.sMove}}" onPointerUp="{{fm.sUp}}" onPointerCancel="{{fm.sUp}}">
+<div class="mapc" style="transform: {{fm.camAt}}"><svg class="m-base {{bm.cls}}" style="width: 720px; height: 900px" aria-hidden="true"><path class="bp" d="{{bm.park}}"></path><path class="b1" d="{{bm.minor}}"></path><path class="b2c" d="{{bm.major}}"></path><path class="b2" d="{{bm.major}}"></path><path class="bw" d="{{bm.water}}"></path></svg></div>
+<span class="m-pin m-new" aria-hidden="true"><span class="m-disc"><svg class="ic s16" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></span></span>
+<span class="shint t-micro">Drag to move the pin</span>
+</div>
+
+<div class="df">
+<div class="df-h"><label class="t-head" for="pp-name">Name</label></div>
+<div class="field {{fm.nameCls}}"><input id="pp-name" class="t-body" type="text" autoComplete="off" maxLength="200" value="{{fm.name}}" onChange="{{fm.onName}}"></div>
+<sc-if value="{{fm.nameBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if>
+<sc-if value="{{fm.checking}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8"></path></svg>Looking nearby</span></sc-if>
+<sc-if value="{{fm.found}}" hint-placeholder-val="{{false}}"><div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span>
+<sc-for list="{{fm.foundRows}}" as="r" hint-placeholder-count="1"><button class="nb" onClick="{{r.tap}}"><span class="th"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.glyph}}"></path></svg></span><span class="grow"><span class="t-head line1">{{r.name}}</span><span class="t-cap sub line1">{{r.meta}}</span></span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-for>
+<button class="btn ghost t-head" onClick="{{fm.settle}}">It’s a new place</button></div></sc-if>
+<sc-if value="{{fm.clear}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{fm.clearTxt}}</span></sc-if>
+</div>
+
+<div class="df">
+<div class="df-h"><span class="t-head" id="pp-kind">Kind</span></div>
+<div class="akinds" role="group" aria-labelledby="pp-kind"><sc-for list="{{fm.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></button></sc-for></div>
+<sc-if value="{{fm.hasExtra}}" hint-placeholder-val="{{false}}"><div class="chips"><sc-for list="{{fm.extra}}" as="k" hint-placeholder-count="1"><button class="kchip on" aria-pressed="true" onClick="{{k.pick}}"><span class="t-cap">{{k.word}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-for></div></sc-if>
+<button class="tbtn t-head" style="align-self: flex-start; margin-left: -10px" onClick="{{fm.moreKinds}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>More kinds</button>
+<sc-if value="{{fm.kindBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Pick a kind</span></sc-if>
+</div>
+
+<div class="df">
+<div class="df-h"><span class="t-head">Address</span><sc-if value="{{fm.fromPin}}" hint-placeholder-val="{{true}}"><span class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg>From the pin</span></sc-if></div>
+<sc-if value="{{fm.noAddr}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">No address here. Add one if you know it.</span></sc-if>
+<div class="field"><input class="t-body" type="text" placeholder="Street" aria-label="Street" autoComplete="off" value="{{fm.street}}" onChange="{{fm.onStreet}}"></div>
+<div class="field"><input class="t-body" type="text" placeholder="City" aria-label="City" autoComplete="off" value="{{fm.city}}" onChange="{{fm.onCity}}"></div>
+<div class="brow"><div class="field"><input class="t-body" type="text" placeholder="State" aria-label="State or region" autoComplete="off" value="{{fm.region}}" onChange="{{fm.onRegion}}"></div><div class="field"><input class="t-body num" type="text" inputMode="numeric" placeholder="Postal code" aria-label="Postal code" autoComplete="off" value="{{fm.postal}}" onChange="{{fm.onPostal}}"></div></div>
+<div class="field"><input class="t-body" type="text" placeholder="Country" aria-label="Country" autoComplete="off" value="{{fm.country}}" onChange="{{fm.onCountry}}"></div>
+</div>
+<div class="df"><div class="df-h"><label class="t-head" for="pp-phone">Phone</label></div><div class="field"><input id="pp-phone" class="t-body num" type="tel" autoComplete="off" value="{{fm.phone}}" onChange="{{fm.onPhone}}"></div></div>
+<div class="df"><div class="df-h"><label class="t-head" for="pp-web">Website</label></div><div class="field"><input id="pp-web" class="t-body" type="url" autoComplete="off" value="{{fm.web}}" onChange="{{fm.onWeb}}"></div></div>
+<div class="df"><div class="df-h"><label class="t-head" for="pp-desc">Description</label><span class="t-micro muted num" style="margin-left: auto">{{fm.descCount}}</span></div><div class="area"><textarea id="pp-desc" maxLength="1000" value="{{fm.desc}}" onChange="{{fm.onDesc}}"></textarea></div></div>
+</div>
+</main>
+<div class="abar">
+<sc-if value="{{fm.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{fm.hint}}</span></sc-if>
+<button class="btn solid t-head {{fm.offCls}}" aria-disabled="{{fm.off}}" onClick="{{fm.submit}}">{{fm.submitWord}}</button>
+</div>
+</sc-if>
+
+<!-- ================================ TAB BAR ================================ -->
+<nav class="tabs" aria-label="Main">
+<sc-for list="{{tabs.left}}" as="t" hint-placeholder-count="3"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
+<button class="plus" aria-label="Add" onClick="{{tabs.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<sc-for list="{{tabs.right}}" as="t" hint-placeholder-count="2"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24 {{t.icCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
+<button class="tab me" onClick="{{tabs.me}}"><span class="ava t-micro">T</span><span class="t-micro">Me</span></button>
+</nav>
+
+<!-- ================================ SHEETS ================================ -->
+<sc-if value="{{sh.open}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{sh.outCls}}">
+<button class="scrim-x" aria-label="Close" tabIndex="-1" onClick="{{sh.close}}"></button>
+<div class="sheet" role="dialog" aria-modal="true" aria-label="{{sh.title}}" tabIndex="-1" ref="{{setSheet}}" style="transform: {{sh.dragAt}}" onKeyDown="{{sh.key}}">
+<div class="sgz" aria-hidden="true" onPointerDown="{{sh.gDown}}" onPointerMove="{{sh.gMove}}" onPointerUp="{{sh.gUp}}" onPointerCancel="{{sh.gUp}}"><span class="grab"></span></div>
+<div class="sheet-in">
+<sc-if value="{{sh.plainHead}}" hint-placeholder-val="{{true}}"><div class="sheet-h"><h2 class="t-head line1">{{sh.title}}</h2></div></sc-if>
+<sc-if value="{{sh.isBand}}" hint-placeholder-val="{{false}}"><div class="pt-t"><h2 class="t-title clamp2">{{sh.bandTitle}}</h2><span class="t-cap sub num line1">{{sh.bandSub}}</span></div></sc-if>
+
+<sc-if value="{{sh.isMore}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{sh.opts}}" as="o" hint-placeholder-count="4"><button class="opt" aria-pressed="{{o.pressed}}" onClick="{{o.go}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.glyph}}"></path></svg><span class="t-body">{{o.label}}</span><sc-if value="{{o.hasEnd}}" hint-placeholder-val="{{false}}"><svg class="ic s20 end" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.end}}"></path></svg></sc-if></button></sc-for>
+<sc-if value="{{sh.hasDanger}}" hint-placeholder-val="{{true}}"><div class="hr"></div><button class="opt dng" onClick="{{sh.danger.go}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"></path></svg><span class="t-body">{{sh.danger.label}}</span></button></sc-if>
+</sc-if>
+
+<sc-if value="{{sh.isBand}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{sh.bands}}" as="b" hint-placeholder-count="5"><button class="opt bopt" aria-pressed="{{b.on}}" onClick="{{b.go}}"><span class="bsw {{b.cls}}"></span><span class="t-head bnm">{{b.name}}</span><span class="t-cap muted num">{{b.count}}</span><span class="tk"><sc-if value="{{b.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span></button></sc-for>
+<div class="hr"></div>
+<button class="opt" onClick="{{sh.exact}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5"></path></svg><span class="t-body">Exact position…</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{sh.canUnlist}}" hint-placeholder-val="{{true}}"><button class="opt dng" onClick="{{sh.unlist}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"></path></svg><span class="t-body">Remove from list</span></button></sc-if>
+</sc-if>
+
+<sc-if value="{{sh.isScan}}" hint-placeholder-val="{{false}}">
+<button class="opt" onClick="{{sh.takePhoto}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="t-body">Take a photo</span></button>
+<button class="opt" onClick="{{sh.choosePhoto}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5L20 17M15.5 9.5h.01"></path></svg><span class="t-body">Choose a photo</span></button>
+</sc-if>
+
+<sc-if value="{{sh.isKinds}}" hint-placeholder-val="{{false}}">
+<div class="chips"><sc-for list="{{sh.kinds}}" as="k" hint-placeholder-count="10"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.word}}</button></sc-for></div>
+<div class="acts" style="padding-top: 8px"><button class="btn ghost t-head" onClick="{{sh.close}}">Done</button></div>
+</sc-if>
+
+<sc-if value="{{sh.isConfirm}}" hint-placeholder-val="{{false}}">
+<p class="t-body sub">{{sh.confirmTxt}}</p>
+<div class="acts" style="padding-top: 8px"><button class="btn ghost t-head" onClick="{{sh.close}}">Keep it</button><button class="btn dngb t-head" onClick="{{sh.confirmGo}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"></path></svg>{{sh.confirmWord}}</button></div>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+<!-- ================================ TOAST ================================ -->
+<sc-if value="{{toast.show}}" hint-placeholder-val="{{false}}">
+<div class="toast {{toast.cls}}" role="status" style="bottom: {{toast.bottom}}"><span class="t-body tmsg">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actLabel}}</button></sc-if></div>
+</sc-if>
+<sc-if value="{{doorOn}}" hint-placeholder-val="{{false}}">
+<p class="doorx t-cap" aria-label="Board note, not part of the app">{{doorMsg}}</p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","sample","closed","mine","rejected","offline","noscan","scan-slow","scan-failed","map","link","drawer-load","drawer-error","gone","create","details","details-noaddr","photo","sample-more","mine-more"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Places · Place. The place page and what hangs off it: its menu, a menu scan started from it, the
+// map's quick look on one place, a map search that finds nothing, a link that opens one place on
+// the map, and adding or fixing a place of your own. The map, its markers and its Add a place sheet
+// are the settled Map board's; this board adds the duplicate check, the details page and the rest.
+// Timings are the kit's (SPEC); only transform and opacity move.
+const TIME = { micro: 90, short: 160, med: 240, long: 400, skelAfter: 120, toast: 5000, stagger: 30, staggerMax: 6,
+  check: 500, checking: 700, load: 450, upload: 900, read: 2200, match: 1300 };
+const HAPTIC = { tick: [10], detent: [8], undo: [8, 30, 8], success: [12, 40, 18], refuse: [30, 40, 30] };
+// Sound (DECISIONS 42): press asus-kbd-soft, primary asus-kbd-medium, toggle and success asus-kbd-space.
+// The files are not on this board; the build plays them where buzz() is called.
+// The map is screens/Map's (RA-10). This board keeps the closer zoom its add-a-place pin, address
+// lookup and form strip measure in: 720 x 900 px, you at 360, 389.
+const MAPG = { name: 'near', mx: 1.743, my: 2.112, w: 720, h: 900, you: [360, 389], c: [360, 389], vw: 390, vh: 780, labelMax: 124 };
+// One sentence for who sees a place you added, here and on Capture-Place (S11).
+const WHO_SEES = 'Only you see it until it’s checked';
+const CAM = 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z';
+// ---- paint, not data ------------------------------------------------------------------------------
+// The stand-in base map (see paint()). Metres from you; lakes and parks are measured along and
+// across the town's long axis. Nothing here is in a table, and none of it names anything: the
+// only names on the map are the streets and towns of the cast's own addresses.
+const PAINT = {
+bearing: -41.5, seam: -650, run: 800, cross: ['King St'],
+lakes: [
+[[-2300, -1500], [-1500, -1050], [-600, -900], [400, -980], [1400, -900], [2400, -1000], [3300, -1300], [4200, -2400], [4200, -6000], [-2300, -6000]],
+[[-1500, 1500], [-900, 1050], [0, 980], [900, 1060], [1800, 950], [2600, 1100], [3200, 1700], [3200, 4500], [-1500, 4500]]
+],
+parks: [
+[[-820, 690], [-260, 640], [-150, 960], [-860, 1040]],
+[[900, -690], [1500, -640], [1460, -900], [860, -960]]
+],
+far: {
+water: [[128000, -400000], [124000, -60000], [122600, 5000], [125000, 60000], [143000, 127000], [150000, 150000], [175000, 165000], [230000, 150000], [245000, 40000], [240000, -400000]],
+roads: [
+[[0, 0], [60000, 4000], [120000, 5000]],
+[[0, 0], [45000, 55000], [100000, 100000], [139000, 127000]],
+[[120000, 5000], [126000, 60000], [139000, 127000]],
+[[0, 0], [-90000, -60000], [-200000, -120000], [-317000, -209000]]
+]
+}
+};
+
+const GLYPH = {
+coffee: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+food: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3.5 3.5-3.5 7v3H17',
+bar: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+beer: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+wine: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+shop: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+other: 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+tea: 'M5 11h11v3a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 12h1.5a2 2 0 0 1 0 4H16M8 4c-1 1.2 1 2 0 3.5M12 4c-1 1.2 1 2 0 3.5',
+sake: 'M5 8h14l-2 11H7zM5 8l2-3h10l2 3',
+spirit: 'M4 4h16l-8 9zM12 13v7M8 20h8'
+};
+// A place whose kind the five filters do not hold takes its glyph from its type's own words.
+const glyphFor = (k, cat) => {
+const c = String(cat || '').toLowerCase();
+if (/tea/.test(c)) return GLYPH.tea;
+if (/izakaya|sake/.test(c)) return GLYPH.sake;
+if (/whisk|distill|spirit/.test(c)) return GLYPH.spirit;
+if (/gastropub|bistro|grill/.test(c)) return GLYPH.food;
+return GLYPH[k];
+};
+
+const DOCK = { peek: 136, half: 334, list: 436, add: 468, addTall: 610, vh: 780 };
+const STRIP = { w: 358, h: 180 };
+// CAST:begin full
+// Fixture `full`, as test@test.com: casts/full.json + casts/full.rows.json (places, tier_list_items of
+// "Every place I've been, ranked", place_google_enrichments, menu_scans, place_menu_items, item_match_suggestions,
+// cellar_items, item_reviews). Approved places nearest first; x/y only for places inside the 720x900 map.
+// HOME's position (GEO.you) is the centroid of me's Madison places: no table holds a position. No basemap.
+const HOME = "Home Cellar";
+const GEO = {"xPerLng":46701.19035957396,"x0":4174531.074814864,"yPerLat":-52528.7302841755,"y0":2263289.9305310817,"you":[43.0793,-89.3804]};
+const DATA = {"map":{"dark":"","light":"","you":[360,389]},"places":[{"i":"61cb7ee2","n":"The Gilded Lily","c":["cocktail_bar"],"a":"350 E Johnson St","ci":"Madison","r":"WI","cc":"US","d":35,"x":347.4,"y":376.4,"b":5,"ps":9,"on":"2026-02-08","s":"Ask for the bartender's pick; it is usually right."},{"i":"845c14e9","n":"Little Sprout Coffee","c":["coffee_shop"],"a":"451 E Johnson St","ci":"Madison","r":"WI","cc":"US","d":187,"x":425.4,"y":319.1,"b":2,"ps":17,"on":"2026-09-19","s":"Good pastries, and the line moves fast."},{"i":"1de89f3f","n":"Badger Lantern Pub","c":["pub"],"a":"658 Williamson St","ci":"Madison","r":"WI","cc":"US","d":343,"x":555.7,"y":369.6,"b":5,"ps":7,"on":"2026-02-23","s":"Rotating taps and a short food menu."},{"i":"89cbf5d1","n":"Pearl Street Teahouse","c":["tea_house"],"a":"550 E Johnson St","ci":"Madison","r":"WI","cc":"US","d":366,"x":503.4,"y":262.4,"b":3,"ps":23,"on":"2026-04-14","s":"Loose-leaf tins on the wall and a quiet back room."},{"i":"d1cefe77","n":"Copper Still Cocktail Room","c":["cocktail_bar"],"a":"118 King St","ci":"Madison","r":"WI","cc":"US","d":502,"x":149.8,"y":551.8,"s":"Low-lit bar off the Square; stirred drinks and a deep amaro shelf."},{"i":"12ba3af1","n":"Mendota Beer Garden","c":["beer_garden"],"a":"651 E Johnson St","ci":"Madison","r":"WI","cc":"US","d":546,"x":580.9,"y":205.7,"b":3,"ps":39,"on":"2026-07-16","s":"Busy on weekends; go early for a seat at the bar."},{"i":"b1e23750","n":"Lucky Penny Lounge","c":["cocktail_bar"],"a":"777 Williamson St","ci":"Madison","r":"WI","cc":"US","d":582,"x":676.6,"y":299.7,"b":3,"ps":20,"on":"2026-11-23","s":"Small room, long list, friendly staff."},{"i":"54050d6e","n":"Two Lakes Taproom","c":["beer_bar"],"a":"750 E Johnson St","ci":"Madison","r":"WI","cc":"US","d":728,"x":658.9,"y":148.4,"b":2,"ps":4,"on":"2026-05-07","s":"Busy on weekends; go early for a seat at the bar."},{"i":"2eb620ca","n":"Isthmus Bottle Shop","c":["liquor_store","wine_shop"],"a":"1340 E Washington Ave","ci":"Madison","r":"WI","cc":"US","d":752,"s":"Small shop, big Old World wine section, Saturday tastings."},{"i":"e4a592e3","n":"Yahara River Brewing","c":["brewery","taproom"],"a":"142 State St","ci":"Madison","r":"WI","cc":"US","d":779,"x":16.7,"y":625.4,"b":3,"ps":21,"on":"2026-09-11","s":"Busy on weekends; go early for a seat at the bar."},{"i":"30872e6a","n":"Larkspur Wine Room","c":["wine_bar"],"a":"1450 Williamson St","ci":"Madison","r":"WI","cc":"US","d":818,"s":"A narrow wine bar with a long by-the-glass list.","st":"CLOSED_PERMANENTLY"},{"i":"c7fbc556","n":"Bean There Café","c":["coffee_shop"],"a":"892 Williamson St","ci":"Madison","r":"WI","cc":"US","d":831,"b":3,"ps":10,"on":"2026-11-13","s":"Roasts on site on Tuesdays; the whole block smells of it."},{"i":"c796636d","n":"Corkscrew & Cleaver","c":["restaurant"],"a":"227 State St","ci":"Madison","r":"WI","cc":"US","d":876,"b":4,"ps":4,"on":"2026-07-25","s":"A short list by the glass that changes every week."},{"i":"7d9a7eab","n":"Fennel Street Coffee Cart","c":["coffee_shop"],"ci":"","r":"","cc":"US","d":903,"x":397.4,"y":814.5,"s":"A coffee cart that parks by the lake on weekend mornings."},{"i":"3834243e","n":"Third Wave Bakehouse","c":["coffee_shop"],"a":"308 State St","ci":"Madison","r":"WI","cc":"US","d":978,"b":2,"ps":7,"on":"2026-03-15","s":"Good pastries, and the line moves fast."},{"i":"99af21c1","n":"The Driftless Dram","c":["whiskey_bar"],"a":"393 State St","ci":"Madison","r":"WI","cc":"US","d":1085,"b":4,"ps":8,"on":"2025-12-06","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"80e2c4c0","n":"Willy Street Wine & Spirits","c":["liquor_store","wine_shop"],"a":"1009 Williamson St","ci":"Madison","r":"WI","cc":"US","d":1085,"b":4,"ps":3,"on":"2026-03-22","s":"A short list by the glass that changes every week."},{"i":"93dae6a9","n":"Lakeside Tap House","c":["beer_bar"],"a":"402 W Gorman St","ci":"Madison","r":"WI","cc":"US","d":1103,"s":"Thirty taps, a patio over the water, and a Belgian bottle list."},{"i":"e61d5503","n":"Cardinal Bar & Grill","c":["pub"],"a":"476 State St","ci":"Madison","r":"WI","cc":"US","d":1194,"b":4,"ps":10,"on":"2026-07-21","s":"Rotating taps and a short food menu."},{"i":"0de4e854","n":"Hilltop Kitchen & Bar","c":["restaurant"],"a":"559 State St","ci":"Madison","r":"WI","cc":"US","d":1306,"b":3,"ps":13,"on":"2026-07-26","s":"A short list by the glass that changes every week."},{"i":"690b9140","n":"Kettle & Kiln Coffee","c":["coffee_shop"],"a":"655 State St","ci":"Madison","r":"WI","cc":"US","d":1338,"s":"Light-roast pour-overs and a rotating single-origin."},{"i":"11708b57","n":"Union Corners Tavern","c":["pub"],"a":"1126 Williamson St","ci":"Madison","r":"WI","cc":"US","d":1339,"b":3,"ps":1,"on":"2026-01-14","s":"A patio in summer and a fireplace in winter."},{"i":"d7f124f0","n":"Saint Agnes Cocktail Club","c":["cocktail_bar"],"a":"1243 Williamson St","ci":"Madison","r":"WI","cc":"US","d":1594,"b":5,"ps":1,"on":"2026-07-16","s":"Ask for the bartender's pick; it is usually right."},{"i":"d47c3f24","n":"Sakura Izakaya","c":["izakaya","sake_bar"],"a":"1012 Regent St","ci":"Madison","r":"WI","cc":"US","d":1938,"s":"Yakitori and forty sakes by the glass."},{"i":"e4547f67","n":"Hollow Oak Brewing","c":["brewery","taproom"],"a":"2210 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":2596,"s":"Neighborhood brewery: hazy IPAs, a farmhouse saison, and a fresh-hop release every fall."},{"i":"0db010dd","n":"Old Sauk Taphouse","c":["beer_bar"],"a":"1966 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":2622,"b":3,"ps":34,"on":"2026-09-17","s":"Busy on weekends; go early for a seat at the bar."},{"i":"04ca632c","n":"Vin Rouge","c":["wine_bar"],"a":"2101 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":2823,"b":3,"ps":17,"on":"2025-12-05","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"f9916c99","n":"Ironhorse Roasters","c":["coffee_shop","coffee_roastery"],"a":"2234 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":3023,"b":3,"ps":18,"on":"2026-05-30","s":"Pour-over bar and a few tables by the window."},{"i":"a02a1f2a","n":"Monona Bay Brewing Co.","c":["brewery","taproom"],"a":"1876 Monroe St","ci":"Madison","r":"WI","cc":"US","d":3040,"b":1,"ps":20,"on":"2026-08-15","s":"Rotating taps and a short food menu."},{"i":"a0199df1","n":"Capitol Square Liquors","c":["liquor_store","wine_shop"],"a":"2367 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":3224,"b":1,"ps":16,"on":"2026-04-02","s":"A short list by the glass that changes every week."},{"i":"8b2c64ec","n":"Atwood Supper Club","c":["restaurant"],"a":"2027 Monroe St","ci":"Madison","r":"WI","cc":"US","d":3249,"b":2,"ps":11,"on":"2025-12-15","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"db00f0dd","n":"Fox & Fiddle","c":["pub"],"a":"2500 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":3426,"b":2,"ps":2,"on":"2026-06-28","s":"Busy on weekends; go early for a seat at the bar."},{"i":"79095b68","n":"Tanuki","c":["izakaya","sake_bar"],"a":"2176 Monroe St","ci":"Madison","r":"WI","cc":"US","d":3458,"b":3,"ps":33,"on":"2026-01-15","s":"Sake by the glass and small plates late into the night."},{"i":"8afaa205","n":"Lindenwood Bistro","c":["restaurant"],"a":"2635 Atwood Ave","ci":"Madison","r":"WI","cc":"US","d":3627,"b":3,"ps":41,"on":"2025-12-11","s":"Small room, long list, friendly staff."},{"i":"4c37d540","n":"Spruce & Thistle","c":["gastropub"],"a":"2327 Monroe St","ci":"Madison","r":"WI","cc":"US","d":3668,"b":2,"ps":12,"on":"2026-09-25","s":"A patio in summer and a fireplace in winter."},{"i":"5ed4be9f","n":"Brickyard Distilling","c":["distillery"],"a":"2476 Monroe St","ci":"Madison","r":"WI","cc":"US","d":3878,"b":1,"ps":10,"on":"2026-03-16","s":"Ask for the bartender's pick; it is usually right."},{"i":"e5a35b3b","n":"Picnic Point Coffee","c":["coffee_shop"],"a":"2627 Monroe St","ci":"Madison","r":"WI","cc":"US","d":4088,"b":4,"ps":2,"on":"2025-12-14","s":"Roasts on site on Tuesdays; the whole block smells of it."},{"i":"14376472","n":"Bluff Street Bistro","c":["restaurant"],"a":"1126 N Old World 3rd St","ci":"Milwaukee","r":"WI","cc":"US","d":119156,"b":1,"ps":6,"on":"2026-04-24","s":"Small room, long list, friendly staff."},{"i":"deb45a07","n":"La Petite Cave","c":["wine_bar"],"a":"1077 N Old World 3rd St","ci":"Milwaukee","r":"WI","cc":"US","d":119159,"b":3,"ps":40,"on":"2026-07-17","s":"A short list by the glass that changes every week."},{"i":"6df4e3e6","n":"Five Points Pub","c":["pub"],"a":"1026 N Old World 3rd St","ci":"Milwaukee","r":"WI","cc":"US","d":119162,"b":4,"ps":9,"on":"2026-04-11","s":"Busy on weekends; go early for a seat at the bar."},{"i":"84c640aa","n":"Harbor Light Roasters","c":["coffee_shop","coffee_roastery"],"a":"977 N Old World 3rd St","ci":"Milwaukee","r":"WI","cc":"US","d":119165,"b":1,"ps":3,"on":"2026-07-10","s":"Pour-over bar and a few tables by the window."},{"i":"cfbca30c","n":"Kinnickinnic Kitchen","c":["restaurant"],"a":"926 N Old World 3rd St","ci":"Milwaukee","r":"WI","cc":"US","d":119168,"b":4,"ps":7,"on":"2026-03-26","s":"A short list by the glass that changes every week."},{"i":"0c9bf3b0","n":"Bay View Brewing Collective","c":["brewery","taproom"],"a":"158 S 2nd St","ci":"Milwaukee","r":"WI","cc":"US","d":119384,"b":3,"ps":24,"on":"2026-04-20","s":"A patio in summer and a fireplace in winter."},{"i":"d93b3b2c","n":"Third Ward Spirits","c":["liquor_store","wine_shop"],"a":"277 S 2nd St","ci":"Milwaukee","r":"WI","cc":"US","d":119393,"b":2,"ps":18,"on":"2026-06-29","s":"A short list by the glass that changes every week."},{"i":"1ca1c50e","n":"Golden Crane Tea Room","c":["tea_house"],"a":"392 S 2nd St","ci":"Milwaukee","r":"WI","cc":"US","d":119401,"b":3,"ps":36,"on":"2026-07-30","s":"Loose-leaf tins on the wall and a quiet back room."},{"i":"6d380445","n":"Menomonee Valley Distillery","c":["distillery"],"a":"509 S 2nd St","ci":"Milwaukee","r":"WI","cc":"US","d":119410,"b":2,"ps":19,"on":"2026-03-22","s":"Ask for the bartender's pick; it is usually right."},{"i":"22d947c6","n":"Northpoint Café","c":["coffee_shop"],"a":"626 S 2nd St","ci":"Milwaukee","r":"WI","cc":"US","d":119419,"b":1,"ps":15,"on":"2026-11-30","s":"Pour-over bar and a few tables by the window."},{"i":"9ad77762","n":"Riverwest Alehouse","c":["pub"],"a":"658 N Water St","ci":"Milwaukee","r":"WI","cc":"US","d":119504,"b":2,"ps":9,"on":"2026-11-14","s":"Rotating taps and a short food menu."},{"i":"7f627f27","n":"Brady Street Wine Cellar","c":["liquor_store","wine_shop"],"a":"777 N Water St","ci":"Milwaukee","r":"WI","cc":"US","d":119505,"b":3,"ps":19,"on":"2026-07-12","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"4e45e0a7","n":"Shiroi","c":["izakaya","sake_bar"],"a":"892 N Water St","ci":"Milwaukee","r":"WI","cc":"US","d":119505,"b":1,"ps":7,"on":"2026-04-26","s":"Sake by the glass and small plates late into the night."},{"i":"2fb25219","n":"Juneau Whiskey Room","c":["whiskey_bar"],"a":"1009 N Water St","ci":"Milwaukee","r":"WI","cc":"US","d":119506,"b":5,"ps":5,"on":"2026-11-17","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"bd3d18ef","n":"Copper Kettle Supper Club","c":["restaurant"],"a":"1126 N Water St","ci":"Milwaukee","r":"WI","cc":"US","d":119507,"b":1,"ps":18,"on":"2026-08-08","s":"Small room, long list, friendly staff."},{"i":"b33f6fa4","n":"The Night Owl","c":["cocktail_bar"],"a":"1243 N Water St","ci":"Milwaukee","r":"WI","cc":"US","d":119508,"b":3,"ps":6,"on":"2026-03-25","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"96d7b593","n":"Cream City Brewing","c":["brewery","taproom"],"a":"1066 E Brady St","ci":"Milwaukee","r":"WI","cc":"US","d":120221,"b":3,"ps":14,"on":"2026-06-19","s":"A patio in summer and a fireplace in winter."},{"i":"692375ce","n":"Old World Taphouse","c":["beer_bar"],"a":"2166 S Kinnickinnic Ave","ci":"Milwaukee","r":"WI","cc":"US","d":120315,"b":3,"ps":29,"on":"2026-04-07","s":"Rotating taps and a short food menu."},{"i":"3ff588cd","n":"The Iron Gate","c":["cocktail_bar"],"a":"1201 E Brady St","ci":"Milwaukee","r":"WI","cc":"US","d":120397,"b":4,"ps":12,"on":"2026-06-05","s":"Ask for the bartender's pick; it is usually right."},{"i":"5fca96f4","n":"Velvet Hour","c":["cocktail_bar"],"a":"2301 S Kinnickinnic Ave","ci":"Milwaukee","r":"WI","cc":"US","d":120406,"b":2,"ps":14,"on":"2026-05-25","s":"Ask for the bartender's pick; it is usually right."},{"i":"56923c9b","n":"Ninebark Café","c":["coffee_shop"],"a":"2434 S Kinnickinnic Ave","ci":"Milwaukee","r":"WI","cc":"US","d":120497,"b":3,"ps":12,"on":"2026-01-11","s":"Pour-over bar and a few tables by the window."},{"i":"f7c4c356","n":"Kettle Moraine Coffee","c":["coffee_shop"],"a":"1334 E Brady St","ci":"Milwaukee","r":"WI","cc":"US","d":120573,"b":1,"ps":2,"on":"2026-05-21","s":"Pour-over bar and a few tables by the window."},{"i":"df23af86","n":"Lindenhof Biergarten","c":["beer_garden"],"a":"2567 S Kinnickinnic Ave","ci":"Milwaukee","r":"WI","cc":"US","d":120590,"b":3,"ps":27,"on":"2026-11-05","s":"A patio in summer and a fireplace in winter."},{"i":"1ba64fb2","n":"Tannery Taproom","c":["beer_bar"],"a":"2700 S Kinnickinnic Ave","ci":"Milwaukee","r":"WI","cc":"US","d":120682,"b":3,"ps":5,"on":"2026-06-15","s":"Busy on weekends; go early for a seat at the bar."},{"i":"5ef513ad","n":"Hob & Hearth","c":["gastropub"],"a":"1467 E Brady St","ci":"Milwaukee","r":"WI","cc":"US","d":120749,"b":2,"ps":5,"on":"2026-09-03","s":"A patio in summer and a fireplace in winter."},{"i":"97a6791e","n":"Steeple & Stein","c":["beer_bar"],"a":"2835 S Kinnickinnic Ave","ci":"Milwaukee","r":"WI","cc":"US","d":120774,"b":5,"ps":10,"on":"2026-06-17","s":"A patio in summer and a fireplace in winter."},{"i":"ceca462f","n":"Brass Rail Saloon","c":["pub"],"a":"1600 E Brady St","ci":"Milwaukee","r":"WI","cc":"US","d":120925,"b":4,"ps":11,"on":"2026-04-22","s":"Rotating taps and a short food menu."},{"i":"20cdd051","n":"Polonia Tavern","c":["pub"],"a":"1735 E Brady St","ci":"Milwaukee","r":"WI","cc":"US","d":121101,"b":1,"ps":12,"on":"2026-04-21","s":"Rotating taps and a short food menu."},{"i":"12c611f6","n":"Humboldt Bottle Co.","c":["liquor_store","wine_shop"],"a":"5551 N Clark St","ci":"Chicago","r":"IL","cc":"US","d":185799,"b":2,"ps":13,"on":"2026-02-28","s":"A short list by the glass that changes every week."},{"i":"aef35ea0","n":"Taverna Kyma","c":["restaurant"],"a":"5450 N Clark St","ci":"Chicago","r":"IL","cc":"US","d":185938,"b":3,"ps":15,"on":"2026-04-23","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"56245ae0","n":"Sedgwick Ale Room","c":["pub"],"a":"5351 N Clark St","ci":"Chicago","r":"IL","cc":"US","d":186078,"b":3,"ps":31,"on":"2026-10-07","s":"Busy on weekends; go early for a seat at the bar."},{"i":"74de1083","n":"Kanpai House","c":["izakaya","sake_bar"],"a":"5250 N Clark St","ci":"Chicago","r":"IL","cc":"US","d":186218,"b":3,"ps":30,"on":"2026-11-24","s":"Sake by the glass and small plates late into the night."},{"i":"4ce61337","n":"Ukrainian Village Liquors","c":["liquor_store","wine_shop"],"a":"5151 N Clark St","ci":"Chicago","r":"IL","cc":"US","d":186358,"b":3,"ps":2,"on":"2026-10-26","s":"A short list by the glass that changes every week."},{"i":"c553c645","n":"Damen Avenue Taproom","c":["beer_bar"],"a":"5050 N Clark St","ci":"Chicago","r":"IL","cc":"US","d":186498,"b":1,"ps":17,"on":"2026-01-01","s":"Rotating taps and a short food menu."},{"i":"41f515d1","n":"Ashland Avenue Tap","c":["beer_bar"],"a":"2417 N Milwaukee Ave","ci":"Chicago","r":"IL","cc":"US","d":188461,"b":1,"ps":13,"on":"2026-11-10","s":"Busy on weekends; go early for a seat at the bar."},{"i":"51132930","n":"Wrigley Corner Pub","c":["pub"],"a":"3676 N Southport Ave","ci":"Chicago","r":"IL","cc":"US","d":188663,"b":2,"ps":21,"on":"2026-05-02","s":"Busy on weekends; go early for a seat at the bar."},{"i":"812232bd","n":"Lincoln Square Biergarten","c":["beer_garden"],"a":"3593 N Southport Ave","ci":"Chicago","r":"IL","cc":"US","d":188778,"b":1,"ps":5,"on":"2026-01-19","s":"A patio in summer and a fireplace in winter."},{"i":"6a1bb3d1","n":"Jade Leaf Tea House","c":["tea_house"],"a":"3508 N Southport Ave","ci":"Chicago","r":"IL","cc":"US","d":188894,"b":1,"ps":21,"on":"2026-05-14","s":"Loose-leaf tins on the wall and a quiet back room."},{"i":"92ac8fb5","n":"Bramble & Bone","c":["restaurant"],"a":"2250 N Milwaukee Ave","ci":"Chicago","r":"IL","cc":"US","d":188902,"b":1,"ps":0,"on":"2025-12-24","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"380f3160","n":"Fulton Grind","c":["coffee_shop"],"a":"3427 N Southport Ave","ci":"Chicago","r":"IL","cc":"US","d":189009,"b":1,"ps":19,"on":"2026-02-08","s":"Roasts on site on Tuesdays; the whole block smells of it."},{"i":"41af1059","n":"Pilsen Yards Brewing","c":["brewery","taproom"],"a":"3342 N Southport Ave","ci":"Chicago","r":"IL","cc":"US","d":189125,"b":1,"ps":8,"on":"2026-06-27","s":"Busy on weekends; go early for a seat at the bar."},{"i":"1b3539eb","n":"Division Street Whiskey Club","c":["whiskey_bar"],"a":"2085 N Milwaukee Ave","ci":"Chicago","r":"IL","cc":"US","d":189344,"b":3,"ps":32,"on":"2026-05-24","s":"Ask for the bartender's pick; it is usually right."},{"i":"b11a2d2e","n":"Southport Coffee Co.","c":["coffee_shop"],"a":"1916 N Milwaukee Ave","ci":"Chicago","r":"IL","cc":"US","d":189787,"b":2,"ps":15,"on":"2025-12-30","s":"Good pastries, and the line moves fast."},{"i":"eabe877b","n":"The Velvet Rope","c":["cocktail_bar"],"a":"1751 N Milwaukee Ave","ci":"Chicago","r":"IL","cc":"US","d":190228,"b":4,"ps":6,"on":"2026-06-12","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"54ae9643","n":"Logan Hound Tavern","c":["pub"],"a":"1584 N Milwaukee Ave","ci":"Chicago","r":"IL","cc":"US","d":190670,"b":1,"ps":22,"on":"2026-11-03","s":"Busy on weekends; go early for a seat at the bar."},{"i":"c8db9bf4","n":"Lakeview Tea & Coffee","c":["coffee_shop"],"a":"2235 W Division St","ci":"Chicago","r":"IL","cc":"US","d":190983,"b":3,"ps":8,"on":"2026-10-06","s":"Good pastries, and the line moves fast."},{"i":"7c3d8d90","n":"Bucktown Bistro","c":["restaurant"],"a":"2100 W Division St","ci":"Chicago","r":"IL","cc":"US","d":191175,"b":2,"ps":6,"on":"2026-08-09","s":"A short list by the glass that changes every week."},{"i":"7c80fc43","n":"Kinzie Distilling","c":["distillery"],"a":"1967 W Division St","ci":"Chicago","r":"IL","cc":"US","d":191367,"b":2,"ps":0,"on":"2026-03-13","s":"Small room, long list, friendly staff."},{"i":"a12d233d","n":"Clark Street Roasters","c":["coffee_shop","coffee_roastery"],"a":"1834 W Division St","ci":"Chicago","r":"IL","cc":"US","d":191558,"b":5,"ps":0,"on":"2026-04-16","s":"Pour-over bar and a few tables by the window."},{"i":"ab65a8c4","n":"Midnight Circus","c":["cocktail_bar"],"a":"1701 W Division St","ci":"Chicago","r":"IL","cc":"US","d":191751,"b":5,"ps":2,"on":"2026-07-13","s":"Ask for the bartender's pick; it is usually right."},{"i":"156b25ad","n":"Wicker & Vine","c":["wine_bar"],"a":"1566 W Division St","ci":"Chicago","r":"IL","cc":"US","d":191943,"b":1,"ps":1,"on":"2026-08-04","s":"Small room, long list, friendly staff."},{"i":"2b3f702f","n":"The Gilded Pigeon","c":["cocktail_bar"],"a":"1176 W Randolph St","ci":"Chicago","r":"IL","cc":"US","d":194023,"b":3,"ps":26,"on":"2026-11-07","s":"Small room, long list, friendly staff."},{"i":"5fa04c50","n":"Saint Lazarus","c":["gastropub"],"a":"1093 W Randolph St","ci":"Chicago","r":"IL","cc":"US","d":194139,"b":3,"ps":0,"on":"2026-08-13","s":"Busy on weekends; go early for a seat at the bar."},{"i":"f4f24b39","n":"Hinoki Sake Bar","c":["izakaya","sake_bar"],"a":"1008 W Randolph St","ci":"Chicago","r":"IL","cc":"US","d":194255,"b":3,"ps":16,"on":"2026-06-24","s":"Sake by the glass and small plates late into the night."},{"i":"4e8c7304","n":"Andersonville Wine Shop","c":["liquor_store","wine_shop"],"a":"927 W Randolph St","ci":"Chicago","r":"IL","cc":"US","d":194371,"b":1,"ps":4,"on":"2026-08-27","s":"Small room, long list, friendly staff."},{"i":"7549fe11","n":"Blue Line Brewing","c":["brewery","taproom"],"a":"842 W Randolph St","ci":"Chicago","r":"IL","cc":"US","d":194487,"b":2,"ps":10,"on":"2026-06-21","s":"Busy on weekends; go early for a seat at the bar."},{"i":"c898a53a","n":"Pine & Paddle","c":["beer_bar"],"a":"3335 Lyndale Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":374821,"b":4,"ps":1,"on":"2026-01-27","s":"Rotating taps and a short food menu."},{"i":"7e916eb2","n":"Linden Hills Bistro","c":["restaurant"],"a":"3200 Lyndale Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":374964,"b":3,"ps":7,"on":"2026-10-27","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"6284aaf2","n":"Nicollet Whiskey Bar","c":["whiskey_bar"],"a":"3067 Lyndale Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":375107,"b":2,"ps":1,"on":"2026-10-23","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"e01ecf9f","n":"Loring Park Coffee","c":["coffee_shop"],"a":"2934 Lyndale Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":375250,"b":2,"ps":20,"on":"2026-08-24","s":"Good pastries, and the line moves fast."},{"i":"0fc3c604","n":"The Northern Light","c":["cocktail_bar"],"a":"2801 Lyndale Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":375394,"b":4,"ps":0,"on":"2026-01-22","s":"Ask for the bartender's pick; it is usually right."},{"i":"bcfffe93","n":"Nordeast Brewing Co.","c":["brewery","taproom"],"a":"2666 Lyndale Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":375537,"b":3,"ps":11,"on":"2026-01-19","s":"Busy on weekends; go early for a seat at the bar."},{"i":"f74e48a3","n":"Stone Arch Tavern","c":["pub"],"a":"1050 W Lake St","ci":"Minneapolis","r":"MN","cc":"US","d":375573,"b":1,"ps":9,"on":"2026-03-21","s":"Rotating taps and a short food menu."},{"i":"e048fabb","n":"Uptown Wine & Spirits","c":["liquor_store","wine_shop"],"a":"1151 W Lake St","ci":"Minneapolis","r":"MN","cc":"US","d":375667,"b":3,"ps":37,"on":"2026-06-16","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"bb631405","n":"Matsu","c":["izakaya","sake_bar"],"a":"1250 W Lake St","ci":"Minneapolis","r":"MN","cc":"US","d":375761,"b":3,"ps":9,"on":"2026-03-02","s":"Sake by the glass and small plates late into the night."},{"i":"596e0d52","n":"Elmwood Beer Garden","c":["beer_garden"],"a":"1351 W Lake St","ci":"Minneapolis","r":"MN","cc":"US","d":375856,"b":2,"ps":3,"on":"2026-05-11","s":"Busy on weekends; go early for a seat at the bar."},{"i":"74fc872c","n":"Mill City Taproom","c":["beer_bar"],"a":"1866 Central Ave NE","ci":"Minneapolis","r":"MN","cc":"US","d":375933,"b":3,"ps":28,"on":"2026-04-13","s":"Rotating taps and a short food menu."},{"i":"3662b0d5","n":"The Wandering Moose","c":["pub"],"a":"2951 Hennepin Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":375937,"b":2,"ps":16,"on":"2026-11-20","s":"Rotating taps and a short food menu."},{"i":"23ef0fb2","n":"Como Avenue Coffee","c":["coffee_shop"],"a":"1450 W Lake St","ci":"Minneapolis","r":"MN","cc":"US","d":375951,"b":4,"ps":13,"on":"2026-03-03","s":"Pour-over bar and a few tables by the window."},{"i":"469033a5","n":"Bitter Root Lounge","c":["cocktail_bar"],"a":"2001 Central Ave NE","ci":"Minneapolis","r":"MN","cc":"US","d":376020,"b":3,"ps":25,"on":"2026-11-15","s":"Ask for the bartender's pick; it is usually right."},{"i":"cf44e522","n":"Kingfield Kitchen","c":["restaurant"],"a":"2850 Hennepin Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":376020,"b":3,"ps":22,"on":"2026-02-21","s":"A short list by the glass that changes every week."},{"i":"80d59dbf","n":"Lotus Tea Room","c":["tea_house"],"a":"2751 Hennepin Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":376104,"b":1,"ps":14,"on":"2026-11-20","s":"Loose-leaf tins on the wall and a quiet back room."},{"i":"accd15fb","n":"Paper Boat Coffee","c":["coffee_shop"],"a":"2134 Central Ave NE","ci":"Minneapolis","r":"MN","cc":"US","d":376106,"b":3,"ps":35,"on":"2026-03-13","s":"Roasts on site on Tuesdays; the whole block smells of it."},{"i":"c418d8ee","n":"Hiawatha Liquors","c":["liquor_store","wine_shop"],"a":"2650 Hennepin Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":376188,"b":1,"ps":11,"on":"2026-05-06","s":"Quiet weekday afternoons, good for a slow glass."},{"i":"4179e712","n":"Twin Rivers Distillery","c":["distillery"],"a":"2267 Central Ave NE","ci":"Minneapolis","r":"MN","cc":"US","d":376193,"b":3,"ps":3,"on":"2026-06-15","s":"Ask for the bartender's pick; it is usually right."},{"i":"a428a7cd","n":"Lyndale Tap","c":["beer_bar"],"a":"150 Washington Ave N","ci":"Minneapolis","r":"MN","cc":"US","d":376234,"b":5,"ps":8,"on":"2026-06-11","s":"Rotating taps and a short food menu."},{"i":"4faf78c9","n":"Minnehaha Pub","c":["pub"],"a":"2551 Hennepin Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":376271,"b":4,"ps":5,"on":"2026-03-19","s":"Rotating taps and a short food menu."},{"i":"5356e7e6","n":"Dinkytown Tavern","c":["pub"],"a":"2400 Central Ave NE","ci":"Minneapolis","r":"MN","cc":"US","d":376280,"b":2,"ps":8,"on":"2026-07-16","s":"Rotating taps and a short food menu."},{"i":"e9f73154","n":"North Loop Brewing","c":["brewery","taproom"],"a":"2450 Hennepin Ave S","ci":"Minneapolis","r":"MN","cc":"US","d":376354,"b":5,"ps":4,"on":"2026-06-28","s":"A patio in summer and a fireplace in winter."},{"i":"a1c96efb","n":"The Lantern Room","c":["cocktail_bar"],"a":"2535 Central Ave NE","ci":"Minneapolis","r":"MN","cc":"US","d":376366,"b":5,"ps":3,"on":"2025-12-24","s":"Ask for the bartender's pick; it is usually right."},{"i":"96f7711a","n":"Vineland Wine Bar","c":["wine_bar"],"a":"251 Washington Ave N","ci":"Minneapolis","r":"MN","cc":"US","d":376382,"b":5,"ps":6,"on":"2026-04-05","s":"Small room, long list, friendly staff."},{"i":"2efea4e2","n":"Blackbird Roasting Co.","c":["coffee_shop","coffee_roastery"],"a":"350 Washington Ave N","ci":"Minneapolis","r":"MN","cc":"US","d":376530,"b":4,"ps":14,"on":"2026-07-11","s":"Roasts on site on Tuesdays; the whole block smells of it."},{"i":"d59bad7f","n":"Copper Hen","c":["gastropub"],"a":"451 Washington Ave N","ci":"Minneapolis","r":"MN","cc":"US","d":376677,"b":3,"ps":4,"on":"2026-01-01","s":"Rotating taps and a short food menu."},{"i":"7039ff2b","n":"Seward Supper Club","c":["restaurant"],"a":"550 Washington Ave N","ci":"Minneapolis","r":"MN","cc":"US","d":376825,"b":3,"ps":38,"on":"2026-05-02","s":"Quiet weekday afternoons, good for a slow glass."}]};
+const VEN = "d1cefe77";
+const FUEL = "30872e6a";
+const LIST = "Every place I've been, ranked";
+const TODAY = "2026-12-02";
+const COUNTS = {"1":23,"2":22,"3":42,"4":15,"5":11};
+const PLAIN = {"bar":1,"cafe":1,"coffee":1,"the":1,"chicago":1,"madison":1,"milwaukee":1,"minneapolis":1,"pub":1,"restaurant":1,"grill":1,"tap":1,"house":1,"and":1,"of":1};
+// The completed menu scan at Lakeside Tap House: why a line suits me is the rows' (cellar_items, item_reviews).
+const SAMPLE = {"i":"93dae6a9","n":"Lakeside Tap House","c":["beer_bar"],"a":"402 W Gorman St","ci":"Madison","r":"WI","cc":"US","lat":43.0731,"lng":-89.391,"s":"Thirty taps, a patio over the water, and a Belgian bottle list.","sample":true,"scanAgo":8,"lines":[{"n":"Pliny the Elder","sec":"Draft","pr":9,"t":"beer","note":"Double IPA, 8%","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Saison Dupont","sec":"Bottles","pr":12,"t":"beer","note":"Belgian farmhouse ale, 750ml","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Spotted Cow","sec":"Draft","pr":6,"t":"beer","note":"Farmhouse cream ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Guinness","sec":"Draft","pr":7,"t":"beer","note":"Nitro stout","st":"matched"},{"n":"Two Hearted","sec":"Draft","pr":7,"t":"beer","st":"matched","why":"like","wt":"You rated it 4"},{"n":"Orval","sec":"Bottles","pr":11,"t":"beer","note":"Trappist pale ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Zombie Dust (guest tap)","sec":"Draft","pr":8,"t":"beer","st":"suggested"},{"n":"Celebrator","sec":"Bottles","pr":9,"t":"beer","note":"Doppelbock","st":"suggested"},{"n":"House Kölsch","sec":"Draft","pr":6,"t":"beer","note":"Brewed for us by Hollow Oak","st":"none"},{"n":"Hollow Oak Fresh Hop Pale","sec":"Draft","pr":8,"t":"beer","note":"Seasonal","st":"none"},{"n":"Lakeside Old Fashioned","sec":"Cocktails","pr":12,"t":"cocktail","note":"Bourbon, demerara, house bitters","st":"none"}]};
+// The scan still being read and the one that failed (menu_scans), by their place.
+const SCAN = {"slow":"93dae6a9","failed":"93dae6a9"};
+const REJECT = "We couldn't confirm a bottle shop at this address. Check the street number and add a photo of the storefront.";
+// Places me made (mine: pending review; rejected), and the add form's details, from their rows.
+const FORMS = {"mine":{"n":"Night Heron Mezcaleria","c":["cocktail_bar"],"pin":[47.1,935.3],"street":"27 S Park St","city":"Madison","region":"WI","postal":"53715","country":"US","phone":"","web":"","desc":"New agave bar on Park Street — mezcal flights and a short taco menu."},"rejected":{"n":"Quarry Lane Bottle Shop","c":["liquor_store"],"pin":[1887.1,-388.4],"street":"2310 Atwood Ave","city":"Madison","region":"WI","postal":"53704","country":"US","phone":"","web":"","desc":"Bottles to go."},"details":{"n":"Night Heron Mezcaleria","c":["cocktail_bar"],"pin":[47.1,935.3],"street":"27 S Park St","city":"Madison","region":"WI","postal":"53715","country":"US","phone":"","web":"","desc":"New agave bar on Park Street — mezcal flights and a short taco menu."},"noaddr":{"n":"Fennel Street Coffee Cart","c":["coffee_shop"],"pin":[397.4,814.5],"street":"","city":"","region":"","postal":"","country":"US","phone":"","web":"","desc":"A coffee cart that parks by the lake on weekend mornings."}};
+const STAND_IN = "x_b001.jpg";   // no place has a photo in the seed: this stands in on `photo`, under a board note
+// CAST:end
+const BANDS = [{ k: 5, name: 'Outstanding' }, { k: 4, name: 'Very Good' }, { k: 3, name: 'Good' }, { k: 2, name: 'Mediocre' }, { k: 1, name: 'Bad' }];
+// ---- kit rules §6 (round A · K), pasted as written ------------------------------------------------
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
+  const present = KINDS.filter((k) => kinds[k]);
+  if (present.length < 2) return present.length ? cap(KIND_WORD[present[0]][0]) : '';
+  const top = present.length > 4 ? [...present].sort((a, b) => kinds[b] - kinds[a]).slice(0, 3) : present;
+  const shown = present.filter((k) => top.includes(k));
+  return facts([...shown.map((k) => count(kinds[k], KIND_WORD[k])), present.length > shown.length ? '+' + (present.length - shown.length) + ' more' : '']);
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'place_type:cafe': 'Café', 'place_type:coffee_shop': 'Coffee shop', 'place_type:tea_room': 'Tea room', 'place_type:eat_and_drink': 'Food and drink', 'place_type:smoothie_juice_bar': 'Juice bar',
+  'place_type:texmex_restaurant': 'Tex-Mex restaurant', 'place_type:bar_and_grill_restaurant': 'Bar and grill', 'place_type:breakfast_and_brunch_restaurant': 'Breakfast and brunch', 'place_type:fast_food_restaurant': 'Fast food',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+// one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MONTHS[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+// ---- end of the kit helpers ------------------------------------------------------------------------
+const PLACE = ['place', 'places'];
+const TOTAL = Object.keys(COUNTS).reduce((n, k) => n + COUNTS[k], 0);
+const ACT = { want: 'M7 4h10v16l-5-3.5L7 20z', heart: 'M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z' };
+const GL = {
+  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8',
+  coffee: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+  food: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3.5 3.5-3.5 7v3H17',
+  bar: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+  beer: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+  wine: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+  shop: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+  other: 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  mine: 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  tick: 'M5 12.5l4.5 4.5L19 7.5', dot: 'M12 11.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z', ring: 'M12 4a8 8 0 1 0 8 8',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', alert: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01',
+  star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z',
+  bottle: 'M10 3h4v4l2 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9l2-3zM8 14h8', ask: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01',
+  none: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8 12h8',
+  band: 'M6 9l6 6 6-6', list: 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01', want: 'M7 4h10v16l-5-3.5L7 20z',
+  share: 'M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1', map: 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', chev: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', down: 'M6 9l6 6 6-6'
+};
+const KIND = { mine: 'Mine', coffee: 'Coffee', food: 'Food', bar: 'Bar', beer: 'Beer', wine: 'Wine', shop: 'Shop', other: 'Place' };
+const KIND_OF = { coffee_shop: 'coffee', cafe: 'coffee', tea_room: 'coffee', internet_cafe: 'coffee',
+  bar: 'bar', cocktail_bar: 'bar', pub: 'bar', lounge: 'bar', sports_bar: 'bar', tapas_bar: 'bar', music_venue: 'bar', casino: 'bar', airport_lounge: 'bar',
+  beer_bar: 'beer', brewery: 'beer', beer_garden: 'beer', taproom: 'beer', wine_bar: 'wine', winery: 'wine',
+  liquor_store: 'shop', beverage_store: 'shop', supermarket: 'shop', grocery_store: 'shop', convenience_store: 'shop', organic_grocery_store: 'shop', shopping: 'shop', retail: 'shop', wine_shop: 'shop' };
+// The settled Add a place sheet's six kinds, then the rest of the app's categories behind More kinds.
+const ADD_KINDS = [['coffee_shop', 'coffee'], ['restaurant', 'food'], ['bar', 'bar'], ['beer_bar', 'beer'], ['wine_bar', 'wine'], ['liquor_store', 'shop']];
+const MORE_CATS = ['cafe', 'tea_room', 'bakery', 'cocktail_bar', 'pub', 'lounge', 'sports_bar', 'brewery', 'beer_garden', 'winery', 'beverage_store', 'music_venue'];
+
+function hav(a, b, c, d) {
+  const R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((d - b) * r / 2);
+  return 2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y));
+}
+function toLL(x, y) { return [(y - GEO.y0) / GEO.yPerLat, (x - GEO.x0) / GEO.xPerLng]; }
+// The day of a place's menu scan, in the kit's one date format.
+function scanDate(p) { return dateFact(new Date((dayOf(TODAY).n - p.scanAgo) * 864e5).toISOString().slice(0, 10), TODAY); }
+function kindOf(p) {
+  const c = p.c[0];
+  if (KIND_OF[c]) return KIND_OF[c];
+  if (/restaurant|bakery|donut|bagel|ice_cream|diner|juice|eat_and_drink|catering/.test(c)) return 'food';
+  return 'other';
+}
+function shortDist(d) { return d < 1000 ? Math.round(d) + ' m' : d < 100000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 1000).toLocaleString('en-US') + ' km'; }
+function fmtDate(s) { const p = s.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + Number(p[2]) + ', ' + p[0]; }
+function fold(s) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function words(s) { return fold(s).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !PLAIN[w]); }
+function streetOf(a) { return (a || '').replace(/^[0-9A-Za-z-]*[0-9][0-9A-Za-z-]*\s+/, '').replace(/\s*(#|Ste|Suite|Unit).*$/i, ''); }
+
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.timers = [];
+    this.seq = 0;
+    this.byId = {};
+    for (const p of DATA.places) this.byId[p.i] = p;
+    SAMPLE.d = hav(GEO.you[0], GEO.you[1], SAMPLE.lat, SAMPLE.lng);
+    this.byId[SAMPLE.i] = SAMPLE;
+    this.onMap = DATA.places.filter((p) => p.x !== undefined);
+    this.buildMap();
+    this.scroller = null; this.sheetEl = null;
+    this.setScroller = (el) => { if (el) this.scroller = el; };
+    this.setSheet = (el) => { this.sheetEl = el; if (el && !this.sheetFocused) { this.sheetFocused = true; try { el.focus({ preventScroll: true }); } catch (e) { /* no focus in a static render */ } } };
+    this.state = this.startState(this.props.start ?? 'page');
+  }
+
+  componentDidMount() { this.afterStart(this.props.start ?? 'page'); }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  componentDidUpdate(prev, prevState) {
+    const s = prev.start ?? 'page', n = this.props.start ?? 'page';
+    if (s !== n) { this.timers.forEach(clearTimeout); this.timers = []; this.setState(this.startState(n)); this.afterStart(n); return; }
+    if (prevState && (prevState.scr !== this.state.scr || prevState.pid !== this.state.pid) && this.scroller) this.scroller.scrollTop = 0;
+  }
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  calm() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+  buzz(name) { try { if (navigator.vibrate) navigator.vibrate(HAPTIC[name] || HAPTIC.tick); } catch (e) { /* no vibration here */ } }
+
+  // ---- start states (the `start` tweak) ------------------------------------------------------
+  startState(start) {
+    // A state taller than the screen has a second step, scrolled to its end (RA-13).
+    start = start.replace(/-more$/, '');
+    const s = {
+      shot: start === 'photo',
+      scr: 'page', pid: VEN, from: 'route', loved: {}, visited: {}, want: {}, band: {}, unlisted: {},
+      sheet: null, sheetOut: false, sheetDrag: 0, scan: null, noScan: false, net: 'online', confirm: null,
+      cam: this.camFor(null), glide: false, sel: null, order: [], orderWhat: 'in view', q: '', qAll: false, filt: null,
+      qLoad: false, qSkel: false, qErr: false, panning: false, dockDrag: 0, dockDragging: false, adding: false, f: null, mine: null, toast: null, toastOut: false
+    };
+    if (start === 'sample') s.pid = SAMPLE.i;
+    if (start === 'closed') s.pid = FUEL;
+    if (start === 'mine' || start === 'rejected') { s.mine = this.newMine(this.formOf(start === 'rejected' ? FORMS.rejected : FORMS.mine)); s.pid = 'mine'; if (start === 'rejected') s.mine.review = 'rejected'; }
+    if (start === 'offline') s.net = 'offline';
+    if (start === 'noscan') s.noScan = true;
+    if (start === 'scan-slow') { s.pid = SCAN.slow; s.scan = { pid: SCAN.slow, step: 1, slow: true }; }
+    if (start === 'scan-failed') { s.pid = SCAN.failed; s.scan = { pid: SCAN.failed, failed: true }; }
+    if (start === 'map' || start === 'gone' || start === 'link') s.scr = 'map';
+    if (start === 'drawer-load' || start === 'drawer-error') {
+      const cam = this.camFor(this.byId[VEN], DOCK.half);
+      Object.assign(s, { scr: 'map', sel: VEN, order: this.orderAt(cam), cam });
+      if (start === 'drawer-load') { s.qLoad = true; s.qSkel = true; } else s.qErr = true;
+    }
+    if (start === 'create') { s.scr = 'map'; s.adding = true; s.f = this.newForm('', [], this.spotOf(s.cam, DOCK.add)); }
+    if (start === 'details' || start === 'details-noaddr') {
+      s.scr = 'details'; s.adding = true; s.f = this.formOf(start === 'details-noaddr' ? FORMS.noaddr : FORMS.details); s.f.match = 'none';
+      if (start === 'details-noaddr') Object.assign(s.f, { street: '', noAddr: true, fromPin: false });
+    }
+    return s;
+  }
+  afterStart(start) {
+    if (/-more$/.test(start)) [0, 80, 300].forEach((ms) => this.later(() => { if (this.scroller) this.scroller.scrollTop = this.scroller.scrollHeight; }, ms));
+    start = start.replace(/-more$/, '');
+    if (start === 'gone') this.later(() => this.toast('That place isn’t on the map anymore'), 300);
+    if (start === 'link') this.later(() => this.toMap(VEN), 500);
+  }
+
+  // ---- the map, as screens/Map draws it (RA-10) -------------------------------------------------
+  // paint(), dimsOf(), labSize(), declutter(), labAt() and pinOf() below are that board's, unchanged.
+  buildMap() {
+    this.G = MAPG;
+    const near = DATA.places.slice().sort((a, b) => a.d - b.d)[0];
+    this.town = near ? near.ci : '';
+    this.MP = this.onMap.map((p) => this.dressPin(p));
+    this.base = this.paint(MAPG, this.MP);
+  }
+  dressPin(p) {
+    const k = kindOf(p);
+    return { i: p.i, n: p.n, x: p.x, y: p.y, d: p.d || 0, a: p.a, t: p.ci, k, cat: label('place_type', p.c[0]), glyph: glyphFor(k, p.c[0]),
+      st: p.st === 'CLOSED_PERMANENTLY' ? 'closed' : '', ph: '', mxm: (p.x - MAPG.you[0]) * MAPG.mx, mym: (p.y - MAPG.you[1]) * MAPG.my };
+  }
+  restCam() { const c = this.camFor(null); return { x: -c[0], y: -c[1] }; }
+  topOf() { return 56; }
+  phOf() { return ''; }
+  at(x, y) { return 'translate(' + Math.round(x * 10) / 10 + 'px, ' + Math.round(y * 10) / 10 + 'px)'; }
+  bandTxt(r) { return '#' + r.rank + ' ' + BANDS.find((b) => b.k === r.b).name; }
+  // A ranked place counts as visited until the owner says otherwise (S6).
+  seen(p, s) { const v = s.visited[p.i]; return v === undefined ? this.bandOf(p) > 0 : !!v; }
+  // One docked row for the places beyond this view, by town, nearest first: screens/Map's (S4).
+  townsOf(s, cam) {
+    const by = {}, here = {};
+    const kindOn = (p) => !s.filt || (s.filt === 'mine' ? this.bandOf(p) > 0 : kindOf(p) === s.filt);
+    DATA.places.forEach((p) => {
+      const t = p.ci || this.town;
+      if (p.x !== undefined && this.inView(p, cam, DOCK.peek)) { here[t] = true; return; }
+      if (!kindOn(p)) return;
+      const x = p.x !== undefined ? p.x : p.lng * GEO.xPerLng + GEO.x0, y = p.y !== undefined ? p.y : p.lat * GEO.yPerLat + GEO.y0;
+      if (!isFinite(x) || !isFinite(y)) return;
+      const c = by[t] || (by[t] = { t, n: 0, x: 0, y: 0 });
+      c.n++; c.x += (x - MAPG.you[0]) * MAPG.mx; c.y += (y - MAPG.you[1]) * MAPG.my;
+    });
+    const vx = (195 - cam[0] - MAPG.you[0]) * MAPG.mx, vy = ((DOCK.vh - DOCK.peek) / 2 + 28 - cam[1] - MAPG.you[1]) * MAPG.my;
+    return Object.keys(by).map((k) => by[k]).sort((a, b) => Math.hypot(a.x / a.n, a.y / a.n) - Math.hypot(b.x / b.n, b.y / b.n)).map((c) => {
+      const fit = !!here[c.t];
+      return { text: c.t, n: (fit ? '+' : '') + c.n.toLocaleString('en-US'), isFit: fit, isArrow: !fit,
+        rot: 'rotate(' + Math.round(Math.atan2(c.x / c.n - vx, -(c.y / c.n - vy)) * 180 / Math.PI) + 'deg)',
+        aria: fit ? count(c.n, PLACE) + ' more in ' + c.t + ', fit them all in view' : count(c.n, PLACE) + ' in ' + c.t + ', move the map there',
+        go: this.door(fit ? 'Opens the map fitted to ' + c.t + ' · Map' : 'Opens the map at ' + c.t + ' · Map') };
+    });
+  }
+paint(G, ps) {
+const R = (v) => Math.round(v * 10) / 10;
+const X = (m) => R(G.you[0] + m / G.mx);
+const Y = (m) => R(G.you[1] + m / G.my);
+const line = (pts) => pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]) + ' ' + Y(q[1])).join('');
+// a closed, rounded shape through the middles of its sides
+const blob = (pts) => {
+const n = pts.length;
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const m0 = mid(pts[n - 1], pts[0]);
+let d = 'M' + X(m0[0]) + ' ' + Y(m0[1]);
+for (let i = 0; i < n; i++) {
+const m = mid(pts[i], pts[(i + 1) % n]);
+d += 'Q' + X(pts[i][0]) + ' ' + Y(pts[i][1]) + ' ' + X(m[0]) + ' ' + Y(m[1]);
+}
+return d + 'Z';
+};
+if (G.name === 'region') {
+return { cls: 'z3', water: blob(PAINT.far.water), park: '', minor: '', major: PAINT.far.roads.map(line).join(''), names: [] };
+}
+const th = PAINT.bearing * Math.PI / 180;
+const U = [Math.cos(th), Math.sin(th)];
+const V = [-Math.sin(th), Math.cos(th)];
+const uv = (q) => [q[0] * U[0] + q[1] * V[0], q[0] * U[1] + q[1] * V[1]];
+const far = G.mx > 10;
+// the paper, in metres, and the two halves the grids keep to
+const x0 = -G.you[0] * G.mx;
+const x1 = (G.w - G.you[0]) * G.mx;
+const y0 = -G.you[1] * G.my;
+const y1 = (G.h - G.you[1]) * G.my;
+const rect = [{ n: [1, 0], c: x0 }, { n: [-1, 0], c: -x1 }, { n: [0, 1], c: y0 }, { n: [0, -1], c: -y1 }];
+const east = rect.concat([{ n: U, c: PAINT.seam }]);
+const west = rect.concat([{ n: [-U[0], -U[1]], c: -PAINT.seam }]);
+const clip = (b, d, planes) => {
+let t0 = -1e9;
+let t1 = 1e9;
+for (let i = 0; i < planes.length; i++) {
+const nb = planes[i].n[0] * b[0] + planes[i].n[1] * b[1];
+const nd = planes[i].n[0] * d[0] + planes[i].n[1] * d[1];
+if (Math.abs(nd) < 1e-9) { if (nb < planes[i].c) return null; continue; }
+const t = (planes[i].c - nb) / nd;
+if (nd > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+}
+return t1 - t0 > 1 ? [[b[0] + d[0] * t0, b[1] + d[1] * t0], [b[0] + d[0] * t1, b[1] + d[1] * t1]] : null;
+};
+const segs = [];
+const reach = Math.hypot(x1 - x0, y1 - y0);
+const fam = (b0, d, across, gap, planes) => {
+const n = Math.ceil(reach / gap);
+for (let k = -n; k <= n; k++) {
+const sg = clip([b0[0] + across[0] * gap * k, b0[1] + across[1] * gap * k], d, planes);
+if (sg) segs.push(sg);
+}
+};
+const step = far ? 4 : 1;
+fam(uv([0, -35]), U, V, 125 * step, east);
+fam([0, 0], V, U, 190 * step, east);
+fam([0, 499], [1, 0], [0, 1], 130 * step, west);
+fam([-598, 0], [0, 1], [1, 0], 165 * step, west);
+// one road through the places that share a street; the road where the two grids meet
+const streets = {};
+ps.forEach((p) => {
+const m = /^\d+\s+(.+)$/.exec(p.a || '');
+if (!m) return;
+(streets[m[1]] || (streets[m[1]] = [])).push([p.mxm, p.mym]);
+});
+const roads = [[uv([PAINT.seam, -1100]), uv([PAINT.seam, 1100])]];
+const names = [];
+const laid = [];
+const rx0 = G.c[0] - G.vw / 2 + 10;
+const rx1 = G.c[0] + G.vw / 2 - 10;
+const boxes = ps.map((p) => ({ x0: X(p.mxm) - 100, x1: X(p.mxm) + 110, y0: Y(p.mym) - 14, y1: Y(p.mym) + 14 }));
+const pins = ps.map((p) => [X(p.mxm), Y(p.mym)]);
+Object.keys(streets).forEach((st) => {
+const pts = streets[st].slice().sort((a, b) => a[0] - b[0]);
+const a = pts[0];
+const b = pts[pts.length - 1];
+let dir;
+if (pts.length > 1) {
+const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+} else {
+dir = PAINT.cross.indexOf(st) >= 0 ? V : (a[0] * U[0] + a[1] * U[1] < PAINT.seam ? [1, 0] : U);
+}
+const road = [[a[0] - dir[0] * PAINT.run, a[1] - dir[1] * PAINT.run]].concat(pts, [[b[0] + dir[0] * PAINT.run, b[1] + dir[1] * PAINT.run]]);
+roads.push(road);
+if (far) return;
+// the street's name sits on the road, where it is clearest of the pins and nearest you
+let best = null;
+for (let i = 0; i < road.length - 1; i++) {
+const len = Math.hypot(road[i + 1][0] - road[i][0], road[i + 1][1] - road[i][1]);
+for (let t = 40; t < len - 30; t += 40) {
+const mx = road[i][0] + (road[i + 1][0] - road[i][0]) * t / len;
+const my = road[i][1] + (road[i + 1][1] - road[i][1]) * t / len;
+const px = X(mx);
+const py = Y(my);
+let clear = 90;
+const ux = (road[i + 1][0] - road[i][0]) / len * st.length * 3.2;
+const uy = (road[i + 1][1] - road[i][1]) / len * st.length * 3.2;
+[-1, 0, 1].forEach((e) => {
+const ex = px + ux * e;
+const ey = py + uy * e;
+boxes.forEach((q) => { clear = Math.min(clear, Math.hypot(Math.max(q.x0 - ex, 0, ex - q.x1), Math.max(q.y0 - ey, 0, ey - q.y1))); });
+});
+let deg = Math.atan2(road[i + 1][1] - road[i][1], road[i + 1][0] - road[i][0]) * 180 / Math.PI;
+if (deg > 90) deg -= 180;
+if (deg < -90) deg += 180;
+const half = st.length * 3.2 * Math.abs(Math.cos(deg * Math.PI / 180)) + 6;
+const run = st.length * 3.2 + 22;
+if (pins.some((q) => Math.hypot(q[0] - px, q[1] - py) < run) || Math.hypot(px - G.you[0], py - G.you[1]) < run) continue;
+if (clear < 8 || px - half < rx0 || px + half > rx1 || Math.abs(py - G.c[1]) > 250) continue;
+if (laid.some((q) => Math.hypot(q[0] - px, q[1] - py) < 70)) continue;
+const score = clear - Math.hypot(px - G.c[0], py - G.c[1]) * 0.04;
+if (!best || score > best.score) best = { score: score, x: px, y: py, deg: Math.round(deg) };
+}
+}
+if (best) laid.push([best.x, best.y]);
+if (best) names.push({ key: st, text: st, at: 'translate(' + best.x + 'px, ' + best.y + 'px) rotate(' + best.deg + 'deg) translate(-50%, -50%)' });
+});
+return {
+cls: far ? 'z2' : G.mx > 5 ? 'z1' : '',
+water: PAINT.lakes.map((pts) => blob(pts.map(uv))).join(''),
+park: PAINT.parks.map((pts) => blob(pts.map(uv))).join(''),
+minor: segs.map(line).join(''),
+major: roads.map(line).join(''),
+names: names
+};
+}
+
+// What each state opens on. Everything a state shows is worked out from the cast from here.
+// How far a mark reaches from its point, in px, rim included: left, right, up and down. A tag is
+// its disc on the point with the rank to one side.
+dimsOf(form, chip, ringed) {
+if (form === 'town') return { hl: 24, hr: 24, hh: 24, hb: 24 };
+if (form === 'grp') return { hl: 20, hr: 20, hh: 20, hb: 20 };
+if (form === 'shot') return { hl: 27, hr: 27, hh: 27, hb: 40 };
+if (form === 'tag') return { hl: 15, hr: 25 + chip.length * 7.2, hh: 15, hb: 15 };
+if (form === 'tagl') return { hl: 25 + chip.length * 7.2, hr: 15, hh: 15, hb: 15 };
+if (form === 'disc') return ringed ? { hl: 18, hr: 18, hh: 18, hb: 18 } : { hl: 16, hr: 16, hh: 16, hb: 16 };
+return { hl: 7, hr: 7, hh: 7, hb: 7 };
+}
+
+// A name's box: one line when it fits, two when it does not, and a cluster's "+2 more" under it.
+labSize(name, sub, max) {
+const one = name.length * 6.5 + 6;
+let w = one;
+let h = 15;
+if (one > max) {
+const longest = name.split(' ').reduce((m, x) => Math.max(m, x.length), 0);
+w = Math.min(max, Math.max(longest * 6.5, name.length * 6.5 / 2 + 20) + 6);
+h = 30;
+}
+if (sub) { w = Math.max(w, sub.length * 6.2 + 6); h += 14; }
+return { w: Math.ceil(w), h: h, one: h === 15 || (!!sub && h === 29) };
+}
+
+// Every place is drawn, and none is hidden inside a count while its own dot has room (N-34). Each
+// starts as a dot on its point. Dots that would touch become one count disc, closest pair first.
+// Then, the owner's best place first, each takes the biggest form that fits with its name: the
+// tag (disc and rank), the tag turned round, the disc alone, the dot. A form fits when it touches
+// no other mark and no name already laid, and is not cut by the edge of the resting view. A place
+// with no room for a name keeps the biggest form that fits, without one. Nothing here reads the
+// camera, so panning never reshuffles the map.
+declutter(cands, rk, pri, s) {
+const G = this.G;
+const Y = G.you;
+const rest = this.restCam(DOCK.peek, this.topOf(s));
+const vx0 = rest.x + 10;
+const vx1 = rest.x + G.vw - 10;
+const far = G.name === 'region';
+const you = { x0: Y[0] - 13, x1: Y[0] + 13, y0: Y[1] - 13, y1: Y[1] + 13 };
+const hits = (a, b, pad) => a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
+const box = (x, y, d) => ({ x0: x - d.hl, x1: x + d.hr, y0: y - d.hh, y1: y + d.hb });
+// Nothing sits on the blue dot: a mark too close moves straight out from it until it is clear.
+const clear = (x, y, d) => {
+if (!hits(box(x, y, d), you, 0)) return [x, y];
+const len = Math.hypot(x - Y[0], y - Y[1]);
+const ux = len > 0.5 ? (x - Y[0]) / len : 0;
+const uy = len > 0.5 ? (y - Y[1]) / len : -1;
+for (let k = 1; k < 90; k++) {
+if (!hits(box(x + ux * k, y + uy * k, d), you, 0)) return [x + ux * k, y + uy * k];
+}
+return [x, y];
+};
+const lbox = (x, y, d, lw, lh, side) => {
+if (side === 'r') return { x0: x + d.hr + 4, x1: x + d.hr + 4 + lw, y0: y - lh / 2, y1: y + lh / 2 };
+if (side === 'l') return { x0: x - d.hl - 4 - lw, x1: x - d.hl - 4, y0: y - lh / 2, y1: y + lh / 2 };
+if (side === 'b') return { x0: x - lw / 2, x1: x + lw / 2, y0: y + d.hb + 2, y1: y + d.hb + 2 + lh };
+return { x0: x - lw / 2, x1: x + lw / 2, y0: y - d.hh - 2 - lh, y1: y - d.hh - 2 };
+};
+// 1 · dots that would touch become one count
+const un = cands.map((p) => ({ ps: [p], x: p.x, y: p.y }));
+const rad = (u) => (u.ps.length > 1 ? (far ? 19 : 15) : 6);
+for (let guard = 0; guard < 800; guard++) {
+let bi = -1;
+let bj = -1;
+let bd = Infinity;
+for (let i = 0; i < un.length; i++) {
+for (let j = i + 1; j < un.length; j++) {
+const d = Math.hypot(un[i].x - un[j].x, un[i].y - un[j].y);
+const lim = un[i].ps.length + un[j].ps.length === 2 ? 11 : rad(un[i]) + rad(un[j]) - 2;
+if (d < lim && d < bd) { bd = d; bi = i; bj = j; }
+}
+}
+if (bi < 0) break;
+const ps = un[bi].ps.concat(un[bj].ps);
+let x = 0;
+let y = 0;
+ps.forEach((p) => { x += p.x; y += p.y; });
+un.splice(bj, 1);
+un[bi] = { ps: ps, x: x / ps.length, y: y / ps.length };
+}
+// 2 · what each mark is: a count (named for its town from furthest up), or one place
+const cl = un.map((u) => {
+const ps = u.ps.slice().sort(pri);
+const lead = ps[0];
+const n = ps.length;
+const r = rk.at[lead.i];
+const tn = lead.t || this.town;
+const town = far && n > 1 && ps.every((p) => (p.t || this.town) === tn) ? tn : '';
+const chip = r ? '#' + r.rank : '';
+const forms = n > 1 ? [town ? 'town' : 'grp'] : (r && this.phOf(lead, s) ? ['shot'] : []).concat(r ? ['tag', 'tagl', 'disc', 'dot'] : ['disc', 'dot']);
+const form = forms[forms.length - 1];
+const d = this.dimsOf(form, chip, !!r);
+const at = clear(u.x, u.y, d);
+return {
+ps: ps, lead: lead, n: n, r: r, chip: chip, forms: forms, form: form, town: town, name: town || lead.n,
+sub: n > 1 ? (town ? (r ? 'Best #' + r.rank : '') : facts([chip, '+' + (n - 1) + ' more'])) : (lead.st ? 'Closed' : ''),
+px: u.x, py: u.y, x: at[0], y: at[1], d: d, side: 'r', dx: 0, hasLab: false, lw: 0, lh: 0, one: true
+};
+});
+// 3 · best place first, each takes the biggest form that fits
+const bodies = cl.map((c) => box(c.x, c.y, c.d));
+const names = [];
+cl.map((c, i) => i).sort((a, b) => pri(cl[a].lead, cl[b].lead)).forEach((i) => {
+const c = cl[i];
+const inRest = c.px > vx0 && c.px < vx1;
+const edgy = !inRest && c.px > vx0 - 70 && c.px < vx1 + 70;
+const forms = edgy ? [c.form] : c.forms;
+let bare = null;
+let take = null;
+for (let f = 0; f < forms.length && !take; f++) {
+const form = forms[f];
+const big = c.n === 1 && form !== 'dot';
+const d = this.dimsOf(form, c.chip, !!c.r);
+const at = clear(c.px, c.py, d);
+const b = box(at[0], at[1], d);
+if (big) {
+if (inRest && (b.x0 < vx0 || b.x1 > vx1)) continue;
+if (bodies.some((o, n) => n !== i && hits(b, o, 1))) continue;
+if (names.some((o) => hits(b, o, 2))) continue;
+}
+const sub = form === 'dot' ? '' : c.sub;
+const lb = this.labSize(c.name, sub, G.labelMax);
+let sides = inRest && at[0] + d.hr + 4 + lb.w > vx1 ? ['l', 'r', 'b', 't'] : ['r', 'l', 'b', 't'];
+if (c.n > 1 && sides[0] === 'r') {
+// a count's name goes on the side away from its nearest neighbour
+let nb = null;
+cl.forEach((o) => { if (o !== c && (!nb || Math.hypot(o.px - c.px, o.py - c.py) < Math.hypot(nb.px - c.px, nb.py - c.py))) nb = o; });
+if (nb && nb.px > c.px && Math.hypot(nb.px - c.px, nb.py - c.py) < 150) sides = ['l', 'r', 'b', 't'];
+}
+let got = null;
+for (let k = 0; k < sides.length && !got && !edgy; k++) {
+const q = lbox(at[0], at[1], d, lb.w, lb.h, sides[k]);
+let dx = 0;
+if (inRest && (sides[k] === 'b' || sides[k] === 't')) {
+if (q.x1 > vx1) dx = vx1 - q.x1;
+else if (q.x0 < vx0) dx = vx0 - q.x0;
+q.x0 += dx;
+q.x1 += dx;
+}
+if (q.x0 < 4 || q.x1 > G.w - 4 || q.y0 < 4 || q.y1 > G.h - 4) continue;
+if (inRest && (q.x0 < vx0 || q.x1 > vx1)) continue;
+if (hits(q, you, 0)) continue;
+if (bodies.some((o, n) => n !== i && hits(q, o, 2))) continue;
+if (names.some((o) => hits(q, o, 3))) continue;
+got = { side: sides[k], b: q, dx: dx };
+}
+const fit = { form: form, d: d, x: at[0], y: at[1], b: b, got: got, lb: lb, sub: sub };
+if (got) take = fit;
+else if (!bare) bare = fit;
+}
+const t = take || bare;
+Object.assign(c, { form: t.form, d: t.d, x: t.x, y: t.y, hasLab: !!t.got, side: t.got ? t.got.side : 'r', dx: t.got ? t.got.dx : 0, lw: t.lb.w, lh: t.lb.h, one: t.lb.one, sub: t.sub });
+bodies[i] = t.b;
+if (t.got) names.push(t.got.b);
+});
+return cl.map((c) => Object.assign(c, { ids: c.ps.map((p) => p.i), key: c.ps.map((p) => p.i).sort().join('|') }));
+}
+
+// Where a mark's name starts, from the middle of its 44 px button.
+labAt(m, d) {
+const g = m.on ? 8 : 4;
+const v = m.on ? 5 : 2;
+const dx = m.dx || 0;
+const at = m.side === 'l' ? [22 - d.hl - g, 22] : m.side === 'b' ? [22 + dx, 22 + d.hb + v] : m.side === 't' ? [22 + dx, 22 - d.hh - v] : [22 + d.hr + g, 22];
+m.lx = Math.round(at[0]) + 'px';
+m.ly = Math.round(at[1]) + 'px';
+return m;
+}
+
+// A place on the map, in the form the layout gave it (see declutter): the tag, the disc, the dot,
+// or its photo. The kind is always the glyph on the disc; the only colour is the band's. A picked
+// place always shows whole, with its name.
+pinOf(p, x, y, s, rk, extra) {
+const e = extra || {};
+const r = rk.at[p.i];
+const saved = !!s.saved[p.i];
+const vis = !!s.visited[p.i];
+const want = !!s.want[p.i] && !p.st;
+const on = s.mode === 'place' && s.sel === p.i;
+const ph = r ? this.phOf(p, s) : '';
+const chip = r ? '#' + r.rank : '';
+const full = ph ? 'shot' : r ? 'tag' : 'disc';
+const form = on || !e.form ? (e.form === 'tagl' ? 'tagl' : full) : e.form;
+const tag = form === 'tag' || form === 'tagl';
+const m = {
+key: p.i, x: x, y: y, own: !!r || saved || vis || want, on: on,
+cls: 'f-' + form + (r ? ' own bd' + r.b : ' nk') + (on ? ' on' : '') + (e.fan ? ' fan' : ''),
+at: this.at(x, y),
+aria: [p.n, p.cat, r ? this.bandTxt(r) : '', saved ? 'favorite' : '', vis ? 'visited' : '', want ? 'want to try' : '', p.st ? 'closed' : ''].filter(Boolean).join(', '),
+tap: (ev) => { if (ev) ev.stopPropagation(); if (this.justPanned || this.state.mode === 'add') return; this.pick(p.i, this.state.mode === 'group' ? 'group' : 'list'); },
+isShot: form === 'shot', ph: ph, isTag: tag, tagCls: form === 'tagl' ? 'lft' : '', isDisc: form === 'disc', isCount: false, isDot: form === 'dot',
+cnt: '', glyph: p.glyph, chip: chip, chipCls: r ? 'k' + r.b : 'k0',
+hasBdg: form === 'disc' && !r && (saved || vis || want), bdgCls: saved ? 'sv' : '', bdgPath: saved ? ACT.heart : vis ? GL.tick : ACT.want,
+hasLab: on || e.hasLab !== false, side: e.side || 'r', dx: e.dx || 0, name: p.n, hasSub: form !== 'dot' && !!p.st, sub: p.st ? 'Closed' : ''
+};
+const lb = this.labSize(p.n, m.hasSub ? m.sub : '', e.lw || this.G.labelMax);
+m.labW = lb.w + 'px';
+m.one = lb.one ? 'one' : '';
+return this.labAt(m, this.dimsOf(form, chip, !!r));
+}
+
+  // ---- map geometry ----------------------------------------------------------------------------
+  camFor(p, dockH) {
+    const vis = DOCK.vh - (dockH || DOCK.peek);
+    let tx, ty;
+    if (!p || p.x === undefined) { tx = 207 - 360; ty = Math.round(vis / 2) + 60 - 389; }
+    else { tx = 195 - p.x; ty = Math.round(vis / 2) + 12 - p.y; return this.clampAdd([tx, ty], dockH || DOCK.peek); }
+    return this.clamp([tx, ty]);
+  }
+  clamp(c) { return [Math.round(Math.max(390 - 720, Math.min(0, c[0]))), Math.round(Math.max(DOCK.vh - 900, Math.min(0, c[1])))]; }
+  // While adding, the sheet is opaque, so the map may slide further up under it: only the strip above the sheet must stay on the map.
+  clampAdd(c, dockH) { return [Math.round(Math.max(390 - 720, Math.min(0, c[0]))), Math.round(Math.max(DOCK.vh - dockH - 900, Math.min(0, c[1])))]; }
+  spotOf(cam, dockH) { return [195 - cam[0], Math.round((DOCK.vh - dockH) / 2) + 24 - cam[1]]; }
+  inView(p, cam, dockH) {
+    const x = p.x + cam[0], y = p.y + cam[1];
+    return x >= 8 && x <= 382 && y >= 8 && y <= DOCK.vh - (dockH || DOCK.peek);
+  }
+  orderAt(cam) { return this.onMap.filter((p) => this.inView(p, cam, DOCK.peek)).sort((a, b) => a.d - b.d).map((p) => p.i); }
+  place(id) { if (id === 'mine') return this.state ? this.state.mine : null; return this.byId[id] || null; }
+  dockH(s) {
+    if (s.adding) return s.f && s.f.match === 'found' ? DOCK.addTall : DOCK.add;
+    if (s.sel) return DOCK.half + (s.sel === 'mine' ? 48 : 0);
+    if (s.q) return DOCK.list;
+    return DOCK.peek;
+  }
+  // The address a reverse lookup of the pin would give: the street and city of the nearest known place.
+  addrAt(pin) {
+    const ll = toLL(pin[0], pin[1]);
+    let best = null, bm = 1e9;
+    for (const p of this.onMap) { const pl = toLL(p.x, p.y), m = hav(ll[0], ll[1], pl[0], pl[1]); if (m < bm) { bm = m; best = p; } }
+    if (!best || bm > 180 || !best.a) return null;
+    return { street: streetOf(best.a), city: best.ci || '', region: best.r || '', country: best.cc || 'US' };
+  }
+
+  // ---- toasts and sheets ----------------------------------------------------------------------
+  toast(text, act) {
+    clearTimeout(this.toastTimer);
+    // Offline, a change still happens and queues (CROSS-LOT): its toast says it waits.
+    if (this.state.net === 'offline' && act && act.label === 'Undo') text += ' · Waits for a connection';
+    this.setState({ toast: { text, act: act || null, k: ++this.seq }, toastOut: false });
+    this.toastTimer = this.later(() => this.hideToast(), TIME.toast);
+  }
+  hideToast() {
+    if (!this.state.toast) return;
+    this.setState({ toastOut: true });
+    this.later(() => this.setState({ toast: null, toastOut: false }), TIME.short);
+  }
+  door(text) { return () => { this.buzz('tick'); this.showDoor(text); }; }
+
+  // A door to another board is scaffold, not UI: a dashed marker at the top that taps pass through, gone after 2.5 s.
+  showDoor(text) {
+    clearTimeout(this.doorT);
+    this.setState({ doorMsg: this.doorWords(text) });
+    this.doorT = setTimeout(() => this.setState({ doorMsg: '' }), 2500);
+  }
+
+  // "Screen · Board" reads "Board note · Opens Screen (Board)": the one door marker (Capture-Camera's).
+  doorWords(text) {
+    const i = text.lastIndexOf(' · ');
+    let what = (i > 0 ? text.slice(0, i) : text).replace(/^Opens /, '').replace(/^The /, 'the ');
+    let where = i > 0 ? text.slice(i + 3) : '';
+    const TAB = { Cellars: 'Cellar-flow', Search: 'Recipes-Search', Map: 'settled Map', Lists: 'Social-Lists', More: 'Shell-Home', Home: 'Shell-Home', Me: 'Shell-Me', Add: 'Capture-Camera' };
+    if (/^(tab|its own board|opens its tab)$/.test(where)) { what = what.replace(/ tab$/, ''); where = TAB[what] || 'its tab'; }
+    return 'Board note · Opens ' + what + (where ? ' (' + where + ')' : '');
+  }
+  openSheet(kind, extra) { this.buzz('tick'); this.sheetFocused = false; clearTimeout(this.toastTimer); this.setState(Object.assign({ sheet: kind, sheetOut: false, sheetDrag: 0, toast: null, toastOut: false }, extra || {})); }
+  closeSheet(then) {
+    if (!this.state.sheet) { if (then) then(); return; }
+    this.setState({ sheetOut: true });
+    this.later(() => { this.setState({ sheet: null, sheetOut: false, sheetDrag: 0 }); if (then) then(); }, TIME.short);
+  }
+
+  // ---- rank ------------------------------------------------------------------------------------
+  bandOf(p) { if (!p || p.i === 'mine' || p.sample || this.state.unlisted[p.i]) return 0; return this.state.band[p.i] ?? p.b ?? 0; }
+  rankOf(p) {
+    const k = this.bandOf(p); if (!k) return 0;
+    const moved = this.state.band[p.i] !== undefined && this.state.band[p.i] !== p.b;
+    const cnt = (b) => COUNTS[b] - (moved && b === p.b ? 1 : 0);
+    let before = 0; for (let b = 5; b > k; b--) before += cnt(b);
+    return moved ? before + cnt(k) + 1 : before + p.ps + 1;
+  }
+  moveBand(p, k) {
+    const was = this.state.band[p.i];
+    this.buzz('detent');
+    this.closeSheet(() => {
+      this.setState({ band: Object.assign({}, this.state.band, { [p.i]: k }) });
+      const name = BANDS.find((b) => b.k === k).name;
+      this.toast('Moved to ' + name + ' · #' + this.rankOf(p) + ' · ' + LIST, { label: 'Undo', fn: () => {
+        this.buzz('undo'); const b = Object.assign({}, this.state.band); if (was === undefined) delete b[p.i]; else b[p.i] = was; this.setState({ band: b }); this.hideToast();
+      } });
+    });
+  }
+  unlist(p) {
+    this.buzz('tick'); this.setState({ unlisted: Object.assign({}, this.state.unlisted, { [p.i]: true }) });
+    this.toast('Removed from the list', { label: 'Undo', fn: () => { this.buzz('undo'); const u = Object.assign({}, this.state.unlisted); delete u[p.i]; this.setState({ unlisted: u }); this.hideToast(); } });
+  }
+  toggleWant(p) {
+    const on = !this.state.want[p.i]; this.buzz('tick');
+    this.setState({ want: Object.assign({}, this.state.want, { [p.i]: on }) });
+    const undo = () => { this.buzz('undo'); this.setState({ want: Object.assign({}, this.state.want, { [p.i]: !on }) }); this.hideToast(); };
+    this.toast(on ? 'Saved to Want to try' : 'Removed from Want to try', { label: 'Undo', fn: undo });
+  }
+
+  // ---- navigation ----------------------------------------------------------------------------
+  openPage(id, from) { this.buzz('tick'); this.setState({ scr: 'page', pid: id, from, sheet: null, dockDrag: 0 }); }
+  // A link to one place, or Show on the map: the map opens where it was, then glides to the place.
+  toMap(id) {
+    const p = this.place(id);
+    if (!p || p.x === undefined) { this.buzz('tick'); this.showDoor('Opens the map at ' + (p ? p.ci : 'the place') + ' · settled Map'); return; }
+    const cam = this.camFor(p, DOCK.half);
+    this.buzz('tick');
+    this.setState({ scr: 'map', from: 'map', sel: id, adding: false, q: '', qAll: false, glide: false, cam: this.camFor(null), order: this.orderAt(cam), orderWhat: 'in view', qLoad: false, qErr: false });
+    this.later(() => this.setState({ glide: !this.calm(), cam }), 60);
+    this.later(() => this.setState({ glide: false }), 60 + TIME.long + 60);
+  }
+  select(id, order, what) {
+    const p = this.place(id), cam = this.camFor(p, DOCK.half);
+    this.buzz('tick');
+    this.setState({ sel: id, order: order || this.orderAt(cam), orderWhat: what || 'in view', glide: !this.calm(), cam, qLoad: true, qSkel: false, qErr: false });
+    const k = ++this.seq; this.loadSeq = k;
+    this.later(() => { if (this.loadSeq === k && this.state.qLoad) this.setState({ qSkel: true }); }, TIME.skelAfter);
+    this.later(() => { if (this.loadSeq === k) this.setState({ qLoad: false, qSkel: false, glide: false }); }, TIME.load);
+  }
+
+  // ---- forms -------------------------------------------------------------------------------------
+  newForm(name, cats, pin) {
+    const f = { name, cats: cats.slice(), street: '', city: '', region: '', postal: '', country: 'US', phone: '', web: '', desc: '',
+      nameTouched: false, kindTouched: false, match: 'idle', found: [], noAddr: false, fromPin: true, pin: pin || [300, 214], editing: false };
+    const a = this.addrAt(f.pin);
+    if (a) Object.assign(f, a); else Object.assign(f, { noAddr: true, fromPin: false });
+    return f;
+  }
+  // A form filled from a FORMS record (its own address, not the nearest pin's).
+  formOf(r) {
+    return Object.assign(this.newForm(r.n, r.c, r.pin), { street: r.street || '', city: r.city || '', region: r.region || '', postal: r.postal || '',
+      country: r.country || 'US', phone: r.phone || '', web: r.web || '', desc: r.desc || '', noAddr: !r.street, fromPin: !!r.street });
+  }
+  newMine(f) {
+    const ll = toLL(f.pin[0], f.pin[1]);
+    const cats = f.cats.length ? f.cats : ['bar'];
+    const k = KIND_OF[cats[0]];
+    const sugg = k === 'bar' ? ['cocktail_bar', 'pub'] : k === 'coffee' ? ['cafe', 'tea_room'] : k === 'beer' ? ['brewery', 'pub'] : ['bar'];
+    return { i: 'mine', n: f.name.trim(), c: cats, a: f.street, ci: f.city, r: f.region, cc: f.country, postal: f.postal, phone: f.phone, web: f.web,
+      s: f.desc.trim() || null, x: f.pin[0], y: f.pin[1], d: hav(GEO.you[0], GEO.you[1], ll[0], ll[1]), review: 'pending', mine: true,
+      suggCats: sugg.filter((c) => cats.indexOf(c) < 0),
+      suggDesc: f.desc.trim() || !f.street || !f.city ? null : 'A ' + label('place_type', cats[0]).toLowerCase() + ' on ' + f.street + ' in ' + f.city + '.' };
+  }
+  setF(patch) { this.setState({ f: Object.assign({}, this.state.f, patch) }); }
+  queueCheck() {
+    clearTimeout(this.checkT1); clearTimeout(this.checkT2);
+    const f = this.state.f;
+    if (!f || f.editing || f.name.trim().length < 3) return;
+    this.checkT1 = this.later(() => this.setF({ match: 'checking' }), TIME.check);
+    this.checkT2 = this.later(() => this.runCheck(), TIME.check + TIME.checking);
+  }
+  nameChanged(v) { this.setF({ name: v, nameTouched: true, match: 'idle', found: [] }); this.later(() => this.queueCheck(), 0); }
+  // Places like it near the pin: a word of the name starts a word of theirs (or the reverse), plain words aside.
+  runCheck() {
+    const f = this.state.f; if (!f) return;
+    const ll = toLL(f.pin[0], f.pin[1]), mine = words(f.name);
+    const hits = this.onMap.map((p) => { const pl = toLL(p.x, p.y); return { p, m: hav(ll[0], ll[1], pl[0], pl[1]), w: words(p.n) }; })
+      .filter((h) => h.m < 2000 && mine.some((a) => h.w.some((b) => a.indexOf(b) === 0 || b.indexOf(a) === 0))).sort((a, b) => a.m - b.m).slice(0, 3);
+    this.setF({ match: hits.length ? 'found' : 'none', found: hits.map((h) => ({ i: h.p.i, m: h.m })) });
+  }
+  checkVals(f, editing, from) {
+    const blocked = !editing && (f.match === 'checking' || f.match === 'found' || (f.match === 'idle' && f.name.trim().length >= 3));
+    const off = !f.name.trim() || !f.cats.length || blocked;
+    const hint = !editing && f.match === 'found' ? 'Open it, or say it’s new' : !editing && blocked ? 'Checking for it nearby' : '';
+    return {
+      name: f.name, nameCls: f.nameTouched && !f.name.trim() ? 'bad' : '', nameBad: f.nameTouched && !f.name.trim(),
+      onName: (e) => this.nameChanged(e.target.value),
+      checking: !editing && f.match === 'checking', found: !editing && f.match === 'found',
+      foundRows: (f.found || []).map((h) => { const p = this.byId[h.i]; return { name: p.n, meta: label('place_type', p.c[0]) + ' · ' + shortDist(h.m) + ' from the pin', glyph: GL[kindOf(p)], tap: () => this.openPage(p.i, from) }; }),
+      settle: () => { this.buzz('tick'); this.setF({ match: 'settled' }); },
+      clear: !editing && (f.match === 'none' || f.match === 'settled'), clearTxt: f.match === 'settled' ? 'A new place' : 'Nothing like it nearby',
+      kinds: ADD_KINDS.map(([c, k]) => ({ word: KIND[k], glyph: GL[k], cls: f.cats.indexOf(c) >= 0 ? 'on' : '', on: f.cats.indexOf(c) >= 0, pick: () => this.toggleCat(c) })),
+      kindBad: f.kindTouched && !f.cats.length,
+      hasHint: !!hint && !!f.name.trim(), hint, off: String(off), offCls: off ? 'off' : '', blocked
+    };
+  }
+  toggleCat(c) {
+    const f = this.state.f; this.buzz('tick');
+    const on = f.cats.indexOf(c) >= 0;
+    this.setF({ cats: on ? f.cats.filter((x) => x !== c) : f.cats.concat([c]), kindTouched: true });
+  }
+  addPlace() {
+    const f = this.state.f;
+    if (!f.name.trim()) { this.buzz('refuse'); this.setF({ nameTouched: true }); return; }
+    if (!f.cats.length) { this.buzz('refuse'); this.setF({ kindTouched: true }); return; }
+    const m = this.newMine(f);
+    this.buzz('success');
+    clearTimeout(this.checkT1); clearTimeout(this.checkT2);
+    this.setState({ mine: m, scr: 'page', pid: 'mine', from: 'map', adding: false, f: null, sel: null, q: '', qAll: false });
+    this.toast('Added ' + m.n, { label: 'Undo', fn: () => { this.buzz('undo'); this.setState({ mine: null, scr: 'map', sel: null }); this.toast('Removed ' + m.n); } });
+  }
+
+  // ---- scan ---------------------------------------------------------------------------------------
+  startScan(pid) {
+    this.buzz('tick');
+    const k = ++this.seq; this.scanSeq = k;
+    this.setState({ scan: { pid, step: 0 } });
+    const go = (step, ms) => this.later(() => { if (this.scanSeq === k && this.state.scan) this.setState({ scan: { pid, step } }); }, ms);
+    go(1, TIME.upload); go(2, TIME.upload + TIME.read);
+    this.later(() => { if (this.scanSeq === k && this.state.scan) { this.buzz('success'); this.setState({ scan: { pid, done: true } }); } }, TIME.upload + TIME.read + TIME.match);
+  }
+
+  // ---- view models ---------------------------------------------------------------------------------
+  // The four things you do to a place, each a glyph over its word: never a glyph alone (W-19).
+  actsOf(p, s) {
+    const mine = p.i === 'mine', closed = p.st === 'CLOSED_PERMANENTLY', vis = this.seen(p, s), want = !!s.want[p.i];
+    const A = (text, glyph, on, tap, cls, off) => ({ text, glyph, cls: [cls || '', on ? 'on' : '', off ? 'off' : ''].join(' '), on: !!on, off: off ? 'true' : 'false', tap: off ? () => this.buzz('refuse') : tap });
+    const flip = (k, was, buzz) => { const on = !was; this.buzz(on ? buzz : 'tick'); this.setState({ [k]: Object.assign({}, s[k], { [p.i]: on }) }); };
+    // Four slots, always. The first is Want to try until you have been, then Add photo. A closed place
+    // takes neither; one not yet checked cannot be shared.
+    return [
+      vis || mine ? A('Add photo', CAM, false, this.door('Opens the camera for a place photo · Capture-Place'), '', closed)
+        : A('Want to try', ACT.want, want, () => this.toggleWant(p), '', closed && !want),
+      A('Visited', GL.tick, vis, () => flip('visited', vis, 'tick')),
+      A('Favorite', ACT.heart, !!s.loved[p.i], () => flip('loved', !!s.loved[p.i], 'success'), 'lv'),
+      A('Share', GL.share, false, () => { this.buzz('tick'); this.toast('Link copied'); }, '', mine)
+    ];
+  }
+  pageVals(s) {
+    const p = this.place(s.pid) || this.byId[VEN];
+    const k = this.bandOf(p), rank = this.rankOf(p), band = k ? BANDS.find((b) => b.k === k).name : '';
+    const kind = kindOf(p), sc = s.scan && s.scan.pid === p.i ? s.scan : null;
+    const isMine = p.i === 'mine', rej = isMine && p.review === 'rejected';
+    const lines = p.lines || [], ranked = k > 0, inSheet = s.from === 'map' || s.from === 'add';
+    return {
+      sheetCls: inSheet ? 'insheet' : '', inSheet,
+      name: p.n, photo: s.shot ? '../photos/' + STAND_IN : p.p || '', hasPhoto: !!s.shot || !!p.p, standIn: !!s.shot, glyph: GL[kind], closed: p.st === 'CLOSED_PERMANENTLY', open: p.st !== 'CLOSED_PERMANENTLY',
+      atCls: /-more$/.test(this.props.start ?? '') ? 'at-foot' : '', canRank: !ranked, rankCls: isMine ? 'ghost' : 'solid', rankIt: isMine ? this.door('Opens Add to a list · Social-Lists') : () => this.openSheet('band'), dirCls: (ranked && p.d >= 50) || (isMine && !rej) ? 'solid' : 'ghost', editCls: rej ? 'solid' : 'ghost',
+      hasMenu: p.st !== 'CLOSED_PERMANENTLY' && !(!lines.length && !sc && s.noScan),
+      kinds: facts(p.c.slice(0, 3).map((c) => label('place_type', c)).concat([p.pr ? '$'.repeat(p.pr) : '', p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : ''])),
+      summary: p.s || '', hasSummary: !!p.s, offline: s.net === 'offline',
+      heartCls: s.loved[p.i] ? 'on' : '', loved: !!s.loved[p.i],
+      love: () => { const on = !s.loved[p.i]; this.buzz(on ? 'success' : 'tick'); this.setState({ loved: Object.assign({}, s.loved, { [p.i]: on }) }); },
+      hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) : '', avgN: p.rv ? '(' + p.rv.toLocaleString('en-US') + ')' : '',
+      avgAria: p.ra ? 'Public rating ' + p.ra.toFixed(1) + ' from ' + (p.rv || 0) + ' reviews' : '',
+      ranked, unranked: !ranked, chip: '#' + rank, bandCls: 'k' + k, band, ofN: 'of ' + count(TOTAL, PLACE),
+      bandAria: ranked ? 'Rank ' + rank + ', ' + band + '. Change the band' : '',
+      openBand: () => this.openSheet('band'), addList: this.door('Opens Add to a list · Social-Lists'),
+      addr: p.a || 'No street address', addr2: facts([[p.ci, p.r || p.cc].filter(Boolean).join(', '), shortDist(p.d)]),
+      mapAria: 'Show ' + p.n + ' on the map', toMap: () => this.toMap(p.i), directions: this.door(p.a ? 'Opens directions in Maps · outside the app' : 'Opens Maps at the pin · outside the app'),
+      dirWord: p.a ? 'Directions' : 'Directions to the pin',
+      canWant: p.i !== 'mine', wantCls: s.want[p.i] ? 'on' : '', wantTap: () => this.toggleWant(p),
+      visCls: s.visited[p.i] ? 'on' : '', visited: !!s.visited[p.i],
+      visit: () => { const on = !s.visited[p.i]; this.buzz('tick'); this.setState({ visited: Object.assign({}, s.visited, { [p.i]: on }) }); },
+      share: () => { this.buzz('tick'); this.toast('Link copied'); },
+      want: !!s.want[p.i], onAny: ranked || !!s.want[p.i], toWant: this.door('Opens Want to try · Shell-Me'),
+      addPhoto: this.door('Opens the camera for a place photo · Capture-Place'),
+      backAria: inSheet ? 'Back to the map' : s.from === 'details' ? 'Back to the details' : 'Back', backGlyph: inSheet ? GL.down : GL.back,
+      back: () => {
+        this.buzz('tick');
+        if (s.from === 'details') { this.setState({ scr: 'details' }); return; }
+        if (s.from === 'add') { this.setState({ scr: 'map' }); return; }
+        if (inSheet) { this.setState(p.x !== undefined ? { scr: 'map', sel: p.i, cam: this.camFor(p, DOCK.half), order: s.order.length ? s.order : [p.i] } : { scr: 'map', sel: null }); return; }
+        if (p.x !== undefined) { this.toMap(p.i); return; }
+        this.setState({ scr: 'map', sel: null });
+      },
+      more: () => this.openSheet('more'), acts: this.actsOf(p, s),
+      isMine, rvGlyph: rej ? GL.alert : GL.clock, rvHead: rej ? 'Not approved' : 'Under review',
+      rvText: rej ? REJECT : WHO_SEES + '.',
+      editWord: rej ? 'Fix it' : 'Edit', edit: () => this.editMine(), del: () => this.openSheet('confirm', { confirm: 'delete' }),
+      hasSugg: isMine && (p.suggCats.length > 0 || !!p.suggDesc), hasSuggCats: isMine && p.suggCats.length > 0, hasSuggDesc: isMine && !!p.suggDesc,
+      suggCats: isMine ? p.suggCats.map((c) => ({ label: label('place_type', c), add: () => {
+        this.buzz('tick'); const m = this.state.mine;
+        this.setState({ mine: Object.assign({}, m, { c: m.c.concat([c]), suggCats: m.suggCats.filter((x) => x !== c) }) });
+        this.toast('Added ' + label('place_type', c));
+      } })) : [],
+      dropCats: () => { this.buzz('tick'); this.setState({ mine: Object.assign({}, this.state.mine, { suggCats: [] }) }); },
+      suggDesc: isMine ? p.suggDesc || '' : '',
+      useDesc: () => { this.buzz('tick'); const m = this.state.mine; this.setState({ mine: Object.assign({}, m, { s: m.suggDesc, suggDesc: null }) }); this.toast('Description added'); },
+      dropDesc: () => { this.buzz('tick'); this.setState({ mine: Object.assign({}, this.state.mine, { suggDesc: null }) }); },
+      listHead: LIST, listSub: facts([band, p.on ? 'added ' + dateFact(p.on, TODAY) : '']),
+      toList: this.door('Opens ' + LIST + ' at #' + rank + ' · Social-Lists'),
+      mEmpty: !lines.length && !sc, mCanScan: !s.noScan,
+      scanOpen: () => { if (s.net === 'offline') { this.buzz('refuse'); this.toast('Scans need a connection'); return; } this.openSheet('scan'); },
+      mScanning: !!(sc && !sc.done && !sc.failed), mSlow: !!(sc && sc.slow), mDone: !!(sc && sc.done), mFailed: !!(sc && sc.failed),
+      steps: ['Upload', 'Read', 'Match'].map((label, i) => {
+        const at = sc ? sc.step : 0, done = i < at, now = i === at;
+        return { label, cls: done ? 'done' : now ? 'now' : '', glyph: done ? GL.tick : now ? GL.ring : GL.dot, spin: now && !(sc && sc.slow) ? 'spin' : '' };
+      }),
+      scanStop: () => { this.buzz('tick'); this.scanSeq = 0; this.setState({ scan: null }); this.toast('Scan stopped'); },
+      checkAgain: () => { this.buzz('tick'); const k2 = ++this.seq; this.scanSeq = k2; this.setState({ scan: { pid: p.i, step: 2 } }); this.later(() => { if (this.scanSeq === k2) { this.buzz('success'); this.setState({ scan: { pid: p.i, done: true } }); } }, TIME.match); },
+      viewScan: this.door('Opens the scan result · Places-Menus'),
+      mHasLines: lines.length > 0 && !sc, mCount: String(lines.length), mFrom: lines.length ? facts(['From your scan', scanDate(p)]) : '',
+      viewPast: this.door('Opens the scan result · Places-Menus'),
+      mTop: lines.filter((l) => l.why).slice(0, 3).map((l) => this.lineVals(l)),
+      mAll: 'All ' + lines.length + ' lines', openMenu: () => { this.buzz('tick'); this.setState({ scr: 'menu' }); },
+      footCls: p.sample ? 'bnote t-cap' : '', foot: p.sample ? 'Board note · sample place and menu' : isMine ? 'Added by you' : 'Place details from Google'
+    };
+  }
+  editMine() {
+    const p = this.state.mine; this.buzz('tick');
+    const f = Object.assign(this.newForm(p.n, p.c, [p.x, p.y]), { street: p.a, city: p.ci, region: p.r, country: p.cc, postal: p.postal || '', phone: p.phone || '',
+      web: p.web || '', desc: p.s || '', editing: true, fromPin: false, noAddr: false });
+    this.setState({ scr: 'edit', f });
+  }
+  lineVals(l) {
+    const why = l.why === 'like' || l.why === 'friend' ? l.wt : l.why === 'cellar' ? 'In ' + l.wc : l.st === 'suggested' ? 'Check the match' : l.st === 'none' ? 'Not in the catalog' : '';
+    const glyph = l.why === 'like' ? GL.star : l.why === 'cellar' ? GL.bottle : l.why === 'friend' ? GL.people : l.st === 'suggested' ? GL.ask : GL.none;
+    return { name: l.n, note: [l.sec, l.note].filter(Boolean).join(' · '), price: '$' + l.pr, hasWhy: !!why, why, whyGlyph: glyph, whyCls: l.why === 'like' ? 'gold' : '',
+      tap: this.door(l.st === 'matched' ? 'Opens ' + l.n + ' · Cellars-Pour' : l.st === 'suggested' ? 'Opens the match check · Places-Menus' : 'Opens Add to catalog · Places-Menus') };
+  }
+  menuVals() {
+    const p = SAMPLE;
+    const groups = [['beer', 'Beer'], ['cocktail', 'Cocktails']].map(([t, title]) => {
+      const ls = p.lines.filter((l) => l.t === t);
+      return { title, count: String(ls.length), lines: ls.map((l) => this.lineVals(l)) };
+    }).filter((g) => g.lines.length);
+    return { place: p.n, sample: !!p.sample, from: facts(['From your scan', scanDate(p)]), groups, backAria: 'Back to ' + p.n,
+      back: () => { this.buzz('tick'); this.setState({ scr: 'page' }); }, viewPast: this.door('Opens the scan result · Places-Menus'),
+      scan: () => { this.setState({ scr: 'page' }); this.openSheet('scan'); } };
+  }
+  rowVals(p, i, tap) {
+    const k = this.bandOf(p);
+    return { name: p.n, meta: facts([label('place_type', p.c[0]), p.x === undefined ? p.ci : shortDist(p.d), p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : '']),
+      photo: p.p || '', hasPhoto: !!p.p, noPhoto: !p.p, glyph: GL[kindOf(p)], ranked: k > 0, chip: '#' + this.rankOf(p), bandCls: 'k' + k,
+      hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) + ' (' + (p.rv || 0).toLocaleString('en-US') + ')' : '',
+      delay: Math.min(i, TIME.staggerMax) * TIME.stagger + 'ms', tap };
+  }
+  // Marks in screens/Map's forms, laid out by its declutter(): the tag (disc and rank), the disc, the
+  // dot, the count. Colour is the band's and nothing else; the kind is the glyph on the disc.
+  pinVals(s) {
+    const ms = { saved: s.loved, visited: s.visited, want: s.want, mode: s.sel ? 'place' : 'list', sel: s.sel, cam: { x: -s.cam[0], y: -s.cam[1] } };
+    const rk = { at: {} };
+    const pool = this.MP.concat(s.mine && s.mine.x !== undefined ? [this.dressPin(s.mine)] : []);
+    pool.forEach((m) => { const p = this.place(m.i), b = p ? this.bandOf(p) : 0; if (b) rk.at[m.i] = { b, rank: this.rankOf(p) }; });
+    const own = (m) => !!rk.at[m.i] || m.i === 'mine' || !!s.loved[m.i] || !!s.visited[m.i] || !!s.want[m.i];
+    const keep = (m) => !s.filt || (s.filt === 'mine' ? own(m) : m.k === s.filt);
+    const pri = (a, b) => {
+      const ra = rk.at[a.i], rb = rk.at[b.i];
+      if (ra && rb) return ra.rank - rb.rank;
+      if (ra || rb) return ra ? -1 : 1;
+      if (own(a) !== own(b)) return own(a) ? -1 : 1;
+      return a.d - b.d;
+    };
+    const cl = this.declutter(pool.filter(keep), rk, pri, ms);
+    const marks = [];
+    cl.forEach((c) => {
+      if (c.ids.length === 1) {
+        const m = this.pinOf(c.ps[0], c.x, c.y, ms, rk, { form: c.form, side: c.side, dx: c.dx, hasLab: c.hasLab });
+        m.tap = () => this.select(c.ps[0].i);
+        marks.push(m); return;
+      }
+      const n = c.ps.length, r = rk.at[c.lead.i];
+      marks.push(this.labAt({ key: c.key, x: c.x, y: c.y, own: false, on: false, cls: 'grp' + (r ? ' bd' + r.b : ''), at: this.at(c.x, c.y),
+        aria: count(n, PLACE) + ' here: ' + c.ps.slice(0, 3).map((p) => p.n).join(', ') + (n > 3 ? ' and ' + (n - 3) + ' more' : ''),
+        tap: () => this.select(c.ps[0].i, c.ids, 'here'),
+        isShot: false, ph: '', isTag: false, tagCls: '', isDisc: false, isCount: true, isDot: false, cnt: String(n), glyph: '', chip: '', chipCls: '', hasBdg: false, bdgCls: '', bdgPath: '',
+        hasLab: c.hasLab, side: c.side, dx: c.dx || 0, name: c.name, labW: c.lw + 'px', one: c.one ? 'one' : '', hasSub: !!c.sub, sub: c.sub }, c.d));
+    });
+    // A picked place inside a count, or one the filter hides, still gets its own pin.
+    if (s.sel && !marks.some((m) => m.key === s.sel)) {
+      const m0 = pool.find((m) => m.i === s.sel);
+      if (m0) { const m = this.pinOf(m0, m0.x, m0.y, ms, rk); m.tap = () => this.select(m0.i); marks.push(m); }
+    }
+    // A mark off the side of the screen takes its name with it: no half names at the edge.
+    marks.forEach((m) => {
+      if (!m.hasLab || m.on) return;
+      const w = parseFloat(m.labW) || 0, lx = m.x - 22 + parseFloat(m.lx) + s.cam[0];
+      const a = m.side === 'l' ? lx - w : m.side === 'r' ? lx : lx - w / 2;
+      if (a < 2 || a + w > 388) m.hasLab = false;
+    });
+    return marks;
+  }
+  mapVals(s) {
+    const dockH = this.dockH(s), onPage = s.scr !== 'map';
+    const drag = s.dockDrag, dockY = 724 - dockH + drag;
+    const q = fold(s.q.trim());
+    const kindOn = (p) => !s.filt || (s.filt === 'mine' ? this.bandOf(p) > 0 : kindOf(p) === s.filt);
+    let rows = [], none = false, rowsHead = '';
+    if (q) {
+      const hit = (p) => fold(p.n).indexOf(q) >= 0 && kindOn(p);
+      const list = s.qAll ? DATA.places.concat([SAMPLE]).filter(hit) : this.onMap.filter((p) => hit(p) && this.inView(p, s.cam, DOCK.list));
+      rows = list.sort((a, b) => a.d - b.d);
+      if (rows.length) rowsHead = s.qAll ? 'Found' : 'In view'; else none = true;
+    }
+    const ids = rows.map((r) => r.i);
+    const toRow = (p, i) => this.rowVals(p, i, () => { if (p.x !== undefined) this.select(p.i, ids.filter((id) => this.place(id).x !== undefined), s.qAll ? 'found' : 'in view'); else this.openPage(p.i, 'map'); });
+    const p = s.sel ? this.place(s.sel) : null;
+    let qv = { ready: false };
+    if (p) {
+      const k = this.bandOf(p), rank = this.rankOf(p), band = k ? BANDS.find((b) => b.k === k).name : '';
+      const order = s.order.length ? s.order : [p.i], at = order.indexOf(p.i);
+      qv = {
+        count: (at >= 0 ? at + 1 : 1) + ' of ' + order.length + ' ' + s.orderWhat, close: () => { this.buzz('tick'); this.setState({ sel: null, qLoad: false, qErr: false }); },
+        skel: s.qLoad && s.qSkel, error: s.qErr && !s.qLoad, ready: !s.qLoad && !s.qErr,
+        retry: () => this.select(p.i, s.order, s.orderWhat),
+        name: p.n, photo: p.p || '', hasPhoto: !!p.p, noPhoto: !p.p, glyph: GL[kindOf(p)], closed: p.st === 'CLOSED_PERMANENTLY', open: p.st !== 'CLOSED_PERMANENTLY',
+        meta: facts([label('place_type', p.c[0]), p.a, shortDist(p.d), p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : '']), acts: this.actsOf(p, s), heartCls: s.loved[p.i] ? 'on' : '', loved: !!s.loved[p.i],
+        love: () => { const on = !s.loved[p.i]; this.buzz(on ? 'success' : 'tick'); this.setState({ loved: Object.assign({}, s.loved, { [p.i]: on }) }); },
+        isMine: p.i === 'mine', ranked: k > 0, unranked: !k, chip: '#' + rank, bandCls: 'k' + k, band,
+        bandAria: k ? 'Rank ' + rank + ', ' + band + '. Change the band' : '', openBand: () => this.openSheet('band'), addList: this.door('Opens Add to a list · Social-Lists'),
+        hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) : '', avgN: p.rv ? '(' + p.rv.toLocaleString('en-US') + ')' : '', avgAria: p.ra ? 'Public rating ' + p.ra.toFixed(1) : '',
+        directions: this.door(p.a ? 'Opens directions in Maps · outside the app' : 'Opens Maps at the pin · outside the app'), dirWord: p.a ? 'Directions' : 'Directions to the pin', addPhoto: this.door('Opens the camera for a place photo · Capture-Place'),
+        noPrev: String(at <= 0), noNext: String(at < 0 || at >= order.length - 1), prevCls: at <= 0 ? 'off' : '', nextCls: at < 0 || at >= order.length - 1 ? 'off' : '',
+        openAria: 'Open ' + p.n, whoSees: WHO_SEES, canRank: !k, rankCls: p.i === 'mine' ? 'ghost' : 'solid', rankIt: p.i === 'mine' ? this.door('Opens Add to a list · Social-Lists') : () => this.openSheet('band'), dirCls: (k > 0 && p.d >= 50) || p.i === 'mine' ? 'solid' : 'ghost',
+        prev: () => { if (at > 0) this.select(order[at - 1], order, s.orderWhat); }, next: () => { if (at >= 0 && at < order.length - 1) this.select(order[at + 1], order, s.orderWhat); },
+        openPg: () => this.openPage(p.i, 'map')
+      };
+    }
+    const ctlTop = DOCK.vh - dockH + Math.max(0, drag);
+    const f = s.f;
+    // While adding, the camera keeps the spot in the middle of the map above the sheet, so the spot
+    // moves up with the sheet when the sheet grows to show places like it.
+    const cam = s.adding && f ? this.clampAdd([195 - f.pin[0], Math.round((DOCK.vh - dockH) / 2) + 24 - f.pin[1]], dockH) : s.cam;
+    return {
+      aria: s.adding ? 'Map. Drag it to set the spot' : 'Map', addCls: s.adding ? 'adding' : '',
+      img: this.isLight() ? DATA.map.light : DATA.map.dark, camAt: 'translate(' + cam[0] + 'px, ' + cam[1] + 'px)', glideCls: s.glide || (s.adding && !s.panning) ? 'glide' : '',
+      pins: this.pinVals(s), adding: s.adding, towns: s.adding ? [] : this.townsOf(s, cam), hasTowns: !s.adding, spotAt: f ? 'translate(' + (f.pin[0] + cam[0]) + 'px, ' + (f.pin[1] + cam[1]) + 'px)' : 'none',
+      credAt: 'translateY(' + (ctlTop - 26) + 'px)', locAt: 'translateY(' + (s.adding ? 8 : ctlTop - 60) + 'px)',
+      locate: () => { this.buzz('tick'); this.setState({ glide: !this.calm(), cam: this.camFor(null, dockH) }); this.later(() => this.setState({ glide: false }), TIME.long + 40); },
+      pDown: (e) => { if (!s.adding || (e.target.closest && e.target.closest('button'))) return; this.panAt = [e.clientX, e.clientY, cam[0], cam[1]]; this.setState({ panning: true }); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } },
+      pMove: (e) => { if (!this.panAt || !this.state.adding) return; const a = this.panAt, dh = this.dockH(this.state), cam = this.clampAdd([a[2] + e.clientX - a[0], a[3] + e.clientY - a[1]], dh); this.setState({ cam: this.clamp(cam), f: Object.assign({}, this.state.f, { pin: this.spotOf(cam, dh) }) }); },
+      pUp: () => {
+        if (!this.panAt) return; this.panAt = null; this.setState({ panning: false }); const ff = this.state.f; if (!ff) return;
+        const a = this.addrAt(ff.pin), m = ff.name.trim().length >= 3 ? 'idle' : ff.match;
+        this.setF(a ? Object.assign({ noAddr: false, fromPin: true, match: m }, a) : { street: '', city: '', region: '', noAddr: true, fromPin: false, match: m });
+        this.later(() => this.queueCheck(), 0);
+      },
+      hasDock: !onPage, dockAt: 'translateY(' + dockY + 'px)', dockCls: s.dockDragging ? 'drag' : '',
+      isBrowse: !p && !s.adding, isQuick: !!p && !s.adding, isAdd: s.adding,
+      q: s.q, hasQ: !!s.q, onQ: (e) => this.setState({ q: e.target.value, qAll: false }),
+      clearQ: () => { this.buzz('tick'); this.setState({ q: '', qAll: false }); }, options: this.door('Opens map options · settled Map'),
+      chips: ['mine', 'coffee', 'food', 'bar', 'beer', 'wine'].map((k) => ({ word: KIND[k], glyph: k === 'mine' ? GL.list : GL[k], cls: s.filt === k ? 'on' : '', on: s.filt === k,
+        pick: () => { this.buzz('tick'); this.setState({ filt: s.filt === k ? null : k }); } })),
+      hasRows: rows.length > 0, rows: rows.map(toRow), rowsHead, rowsN: String(rows.length), none, canWiden: !s.qAll, wideNone: !!s.qAll, noneTxt: (s.qAll ? 'Nothing matches “' : 'No place matches “') + s.q.trim() + '”',
+      everywhere: () => { this.buzz('tick'); this.setState({ qAll: true }); },
+      addPlace: () => { this.buzz('tick'); const f2 = this.newForm(s.q.trim(), [], this.spotOf(s.cam, DOCK.add)); this.setState({ adding: true, sel: null, f: f2, q: '', qAll: false }); this.later(() => this.queueCheck(), 0); },
+      gDown: (e) => { this.dragY = e.clientY; this.dragOn = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } this.setState({ dockDragging: true }); },
+      gMove: (e) => { if (!this.dragOn) return; this.setState({ dockDrag: Math.max(-260, Math.min(300, e.clientY - this.dragY)) }); },
+      gUp: () => {
+        if (!this.dragOn) return; this.dragOn = false;
+        const d = this.state.dockDrag, st = this.state;
+        this.setState({ dockDragging: false, dockDrag: 0 });
+        if (d < -72 && st.sel) { this.openPage(st.sel, 'map'); return; }
+        if (d > 72 && st.sel) { this.buzz('tick'); this.setState({ sel: null }); return; }
+        if (d > 72 && st.q) this.setState({ q: '', qAll: false });
+      },
+      qv
+    };
+  }
+  addVals(s) {
+    const f = s.f || this.newForm('', [], [300, 214]);
+    const c = this.checkVals(f, false, 'add');
+    return Object.assign(c, {
+      cancel: () => { this.buzz('tick'); clearTimeout(this.checkT1); clearTimeout(this.checkT2); this.setState({ adding: false, f: null }); },
+      addr: f.noAddr ? 'No address here' : [f.street, f.city].filter(Boolean).join(', '),
+      details: () => { this.buzz('tick'); this.setState({ scr: 'details' }); },
+      submit: () => { if (c.blocked) { this.buzz('refuse'); return; } this.addPlace(); }
+    });
+  }
+  formVals(s) {
+    const editing = s.scr === 'edit', f = s.f || this.newForm('', [], [300, 214]), mine = s.mine;
+    const rej = editing && mine && mine.review === 'rejected';
+    const c = this.checkVals(f, editing, 'details');
+    const set = (key) => (e) => this.setF({ [key]: e.target.value, fromPin: ['street', 'city', 'region', 'postal', 'country'].indexOf(key) >= 0 ? false : f.fromPin });
+    const extra = f.cats.filter((x) => !ADD_KINDS.some((q) => q[0] === x));
+    return Object.assign(c, {
+      title: editing ? 'Edit place' : 'Add a place', backAria: editing ? 'Back to the place' : 'Back to the map',
+      back: () => { this.buzz('tick'); this.setState(editing ? { scr: 'page', pid: 'mine' } : { scr: 'map', adding: true }); },
+      hasWhy: !!rej, why: REJECT, img: this.isLight() ? DATA.map.light : DATA.map.dark,
+      camAt: 'translate(' + Math.round(STRIP.w / 2 - f.pin[0]) + 'px, ' + Math.round(STRIP.h / 2 + 18 - f.pin[1]) + 'px)',
+      sDown: (e) => { this.stripAt = [e.clientX, e.clientY, f.pin[0], f.pin[1]]; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } },
+      sMove: (e) => { if (!this.stripAt) return; const a = this.stripAt; this.setF({ pin: [Math.round(Math.max(STRIP.w / 2, Math.min(720 - STRIP.w / 2, a[2] - (e.clientX - a[0])))), Math.round(Math.max(STRIP.h / 2, Math.min(900 - STRIP.h / 2, a[3] - (e.clientY - a[1]))))] }); },
+      sUp: () => { if (!this.stripAt) return; this.stripAt = null; if (!editing) this.queueCheck(); },
+      hasExtra: extra.length > 0, extra: extra.map((x) => ({ word: label('place_type', x), pick: () => this.toggleCat(x) })), moreKinds: () => this.openSheet('kinds'),
+      fromPin: f.fromPin && !f.noAddr, noAddr: !!f.noAddr && !f.street,
+      street: f.street, city: f.city, region: f.region, postal: f.postal, country: f.country,
+      onStreet: set('street'), onCity: set('city'), onRegion: set('region'), onPostal: set('postal'), onCountry: set('country'),
+      phone: f.phone, web: f.web, desc: f.desc, descCount: f.desc.length + ' / 1000', onPhone: set('phone'), onWeb: set('web'), onDesc: set('desc'),
+      submitWord: editing ? (rej ? 'Send for review' : 'Save') : 'Add here',
+      submit: () => {
+        if (c.blocked) { this.buzz('refuse'); return; }
+        if (!editing) { this.addPlace(); return; }
+        if (!f.name.trim() || !f.cats.length) { this.buzz('refuse'); this.setF({ nameTouched: true, kindTouched: true }); return; }
+        const m = Object.assign({}, this.state.mine, { n: f.name.trim(), c: f.cats, a: f.street, ci: f.city, r: f.region, cc: f.country, postal: f.postal, phone: f.phone, web: f.web, s: f.desc.trim() || null, x: f.pin[0], y: f.pin[1] });
+        if (rej) m.review = 'pending';
+        this.buzz('success'); this.setState({ mine: m, scr: 'page', pid: 'mine' });
+        this.toast(rej ? 'Sent for review again' : 'Saved');
+      }
+    });
+  }
+  sheetVals(s) {
+    const p = s.sheet === 'kinds' ? null : this.place(s.scr === 'map' ? s.sel : s.pid) || this.byId[VEN];
+    const k = p ? this.bandOf(p) : 0, mine = !!p && p.i === 'mine', want = !!p && !!s.want[p.i];
+    const O = (label, glyph, go, end, pressed) => ({ label, glyph, go, hasEnd: !!end, end: end || '', pressed: pressed === undefined ? 'false' : String(pressed) });
+    let opts = [], danger = null;
+    if (s.sheet === 'more' && p) {
+      if (mine) opts = [O('Edit place', GL.edit, () => this.closeSheet(() => this.editMine()))];
+      else if (k) opts = [O('Change the band', GL.band, () => this.closeSheet(() => this.openSheet('band'))), O('Add to another list', GL.list, () => this.closeSheet(() => this.showDoor('Opens Add to a list · Social-Lists')), GL.chev)];
+      else if (!p.sample) opts = [O('Add to a list', GL.list, () => this.closeSheet(() => this.showDoor('Opens Add to a list · Social-Lists')), GL.chev)];
+      if (!mine) opts.push(O('Share', GL.share, () => this.closeSheet(() => this.toast('Link copied'))));
+      if (p.st !== 'CLOSED_PERMANENTLY') opts.push(O('Add a photo', CAM, () => this.closeSheet(() => this.showDoor('Opens the camera for a place photo · Capture-Place')), GL.chev));
+      if (s.scr !== 'map') opts.push(O('Show on the map', GL.map, () => this.closeSheet(() => this.toMap(p.i))));
+      if (mine) danger = { label: 'Delete place', go: () => this.closeSheet(() => this.openSheet('confirm', { confirm: 'delete' })) };
+      else if (k) danger = { label: 'Remove from list', go: () => this.closeSheet(() => this.openSheet('confirm', { confirm: 'unlist' })) };
+    }
+    const f = s.f, del = s.confirm === 'delete';
+    return {
+      open: !!s.sheet, outCls: s.sheetOut ? 'out' : '', close: () => { this.buzz('tick'); this.closeSheet(); },
+      key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeSheet(); } },
+      title: s.sheet === 'band' ? 'Band in ' + LIST : s.sheet === 'scan' ? 'Scan a menu' : s.sheet === 'kinds' ? 'More kinds'
+        : s.sheet === 'confirm' ? (del ? 'Delete ' + (s.mine ? s.mine.n : '') + '?' : 'Remove from ' + LIST + '?') : p ? p.n : '',
+      isMore: s.sheet === 'more', isBand: s.sheet === 'band', plainHead: s.sheet !== 'band',
+      bandTitle: p ? p.n : '', bandSub: p && k ? '#' + this.rankOf(p) + ' · ' + BANDS.find((b) => b.k === k).name + ' · ' + LIST : '', isScan: s.sheet === 'scan', isKinds: s.sheet === 'kinds', isConfirm: s.sheet === 'confirm',
+      opts, canUnlist: k > 0, hasDanger: !!danger, danger: danger || { label: '', go: () => {} },
+      bands: BANDS.map((b) => ({ name: b.name, count: String(COUNTS[b.k]), cls: 'k' + b.k, on: k === b.k, go: () => { if (k === b.k) { this.closeSheet(); return; } this.moveBand(p, b.k); } })),
+      exact: () => this.closeSheet(() => this.showDoor('Opens the list to place it · Social-Lists')),
+      unlist: () => this.closeSheet(() => this.openSheet('confirm', { confirm: 'unlist' })),
+      confirmTxt: del ? 'Nobody else can see it yet.' : 'Its rank #' + (p ? this.rankOf(p) : '') + ' goes with it.',
+      confirmWord: del ? 'Delete' : 'Remove',
+      confirmGo: () => {
+        if (del) { const n = s.mine ? s.mine.n : ''; this.buzz('tick'); this.closeSheet(() => { this.setState({ mine: null, scr: 'map', sel: null, q: '', confirm: null }); this.toast('Deleted ' + n); }); return; }
+        this.closeSheet(() => { this.setState({ confirm: null }); this.unlist(p); });
+      },
+      takePhoto: () => this.closeSheet(() => this.showDoor('Opens the camera in Menu mode · Capture-Camera')),
+      choosePhoto: () => { const id = p ? p.i : VEN; this.closeSheet(() => this.startScan(id)); },
+      kinds: MORE_CATS.map((c) => ({ word: label('place_type', c), cls: f && f.cats.indexOf(c) >= 0 ? 'on' : '', on: !!(f && f.cats.indexOf(c) >= 0), pick: () => this.toggleCat(c) })),
+      dragAt: 'translateY(' + Math.max(0, s.sheetDrag) + 'px)',
+      gDown: (e) => { this.sDragY = e.clientY; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* optional */ } },
+      gMove: (e) => { if (this.sDragY === undefined || this.sDragY === null) return; this.setState({ sheetDrag: Math.max(0, e.clientY - this.sDragY) }); },
+      gUp: () => { if (this.sDragY === null || this.sDragY === undefined) return; this.sDragY = null; const h = this.sheetEl ? this.sheetEl.offsetHeight : 300; if (this.state.sheetDrag > h * 0.3) this.closeSheet(); else this.setState({ sheetDrag: 0 }); }
+    };
+  }
+  isLight() { return this.themeCls() === 'light'; }
+  themeCls() { return (this.props.theme ?? 'dark') === 'light' ? 'light' : ''; }
+
+  renderVals() {
+    const s = this.state;
+    const inSheet = s.scr === 'page' && (s.from === 'map' || s.from === 'add');
+    const is = { page: s.scr === 'page', menu: s.scr === 'menu', map: s.scr === 'map' || inSheet, form: s.scr === 'details' || s.scr === 'edit' };
+    const mp = is.map ? this.mapVals(s) : { qv: { ready: false }, pins: [], chips: [], rows: [], towns: [] };
+    const T = (id, label, path, icCls) => ({ label, path, icCls: icCls || '', cls: id === 'map' ? 'on' : '', cur: id === 'map' ? 'page' : 'false',
+      go: id === 'map' ? () => { this.buzz('tick'); this.setState({ scr: 'map', sel: null, adding: false }); } : this.door('Opens ' + label + ' · tab') });
+    let bottom = '76px', top = false;
+    if (s.sheet && this.sheetEl) {
+      const h = this.sheetEl.offsetHeight;
+      if (h > 844 * 0.7) { bottom = 'auto'; top = true; } else bottom = (h + 12) + 'px';
+    }
+    else if (is.form) bottom = '146px';
+    else if (s.scr === 'map') bottom = (64 + this.dockH(s) + 12) + 'px';
+    return { doorOn: !!this.state.doorMsg, doorMsg: this.state.doorMsg || '', homeName: HOME,
+      setScroller: this.setScroller, setSheet: this.setSheet, themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light lite' : '', is, bm: this.base,
+      pg: is.page ? this.pageVals(s) : {}, mn: is.menu ? this.menuVals() : { groups: [] }, mp, q: mp.qv,
+      ad: is.map && s.adding ? this.addVals(s) : { kinds: [], foundRows: [] },
+      fm: is.form ? this.formVals(s) : { kinds: [], foundRows: [], extra: [] },
+      sh: s.sheet ? this.sheetVals(s) : { open: false, opts: [], bands: [], kinds: [], danger: {} },
+      tabs: {
+        left: [T('cellars', 'Cellars', 'M4 20V9l8-5 8 5v11h-5v-6H9v6z'), T('search', 'Search', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6'), T('map', 'Map', 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14')],
+        right: [T('lists', 'Lists', 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'), T('more', 'More', 'M5 12h.01M12 12h.01M19 12h.01', 'dots')],
+        plus: this.door('Opens Add a bottle · Capture-Camera'), me: this.door('Opens Me · Shell-Me')
+      },
+      toast: s.toast ? { show: true, text: s.toast.text, cls: (s.toastOut ? 'out' : '') + (top ? ' top' : ''), bottom, hasAct: !!s.toast.act, actLabel: s.toast.act ? s.toast.act.label : '', act: s.toast.act ? s.toast.act.fn : () => {} } : { show: false }
+    };
+  }
+}
+</script>
+</body>
+</html>

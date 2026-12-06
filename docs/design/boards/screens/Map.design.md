@@ -1,0 +1,101 @@
+# Map · design note (round A, part places · revised)
+
+The Map tab: the places around you, a place's card and page, search, and a tier list's map.
+State prop `show`; 15 states. Map draws the map; Places-Place and Capture-Place reuse it (RA-10).
+
+## What is primary
+
+The map, and the names on it. Every mark says what it is without a tap (N-14, N-15, N-18), and the
+drawer starts down so the map has the screen (N-17). On a place's card the one solid button is
+**Rank it** when you have not ranked the place; once ranked, **Directions** is solid when the place
+is 50 m or more away. In search the primary thing is the result rows; on a tier list's map it is
+the ranked pins.
+
+## Hierarchy
+
+1. Marks and their names.
+2. What lies off the screen: one row of town chips docked under the top bar (`Madison +7`, with a
+   fit glyph or an arrow pointing at the town). One mechanism on every map state (S4).
+3. The drawer. Peek ends on its heading: the search field and the kind chips. Half (364 px):
+   `In view`, then kit place rows in one order, nearest first. Full: search.
+4. The locate control, the map-look control and the map credit.
+
+## Components
+
+- **Colour means band, and nothing else (RA-9).** No kind colours.
+- **Your ranked place:** a tag. The kit rank chip (`#10`) in its band colour, joined to a raised
+  disc with the kind's glyph in neutral ink, and a small dot at the coordinate (S3).
+- **Any other place:** a raised neutral disc with the kind's glyph. Tea house and whiskey bar have
+  their own glyphs.
+- **Badges:** a small badge on the mark for want to try (bookmark), visited (tick) and favorite (heart).
+- **Photo pin:** a round photo in a ring of the band colour, the rank chip under it, named.
+- **Cluster:** a count disc, ringed in the band of its best place; its label is the best place's
+  name and `+N`. Clusters sit beside single pins; a place is only folded in when its mark would
+  cover another.
+- **Name label:** `t-pin` with a halo in the map's paper colour, one or two lines, beside the mark
+  on whichever side is free. A name that would cover another mark is left out; the mark stays.
+  No mark is cut by the screen edge: the resting view is inset.
+- **Selected mark:** one ring in the ink colour, in both themes (W-19).
+- **Basemap:** board paint (`PAINT`): paper, blocks, streets, and street names taken from the
+  cast's addresses. The app keeps its tiles (N-13).
+- **Map paint follows the map look, not the app theme.** Labels, halos, controls and the credit
+  read `--mp-*` tokens, which switch with `.lite` (W-20).
+- **Quick card:** pager (44 px bordered chevrons, `2 of 3 in view`), close; the name row is the door
+  to the page; one meta line (`Cocktail bar · 118 King St · 502 m`); the verdict row (rank chip and
+  band, or `Not ranked` with solid `Rank it`); Directions, full width; four labelled action tiles
+  in fixed slots: Want to try (Add photo once visited), Visited, Favorite, Share. A ranked place
+  shows Visited on. One order on card and page: verdict, Directions, actions.
+- **Place row:** kit-rules §4. Name line ends in the rank chip; meta is `type · distance`, `Closed` last.
+- **Kind chip** (add form): `.kchip`, a 20 px glyph and a `t-cap` word.
+- **Filter chips:** `.fchips > .fc`, a 16 px neutral glyph and a `t-cap` word.
+- **Offline:** the kit strip `Offline · changes wait`. The pill is for load errors only (S15).
+- **Tier list's map (N-34):** a top bar (back, list name, count), band chips in the drawer,
+  `In view n of 113 · Show list`.
+
+## States and doors
+
+| State | Shows | Doors |
+| --- | --- | --- |
+| `places` | Map, drawer at peek, town row | pin → `place`; drawer up → `list`; search field → `search`; town chip moves the map |
+| `busy` | Dense downtown: every pin type, clusters beside single pins, names decluttered | as `places` |
+| `list` | Drawer at half with rows | row → `place`; kind chip filters; `Mine` filters to yours |
+| `place` | Quick card | name row → page in the sheet; Rank it → band sheet; tiles toggle in place (Visited has Undo); Share → the phone's share sheet; Directions → Maps; close → `places` |
+| `search` | Full sheet with counted groups | row → `place`; Show on map → `search-map` |
+| `search-map` | Hits as named pins, town row | Show list → `search`; pin → `place` |
+| `search-none` | `No place called “ramen”` | Add a place → the add form, name filled in; Search Google Maps |
+| `list-map` | A list's places at downtown scale, rank and band | back → the tier list; band chip filters; Show list; pin → `place`; town chip moves the map |
+| `list-map-all` | The whole list zoomed out: clusters beside single pins | as `list-map`; a cluster zooms in |
+| `list-map-loading` | Top bar with a skeleton line, no pins, skeleton drawer | back |
+| `list-map-empty` | `No places on this list yet` | Add a place (solid); back |
+| `photo-pins` | Photo pins with names | as `places` |
+| `loading` | `Loading places` pill | none |
+| `error` | `Couldn’t load places · Try again` pill | Try again |
+| `offline` | Kit offline strip over the last map | none |
+
+## What I rejected
+
+- **Kind colours on pins.** Two colour codes on one map read as noise; Food red read as danger.
+- **Names only on tap** (N-34), and names on every mark regardless of overlap.
+- **A drawer that opens at half** (N-17). It is still a state (`list`).
+- **Glyph-only actions on the card** (W-19) and a kebab for Share.
+- **Chip counts on the kind chips** (W-2). The heading count says it once.
+- **A separate screen for a list's map.** Same map, a bar and band chips.
+- **Two ways to show what is off screen.** The top pill and the edge chips became one docked row.
+
+## Rules sibling boards keep
+
+1. Every mark has a name unless the name would cover another mark.
+2. Colour on a map is band colour. Kind is a neutral glyph on a raised disc.
+3. A ranked place is its rank chip with the kind disc and an anchor dot.
+4. A cluster is a count disc ringed in its best place's band, named for that place.
+5. Counts on the map count places, clustered or not (W-2).
+6. A place's actions carry labels, in four fixed slots. The heart's word is `Favorite`.
+7. Paint drawn on the map follows the map look; chrome off the map follows the app theme.
+8. Place types go through `label('place_type', …)` (RA-5); distances are m/km (RA-3).
+9. No `disabled="{{x}}"`: a class and `aria-disabled` (RA-4).
+
+## Known leftovers
+
+- `busy` shows no street names (the marks take the room).
+- `photo-pins`: a label's side is chosen by collision, so sides differ.
+- `list`: one name sits partly under the map credit.

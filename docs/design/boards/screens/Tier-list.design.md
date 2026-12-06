@@ -1,0 +1,135 @@
+# Tier-list · design note (round A, part lists)
+
+The tier list page: one list of ranked places, its filter, and its Insights tab.
+
+## Revision (round A) · read first; where this and the sections below disagree, this holds
+
+- **One drawing per screen (RA-12).** This board owns the list page. Its marked blocks are copied byte for byte
+  into Social-Placing by `scratch/rv-lists-sync.mjs`: css `/* lp:begin */ … /* lp:end */`; template
+  `<!-- lp-X:begin --> … <!-- lp-X:end -->` for `head`, `frow`, `bare`, `ins`, `scrub`, `dock`, `filter`; script
+  `// nx:begin … // nx:end`. The script also fails when the `PLACES`, `NEARBY` or `INSIGHTS` cast lines differ.
+  Edit a marked block here, run the script, re-render both boards. Never edit a marked block in Social-Placing.
+- **Header.** The title wraps to two lines and is never cut. Meta is privacy · count; the count drops at zero.
+  The description moved into Details. Tools: Map, Share, Details.
+- **Search row.** Search and "Rank", which opens the Arrange sheet (Ranking, Nearest, By city, Crowd's rating).
+  "Edit order" is a row in that sheet and is hidden while a filter is on.
+- **Scrubber.** A 6 px rail in full band colour, one segment per band sized by its count, notches at band
+  starts, and a 24 px thumb at the reader's position. It shows when the ranked list has more than 8 rows. The
+  32 px lane stays while a filter is on, so rows never shift. `scrubbing` is the held state: the bubble reads
+  "#41 · Good · #27–68" and the row's name, and the search bar stays pinned. A press on the rail jumps to that band.
+- **Dock.** Filter (with a count), Near me, Add a place (the one solid). Near me is one tap: this list within
+  2 km (RA-3: m and km). With location off, `filter-off` draws "Use my location" in the Near me group.
+- **Filter sheet.** Near me, Place type (kit-rules `LABELS`, RA-5), City, State, Band. Footer "Show N places"; "Clear".
+- **Empty.** KIT's empty state, once: glyph, "Nothing ranked yet", "Add a place" as an r8 button.
+- **Insights.** Shape is the hero: the AI byline with Rewrite, the AI title, one sentence, and five band bars.
+  A bar opens Rankings filtered to that band. Then Standouts (tiles), Top of each kind (rows; the crown only on
+  the list's #1; "Show all N" filters Rankings), Try this next ("Same kind, same town": three rows, "Like
+  <place>", a bookmark), Kinds and Cities under "In your top two bands" with the measure printed (% and "n of
+  m"), Added by month, and a row to the taste profile. Minimums are in `NX_MIN` (page 3, group 4, standout 8,
+  lift 1.5); a section below its minimum is not drawn. An empty list opens Insights on the meter
+  (`empty-insights`, RA-7): "Insights start at 3 places".
+- **Scrolled steps (RA-13).** `scrubbing`, `insights-2`, `insights-3` and `insights-4` are drawn pre-scrolled:
+  a zero-height `.pre` spacer takes a negative top margin from the `PRE` table. The offsets are measured with
+  `scratch/rv-lists-measure.mjs` and must be measured again whenever anything above them changes height. The
+  live board turns the offset into a real scroll on mount.
+- **States added.** `scrubbing`, `arrange`, `filter-off`, `insights-2`, `insights-3`, `insights-4`,
+  `empty-insights`. No state is an alias: each enum value draws what its name says.
+- **RA-4.** No `disabled` holes. An off control carries `aria-disabled` and `data-off` (dimmed in css); the
+  build must also ignore its tap.
+- **Words.** Band names stay as ruled (RA-8). The filter group and tiles say "Band". The heart is "Favourite" (RA-9).
+- **Needs seed.** The AI read (`NX_READ`), the Try-this-next pairs (`nxTry`), a device position, and a places
+  list that spans more than one country (the cast's places are all in one, so no Country group is drawn).
+- **Rejected in revision.** Renamed bands (RA-8). A Country group on a one-country list. A highlighted
+  "this month" bar (it read as a selection). "Hot take" (it restated the chart). A crown on every kind's best
+  (the crown means the list's #1 and nothing else).
+
+## What is primary
+
+The ranked rows. Everything else serves reading them (headings, scrubber), narrowing them (search,
+sort, Filter) or changing them (Edit order, Add a place). On the Insights tab the primary thing is
+the Shape chart: how the list's own places fall across the five bands.
+
+## Hierarchy
+
+1. Title, then one meta line (`Friends · 113 places`), then the list's description.
+2. Rankings | Insights tabs, with Map, Share, Details beside them.
+3. Search and the sort button.
+4. Band sections. A heading is the band word, then its count and rank range as `t-cap` text right
+   after it (`Outstanding 11 · #1–11`).
+5. Rows: name on one line with the rank chip as its end mark, then one meta line
+   (`Cocktail bar · Madison`; a distance replaces the city when the phone has a position).
+6. The dock, a 56 px bar of its own between the list and the tab bar.
+
+## Components
+
+- **Row** (kit-rules §4): `.rtx > .rl > .line1 + .rk`, then `.rl > .t-cap.sub.num.line1`. The crown
+  marks the owner's #1 in gold. No glyph or chip in the meta line.
+- **Scrubber** (N-30). Left edge, 280 px tall, bottom-anchored 132 px above the screen bottom, so the
+  whole rail sits in the lower half (about y 435 to 715). It has a 48 px lane, so rows never run
+  under it. It shows only when the list has more than 20 rows. `scrub: right` still renders.
+- **Dock** (N-31). An opaque bar with a hairline top; the list ends at its top edge, so no row is
+  ever under a button. Three pills, 44 px tall: `Filter` (outline, left), `Edit order` (outline),
+  `Add a place` (the one solid teal). It no longer hides on scroll.
+- **Filter sheet** (N-32). Groups of chips, each chip with its count from the rows: Near you
+  (within 2 km, within 10 km), Place type (six, then `8 more`), City, Region, Band. The title
+  carries a live count (`12 of 113 places`). `Clear` top right, solid `Done` at the bottom.
+- **Filtered strip.** Under search: `6 of 113`, then one removable chip per filter. The dock's
+  Filter pill is filled and carries the count (`Filter 3`).
+- **Insights blocks** (N-33), in this order: the AI read, Shape, Standouts, You and the crowd,
+  Kinds you rank highest, Cities you rank highest, Added by month, More from the AI. All but the AI
+  read are computed from the list's rows by `nxFacts` and laid out by `nxView` (between the `nx`
+  markers; the same bytes as Social-Placing).
+
+## States
+
+| State | What it shows |
+|---|---|
+| `ranked` | 113 places, scrubber low on the left, the dock. |
+| `loading` | Skeleton rows and a skeleton rail; tabs and tools dimmed; no dock. |
+| `empty` | Dashed `Add a place` tile, `Nothing ranked yet`; no dock; Insights dimmed. |
+| `error` | `Couldn't load this list`, `You're offline`, `Try again`. |
+| `left`, `right` | The scrubber on each side. Left is the rule. |
+| `filter` (new) | The Filter sheet open with Cocktail bar picked. |
+| `filtered` (new) | Within 2 km, Pub and Cocktail bar: 6 of 113, in their bands, with list ranks kept (#2, #8, #10 ...). `Edit order` is off while a filter is on. |
+| `filter-none` (new) | Restaurant and Outstanding: `0 of 113`, `No places match`, `Clear filters`. |
+| `insights` (new) | The Insights tab, populated. |
+
+Insights loading, AI off and too-few are drawn on Social-Placing (`insights-loading`,
+`insights-off`, `insights-few`); the blocks are the same.
+
+## Doors
+
+- Filter pill: opens the Filter sheet. A chip toggles and the count updates. `Done` closes to the
+  filtered list. `Clear` and `Clear filters` drop every filter. A strip chip's × drops that one.
+- `8 more`: shows every place type. `Use my location` (shown when there is no position): asks for it.
+- Edit order: Arrange. Add a place: the add sheet.
+- Insights: a Shape column opens Rankings showing only that band. A Standouts tile, a kind row or a
+  city row opens Rankings filtered to it. `Show all 14` opens the full kinds list. `Rewrite` asks
+  the AI again.
+
+## Honesty rules for Insights
+
+- Nothing is drawn below 3 places. A kind or city needs 4 places to be ranked, and 8 to be a
+  standout.
+- A standout is the strongest group at 1.5 times the list's own share (top two bands, or bottom
+  band). If none clears that, the section is not drawn.
+- The crowd chart is drawn only with 3 or more places that have a crowd rating. The fixture has
+  none, so it is hidden here.
+- The AI read is marked by the sparkle and `Written by AI · <date>`, in ink, not teal.
+
+## Rejected
+
+- Moving the scrubber to the right for the thumb: KIT says it never moves.
+- Floating buttons over the list: the owner's complaint in N-31.
+- A filter row of chips above the list at all times: it costs a row of height on every visit.
+- A map or a "taste score" in Insights: the rows do not support either.
+- Kinds and cities as tappable word chips (the old design): no sense of how each one ranks.
+
+## Rules sibling boards keep
+
+- Place meta is `type · city`, or `type · distance` with a position, and `Closed` last.
+- Place types are sentence case, from `label('place_type', ...)` (W-21).
+- The rank chip is the only end mark of a name line. A heading's count follows the heading.
+- The scrubber is left, low, and only above 20 rows.
+- The dock is a bar, never floating; one solid button in it.
+- The PLACES/NEARBY/INSIGHTS cast block and the `nx` block stay byte-identical with Social-Placing.

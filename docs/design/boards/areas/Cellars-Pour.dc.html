@@ -1,0 +1,1938 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cellars · Cellars-Pour</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+input{font:inherit;color:inherit;margin:0}
+h1,h2,h3,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.t-pin{font-size:12px;line-height:15px;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.on .muted,[aria-pressed="true"] .muted{color:var(--ink-2)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}.s28{width:28px;height:28px}
+.so{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{display:block;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.fillc{fill:currentColor;stroke:none}
+
+/* ---- the kit's own page --------------------------------------------------------------------- */
+.scroll{position:absolute;left:0;right:0;top:0;bottom:64px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.khdr{display:flex;align-items:baseline;gap:10px;height:56px;padding:16px 16px 0}
+.kbar{position:sticky;top:0;z-index:4;padding:6px 16px;background:var(--bg);border-bottom:1px solid var(--hair)}
+.kbar.stuck{box-shadow:var(--sh-bar)}
+.ks{display:flex;flex-direction:column;gap:28px;padding:24px 16px 8px;scroll-margin-top:57px}
+.ks-h{display:flex;flex-direction:column;gap:2px}
+.blk{display:flex;flex-direction:column;gap:12px;min-width:0}
+.blk > .btn{flex:none}
+.blk-h{display:flex;align-items:center;gap:8px;min-height:20px}
+.blk-h .t-head{flex:1;min-width:0}
+.src{flex:none;color:var(--ink-3)}
+.ptag{flex:none;padding:1px 6px;border:1px dashed var(--dash);border-radius:6px;color:var(--ink-2)}
+.cap{color:var(--ink-2)}
+.door{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--ink-3)}
+.door b{font-weight:600;color:var(--ink-2)}
+.hr{display:block;height:1px;background:var(--rule)}
+
+/* swatches, type, space, radii, elevation */
+.swg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.sw{display:flex;align-items:center;gap:10px;min-width:0}
+.sw-c{width:40px;height:40px;flex:none;border-radius:8px;border:1px solid var(--edge)}
+.sw-t{min-width:0;display:flex;flex-direction:column}
+.ty{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.spc{display:flex;flex-direction:column;gap:8px}
+.spr{display:flex;align-items:center;gap:12px}
+.spr i{display:block;height:16px;border-radius:2px;background:var(--act)}
+.spr .num{width:24px;flex:none}
+.spr .muted{flex:1;min-width:0}
+.rad{display:flex;gap:10px;flex-wrap:wrap}
+.rad span{display:flex;flex-direction:column;align-items:center;gap:6px}
+.rad i{display:block;width:56px;height:56px;background:var(--raised);border:1px solid var(--edge)}
+.elv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ev-box{position:relative;height:96px;border-radius:8px;overflow:hidden;background:var(--bg);border:1px solid var(--hair)}
+.ev-box>.t-micro{position:absolute;left:8px;top:6px;color:var(--ink-3)}
+.ev-card{position:absolute;left:12px;right:12px;bottom:12px;height:40px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.ev-bar{position:absolute;left:0;right:0;top:26px;height:30px;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar)}
+.ev-scr{position:absolute;left:0;right:0;top:0;bottom:0;background:var(--scrim)}
+.ev-sh{position:absolute;left:0;right:0;bottom:0;height:44px;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0}
+.ev-ph{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.ev-disc{position:absolute;right:10px;bottom:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:22px;background:var(--glass);color:var(--on-glass)}
+
+/* motion and haptics */
+.mrow{display:flex;align-items:center;gap:10px;min-height:48px}
+.mrow .mt{width:118px;flex:none;display:flex;flex-direction:column}
+.trk{position:relative;flex:1;min-width:0;height:28px;border-radius:14px;background:var(--card);border:1px solid var(--edge)}
+.trk i{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:var(--ink-2)}
+.play{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--act-ink)}
+.play:active{background:var(--raised)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.kv .t-cap:nth-child(even){text-align:right}
+.hp{display:flex;align-items:center;gap:0;height:20px;flex:1;min-width:0}
+.hp i{display:block;flex:none;height:14px;border-radius:2px;background:var(--ink-2)}
+.hp.go i{background:var(--act-ink)}
+
+/* ---- settled parts, copied from the boards ------------------------------------------------- */
+.hdr{display:flex;align-items:center;gap:2px;height:52px;padding:6px 16px 0 6px;background:var(--bg)}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:0 6px 0 2px}
+.view{flex:none;display:flex;height:46px;padding:0;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.vbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.vbtn.on{background:var(--sel);color:var(--ink)}
+.frame{position:relative;margin:0 -16px;overflow:hidden;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.pfr{position:relative;height:150px;overflow:hidden;background:var(--raised)}
+.pfr img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.pbar{position:absolute;left:0;right:0;top:0;z-index:2;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px}
+.pbar::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar);opacity:0;transition:opacity var(--d-short) linear}
+.pbar.stuck::before{opacity:1}
+.circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-micro) var(--e-std)}
+.circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass);transition:opacity var(--d-short) linear}
+.circ .ic{position:relative}
+.pbar.stuck .circ{color:var(--ink)}
+.pbar.stuck .circ::before{opacity:0}
+.pbar-t{position:relative;flex:1;min-width:0;text-align:center;opacity:0;transform:translateY(6px);transition:opacity var(--d-short) linear,transform var(--d-short) var(--e-enter)}
+.pbar.stuck .pbar-t{opacity:1;transform:none}
+.bar{display:flex;flex-direction:column;gap:6px}
+.brow{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field:focus-within{border-color:var(--act-ink)}
+.field.bad{border-color:var(--dng)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder{color:var(--ink-3);opacity:1}
+.clr{width:44px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:0 7px 7px 0;color:var(--ink-3)}
+.sortb{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sortb .ic{color:var(--ink-3)}
+.chip{width:60px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
+.chip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.strip{flex:1;min-width:0;height:44px;display:flex;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.seg{flex:1;min-width:0;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.seg.on{background:var(--sel);color:var(--ink)}
+.seg.row{flex-direction:row;gap:6px}
+
+/* tiles */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:scale(.97);transition-duration:var(--d-hold)}
+.tile:has(.tmain:focus-visible),.rowt:has(.rmain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.tmain:focus-visible,.rmain:focus-visible{outline:0}
+.tmain,.rmain{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tmain{width:100%;flex:1;display:flex;flex-direction:column}
+.tile.wide{grid-column:span 2}
+.ph{position:relative;display:block;height:169px;flex:none;background:var(--raised);overflow:hidden}
+.ph img,.rph img,.pk-ph img,.hero img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.lbl{width:52%;height:58%;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.lbl svg{width:44%;height:auto;aspect-ratio:1;stroke-width:1.25}
+.pill{position:absolute;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.openb{left:8px;bottom:10px}
+.tx{display:flex;flex-direction:column;flex:1;min-height:69px;padding:5px 12px 6px}
+.txb{margin-top:auto;padding-top:2px;display:flex;flex-direction:column;gap:2px}
+.subl{height:17px;margin-right:26px;display:flex;align-items:center;gap:6px;color:var(--glyph)}
+.wbody{display:flex;align-items:stretch;height:169px;flex:none}
+.wbody .ph{width:169px}
+.wnote{flex:1;min-width:0;display:flex;align-items:center;padding:12px 14px;text-align:left;border-left:1px solid var(--rule);color:var(--ink)}
+.wide .tx{min-height:0}
+.foot{flex:none;height:45px;display:flex;align-items:center;gap:8px;padding:0 10px 0 11px;border-top:1px solid var(--rule);background:var(--raised);white-space:nowrap;overflow:hidden}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px}
+.st-on{position:absolute;left:0;top:0;height:15px;display:block;overflow:hidden;color:var(--gold)}
+.stars.lg,.stars.lg svg{width:90px;height:18px}
+.stars.lg .st-on{height:18px}
+.st-on.oth{color:var(--ink-2)}
+.hrt{position:absolute;right:0;bottom:38px;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:11px;color:var(--ink-3)}
+.hrt i,.bigh i{display:flex}
+.hrt .ic{width:18px;height:18px}
+.hrt.on,.bigh.on{color:var(--heart)}
+.hrt.on .ic,.bigh.on .ic{fill:currentColor}
+.hrt .ic,.bigh .ic{transition:transform var(--d-micro) var(--e-std)}
+.hrt:active .ic,.bigh:active .ic{transform:scale(.82)}
+.hrt.pop i,.bigh.pop i{animation:pop var(--d-cel) var(--e-cel) both}
+.avgm{display:flex;align-items:center;gap:4px;min-width:0;color:var(--ink-2)}
+.avgm .t-cap{color:var(--ink-3)}
+
+/* place rows, rank chips, bands */
+.rows{display:flex;flex-direction:column;gap:8px}
+.rowt{position:relative;display:flex;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-micro) var(--e-std)}
+.rmain{flex:1;min-width:0;display:flex;align-items:stretch;min-height:56px}
+.rmain:active{background:var(--raised)}
+.rph{position:relative;display:block;width:54px;min-height:54px;flex:none;align-self:stretch;background:var(--raised);overflow:hidden}
+.rph .noph .ic{width:24px;height:24px}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:6px 10px}
+.rl1,.rl2{display:flex;min-width:0;gap:8px}
+.rl1{align-items:flex-start}
+.rnm{flex:1;min-width:0;overflow-wrap:anywhere}
+.rl1 .rk,.rl1 .rkt{margin:-2px 0}
+.rl2{align-items:center;flex-wrap:wrap}
+.rwh{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.rwh>.ic{color:var(--glyph)}
+.rk{flex:none;height:24px;min-width:38px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-k)}
+.rkt{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--gold)}
+.rkt .t-head{color:var(--ink)}
+.k5{background:var(--k5);box-shadow:inset 0 0 0 1px var(--k-edge)}.k4{background:var(--k4);box-shadow:inset 0 0 0 1px var(--k-edge)}.k3{background:var(--k3);box-shadow:inset 0 0 0 1px var(--k-edge)}.k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}.k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.bmk{display:block;width:6px;height:20px;flex:none;border-radius:3px}
+.sec-h{display:flex;align-items:center;gap:8px;height:34px}
+.sec-n{margin-left:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* stars you set */
+.rate{position:relative;display:flex;align-items:center;height:48px}
+.rst{position:relative;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.rst svg{width:40px;height:40px;stroke-width:1}
+.rst-on{position:absolute;left:4px;top:4px;height:40px;display:block;overflow:hidden;color:var(--gold)}
+.rnum{margin-left:10px}
+.rin{position:absolute;left:0;top:0;width:240px;height:48px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.rin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:44px}
+.rring{position:absolute;left:0;width:240px;top:0;bottom:0;display:block;border-radius:8px;pointer-events:none}
+.rin:focus-visible+.rring{outline:2px solid var(--act-ink)}
+.srow{display:flex;align-items:center;gap:12px;min-height:44px}
+.bigh{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--ink-3)}
+.bigh .ic{width:24px;height:24px}
+
+/* buttons, chips */
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-micro) var(--e-std),opacity var(--d-micro) linear}
+.solid{background:var(--act);color:var(--on-act)}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.dngb{border:1px solid var(--dng);color:var(--dng)}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-micro) linear}
+.acts{display:flex;gap:10px}
+.kchip{height:44px;min-height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2);white-space:nowrap}
+.kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.kchip.guess{border-style:dashed;border-color:var(--dash)}
+.kchip .num{color:var(--ink-3)}
+.kchip.on .num{color:var(--ink-2)}
+.crail{display:flex;gap:8px;margin:0 -16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+.crail::-webkit-scrollbar{display:none}
+.crail .kchip{flex:none}
+
+/* toast, sheet, quick look */
+.toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);animation:toast-in var(--d-med) var(--e-enter) both}
+.toast .tbtn{color:var(--toast-act)}.tmsg{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast.out{animation:toast-out var(--d-short) var(--e-exit) both}
+.tspec{position:relative;left:auto;right:auto;bottom:auto;z-index:auto;animation:none}
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;cursor:default;background:var(--scrim);animation:fade-in var(--d-med) linear both}
+.sheet{position:relative;max-height:788px;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;overflow:hidden;animation:sheet-in var(--d-sheet) var(--e-sheet) both}
+.scrim.out .scrim-x{animation:fade-out var(--d-short) linear both}
+.scrim.out .sheet{animation:sheet-out var(--d-short) var(--e-exit) both}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:12px;padding:0 16px 16px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sheet-h{display:flex;align-items:baseline;gap:8px;padding:4px 0 0}
+.sheet-h .tbtn{align-self:center;margin:-8px -10px -8px auto}
+.way{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink);width:calc(100% + 32px)}
+.way .lead{color:var(--act-ink)}
+.way.dng,.way.dng .lead{color:var(--dng)}
+.way:active,.opt:active{background:var(--raised)}
+.rule{display:block;height:1px;flex:none;background:var(--rule)}
+.opt{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink-2);width:calc(100% + 32px)}
+.opt.on{color:var(--ink)}
+.opt .ic{color:var(--act-ink)}
+.bopt{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;width:calc(100% + 32px);color:var(--ink)}
+.bopt:active{background:var(--raised)}
+.bopt .t-head{flex:1}
+.bopt .tick{color:var(--act-ink)}
+.sstat{position:relative;overflow:hidden;margin:0 -16px;border-top:1px solid var(--hair);background:var(--bg)}
+.sstat .sheet{animation:none;margin-top:32px}
+.pk{padding:0 16px 16px}
+.pk .scrim-x{background:var(--scrim-pk);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.peek{position:relative;display:flex;flex-direction:column;animation:peek-in var(--d-snappy) var(--e-snappy) both;transform-origin:50% 60%}
+.pk.out .peek{animation:peek-out var(--d-short) var(--e-exit) both}
+.pk-top{display:flex;align-items:center;justify-content:space-between;height:52px;padding-left:2px;color:var(--on-glass)}
+.pk-ph{position:relative;display:block;height:300px;flex:none;background:var(--raised);border-radius:16px 16px 0 0;overflow:hidden}
+.pk-body{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;background:var(--card);border:1px solid var(--edge);border-top:0;border-radius:0 0 16px 16px}
+.pk-v{display:flex;align-items:center;gap:8px;min-height:28px}
+.pk-n{display:flex;align-items:flex-start;gap:8px}
+.pk-n .t-title{flex:1;min-width:0}
+.pk-n .bigh{margin:-8px -10px -8px 0}
+.navd{width:46px;flex:none}
+.pk-lv{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.pk-lv .line1{min-width:0}
+
+/* page hero, history, skeleton, empty */
+.hero{position:relative;height:300px;background:var(--raised);overflow:hidden}
+.fade{position:absolute;left:0;right:0;bottom:0;height:88px;display:block;background:linear-gradient(transparent,var(--bg))}
+.hbody{display:flex;flex-direction:column;gap:6px;padding:4px 16px 12px}
+.hname{display:flex;align-items:flex-start;gap:8px}
+.hname .t-title{flex:1;min-width:0}
+.hname .bigh{margin:-8px -10px 0 0}
+.evs{position:relative;display:flex;flex-direction:column;gap:4px}
+.evs::before{content:'';position:absolute;left:16px;top:14px;bottom:14px;width:1px;background:var(--dash)}
+.ev{position:relative;display:flex;align-items:center;gap:12px;min-height:40px}
+.ev-d{width:28px;height:28px;margin:0 2px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--raised);border:1px solid var(--edge);color:var(--ink-2)}
+.ev-d.you{color:var(--gold)}
+.ev-d.you .ic{fill:currentColor}
+.ev-t{flex:1;min-width:0}
+.sk{animation:breathe 1300ms ease-in-out infinite both}
+.skb{display:block;height:12px;border-radius:4px;background:var(--skel)}
+.skt{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 8px 20px;text-align:center;color:var(--glyph)}
+.empty p{color:var(--ink)}
+.empty .btn{flex:none;padding:0 20px}
+.box{background:var(--card);border:1px solid var(--edge);border-radius:8px;padding:12px 14px}
+
+/* ---- pilots --------------------------------------------------------------------------------- */
+.set{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.set>*+*{border-top:1px solid var(--rule)}
+.srw{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 14px;color:var(--ink)}
+.srw:active{background:var(--raised)}
+.srw .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.srw .val{color:var(--ink-2)}
+.srw .ic.chev{color:var(--glyph)}
+.scol{display:flex;flex-direction:column;gap:8px;padding:12px 14px}
+.swt{position:relative;width:52px;height:32px;flex:none;margin:0;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);-webkit-appearance:none;appearance:none;cursor:pointer;transition:background var(--d-short) linear}
+.swt::before{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:var(--ink-2);transition:transform var(--d-short) var(--e-std)}
+.swt:checked{background:var(--act);border-color:var(--act)}
+.swt:checked::before{transform:translateX(20px);background:var(--on-glass);box-shadow:0 0 0 1px var(--on-act)}
+.lbx{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 14px;cursor:pointer}
+.df{display:flex;flex-direction:column;gap:8px}
+.df-h{display:flex;align-items:center;gap:8px;min-height:20px}
+.from{display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.tag{margin-left:auto;padding:2px 7px;border-radius:6px;background:var(--sel);color:var(--ink)}
+.suf{flex:none;padding:0 12px 0 0;color:var(--ink-3)}
+.err{display:flex;align-items:center;gap:6px;color:var(--dng)}
+.pickb{width:100%;height:44px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.pickb .t-body{flex:1}
+.pickb .ic{color:var(--ink-3)}
+.sbar{display:flex;gap:10px;padding-top:4px}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.ava.oth{background:var(--raised);border-color:var(--edge);color:var(--ink-3)}
+.ava.m{width:40px;height:40px;border-radius:20px}
+.ava.l{width:64px;height:64px;border-radius:32px}
+.prow{display:flex;align-items:center;gap:12px;min-height:56px}
+.prow .pmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;border-radius:8px}
+.prow .pmain:active{background:var(--raised)}
+.prow .btn{flex:none;height:44px;padding:0 14px}
+.feed{display:flex;flex-direction:column;gap:8px}
+.fi{display:flex;gap:12px;padding:12px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px;width:100%}
+.fi:active{background:var(--raised)}
+.fi-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.fi-l{display:flex;align-items:center;gap:8px;min-width:0}
+.fth{position:relative;width:44px;height:44px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised)}
+.fth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.fth .lbl{width:64%;height:64%;border-radius:4px}
+.fth .noph .ic{width:20px;height:20px}
+.chart{display:flex;flex-direction:column;gap:8px}
+.ch-h{display:flex;align-items:baseline;gap:8px}
+.ch-h .t-head{flex:1}
+.plot{position:relative;display:flex;align-items:flex-end;gap:4px;height:132px;border-bottom:1px solid var(--edge)}
+.plot.tight{gap:2px}
+.bcol{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;border-radius:4px 4px 0 0}
+.bcol i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--ink-3)}
+.bcol.on i{background:var(--ink)}
+.bcol.z i{height:2px;border-radius:1px;background:var(--rule)}
+.xl{display:flex;gap:4px;color:var(--ink-3)}
+.xl span{flex:1;min-width:0;text-align:center}
+.xl.yr{position:relative;height:14px}
+.xl.yr span{position:absolute;flex:none;text-align:left}
+.stg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stt{display:flex;flex-direction:column;gap:2px;padding:12px 14px;min-height:88px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.stt:active{background:var(--raised)}
+.qrp{align-self:center;width:216px;height:216px;padding:16px;background:#ffffff;border-radius:8px}
+.qrp svg{display:block;width:184px;height:184px}
+.fscr{position:relative;margin:0 -16px;padding:32px 24px 28px;display:flex;flex-direction:column;gap:14px;background:var(--bg);border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.mark{display:flex;gap:8px;color:var(--glyph)}
+.mark i{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised)}
+.pw{width:64px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--act-ink)}
+.perm{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 4px;text-align:center}
+.perm .big{width:64px;height:64px;display:flex;align-items:center;justify-content:center;border-radius:32px;background:var(--raised);color:var(--ink-2)}
+.perm .acts{align-self:stretch;flex-direction:column}
+.off{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:8px;background:var(--raised);color:var(--ink)}
+.off .ic{color:var(--ink-2)}
+.wait{flex:none;display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.ofr{display:flex;flex-direction:column;gap:8px;padding:0 16px 16px}
+
+/* ---- tab bar -------------------------------------------------------------------------------- */
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:64px;display:flex;align-items:stretch;padding:0 4px;background:var(--card);border-top:1px solid var(--hair)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);transition:opacity var(--d-micro) linear}
+.tab.on{color:var(--ink)}
+.tab.me{gap:1px}
+.plus{width:52px;height:44px;flex:none;align-self:center;margin:0 2px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--act);color:var(--on-act);transition:transform var(--d-micro) var(--e-std)}
+
+/* press: surfaces go raised, filled things shrink to .97, text actions dim */
+.chip:active,.seg:active,.sortb:active,.vbtn:active,.kchip:active,.back:active,.ghost:active,.dngb:active,.clr:active,.pickb:active{background:var(--raised)}
+.chip.on:active,.seg.on:active,.vbtn.on:active,.kchip.on:active{background:var(--sel)}
+.solid:active,.plus:active,.circ:active{transform:scale(.97)}
+.solid:active{opacity:.85}
+.tbtn:active,.tab:active{opacity:.6}
+.way:focus-visible,.opt:focus-visible,.bopt:focus-visible,.seg:focus-visible,.vbtn:focus-visible{outline-offset:-2px}
+.tab:focus-visible{outline-offset:-4px;border-radius:8px}
+
+.app{--d-micro:90ms;--d-short:160ms;--d-med:240ms;--d-long:400ms;--d-cel:597ms;--d-hold:400ms;--d-sheet:350ms;--d-snappy:302ms;
+--e-std:cubic-bezier(.2,0,0,1);--e-enter:cubic-bezier(0,0,0,1);--e-exit:cubic-bezier(.3,0,1,1);--e-sheet:linear(0.000, 0.016, 0.056, 0.116, 0.182, 0.256, 0.328, 0.398, 0.469, 0.532, 0.593, 0.646, 0.697, 0.739, 0.777, 0.812, 0.841, 0.867, 0.889, 0.907, 0.924, 0.937, 0.949, 0.958, 0.966, 0.973, 0.978, 0.983, 0.987, 0.990, 0.992, 0.994, 0.996, 0.997, 0.998, 0.998, 1.000);--e-snappy:linear(0.000, 0.016, 0.058, 0.118, 0.187, 0.257, 0.332, 0.406, 0.476, 0.538, 0.599, 0.654, 0.703, 0.744, 0.783, 0.817, 0.847, 0.871, 0.893, 0.912, 0.928, 0.940, 0.951, 0.961, 0.969, 0.975, 0.980, 0.985, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 0.999, 1.000);--e-cel:linear(0.000, 0.038, 0.134, 0.266, 0.416, 0.568, 0.712, 0.842, 0.947, 1.028, 1.087, 1.124, 1.143, 1.147, 1.139, 1.124, 1.103, 1.081, 1.059, 1.038, 1.020, 1.005, 0.994, 0.986, 0.981, 0.979, 0.979, 0.980, 0.982, 0.985, 0.989, 0.992, 0.995, 0.998, 1.000, 1.001, 1.000)}
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes peek-in{from{opacity:0;transform:scale(.94)}}
+@keyframes peek-out{to{opacity:0;transform:scale(.97)}}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes toast-out{to{opacity:0;transform:translateY(8px)}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes pop{from{transform:scale(.6)}}
+@media (prefers-reduced-motion:reduce){
+.sk,.scrim-x,.sheet,.scrim.out .scrim-x,.scrim.out .sheet,.peek,.pk.out .peek,.toast,.toast.out,.hrt.pop i,.bigh.pop i{animation:none}
+.tile,.rowt,.btn,.circ,.plus,.pbar::before,.pbar-t,.swt,.swt::before{transition:none}
+.tile:has(.tmain:active),.rowt:has(.rmain:active),.solid:active,.plus:active,.circ:active{transform:none}
+.scrim.out,.pk.out{opacity:0}
+}
+
+/* ==== Cellars-Pour: everything below is this lot's; everything above is the kit's, unchanged ==== */
+.app{color-scheme:dark}
+.app.light{color-scheme:light}
+
+/* the item page, from the settled Cellar-flow board, on kit tokens */
+.page{position:absolute;left:0;right:0;top:0;bottom:64px;z-index:4;background:var(--bg)}
+.pscroll{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.pscroll::-webkit-scrollbar{display:none}
+.fin .hero img{opacity:.45}
+.pbody{position:relative;display:flex;flex-direction:column;gap:16px;margin-top:-24px;padding:0 16px 24px}
+.pt{display:flex;align-items:flex-start;gap:4px}
+.pt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pt .bigh{margin:-8px -10px 0 0}
+.tease{display:flex;align-items:flex-end;gap:8px;width:100%;min-height:44px;margin:-11px 0 -5px;padding:5px 0;border-radius:8px}
+.tease>span{flex:1;min-width:0}
+.tease .ic{color:var(--act-ink);margin-bottom:1px;transition:transform var(--d-short) var(--e-std)}
+.tease.open .ic{transform:rotate(180deg)}
+.verdict{display:flex;flex-direction:column;gap:4px}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:17px}
+.rt{position:relative;display:flex;align-items:center;height:48px;flex:none;margin:0 -16px;padding:0 16px 0 12px}
+.rt .rin{width:264px}
+.rt .rring{left:8px;width:256px}
+.quote{display:block;width:100%;min-height:44px;padding:4px 0 2px;border-radius:8px;color:var(--ink)}
+.vfoot{display:flex;align-items:center;min-height:44px;margin:-4px 0 -12px}
+.pull{margin-left:-10px}
+.card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.crow{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;margin:-4px 0;border-radius:8px}
+.crow:active{background:var(--raised)}
+.crow-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.go{margin-left:auto;color:var(--glyph)}
+.lv{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ci{flex:none;width:148px}
+.lbar{position:relative;height:44px;margin:-8px 0 -10px}
+.ltrack{position:absolute;left:12px;right:12px;top:16px;height:12px;display:block;border-radius:6px;background:var(--sel);overflow:hidden}
+.ltrack i{display:block;width:100%;height:100%;background:var(--ink-2);transform-origin:0 50%}
+.lthumb{position:absolute;left:0;top:10px;width:24px;height:24px;display:block;border-radius:12px;background:var(--on-glass);box-shadow:0 0 0 1px var(--k-edge),0 1px 4px var(--scrim-pk);pointer-events:none}
+.glide .ltrack i,.glide .lthumb{transition:transform var(--d-long) var(--e-std)}
+.lin{position:absolute;left:12px;top:0;width:calc(100% - 24px);height:44px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.lin::-webkit-slider-thumb,.pin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:2px}
+.lin::-webkit-slider-thumb{width:2px;height:44px}
+.lin:focus-visible+.lthumb{outline:2px solid var(--act-ink);outline-offset:2px}
+.lbar.ro{height:28px;margin:-6px 0 -8px}
+.lbar.ro .ltrack{left:0;right:0;top:8px}
+.two{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:-4px -10px -10px 0}
+.opened{display:flex;align-items:center;gap:4px;min-height:44px;padding-right:6px;border-radius:8px;color:var(--ink-3)}
+.opened .ic{color:var(--glyph)}
+.opened:active{background:var(--raised)}
+.hist{display:flex;flex-direction:column;margin:-2px 0}
+.hist .ev+.ev::before{content:'';position:absolute;left:15.5px;top:-6px;width:1px;height:12px;background:var(--dash)}
+.ev-w{flex:none;color:var(--ink-3)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fct{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mono{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);border:1px solid var(--edge);color:var(--ink)}
+.psec{display:flex;flex-direction:column;gap:8px}
+.chead{display:flex;align-items:baseline;gap:8px;min-height:28px}
+.chead .tbtn{align-self:center;margin:-12px -10px -12px auto}
+.faces{display:flex;flex:none}
+.faces .ava{box-shadow:0 0 0 2px var(--card)}
+.faces .ava+.ava{margin-left:-6px}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
+.eavg{display:flex;align-items:baseline;gap:8px}
+.rev{display:flex;align-items:center;gap:10px;min-height:40px}
+.rev-n{flex:1;min-width:0;display:flex;flex-direction:column}
+.seen{flex-direction:row;align-items:center;gap:12px}
+.seen p{flex:1;min-width:0}
+.foot-n{text-align:center;padding-top:4px}
+
+/* new: taste compare beside your rating (friends' and everyone's average) */
+.cmp{display:flex;align-items:center;gap:0;margin:-14px -8px -14px 0}
+.cmpb{min-height:44px;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:8px;color:var(--ink-2)}
+.cmpb .ic{color:var(--glyph)}
+.cmpb .t-cap{color:var(--ink-3)}
+.cmpb:active{background:var(--raised)}
+.rnone{margin-left:10px;color:var(--ink-3)}
+
+/* new: your log rows */
+.lrows{gap:0;padding-top:6px;padding-bottom:6px}
+.lrow{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--rule)}
+.lrow:first-child{border-top:0}
+.lrow.in{animation:land var(--d-med) var(--e-enter) both}
+.lrow-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.lrow-h{display:flex;align-items:center;gap:8px;min-height:24px}
+.lrow-h .grow{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.lmore{width:44px;height:44px;flex:none;margin:-10px -10px -10px 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-3)}
+.lmore:active{background:var(--raised)}
+.ltags{display:flex;flex-wrap:wrap;gap:4px 6px}
+.ltag{padding:2px 7px;border-radius:6px;background:var(--raised);color:var(--ink-2)}
+.lall{align-self:flex-start;margin:0 0 -6px -10px}
+.lsk{display:flex;flex-direction:column;gap:10px;padding:6px 0}
+
+/* new: the bottle you pour from */
+.pour{display:flex;gap:16px;align-items:stretch}
+.btl{position:relative;width:112px;height:272px;flex:none;display:flex;flex-direction:column;align-items:center}
+.btl-neck{width:30px;height:34px;flex:none;display:block;border:1.5px solid var(--edge-2);border-bottom:0;border-radius:5px 5px 0 0}
+.btl-body{position:relative;width:100%;height:220px;flex:none;display:block;border:1.5px solid var(--edge-2);border-radius:34px 34px 14px 14px;overflow:hidden;background:var(--bg)}
+.btl .t-micro{margin-top:6px}
+.btl.tin .btl-neck{visibility:hidden}
+.btl.tin .btl-body{border-radius:12px}
+.sheet:focus{outline:0}
+.lq{position:absolute;left:0;top:0;width:100%;height:100%;display:block;transition:transform var(--d-short) var(--e-std)}
+.lq.rest{background:var(--ink-2)}
+.lq.go{background:var(--act)}
+.btl-h{position:absolute;left:0;right:0;top:0;height:2px;display:block;background:var(--on-glass);box-shadow:0 0 0 1px var(--scrim);transition:transform var(--d-short) var(--e-std)}
+.pin{position:absolute;left:0;top:34px;width:112px;height:220px;margin:0;padding:0;opacity:0;cursor:ns-resize;writing-mode:vertical-lr;direction:rtl;-webkit-appearance:none;appearance:none;background:none}
+.btl:has(.pin:focus-visible) .btl-body{outline:2px solid var(--act-ink);outline-offset:3px}
+.pcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.pread{display:flex;flex-direction:column;min-height:64px}
+.pchip{width:100%;justify-content:space-between;padding:0 12px}
+.plain{display:none}
+.plab{width:44px;flex:none;align-self:center;color:var(--ink-3)}
+.pnote{margin-top:-4px}
+.stepin{display:flex;flex-direction:column;gap:12px;animation:fade-in var(--d-med) linear both}
+.tick-w{width:20px;height:20px;flex:none;display:flex}
+.acts.stick{position:sticky;bottom:-16px;z-index:1;margin:0 -16px -16px;padding:8px 16px 16px;background:var(--card)}
+
+/* new: log a drink and other sheets */
+.ta{display:block;width:100%;height:88px;flex:none;resize:none;padding:9px 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink);font:inherit}
+.ta:focus-visible{outline:0;border-color:var(--act-ink)}
+.ta::placeholder{color:var(--ink-3);opacity:1}
+.ta.grow{height:auto;min-height:88px;field-sizing:content}
+.pk2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pickb.on{background:var(--sel);border-color:var(--edge-2)}
+.pickb .lead{color:var(--ink-3)}
+.panel{display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--hair);border-radius:8px}
+.panel .opt{margin:0 -12px;padding:0 12px;width:calc(100% + 24px)}
+.thumb{position:relative;width:64px;height:64px;flex:none;border-radius:8px;overflow:hidden;background:var(--raised)}
+.thumb img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.prow3{display:flex;align-items:center;gap:12px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pickb.bad{border-color:var(--dng)}
+.pickb .ph0{color:var(--ink-3)}
+.dfl{display:flex;flex-direction:column;gap:8px;min-width:0}
+
+/* fix round: the no-photo hero plate, as combined's hero */
+.hero .lbl{width:150px;height:170px;flex:none}
+.hero .lbl svg{stroke-width:1}
+
+/* fix round: Your rank, the Social-Lists block (copied from Social-Lists / Cellars-Bottles) */
+.rank{display:flex;flex-direction:column;gap:6px}
+.rank .lv{min-height:56px}
+.rank .btn{flex:none;padding:0 16px}
+.onl{display:flex;align-items:center;gap:10px;min-height:56px;width:100%;padding:0 10px 0 0;border-radius:8px}
+.onl:active{background:var(--raised)}
+.onl .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.bsh{display:flex;flex-direction:column;gap:2px;padding:4px 0 4px}
+.efoot .chk{flex:none;padding:0 14px}
+
+/* fix round: the date sheet (a picker field opens it; kit form pilot) */
+.dsh-h{display:flex;align-items:center;gap:4px;margin:0 0 0 -10px}
+.dsh-h .t-title{flex:1;min-width:0}
+.mrow2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -10px}
+.navb{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--ink-2)}
+.navb:active{background:var(--raised)}
+.navb{}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 0}
+.wk{height:24px;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.cd{height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink)}
+.cd:active{background:var(--raised)}
+.cd.today{color:var(--act-ink)}
+.cd.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink)}
+.cd{}
+.cd:focus-visible{outline-offset:-2px}
+.tstep{display:flex;align-items:center;gap:8px;min-height:44px}
+.tstep .t-head{flex:1;min-width:0}
+.tstep .tv{width:96px;text-align:center}
+.qt{color:var(--ink-2)}
+.mstep{display:flex;align-items:center}
+.mlab{width:92px;text-align:center}
+.ylab{width:52px;text-align:center}
+.bopt .bar5{display:block;width:6px;height:20px;flex:none;border-radius:3px}
+.bopt .tk{width:20px;flex:none;display:flex;color:var(--act-ink)}
+.bo-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.bopt .bo-t .t-head{flex:none}
+.mvrow{margin:0}
+.acts.sf{align-items:center;gap:8px}
+.acts.sf .tbtn{flex:none}
+.acts.sf .btn{flex:1}
+.win{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+
+/* new: item edit */
+.epage{position:absolute;left:0;right:0;top:0;bottom:64px;z-index:6;display:flex;flex-direction:column;background:var(--bg);animation:route-in var(--d-med) var(--e-enter) both}
+.escroll{flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;padding:8px 16px 24px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.escroll::-webkit-scrollbar{display:none}
+.escroll>*{flex-shrink:0}
+.efoot{flex:none;display:flex;gap:10px;padding:8px 16px 10px;background:var(--bg);border-top:1px solid var(--hair)}
+.use{align-self:flex-start;gap:8px;padding:0 12px}
+.use .t-head{color:var(--act-ink)}
+.use .ic{color:var(--ink-2)}
+.ok{align-self:flex-start;margin:-8px 0 -6px -10px}
+
+@keyframes land{from{opacity:0;transform:translateY(8px)}}
+@keyframes route-in{from{opacity:0;transform:translateX(60px)}}
+@media (prefers-reduced-motion:reduce){
+.lrow.in,.stepin,.epage{animation:none}
+.lq,.btl-h,.glide .ltrack i,.glide .lthumb,.tease .ic{transition:none}
+.btl{display:none}
+.plain{display:block}
+}
+
+/* board notes read as scaffold, not UI (CROSS-LOT, copied from Social-Lists) */
+.bnote{display:block;align-self:stretch;margin:8px 0 0;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center}
+/* final sweep: the door marker (Capture-Camera's), board scaffold, never a toast */
+.doorx{position:absolute;left:16px;right:16px;top:8px;z-index:80;margin:0;padding:10px 12px;border:1px dashed var(--dash);border-radius:8px;color:var(--ink-2);text-align:center;background:var(--note);pointer-events:none;animation:doorx-in var(--d-short) linear both}
+@keyframes doorx-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.doorx{animation:none}}
+/* final sweep: no-photo plates (KIT): under 75 px the kind glyph at 50 % of the plate, r4; 75 px and up the name, r8 */
+.fth .lbl,.rph .lbl,.tray .lbl,.dph .lbl,.th .lbl{border-radius:4px}
+.fth .lbl>svg.ic,.rph .lbl>svg.ic,.tray .lbl>svg.ic,.dph .lbl>svg.ic,.th .lbl>svg.ic{width:50%;height:auto}
+.lbl.big{flex-direction:column;gap:8px;padding:8px;border-radius:8px;text-align:center}
+.lbl.big>svg.ic{width:34%;height:auto;flex:none}
+.lbl .pn{hyphens:auto;-webkit-hyphens:auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--ink);overflow-wrap:anywhere}
+/* final sweep: text buttons 44 x 44, board notes */
+.clr{width:44px;height:44px;margin:-1px -1px -1px 0;border-radius:0 8px 8px 0}
+.page:has(.hero .noph) .pbar .circ{color:var(--ink)}.page:has(.hero .noph) .pbar .circ::before{background:var(--card)}
+/* ==== round A · cellars: the item page top (N-07, N-08, W-14). The same block on Cellar-flow, Cellars-Bottles and Cellars-Pour ==== */
+/* a photo gets a 240 px hero; an item with no photo gets no hero, only room for the glass discs */
+.hero{height:240px}
+.hero.bare{height:56px;background:none}
+.hero.bare .fade{display:none}
+.hero.bare+.pbody{margin-top:8px}
+/* W-14 · the photo door on a photo is a glass chip: the same ink on glass in both themes */
+.hchip{position:absolute;right:12px;bottom:36px;height:32px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.hchip::after{content:'';position:absolute;left:0;right:0;top:-6px;bottom:-6px}
+.hchip .ic{width:16px;height:16px}
+/* with no photo the plate beside the name is the photo door */
+.pt{gap:12px}
+.pplate{width:64px;height:64px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;background:var(--card);border:1px dashed var(--edge-2);color:var(--ink-2)}
+.pplate .ic{width:24px;height:24px;color:var(--glyph)}
+button.pplate:active{background:var(--raised)}
+.pt-t{gap:4px;align-self:center}
+/* N-07 · the description sits under the name, before the verdict: body text, three lines, then More */
+.pdesc{display:flex;flex-direction:column;align-items:flex-start;margin-top:-4px}
+.pdesc p{margin:0}
+.pdesc .tbtn{margin-top:-6px;margin-bottom:-12px}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* N-08 · the verdict row: five 44 px stars, the score, and the heart as its last mark (kit §1.6) */
+.rst{width:44px}
+.rst-on{left:2px}
+.rin{width:242px}
+.rt .pfav,.rt .bigh{position:relative;margin:0 -10px 0 auto}
+span.pplate{border-style:solid}
+.rt .rin{width:242px}
+.rt .rring{left:8px;width:234px}
+.page:has(.hero.bare) .pbar .circ{color:var(--ink)}
+.page:has(.hero.bare) .pbar .circ::before{background:var(--card)}
+.lv>.t-title{white-space:nowrap}
+/* ==== revision · one item page (RA-14, RA-4) ==== */
+/* a control that is really off: aria-disabled, never the disabled attribute (the runtime writes disabled="false") */
+[aria-disabled="true"]{opacity:.4;cursor:default;pointer-events:none}
+/* the bottle block: status and primary; a read-only level; one 44 px row per bottle; one row per cellar */
+.bot{gap:8px}
+.bot .lbar.ro{margin:-4px 0 -6px}
+.botrs{display:flex;flex-direction:column;margin:-4px 0 -6px}
+.botr{display:flex;align-items:center;gap:8px;min-height:44px;margin-right:-10px}
+.botr .opened{flex:1;min-width:0;padding-right:0}
+.botr .opened .line1{flex:0 1 auto}
+.botr.solo{margin:0 0 0 -10px}
+.bot .crow{margin:-2px 0 -4px}
+.bot .mono{width:32px;height:32px;color:var(--ink-2)}
+/* one compare control on the verdict head (S19) */
+.cmpb{margin:-14px -8px -14px 0}
+.cmpb .ic{margin-left:6px}
+/* every section label is the same small label (P8) */
+.rhead h2{margin:0}
+.rhead .tbtn{margin:-14px -10px -14px auto}
+.psec{gap:6px}
+.pscroll.at-log .psec.log{scroll-initial-target:nearest;scroll-margin-top:68px}
+.pscroll.at-foot .pbody>:last-child{scroll-initial-target:nearest}
+</style>
+</helmet>
+<div class="app {{themeCls}}" ref="{{setApp}}" style="width: 390px; height: 844px">
+
+<!-- ================================ ITEM PAGE ================================ -->
+<section class="page {{pg.pageCls}}" aria-label="{{pg.title}}">
+<div class="pscroll {{pg.atCls}}" ref="{{setScroller}}" onScroll="{{onScroll}}">
+
+<div class="hero {{pg.heroCls}}">
+<sc-if value="{{pg.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{pg.photo}}" alt="" draggable="false"><sc-if value="{{pg.canPhoto}}" hint-placeholder-val="{{true}}"><button class="hchip t-cap" onClick="{{pg.goPhoto}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Update photo</button></sc-if></sc-if>
+<span class="fade" aria-hidden="true"></span>
+</div>
+
+<div class="pbody">
+<div class="pt">
+<sc-if value="{{pg.addPhoto}}" hint-placeholder-val="{{true}}"><button class="pplate" aria-label="Add a photo" onClick="{{pg.goPhoto}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg><span class="t-micro">Add photo</span></button></sc-if><sc-if value="{{pg.plainPlate}}" hint-placeholder-val="{{false}}"><span class="pplate" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span></sc-if>
+<div class="pt-t"><h1 class="t-title">{{pg.title}}</h1><p class="t-cap sub num line1">{{pg.meta}}</p></div>
+</div>
+
+<sc-if value="{{pg.hasDesc}}" hint-placeholder-val="{{true}}"><div class="pdesc"><p class="t-body sub {{pg.descCls}}">{{pg.desc}}</p><sc-if value="{{pg.descMore}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head pull" aria-expanded="{{pg.descOpen}}" onClick="{{pg.toggleDesc}}">{{pg.descWord}}</button></sc-if></div></sc-if>
+
+<section class="verdict" aria-label="Your rating">
+<div class="rhead"><span class="t-micro muted num">{{pg.rateHead}}</span>
+<sc-if value="{{pg.cmpLoading}}" hint-placeholder-val="{{false}}"><span class="sk" style="display: flex; gap: 8px" aria-label="Loading ratings"><span class="skb" style="width: 72px"></span><span class="skb" style="width: 80px"></span></span></sc-if>
+<sc-if value="{{pg.showCmp}}" hint-placeholder-val="{{false}}"><button class="cmpb" aria-label="{{pg.cmpAria}}" onClick="{{pg.openCmp}}"><sc-if value="{{pg.hasFr}}" hint-placeholder-val="{{true}}"><span class="t-cap">Friends</span><span class="t-head num">{{pg.frAvg}}</span></sc-if><sc-if value="{{pg.hasAll}}" hint-placeholder-val="{{true}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pg.allAvg}}</span><span class="t-cap num">{{pg.allN}}</span></sc-if></button></sc-if>
+</div>
+<div class="rt">
+<sc-for list="{{pg.big}}" as="s" hint-placeholder-count="5"><span class="rst" aria-hidden="true"><svg class="so" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="rst-on" style="width: {{s.w}}"><svg class="sf" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-for>
+<sc-if value="{{pg.rated}}" hint-placeholder-val="{{true}}"><span class="t-score num rnum">{{pg.starsText}}</span></sc-if>
+<input class="rin" type="range" min="0" max="5" step="0.5" aria-label="Your rating, in half stars up to 5" value="{{pg.rateVal}}" onChange="{{pg.onRate}}"><span class="rring" aria-hidden="true"></span>
+<button class="bigh {{pg.favCls}}" aria-label="{{pg.favAria}}" aria-pressed="{{pg.fav}}" onClick="{{pg.toggleFav}}"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</div>
+<sc-if value="{{pg.showNote}}" hint-placeholder-val="{{true}}"><button class="quote" aria-label="Edit your note" onClick="{{pg.editNote}}"><span class="t-quote">{{pg.noteQ}}</span></button></sc-if>
+<sc-if value="{{pg.hasNoteBtn}}" hint-placeholder-val="{{true}}"><div class="vfoot"><button class="tbtn t-head pull" onClick="{{pg.editNote}}">{{pg.noteWord}}</button></div></sc-if>
+</section>
+
+<sc-if value="{{pg.mine}}" hint-placeholder-val="{{true}}">
+<!-- The bottle block (RA-14): one status, one primary, a row per bottle, a row per cellar. Cellar-flow and Cellars-Bottles draw this same block. -->
+<section class="card bot" aria-label="In your cellar">
+<div class="lv">
+<span class="t-title num">{{pg.status}}</span>
+<sc-if value="{{pg.canCheck}}" hint-placeholder-val="{{true}}"><button class="btn solid ci t-head" onClick="{{pg.checkIn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l-1.5 16h-9zM6.6 10h10.8"></path></svg>Check in</button></sc-if>
+</div>
+<sc-if value="{{pg.finAsk}}" hint-placeholder-val="{{false}}"><div class="acts"><button class="btn ghost t-head" onClick="{{pg.notYet}}">Not yet</button><button class="btn solid t-head" onClick="{{pg.finished}}">Finished</button></div></sc-if>
+<sc-if value="{{pg.isOpen}}" hint-placeholder-val="{{false}}"><div class="lbar ro" role="img" aria-label="{{pg.levelAria}}"><span class="ltrack"><i style="transform: {{pg.leftS}}"></i></span></div></sc-if>
+<div class="botrs">
+<sc-for list="{{pg.rows}}" as="r" hint-placeholder-count="1"><div class="botr {{r.cls}}"><sc-if value="{{r.hasText}}" hint-placeholder-val="{{true}}"><button class="opened t-cap num" aria-label="{{r.aria}}" onClick="{{r.open}}"><span class="line1">{{r.text}}</span><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if><sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{r.act}}">{{r.actText}}</button></sc-if></div></sc-for>
+</div>
+<sc-if value="{{pg.hasCellars}}" hint-placeholder-val="{{true}}">
+<span class="rule" aria-hidden="true"></span>
+<sc-for list="{{pg.cellars}}" as="c" hint-placeholder-count="1"><button class="crow" aria-label="{{c.aria}}" onClick="{{c.go}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="crow-t"><span class="t-head line1">{{c.name}}</span><span class="t-cap muted num line1">{{c.fact}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-for>
+</sc-if>
+</section>
+</sc-if>
+
+<sc-if value="{{pg.visitor}}" hint-placeholder-val="{{false}}">
+<section class="card" aria-label="{{pg.thing}}">
+<span class="t-micro muted">{{pg.thing}}</span>
+<button class="crow" aria-label="{{pg.ownAria}}" onClick="{{pg.goOwner}}"><span class="ava oth t-micro" aria-hidden="true">{{pg.ownIni}}</span><span class="crow-t"><span class="t-head line1">{{pg.ownCellar}}</span><span class="t-cap muted num line1">{{pg.ownSub}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{pg.isOpen}}" hint-placeholder-val="{{false}}"><div class="lbar ro" aria-hidden="true"><span class="ltrack"><i style="transform: {{pg.leftS}}"></i></span></div></sc-if>
+</section>
+</sc-if>
+
+<!-- Your rank: the Social-Lists block (CROSS-LOT) -->
+<section class="rank" aria-label="Your rank">
+<div class="rhead"><span class="t-micro muted">Your rank</span></div>
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{false}}"><button class="onl" aria-label="{{pg.rankAria}}" onClick="{{pg.openBand}}"><span class="rk {{pg.rkCls}} t-head num">{{pg.rankNo}}</span><span class="grow"><span class="t-head">{{pg.bandWord}}</span><span class="t-cap sub line1">{{pg.listName}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{true}}"><div class="lv"><span class="t-head">Not ranked</span><button class="btn ghost t-head" onClick="{{pg.addList}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add to a list</button></div></sc-if>
+</section>
+
+<sc-if value="{{pg.hasEveryone}}" hint-placeholder-val="{{false}}">
+<section class="card" aria-label="Everyone's ratings" ref="{{setEveryoneEl}}">
+<div class="ehead"><span class="t-micro muted">Everyone</span><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pg.allAvg}}</span><span class="t-cap num">{{pg.allN}}</span></span></div>
+<div class="rev">
+<span class="faces" aria-hidden="true"><sc-for list="{{pg.faces}}" as="f" hint-placeholder-count="2"><span class="ava oth t-micro">{{f.ini}}</span></sc-for></span>
+<span class="rev-n"><span class="t-head line1">{{pg.othWho}}</span></span>
+</div>
+</section>
+</sc-if>
+
+<section class="psec log" aria-label="Your log" ref="{{setLogEl}}">
+<div class="rhead"><h2 class="t-micro muted">Your log</h2><sc-if value="{{pg.logBtn}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{pg.logDrink}}">Check in</button></sc-if></div>
+<sc-if value="{{pg.logLoading}}" hint-placeholder-val="{{false}}">
+<div class="card sk" aria-label="Loading your log"><div class="lsk"><span class="skb" style="width: 40%"></span><span class="skb" style="width: 85%"></span><span class="skb" style="width: 60%"></span></div><span class="rule" aria-hidden="true"></span><div class="lsk"><span class="skb" style="width: 35%"></span><span class="skb" style="width: 70%"></span></div></div>
+</sc-if>
+<sc-if value="{{pg.logEmpty}}" hint-placeholder-val="{{true}}">
+<div class="card empty" style="padding: 20px 14px 16px"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l-1.5 16h-9zM6.6 10h10.8"></path></svg><p class="t-body">{{pg.logEmptyText}}</p><sc-if value="{{pg.logBtn}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{pg.logDrink}}">Check in</button></sc-if></div>
+</sc-if>
+<sc-if value="{{pg.hasLogs}}" hint-placeholder-val="{{false}}">
+<div class="card lrows" role="list" aria-label="Your log, newest first">
+<sc-for list="{{pg.logs}}" as="l" hint-placeholder-count="2">
+<div class="lrow {{l.cls}}" role="listitem">
+<sc-if value="{{l.hasPhoto}}" hint-placeholder-val="{{false}}"><span class="fth"><img src="{{l.photo}}" alt="Your photo of the glass"></span></sc-if>
+<div class="lrow-b">
+<div class="lrow-h"><span class="grow">
+<sc-if value="{{l.hasStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{l.w}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span><span class="t-head num">{{l.score}}</span></sc-if>
+<sc-if value="{{l.hasHead}}" hint-placeholder-val="{{false}}"><span class="t-head line1">{{l.head}}</span></sc-if>
+</span><button class="lmore" aria-label="More for this log" onClick="{{l.more}}"><svg class="ic s20 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div>
+<sc-if value="{{l.hasNote}}" hint-placeholder-val="{{false}}"><p class="t-body clamp2">{{l.note}}</p></sc-if>
+<sc-if value="{{l.hasTags}}" hint-placeholder-val="{{false}}"><div class="ltags"><sc-for list="{{l.tags}}" as="t" hint-placeholder-count="2"><span class="ltag t-cap">{{t.t}}</span></sc-for></div></sc-if>
+<span class="t-cap muted num line1">{{l.meta}}</span>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{pg.logMore}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head lall" onClick="{{pg.allLogs}}">{{pg.logMoreText}}</button></sc-if>
+</div>
+<sc-if value="{{pg.sampleLogs}}" hint-placeholder-val="{{false}}"><p class="bnote t-cap">Board note · some logs here are samples</p></sc-if>
+</sc-if>
+</section>
+
+<section class="psec" aria-label="Seen at">
+<div class="rhead"><h2 class="t-micro muted">Seen at</h2></div>
+<sc-if value="{{pg.seenLoading}}" hint-placeholder-val="{{false}}"><div class="card sk" aria-label="Loading sightings"><div class="lsk"><span class="skb" style="width: 55%"></span><span class="skb" style="width: 30%"></span></div></div></sc-if>
+<sc-if value="{{pg.seenEmpty}}" hint-placeholder-val="{{true}}">
+<div class="card seen"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"></path></svg></span><p class="t-body">Seen it on a menu?</p><button class="btn ghost t-head" style="flex: none; padding: 0 14px" onClick="{{pg.scanMenu}}">Scan a menu</button></div>
+</sc-if>
+</section>
+
+<section class="card" aria-label="About">
+<span class="t-micro muted">About</span>
+<div class="facts">
+<sc-for list="{{pg.facts}}" as="f" hint-placeholder-count="4"><span class="fct"><span class="t-micro muted">{{f.label}}</span><span class="t-head num">{{f.val}}</span></span></sc-for>
+</div>
+<span class="rule" aria-hidden="true"></span>
+<button class="crow" aria-label="{{pg.makerAria}}" onClick="{{pg.goMaker}}"><span class="mono t-head" aria-hidden="true">{{pg.makerMark}}</span><span class="crow-t"><span class="t-head line1">{{pg.maker}}</span><span class="t-cap muted line1">Maker</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{pg.mine}}" hint-placeholder-val="{{true}}">
+<span class="rule" aria-hidden="true"></span>
+<button class="crow" onClick="{{pg.openEdit}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg></span><span class="crow-t"><span class="t-head">Edit details</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</sc-if>
+</section>
+
+<sc-if value="{{pg.samplePeople}}" hint-placeholder-val="{{true}}"><p class="bnote t-cap">Board note · other people here are sample people</p></sc-if>
+</div>
+</div>
+
+<div class="pbar {{pg.barCls}}">
+<button class="circ" aria-label="{{pg.backAria}}" onClick="{{pg.goBack}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span class="pbar-t t-head line1">{{pg.title}}</span>
+<button class="circ" aria-label="{{pg.menuAria}}" onClick="{{pg.openMenu}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+</div>
+</section>
+
+<!-- ================================ ITEM EDIT ================================ -->
+<sc-if value="{{isEdit}}" hint-placeholder-val="{{false}}">
+<section class="epage" aria-label="Edit details">
+<div class="hdr">
+<button class="back" aria-label="{{ed.backAria}}" onClick="{{ed.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<div class="ttl"><h1 class="t-head">Edit details</h1></div>
+</div>
+<div class="escroll">
+<div class="acts">
+<button class="btn ghost t-head" aria-disabled="{{ed.busy}}" onClick="{{ed.reread}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Re-read label</button>
+<button class="btn ghost t-head" aria-disabled="{{ed.busy}}" onClick="{{ed.suggest}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Suggest details</button>
+</div>
+<sc-if value="{{ed.working}}" hint-placeholder-val="{{false}}"><span class="from t-cap sk" role="status"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>{{ed.workText}}</span></sc-if>
+<sc-if value="{{ed.hasMsg}}" hint-placeholder-val="{{false}}"><span class="{{ed.msgCls}} t-cap" role="status"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ed.msgGlyph}}"></path></svg>{{ed.msg}}</span></sc-if>
+
+<div class="df"><div class="df-h"><span class="t-head">Name</span></div><div class="field {{ed.nameCls}}"><input class="t-body" type="text" aria-label="Name" autoComplete="off" value="{{ed.name}}" onChange="{{ed.onName}}"></div>
+<sc-if value="{{ed.nameBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
+
+<div class="df"><div class="df-h"><span class="t-head">Type</span></div><div class="crail" role="group" aria-label="Type"><sc-for list="{{ed.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
+
+<div class="df"><div class="df-h"><span class="t-head">Description</span></div><textarea class="ta grow t-body" aria-label="Description" value="{{ed.desc}}" onChange="{{ed.onDesc}}"></textarea></div>
+
+<div class="brow">
+<div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Vintage</span></div><div class="field"><input class="t-body num" type="text" inputMode="numeric" placeholder="Year" aria-label="Vintage" autoComplete="off" value="{{ed.vintage}}" onChange="{{ed.onVintage}}"></div></div>
+<div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Strength</span></div><div class="field"><input class="t-body num" type="text" inputMode="decimal" aria-label="Strength, percent alcohol" autoComplete="off" value="{{ed.abv}}" onChange="{{ed.onAbv}}"><span class="suf t-body">% ABV</span></div></div>
+</div>
+<sc-if value="{{ed.abvChip}}" hint-placeholder-val="{{false}}"><button class="kchip guess use" aria-label="{{ed.abvAria}}" onClick="{{ed.useAbv}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-cap">Label says {{ed.abvSug}}%</span><span class="t-head">Use</span></button></sc-if>
+
+<div class="df" ref="{{setStyleEl}}"><div class="df-h"><span class="t-head">Style</span><sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><span class="tag t-micro">Check this</span></sc-if></div><div class="field"><input class="t-body" type="text" aria-label="Style" autoComplete="off" value="{{ed.style}}" onChange="{{ed.onStyle}}"></div>
+<sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><span class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Guessed when you added it</span><button class="tbtn t-head ok" onClick="{{ed.styleOk}}">Looks right</button></sc-if></div>
+
+<div class="df"><div class="df-h"><span class="t-head">Country</span></div><button class="pickb" aria-label="{{ed.countryAria}}" onClick="{{ed.openCountry}}"><span class="t-body line1">{{ed.countryText}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+<sc-if value="{{ed.countryChip}}" hint-placeholder-val="{{false}}"><button class="kchip guess use" aria-label="{{ed.countryAria2}}" onClick="{{ed.useCountry}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-cap">Suggested: {{ed.countrySug}}</span><span class="t-head">Use</span></button></sc-if>
+
+<div class="df"><div class="df-h"><span class="t-head">Maker</span></div><button class="pickb" aria-label="{{ed.makerAria}}" onClick="{{ed.changeMaker}}"><span class="t-body line1">{{ed.maker}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div>
+</div>
+<div class="efoot"><sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><button class="kchip chk t-head" aria-label="1 detail to check, go to Style" onClick="{{ed.goCheck}}">1 to check</button></sc-if><div class="acts" style="flex: 1"><button class="btn solid t-head" onClick="{{ed.save}}">Save</button></div></div>
+</section>
+</sc-if>
+
+<!-- ================================ TAB BAR ================================ -->
+<nav class="tabs" aria-label="Main">
+<sc-for list="{{tabs.left}}" as="t" hint-placeholder-count="3"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
+<button class="plus" aria-label="Add an item" onClick="{{tabs.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<sc-for list="{{tabs.right}}" as="t" hint-placeholder-count="2"><button class="tab {{t.cls}}" aria-current="{{t.cur}}" onClick="{{t.go}}"><svg class="ic s24 {{t.icCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}"></path></svg><span class="t-micro">{{t.label}}</span></button></sc-for>
+<button class="tab me" onClick="{{tabs.me}}"><span class="ava t-micro">T</span><span class="t-micro">Me</span></button>
+</nav>
+
+<!-- ================================ SHEETS ================================ -->
+<sc-if value="{{sh.open}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{sh.cls}}" onKeyDown="{{sh.key}}">
+<button class="scrim-x" aria-label="Close" onClick="{{sh.close}}"></button>
+<div class="sheet" role="dialog" aria-label="{{sh.title}}" tabIndex="-1" ref="{{setSheetEl}}">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+
+<!-- Pour: the amount -->
+<sc-if value="{{ps.isPour}}" hint-placeholder-val="{{false}}">
+<div class="stepin">
+<div class="sheet-h"><h2 class="t-title">{{ps.verb}}</h2></div>
+<div class="pour">
+<div class="btl {{ps.vesselCls}}">
+<span class="btl-neck" aria-hidden="true"></span>
+<span class="btl-body" aria-hidden="true"><i class="lq go" style="transform: {{ps.lqGo}}"></i><i class="lq rest" style="transform: {{ps.lqRest}}"></i><i class="btl-h" style="transform: {{ps.handleT}}"></i></span>
+<input class="pin" type="range" min="0" max="100" step="1" aria-label="{{ps.levelAria}}" aria-valuetext="{{ps.valueText}}" value="{{ps.after}}" onChange="{{ps.onLevel}}">
+<span class="t-micro muted num">{{ps.size}}</span>
+</div>
+<div class="pcol">
+<div class="pread"><span class="t-score num">{{ps.readout}}</span><span class="t-cap sub num">{{ps.readSub}}</span></div>
+<div class="lbar plain">
+<span class="ltrack" aria-hidden="true"><i style="transform: {{ps.plainS}}"></i></span>
+<input class="lin" type="range" min="0" max="100" step="1" aria-label="{{ps.levelAria}}" value="{{ps.after}}" onChange="{{ps.onLevel}}"><span class="lthumb" aria-hidden="true" style="left: {{ps.plainL}}"></span>
+</div>
+<sc-for list="{{ps.presets}}" as="p" hint-placeholder-count="4"><button class="kchip pchip {{p.cls}}" aria-pressed="{{p.on}}" aria-disabled="{{p.off}}" onClick="{{p.pick}}"><span class="t-head">{{p.label}}</span><span class="t-cap num">{{p.amt}}</span></button></sc-for>
+</div>
+</div>
+<sc-if value="{{ps.hasErr}}" hint-placeholder-val="{{false}}"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>The level didn’t save.</span></sc-if>
+<div class="acts stick"><button class="btn solid t-head" aria-disabled="{{ps.off}}" onClick="{{ps.go}}">{{ps.goText}}</button></div>
+</div>
+</sc-if>
+
+<!-- Pour: rate -->
+<sc-if value="{{ps.isRate}}" hint-placeholder-val="{{false}}">
+<div class="stepin">
+<div class="sheet-h"><h2 class="t-title">How was it?</h2></div>
+<p class="t-cap sub">{{ps.rateSub}}</p>
+<sc-if value="{{ps.rateLoading}}" hint-placeholder-val="{{false}}"><div class="rate sk" aria-label="Loading your rating"><span class="skb" style="width: 240px; height: 32px; border-radius: 8px"></span></div></sc-if>
+<sc-if value="{{ps.rateReady}}" hint-placeholder-val="{{true}}">
+<div class="rate">
+<sc-for list="{{ps.big}}" as="s" hint-placeholder-count="5"><span class="rst" aria-hidden="true"><svg class="so" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="rst-on" style="width: {{s.w}}"><svg class="sf" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-for>
+<span class="t-score num rnum">{{ps.rateNum}}</span>
+<input class="rin" type="range" min="0" max="5" step="0.5" aria-label="{{ps.rateAria}}" value="{{ps.rateVal}}" onChange="{{ps.onRate}}"><span class="rring" aria-hidden="true"></span>
+</div>
+</sc-if>
+<div class="acts"><button class="btn ghost t-head" onClick="{{ps.skip}}">Skip</button><button class="btn solid t-head" aria-disabled="{{ps.rateOff}}" onClick="{{ps.save}}">{{ps.saveText}}</button></div>
+</div>
+</sc-if>
+
+<!-- Band sheet: Social-Lists 23 (CROSS-LOT); in the pour flow it ends in Done -->
+<sc-if value="{{ps.isBand}}" hint-placeholder-val="{{false}}">
+<div class="stepin" style="gap: 4px">
+<div class="bsh"><h2 class="t-title clamp2">{{ps.bTitle}}</h2><span class="t-cap sub num line1">{{ps.bSub}}</span></div>
+<div role="group" aria-label="{{ps.listName}}">
+<sc-for list="{{ps.bands}}" as="o" hint-placeholder-count="5"><button class="bopt" aria-label="{{o.aria}}" aria-pressed="{{o.on}}" onClick="{{o.pick}}"><span class="bar5 {{o.kCls}}" aria-hidden="true"></span><span class="t-head">{{o.word}}</span><span class="t-cap muted num">{{o.n}}</span><span class="tk"><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span></button></sc-for>
+</div>
+<span class="rule" aria-hidden="true"></span>
+<button class="way" onClick="{{ps.exact}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5"></path></svg><span class="t-body">Exact position…</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{ps.onList}}" hint-placeholder-val="{{true}}"><button class="way dng" onClick="{{ps.remove}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Remove from list</span></button></sc-if>
+<sc-if value="{{ps.bandStep}}" hint-placeholder-val="{{true}}"><div class="acts stick"><button class="btn solid t-head" onClick="{{ps.done}}">Done</button></div></sc-if>
+</div>
+</sc-if>
+
+<!-- Which cellar this bottle is in (lead's ruling 6 on Cellars-Bottles) -->
+<sc-if value="{{mv.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin" style="gap: 0">
+<div class="dsh-h" style="padding-bottom: 4px"><button class="navb" aria-label="{{mv.backAria}}" onClick="{{mv.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h2 class="t-title line1">Move to</h2></div>
+<sc-for list="{{mv.rows}}" as="c" hint-placeholder-count="2"><button class="bopt" aria-pressed="{{c.on}}" aria-label="{{c.aria}}" onClick="{{c.pick}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="bo-t"><span class="t-head">{{c.name}}</span><span class="t-cap muted num">{{c.count}}</span></span><span class="tk" aria-hidden="true"><sc-if value="{{c.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span></button></sc-for>
+<span class="rule" aria-hidden="true" style="margin: 4px 0"></span>
+<button class="way" onClick="{{mv.newCellar}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-body">New cellar</span></button>
+</div>
+</sc-if>
+
+<!-- A date, picked in the sheet (CP-1: no browser date field) -->
+<sc-if value="{{dp.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin" style="gap: 8px">
+<div class="dsh-h"><button class="navb" aria-label="{{dp.backAria}}" onClick="{{dp.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h2 class="t-title line1">{{dp.title}}</h2></div>
+<div class="mrow2">
+<span class="mstep"><button class="navb" aria-label="Previous month" aria-disabled="{{dp.prevOff}}" onClick="{{dp.prevM}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="t-head mlab">{{dp.month}}</span><button class="navb" aria-label="Next month" aria-disabled="{{dp.nextOff}}" onClick="{{dp.nextM}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></span>
+<span class="mstep"><button class="navb" aria-label="Previous year" onClick="{{dp.prevY}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="t-head num ylab">{{dp.year}}</span><button class="navb" aria-label="Next year" aria-disabled="{{dp.nextYOff}}" onClick="{{dp.nextY}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></span>
+</div>
+<div class="cal" role="group" aria-label="Days in {{dp.month}} {{dp.year}}">
+<sc-for list="{{dp.wk}}" as="w" hint-placeholder-count="7"><span class="wk t-micro" aria-hidden="true">{{w.t}}</span></sc-for>
+<sc-for list="{{dp.days}}" as="d" hint-placeholder-count="30"><button class="cd t-body num {{d.cls}}" style="grid-column-start: {{d.col}}" aria-label="{{d.aria}}" aria-pressed="{{d.on}}" aria-disabled="{{d.off}}" onClick="{{d.pick}}">{{d.n}}</button></sc-for>
+</div>
+<sc-if value="{{dp.hasTime}}" hint-placeholder-val="{{false}}"><div class="tstep"><span class="t-head">Time</span><button class="navb" aria-label="15 minutes earlier" onClick="{{dp.minus}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button><span class="t-head num tv">{{dp.time}}</span><button class="navb" aria-label="15 minutes later" aria-disabled="{{dp.plusOff}}" onClick="{{dp.plus}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></div></sc-if>
+<div class="acts stick sf"><sc-if value="{{dp.canClear}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{dp.clear}}">Clear</button></sc-if><button class="btn solid t-head" onClick="{{dp.done}}">Done</button></div>
+</div>
+</sc-if>
+
+<!-- Check in -->
+<sc-if value="{{ls.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin">
+<div class="sheet-h"><h2 class="t-title">{{ls.title}}</h2></div>
+<div class="rate">
+<sc-for list="{{ls.big}}" as="s" hint-placeholder-count="5"><span class="rst" aria-hidden="true"><svg class="so" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="rst-on" style="width: {{s.w}}"><svg class="sf" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-for>
+<span class="t-score num rnum">{{ls.num}}</span>
+<input class="rin" type="range" min="0" max="5" step="0.5" aria-label="This glass, in half stars up to 5" value="{{ls.val}}" onChange="{{ls.onStars}}"><span class="rring" aria-hidden="true"></span>
+</div>
+<textarea class="ta t-body" placeholder="What did you notice?" aria-label="Tasting note" value="{{ls.note}}" onChange="{{ls.onNote}}"></textarea>
+<sc-if value="{{ls.hasSugs}}" hint-placeholder-val="{{false}}">
+<div class="chips" role="group" aria-label="Suggested flavours, from your note">
+<span class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Suggested</span>
+<sc-for list="{{ls.sugs}}" as="g" hint-placeholder-count="2"><button class="kchip guess t-cap" aria-label="{{g.aria}}" onClick="{{g.take}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>{{g.t}}</button></sc-for>
+<button class="tbtn t-cap" onClick="{{ls.notThese}}">Not these</button>
+</div>
+</sc-if>
+<div class="chips" role="group" aria-label="Your flavours">
+<sc-for list="{{ls.tags}}" as="t" hint-placeholder-count="1"><button class="kchip on t-cap" aria-label="{{t.aria}}" onClick="{{t.drop}}">{{t.t}}<svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-for>
+<sc-if value="{{ls.adding}}" hint-placeholder-val="{{false}}"><div class="field" style="flex: 1 1 160px"><input class="t-body" type="text" placeholder="A flavour" aria-label="A flavour" autoComplete="off" value="{{ls.addVal}}" onChange="{{ls.onAdd}}" onKeyDown="{{ls.addKey}}"><button class="clr" aria-label="Add this flavour" onClick="{{ls.addIt}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></button></div></sc-if>
+<sc-if value="{{ls.canAdd}}" hint-placeholder-val="{{true}}"><button class="kchip t-cap" onClick="{{ls.startAdd}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add flavour</button></sc-if>
+</div>
+<div class="pk2">
+<button class="pickb {{ls.whoCls}}" aria-expanded="{{ls.whoOpen}}" onClick="{{ls.openWho}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-body line1">{{ls.whoText}}</span></button>
+<button class="pickb {{ls.whenCls}}" aria-expanded="{{ls.whenOpen}}" onClick="{{ls.openWhen}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"></path></svg><span class="t-body line1">{{ls.whenText}}</span></button>
+<button class="pickb {{ls.whereCls}}" aria-expanded="{{ls.whereOpen}}" onClick="{{ls.openWhere}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-body line1">{{ls.whereText}}</span></button>
+<button class="pickb {{ls.photoCls}}" aria-expanded="{{ls.photoOpen}}" onClick="{{ls.openPhoto}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="t-body line1">{{ls.photoText}}</span></button>
+</div>
+<sc-if value="{{ls.whoOpen}}" hint-placeholder-val="{{false}}">
+<div class="panel"><div class="chips" role="group" aria-label="Who you drank with"><sc-for list="{{ls.friends}}" as="f" hint-placeholder-count="3"><button class="kchip t-head {{f.cls}}" style="padding: 0 14px 0 6px" aria-pressed="{{f.on}}" onClick="{{f.pick}}"><span class="ava oth t-micro" aria-hidden="true">{{f.ini}}</span>{{f.name}}</button></sc-for><button class="kchip t-head {{ls.others.cls}}" aria-pressed="{{ls.others.on}}" onClick="{{ls.others.pick}}">Others</button></div></div>
+</sc-if>
+<sc-if value="{{ls.whenOpen}}" hint-placeholder-val="{{false}}">
+<div class="panel"><div class="chips" role="group" aria-label="When"><sc-for list="{{ls.whenChips}}" as="w" hint-placeholder-count="2"><button class="kchip t-head {{w.cls}}" aria-pressed="{{w.on}}" onClick="{{w.pick}}">{{w.label}}</button></sc-for></div>
+<sc-if value="{{ls.earlier}}" hint-placeholder-val="{{false}}"><button class="pickb" aria-label="{{ls.whenAria}}" onClick="{{ls.pickWhen}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"></path></svg><span class="t-body num line1">{{ls.whenText}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ls.whereOpen}}" hint-placeholder-val="{{false}}">
+<div class="panel">
+<sc-if value="{{ls.hasPlace}}" hint-placeholder-val="{{false}}"><div class="prow3"><span class="t-head line1" style="flex: 1">{{ls.place}}</span><button class="tbtn t-head" style="margin-right: -10px" onClick="{{ls.dropPlace}}">Remove</button></div></sc-if>
+<sc-if value="{{ls.noPlace}}" hint-placeholder-val="{{true}}">
+<div class="field"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="search" placeholder="A bar, a shop, a friend’s" aria-label="Search places" autoComplete="off" value="{{ls.q}}" onChange="{{ls.onQ}}"></div>
+<sc-if value="{{ls.searching}}" hint-placeholder-val="{{false}}"><div class="lsk sk" aria-label="Searching places"><span class="skb" style="width: 70%"></span><span class="skb" style="width: 50%"></span><span class="skb" style="width: 62%"></span></div></sc-if>
+<sc-if value="{{ls.none}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">No places match “{{ls.q}}”.</span></sc-if>
+<sc-if value="{{ls.hasRows}}" hint-placeholder-val="{{true}}"><div><sc-for list="{{ls.rows}}" as="r" hint-placeholder-count="4"><button class="opt" onClick="{{r.pick}}"><span class="t-body line1 sub">{{r.name}}</span><span class="t-cap muted num">{{r.far}}</span></button></sc-for></div></sc-if>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ls.photoOpen}}" hint-placeholder-val="{{false}}">
+<div class="panel"><div class="prow3"><span class="thumb"><sc-if value="{{ls.hasShot}}" hint-placeholder-val="{{true}}"><img src="{{ls.photo}}" alt="Your photo of the glass"></sc-if></span><span class="t-cap muted" style="flex: 1">Your photo</span><button class="tbtn t-head" style="margin-right: -10px" onClick="{{ls.dropPhoto}}">Remove</button></div></div>
+</sc-if>
+<div class="acts stick sf"><button class="tbtn t-head" onClick="{{ls.cancel}}">Cancel</button><button class="btn solid t-head" onClick="{{ls.save}}">{{ls.saveText}}</button></div>
+</div>
+</sc-if>
+
+<!-- One log's actions -->
+<sc-if value="{{lm.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 4px"><h2 class="t-head">{{lm.title}}</h2></div>
+<button class="way" onClick="{{lm.edit}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg><span class="t-body">Edit</span></button>
+<button class="way dng" onClick="{{lm.del}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"></path></svg><span class="t-body">Delete</span></button>
+</div>
+</sc-if>
+
+<!-- This bottle: freshness, price, where it lives -->
+<sc-if value="{{fs.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin">
+<div class="sheet-h"><h2 class="t-title">{{fs.title}}</h2></div>
+<div class="g2">
+<sc-for list="{{fs.dates}}" as="x" hint-placeholder-count="4"><div class="dfl"><span class="t-head line1">{{x.label}}</span><button class="pickb {{x.cls}}" aria-label="{{x.aria}}" onClick="{{x.open}}"><span class="t-body num line1 {{x.phCls}}">{{x.text}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v14H5zM5 10h14M9 4v4M15 4v4"></path></svg></button></div></sc-for>
+</div>
+<sc-if value="{{fs.bad}}" hint-placeholder-val="{{false}}"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>{{fs.badText}}</span></sc-if>
+<sc-if value="{{fs.hasWin}}" hint-placeholder-val="{{false}}"><span class="win t-head"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"></path></svg>{{fs.win}}</span></sc-if>
+<button class="crow mvrow" aria-label="{{fs.cellarAria}}" onClick="{{fs.openMove}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="crow-t"><span class="t-head line1">{{fs.cellarText}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<div class="df"><span class="t-head">Where it lives</span><div class="field"><input class="t-body" type="text" placeholder="Rack B, row 3" aria-label="Where it lives" autoComplete="off" value="{{fs.where}}" onChange="{{fs.onWhere}}"></div></div>
+<div class="df"><span class="t-head">Price</span><div class="field"><input class="t-body num" type="text" placeholder="48 USD" aria-label="Price and currency" autoComplete="off" value="{{fs.priceText}}" onChange="{{fs.onPrice}}"></div></div>
+<div class="acts stick sf"><button class="tbtn t-head" onClick="{{fs.cancel}}">Cancel</button><button class="btn solid t-head" onClick="{{fs.save}}">Save</button></div>
+</div>
+</sc-if>
+
+<!-- Friends' ratings -->
+<sc-if value="{{fr.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin">
+<div class="sheet-h"><h2 class="t-title">Friends’ ratings</h2></div>
+<div>
+<sc-for list="{{fr.rows}}" as="r" hint-placeholder-count="2"><button class="crow" style="margin: 0; min-height: 56px" aria-label="{{r.aria}}" onClick="{{r.go}}"><span class="ava oth t-micro" aria-hidden="true">{{r.ini}}</span><span class="crow-t"><span class="t-head line1">{{r.name}}</span></span><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on oth" style="width: {{r.w}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span><span class="t-head num" style="width: 28px; text-align: right">{{r.score}}</span></button></sc-for>
+</div>
+</div>
+</sc-if>
+
+<!-- Country, for item edit -->
+<sc-if value="{{cs.on}}" hint-placeholder-val="{{false}}">
+<div class="stepin" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 4px"><h2 class="t-head">Country</h2></div>
+<sc-for list="{{cs.opts}}" as="o" hint-placeholder-count="6"><button class="opt {{o.cls}}" aria-pressed="{{o.on}}" onClick="{{o.pick}}"><span class="t-body">{{o.label}}</span><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button></sc-for>
+</div>
+</sc-if>
+
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div class="toast {{toast.cls}}" role="status" style="bottom: {{toast.bottom}}"><span class="t-cap tmsg">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
+</sc-if>
+
+<sc-if value="{{doorOn}}" hint-placeholder-val="{{false}}">
+<p class="doorx t-cap" aria-label="Board note, not part of the app">{{doorMsg}}</p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","page-more","pour","pour-error","last-pour","rate","tea","band","log","your-log","freshness","freshness-error","visitor","friends","edit","edit-check","loading"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Motion, haptics and sound come from the kit (KIT.md, SPEC). Nothing here invents a value.
+const DUR = { micro: 90, short: 160, medium: 240, long: 400, celebrate: 700 };
+const EXIT = 2 / 3;
+const DIST = { route: 60, list: 8 };
+const TIME = { skelAfter: 120, skelHold: 300, toast: 5000, read: 1300, search: 450, load: 3000 };
+const HAPTIC = {
+  tick: [10], detent: [8], hold: [14], undo: [8, 30, 8], success: [12, 40, 18],
+  medium: [14, 50, 14, 50, 20], big: [18, 60, 18, 60, 30, 90, 40], refuse: [30, 40, 30]
+};
+const SOUND = {
+  press: { file: 'asus-kbd-soft', note: 'press + release' },
+  primary: { file: 'asus-kbd-medium', note: 'primary action' },
+  toggle: { file: 'asus-kbd-space', note: 'toggle, success' },
+  volume: 0.3, pitchVary: 0.05
+};
+const CALMED = { success: true, medium: true, big: true };
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const G = {
+  // the wine glyph, as Cellars-Shelves draws it
+  wine: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+  star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z',
+  glass: 'M6 4h12l-1.5 16h-9zM6.6 10h10.8',
+  plus: 'M12 5v14M5 12h14',
+  open: 'M10 3h4v4l2 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9l2-3zM8 14h8',
+  tick: 'M5 12.5l4.5 4.5L19 7.5',
+  err: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01',
+  spirit: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+  tea: 'M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2 2 0 0 1 0 4H16M4 21h13M9 3.5c0 1.5 1.5 1.5 1.5 3M12.5 3.5c0 1.5 1.5 1.5 1.5 3'
+};
+const KIND = {
+  wine: { verb: 'Pour', past: 'Poured', unit: 'ml', size: 750, vessel: 'bottle', thing: 'This bottle', packed: 'Bottled', fromL: 'Drink from', untilL: 'Drink until',
+    serve: 150, presets: [['taste', 'Taste', 75], ['glass', 'Glass', 150], ['large', 'Large glass', 250]], winReady: 'Ready now', winSoon: 'Drink soon', winPast: 'Past its window' },
+  spirit: { verb: 'Pour', past: 'Poured', unit: 'ml', size: 700, vessel: 'bottle', thing: 'This bottle', packed: 'Bottled', fromL: 'Drink from', untilL: 'Drink until',
+    serve: 45, presets: [['taste', 'Taste', 20], ['measure', 'Measure', 45], ['double', 'Double', 90]], winReady: 'Ready now', winSoon: 'Drink soon', winPast: 'Past its window' },
+  tea: { verb: 'Steep', past: 'Steeped', unit: 'g', size: 100, vessel: 'bag', thing: 'This bag', packed: 'Packed', fromL: 'Best from', untilL: 'Best by',
+    serve: 3, presets: [['cup', 'Cup', 3], ['pot', 'Pot', 8], ['large', 'Large pot', 15]], winReady: 'Fresh', winSoon: 'Best soon', winPast: 'Past its best' }
+};
+const BANDS = [{ k: 5, name: 'Outstanding', cls: 'k5' }, { k: 4, name: 'Very Good', cls: 'k4' }, { k: 3, name: 'Good', cls: 'k3' }, { k: 2, name: 'Mediocre', cls: 'k2' }, { k: 1, name: 'Bad', cls: 'k1' }];
+const COUNTRIES = ['United States', 'Belgium', 'France', 'Germany', 'Italy', 'Japan', 'Netherlands', 'United Kingdom'];
+// The data: one set per fixture and viewer, written by the recast generator from the fixture cast.
+// CAST:begin
+const CAST = {
+  "full": {
+    today: "2026-12-02", now: "2026-12-02T20:00",
+    vocab: ["earthy","citrus","hoppy","malty","roasty","pine","clove","funky","honeyed","banana","crisp","tart","bright acid","floral","oak","orange peel","blueberry","peaty","plum","spice","syrupy","tannic","agave","bergamot","grassy","orchid","smoky","bright","caramel","cherry","minerality","muscatel","rich","bitter","chestnut","chocolate","clean","pear","rice","vanilla","melon","umami"],
+    viewers: {
+      "me": {"friends":[{"id":"maya","name":"Maya Chen","ini":"MC"},{"id":"omar","name":"Omar Haddad","ini":"OH"},{"id":"test2","name":"Test Two","ini":"TT"}],"places":[["Kettle & Kiln Coffee",null],["Clark Street Roasters",null],["Matsu",null],["Copper Still Cocktail Room",null],["Lakeside Tap House",null],["Uptown Wine & Spirits",null],["North Loop Brewing",null],["Kanpai House",null],["Capitol Square Liquors",null],["The Iron Gate",null],["The Wandering Moose",null],["Isthmus Bottle Shop",null],["Bitter Root Lounge",null],["Humboldt Bottle Co.",null],["Bluff Street Bistro",null],["Copper Hen",null],["Atwood Supper Club",null],["Hollow Oak Brewing",null],["Jade Leaf Tea House",null],["Cardinal Bar & Grill",null],["Minnehaha Pub",null],["Lucky Penny Lounge",null],["Lindenwood Bistro",null],["Bucktown Bistro",null],["Vineland Wine Bar",null],["Mill City Taproom",null],["Lyndale Tap",null],["Badger Lantern Pub",null],["Tanuki",null],["The Northern Light",null],["Wrigley Corner Pub",null],["Damen Avenue Taproom",null],["Fulton Grind",null],["Cream City Brewing",null],["Tannery Taproom",null],["The Velvet Rope",null],["Shiroi",null],["Lincoln Square Biergarten",null],["Kinnickinnic Kitchen",null],["Riverwest Alehouse",null],["Hiawatha Liquors",null],["Sakura Izakaya",null],["Lakeview Tea & Coffee",null],["Spruce & Thistle",null],["Nordeast Brewing Co.",null],["Copper Kettle Supper Club",null],["Bean There Café",null],["Kingfield Kitchen",null],["Hinoki Sake Bar",null]],"cellars":[["Bar Cart & Pantry",20],["Basement Racks",55],["Coffee & Tea Drawer",26],["Garage Beer Fridge",66],["Home Cellar",29],["Lake House Fridge",13],["My Cellar",0],["Whisky & Amaro Shelf",31]]},
+      "test2": {"friends":[{"id":"maya","name":"Maya Chen","ini":"MC"},{"id":"me","name":"Test","ini":"T"}],"places":[["Copper Still Cocktail Room",null],["Kettle & Kiln Coffee",null],["Lakeside Tap House",null],["Sakura Izakaya",null],["Capitol Square Liquors",null],["Hollow Oak Brewing",null],["Jade Leaf Tea House",null]],"cellars":[["Apartment Fridge",10],["My Cellar",0]]},
+    },
+    items: {
+      "me|79a67bbf-2ddd-54c4-9798-c66a70380d66": {"id":"79a67bbf-2ddd-54c4-9798-c66a70380d66","kind":"wine","name":"Ridge Lytton Springs","maker":"Ridge Vineyards","mark":"RV","style":"Zinfandel","abv":14.5,"country":"United States","vintage":"2019","photo":null,"desc":null,"mine":true,"added":"2025-10-09","stars":4.5,"ratedOn":"2026-11-05","note":"Brambly, peppery, and somehow still fresh. The house red for a reason.","fav":true,"rank":[5,5],"listName":"Wine shelf","others":{"4":5,"5":4},"bottle":{"left":100,"opened":null,"added":"2025-10-09","packaged":null,"from":null,"until":null,"price":48,"cur":"USD","where":"Rack A, row 2"},"cellarName":"Home Cellar","cellarCount":29,"owner":null,"hist":[["rated",4.5,"2026-11-05"],["added",0,"2025-10-09"]],"logs":[{"when":"2026-09-26T17:56","co":{"test2":true},"head":"Checked in"},{"when":"2026-07-02T14:58","co":{"maya":true},"place":"Isthmus Bottle Shop","head":"Checked in"},{"when":"2026-02-27T14:33","stars":5,"note":"Brought this one to game night.","place":"Copper Still Cocktail Room"},{"when":"2025-12-05T16:21","stars":4.5}],"fr":["3.8",3],"all":["4.0",4],"everyone":[["MC","OH"],"Maya Chen and 2 others"],"friends":[["Maya Chen","MC",4.5],["Omar Haddad","OH",3],["Test Two","TT",4]]},
+      "me|efad197e-76af-56b5-ac24-1689d5f13743": {"id":"efad197e-76af-56b5-ac24-1689d5f13743","kind":"tea","name":"Xi Hu Long Jing Dragonwell","maker":"Seven Cups","mark":"SC","style":"Green","abv":null,"country":"China","vintage":"2026","photo":null,"desc":null,"mine":true,"added":"2026-07-06","stars":4,"ratedOn":"2026-06-01","note":null,"fav":false,"rank":null,"listName":null,"others":null,"bottle":{"left":30,"opened":"2026-07-15","added":"2026-07-06","packaged":null,"from":null,"until":null,"price":null,"cur":null,"where":null},"cellarName":"Bar Cart & Pantry","cellarCount":20,"owner":null,"hist":[["opened",0,"2026-07-15"],["added",0,"2026-07-06"],["rated",4,"2026-06-01"]],"logs":[{"when":"2026-01-19T13:06","stars":4.5,"tags":["orchid","floral"],"co":{"maya":true}}],"fr":["4.0",1],"all":["4.0",2],"everyone":[["MC"],"Maya Chen"],"friends":[["Maya Chen","MC",4]]},
+      "test2|79a67bbf-2ddd-54c4-9798-c66a70380d66": {"id":"79a67bbf-2ddd-54c4-9798-c66a70380d66","kind":"wine","name":"Ridge Lytton Springs","maker":"Ridge Vineyards","mark":"RV","style":"Zinfandel","abv":14.5,"country":"United States","vintage":"2019","photo":null,"desc":null,"mine":false,"added":"2025-10-09","stars":4,"ratedOn":"2026-09-30","note":null,"fav":false,"rank":null,"listName":null,"others":null,"bottle":{"left":100,"opened":null,"added":"2025-10-09","packaged":null,"from":null,"until":null,"price":48,"cur":"USD","where":"Rack A, row 2"},"cellarName":"Home Cellar","cellarCount":29,"owner":["Test","T"],"hist":[["rated",4,"2026-09-30"],["added",0,"2025-10-09"]],"logs":[{"when":"2026-09-26T17:56","co":{"me":true},"head":"Checked in"}],"fr":["4.5",2],"all":["4.0",4],"everyone":[["MC","OH"],"Maya Chen and 2 others"],"friends":[["Maya Chen","MC",4.5],["Test","T",4.5]]},
+    }
+  },
+};
+const STEP_FX = {};
+const STEP_ITEM = {"page":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","pour":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","pour-error":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","last-pour":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","rate":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","tea":"me|efad197e-76af-56b5-ac24-1689d5f13743","band":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","your-log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","freshness":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","freshness-error":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","visitor":"test2|79a67bbf-2ddd-54c4-9798-c66a70380d66","friends":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","edit":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","edit-check":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","loading":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66"};
+// CAST:end
+// FACTS · round A: per item id, [year, stored style fields] from casts/full.rows.json (wines: style, variety; beer style;
+// spirit type; roast; tea and sake category). The kit's yearOf() and styleFact() read these; the CAST rows above
+// hold only a humanised style. Written by scratch/cellars-facts.mjs (2 items); the recast generator should carry them.
+const FACTS = {"79a67bbf-2ddd-54c4-9798-c66a70380d66":["2019","RED","ZINFANDEL"],"efad197e-76af-56b5-ac24-1689d5f13743":["2026","green"]};
+// CELLAR_KINDS · round A: per cellar name, the item types it holds now, from casts/full.rows.json. The count's noun
+// comes from them (kit §2: bottles, bags, beers, else items). The recast generator should carry them in CAST.
+const CELLAR_KINDS = {"My Cellar":[],"Home Cellar":["beer","wine","spirit","tea"],"Bar Cart & Pantry":["spirit","coffee","tea","sake"],"Lake House Fridge":["beer","sake"],"Apartment Fridge":["beer","wine","spirit","coffee"],"Basement Racks":["wine"],"Garage Beer Fridge":["beer","sake"],"Whisky & Amaro Shelf":["spirit"],"Coffee & Tea Drawer":["coffee","tea"]};
+// NEEDS SEED · round A: these two items have no description in the fixture, and the page's top is drawn with one.
+const NEEDS_SEED = {
+  '79a67bbf-2ddd-54c4-9798-c66a70380d66': 'A Zinfandel-led red from Dry Creek Valley. Ripe dark fruit, pepper and firm structure; built to age a decade or more.',
+  'efad197e-76af-56b5-ac24-1689d5f13743': 'Pan-fired green tea from Zhejiang, China. Flat jade leaves, a chestnut aroma and a sweet, clean finish.'
+};
+// The set a state draws: its fixture, its viewer, and the item it opens on.
+let TODAY, NOW, ITEMS, FRIENDS, PLACES, VOCAB, CELLARS;
+function useCast(st) {
+  const key = STEP_ITEM[st] || STEP_ITEM.page;
+  const fx = CAST[STEP_FX[st] || 'full'], v = fx.viewers[key.split('|')[0]];
+  TODAY = fx.today; NOW = fx.now; VOCAB = fx.vocab; ITEMS = fx.items;
+  FRIENDS = v.friends; PLACES = v.places; CELLARS = v.cellars;
+  return key;
+}
+
+// ==== round A · kit helpers (kit-rules.md §6), pasted whole; the kit's MONTHS is MON3 here, beside this board's own MONTHS ====
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
+  const present = KINDS.filter((k) => kinds[k]);
+  if (present.length < 2) return present.length ? cap(KIND_WORD[present[0]][0]) : '';
+  const top = present.length > 4 ? [...present].sort((a, b) => kinds[b] - kinds[a]).slice(0, 3) : present;
+  const shown = present.filter((k) => top.includes(k));
+  return facts([...shown.map((k) => count(kinds[k], KIND_WORD[k])), present.length > shown.length ? '+' + (present.length - shown.length) + ' more' : '']);
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+// one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
+const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MON3[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+// ==== round A · this board's own helpers on top of the kit ====
+// the kit's year and style fact for one item, from FACTS
+function factOf(id, kind) {
+  const f = FACTS[id] || [];
+  const it = kind === 'wine' ? { t: kind, style: f[1], variety: f[2] } : kind === 'beer' ? { t: kind, style: f[1] } : kind === 'spirit' ? { t: kind, type: f[1] }
+    : kind === 'coffee' ? { t: kind, roast: f[1] } : { t: kind, category: f[1] };
+  return [f[0] || '', styleFact(it) || ''];
+}
+// the noun a cellar's count takes
+function cellarUnit(name) { const ks = CELLAR_KINDS[name] || []; return ks.length ? unitOf(ks) : MIXED; }
+
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.timers = [];
+    this.seq = 0;
+    this.lastSheetEl = null;
+    this.toTop = false;
+    this.noop = () => {};
+    this.setApp = (el) => { this.appEl = el; };
+    this.setScroller = (el) => { this.scroller = el; };
+    this.setEveryoneEl = (el) => { this.everyoneEl = el; };
+    this.setLogEl = (el) => { this.logEl = el; };
+    this.setStyleEl = (el) => { this.styleEl = el; };
+    this.setSheetEl = (el) => {
+      this.sheetEl = el;
+      if (el && el !== this.lastSheetEl) { this.lastSheetEl = el; try { el.focus({ preventScroll: true }); } catch (err) { /* older engines */ } }
+    };
+    this.onScroll = () => {
+      const hero = this.scroller && this.scroller.firstElementChild;       // the bar turns solid as the title passes under it
+      const s = !!this.scroller && this.scroller.scrollTop > (hero ? hero.offsetHeight : 240) - 44;
+      if (s !== this.state.stuck) this.setState({ stuck: s });
+    };
+    this.state = Object.assign({}, this.state, this.boot(this.props.start));
+  }
+
+  componentDidMount() { this.afterBoot(this.props.start); }
+  componentDidUpdate(prevProps) {
+    if (prevProps && prevProps.start !== this.props.start) {
+      this.timers.forEach((t) => clearTimeout(t)); this.timers = [];
+      this.lastSheetEl = null;
+      this.setState(this.boot(this.props.start));
+      if (this.scroller) this.scroller.scrollTop = 0;
+      this.afterBoot(this.props.start);
+    }
+    if (this.state.toast && this.state.sheet && !this.state.sheetOut && this.sheetEl) {
+      const b = (this.sheetEl.offsetHeight + 12) + 'px';
+      if (b !== this.state.toast.bottom) this.setState({ toast: Object.assign({}, this.state.toast, { bottom: b }) });
+    }
+  }
+  componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); clearTimeout(this.toastTimer); }
+
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  calm() { return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  dur(ms) { return this.calm() ? 0 : ms; }
+  buzz(name) {
+    let p = HAPTIC[name] || HAPTIC.tick;
+    if (this.calm() && CALMED[name]) p = [Math.max.apply(null, p.filter((_, i) => i % 2 === 0))];
+    try { if (typeof navigator !== 'undefined' && navigator.vibrate) return navigator.vibrate(p); } catch (err) { return false; }
+    return false;
+  }
+
+  // ---- data ------------------------------------------------------------------------------------
+  boot(start) {
+    const st = start || 'page';
+    const item = useCast(st), it = ITEMS[item], b = it.bottle || {};
+    const s = {
+      item, stuck: false, descOpen: false, glide: true, logAll: false,
+      left: { [item]: b.left == null ? 100 : b.left }, open: { [item]: b.opened || null }, fin: { [item]: false }, ask: { [item]: false }, finOn: { [item]: null },
+      stars: { [item]: it.stars }, ratedOn: { [item]: it.ratedOn }, fav: { [item]: !!it.fav },
+      hist: { [item]: it.hist.map((e) => this.ev(e[0], e[1], e[2])) },
+      logs: { [item]: it.logs.map((l) => this.logRow(l)) },
+      band: it.rank ? it.rank[1] : 0, over: { [item]: {} },
+      fresh: { [item]: this.freshOf(it) },
+      loading: st === 'loading',
+      sheet: null, sheetOut: false, step: 'pour', pour: this.blankPour(item, b.left == null ? 100 : b.left), rateDraft: null, rateWas: null,
+      draft: null, logMenu: null, fd: null, dp: null, mv: false, sampleLogs: false, edit: null, toast: null, toastOut: false
+    };
+    const L = s.left[item], K = KIND[it.kind];
+    if (st === 'pour') { s.sheet = 'pour'; }
+    if (st === 'pour-error') {
+      s.sheet = 'pour'; s.pour = Object.assign(this.blankPour(item, L), { err: true });
+    }
+    // The last of it: the level is at nothing, and the block asks "Finished it?" on the page (no sheet).
+    if (st === 'last-pour') { s.ask[item] = true; s.left[item] = 0; if (!s.open[item]) s.open[item] = TODAY; }
+    // Rate it: the bottle was just finished, and the sheet asks for the stars (the ones already given, if any).
+    if (st === 'rate' || st === 'band') {
+      s.sheet = 'pour'; s.step = st; s.fin[item] = true; s.left[item] = 0; s.rateDraft = it.stars; s.rateWas = it.stars;
+      if (!s.open[item]) { s.open[item] = TODAY; s.hist[item] = [this.ev('opened', 0, TODAY)].concat(s.hist[item]); }
+      s.hist[item] = [this.ev('finished', 0, TODAY)].concat(s.hist[item]);
+      s.finOn[item] = TODAY;
+    }
+    if (st === 'log') { s.sheet = 'log'; s.draft = this.blankDraft(); }
+    if (st === 'your-log') s.logAll = true;
+    if (st === 'freshness') { s.sheet = 'fresh'; s.fd = this.freshOf(it); }
+    // A window typed the wrong way round: Drink from after Drink until (input, so dated from today).
+    if (st === 'freshness-error') { s.sheet = 'fresh'; s.fd = Object.assign(this.freshOf(it), { from: this.addMonths(TODAY, 6), until: this.addMonths(TODAY, 1) }); }
+    if (st === 'friends') s.sheet = 'friends';
+    if (st === 'edit') s.edit = this.blankEdit(item, false);
+    if (st === 'edit-check') s.edit = this.blankEdit(item, true);
+    return s;
+  }
+  afterBoot(start) {
+    if (start === 'loading') this.later(() => this.setState({ loading: false }), TIME.load);
+    // RA-13: the page is taller than the screen, so two steps open scrolled: your-log at the log, page-more at the foot.
+    if (start === 'your-log' || start === 'page-more') this.later(() => { if (this.scroller) this.scroller.scrollTop = start === 'your-log' && this.logEl ? this.logEl.offsetTop - 64 : this.scroller.scrollHeight; }, 0);
+  }
+  ev(kind, stars, on) { return { kind, stars, on, k: ++this.seq }; }
+  blankPour(item, left) {
+    const K = KIND[ITEMS[item].kind];
+    const pre = K.presets.find((x) => x[2] === K.serve) || K.presets[0];
+    return { preset: pre[0], after: Math.max(0, left - (pre[2] / K.size) * 100), dragged: false, who: 'me', co: {}, when: 'now', whenVal: NOW, err: false };
+  }
+  blankDraft() { return { id: null, stars: null, note: '', tags: [], dismissed: false, adding: false, addVal: '', co: {}, when: 'now', whenVal: NOW, place: null, q: '', searching: false, photo: false, panel: null }; }
+  blankFresh() { return { opened: '', bought: '', pack: '', from: '', until: '', price: '', cur: '', where: '', cellar: '' }; }
+  // The bottle's own dates, price and place, as the record holds them.
+  freshOf(it) { const b = it.bottle || {}; return { opened: b.opened || '', bought: b.added || '', pack: b.packaged || '', from: b.from || '', until: b.until || '', price: b.price == null ? '' : String(b.price), cur: b.cur || '', where: b.where || '', cellar: it.cellarName || '' }; }
+  addMonths(iso, n) { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + n, d = iso.slice(8, 10); const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12 + 1; return yy + '-' + String(mm).padStart(2, '0') + '-' + d; }
+  blankEdit(item, check) {
+    const it = this.it(item);
+    return { name: it.name, kind: it.kind, desc: it.desc || NEEDS_SEED[it.id] || '', vintage: it.vintage, abv: check ? '' : it.abv, style: it.style, country: check ? '' : it.country, maker: it.maker,
+      styleCheck: check, abvSug: '', countrySug: '', busy: false, work: '', msg: '', msgKind: '', nameBad: false };
+  }
+  logRow(o) { return Object.assign({ k: ++this.seq, stars: null, note: '', tags: [], co: {}, place: null, photo: false, head: '', when: NOW, fresh: false }, o); }
+  it(id) { return Object.assign({}, ITEMS[id], (this.state && this.state.over && this.state.over[id]) || {}); }
+  K() { return KIND[this.it(this.state.item).kind]; }
+
+  // ---- formatting ------------------------------------------------------------------------------
+  day(iso) { return iso ? dateFact(iso, TODAY) : ''; }      // a fact about a thing (W-24): "Nov 5" this year, "Oct 9, 2025" otherwise
+  ago(iso) { return iso ? dateAgo(iso, TODAY) : ''; }       // a thing that happened (history, logs): "Today", "4 days ago", then the date
+  clock(iso) {
+    const [h, mi] = iso.slice(11, 16).split(':').map((x) => parseInt(x, 10));
+    return ((h % 12) || 12) + ':' + String(mi).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+  }
+  stamp(iso) { return iso.slice(0, 10) === TODAY ? 'Today, ' + this.clock(iso) : this.ago(iso); }
+  whenText(iso) { return (iso.slice(0, 10) === TODAY ? 'Today' : dateFact(iso, TODAY)) + ', ' + this.clock(iso); }
+  // The date sheet: a picker field opens it inside the same sheet; Done hands the value back.
+  // Focus stays in the sheet when the date step swaps its content, so Escape and the reader keep their place.
+  refocus() { this.later(() => { if (this.sheetEl) { try { this.sheetEl.focus({ preventScroll: true }); } catch (err) { /* older engines */ } } }, 0); }
+  openDate(o) {
+    this.buzz('tick'); this.refocus();
+    const v = o.val || (o.mode === 'datetime' ? NOW : TODAY);
+    this.setState({ dp: Object.assign({ y: parseInt(v.slice(0, 4), 10), m: parseInt(v.slice(5, 7), 10) - 1, val: v }, o) });
+  }
+  far(m) { if (m == null) return ''; return m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km'; }
+  bigStars(v) { return [1, 2, 3, 4, 5].map((k) => ({ w: Math.max(0, Math.min(1, (v || 0) - (k - 1))) * 40 + 'px' })); }
+  starW(v) { return Math.round(((v || 0) / 5) * 75 * 10) / 10 + 'px'; }
+  bandFor(v) { return v >= 4.5 ? 5 : v >= 3.5 ? 4 : v >= 2.5 ? 3 : v >= 1.5 ? 2 : 1; }
+  bandName(k) { return BANDS.find((b) => b.k === k).name; }
+  // The other entries on the item's list, per band, plus this one in band k.
+  teaCounts(k) { const c = Object.assign({ 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, this.it(this.state.item).others || {}); if (k > 0) c[k] += 1; return c; }
+  teaRank(k) { const it = this.it(this.state.item); if (it.rank && k === it.rank[1]) return it.rank[0]; const c = this.teaCounts(k); let r = 0; for (const b of [5, 4, 3, 2, 1]) { if (b > k) r += c[b]; } return r + c[k]; }
+  coNames(co) { return FRIENDS.filter((f) => co[f.id]).map((f) => f.name); }
+  coBase(co) { const n = this.coNames(co); return n.length === 0 ? '' : n.length === 1 ? n[0] : n.length + ' friends'; }
+  coText(co) { const b = this.coBase(co); if (!b && !co.others) return ''; return 'with ' + (b ? b + (co.others ? ' and others' : '') : 'others'); }
+  othersChip(co, set) { return { on: !!co.others, cls: co.others ? 'on' : '', pick: () => { this.buzz('tick'); set(Object.assign({}, co, { others: !co.others })); } }; }
+
+  // ---- toast and sheets --------------------------------------------------------------------------
+  toast(text, act) {
+    clearTimeout(this.toastTimer);
+    const bottom = this.state.sheet && !this.state.sheetOut && this.sheetEl ? (this.sheetEl.offsetHeight + 12) + 'px' : this.state.edit ? '140px' : '76px';
+    this.setState({ toast: { text, act: act || null, bottom, k: ++this.seq }, toastOut: false });
+    this.toastTimer = this.later(() => this.hideToast(), TIME.toast);
+  }
+  hideToast() {
+    if (!this.state.toast) return;
+    this.setState({ toastOut: true });
+    this.later(() => this.setState({ toast: null, toastOut: false }), this.dur(DUR.short));
+  }
+  toastTo(closed) {
+    const t = this.state.toast; if (!t) return;
+    const bottom = !closed && this.state.sheet && this.sheetEl ? (this.sheetEl.offsetHeight + 12) + 'px' : this.state.edit ? '140px' : '76px';
+    if (bottom !== t.bottom) this.setState({ toast: Object.assign({}, t, { bottom }) });
+  }
+  openSheet(kind, extra) {
+    this.buzz('tick');
+    this.setState(Object.assign({ sheet: kind, sheetOut: false }, extra || {}));
+    if (this.state.toast) this.later(() => this.toastTo(), 0);
+  }
+  closeSheet(then) {
+    if (!this.state.sheet) { if (then) then(); return; }
+    this.setState({ sheetOut: true });
+    this.later(() => { this.setState({ sheet: null, sheetOut: false, dp: null, mv: false }); this.lastSheetEl = null; this.toastTo(true); if (then) then(); }, this.dur(Math.round(DUR.medium * EXIT)));
+  }
+  door(text) { return () => { this.buzz('tick'); this.showDoor(text); }; }
+
+  // A door to another board is scaffold, not UI: a dashed marker at the top that taps pass through, gone after 2.5 s.
+  showDoor(text) {
+    clearTimeout(this.doorT);
+    this.setState({ doorMsg: this.doorWords(text) });
+    this.doorT = setTimeout(() => this.setState({ doorMsg: '' }), 2500);
+  }
+
+  // "Screen · Board" reads "Board note · Opens Screen (Board)": the one door marker (Capture-Camera's).
+  doorWords(text) {
+    const i = text.lastIndexOf(' · ');
+    let what = (i > 0 ? text.slice(0, i) : text).replace(/^Opens /, '').replace(/^The /, 'the ');
+    let where = i > 0 ? text.slice(i + 3) : '';
+    const TAB = { Cellars: 'Cellar-flow', Search: 'Recipes-Search', Map: 'settled Map', Lists: 'Social-Lists', More: 'Shell-Home', Home: 'Shell-Home', Me: 'Shell-Me', Add: 'Capture-Camera' };
+    if (/^(tab|its own board|opens its tab)$/.test(where)) { what = what.replace(/ tab$/, ''); where = TAB[what] || 'its tab'; }
+    return 'Board note · Opens ' + what + (where ? ' (' + where + ')' : '');
+  }
+  snap() {
+    const s = this.state;
+    return JSON.parse(JSON.stringify({ left: s.left, open: s.open, fin: s.fin, ask: s.ask, finOn: s.finOn, stars: s.stars, ratedOn: s.ratedOn, hist: s.hist, logs: s.logs, band: s.band, fresh: s.fresh, over: s.over }));
+  }
+  undoTo(snap, text) { return { text: 'Undo', fn: () => { this.buzz('undo'); this.setState(snap); this.toast(text); } }; }
+
+  // ---- what a pour does --------------------------------------------------------------------------
+  poured(p, left) {
+    const K = this.K();
+    const pct = Math.max(0, left - p.after);
+    if (p.dragged) return { pct, label: Math.round(pct) + '%', amt: Math.round(pct) + '%' };
+    const pre = K.presets.find((x) => x[0] === p.preset);
+    const n = pre ? pre[2] : Math.round((left / 100) * K.size);
+    return { pct, label: n + ' ' + K.unit, amt: n + ' ' + K.unit };
+  }
+  // A pour changes the level and nothing else. It opens a sealed bottle; the last of it asks "Finished it?" on the page.
+  applyPour(kindWord) {
+    const s = this.state, id = s.item, K = this.K();
+    const snap = this.snap();
+    const p = s.pour;
+    const amt = this.poured(p, s.left[id]);
+    const last = p.after <= 0.5;
+    const left = Object.assign({}, s.left, { [id]: last ? 0 : Math.round(p.after * 10) / 10 });
+    const open = Object.assign({}, s.open);
+    if (!open[id]) open[id] = TODAY;
+    this.setState({ left, open, ask: Object.assign({}, s.ask, { [id]: last }) });
+    this.closeSheet(() => {
+      this.buzz('success');
+      this.toast(kindWord || (last ? K.past + ' the rest' : K.past + ' ' + amt.label + ' · ' + Math.round(left[id]) + '% left'), this.undoTo(snap, K.verb + ' undone'));
+    });
+  }
+
+  // ---- render ------------------------------------------------------------------------------------
+  renderVals() {
+    const s = this.state, n = this.noop;
+    const id = s.item, it = this.it(id), K = KIND[it.kind];
+    const mine = it.mine;
+    const stars = s.stars[id];
+    const left = s.left[id];
+    const fin = !!s.fin[id];
+    const opened = s.open[id];
+    const onTea = it.kind === 'tea', onList = !!it.listName, rk = onList && s.band > 0;
+    const logs = s.logs[id] || [];
+    const shownLogs = s.logAll ? logs : logs.slice(0, 3);
+    const unit = UNIT[it.kind];
+    const [yr, sfact] = factOf(it.id, it.kind);
+    const desc = it.desc || NEEDS_SEED[it.id] || '';
+    const descLong = desc.length > 130;
+    const factRows = [];
+    if (sfact || it.style) factRows.push({ label: 'Style', val: sfact || it.style });
+    if (it.abv) factRows.push({ label: 'Strength', val: parseFloat(it.abv) + '%' });
+    if (it.country) factRows.push({ label: 'Country', val: it.country });
+    if (it.vintage) factRows.push({ label: 'Vintage', val: it.vintage });
+    const meta = facts([yr, sfact || it.style || (it.kind === 'tea' ? 'Tea' : ''), it.abv ? parseFloat(it.abv) + '%' : '', it.maker]);
+    // The bottle block's rows: one per bottle. The left end is that bottle's date and the door to its details;
+    // the right end is its one next act: pour from it, or add another once it is finished.
+    const ask = !!s.ask[id];
+    const b0 = it.bottle || {};
+    const openFresh = () => this.openSheet('fresh', { fd: Object.assign({}, s.fresh[id], { opened: opened || '' }) });
+    const openPour = () => this.openSheet('pour', { step: 'pour', pour: this.blankPour(id, left), glide: true });
+    const botRows = (fin
+      ? [{ text: 'Finished ' + this.day(s.finOn[id] || TODAY), hasAct: true, actText: 'Add another', act: this.door('Add ' + article(unit[0]) + ' · Cellars-Bottles') }]
+      : [{ text: opened ? 'Opened ' + this.day(opened) : 'Added ' + this.day(b0.added || it.added), hasAct: !ask, actText: K.verb + '…', act: openPour }]
+    ).map((r) => Object.assign(r, { cls: '', hasText: true, open: openFresh, aria: K.thing + ', ' + r.text.charAt(0).toLowerCase() + r.text.slice(1) + '. Dates, price, where it lives' }));
+
+    const pg = {
+      atCls: this.props.start === 'your-log' ? 'at-log' : this.props.start === 'page-more' ? 'at-foot' : '',
+      title: it.name, meta, heroCls: it.photo ? '' : 'bare', canPhoto: mine, addPhoto: mine && !it.photo, plainPlate: !mine && !it.photo,
+      goPhoto: this.door('Display photo · Cellars-Bottles'), favAria: s.fav[id] ? 'Remove from favorites' : 'Add to favorites', thing: K.thing, histAria: K.thing + ', newest first', pageCls: fin ? 'fin' : '', barCls: s.stuck ? 'stuck' : '',
+      hasPhoto: !!it.photo, noPhoto: !it.photo, photo: it.photo || '', glyph: G[it.kind],
+      fav: !!s.fav[id], favCls: s.fav[id] ? 'on pop' : '',
+      toggleFav: () => { this.buzz('tick'); this.setState({ fav: Object.assign({}, s.fav, { [id]: !s.fav[id] }) }); },
+      hasDesc: !!desc, desc, descOpen: s.descOpen, descCls: s.descOpen || !descLong ? '' : 'clamp3', descMore: descLong, descWord: s.descOpen ? 'Less' : 'More',
+      toggleDesc: () => this.setState({ descOpen: !s.descOpen }),
+      rateHead: stars ? 'Your rating · ' + this.day(s.ratedOn[id]) : 'Your rating',
+      big: this.bigStars(stars), rated: !!stars, unrated: !stars, starsText: stars ? stars.toFixed(1) : '', rateVal: stars || 0,
+      onRate: (e) => {
+        const v = Math.max(0.5, Math.round(parseFloat(e.target.value) * 2) / 2);
+        if (v === stars) return;
+        this.buzz('detent');
+        const hist = Object.assign({}, s.hist);
+        if (hist[id]) hist[id] = [this.ev('rated', v, TODAY)].concat(hist[id].filter((x) => x.kind !== 'rated'));
+        this.setState({ stars: Object.assign({}, s.stars, { [id]: v }), ratedOn: Object.assign({}, s.ratedOn, { [id]: TODAY }), hist });
+      },
+      showNote: !!it.note, noteQ: '“' + (it.note || '') + '”', hasNoteBtn: !it.note, noteWord: 'Add a note', logEmptyText: 'No check-ins yet', logBtn: !mine,
+      editNote: this.door('your note · Cellar-flow'),
+      showCmp: (!!it.fr || !!it.all) && !s.loading, cmpLoading: (!!it.fr || !!it.all) && s.loading, hasFr: !!it.fr, hasAll: !!it.all,
+      frAvg: it.fr ? it.fr[0] : '', allAvg: it.all ? it.all[0] : '', allN: it.all ? '(' + it.all[1] + ')' : '',
+      frAria: it.fr ? 'Friends average ' + it.fr[0] + ', from ' + it.fr[1] + (it.fr[1] === 1 ? ' friend' : ' friends') : '', allAria: it.all ? 'Everyone ' + it.all[0] + ', from ' + it.all[1] + (it.all[1] === 1 ? ' person' : ' people') : '',
+      openFriends: () => this.openSheet('friends'),
+      cmpAria: facts([it.fr ? 'Friends ' + it.fr[0] + ', from ' + count(it.fr[1], ['friend', 'friends']) : '', it.all ? 'everyone ' + it.all[0] + ', from ' + count(it.all[1], ['person', 'people']) : '']) + '. See ratings',
+      openCmp: () => { if (it.fr) this.openSheet('friends'); else pg.goEveryone(); },
+      goEveryone: () => { this.buzz('tick'); if (this.scroller && this.everyoneEl) this.scroller.scrollTo({ top: this.everyoneEl.offsetTop - 72, behavior: this.calm() ? 'auto' : 'smooth' }); },
+      mine, visitor: !mine,
+      // The bottle block (RA-14). The status is one answer: "Sealed", "70% left", "Finished it?", "Finished".
+      status: fin ? 'Finished' : ask ? 'Finished it?' : opened ? Math.round(left) + '% left' : 'Sealed',
+      canCheck: !ask, finAsk: ask, isOpen: !!opened && !fin && !ask,
+      levelAria: Math.round(left) + '% left', leftS: 'scaleX(' + (left / 100) + ')',
+      // Check in is the one verb for having a drink: this button, the sheet's title and its confirm, and the log row.
+      checkIn: () => this.openSheet('log', { draft: this.blankDraft() }),
+      rows: botRows, hasCellars: !fin,
+      // the row's fact is how many of this item the cellar holds, never the cellar's total (W-12)
+      cellars: fin ? [] : [{ name: it.cellarName || '', fact: count(1, unit), aria: (it.cellarName || '') + ', ' + count(1, unit), go: this.door(it.cellarName + ' · Cellar-flow') }],
+      // "Finished it?" is asked here, in the block, when the level reaches nothing (S3).
+      notYet: () => {
+        const snap = this.snap();
+        this.buzz('tick');
+        this.setState({ ask: Object.assign({}, s.ask, { [id]: false }), left: Object.assign({}, s.left, { [id]: 2 }) });
+        this.toast('Kept · a drop left', this.undoTo(snap, 'Change undone'));
+      },
+      finished: () => {
+        const snap = this.snap();
+        this.buzz('medium');
+        this.setState({ ask: Object.assign({}, s.ask, { [id]: false }), fin: Object.assign({}, s.fin, { [id]: true }), finOn: Object.assign({}, s.finOn, { [id]: TODAY }),
+          left: Object.assign({}, s.left, { [id]: 0 }), sheet: 'pour', sheetOut: false, step: 'rate', rateDraft: stars, rateWas: stars });
+        this.later(() => this.toast('Finished · ' + it.name, { text: 'Undo', fn: () => { this.buzz('undo'); this.closeSheet(); this.setState(snap); this.toast('Back in your cellar'); } }), 0);
+      },
+      ranked: rk, unranked: !rk,
+      rankNo: rk ? '#' + this.teaRank(s.band) : '', rkCls: rk ? 'k' + s.band : '',
+      bandWord: rk ? this.bandName(s.band) : '', listName: it.listName || '',
+      rankAria: rk ? 'Your rank: #' + this.teaRank(s.band) + ', ' + this.bandName(s.band) + ', ' + it.listName + '. Change band' : '',
+      openBand: () => this.openSheet('band'),
+      addList: this.door('Add to a list · Social-Lists'),
+      ownIni: it.owner ? it.owner[1] : '', ownCellar: it.owner ? it.owner[0] + '’s ' + it.cellarName : '', ownSub: opened ? Math.round(left) + '% left · opened ' + this.day(opened) : 'Sealed', ownAria: it.owner ? it.owner[0] + '’s ' + it.cellarName + ', ' + (opened ? Math.round(left) + '% left' : 'sealed') : '',
+      goOwner: this.door((it.owner ? it.owner[0] : '') + ' · Social-Friends'),
+      hasEveryone: !!it.everyone, faces: it.everyone ? it.everyone[0].map((ini) => ({ ini })) : [],
+      othWho: it.everyone ? it.everyone[1] : '',
+      logLoading: s.loading, logEmpty: !s.loading && logs.length === 0, hasLogs: !s.loading && logs.length > 0,
+      logs: shownLogs.map((l) => {
+        const bits = [this.stamp(l.when)];
+        const co = this.coText(l.co); if (co) bits.push(co);
+        if (l.place) bits.push(l.place);
+        return {
+          cls: l.fresh ? 'in' : '', hasPhoto: !!l.photo, photo: l.photo || '', hasStars: !!l.stars, w: this.starW(l.stars), score: l.stars ? l.stars.toFixed(1) : '',
+          hasHead: !l.stars, head: l.head || 'Checked in', hasNote: !!l.note, note: l.note, hasTags: l.tags.length > 0, tags: l.tags.map((t) => ({ t })),
+          meta: bits.join(' · '), more: () => this.openSheet('logmenu', { logMenu: l.k })
+        };
+      }),
+      logMore: !s.logAll && logs.length > 3, logMoreText: 'All ' + logs.length + ' check-ins', sampleLogs: s.sampleLogs && logs.length > 0,
+      samplePeople: false,
+      allLogs: () => { this.buzz('tick'); this.setState({ logAll: true }); },
+      logDrink: () => this.openSheet('log', { draft: this.blankDraft() }),
+      seenLoading: s.loading, seenEmpty: !s.loading, scanMenu: this.door('Scan a menu · Capture-Camera'),
+      facts: factRows, maker: it.maker, makerMark: it.mark, makerAria: it.maker + ', maker', goMaker: this.door(it.maker + ' · Cellars-Shelves'),
+      openEdit: () => { this.buzz('tick'); this.hideToast(); this.setState({ edit: this.blankEdit(id, false) }); },
+      backAria: mine ? 'Back to ' + it.cellarName : 'Back to ' + (it.owner ? it.owner[0] : '') + '’s cellar', goBack: this.door(mine ? it.cellarName + ' · Cellars-Bottles' : (it.owner ? it.owner[0] : '') + '’s cellar · Social-Friends'),
+      menuAria: cap(unit[0]) + ' menu', openMenu: this.door('Bottle menu · Cellars-Bottles')
+    };
+
+    // ---- the pour sheet, its four steps ----
+    const p = s.pour;
+    const amt = this.poured(p, left);
+    const mlLeft = Math.round((left / 100) * K.size);
+    const presets = K.presets.map(([k, label, q]) => ({ k, label, q })).concat([{ k: 'rest', label: 'The rest', q: mlLeft }]);
+    const draft = s.rateDraft;
+    const ps = {
+      isPour: s.sheet === 'pour' && s.step === 'pour' && !s.dp,
+      isRate: s.sheet === 'pour' && s.step === 'rate', isBand: ((s.sheet === 'pour' && s.step === 'band') || s.sheet === 'band') && !s.dp,
+      verb: K.verb, size: K.size + ' ' + K.unit + ' ' + K.vessel, vesselCls: onTea ? 'tin' : '',
+      after: Math.round(p.after), levelAria: 'Level after this ' + K.verb.toLowerCase(), valueText: Math.round(p.after) + '% left',
+      lqGo: 'translateY(' + (100 - left) + '%)', lqRest: 'translateY(' + (100 - p.after) + '%)', handleT: 'translateY(' + (Math.round((100 - p.after) * 2.2) - 1) + 'px)',
+      plainS: 'scaleX(' + (p.after / 100) + ')', plainL: 'calc(' + (p.after / 100) + ' * (100% - 24px))',
+      readout: Math.round(p.after) + '%', readSub: amt.pct > 0 ? 'left · ' + K.verb.toLowerCase() + 'ing ' + amt.amt : 'left · drag the ' + K.vessel,
+      onLevel: (e) => {
+        const v = Math.max(0, Math.min(Math.floor(left), parseInt(e.target.value, 10) || 0));
+        if (v !== Math.round(p.after) || !p.dragged) this.setState({ pour: Object.assign({}, p, { after: v, dragged: true, preset: null, err: false }) });
+      },
+      presets: presets.map((x) => {
+        const off = x.k === 'rest' ? left <= 0 : x.q > mlLeft;
+        const on = !p.dragged && p.preset === x.k;
+        return { label: x.label, amt: x.q + ' ' + K.unit, on, off, cls: on ? 'on' : '',
+          pick: () => { this.buzz('detent'); this.setState({ pour: Object.assign({}, p, { preset: x.k, dragged: false, after: x.k === 'rest' ? 0 : Math.max(0, left - (x.q / K.size) * 100) }) }); } };
+      }),
+      hasErr: !!p.err,
+      off: !p.err && amt.pct <= 0,
+      goText: p.err ? 'Try again' : amt.pct > 0 ? K.verb + ' ' + amt.label : K.verb,
+      go: () => {
+        if (p.err) { this.applyPour('Level saved'); return; }
+        if (amt.pct <= 0) return;
+        this.applyPour(null);
+      },
+      rateSub: it.name + (s.rateWas ? ' · you gave it ' + s.rateWas.toFixed(1) : ''),
+      rateLoading: false, rateReady: true,
+      big: this.bigStars(draft), rateNum: draft ? draft.toFixed(1) : '', rateVal: draft || 0,
+      rateAria: 'How was ' + it.name + ', in half stars up to 5',
+      onRate: (e) => { const v = Math.max(0.5, Math.round(parseFloat(e.target.value) * 2) / 2); if (v !== draft) { this.buzz('detent'); this.setState({ rateDraft: v }); } },
+      rateOff: !draft, saveText: !draft ? 'Save' : draft === s.rateWas ? 'Keep ' + draft.toFixed(1) : 'Save ' + draft.toFixed(1),
+      skip: () => this.closeSheet(),
+      save: () => {
+        if (!draft) return;
+        const changed = draft !== s.rateWas;
+        const next = {};
+        if (changed) {
+          next.stars = Object.assign({}, s.stars, { [id]: draft });
+          next.ratedOn = Object.assign({}, s.ratedOn, { [id]: TODAY });
+          next.hist = Object.assign({}, s.hist, { [id]: [this.ev('rated', draft, TODAY)].concat((s.hist[id] || []).filter((x) => x.kind !== 'rated')) });
+        }
+        this.buzz('success');
+        if (onList) { this.setState(Object.assign(next, { step: 'band' })); return; }
+        this.setState(next);
+        this.closeSheet(() => { if (changed) this.toast('Rated ' + draft.toFixed(1) + ' · ' + it.name); });
+      },
+      // The band: where the drink really sits; a suggestion from the stars only when it is not on the list (ruling 3).
+      bTitle: it.name, listName: it.listName || '', onList: s.band > 0, bandStep: s.sheet === 'pour',
+      bSub: s.band > 0 ? '#' + this.teaRank(s.band) + ' · ' + this.bandName(s.band) + ' · ' + it.listName
+        : it.listName + ' · Your ' + (stars || draft || 0).toFixed(1) + ' suggests ' + this.bandName(this.bandFor(stars || draft || 0)),
+      bands: BANDS.map((b) => {
+        const c = this.teaCounts(s.band);
+        const on = s.band === b.k;
+        return { word: b.name, kCls: b.cls, n: String(c[b.k]), on, aria: b.name + ', ' + c[b.k] + (on ? ', ' + it.name + ' is here' : ''),
+          pick: () => {
+            const alone = s.sheet === 'band';
+            if (on) { if (alone) this.closeSheet(); return; }
+            const was = s.band, wasRank = was > 0 ? this.teaRank(was) : 0;
+            const undo = { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ band: was }); this.toast(was > 0 ? 'Back to ' + this.bandName(was) + ' · #' + wasRank : 'Off ' + it.listName); } };
+            const msg = (was > 0 ? 'Moved to ' : 'Added to ') + b.name + ' · #' + this.teaRank(b.k) + ' · ' + it.name;
+            this.buzz('detent');
+            this.setState({ band: b.k });
+            if (alone) this.closeSheet(() => this.toast(msg, undo)); else this.toast(msg, undo);
+          } };
+      }),
+      remove: () => {
+        const was = s.band, alone = s.sheet === 'band';
+        const undo = { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ band: was }); this.toast('Back on ' + it.listName); } };
+        this.buzz('tick');
+        this.setState({ band: 0 });
+        if (alone) this.closeSheet(() => this.toast('Removed from ' + it.listName, undo)); else this.toast('Removed from ' + it.listName, undo);
+      },
+      exact: () => { const go = this.door('Exact position · Social-Placing'); this.closeSheet(go); },
+      done: () => this.closeSheet()
+    };
+
+    // ---- log a drink ----
+    const d = s.draft || this.blankDraft();
+    const setD = (o) => this.setState({ draft: Object.assign({}, d, o) });
+    const lower = (d.note || '').toLowerCase();
+    const sugs = d.dismissed ? [] : VOCAB.filter((w) => lower.includes(w) && d.tags.indexOf(w) < 0).slice(0, 4);
+    const q = d.q.trim().toLowerCase();
+    const rows = (q ? PLACES.filter((x) => x[0].toLowerCase().includes(q)).slice(0, 5) : PLACES.slice(0, 4));
+    const coN = this.coNames(d.co);
+    const panel = (k) => () => { this.buzz('tick'); setD({ panel: d.panel === k ? null : k, photo: k === 'photo' && !d.photo ? true : d.photo }); };
+    const addIt = () => { const t = d.addVal.trim().toLowerCase(); if (!t) { setD({ adding: false }); return; } this.buzz('tick'); setD({ tags: d.tags.indexOf(t) < 0 ? d.tags.concat([t]) : d.tags, addVal: '', adding: false }); };
+    const ls = {
+      on: s.sheet === 'log' && !s.dp, title: d.id ? 'Edit check-in' : 'Check in', saveText: d.id ? 'Save' : 'Check in',
+      big: this.bigStars(d.stars), num: d.stars ? d.stars.toFixed(1) : '', val: d.stars || 0,
+      onStars: (e) => { const v = Math.max(0.5, Math.round(parseFloat(e.target.value) * 2) / 2); if (v !== d.stars) { this.buzz('detent'); setD({ stars: v }); } },
+      note: d.note, onNote: (e) => setD({ note: e.target.value }),
+      hasSugs: sugs.length > 0,
+      sugs: sugs.map((w) => ({ t: w, aria: 'Add ' + w + ', suggested from your note', take: () => { this.buzz('tick'); setD({ tags: d.tags.concat([w]) }); } })),
+      notThese: () => { this.buzz('tick'); setD({ dismissed: true }); },
+      tags: d.tags.map((t) => ({ t, aria: 'Remove ' + t, drop: () => { this.buzz('tick'); setD({ tags: d.tags.filter((x) => x !== t) }); } })),
+      adding: d.adding, canAdd: !d.adding, addVal: d.addVal,
+      startAdd: () => { this.buzz('tick'); setD({ adding: true }); },
+      onAdd: (e) => setD({ addVal: e.target.value }),
+      addKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); addIt(); } },
+      addIt,
+      whoOpen: d.panel === 'who', whenOpen: d.panel === 'when', whereOpen: d.panel === 'where', photoOpen: d.panel === 'photo',
+      whoCls: coN.length || d.co.others ? 'on' : '', whenCls: d.when === 'earlier' ? 'on' : '', whereCls: d.place ? 'on' : '', photoCls: d.photo ? 'on' : '',
+      whoText: coN.length === 0 ? (d.co.others ? 'Others' : 'Just me') : this.coBase(d.co) + (d.co.others ? ' + others' : ''),
+      others: this.othersChip(d.co, (co) => setD({ co })),
+      whenText: d.when === 'now' ? 'Now' : this.whenText(d.whenVal), whenAria: 'When: ' + this.whenText(d.whenVal) + '. Change',
+      pickWhen: () => this.openDate({ back: 'log', field: 'when', mode: 'datetime', val: d.whenVal, past: true, title: 'When' }),
+      whereText: d.place || 'Where', photoText: d.photo ? '1 photo' : 'Photo',
+      openWho: panel('who'), openWhen: panel('when'), openWhere: panel('where'), openPhoto: panel('photo'),
+      friends: FRIENDS.map((f) => ({ name: f.name, ini: f.ini, on: !!d.co[f.id], cls: d.co[f.id] ? 'on' : '',
+        pick: () => { this.buzz('tick'); setD({ co: Object.assign({}, d.co, { [f.id]: !d.co[f.id] }) }); } })),
+      whenChips: [['now', 'Now'], ['earlier', 'Earlier']].map(([k, label]) => ({ label, on: d.when === k, cls: d.when === k ? 'on' : '', pick: () => { this.buzz('tick'); setD({ when: k }); } })),
+      earlier: d.when === 'earlier',
+      hasPlace: !!d.place, noPlace: !d.place, place: d.place || '', q: d.q,
+      onQ: (e) => {
+        const v = e.target.value;
+        setD({ q: v, searching: !!v.trim() });
+        const mark = ++this.seq; this.qMark = mark;
+        if (v.trim()) this.later(() => { if (this.qMark === mark && this.state.draft) this.setState({ draft: Object.assign({}, this.state.draft, { searching: false }) }); }, TIME.search);
+      },
+      searching: !!d.searching, none: !d.searching && !!q && rows.length === 0, hasRows: !d.searching && rows.length > 0,
+      rows: rows.map(([name, m]) => ({ name, far: this.far(m), pick: () => { this.buzz('tick'); setD({ place: name, q: '' }); } })),
+      dropPlace: () => { this.buzz('tick'); setD({ place: null }); },
+      photo: it.photo || '', hasShot: !!it.photo, dropPhoto: () => { this.buzz('tick'); setD({ photo: false, panel: null }); },
+      cancel: () => this.closeSheet(),
+      save: () => {
+        const snap = this.snap();
+        const row = this.logRow({ stars: d.stars, note: d.note.trim(), tags: d.tags.slice(), co: Object.assign({}, d.co), place: d.place, photo: d.photo,
+          head: d.stars ? '' : 'Checked in', when: d.when === 'now' ? NOW : d.whenVal, fresh: !d.id });
+        let list;
+        if (d.id) { row.k = d.id; row.head = (logs.find((x) => x.k === d.id) || {}).head || row.head; list = logs.map((x) => (x.k === d.id ? row : x)); } else list = [row].concat(logs);
+        const next = { logs: Object.assign({}, s.logs, { [id]: list }) };
+        // A check-in at home takes one serving from your bottle; one at a place leaves the bottle alone.
+        let tail = it.name;
+        if (!d.id && mine && !fin && !ask && !d.place) {
+          const nl = Math.max(0, Math.round((left - (K.serve / K.size) * 100) * 10) / 10), last = nl <= 0.5;
+          next.left = Object.assign({}, s.left, { [id]: last ? 0 : nl });
+          next.open = Object.assign({}, s.open, { [id]: opened || TODAY });
+          next.ask = Object.assign({}, s.ask, { [id]: last });
+          tail = last ? 'that was the last of it' : Math.round(nl) + '% left';
+        }
+        this.setState(next);
+        this.closeSheet(() => { this.buzz('success'); this.toast(d.id ? 'Check-in saved' : 'Checked in · ' + tail, this.undoTo(snap, d.id ? 'Change undone' : 'Check-in removed')); });
+      }
+    };
+
+    // ---- one log's actions ----
+    const lmRow = logs.find((x) => x.k === s.logMenu);
+    const lm = {
+      on: s.sheet === 'logmenu', title: lmRow ? this.stamp(lmRow.when) : '',
+      edit: () => {
+        if (!lmRow) return;
+        this.buzz('tick');
+        this.setState({ sheet: 'log', draft: Object.assign(this.blankDraft(), { id: lmRow.k, stars: lmRow.stars, note: lmRow.note, tags: lmRow.tags.slice(), co: Object.assign({}, lmRow.co), place: lmRow.place, photo: lmRow.photo,
+          when: lmRow.when === NOW ? 'now' : 'earlier', whenVal: lmRow.when.slice(0, 16) }) });
+      },
+      del: () => {
+        if (!lmRow) return;
+        const snap = this.snap();
+        this.setState({ logs: Object.assign({}, s.logs, { [id]: logs.filter((x) => x.k !== lmRow.k) }) });
+        this.closeSheet(() => { this.buzz('tick'); this.toast('Check-in deleted', this.undoTo(snap, 'Check-in restored')); });
+      }
+    };
+
+    // ---- this bottle: dates, price, where it lives ----
+    const f = s.fd || this.blankFresh();
+    const setF = (o) => this.setState({ fd: Object.assign({}, f, o) });
+    const bad = !!(f.from && f.until && f.from > f.until);
+    let win = '';
+    if (!bad && (f.from || f.until)) {
+      if (f.from && f.from > TODAY) win = 'Not ready until ' + this.day(f.from);
+      else if (f.until && f.until < TODAY) win = K.winPast;
+      else if (f.until && f.until <= this.addMonths(TODAY, 3)) win = K.winSoon + ' · by ' + this.day(f.until);
+      else win = K.winReady;
+    }
+    const fs = {
+      on: s.sheet === 'fresh' && !s.dp && !s.mv, title: K.thing,
+      cellarText: 'In ' + (f.cellar || it.cellarName), cellarAria: 'In ' + (f.cellar || it.cellarName) + '. Move to another cellar',
+      openMove: () => { this.buzz('tick'); this.refocus(); this.setState({ mv: true }); },
+      dates: [['bought', 'Added', true], ['opened', 'Opened', true], onTea ? ['pack', K.packed, true] : ['from', K.fromL, false], ['until', K.untilL, false]].map(([k, label, past]) => {
+        const v = f[k], isBad = bad && (k === 'from' || k === 'until');
+        return { label, text: v ? this.day(v) : 'Choose', phCls: v ? '' : 'ph0', cls: isBad ? 'bad' : '', aria: label + ': ' + (v ? this.day(v) : 'not set') + '. Change',
+          open: () => this.openDate({ back: 'fresh', field: k, mode: 'date', val: v, past, title: label, clearable: true }) };
+      }),
+      priceText: f.priceText != null ? f.priceText : [f.price, f.cur].filter(Boolean).join(' '), where: f.where,
+      onPrice: (e) => { const v = e.target.value, m = v.match(/[0-9.]+/); setF({ priceText: v, price: m ? m[0] : '', cur: v.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3) }); },
+      onWhere: (e) => setF({ where: e.target.value }),
+      bad, badText: K.fromL + ' comes before ' + K.untilL.toLowerCase() + '.',
+      hasWin: !!win, win,
+      cancel: () => this.closeSheet(),
+      save: () => {
+        if (bad) { this.buzz('refuse'); return; }
+        const snap = this.snap();
+        const was = (s.fresh[id] && s.fresh[id].cellar) || it.cellarName, moved = (f.cellar || it.cellarName) !== was;
+        this.setState({ fresh: Object.assign({}, s.fresh, { [id]: Object.assign({}, f) }), open: Object.assign({}, s.open, { [id]: f.opened || null }) });
+        this.closeSheet(() => { this.buzz('success'); this.toast(moved ? 'Moved to ' + f.cellar : K.thing + ' saved', this.undoTo(snap, moved ? 'Back in ' + was : 'Change undone')); });
+      }
+    };
+
+    // ---- which cellar this bottle is in ----
+    const cur = f.cellar || it.cellarName;
+    const mv = {
+      on: s.sheet === 'fresh' && s.mv && !s.dp, backAria: 'Back to ' + K.thing,
+      back: () => { this.buzz('tick'); this.refocus(); this.setState({ mv: false }); },
+      // The viewer's own cellars, with what each holds.
+      rows: CELLARS.map((c) => [c[0], c[1] ? count(c[1], cellarUnit(c[0])) : 'Empty']).map(([name, count]) => ({ name, count, on: cur === name, aria: name + ', ' + count + (cur === name ? ', it is here' : ''),
+        pick: () => { this.buzz('detent'); this.refocus(); this.setState({ mv: false, fd: Object.assign({}, this.state.fd || this.blankFresh(), { cellar: name }) }); } })),
+      newCellar: this.door('New cellar · Cellars-Shelves')
+    };
+
+    // ---- friends' ratings ----
+    const fr = {
+      on: s.sheet === 'friends',
+      rows: (it.friends || []).map(([name, ini, v]) => ({ name, ini, w: this.starW(v), score: v.toFixed(1), aria: name + ', ' + v.toFixed(1), go: this.door(name + ' · Social-Friends') }))
+    };
+
+    // ---- item edit, and its country sheet ----
+    const e0 = s.edit;
+    const ed = { backAria: 'Back to ' + it.name, back: n, busy: false, working: false, workText: '', hasMsg: false, msg: '', msgCls: '', msgGlyph: '', name: '', nameCls: '', nameBad: false, onName: n,
+      kinds: [], desc: '', onDesc: n, vintage: '', onVintage: n, abv: '', onAbv: n, abvChip: false, abvSug: '', abvAria: '', useAbv: n, style: '', onStyle: n, styleCheck: false, styleOk: n, goCheck: n,
+      countryText: '', countryAria: '', openCountry: n, countryChip: false, countrySug: '', countryAria2: '', useCountry: n, maker: '', makerAria: '', changeMaker: n, save: n, reread: n, suggest: n };
+    if (e0) {
+      const setE = (o) => this.setState({ edit: Object.assign({}, this.state.edit, o) });
+      const work = (text, fn) => () => {
+        this.buzz('tick');
+        setE({ busy: true, work: text, msg: '', msgKind: '' });
+        this.later(() => { if (this.state.edit) fn(this.state.edit); }, TIME.read);
+      };
+      Object.assign(ed, {
+        back: () => { this.buzz('tick'); this.setState({ edit: null }); },
+        busy: e0.busy, working: e0.busy, workText: e0.work,
+        hasMsg: !!e0.msg, msg: e0.msg, msgCls: e0.msgKind === 'err' ? 'err' : 'from', msgGlyph: e0.msgKind === 'err' ? G.err : G.tick,
+        name: e0.name, nameCls: e0.nameBad ? 'bad' : '', nameBad: e0.nameBad,
+        onName: (ev) => setE({ name: ev.target.value, nameBad: e0.nameBad && !ev.target.value.trim() }),
+        kinds: [['beer', 'Beer'], ['wine', 'Wine'], ['spirit', 'Spirit'], ['coffee', 'Coffee'], ['tea', 'Tea'], ['sake', 'Sake']].map(([k, label]) => ({ label, on: e0.kind === k, cls: e0.kind === k ? 'on' : '',
+          pick: () => { this.buzz('tick'); setE({ kind: k }); } })),
+        desc: e0.desc, onDesc: (ev) => setE({ desc: ev.target.value }),
+        vintage: e0.vintage, onVintage: (ev) => setE({ vintage: ev.target.value.replace(/[^0-9]/g, '').slice(0, 4) }),
+        abv: e0.abv, onAbv: (ev) => setE({ abv: ev.target.value.replace(/[^0-9.]/g, ''), abvSug: '' }),
+        abvChip: !!e0.abvSug, abvSug: e0.abvSug ? parseFloat(e0.abvSug) : '', abvAria: 'Use ' + (e0.abvSug ? parseFloat(e0.abvSug) : '') + '% from the label',
+        useAbv: () => { this.buzz('tick'); setE({ abv: e0.abvSug, abvSug: '' }); },
+        style: e0.style, onStyle: (ev) => setE({ style: ev.target.value }), styleCheck: e0.styleCheck,
+        styleOk: () => { this.buzz('tick'); setE({ styleCheck: false }); },
+        goCheck: () => { this.buzz('tick'); if (this.styleEl) this.styleEl.scrollIntoView({ block: 'center', behavior: this.calm() ? 'auto' : 'smooth' }); },
+        countryText: e0.country || 'Choose', countryAria: 'Country: ' + (e0.country || 'none'),
+        openCountry: () => this.openSheet('country'),
+        countryChip: !!e0.countrySug, countrySug: e0.countrySug, countryAria2: 'Use ' + e0.countrySug + ', suggested',
+        useCountry: () => { this.buzz('tick'); setE({ country: e0.countrySug, countrySug: '' }); },
+        maker: e0.maker, makerAria: 'Maker: ' + e0.maker + '. Change maker', changeMaker: this.door('Change maker · Cellars-Shelves'),
+        reread: work('Reading the label…', (cur) => {
+          if (!cur.abv) setE({ busy: false, work: '', abvSug: ITEMS[id].abv || '' });
+          else setE({ busy: false, work: '', msg: 'The label agrees with what’s here.', msgKind: 'ok' });
+        }),
+        suggest: work('Looking this up…', (cur) => {
+          if (!cur.country) setE({ busy: false, work: '', countrySug: ITEMS[id].country });
+          else setE({ busy: false, work: '', msg: 'Nothing to suggest for the empty details.', msgKind: 'ok' });
+        }),
+        save: () => {
+          if (!e0.name.trim()) { this.buzz('refuse'); setE({ nameBad: true, msg: 'Check the highlighted fields.', msgKind: 'err' }); return; }
+          const snap = this.snap();
+          const over = Object.assign({}, s.over, { [id]: { name: e0.name.trim(), kind: e0.kind, desc: e0.desc, vintage: e0.vintage, abv: e0.abv, style: e0.style, country: e0.country } });
+          this.buzz('success');
+          this.setState({ edit: null, over });
+          this.toast('Saved · ' + e0.name.trim(), this.undoTo(snap, 'Change undone'));
+        }
+      });
+    }
+    const cs = {
+      on: s.sheet === 'country',
+      opts: COUNTRIES.map((c) => ({ label: c, on: !!e0 && e0.country === c, cls: '', pick: () => { this.buzz('tick'); this.setState({ edit: Object.assign({}, this.state.edit, { country: c, countrySug: '' }) }); this.closeSheet(); } }))
+    };
+
+    // ---- the date sheet ----
+    const q0 = s.dp;
+    const dp = { on: !!q0, title: '', backAria: '', back: n, month: '', year: '', prevOff: false, nextOff: false, nextYOff: false, prevM: n, nextM: n, prevY: n, nextY: n,
+      wk: ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((t) => ({ t })), days: [], hasTime: false, time: '', minus: n, plus: n, plusOff: false, canClear: false, clear: n, done: n };
+    if (q0) {
+      const setQ = (o) => this.setState({ dp: Object.assign({}, this.state.dp, o) });
+      const pad = (x) => String(x).padStart(2, '0');
+      const tPart = q0.mode === 'datetime' ? q0.val.slice(10, 16) : '';
+      const ym = q0.y * 12 + q0.m, ymNow = parseInt(TODAY.slice(0, 4), 10) * 12 + parseInt(TODAY.slice(5, 7), 10) - 1;
+      const first = new Date(Date.UTC(q0.y, q0.m, 1)).getUTCDay();
+      const count = new Date(Date.UTC(q0.y, q0.m + 1, 0)).getUTCDate();
+      const mins = q0.mode === 'datetime' ? parseInt(q0.val.slice(11, 13), 10) * 60 + parseInt(q0.val.slice(14, 16), 10) : 0;
+      const latest = Math.floor((parseInt(NOW.slice(11, 13), 10) * 60 + parseInt(NOW.slice(14, 16), 10)) / 15) * 15; // now, to the quarter hour
+      const setT = (mm) => setQ({ val: q0.val.slice(0, 11) + pad(Math.floor(mm / 60)) + ':' + pad(mm % 60) });
+      const hand = (v) => {
+        this.refocus();
+        if (q0.back === 'pour') this.setState({ dp: null, pour: Object.assign({}, this.state.pour, { whenVal: v }) });
+        if (q0.back === 'log') this.setState({ dp: null, draft: Object.assign({}, this.state.draft, { whenVal: v }) });
+        if (q0.back === 'fresh') this.setState({ dp: null, fd: Object.assign({}, this.state.fd, { [q0.field]: v }) });
+      };
+      const backTo = q0.back === 'fresh' ? K.thing : q0.back === 'log' ? ls.title : K.verb;
+      Object.assign(dp, {
+        title: q0.title, backAria: 'Back to ' + backTo, back: () => { this.buzz('tick'); this.refocus(); this.setState({ dp: null }); },
+        month: MONTHS[q0.m], year: String(q0.y),
+        prevOff: false, nextOff: q0.past && ym >= ymNow, nextYOff: q0.past && ym + 12 > ymNow,
+        prevM: () => { this.buzz('tick'); setQ({ y: q0.m === 0 ? q0.y - 1 : q0.y, m: (q0.m + 11) % 12 }); },
+        nextM: () => { this.buzz('tick'); setQ({ y: q0.m === 11 ? q0.y + 1 : q0.y, m: (q0.m + 1) % 12 }); },
+        prevY: () => { this.buzz('tick'); setQ({ y: q0.y - 1 }); },
+        nextY: () => { this.buzz('tick'); setQ({ y: q0.y + 1 }); },
+        days: Array.from({ length: count }, (_, i) => {
+          const iso = q0.y + '-' + pad(q0.m + 1) + '-' + pad(i + 1);
+          const on = q0.val.slice(0, 10) === iso, off = q0.past && iso > TODAY;
+          return { n: String(i + 1), col: i === 0 ? String(first + 1) : 'auto', on, off, cls: (on ? 'on ' : '') + (iso === TODAY ? 'today' : ''),
+            aria: MONTHS[q0.m] + ' ' + (i + 1) + ', ' + q0.y + (iso === TODAY ? ', today' : ''),
+            pick: () => {
+              this.buzz('detent');
+              let v = iso + tPart;
+              if (q0.mode === 'datetime' && q0.past && iso === TODAY && mins > latest) v = iso + 'T21:30';
+              setQ({ val: v });
+            } };
+        }),
+        hasTime: q0.mode === 'datetime', time: q0.mode === 'datetime' ? this.clock(q0.val) : '',
+        minus: () => { this.buzz('detent'); setT(Math.max(0, mins - 15)); },
+        plus: () => { this.buzz('detent'); setT(Math.min(23 * 60 + 45, mins + 15)); },
+        plusOff: q0.mode === 'datetime' && q0.past && q0.val.slice(0, 10) === TODAY && mins + 15 > latest,
+        canClear: !!q0.clearable, clear: () => { this.buzz('tick'); hand(''); },
+        done: () => { this.buzz('tick'); hand(q0.val); }
+      });
+    }
+
+    const sh = {
+      open: !!s.sheet, cls: s.sheetOut ? 'out' : '', close: () => this.closeSheet(),
+      key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (this.state.dp) { this.refocus(); this.setState({ dp: null }); } else if (this.state.mv) { this.refocus(); this.setState({ mv: false }); } else this.closeSheet(); } },
+      title: s.dp ? s.dp.title : s.mv && s.sheet === 'fresh' ? 'Move to' : s.sheet === 'band' ? it.name : s.sheet === 'pour' ? (s.step === 'rate' ? 'How was it?' : s.step === 'band' ? it.name : K.verb)
+        : s.sheet === 'log' ? ls.title : s.sheet === 'logmenu' ? 'This check-in' : s.sheet === 'fresh' ? K.thing : s.sheet === 'friends' ? 'Friends’ ratings' : s.sheet === 'country' ? 'Country' : ''
+    };
+
+    const T = (tid, label, path, icCls) => ({ label, path, icCls: icCls || '', cls: tid === 'cellars' ? 'on' : '', cur: tid === 'cellars' ? 'page' : 'false', go: this.door(label + ' · opens its tab') });
+    const tabs = {
+      left: [T('cellars', 'Cellars', 'M4 20V9l8-5 8 5v11h-5v-6H9v6z'), T('search', 'Search', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6'), T('map', 'Map', 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14')],
+      right: [T('lists', 'Lists', 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'), T('more', 'More', 'M5 12h.01M12 12h.01M19 12h.01', 'dots')],
+      plus: this.door('Add an item · Capture-Camera'), me: this.door('Me · Shell-Me')
+    };
+
+    const t = s.toast;
+    const toast = t ? { text: t.text, bottom: t.bottom, cls: s.toastOut ? 'out' : '', hasAct: !!t.act, actText: t.act ? t.act.text : '', act: t.act ? () => { clearTimeout(this.toastTimer); this.setState({ toast: null, toastOut: false }); t.act.fn(); } : n }
+      : { text: '', bottom: '76px', cls: '', hasAct: false, actText: '', act: n };
+
+    return { themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '', doorOn: !!this.state.doorMsg, doorMsg: this.state.doorMsg || '', setApp: this.setApp, setScroller: this.setScroller, setSheetEl: this.setSheetEl, setEveryoneEl: this.setEveryoneEl, setLogEl: this.setLogEl, setStyleEl: this.setStyleEl, onScroll: this.onScroll,
+      pg, ps, ls, lm, fs, mv, fr, ed, cs, dp, sh, tabs, toast, hasToast: !!t, isEdit: !!e0 };
+  }
+}
+</script>
+</body>
+</html>

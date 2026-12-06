@@ -1,0 +1,2790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add · Bottle</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+
+/* ---- tokens: LIGHT.md § 4. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree keeps the dark values in either theme. --------------------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,textarea{font:inherit;color:inherit;margin:0}
+h1,h2,p{margin:0;font:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- board tokens: the kit-adopted upward bar shadow, and the camera shell (dark in both themes) */
+.app{--sh-bar-up:0 -10px 12px -10px rgba(4,3,8,.9);--cam-bg:#111015}
+.app.light{--sh-bar-up:0 -10px 12px -10px rgba(40,36,52,.22)}
+/* a keep-dark part re-resolves its text colour from its own (dark) tokens */
+.keep-dark{color:var(--ink)}
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+
+.t-score{font-size:40px;line-height:44px;font-weight:700;letter-spacing:-.02em}
+.t-title{font-size:24px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.t-quote{font-size:20px;line-height:28px;font-weight:400}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2,.q2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.q3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.q4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.q5{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.q6{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}
+.s16{width:16px;height:16px}
+.s20{width:20px;height:20px}
+.s24{width:24px;height:24px}
+.s28{width:28px;height:28px}
+.so{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{display:block;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+
+.scroll{position:absolute;left:0;right:0;top:0;bottom:64px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar,.pscroll::-webkit-scrollbar{display:none}
+
+.hdr{display:flex;align-items:center;gap:2px;height:52px;padding:6px 16px 0 6px}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-2)}
+.ttl{flex:1;min-width:0;display:flex}
+.ttl-b{min-width:0;max-width:100%;min-height:46px;padding:0 6px 0 2px;display:flex;flex-direction:column;justify-content:center;border-radius:8px}
+.view{flex:none;display:flex;height:46px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.vbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.vbtn.on{background:var(--sel);color:var(--ink)}
+
+.bar{position:sticky;top:0;z-index:3;display:flex;flex-direction:column;gap:6px;padding:6px 16px 6px;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar)}
+.find,.filt{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink-3)}
+.field:focus-within{border-color:var(--act-ink)}
+.field input{flex:1;min-width:0;height:44px;margin:-1px 0;padding:0 12px 0 0;background:none;border:0;outline:0;color:var(--ink)}
+.field input::placeholder,.note::placeholder,.inp::placeholder{color:var(--ink-3);opacity:1}
+.clr{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.sortb{flex:none;height:44px;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.sortb .ic{color:var(--ink-3)}
+.chip{width:60px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--ink-3)}
+.chip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.strip{flex:1;min-width:0;height:46px;display:flex;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.seg{flex:1;min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;color:var(--ink-3)}
+.seg.on{background:var(--sel);color:var(--ink)}
+
+.list{padding:8px 16px 28px}
+.grid{animation:fade-in var(--d-photo,220ms) linear both}
+
+.tile{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:scale(.965);transition-duration:var(--d-hold,380ms)}
+.tile:has(.tmain:focus-visible),.rowt:has(.rmain:focus-visible){outline:2px solid var(--act-ink);outline-offset:2px}
+.tmain:focus-visible,.rmain:focus-visible{outline:0}
+.tmain,.rmain{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tmain{width:100%;flex:1;display:flex;flex-direction:column}
+.ph{position:relative;display:block;height:169px;flex:none;background:var(--raised);overflow:hidden}
+.ph img,.rph img,.hero img,.nb-ph img,.pk-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.pimg{opacity:0;transition:opacity var(--d-photo,220ms) linear}
+.pimg.in{opacity:1}
+.pimg.bad{visibility:hidden}
+.away .ph,.away .rph{visibility:hidden}
+.noph{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.lbl{width:52%;height:58%;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.lbl svg{width:44%;height:auto;aspect-ratio:1;stroke-width:1.25}
+.rph .lbl{width:60%;height:60%;border-radius:6px}
+.hero .noph{flex-direction:column;gap:20px}
+.hero .lbl{width:150px;height:170px;flex:none}
+.hero .lbl svg{stroke-width:1}
+.pill{position:absolute;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
+.openb{left:8px;bottom:10px}
+.qty{left:8px;top:8px}
+.hrt{position:absolute;right:0;bottom:38px;width:44px;height:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:11px;color:var(--ink-3)}
+.hrt i{display:flex}
+.hrt .ic{width:18px;height:18px}
+.hrt.on{color:var(--heart)}
+.hrt.on .ic,.pfav.on .ic,.fav.on .ic{fill:currentColor}
+.tx{display:flex;flex-direction:column;flex:1;min-height:69px;padding:5px 12px 6px}
+.sk .tx{display:block;height:69px}
+.txi{display:block;height:40px;overflow:hidden}
+.ev-w{flex:none;color:var(--ink-3)}
+.foot{flex:none;height:45px;display:flex;align-items:center;gap:8px;padding:0 10px 0 11px;border-top:1px solid var(--rule);background:var(--raised);white-space:nowrap;overflow:hidden}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px}
+.st-on{position:absolute;left:0;top:0;height:15px;display:block;overflow:hidden;color:var(--gold)}
+.stars.lg,.stars.lg svg{width:90px;height:18px}
+.stars.lg .st-on{height:18px}
+.st-on.oth{color:var(--ink-2)}
+.avg{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--ink-3)}
+.avgm{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-2)}
+.avgm .t-cap{color:var(--ink-3)}
+
+.sm{width:160px;flex:none}   /* ruling RA-6: a rail tile is 160 wide, with 75 px stars */
+.sm .ph{height:156px}
+.sm .foot{height:40px}
+.sm .hrt{bottom:33px}
+.tile.wide{grid-column:span 2}
+.wbody{display:flex;align-items:stretch;height:169px;flex:none}
+.wbody .ph{width:169px}
+.wide .tx{min-height:0}
+.wnote{flex:1;min-width:0;display:flex;align-items:center;padding:12px 14px;text-align:left;border-left:1px solid var(--rule);color:var(--ink);white-space:normal;text-wrap:balance}
+.wdate{margin-left:auto}
+.sm .stars.lg,.sm .stars.lg svg{width:75px;height:15px}
+.sm .stars.lg .st-on{height:15px}
+
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;grid-auto-flow:row dense}
+.rows{display:flex;flex-direction:column;gap:8px}
+.rail{display:flex;gap:12px;margin:0 -16px;padding:0 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding-left:16px}
+.rail::-webkit-scrollbar{display:none}
+.rail>*{scroll-snap-align:start}
+.sec{display:flex;flex-direction:column}
+.sec+.sec{margin-top:12px}
+.sec-h{position:sticky;top:107px;z-index:2;display:flex;align-items:center;height:34px;flex:none;margin:-4px -16px 4px;padding:0 16px;background:var(--bg)}
+.sec-b{flex:1;min-width:0;height:44px;margin:-5px 0;display:flex;align-items:center;gap:8px;border-radius:8px}
+.sec-b .t-head{flex:0 1 auto}
+.sec-r{margin-left:auto;flex:none;display:flex;align-items:center;color:var(--act-ink)}
+.sec-r.jmp{color:var(--glyph)}
+.rec{flex:none;display:flex;align-items:center;gap:4px;color:var(--ink)}
+.rec .sf{width:14px;height:14px;color:var(--gold)}
+
+.rowt{position:relative;display:flex;min-width:0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden;transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.rmain{flex:1;min-width:0;display:flex}
+.rph{position:relative;display:block;width:92px;min-height:92px;flex:none;background:var(--raised);overflow:hidden}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:9px 4px 9px 12px}
+.rmeta{display:flex;align-items:center;gap:8px;min-height:20px}
+.fav{width:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.fav.on,.pfav.on{color:var(--heart)}
+
+.sk{animation:breathe var(--d-skel,1300ms) ease-in-out infinite both}
+.skb{display:block;height:12px;border-radius:4px;background:var(--skel)}
+.foot .skb{background:var(--sel)}
+.sk .txi{padding-top:4px}
+.sk .txi .skb+.skb{margin-top:10px;height:10px}
+.skc{display:block;height:44px;border-radius:8px;background:var(--card);border:1px solid var(--hair)}
+.ghostt{display:block;height:285px;border:1px dashed var(--dash);border-radius:8px}
+.ghostt.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-color:var(--act-ink);color:var(--ink)}
+.gplus{width:52px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--act-ink);color:var(--act-ink)}
+
+.endnote{padding:20px 0 0;text-align:center}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:56px 8px 24px;text-align:center;color:var(--glyph)}
+.empty p{color:var(--ink)}
+
+.page{position:absolute;left:0;right:0;top:0;bottom:64px;z-index:4}
+.pgbg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;background:var(--bg)}
+.pscroll{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.pbar{position:absolute;left:0;right:0;top:0;z-index:2;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px}
+.pbar::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;background:var(--bg);border-bottom:1px solid var(--hair);box-shadow:var(--sh-bar);opacity:0;transition:opacity var(--d-bar,200ms) linear}
+.pbar.stuck::before{opacity:1}
+.circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass);transition:opacity var(--d-bar,200ms) linear}
+.circ .ic{position:relative}
+.pbar.stuck .circ::before{opacity:0}
+.pbar.stuck .circ{color:var(--ink)}
+.pbar.nop .circ{color:var(--ink)}
+.pbar.nop .circ::before{background:var(--card)}
+.pbar-t{position:relative;flex:1;min-width:0;text-align:center;opacity:0;transform:translateY(6px);transition:opacity var(--d-bar,200ms) linear,transform var(--d-bar,200ms) var(--e-out,ease-out)}
+.pbar.stuck .pbar-t{opacity:1;transform:none}
+.hero{position:relative;height:365px;background:var(--raised);overflow:hidden;transform-origin:0 0}
+.fin .hero img{opacity:.45}
+.fade{position:absolute;left:0;right:0;bottom:0;height:88px;display:block;background:linear-gradient(transparent,var(--bg))}
+.pbody{position:relative;display:flex;flex-direction:column;gap:16px;margin-top:-24px;padding:0 16px 32px}
+.tease{display:flex;align-items:flex-end;gap:8px;width:100%;min-height:44px;margin:-11px 0 -5px;padding:5px 0;border-radius:8px}
+.tease>span{flex:1;min-width:0}
+.tease .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.tease.open .ic{transform:rotate(180deg)}
+.tease .ic{color:var(--act-ink);margin-bottom:1px}
+.pt{display:flex;align-items:flex-start;gap:4px}
+.pt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pfav{width:44px;height:44px;flex:none;margin:-8px -10px 0 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink-3)}
+
+.verdict{display:flex;flex-direction:column;gap:4px}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:17px}
+.rt{position:relative;display:flex;align-items:center;height:48px;flex:none;margin:0 -16px;padding:0 16px 0 12px}
+.rring{position:absolute;left:8px;right:8px;top:0;bottom:0;display:block;border-radius:8px;pointer-events:none}
+.rin:focus-visible+.rring{outline:2px solid var(--act-ink)}
+.rst{position:relative;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.rst svg{width:40px;height:40px;stroke-width:1}
+.rst-on{position:absolute;left:4px;top:4px;height:40px;display:block;overflow:hidden;color:var(--gold)}
+.rnum{margin-left:10px}
+.rin{position:absolute;left:0;top:0;width:264px;height:48px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.rin::-webkit-slider-thumb,.lin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:44px}
+.rin::-moz-range-thumb,.lin::-moz-range-thumb{width:2px;height:44px;border:0}
+.quote{display:block;width:100%;min-height:44px;padding:4px 0 2px;border-radius:8px;color:var(--ink)}
+.vfoot{display:flex;align-items:center;min-height:44px;margin:-4px 0 -12px}
+.note{display:block;width:100%;height:112px;flex:none;resize:none;margin-top:6px;padding:9px 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.note:focus-visible,.inp:focus-visible{outline:0;border-color:var(--act-ink)}
+
+.card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--card);border:1px solid var(--edge);border-radius:8px}
+.crow{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;margin:-4px 0}
+.crow-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.go{margin-left:auto;color:var(--glyph)}
+.lv{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lbar{position:relative;height:44px;margin:-8px 0 -10px}
+.ltrack{position:absolute;left:12px;right:12px;top:16px;height:12px;display:block;border-radius:6px;background:var(--sel);overflow:hidden}
+.ltrack i{display:block;width:100%;height:100%;background:var(--ink-2);transform-origin:0 50%}
+.lthumb{position:absolute;left:0;top:10px;width:24px;height:24px;display:block;border-radius:12px;background:var(--on-glass);box-shadow:0 0 0 1px var(--k-edge),0 1px 4px var(--scrim-pk);pointer-events:none}
+.glide .ltrack i,.glide .lthumb{transition:transform var(--d-level,450ms) var(--e-io,ease-in-out)}
+.lin{position:absolute;left:12px;top:0;width:calc(100% - 24px);height:44px;margin:0;padding:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;background:none}
+.lin:focus-visible+.lthumb{outline:2px solid var(--act-ink);outline-offset:2px}
+.two{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:-4px -10px -10px 0}
+.hist{display:flex;flex-direction:column;margin:-2px 0}
+.ev{position:relative;display:flex;align-items:center;gap:12px;min-height:40px}
+.ev.in{animation:land var(--d-land,320ms) var(--e-out,ease-out) both}
+.ev+.ev::before{content:'';position:absolute;left:15.5px;top:-6px;width:1px;height:12px;background:var(--dash)}
+.ev-d{width:28px;height:28px;margin:0 2px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--raised);border:1px solid var(--edge);color:var(--ink-2)}
+.ev-d.you{color:var(--gold)}
+.ev-d.you .ic{fill:currentColor}
+.ev-t{flex:1;min-width:0}
+.ev-n{margin-left:8px;color:var(--ink-3)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fct{display:flex;flex-direction:column;gap:2px;min-width:0}
+
+.psec{display:flex;flex-direction:column;gap:8px}
+.chead{display:flex;align-items:baseline;gap:8px;min-height:28px}
+.chead .tbtn{align-self:center;margin:-12px -10px -12px auto}
+.jgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.jl{height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink)}
+.jr{flex:none;display:flex;align-items:center;gap:12px}
+.faces{display:flex;flex:none}
+.faces .ava+.ava{margin-left:-14px}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
+.eavg{display:flex;align-items:baseline;gap:8px}
+.rev{display:flex;align-items:center;gap:10px;min-height:40px}
+.rev-n{flex:1;min-width:0;display:flex;flex-direction:column}
+.mk{flex-direction:row;align-items:center;gap:12px;width:100%;min-height:70px}
+.mk-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mono{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);border:1px solid var(--edge);color:var(--ink)}
+.pnav{display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.nb{min-width:0;height:66px;display:flex;align-items:center;gap:10px;padding-right:8px;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.nb-ph{position:relative;display:block;width:64px;height:64px;flex:none;background:var(--raised);overflow:hidden}
+.nb-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;cursor:default;background:var(--scrim);animation:fade-in var(--d-sheet-in,300ms) linear both}
+.sheet{position:relative;max-height:788px;display:flex;flex-direction:column;background:var(--card);border-top:1px solid var(--edge);border-radius:16px 16px 0 0;overflow:hidden;animation:sheet-in var(--d-sheet-in,300ms) var(--e-out,ease-out) both}
+.scrim.swap .scrim-x{animation:none}
+.scrim.out .scrim-x{animation:fade-out var(--d-sheet-out,200ms) linear both}
+.scrim.out .sheet{animation:sheet-out var(--d-sheet-out,200ms) var(--e-in,ease-in) both}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:14px;padding:0 16px 28px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sheet-in::-webkit-scrollbar{display:none}
+.sheet-h{display:flex;align-items:baseline;gap:8px;padding:4px 0 0}
+.sheet-h .tbtn{align-self:center;margin:-8px -10px -8px auto}
+
+.pk{padding:0 16px 16px}
+.pk .scrim-x{background:var(--scrim-pk)}
+.peek{position:relative;display:flex;flex-direction:column}
+.pk-top{display:flex;align-items:center;justify-content:space-between;height:52px;padding-left:2px;color:var(--ink)}
+.pk-ph{position:relative;display:block;height:335px;flex:none;background:var(--raised);border-radius:16px 16px 0 0;overflow:hidden;transform-origin:0 0}
+.pk-body{display:flex;flex-direction:column;gap:12px;padding:12px 14px 14px;background:var(--card);border:1px solid var(--edge);border-top:0;border-radius:0 0 16px 16px}
+.pk-v{display:flex;align-items:center;gap:8px;min-height:28px}
+.pk-lv{display:flex;align-items:center;gap:12px}
+.pk-l{flex:1;min-width:0}
+
+.btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-press,130ms) var(--e-out,ease-out),opacity var(--d-press,130ms) linear}
+.solid{background:var(--act);color:var(--on-act)}
+.solid[disabled],.solid.off{opacity:.4;cursor:default}
+.ghost{border:1px solid var(--edge);color:var(--ink)}
+.ci{flex:none;width:148px}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-press,130ms) linear}
+.undo{margin:-14px -10px -14px 0}
+.pull{margin-left:-10px}
+
+.acts{display:flex;gap:8px}
+.way{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink)}
+.way .lead{color:var(--act-ink)}
+.way.dng,.way.dng .lead{color:var(--dng)}
+.inp{display:block;width:100%;height:48px;flex:none;padding:0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.lab{display:flex;flex-direction:column;gap:4px;min-width:0}
+.kchip{height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink-2)}
+.kchip.on{background:var(--sel);border-color:var(--edge-2);color:var(--ink)}
+.rule{display:block;height:1px;flex:none;background:var(--rule)}
+.opt{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink-2)}
+.opt.on{color:var(--ink)}
+.step{display:flex;align-items:center;justify-content:center;gap:20px}
+.sq{width:48px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.sq[disabled],.seg[disabled],.vbtn[disabled]{opacity:.4;cursor:default}
+
+.toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);transition:opacity var(--d-toast-out,160ms) linear,transform var(--d-toast-out,160ms) var(--e-in,ease-in)}
+.toast.out{opacity:0;transform:translateY(8px)}
+.toast .tbtn{color:var(--toast-act)}
+
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:64px;display:flex;align-items:stretch;padding:0 4px;background:var(--card);border-top:1px solid var(--hair)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);transition:opacity var(--d-press,130ms) linear}
+.tab.on{color:var(--ink)}
+.tab.me{gap:1px}
+.plus{width:52px;height:44px;flex:none;align-self:center;margin:0 2px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--act);color:var(--on-act);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink)}
+.ava.oth{background:var(--raised);border-color:var(--edge);color:var(--ink-3)}
+
+.chip:active,.seg:active,.sortb:active,.vbtn:active,.way:active,.opt:active,.kchip:active,.back:active,.ttl-b:active,.clr:active,.nb:active,.sq:active,.ghost:active,.jl:active{background:var(--raised)}
+.chip.on:active,.seg.on:active,.vbtn.on:active,.kchip.on:active{background:var(--sel)}
+.solid:active,.plus:active,.circ:active,.sq:active,.gplus:active{transform:scale(.95)}
+.solid:active{opacity:.85}
+.solid[disabled]:active,.solid.off:active{transform:none;opacity:.4}
+.sq[disabled]:active,.seg[disabled]:active,.vbtn[disabled]:active{transform:none;opacity:.4;background:none}
+.tbtn:active,.tab:active,.crow:active,.tease:active,.quote:active,.sec-b:active{opacity:.6}
+.hrt .ic,.pfav .ic,.fav .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.hrt:active .ic,.pfav:active .ic,.fav:active .ic{transform:scale(.82)}
+.way:focus-visible,.opt:focus-visible,.seg:focus-visible,.vbtn:focus-visible,.nb:focus-visible,.scrim-x:focus-visible{outline-offset:-2px}
+.tab:focus-visible{outline-offset:-4px;border-radius:8px}
+
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes land{from{opacity:0;transform:translateY(-12px)}}
+@media (prefers-reduced-motion:reduce){
+.sk,.grid,.scrim-x,.sheet,.scrim.out .scrim-x,.scrim.out .sheet,.ev.in{animation:none}
+.tile,.rowt,.btn,.circ,.sq,.plus,.pimg,.toast,.pbar::before,.circ::before,.pbar-t,.glide .ltrack i,.glide .lthumb{transition:none}
+.tile:has(.tmain:active),.rowt:has(.rmain:active){transform:none}
+.pimg{opacity:1}
+}
+/* ---- Add a bottle: the camera ---------------------------------------------------------------
+   Revision: this is the Capture-Camera board's camera, control for control (one drawing, not two). The chrome
+   follows the theme. Only a live viewfinder keeps the dark values: .keep-dark sits on .cam while a feed shows,
+   so a page with no feed (the camera did not start) is drawn in the person's theme. */
+.cam{position:absolute;left:0;top:0;width:100%;height:100%;z-index:10;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);animation:cam-in var(--d-cam,260ms) var(--e-out,ease-out) both}
+.cam.out{animation:cam-out var(--d-sheet-out,200ms) var(--e-in,ease-in) both}
+.cam-top{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:4px 8px 0}
+.cam-x{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--ink)}
+.cam-t{flex:1;min-width:0;display:flex;justify-content:center}
+.cam-tb{min-width:0;max-width:100%;min-height:44px;display:flex;align-items:center;gap:4px;padding:0 8px 0 10px;border-radius:8px;color:var(--ink)}
+.cam-tb .ic{color:var(--ink-3)}
+.sim{flex:none;margin:4px 12px 0;padding:6px;border:1px dashed var(--dash);border-radius:8px;display:flex;flex-direction:column;gap:4px}
+.sim-t{color:var(--ink-3);text-align:center}
+.sim-r{display:flex;justify-content:space-between}
+.aim{width:64px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0 2px;border-radius:8px;color:var(--ink-3)}
+.aim.on{color:var(--ink)}
+.aim-ph{position:relative;display:block;width:44px;height:44px;border-radius:8px;overflow:hidden;background:var(--raised);box-shadow:0 0 0 2px var(--bg),0 0 0 4px transparent}
+.aim.on .aim-ph{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.aim-ph img,.dph img,.pc-ph img,.hit-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.vf{position:relative;flex:1;min-height:0;margin-top:8px;overflow:hidden;background:var(--card)}
+.vf>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.brk{position:absolute;left:32px;right:32px;top:24px;bottom:24px;pointer-events:none;transition:transform var(--d-lock,240ms) var(--e-out,ease-out),opacity var(--d-lock,240ms) linear}
+.brk.q{bottom:138px}
+.brk.lock{transform:scale(.93)}
+.brk.dim{opacity:0}
+.brk i{position:absolute;width:30px;height:30px;border:0 solid var(--on-glass)}
+.brk i:nth-child(1){left:0;top:0;border-width:3px 0 0 3px;border-radius:8px 0 0 0}
+.brk i:nth-child(2){right:0;top:0;border-width:3px 3px 0 0;border-radius:0 8px 0 0}
+.brk i:nth-child(3){left:0;bottom:0;border-width:0 0 3px 3px;border-radius:0 0 0 8px}
+.brk i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0;border-radius:0 0 8px 0}
+.vf-pill{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:var(--glass);color:var(--on-glass);white-space:nowrap}
+.spk{color:inherit}
+.shim{position:absolute;left:0;right:0;bottom:0;height:2px;display:block;overflow:hidden}
+.shim i{display:block;width:40%;height:100%;background:var(--ink-2);animation:shim var(--d-shim,1400ms) linear infinite}
+.flash{position:absolute;left:0;top:0;width:100%;height:100%;display:block;background:var(--on-glass);pointer-events:none;animation:fade-out var(--d-flash,240ms) linear both}
+/* no feed: the kit's empty state (glyph, title, one line, one main action), in the person's theme */
+.vf-st{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 28px;background:var(--card);text-align:center;color:var(--ink-2)}
+.vf-st .empty{width:100%;padding:0}
+.vf-st .empty .sub{margin-top:-6px;color:var(--ink-2)}
+.vf-st .empty .btn{margin-top:4px}
+.empty .btn{flex:none;padding:0 20px}
+.modes{flex:none;display:flex;justify-content:center;gap:4px;min-height:50px;padding-top:6px}
+.mode{height:44px;padding:0 14px;display:flex;align-items:center;border-radius:8px;color:var(--ink-3)}
+.mode.on{color:var(--ink)}
+/* the shoot row: other ways in on the left (type it, a photo you have), the light and Done on the right */
+.shoot{position:relative;flex:none;height:128px;display:grid;grid-template-columns:64px 64px minmax(0,1fr) 64px 64px;align-items:center;padding:0 16px 20px}
+.side{position:relative;justify-self:center;width:64px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;color:var(--ink);text-align:center}
+.side.torch.on{background:var(--sel)}
+.done{justify-self:center;width:64px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
+.shut{justify-self:center;width:76px;height:76px;display:flex;align-items:center;justify-content:center;border-radius:38px;border:3px solid var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.shut i{display:block;width:60px;height:60px;border-radius:30px;background:var(--act)}
+.shut.off{opacity:.4;cursor:default}
+/* the strip: the one confirmation in the camera, from the first photo on (as drawn on Capture-Camera) */
+.qbar{position:absolute;left:12px;bottom:12px;width:calc(100% - 24px);display:flex;flex-direction:column;gap:4px;padding:6px 4px 8px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink);overflow:hidden}
+.qlast{display:flex;align-items:center;gap:4px;min-height:44px}
+.qlast-m{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:10px;text-align:left;color:var(--ink)}
+.qlast-m>.ic{color:var(--ink-2)}
+.qlast-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.qbar.ask .qlast-t .t-head{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.qlast .tbtn{flex:none;padding:0 10px}
+.qlast .btn{flex:none;height:44px;margin-right:6px;padding:0 14px;border-color:var(--edge-2)}
+.qrail-b{display:flex;align-items:center;gap:8px;min-height:44px;padding-right:6px;color:var(--ink-2);text-align:left}
+.qlast-m:active,.qrail-b:active{opacity:.6}
+.qrail{flex:1;min-width:0;display:flex;gap:5px}
+.qsum{flex:none;color:var(--ink)}
+.qth{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised);color:var(--ink-2)}
+.qth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.qth.reading img,.qth.needs img{opacity:.35}
+.qth::after{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:6px;border:2px solid transparent}
+.qth.needs::after{border-color:var(--ink)}
+.qmk{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+/* a barcode the catalog knows: the match waits on a card for one tap, or the shutter */
+.bcard{position:absolute;left:12px;right:12px;top:12px;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 4px 6px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink)}
+.bcard>.ic{color:var(--ink-2)}
+.bc-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.bcard .tbtn{flex:none;padding:0 10px}
+.toast.up{bottom:190px}
+.toast.up.q{bottom:316px}
+/* a toast is one line: the name is cut with an ellipsis before the line wraps */
+.tmsg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-f{flex:none;display:flex;align-items:center;gap:8px;padding:8px 16px 16px;background:var(--card);box-shadow:var(--sh-bar-up)}
+
+/* ---- the draft, the match sheets and the later question ------------------------------------ */
+.dhead{display:flex;align-items:flex-start;gap:12px;padding-top:4px}
+.dph{position:relative;display:block;width:72px;height:72px;flex:none;border-radius:8px;overflow:hidden;background:var(--raised)}
+.dph .lbl{width:64%;height:64%;border-radius:6px}
+.dt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:2px}
+.df{position:relative;display:flex;flex-direction:column;gap:8px}
+.df-h{display:flex;align-items:center;gap:8px;min-height:20px}
+.df-l{color:var(--ink-2)}
+.conf{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+.from{display:flex;align-items:center;gap:4px;margin-top:4px;color:var(--ink-2)}
+.tag{margin-left:auto;padding:2px 7px;border-radius:6px;background:var(--sel);color:var(--ink)}
+.crail{display:flex;gap:8px;margin:0 -16px;padding:0 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,var(--bg) calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,var(--bg) calc(100% - 36px),transparent)}
+.crail::-webkit-scrollbar{display:none}
+.crail .kchip{flex:none;padding:0 14px;white-space:nowrap}
+.suf{flex:none;padding:0 12px 0 0;color:var(--ink-3)}
+.hits{display:flex;flex-direction:column;gap:6px}
+.hit{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 6px 6px 6px;background:var(--raised);border-radius:8px}
+.hit-ph{position:relative;display:block;width:44px;height:44px;flex:none;border-radius:6px;overflow:hidden;background:var(--sel)}
+.hit-ph .lbl{width:70%;height:70%;border-radius:4px}
+.hit-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.hit-go{flex:none;padding:0 6px;color:var(--act-ink)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pc{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pc-ph{position:relative;display:block;height:188px;margin-bottom:4px;border-radius:8px;overflow:hidden;background:var(--raised)}
+.kn{display:flex;gap:12px;align-items:flex-start}
+.kn-s{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--ink-2)}
+.state{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:8px;background:var(--raised);color:var(--ink-2)}
+.dup{display:flex;align-items:center;gap:10px;padding:8px 4px 8px 8px;border:1px solid var(--edge-2);border-radius:8px}
+.ask{display:flex;flex-direction:column;gap:10px;padding:10px 14px 14px;border-radius:8px;background:var(--raised)}
+.ask .kchip{border-color:var(--dash)}
+.ask .field{background:var(--card)}
+.ask-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.ask-h .tbtn{margin:-10px -10px -10px 0}
+.ask .crail{margin:0 -14px;padding:0 14px}
+.land{animation:land var(--d-land,320ms) var(--e-out,ease-out) both}
+.side:active,.mode:active,.aim:active,.cam-x:active,.hit:active,.dph:active{opacity:.7}
+.shut:active{transform:scale(.92)}
+.shut.off:active{transform:none}
+/* ---- the check card on an item's page: one guess, one line, two answers -------------------------- */
+.ask-hl{display:flex;align-items:center;gap:5px}
+.ask .acts .btn{height:44px}
+.ask .acts .ghost{flex:none;width:112px;border-color:var(--edge-2)}
+.fv{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink-2)}
+.fv .t-head,.fv .t-body{color:var(--ink)}
+.finrow{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:0 10px 0 12px;border-radius:8px;background:var(--card);border:1px solid var(--edge);color:var(--ink)}
+.finrow .go{margin-left:auto}
+.sheet-f .tbtn{flex:none;max-width:50%;white-space:normal;text-align:center}
+.kchip.guess{border-style:dashed}
+.sheet-f.stack{flex-direction:column-reverse;align-items:stretch;gap:4px}
+.sheet-f.stack .tbtn{max-width:none;align-self:center;margin:0}
+.sheet-f.stack .btn{flex:none}
+.sheet-f .btn{flex:1}
+.ask .tag{margin-left:8px}
+.page .ask{margin-top:-4px}
+.rst.dim{color:var(--dash)}
+.tbtn:active,.finrow:active{opacity:.6}
+@keyframes cam-in{from{opacity:0;transform:translateY(24px)}}
+@keyframes cam-out{to{opacity:0;transform:translateY(24px)}}
+@keyframes shim{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){
+.cam,.cam.out,.flash,.shim i,.land{animation:none}
+.brk,.shut{transition:none}
+.shim i{width:100%}
+}
+
+/* ==== round A · kit rules (part K), section 5: the tile rules. This board's headings already carry their
+   count right after the heading (.sec-b), so the .sec-h rule is not pasted over the sticky heading. ==== */
+/* rule 4 · a tile's name block is always two lines high; the two meta lines under it are always there */
+.tx{flex:none;min-height:0;gap:2px;padding:8px 12px 10px}
+.nm2{height:40px}
+.tx .line1{min-height:17px}
+.sk .tx{height:96px}
+/* rule 1 · the heart is the last mark of the verdict foot, never beside text. Here it stays a sibling of
+   the tile's main button (a button cannot sit inside a button) and is placed on the foot's right end. */
+.tile>.hrt{bottom:0;height:45px}
+.wide .wdate{margin-right:30px}
+/* rule 1 · a filter segment is the count over its label, one colour, no glyph */
+.chip,.seg{gap:1px}
+
+
+/* ==== round A · To finish (N-27) ================================================================= */
+.fin-in{padding:8px 16px 24px}
+.frows{display:flex;flex-direction:column;gap:8px}
+.frow{position:relative;display:flex;align-items:center;gap:4px;min-height:68px;padding:0 4px 0 0;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.fmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:68px;padding:6px 0 6px 6px;text-align:left}
+.fmain:active{opacity:.6}
+.fph{position:relative;display:block;width:56px;height:56px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised)}
+.fph .lbl{width:70%;height:70%;border-radius:4px}
+.fph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.fph img.blur{filter:blur(2px)}
+.frow-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.fst{color:var(--ink-3)}
+.frow.needs .fst{color:var(--ink);font-weight:600}
+.frow.failed .fst{color:var(--dng)}
+.frow .tbtn{padding:0 10px}
+.frow .shim i{background:var(--ink-3)}
+.fst .ic{display:inline-block;vertical-align:-2px;margin-right:4px}   /* a failed row is marked by a glyph, not by ink alone */
+.sk .frow{border-color:var(--hair)}
+.sk .fph{background:var(--skel)}
+.sk .frow-t{gap:10px}
+.skb.w1{width:62%}
+.skb.w2{width:38%;height:10px}
+@media (prefers-reduced-motion:reduce){.fmain:active{opacity:1}}
+</style>
+</helmet>
+
+<div class="app {{themeCls}}" style="width: 390px; height: 844px" ref="{{setApp}}">
+
+<main class="scroll" ref="{{setScroller}}">
+
+<header class="hdr">
+<button class="back" aria-label="Back to Cellars" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<h1 class="ttl"><button class="ttl-b" onClick="{{go.top}}"><span class="t-title line1">{{hq}}</span><span class="t-cap muted num line1">{{totalText}}</span></button></h1>
+<div class="view" role="group" aria-label="Tile">
+<button class="vbtn on" aria-label="Photo cards" aria-pressed="true" onClick="{{go.top}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button>
+<button class="vbtn" aria-label="Rows" aria-pressed="false" onClick="{{go.rows}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button>
+</div>
+</header>
+
+<div class="bar">
+<div class="find">
+<div class="field">
+<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<input class="t-body" type="text" placeholder="Search {{hq}}" aria-label="Search {{hq}} by name, maker or style" autoComplete="off" value="{{q}}" onChange="{{onQ}}">
+<sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
+</div>
+<button class="sortb" aria-label="Sort: A to Z" onClick="{{go.sort}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">A–Z</span></button>
+</div>
+<div class="filt">
+<button class="chip {{openF.cls}}" aria-label="{{openF.aria}}" aria-pressed="{{openF.on}}" onClick="{{openF.toggle}}"><span class="t-head num">{{openF.n}}</span><span class="t-micro">Open</span></button>
+<div class="strip" role="group" aria-label="Type">
+<sc-for list="{{kinds}}" as="k" hint-placeholder-count="5">
+<button class="seg {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.toggle}}"><span class="t-head num">{{k.n}}</span><span class="t-micro">{{k.word}}</span></button>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div class="list">
+
+<sc-if value="{{fin.has}}" hint-placeholder-val="{{false}}">
+<button class="finrow" aria-label="{{fin.aria}}" onClick="{{fin.go}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{fin.glyph}}"></path></svg><span class="t-head num">{{fin.text}}</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</sc-if>
+
+<sc-if value="{{hasAdded}}" hint-placeholder-val="{{false}}">
+<section class="sec" aria-label="Added today">
+<div class="sec-h"><span class="sec-b"><span class="t-head line1">Added today</span><span class="t-cap muted num">{{addedN}}</span></span></div>
+<div class="rail">
+<sc-for list="{{added}}" as="b" hint-placeholder-count="3">
+<article class="tile {{b.cls}}" style="animation-delay: {{b.delay}}">
+<button class="tmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+<sc-if value="{{b.hasPill}}" hint-placeholder-val="{{true}}"><span class="pill qty t-micro">{{b.pill}}</span></sc-if>
+</span>
+<span class="tx">
+<span class="t-head clamp2 nm2">{{b.title}}</span>
+<span class="t-cap sub num line1">{{b.m1}}</span><span class="t-cap muted line1">{{b.m2}}</span>
+</span>
+<span class="foot">
+<sc-if value="{{b.showStars}}" hint-placeholder-val="{{true}}"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg><span class="st-on" style="width: {{b.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg></span></span></sc-if>
+<sc-if value="{{b.rated}}" hint-placeholder-val="{{false}}"><span class="{{b.numCls}} num">{{b.starsText}}</span></sc-if>
+<sc-if value="{{b.showAvg}}" hint-placeholder-val="{{false}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span></span></sc-if>
+</span>
+</button>
+<button class="hrt {{b.favCls}}" aria-label="Favorite" aria-pressed="{{b.fav}}" onClick="{{b.toggleFav}}"><i><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</article>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{hasGrid}}" hint-placeholder-val="{{true}}">
+<section class="sec" aria-label="{{gridAria}}">
+<sc-if value="{{hasAdded}}" hint-placeholder-val="{{false}}"><div class="sec-h"><span class="sec-b"><span class="t-head line1">A to Z</span><span class="t-cap muted num">{{shelfText}}</span></span></div></sc-if>
+<div class="grid2">
+<sc-for list="{{tiles}}" as="b" hint-placeholder-count="6">
+<sc-if value="{{b.std}}" hint-placeholder-val="{{true}}">
+<article class="tile {{b.cls}}">
+<button class="tmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+<sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="pill qty t-micro num">{{b.qtyText}}</span></sc-if>
+<sc-if value="{{b.open}}" hint-placeholder-val="{{false}}"><span class="pill openb t-micro num">{{b.openText}}</span></sc-if>
+</span>
+<span class="tx">
+<span class="t-head clamp2 nm2">{{b.title}}</span>
+<span class="t-cap sub num line1">{{b.m1}}</span><span class="t-cap muted line1">{{b.m2}}</span>
+</span>
+<span class="foot">
+<sc-if value="{{b.showStars}}" hint-placeholder-val="{{true}}"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg><span class="st-on" style="width: {{b.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg></span></span></sc-if>
+<sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="{{b.numCls}} num">{{b.starsText}}</span></sc-if>
+<sc-if value="{{b.showAvg}}" hint-placeholder-val="{{false}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span><span class="t-cap num line1">{{b.avgSub}}</span></span></sc-if>
+</span>
+</button>
+<button class="hrt {{b.favCls}}" aria-label="Favorite" aria-pressed="{{b.fav}}" onClick="{{b.toggleFav}}"><i><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</article>
+</sc-if>
+<sc-if value="{{b.wide}}" hint-placeholder-val="{{false}}">
+<article class="tile wide">
+<button class="tmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="wbody">
+<span class="ph">
+<span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+<sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="pill qty t-micro num">{{b.qtyText}}</span></sc-if>
+<sc-if value="{{b.open}}" hint-placeholder-val="{{false}}"><span class="pill openb t-micro num">{{b.openText}}</span></sc-if>
+</span>
+<span class="wnote"><span class="{{b.noteCls}}">{{b.noteQ}}</span></span>
+</span>
+<span class="tx">
+<span class="t-head line1">{{b.title}}</span>
+<span class="t-cap sub num line1">{{b.sub}}</span>
+</span>
+<span class="foot">
+<sc-if value="{{b.showStars}}" hint-placeholder-val="{{true}}"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg><span class="st-on" style="width: {{b.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg></span></span></sc-if>
+<sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="{{b.numCls}} num">{{b.starsText}}</span></sc-if>
+<span class="t-cap muted num wdate">{{b.notedOn}}</span>
+</span>
+</button>
+<button class="hrt {{b.favCls}}" aria-label="Favorite" aria-pressed="{{b.fav}}" onClick="{{b.toggleFav}}"><i><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></i></button>
+</article>
+</sc-if>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isNone}}" hint-placeholder-val="{{false}}">
+<div class="empty" role="status">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<p class="t-head">{{noneText}}</p>
+<button class="btn ghost t-head" style="flex: none" onClick="{{addIt}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add it</button>
+</div>
+</sc-if>
+
+<p class="endnote t-cap sub num">{{endText}}</p>
+</div>
+</main>
+
+<nav class="tabs" aria-label="Main">
+<button class="tab on" aria-current="page" onClick="{{tabCellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
+<button class="tab" onClick="{{go.search}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
+<button class="tab" onClick="{{go.map}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
+<button class="plus" aria-label="Add an item" onClick="{{openAdd}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button class="tab" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
+<button class="tab" onClick="{{go.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
+<button class="tab me" onClick="{{go.me}}"><span class="ava t-head" aria-hidden="true">{{meIni}}</span><span class="t-micro">Me</span></button>
+</nav>
+
+<!-- round A · To finish (N-27): the one place for what could not land by itself (rulings RA-1, RA-11): a read that
+     asks "Which one?", a thing whose kind is not known, a new thing still waiting for its one tap, a photo that
+     failed. Photos still being read are listed but not counted. An item with an optional field missing is not
+     here: it is in the cellar, and its own page asks. A tap resumes a row where it stopped. -->
+<sc-if value="{{hasFin}}" hint-placeholder-val="{{false}}">
+<section class="page" aria-label="To finish">
+<span class="pgbg" aria-hidden="true"></span>
+<div class="pscroll">
+<header class="hdr"><button class="back" aria-label="Back to {{hq}}" onClick="{{fp.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div class="ttl"><span class="ttl-b"><h1 class="t-title line1">To finish</h1><sc-if value="{{fp.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{fp.sub}}</span></sc-if></span></div></header>
+<div class="fin-in">
+<sc-if value="{{fp.loading}}" hint-placeholder-val="{{false}}"><div class="frows sk" role="status" aria-label="Loading"><sc-for list="{{fp.skel}}" as="k" hint-placeholder-count="4"><span class="frow"><span class="fmain"><span class="fph"></span><span class="frow-t"><span class="skb w1"></span><span class="skb w2"></span></span></span></span></sc-for></div></sc-if>
+<sc-if value="{{fp.error}}" hint-placeholder-val="{{false}}"><div class="empty" role="alert"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="{{fp.errGlyph}}"></path></svg><p class="t-head">Couldn’t load these</p><button class="btn solid t-head" onClick="{{fp.retry}}">Try again</button></div></sc-if>
+<sc-if value="{{fp.empty}}" hint-placeholder-val="{{false}}"><div class="empty" role="status"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l3 3 5-6"></path></svg><p class="t-head">Nothing to finish</p><button class="btn ghost t-head" style="flex: none" onClick="{{fp.add}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add an item</button></div></sc-if>
+<sc-if value="{{fp.has}}" hint-placeholder-val="{{true}}"><div class="frows">
+<sc-for list="{{fp.rows}}" as="r" hint-placeholder-count="6">
+<div class="frow {{r.cls}}">
+<button class="fmain" aria-label="{{r.aria}}" onClick="{{r.go}}"><span class="fph"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{r.glyph}}"></path></svg></span></span><sc-if value="{{r.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="{{r.imgCls}}" src="{{r.photo}}" alt="" draggable="false"></sc-if></span><span class="frow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub num line1">{{r.meta}}</span></sc-if><span class="t-cap fst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.badGlyph}}"></path></svg></sc-if>{{r.status}}</span></span></button>
+<sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{r.actAria}}" onClick="{{r.act}}">{{r.actText}}</button></sc-if>
+<sc-if value="{{r.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
+</div>
+</sc-for>
+</div></sc-if>
+</div>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{hasPage}}" hint-placeholder-val="{{false}}">
+<section class="page" aria-label="{{pg.title}}">
+<span class="pgbg" aria-hidden="true"></span>
+<div class="pscroll" ref="{{setPageEl}}">
+
+<div class="hero">
+<sc-if value="{{pg.noPhoto}}" hint-placeholder-val="{{false}}"><div class="noph"><span class="lbl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><button class="btn ghost t-head" style="flex: none" onClick="{{pg.photo}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.camGlyph}}"></path></svg>Add a photo</button></div></sc-if>
+<sc-if value="{{pg.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{pg.photoUrl}}" alt="" draggable="false"></sc-if>
+<span class="fade" aria-hidden="true"></span>
+</div>
+
+<div class="pbody">
+
+<div class="pt">
+<div class="pt-t">
+<h1 class="t-title">{{pg.title}}</h1>
+<p class="t-cap sub num">{{pg.meta}}</p>
+</div>
+<button class="pfav {{pg.favCls}}" aria-label="Favorite" aria-pressed="{{pg.fav}}" onClick="{{pg.toggleFav}}"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button>
+</div>
+
+<!-- the check card: what the label read was not sure of, one guess at a time, named. "Looks right" keeps it,
+     "Change" opens its choices. A field the item is still missing is asked here too, one at a time. -->
+<sc-if value="{{pg.hasAsk}}" hint-placeholder-val="{{false}}">
+<section class="ask" aria-label="{{pg.askHead}}">
+<div class="ask-h"><span class="t-micro df-l num ask-hl"><sc-if value="{{pg.askRead}}" hint-placeholder-val="{{false}}"><svg class="ic s14 spk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg></sc-if>{{pg.askHead}}</span><sc-if value="{{pg.canSkip}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{pg.skip}}">Not now</button></sc-if></div>
+<sc-for list="{{pg.ask}}" as="r" hint-placeholder-count="1">
+<sc-if value="{{r.isGuess}}" hint-placeholder-val="{{false}}">
+<p class="t-head num">{{r.line}}</p>
+<div class="acts"><button class="btn ghost t-head" aria-label="{{r.changeAria}}" onClick="{{r.change}}">Change</button><button class="btn solid t-head" aria-label="{{r.okAria}}" onClick="{{r.guessOk}}">Looks right</button></div>
+</sc-if>
+<sc-if value="{{r.isField}}" hint-placeholder-val="{{true}}">
+<div class="df">
+<div class="df-h"><span class="t-head">{{r.label}}</span></div>
+<sc-if value="{{r.hasInput}}" hint-placeholder-val="{{false}}"><div class="find"><div class="field"><input class="t-body" type="text" inputMode="{{r.im}}" placeholder="{{r.ph}}" aria-label="{{r.aria}}" autoComplete="off" value="{{r.val}}" onChange="{{r.onIn}}"><sc-if value="{{r.hasSuf}}" hint-placeholder-val="{{false}}"><span class="suf t-body">%</span></sc-if></div><sc-if value="{{r.hasSave}}" hint-placeholder-val="{{false}}"><button class="btn solid t-head" style="flex: none; width: 84px" onClick="{{r.save}}">Save</button></sc-if></div></sc-if>
+<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></sc-if>
+</div>
+</sc-if>
+</sc-for>
+</section>
+</sc-if>
+
+<section class="verdict" aria-label="Your rating">
+<div class="rhead"><span class="t-micro muted num">{{pg.rateHead}}</span><sc-if value="{{pg.showAvg}}" hint-placeholder-val="{{false}}"><span class="avg t-cap num"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg>{{pg.avgText}}</span></sc-if></div>
+<div class="rt">
+<sc-for list="{{pg.big}}" as="x" hint-placeholder-count="5">
+<span class="rst" aria-hidden="true"><svg class="so" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="rst-on" style="width: {{x.w}}"><svg class="sf" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span>
+</sc-for>
+<sc-if value="{{pg.rated}}" hint-placeholder-val="{{false}}"><span class="t-score num rnum">{{pg.starsText}}</span></sc-if>
+<input class="rin" type="range" min="0" max="5.5" step="0.5" aria-label="Your rating, in half stars up to 5" value="{{pg.rateVal}}" onChange="{{pg.onRate}}"><span class="rring" aria-hidden="true"></span>
+</div>
+</section>
+
+<section class="card" aria-label="In your cellar">
+<div class="lv">
+<span class="t-title num">{{pg.leftText}}</span>
+<button class="btn solid ci t-head" onClick="{{pg.act}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.actGlyph}}"></path></svg>{{pg.actText}}</button>
+</div>
+<div class="two"><span class="t-cap muted num">{{pg.since}}</span></div>
+</section>
+
+<section class="card" aria-label="About">
+<span class="t-micro muted">About</span>
+<div class="facts">
+<sc-for list="{{pg.facts}}" as="f" hint-placeholder-count="4"><span class="fct"><span class="t-micro muted">{{f.k}}</span><span class="fv"><span class="t-head num line1">{{f.v}}</span><sc-if value="{{f.spk}}" hint-placeholder-val="{{false}}"><svg class="ic s14 spk" viewBox="0 0 24 24" role="img" aria-label="Read from the label"><path d="{{spk}}"></path></svg></sc-if></span></span></sc-for>
+</div>
+<sc-if value="{{pg.hasRead}}" hint-placeholder-val="{{false}}"><span class="from t-micro"><svg class="ic s14 spk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Read from the label</span></sc-if>
+</section>
+
+</div>
+</div>
+
+<div class="pbar {{pg.barCls}}">
+<button class="circ" aria-label="Back to {{hq}}" onClick="{{pg.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span class="pbar-t t-head line1" aria-hidden="true">{{pg.title}}</span>
+<button class="circ" aria-label="Actions" onClick="{{pg.menu}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+</div>
+</section>
+</sc-if>
+
+<!-- revision · the camera, as the Capture-Camera board draws it: X and where it goes on top; Type it and Photos left
+     of the shutter, Light and a plain Done right of it. Each photo is a line on the strip; nothing else confirms. -->
+<sc-if value="{{hasCam}}" hint-placeholder-val="{{false}}">
+<section class="cam {{cam.cls}}" role="dialog" aria-label="{{cam.title}}">
+<div class="cam-top">
+<button class="cam-x" aria-label="Close the camera" onClick="{{cam.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<div class="cam-t"><button class="cam-tb" aria-label="{{cam.pickAria}}" onClick="{{cam.pick}}"><span class="t-head line1">{{cam.title}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></div>
+<span class="cam-x" aria-hidden="true"></span>
+</div>
+
+<sc-if value="{{cam.live}}" hint-placeholder-val="{{true}}">
+<div class="sim" role="group" aria-label="Simulated camera">
+<span class="t-micro sim-t">Board note · simulated camera: tap what you point at</span>
+<div class="sim-r">
+<sc-for list="{{cam.aims}}" as="a" hint-placeholder-count="4">
+<button class="aim {{a.cls}}" aria-label="{{a.aria}}" aria-pressed="{{a.on}}" onClick="{{a.pick}}"><span class="aim-ph"><img src="{{a.photo}}" alt="" draggable="false"></span><span class="t-micro">{{a.cap}}</span></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<div class="vf">
+<sc-if value="{{cam.live}}" hint-placeholder-val="{{true}}"><img src="{{cam.photo}}" alt="{{cam.alt}}" draggable="false"></sc-if>
+<span class="brk {{cam.brkCls}}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+<sc-if value="{{cam.hasPill}}" hint-placeholder-val="{{false}}"><span class="vf-pill t-cap" role="status"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cam.pillGlyph}}"></path></svg>{{cam.pill}}</span></sc-if>
+<sc-if value="{{bc.show}}" hint-placeholder-val="{{false}}">
+<div class="bcard" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="bc-t"><span class="t-head line1">{{bc.title}}</span><span class="t-cap sub line1 num">{{bc.sub}}</span></span><button class="tbtn t-head" aria-label="{{bc.addAria}}" onClick="{{bc.add}}">{{bc.addText}}</button></div>
+</sc-if>
+<sc-if value="{{cam.err}}" hint-placeholder-val="{{false}}">
+<div class="vf-st" role="alert">
+<div class="empty">
+<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cam.errGlyph}}"></path></svg>
+<p class="t-head">Camera didn’t start</p>
+<p class="t-cap sub">It took too long.</p>
+<button class="btn solid t-head" onClick="{{cam.retry}}">Try again</button>
+<button class="tbtn t-head" onClick="{{cam.lib}}">Use a photo</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{qb.show}}" hint-placeholder-val="{{false}}">
+<div class="qbar {{qb.cls}}">
+<div class="qlast" role="status">
+<button class="qlast-m" aria-label="{{qb.aria}}" onClick="{{qb.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{qb.glyph}}"></path></svg><span class="qlast-t"><span class="t-head line1">{{qb.title}}</span><sc-if value="{{qb.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{qb.sub}}</span></sc-if></span></button>
+<sc-if value="{{qb.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{qb.actAria}}" onClick="{{qb.act}}">{{qb.actText}}</button></sc-if>
+<sc-if value="{{qb.hasBtn}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" aria-label="{{qb.actAria}}" onClick="{{qb.act}}">{{qb.actText}}</button></sc-if>
+</div>
+<button class="qrail-b" aria-label="{{qb.aria}}" onClick="{{qb.open}}"><span class="qrail" aria-hidden="true"><sc-for list="{{qb.thumbs}}" as="t" hint-placeholder-count="3"><span class="qth {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{t.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{t.hasMark}}" hint-placeholder-val="{{false}}"><span class="qmk"><svg class="ic s24" viewBox="0 0 24 24"><path d="{{t.mark}}"></path></svg></span></sc-if></span></sc-for><sc-if value="{{qb.hasMore}}" hint-placeholder-val="{{false}}"><span class="qth t-micro num">{{qb.more}}</span></sc-if></span><sc-if value="{{qb.hasSum}}" hint-placeholder-val="{{false}}"><span class="t-cap num qsum">{{qb.sum}}</span></sc-if><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button>
+<sc-if value="{{qb.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{cam.flash}}" hint-placeholder-val="{{false}}"><span class="flash" aria-hidden="true"></span></sc-if>
+</div>
+
+<div class="modes" role="group" aria-label="What to capture">
+<button class="mode on t-head" aria-pressed="true" onClick="{{cam.bottle}}">Label</button>
+<button class="mode t-head" aria-pressed="false" onClick="{{cam.menu}}">Menu</button>
+<button class="mode t-head" aria-pressed="false" onClick="{{cam.recipe}}">Recipe</button>
+</div>
+
+<div class="shoot">
+<button class="side" onClick="{{cam.type}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cam.typeGlyph}}"></path></svg><span class="t-micro">Type it</span></button>
+<button class="side" aria-label="Choose from your photos" onClick="{{cam.lib}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cam.libGlyph}}"></path></svg><span class="t-micro">Photos</span></button>
+<button class="shut {{cam.shutCls}}" aria-label="{{cam.shutAria}}" aria-disabled="{{cam.shutOff}}" onClick="{{cam.shoot}}"><i></i></button>
+<sc-if value="{{cam.live}}" hint-placeholder-val="{{true}}"><button class="side torch {{cam.torchCls}}" aria-pressed="{{cam.torchOn}}" onClick="{{cam.torch}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l-1.5 5h-7zM8.5 8h7v3l-1.5 2.5V21h-4v-7.5L8.5 11zM12 15v2"></path></svg><span class="t-micro">Light</span></button></sc-if>
+<sc-if value="{{cam.err}}" hint-placeholder-val="{{false}}"><span class="side" aria-hidden="true"></span></sc-if>
+<sc-if value="{{cam.hasDone}}" hint-placeholder-val="{{false}}"><button class="done t-head" onClick="{{cam.done}}">Done</button></sc-if>
+<sc-if value="{{cam.noDone}}" hint-placeholder-val="{{true}}"><span class="side" aria-hidden="true"></span></sc-if>
+</div>
+</section>
+</sc-if>
+
+<!-- The sheets sit over whatever is open: the camera, or To finish when a kept draft is resumed. They follow the theme. -->
+<sc-if value="{{hasKnown}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{kn.no}}"></button>
+<section class="sheet" role="dialog" aria-label="{{kn.head}}">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="sheet-h"><h2 class="t-title">{{kn.head}}</h2></div>
+<div class="kn">
+<span class="dph"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{kn.glyph}}"></path></svg></span></span><sc-if value="{{kn.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{kn.photo}}" alt=""></sc-if></span>
+<div class="dt">
+<p class="t-head clamp2">{{kn.title}}</p>
+<p class="t-cap sub line1">{{kn.sub}}</p>
+<p class="kn-s t-cap num"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{kn.howGlyph}}"></path></svg><span class="line1">{{kn.status}}</span></p>
+</div>
+</div>
+<sc-if value="{{kn.rated}}" hint-placeholder-val="{{false}}"><div class="pk-v"><span class="stars lg" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg><span class="st-on" style="width: {{kn.starW}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="{{sp}}"></path></svg></span></span><span class="t-head num">{{kn.starsText}}</span><span class="t-cap muted num">{{kn.ratedOn}}</span></div></sc-if>
+<div class="acts"><button class="btn ghost t-head" style="flex: none; width: 124px" onClick="{{kn.no}}">Not this</button><button class="btn solid t-head" onClick="{{kn.go}}">{{kn.goText}}</button></div>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasWhich}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Finish later" onClick="{{w.close}}"></button>
+<section class="sheet" role="dialog" aria-label="Which one?">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="sheet-h"><h2 class="t-title">Which one?</h2></div>
+<div class="pair">
+<figure class="pc"><span class="pc-ph"><img src="{{w.mine}}" alt="Your photo"></span><span class="t-micro muted">Your photo</span><span class="t-head line1">{{w.mineTitle}}</span><span class="t-cap sub line1">{{w.mineSub}}</span></figure>
+<figure class="pc"><span class="pc-ph"><img src="{{w.theirs}}" alt=""></span><span class="t-micro muted">In {{hq}}</span><span class="t-head line1">{{w.theirTitle}}</span><span class="t-cap sub line1 num">{{w.theirSub}}</span></figure>
+</div>
+<sc-for list="{{w.rows}}" as="r" hint-placeholder-count="1">
+<div class="df">
+<div class="df-h"><span class="t-micro df-l">{{r.label}}</span>
+<sc-if value="{{r.hasTag}}" hint-placeholder-val="{{false}}"><span class="tag t-micro">{{r.tag}}</span></sc-if>
+</div>
+<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></sc-if>
+<sc-if value="{{r.hasInput}}" hint-placeholder-val="{{false}}"><div class="find"><div class="field"><input class="t-body" type="text" inputMode="{{r.im}}" placeholder="{{r.ph}}" aria-label="{{r.aria}}" autoComplete="off" value="{{r.val}}" onChange="{{r.onIn}}"></div></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{w.hasRead}}" hint-placeholder-val="{{false}}"><span class="from t-micro"><svg class="ic s14 spk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{w.readText}}</span></sc-if>
+<div class="acts"><button class="btn solid t-head {{w.offCls}}" aria-disabled="{{w.off}}" onClick="{{w.go}}">{{w.goText}}</button></div>
+<button class="tbtn t-head" style="align-self: center" onClick="{{w.notIt}}">{{w.notText}}</button>
+</div>
+</section>
+</div>
+</sc-if>
+
+<!-- the short sheet: only what the read is unsure of (or, typed, its name and kind). The rest is behind "More fields".
+     One footer on every draft: "Finish later" keeps it in To finish; the primary adds, and is never a counter. -->
+<sc-if value="{{hasDraft}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Finish later" onClick="{{d.close}}"></button>
+<section class="sheet" role="dialog" aria-label="{{d.aria}}">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="dhead">
+<button class="dph" aria-label="{{d.phAria}}" onClick="{{d.photoTap}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{d.phGlyph}}"></path></svg></span></span><sc-if value="{{d.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{d.photo}}" alt=""></sc-if></button>
+<div class="dt">
+<p class="{{d.titleCls}}">{{d.title}}</p>
+<sc-if value="{{d.hasSub}}" hint-placeholder-val="{{true}}"><p class="t-cap sub line1">{{d.sub}}</p></sc-if>
+<sc-if value="{{d.hasFrom}}" hint-placeholder-val="{{true}}"><span class="from t-micro"><svg class="ic s14 spk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{d.from}}</span></sc-if>
+</div>
+</div>
+<sc-if value="{{d.hasDup}}" hint-placeholder-val="{{false}}">
+<div class="dup" role="status" aria-label="{{d.dupAria}}"><span class="hit-ph"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{d.dupGlyph}}"></path></svg></span></span><sc-if value="{{d.dupHasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{d.dupPhoto}}" alt=""></sc-if></span><span class="hit-t"><span class="t-head line1">{{d.dupTitle}}</span><span class="t-cap sub line1 num">{{d.dupSub}}</span></span></div>
+</sc-if>
+<sc-if value="{{d.hasFacts}}" hint-placeholder-val="{{false}}">
+<div class="facts"><sc-for list="{{d.facts}}" as="f" hint-placeholder-count="2"><div class="fct"><span class="t-micro muted">{{f.l}}</span><span class="t-body line1">{{f.v}}</span></div></sc-for></div>
+</sc-if>
+<sc-for list="{{d.rows}}" as="r" hint-placeholder-count="1">
+<div class="df">
+<div class="df-h"><span class="t-micro df-l">{{r.label}}</span>
+<sc-if value="{{r.hasTag}}" hint-placeholder-val="{{false}}"><span class="tag t-micro">{{r.tag}}</span></sc-if>
+</div>
+<sc-if value="{{r.hasInput}}" hint-placeholder-val="{{false}}"><div class="find"><div class="field"><input class="t-body" type="text" inputMode="{{r.im}}" placeholder="{{r.ph}}" aria-label="{{r.aria}}" autoComplete="off" value="{{r.val}}" onChange="{{r.onIn}}"><sc-if value="{{r.hasSuf}}" hint-placeholder-val="{{false}}"><span class="suf t-body">%</span></sc-if></div></div></sc-if>
+<sc-if value="{{r.hasHits}}" hint-placeholder-val="{{false}}"><div class="hits"><sc-for list="{{r.hits}}" as="h" hint-placeholder-count="2"><button class="hit" aria-label="{{h.aria}}" onClick="{{h.pick}}"><span class="hit-ph"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{h.glyph}}"></path></svg></span></span><sc-if value="{{h.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{h.photo}}" alt=""></sc-if></span><span class="hit-t"><span class="t-head line1">{{h.title}}</span><span class="t-cap sub line1 num">{{h.sub}}</span></span><span class="hit-go t-head">{{h.goText}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{d.hasLinks}}" hint-placeholder-val="{{false}}">
+<div class="acts">
+<sc-if value="{{d.canBack}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head pull" onClick="{{d.back}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="margin-right: 6px"><path d="{{d.backGlyph}}"></path></svg>Back label</button></sc-if>
+<sc-if value="{{d.canMore}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head pull" onClick="{{d.moreT}}">More fields</button></sc-if>
+<sc-if value="{{d.canSuggest}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head pull" onClick="{{d.suggest}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="margin-right: 6px"><path d="{{spk}}"></path></svg>Suggest details</button></sc-if>
+</div>
+</sc-if>
+</div>
+<div class="sheet-f {{d.footCls}}"><sc-if value="{{d.hasAlt}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{d.alt}}">{{d.altText}}</button></sc-if><button class="btn solid t-head {{d.addCls}}" aria-disabled="{{d.blocked}}" onClick="{{d.add}}">{{d.addText}}</button></div>
+</section>
+</div>
+</sc-if>
+
+<!-- one line, one action: a toast names the thing ("Added …") or the place it went ("Kept in To finish") -->
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div class="toast {{toast.cls}}" role="status"><span class="t-cap tmsg">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"ai":{"editor":"enum","options":["reads","off","no-camera"],"default":"reads"},"floor":{"editor":"enum","options":["before","later"],"default":"before"},"start":{"editor":"enum","options":["cellar","landed","check-details","unsure","drafts","to-finish","to-finish-empty","to-finish-loading","to-finish-error","resume","back-label"],"default":"cellar"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Every movement on this board is timed here, in milliseconds; `slow` multiplies all of them.
+// Only transform and opacity are animated, and with "reduce motion" on nothing moves. Two of the
+// waits are not motion but simulated work (finding a barcode, reading a label): they stay.
+const MOTION = {
+slow: 1,
+ease: {
+out: 'cubic-bezier(.2,.8,.2,1)',   // things arriving
+in: 'cubic-bezier(.4,0,1,1)'       // things leaving
+},
+camIn: 260,      // the camera rises over the cellar
+sheetIn: 300,    // a sheet rises, the scrim fades in
+sheetOut: 200,   // a sheet drops; the camera drops away
+toastOut: 160,
+toastStay: 4500,
+receiptStay: 3200, // "Added …  Undo" in the camera, shorter so the next shot is not covered for long
+press: 130,      // press feedback
+photoIn: 220,    // a photo fading in over its placeholder
+flash: 240,      // the shutter flash fading
+lockSnap: 240,   // the frame closing in on a found barcode
+shimmer: 1400,   // one pass of the working line while the label is read
+land: 320,       // a tile landing in "Added today"
+landGap: 70,     // delay between landing tiles
+lock: 900,       // simulated: time to find a barcode in the frame
+readStep: 800    // simulated: each named stage of reading the label
+};
+
+const KT = { b: 'beer', w: 'wine', s: 'spirit', c: 'coffee', t: 'tea', k: 'sake' };
+
+// ==== kit rule 1 · the meta line =================================================================
+// One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
+const facts = (list) => list.filter(Boolean).join(' · ');
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ==== kit rule 2 · nouns =========================================================================
+const KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'];      // KIT order; it never changes
+const KIND_WORD = { beer: ['beer', 'beers'], wine: ['wine', 'wines'], spirit: ['spirit', 'spirits'], coffee: ['coffee', 'coffees'], tea: ['tea', 'teas'], sake: ['sake', 'sakes'] };
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const MIXED = ['item', 'items'];                                          // more than one unit, or type not known yet
+const count = (n, pair) => n.toLocaleString('en-US') + ' ' + pair[n === 1 ? 0 : 1];      // "1 bottle" · "1,240 items"
+const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;                 // "a bottle" · "an item"
+function unitOf(kinds) {                                                  // kinds: the item types present
+  return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
+}
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+  const present = KINDS.filter((k) => kinds[k]);
+  const n = present.reduce((s, k) => s + kinds[k], 0);
+  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+}
+
+// ==== kit rule 3 · labels from data ==============================================================
+// label(field, value) takes the stored value in any spelling (enum, Title Case, with or without accents).
+const NAME_FIELDS = ['country', 'wine_variety', 'coffee_cultivar', 'sake_rice_variety'];   // proper names keep a capital on each word
+const SMALL_WORDS = ['and', 'of', 'the'];
+const LABELS = {
+  'beer_style:berliner_weisse': 'Berliner Weisse', 'beer_style:biere_de_garde': 'Bière de garde', 'beer_style:kolsch': 'Kölsch',
+  'beer_style:maibock_helles_bock': 'Maibock/helles bock', 'beer_style:oktoberfestbier_marzendbier': 'Oktoberfest/Märzen',
+  'beer_style:pilsener_pilsner_pils': 'Pilsner', 'beer_style:wood_aged_beer': 'Wood-aged beer',
+  'spirit_type:amaro_aperitif_vermouth': 'Amaro/aperitif/vermouth', 'spirit_type:brandy_cognac': 'Brandy/cognac', 'spirit_type:liqueurs': 'Liqueur',
+  'wine_style:red': 'Red wine', 'wine_style:white': 'White wine', 'wine_style:rose': 'Rosé', 'wine_style:sparkling': 'Sparkling wine', 'wine_style:dessert': 'Dessert wine',
+  'wine_variety:albarino_alvarinho': 'Albariño/Alvarinho', 'wine_variety:blaufrankisch': 'Blaufränkisch', 'wine_variety:blend': 'Blend',
+  'wine_variety:carmenere': 'Carménère', 'wine_variety:cremant': 'Crémant', 'wine_variety:gewurztraminer': 'Gewürztraminer',
+  'wine_variety:gruner_veltliner': 'Grüner Veltliner', 'wine_variety:mourvedre_monastrell': 'Mourvèdre/Monastrell', 'wine_variety:muller_thurgau': 'Müller-Thurgau',
+  'wine_variety:pinot_grigio_pinot_gris': 'Pinot Grigio/Pinot Gris', 'wine_variety:red_blend': 'Red blend', 'wine_variety:rhone_blends': 'Rhône blend',
+  'wine_variety:semillon': 'Sémillon', 'wine_variety:syrah_shiraz': 'Syrah/Shiraz', 'wine_variety:torrontes': 'Torrontés',
+  'tea_category:black': 'Black tea', 'tea_category:green': 'Green tea', 'tea_category:white': 'White tea', 'tea_category:yellow': 'Yellow tea',
+  'tea_category:dark': 'Dark tea', 'tea_category:herbal': 'Herbal tea', 'tea_category:blend': 'Tea blend', 'tea_category:pu_erh': 'Pu-erh',
+  'roast_level:light': 'Light roast', 'roast_level:medium': 'Medium roast', 'roast_level:dark': 'Dark roast', 'process:wet_hulled': 'Wet-hulled',
+  'coffee_cultivar:k7': 'K7', 'coffee_cultivar:s795': 'S795', 'coffee_cultivar:sl28': 'SL28', 'coffee_cultivar:sl34': 'SL34',
+  'country:cape_verde_cabo_verde': 'Cabo Verde', 'country:congo_democratic_republic_of_the': 'DR Congo', 'country:congo_republic_of_the': 'Republic of the Congo',
+  'country:cote_divoire': 'Côte d’Ivoire', 'country:guinea_bissau': 'Guinea-Bissau', 'country:sao_tome_and_principe': 'São Tomé and Príncipe', 'country:timor_leste': 'Timor-Leste'
+};
+const key = (v) => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+function label(field, value) {
+  if (value == null || value === '') return '';
+  const k = key(value);
+  if (LABELS[field + ':' + k]) return LABELS[field + ':' + k];
+  const words = k.split('_');
+  if (NAME_FIELDS.includes(field)) return words.map((w, i) => (i && SMALL_WORDS.includes(w) ? w : cap(w))).join(' ');   // "New Zealand" · "Trinidad and Tobago"
+  return cap(words.join(' '));                                                                                           // "India pale ale" · "Cocktail bar"
+}
+// the one style fact an item carries, and its year
+function styleFact(it) {
+  if (it.t === 'wine') {
+    if (it.variety && key(it.variety) === 'blend' && it.style) return label('wine_style', it.style).replace(/ wine$/, '') + ' blend';   // "White blend"
+    return it.variety ? label('wine_variety', it.variety) : label('wine_style', it.style);
+  }
+  return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
+}
+const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
+function dateFact(iso, today) { const a = dayOf(iso); return MONTHS[a.m - 1] + ' ' + a.d + (a.y === dayOf(today).y ? '' : ', ' + a.y); }
+function dateAgo(iso, today) {
+  const ago = dayOf(today).n - dayOf(iso).n;
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? ago + ' days ago' : dateFact(iso, today);
+}
+
+class Component extends DCLogic {
+constructor() {
+super(...arguments);
+this.M = MOTION;
+this.timers = [];
+this.seq = 0;
+this.lockT = null;
+this.build();
+this.state = Object.assign({}, this.state, this.clean());
+this.noop = () => {};
+this.setApp = (el) => { this.appEl = el; if (el) this.applyMotion(el); };
+this.setScroller = (el) => { this.scroller = el; };
+this.setPageEl = (el) => { this.pageEl = el; };
+this.img = {
+ok: (e) => { e.currentTarget.classList.remove('bad'); e.currentTarget.classList.add('in'); },
+bad: (e) => { e.currentTarget.classList.remove('in'); e.currentTarget.classList.add('bad'); }
+};
+}
+
+componentDidMount() {
+this.applyStart(this.props.start ?? 'cellar');
+}
+
+// A changed option draws its own still from a clean start.
+componentDidUpdate(prev) {
+const key = (p) => [p.start, p.ai, p.floor].map((x) => x ?? '').join('|');
+if (!prev || key(prev) === key(this.props)) return;
+this.timers.forEach((t) => { clearTimeout(t); });
+this.timers = [];
+this.setState(this.clean());
+this.applyStart(this.props.start ?? 'cellar');
+}
+
+// the state every still starts from
+clean() {
+return {
+screen: 'cellar', camOut: false, camBase: 0, sheet: null, sheetOut: false,
+aim: 0, locked: -1, quiet: -1, added: -1, bc: -1, torch: false, flash: false,
+strip: [], last: '', resumed: null,
+draft: null, attach: false, kept: null, near: null, known: null, camTried: false,
+tray: [], plus: {}, made: {}, landed: false, page: null, rates: {},
+favs: {}, opened: {}, fixed: {}, asked: {}, ask: null,
+q: '', kind: null, openOnly: false, toast: null, toastOut: false,
+fin: null, finLoad: '', runs: [], drafts: []
+};
+}
+
+// Round A · the states that cannot be reached without a tap. 'cellar' is the page as it opens.
+// Revision · which options are one picture, and what the others draw:
+//   start=cellar, floor=before and ai=reads are the same still: the cellar as it opens, label reading on.
+//   ai=off        the camera with label reading not set up: the shutter keeps the photo and the sheet asks its name
+//   ai=no-camera  the camera did not start: the kit's empty state, in the person's theme
+//   floor=later   the moment after "Finish later": the cellar, a toast naming where it went, the "to finish" row
+applyStart(st) {
+const S = {};
+// what is in flight (needs seed): photos from a burst (one asks "Which one?", one failed, one still being read) and
+// three drafts left for later. Nothing that is already in the cellar waits here (ruling RA-11).
+const flight = () => ({
+runs: this.FLIGHT.runs.map(([item, x, on], i) => ({ id: 'r' + i, item: item, st: x, on: on })),
+drafts: this.FLIGHT.kept.map(([id, how, on], i) => ({ id: 'k' + i, on: on, d: how === 'typed' ? this.typedDraft('', this.items[id].name) : this.fromRead(id, false) }))
+});
+if (st === 'cellar') {
+if (this.floorLater()) {
+const typed = this.FLIGHT.kept.filter((k) => k[1] === 'typed')[0];
+S.drafts = [{ id: 'k0', on: this.TODAY, d: this.typedDraft('', this.items[typed[0]].name) }];
+S.toast = { text: 'Kept in To finish', actText: 'Open', act: () => { this.openFin(); }, hasAct: true };
+} else if ((this.props.ai ?? 'reads') !== 'reads') S.screen = 'cam';
+else return;
+}
+// N-26, ruling RA-2 · a new thing the read was sure of, after its one tap ("Add new"): in the cellar, with one guess
+// (the style) for its own page to ask about
+if (st === 'landed' || st === 'check-details') {
+const id = this.CAST[0].id;
+const m = this.madeOf(this.fromRead(id, false));
+Object.assign(S, { made: { [id]: m }, tray: [{ id: id, how: 'new', tid: 't0' }], landed: true });
+if (st === 'landed') S.toast = { text: 'Added ' + m.v.name, actText: 'Undo', act: () => { this.undoLast(); }, hasAct: true };
+else Object.assign(S, { page: id, ask: { id: id, f: null, total: this.queueOf(m).length, val: '', hide: false, edit: false } });
+}
+// N-26 · a read that is not sure of the name: its line on the strip says "What is it?", and "Finish" opens this sheet
+if (st === 'unsure') {
+const c = this.CAST[2];
+const d = this.fromRead(c.id, false);
+d.key = 'p0';
+Object.assign(S, { screen: 'cam', aim: 2, strip: [{ key: 'p0', item: c.id, photo: this.items[c.id].photo, st: 'check' }], last: 'p0', draft: d, sheet: 'draft' });
+}
+// N-27 · the door, the place, and its other three states
+if (st === 'drafts' || st === 'to-finish') Object.assign(S, flight(), st === 'to-finish' ? { fin: 'page' } : {});
+if (st === 'to-finish-empty') S.fin = 'page';
+if (st === 'to-finish-loading') Object.assign(S, { fin: 'page', finLoad: 'loading' });
+if (st === 'to-finish-error') Object.assign(S, { fin: 'page', finLoad: 'error' });
+// N-27 · resume: "Finish" on the first row's draft. Its sheet opens over To finish and asks only what it stopped on.
+if (st === 'resume') {
+const fl = flight();
+const k = fl.drafts[0];
+Object.assign(S, fl, { fin: 'page', resumed: k.id, draft: this.reopen(Object.assign({}, k.d, { kid: k.id })), sheet: 'draft' });
+}
+// N-25 · the same draft once its back label is read: what the front did not show (the vintage, the strength) is filled in
+if (st === 'back-label') {
+const c = this.CAST[2];
+const d0 = this.fromRead(c.id, false);
+this.guesses(d0).forEach((f) => { d0.conf[f] = ''; d0.ok[f] = true; });
+this.reopen(d0);
+const d = this.withBack(d0);
+d.key = 'p0';
+Object.assign(S, { screen: 'cam', aim: 2, strip: [{ key: 'p0', item: c.id, photo: this.items[c.id].photo, st: 'check' }], last: 'p0', draft: d, sheet: 'draft' });
+}
+this.setState(S);
+}
+
+componentWillUnmount() {
+this.timers.forEach((t) => { clearTimeout(t); });
+this.timers = [];
+}
+
+// ---- movement -------------------------------------------------------------------------------
+
+calm() {
+return typeof window !== 'undefined' && !!window.matchMedia &&
+window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+dur(ms) {
+return this.calm() ? 0 : ms * this.M.slow;
+}
+
+applyMotion(el) {
+const M = this.M;
+const calm = this.calm();
+const ms = (n) => (calm ? 1 : Math.round(n * M.slow)) + 'ms';
+const set = (k, v) => { el.style.setProperty(k, v); };
+set('--d-press', ms(M.press));
+set('--d-photo', ms(M.photoIn));
+set('--d-sheet-in', ms(M.sheetIn));
+set('--d-sheet-out', ms(M.sheetOut));
+set('--d-toast-out', ms(M.toastOut));
+set('--d-land', ms(M.land));
+set('--d-cam', ms(M.camIn));
+set('--d-lock', ms(M.lockSnap));
+set('--d-flash', ms(M.flash));
+set('--d-shim', Math.round(M.shimmer * M.slow) + 'ms');
+set('--e-out', M.ease.out);
+set('--e-in', M.ease.in);
+}
+
+after(ms, fn) {
+const t = setTimeout(() => { this.timers = this.timers.filter((x) => x !== t); fn(); }, ms);
+this.timers.push(t);
+return t;
+}
+
+stop(t) {
+if (!t) return;
+clearTimeout(t);
+this.timers = this.timers.filter((x) => x !== t);
+}
+
+// ---- data -----------------------------------------------------------------------------------
+
+build() {
+// CAST:begin full
+// Generated by E4-Add-bottle.mjs from the full cast (every step's fixture). C rows:
+// [id, kind, maker, name, year, style, abv, country, my stars, photo, qty in HQ, avg, reviews, open, left %, fav, my note, rated on]
+const C = [["7a2e4b23","b","Three Floyds Brewing","3 Floyds Zombie Dust","","Pale ale","6.4","United States",4,"",0,4,1,0,100,0,"","2026-07-12"],["4257be45","c","Morning Signal","Aceh Finca La Ladera","","Dark","","Indonesia",4.5,"",0,4.5,1,0,100,0,{"text":"Would buy again."},"2026-03-12"],["672506b5","b","ÆRØ","ÆRØ India Pale Ale","","India pale ale","5.3","Denmark",4.5,"../photos/x_b003.jpg",0,4.5,1,0,100,0,"","2026-10-04"],["92b7e41c","b","Allagash Brewing Company","Allagash White","","Witbier","5.2","United States",null,"",0,3.5,1,0,100,0,"",""],["a2fb0245","s","Montenegro","Amaro Montenegro","","Amaro, Aperitif & Vermouth","23","Italy",null,"",0,null,0,0,100,0,"",""],["3ff6c1b6","t","Seven Cups","Anxi Tieguanyin Oolong","2025","Oolong","","China",null,"",0,null,0,0,100,0,"",""],["dd09b357","s","Ardcraig","Ardcraig 15 Year Old Single Malt Cask Strength","","Scotch","46","Scotland",null,"",0,null,0,0,100,0,"",""],["91ecca0b","s","Ardcraig","Ardcraig 8 Year Old Single Malt Sherry Cask","","Scotch","46","Scotland",4,"",0,4,1,0,100,0,"","2026-08-04"],["440979eb","b","Augustiner-Bräu","Augustiner Lagerbier Hell","","Helles","5.2","Germany",null,"",0,null,0,0,100,0,"",""],["83401d2c","b","Privatbrauerei Ayinger","Ayinger Celebrator Doppelbock","","Doppelbock","6.7","Germany",null,"",0,null,0,0,100,0,"",""],["9addabed","b","Little Otter Lockworks Brewery","Back Forty Wild Ale","","Wild beer","5.8","United States",3,"",0,3,1,0,100,0,"","2026-08-11"],["02547e34","s","Ballycroft","Ballycroft 12 Year Old Single Pot Still Sherry Cask","","Whiskey","48","Ireland",null,"",0,null,0,0,100,0,"",""],["0dbcd776","w","Barefoot","Barefoot White Zinfandel","","Rose","13.5","United States",3,"../photos/x_w034.jpg",0,3,1,0,100,0,{"text":"Not my style, but well made."},"2026-03-12"],["756583f8","b","Bell's Brewery","Bell's Two Hearted IPA","","India pale ale","7","United States",4,"",0,4,2,0,100,0,"","2026-02-17"],["7a827057","s","Bellacqua","Bellacqua Amaro Riserva","","Amaro, Aperitif & Vermouth","23","Italy",2.5,"",0,2.5,1,0,100,0,{"text":"A bit flat tonight."},"2026-08-22"],["dcf170c8","b","","Bellegems Bruin","","Oud bruin","6.8","Belgium",3.5,"../photos/x_b041.jpg",0,3.8,2,0,100,0,"","2026-03-18"],["39e52ff2","w","Billecart-Salmon","Billecart-Salmon Brut Rosé","","Sparkling","12","France",4.5,"",1,4.3,3,1,50,0,"","2026-03-29"],["9ed6a865","s","Black Heron","Black Heron 18 Year Old Straight Rye","","Whiskey","50","United States",2.5,"",0,2.5,1,0,100,0,"","2026-02-24"],["1f70f5b1","s","Black Heron","Black Heron Straight Rye","","Whiskey","50","United States",5,"",0,5,1,0,100,0,"","2026-03-14"],["c4bf301c","b","","Blanche de Namur","","Witbier","4.5","Belgium",5,"../photos/x_b013.jpg",0,5,1,0,100,0,"","2025-12-15"],["85691f57","w","Bodega Arrieta","Bodega Arrieta Ladera Norte","2015","Red","14.5","Argentina",5,"",0,5,1,0,100,0,"","2026-02-28"],["d4d8668e","w","Bodegas Montalbán","Bodegas Montalbán Reserva Familiar","2022","Red","13.5","Spain",3,"",0,3,1,0,100,0,{"text":"I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes. Worth the price, though only just; I would pick it again for a dinner rather than for an ordinary weeknight. We drank it with roast chicken and a sharp cheddar and it held its own against both without getting lost. Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour."},"2026-01-18"],["147032c8","w","Bodegas Rocamora","Bodegas Rocamora Alto de la Cruz","2023","White","14.5","Spain",4,"",0,4,1,0,100,0,"","2026-08-13"],["f4b8a9e3","b","Boon","Boon Oude Geuze Mariage Parfait","","Geuze","8","Belgium",null,"../photos/x_b051.jpg",0,3,1,0,100,0,"",""],["77b651d7","b","Ironweed Kettle Brewing Company","Brass Lantern Pale Ale","","Pale ale","5.6","United States",3,"",0,3,1,0,100,0,{"text":"The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain. I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes."},"2025-12-10"],["6b7649b4","s","Buffalo Trace Distillery","Buffalo Trace Kentucky Straight Bourbon","","Bourbon","45","United States",3.5,"",0,4,3,0,100,0,"","2026-04-29"],["1618d626","w","California Square","California Square Paso Robles Red Blend","2012","Red","12","United States",null,"../photos/x_w022.jpg",0,null,0,0,100,0,"",""],["2e74ce96","s","Campari","Campari","","Amaro, Aperitif & Vermouth","24","Italy",3.5,"",0,3.5,2,0,100,0,"","2026-01-08"],["f6a04340","b","Brasserie Cantillon","Cantillon Gueuze 100% Lambic Bio","","Geuze","5.5","Belgium",4.5,"",0,4.5,1,0,100,0,{"text":"Lemon, hay and barnyard. Pure."},"2026-09-24"],["ae88231b","s","Fratelli Branca","Carpano Antica Formula","","Amaro, Aperitif & Vermouth","16.5","Italy",null,"",0,null,0,0,100,0,"",""],["9e8b8c9f","s","Casa Valdefrío","Casa Valdefrío Tequila Añejo","","Tequila","40","Mexico",3,"",0,3,1,0,100,0,{"text":"Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour. The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain."},"2026-05-21"],["237cb088","w","Cascina Tessaro","Cascina Tessaro Vigna Alta","2016","Red","12.5","Italy",4,"",1,4,1,0,100,0,"","2026-10-02"],["dcc57174","t","Darjeeling Tea Boutique","Castleton First Flush Darjeeling","2026","Black","","India",4.5,"",0,4.5,1,0,100,0,{"text":"Muscatel bright, almost no astringency."},"2026-07-09"],["14765870","w","Bodega Catena Zapata","Catena Zapata Malbec Argentino","2019","Red","13.5","Argentina",4,"",1,4,4,1,70,0,"","2026-05-05"],["2c6bf040","w","Château Delorme","Château Delorme Les Pierres Hautes","2013","Dessert","14.5","France",3.5,"",0,3.5,1,0,100,0,{"text":"Needs another year."},"2026-11-26"],["b041c462","w","Château Guiraud","Château Guiraud Sauternes","2015","Dessert","13.5","France",null,"",1,null,0,1,60,0,"",""],["9f8fd2dd","w","Château Kfardane","Château Kfardane Cuvée des Cèdres","2015","Red","12","Lebanon",3.5,"",1,3.3,2,0,100,0,{"text":"A bit flat tonight."},"2026-09-06"],["12b49ae0","w","Château Les Arromans","Château Les Arromans Entre-Deux-Mers","2011","White","13.5","France",3.5,"../photos/x_w018.jpg",0,3.5,1,0,100,0,"","2026-10-29"],["1abc9782","w","Château Magneau","Château Magneau Graves","2011","White","12.5","France",4.5,"../photos/x_w000.jpg",0,4.5,1,0,100,0,"","2026-03-21"],["5b8b51a9","w","Château Maucourt","Château Maucourt Terrasses du Midi","2017","Dessert","13.5","France",3,"",1,3,1,0,100,0,{"text":"Lovely with dinner."},"2026-07-17"],["e7a4a17f","w","Château Musar","Château Musar Rouge","2016","Red","14","Lebanon",4.5,"",1,4.3,3,0,100,0,{"text":"Volatile in the best way — dried cherry, leather, cedar."},"2026-01-14"],["a26dc912","w","Château Qanafar","Château Qanafar Rouge","","Red","14","Lebanon",null,"",0,null,0,0,100,0,"",""],["36dd60c4","s","Chattanooga Whiskey Co.","Chattanooga Whiskey 1816 Reserve","","Whiskey","45","United States",4.5,"../photos/x_s029.jpg",0,4.5,1,0,100,0,"","2026-07-21"],["aaf2e6e0","w","Clos Brévannes","Clos Brévannes Terrasses du Midi","2025","White","12.5","France",3.5,"",0,3.5,1,0,100,0,"","2026-07-17"],["749f31ae","w","Clos Delorme","Clos Delorme Vieilles Vignes Cuvée Réservée Lieu-dit Les Grandes Côtes Élevé en Fût de Chêne","2024","White","13","France",4,"",0,4,1,0,100,0,{"text":"Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour. The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain. I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes. Worth the price, though only just; I would pick it again for a dinner rather than for an ordinary weeknight."},"2026-01-19"],["dc9c67ed","w","Clos Ferrandière","Clos Ferrandière Vieilles Vignes","2024","White","14","France",5,"",0,5,2,0,100,0,{"text":"Would buy again."},"2026-11-15"],["4f8e6519","w","Clos Floridène","Clos Floridène Graves","2011","White","14","France",3,"../photos/x_w012.jpg",0,2.3,2,0,100,0,"","2026-01-05"],["d0a6bf5c","w","Cloudy Bay","Cloudy Bay Sauvignon Blanc","2023","White","13.5","New Zealand",3.5,"",1,3.8,2,1,40,0,"","2026-07-18"],["644098db","c","Intelligentsia","Colombia Huila Geisha","","Light","","Colombia",4.5,"",0,4.5,1,0,100,0,"","2026-09-21"],["dbbc166f","b","Coopers Brewery","Coopers Best Extra Stout","","Stout","6.3","Australia",4.5,"../photos/x_b031.jpg",0,4.5,1,0,100,0,"","2026-07-19"],["c409a15f","b","Copper Lockworks Brewing Company","Corn Moon Wit","","Witbier","5.1","United States",4.5,"",0,4,2,0,100,0,"","2026-07-20"],["02caef13","s","Tequila Corralejo","Corralejo Blanco","","Tequila","38","Mexico",null,"../photos/x_s013.jpg",1,null,0,0,100,0,"",""],["1feb25ea","s","Tequila Corralejo","Corralejo Reposado","","Tequila","38","Mexico",5,"../photos/x_s007.jpg",0,5,1,0,100,0,"","2026-07-23"],["e43b40a7","b","Ridgeback Ferry Brewery","Cut Bank Hefeweizen","","Hefeweizen","5.3","United States",3.5,"",0,3.5,1,0,100,0,{"text":"Bright, clean, gone fast."},"2026-11-22"],["59e0e3e6","t","","Dark Roast Oolong","2025","Black","","India",4,"../photos/x_t008.jpg",0,4,1,0,100,0,{"text":"Needs another year."},"2026-08-10"],["074b36aa","k","Asahi Shuzo","Dassai 45 Junmai Daiginjo","","Junmai daiginjo","16","Japan",4.5,"",0,4.5,2,0,100,0,"","2026-08-15"],["caa96c26","s","Del Maguey","Del Maguey Vida Mezcal","","Mezcal","42","Mexico",null,"",0,null,0,0,100,0,"",""],["b799be91","b","Quiet Barn Brewing Company","Dog Days","","Witbier","5.1","United States",5,"",1,5,1,0,100,0,"","2026-06-06"],["72e4f7e0","b","Ironweed Signal Brewing Company","Dog Days Pale Ale","","Pale ale","5.6","United States",3,"",0,3,1,0,100,0,"","2026-04-08"],["72277925","w","Domaine Ferrandière","Domaine Ferrandière Coteau des Fées","2016","Dessert","14","France",null,"",0,null,0,0,100,0,"",""],["24765b04","w","Domaine Tempier","Domaine Tempier Bandol Rouge","2018","Red","14","France",4.5,"",1,3.8,3,0,100,0,"","2026-09-30"],["bbdec5e7","w","Dr. Loosen","Dr. Loosen Blue Slate Riesling Kabinett","2021","White","8","Germany",4,"",1,3.7,3,0,100,0,"","2026-06-11"],["8d7e510e","b","","Draught Pils","","Pilsener pilsner pils","5.1","Germany",4,"../photos/x_b015.jpg",1,4,1,0,100,0,{"text":"Would buy again."},"2026-03-28"],["83107442","b","","Draught Stout","","Stout","5.6","Ireland",3,"../photos/x_b023.jpg",0,3,1,0,100,0,"","2026-04-08"],["47480936","b","Duvel Moortgat","Duvel","","Blonde ale","8.5","Belgium",null,"",0,4,1,0,100,0,"",""],["ed600bb3","w","Enebral","Enebral Tinta de Toro","2009","Red","13.5","Spain",5,"../photos/x_w028.jpg",0,5,1,0,100,0,"","2026-09-19"],["acc4f443","c","Counter Culture Coffee","Ethiopia Yirgacheffe Kochere","","Light","","Ethiopia",4.5,"",0,4.5,1,0,100,1,{"text":"Jasmine and bergamot; tea-like body on a V60."},"2026-10-28"],["aa7b792e","b","Tall Pines Barn Brewing Company","Fence Line Hefeweizen","","Hefeweizen","5.3","United States",3,"",0,3,1,0,100,0,"","2026-06-25"],["daac5f5f","w","Finca Valdefrío","Finca Valdefrío Alto de la Cruz","2016","Red","13.5","Argentina",3.5,"",0,3.5,1,0,100,0,{"text":"Bright, clean, gone fast."},"2026-10-24"],["8c1a8888","s","Tequila Fortaleza","Fortaleza Blanco Tequila","","Tequila","40","Mexico",4.5,"",0,3.8,2,0,100,0,"","2026-03-23"],["02ef0ac5","b","Founders Brewing Co.","Founders Breakfast Stout","","Stout","8.3","United States",null,"",0,null,0,0,100,0,"",""],["e11f6829","s","Fratelli Tessaro","Fratelli Tessaro Amaro Riserva","","Amaro, Aperitif & Vermouth","23","Italy",4,"",0,4,1,0,100,0,"","2026-05-03"],["18934689","s","Glen Ostavel","Glen Ostavel 15 Year Old Single Malt Port Finish","","Scotch","46","Scotland",4,"",0,4.3,2,0,100,0,"","2026-03-17"],["3dbb3699","b","Głoger","Głoger Wilczy Dół","","Pale ale","5.3","Poland",null,"../photos/x_b047.jpg",0,null,0,0,100,0,"",""],["99ca1f78","c","Gold Emblem","Gold Emblem French Vanilla","","Light","","Indonesia",4,"../photos/x_c009.jpg",0,3.5,2,0,100,0,"","2026-07-16"],["07a4f2bc","c","Kickapoo Coffee","Guatemala Huehuetenango","","Medium","","Guatemala",null,"",0,4,1,0,100,0,"",""],["00595901","b","Guinness","Guinness Draught","","Stout","4.2","Ireland",3,"",0,3.3,3,0,100,0,"","2026-06-08"],["1dc4cf30","c","Ostavel & Sons Roasting Co.","Guji Hambela Finca La Ladera","","Light","","Ethiopia",4.5,"",0,4.5,1,0,100,0,"","2026-09-04"],["9b142269","c","Ostavel & Sons Roasting Co.","Guji Hambela Small Holders Lot","","Light","","Ethiopia",null,"",0,null,0,0,100,0,"",""],["88eebfeb","w","Hallowell Cellars","Hallowell Cellars Hillside","2021","Red","12.5","United States",4,"",0,4,1,0,100,0,"","2026-09-13"],["69c7489c","b","Driftless Kettle Brewing Company","Hay Loft Pale Ale","","Pale ale","5.6","United States",3.5,"",0,3.5,1,0,100,0,"","2026-01-28"],["7e9d991c","b","Ironweed Kettle Brewing Company","Hay Loft Pils","","Pilsener pilsner pils","4.8","United States",4,"",0,4,1,0,100,0,"","2026-08-22"],["ac3d15c4","s","Hendrick's","Hendrick's Gin","","Gin","41.4","Scotland",null,"../photos/x_s001.jpg",0,null,0,0,100,0,"",""],["f3e49d85","b","Hill Farmstead Brewery","Hill Farmstead Edward","","Pale ale","5.2","United States",4.5,"",0,4.5,1,0,100,0,"","2026-08-18"],["f373b1a5","k","Hoshizora Shuzo","Hoshizora Nama Genshu Yukidoke","","Namazake","16","Japan",5,"",0,5,1,0,100,0,{"text":"Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour. The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain."},"2026-06-29"],["0181bccd","k","Hoshizora Shuzo","Hoshizora Tokubetsu Honjozo Kawaishi","","Tokubetsu honjozo","16","Japan",4,"",0,4,1,0,100,0,"","2026-01-30"],["ccf70e5c","k","Hoshizora Shuzo","Hoshizora Tokubetsu Honjozo Yukidoke","","Tokubetsu honjozo","16","Japan",3,"",0,3,1,0,100,0,{"text":"Lovely with dinner."},"2026-04-21"],["478e0edf","w","","House Red","","Red","14","United States",4,"../photos/x_w048.jpg",0,4,1,0,100,0,{"text":"A bit flat tonight."},"2026-01-17"],["033c06e5","w","Kantina Kokomani","Kantina Kokomani Shesh i Zi","2009","Red","14","Albania",3.5,"../photos/x_w044.jpg",0,3.5,1,0,100,0,{"text":"Opened for a friend's birthday."},"2026-08-11"],["d6e229bb","s","Kasser Distillers Products Corp.","Kasser's 51 American Whiskey","","Whiskey","43","United States",3,"../photos/x_s027.jpg",0,3,1,0,100,0,{"text":"Shared on the porch."},"2026-03-03"],["6464d699","s","","Kentucky Bourbon","","Bourbon","48","United States",null,"../photos/x_s023.jpg",0,null,0,0,100,0,"",""],["80035673","c","Ruby Coffee Roasters","Kenya Nyeri Gatomboya AA","","Light","","Kenya",null,"",0,null,0,0,100,0,"",""],["213d6728","k","Kikusui Sake Co.","Kikusui Funaguchi Nama Genshu","","Namazake","16","Japan",null,"",0,null,0,0,100,0,"",""],["37fd45bf","s","Kilbrannon","Kilbrannon 10 Year Old Single Pot Still","","Whiskey","48","Ireland",5,"",0,5,1,0,100,0,"","2026-02-09"],["92020ebd","b","Burnt Orchard Lockworks Brewing Company","Kingfisher Pils","","Pilsener pilsner pils","4.8","United States",5,"",0,5,1,0,100,0,{"text":"A bit flat tonight."},"2026-10-04"],["78f95f00","c","Morning Signal","Kirinyaga Finca La Ladera","","Light","","Kenya",3.5,"",0,3.5,1,0,100,0,{"text":"Opened for a friend's birthday."},"2026-09-29"],["83287780","k","Asahi-Shuzo Niigata","Kubota Senju Ginjo","","Ginjo","16","Japan",null,"",0,null,0,0,100,0,"",""],["a703761e","s","Lagavulin","Lagavulin 16 Year Old","","Scotch","43","Scotland",4.5,"",0,3.8,2,0,100,1,{"text":"Campfire and sea spray, long sweet finish."},"2026-06-05"],["db8e0045","w","R. López de Heredia","López de Heredia Viña Tondonia Blanco Reserva","2011","White","12.5","Spain",4.5,"",1,4.7,3,0,100,0,"","2026-11-03"],["db31991b","k","Mizuhara Shuzo","Mizuhara Tokubetsu Honjozo Hatsuhi","","Tokubetsu honjozo","16","Japan",2.5,"",0,2.5,1,0,100,0,"","2026-08-28"],["2d96e175","k","Mizuhara Shuzo","Mizuhara Tokubetsu Honjozo Kawaishi","","Tokubetsu honjozo","16","Japan",4.5,"",0,4.5,1,0,100,0,"","2026-09-17"],["7bc93d48","b","Northbound Kettle Brewing Company","Morning Fog","","Pilsener pilsner pils","4.8","United States",4.5,"",0,4.5,1,0,100,0,{"text":"Compared with the last bottle from the same producer this one is rounder and less angular, which I prefer. Poured a little too cold at first, so the first glass was tight and mostly acid, but it opened up beautifully over an hour. The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain. I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes."},"2026-11-18"],["c0382ff2","b","Ironweed Lockworks Brewing Company","Morning Fog Wild Ale","","Wild beer","5.8","United States",3,"",0,3,2,0,100,0,{"text":"Needs another year."},"2026-02-20"],["2fff1fce","w","Bodegas Muga","Muga Reserva Rioja","2019","Red","14","Spain",3.5,"",1,3.8,3,0,100,0,"","2026-02-20"],["f804c369","c","Lantern Coffee Roasters","Nariño Finca El Mirador","","Light","","Colombia",4,"",0,4,1,0,100,0,"","2026-05-21"],["ea3d38d1","b","Nevel","Nevel Minne","","Wild beer","5.8","Netherlands",null,"../photos/x_b009.jpg",0,null,0,0,100,0,"",""],["353d3595","b","New Glarus Brewing Co.","New Glarus Spotted Cow","","Cream ale","4.8","United States",3.5,"",0,3.8,3,0,100,0,"","2026-07-15"],["41feeb5b","b","Burnt Orchard Lockworks Brewery","Night Swim","","Hefeweizen","5.3","United States",4.5,"",0,4.5,1,0,100,0,"","2026-05-31"],["6d0a7d50","b","Northbound Barn Brewing Company","Night Swim Hefeweizen","","Hefeweizen","5.3","United States",3,"",0,3,1,0,100,0,{"text":"Too sweet for me."},"2026-03-25"],["14853534","b","North Coast Brewing Co.","North Coast Old Rasputin","","Stout","9","United States",null,"",0,4.5,1,0,100,0,"",""],["096ce359","w","Bodega Norton","Norton Reserva Malbec","2006","Red","12","Argentina",3.5,"../photos/x_w004.jpg",1,3.5,1,0,100,0,{"text":"A bit flat tonight."},"2026-06-23"],["1a9d0910","b","Lantern Signal Brewing Company","Old Glory Hefeweizen","","Hefeweizen","5.3","United States",3,"",0,3,1,0,100,0,{"text":"Better than last time."},"2026-06-01"],["963bc134","s","Old Lockworks","Old Lockworks 8 Year Old Straight Bourbon Single Barrel","","Bourbon","50","United States",null,"",1,null,0,1,60,0,"",""],["36b6da2e","b","Brasserie d'Orval","Orval","","Pale ale","6.2","Belgium",4.5,"",0,4.7,3,0,100,0,"","2026-01-11"],["6d63a79d","c","Panera Bread","Panera Bread Light Roast","","Light","","Guatemala",4,"../photos/x_c007.jpg",0,4,1,0,100,0,"","2026-10-31"],["feb8993d","b","Petrus","Petrus Oud Bruin","","Oud bruin","4.9","Belgium",4.5,"../photos/x_b025.jpg",1,4.5,1,0,100,0,{"text":"Would buy again."},"2026-04-22"],["3cdad913","b","Plzeňský Prazdroj","Pilsner Urquell","","Pilsener pilsner pils","4.4","Czech Republic",3.5,"",0,2.8,2,0,100,0,"","2026-03-26"],["1461d68d","s","Pinebluff","Pinebluff 18 Year Old Straight Rye Bottled in Bond","","Whiskey","50","United States",3.5,"",0,3.5,1,0,100,0,{"text":"Shared on the porch."},"2026-08-13"],["6b249ee4","s","Plantation","Plantation 3 Stars Rum","","Rum","41.2","Barbados",null,"",0,null,0,0,100,0,"",""],["1260b1f4","b","Russian River Brewing Company","Pliny the Elder","","India pale ale","8","United States",4.5,"",0,4,3,0,100,0,{"text":"Still the benchmark for a West Coast double IPA."},"2026-09-27"],["9fe939dd","b","Ridgeback Barn Brewing Company","Pocket Change","","Hefeweizen","5.3","United States",3.5,"",0,3.5,1,0,100,0,"","2026-08-13"],["202ea088","b","Saltmarsh Foundry Brewing Company","Pocket Change Wild Ale","","Wild beer","5.8","United States",4,"",0,4,1,0,100,0,{"text":"Would buy again."},"2026-05-10"],["c19362dc","w","Popov","Popov Sauvignon Blanc","","White","12","North Macedonia",4.5,"../photos/x_w050.jpg",0,4.5,1,0,100,0,{"text":"Opened for a friend's birthday."},"2026-09-30"],["ab0e7cef","b","Copper Kettle Brewing Company","Porch Light","","Pilsener pilsner pils","4.8","United States",4,"",0,4,1,0,100,0,{"text":"Would buy again."},"2025-12-16"],["c72519bb","w","Produttori del Barbaresco","Produttori del Barbaresco","2017","Red","14","Italy",4,"",1,4.3,3,0,100,0,"","2026-08-24"],["a4c2ca8a","w","Quillan Cellars","Quillan Cellars Hillside","2022","White","12.5","New Zealand",null,"",0,null,0,0,100,0,"",""],["f33168d4","s","Redbreast","Redbreast 12 Year Old","","Whiskey","40","Ireland",4.5,"",0,4.5,1,0,100,0,"","2026-02-14"],["79a67bbf","w","Ridge Vineyards","Ridge Lytton Springs","2019","Red","14.5","United States",4.5,"",2,4,4,0,100,1,{"text":"Brambly, peppery, and somehow still fresh. The house red for a reason."},"2026-11-06"],["b6201fc4","s","Heaven Hill","Rittenhouse Straight Rye Whisky","","Whiskey","50","United States",null,"",0,null,0,0,100,0,"",""],["73333593","b","Rock Leopard","Rock Leopard Step Up Stout","","Stout","5.3","United Kingdom",4,"../photos/x_b001.jpg",0,4,1,0,100,0,"","2026-09-25"],["c0a2032d","s","Ron Zacapa","Ron Zacapa Centenario XO","","Rum","40","Guatemala",2.5,"../photos/x_s003.jpg",0,2.5,1,0,100,0,{"text":"Better than last time."},"2026-10-14"],["71254f26","b","Badische Staatsbrauerei Rothaus","Rothaus Hefe Weizen Zäpfle","","Hefeweizen","5.4","Germany",2.5,"../photos/x_b005.jpg",0,2.5,2,0,100,0,"","2026-11-13"],["0636310e","b","Brasserie Dupont","Saison Dupont","","Saison","6.5","Belgium",4.5,"",0,4.5,3,0,100,1,"","2026-05-02"],["31c4aa18","s","Saltmarsh","Saltmarsh Dry Gin Navy Strength","","Gin","42","Scotland",3,"",0,3.3,2,0,100,0,{"text":"Better than last time."},"2026-08-29"],["0052f6a4","t","Hillside Tea Traders","Second Flush Estate Black, 2022 Harvest","2022","Black","","India",null,"",0,null,0,0,100,0,"",""],["c2fd7fb6","t","Paper Lantern Teas","Second Flush Estate Black, 2023 Harvest","2023","Black","","India",5,"",1,5,1,0,100,0,"","2026-05-27"],["40f5bda5","t","Quiet Leaf Tea Co.","Shaded Gyokuro, 2022 Harvest","2022","Green","","Japan",5,"",0,5,1,0,100,0,{"text":"The finish goes on for a long time and leaves a faint bitterness that makes you want the next sip. On the second day it had faded a little, so this is one to finish the night you open it. There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain. I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes."},"2026-08-05"],["a54ac82c","t","Paper Lantern Teas","Shaded Gyokuro, 2023 Harvest","2023","Green","","Japan",3.5,"",0,3.5,1,0,100,0,{"text":"Would buy again."},"2026-01-12"],["abc70c27","t","Hillside Tea Traders","Shaded Gyokuro, 2024 Harvest","2024","Green","","Japan",4,"",0,4,1,0,100,0,{"text":"Better than last time."},"2026-01-09"],["b3cbfbea","t","Quiet Leaf Tea Co.","Shaded Gyokuro, 2025 Harvest","2025","Green","","Japan",4.5,"",0,4.5,1,0,100,0,"","2026-10-30"],["bbbb677b","b","Sierra Nevada Brewing Co.","Sierra Nevada Pale Ale","","Pale ale","5.6","United States",null,"",0,3.5,1,0,100,0,"",""],["9d45103a","b","Saltmarsh Ferry Brewing Company","Sleeper Car Doppelbock","","Doppelbock","7.4","United States",5,"",0,5,1,0,100,0,{"text":"A bit flat tonight."},"2026-07-20"],["7d605aa6","b","Driftless Signal Brewing Company","Slow Ferry","","Cream ale","4.9","United States",4,"",0,4,1,0,100,0,{"text":"Lovely with dinner."},"2026-06-30"],["10e0d8f1","b","Tall Pines Ferry Brewing Company","Slow Ferry Helles","","Helles","5","United States",4,"",0,4,1,0,100,0,{"text":"Would buy again."},"2026-01-21"],["f32bf9f3","b","Driftless Lockworks Brewing Company","Snow Day Hefeweizen","","Hefeweizen","5.3","United States",null,"",0,null,0,0,100,0,"",""],["da350ca8","w","Tenuta Marchetti-Orsoni","Tenuta Marchetti-Orsoni Riserva del Fondatore","2020","Red","13.5","Italy",2.5,"",0,2.5,1,0,100,0,{"text":"Too sweet for me."},"2026-01-06"],["d53f8e14","w","","Tom Thomson White Canoe","2018","White","13","Canada",4,"../photos/x_w038.jpg",0,3.5,2,0,100,0,"","2026-02-12"],["dcc1fc17","b","Tree House Brewing Company","Tree House Julius","","India pale ale","6.8","United States",4.5,"",0,4.5,2,0,100,0,"","2026-10-31"],["67e583c4","s","Tres Cerros","Tres Cerros Tequila Reposado","","Tequila","40","Mexico",5,"",0,5,1,0,100,0,"","2026-02-07"],["59287339","k","Tsukinoya Shuzo","Tsukinoya Junmai Daiginjo Aki no Tsuki","","Junmai daiginjo","16","Japan",4,"",0,4,1,0,100,0,"","2026-08-26"],["a75f16c1","w","Varenne & Fils","Varenne & Fils Brut Réserve","2024","Sparkling","12","France",3,"",0,3,1,0,100,0,"","2026-06-16"],["f7338c33","c","Victor Allen's","Victor Allen's Morning Blend","","Light","","Colombia",4.5,"../photos/x_c001.jpg",0,4.5,1,0,100,0,"","2026-04-06"],["3c83c821","w","Vietti","Vietti Barbera d'Asti Tre Vigne","2021","Red","14","Italy",null,"",1,null,0,0,100,0,"",""],["6d29ef7d","w","Viña Don Francisco","Viña Don Francisco Grand Coupage","1996","White","13","Chile",4.5,"../photos/x_w014.jpg",1,4.5,1,0,100,0,"","2026-10-28"],["dee9f9bc","w","Viñedos Montalbán","Viñedos Montalbán Viñas Viejas","2019","Red","13","Spain",4.5,"",1,4.5,1,0,100,0,"","2026-06-23"],["6eb51d62","w","Viñedos Rocamora","Viñedos Rocamora Viñas Viejas","2022","Red","14","Spain",3.5,"",0,3.5,1,0,100,0,{"text":"Shared on the porch."},"2026-06-03"],["4651d5dd","b","Vogelsberger","Vogelsberger Naturbursche Helles","","Helles","4.3","Germany",4,"../photos/x_b059.jpg",0,4,1,0,100,0,"","2026-09-22"],["7e098b00","b","Bayerische Staatsbrauerei Weihenstephan","Weihenstephaner Hefeweissbier","","Hefeweizen","5.4","Germany",4,"",0,4,2,0,100,0,"","2026-08-21"],["54ef5112","w","Weingut Lindenhof","Weingut Lindenhof Alte Reben","2023","White","13","Germany",5,"",1,5,1,0,100,0,{"text":"Better than last time."},"2026-03-28"],["ba61be24","w","Weingut Lindenhof","Weingut Lindenhof Kabinett trocken","2022","White","12","Germany",3.5,"",1,3.5,1,0,100,0,{"text":"Would buy again."},"2026-08-20"],["d0054415","b","","Wheat Beer on Draught","","Hefeweizen","6.2","Germany",null,"../photos/x_b019.jpg",0,null,0,0,100,0,"",""],["9a7e1705","b","Northbound Kettle Brewing Company","Wild Plum Flanders Red","","Flanders red ale","6.2","United States",4.5,"",0,4.5,1,0,100,0,{"text":"There is a savoury edge under the fruit that I did not expect, something like dried herbs and warm stone after rain. I bought two of these on a whim at the shop and I am glad I kept one back to see how it changes. Worth the price, though only just; I would pick it again for a dinner rather than for an ordinary weeknight. We drank it with roast chicken and a sharp cheddar and it held its own against both without getting lost."},"2026-04-07"],["4294ca5b","w","Woodward Canyon","Woodward Canyon Dry White Riesling","2006","White","13.5","United States",5,"../photos/x_w030.jpg",0,5,1,0,100,0,{"text":"Too sweet for me."},"2026-08-06"],["ef043267","b","Wunderbraeu","Wunderbraeu Helles","","Helles","6.4","Germany",3.5,"../photos/x_b035.jpg",0,3.5,1,0,100,0,{"text":"Bright, clean, gone fast."},"2026-09-02"],["efad197e","t","Seven Cups","Xi Hu Long Jing Dragonwell","2026","Green","","China",4,"",0,4,2,0,100,0,"","2026-06-02"],["97d81808","t","Yunnan Sourcing","Yunnan Sheng Pu-erh Cake","2015","Pu-erh","","China",null,"",0,null,0,0,100,0,"",""],["374eaba6","w","Zlatan Otok","Zlatan Otok Zlatan Crljenak","2013","Red","14","Croatia",2.5,"../photos/x_w008.jpg",0,2.5,1,0,100,0,{"text":"Better than last time."},"2026-10-15"]];
+const H = {"b":{"m":["Copper Lockworks Brewing Company","Northbound Barn Brewing Company","Quiet Barn Brewing Company","Rock Leopard","Tall Pines Ferry Brewing Company","Badische Staatsbrauerei Rothaus","Copper Kettle Brewing Company","Driftless Kettle Brewing Company"],"s":["Hefeweizen","Pale ale","Pilsener pilsner pils","Stout","Helles","Witbier","Oud bruin","Wild beer"],"c":["United States","Germany","Belgium","Ireland","United Kingdom","Australia"],"a":["4.8","4.9","5.1","5.3","5.6","5.8"]},"w":{"m":["Weingut Lindenhof","Cascina Tessaro","Bodega Norton","Château Kfardane","Château Maucourt","Quillan Cellars","Bodega Arrieta","Château Magneau"],"s":["Red","White","Dessert","Sparkling","Rose"],"c":["France","Spain","Argentina","Italy","United States","Germany"],"a":["12","12.5","13","13.5","14","14.5"]},"s":{"m":["Ardcraig","Bellacqua","Tequila Corralejo","Ballycroft","Black Heron","Glen Ostavel","Kasser Distillers Products Corp.","Kilbrannon"],"s":["Whiskey","Amaro, Aperitif & Vermouth","Scotch","Tequila","Bourbon","Rum","Gin","Mezcal"],"c":["United States","Scotland","Italy","Mexico","Ireland","Guatemala"],"a":["23","38","40","46","48","50"]},"c":{"m":["Ostavel & Sons Roasting Co.","Morning Signal","Counter Culture Coffee","Gold Emblem","Intelligentsia","Lantern Coffee Roasters","Panera Bread","Ruby Coffee Roasters"],"s":["Light","Dark"],"c":["Ethiopia","Colombia","Indonesia","Kenya","Guatemala"],"a":[]},"t":{"m":["Quiet Leaf Tea Co.","Hillside Tea Traders","Paper Lantern Teas","Seven Cups","Darjeeling Tea Boutique","Yunnan Sourcing"],"s":["Green","Black","Oolong","Pu-erh"],"c":["Japan","India","China"],"a":[]},"k":{"m":["Hoshizora Shuzo","Mizuhara Shuzo","Asahi Shuzo","Asahi-Shuzo Niigata","Kikusui Sake Co.","Tsukinoya Shuzo"],"s":["Tokubetsu honjozo","Junmai daiginjo","Namazake","Ginjo"],"c":["Japan"],"a":["16"]}};
+const N = {"kind":{"b":3,"w":21,"s":2,"c":0,"t":1,"k":0},"open":5};
+const HQ = "Home Cellar";
+const ME_INI = "T";
+const FRESH = {"f4b8a9e3":1,"1618d626":1};
+const AIM = [{"id":"f4b8a9e3","how":"new","cap":"New","code":"none"},{"id":"02caef13","how":"plus","cap":"In cellar","code":"none"},{"id":"1618d626","how":"poor","cap":"Poor read","code":"miss"},{"id":"672506b5","how":"had","cap":"Had it","code":"none"}];
+const READS = {"f4b8a9e3":{"from":"label","kind":"sure","f":{"name":"sure","maker":"sure","style":"likely","abv":"sure","country":"sure"},"alt":["Hefeweizen","Pale ale","Pilsener pilsner pils","Stout"]},"1618d626":{"from":"label","kind":"sure","f":{"name":"likely","maker":"sure","style":"sure","country":"sure"}}};
+// Round A · needs seed: what is in flight (N-27). Every id is a cast item, so names, makers, styles and photos
+// are the cast's. Only the state of each and its date are this board's choice. Revision: nothing that is already in
+// the cellar is in flight (ruling RA-11), so the `saved` list is gone.
+const TODAY = "2026-12-02";
+const FLIGHT = { runs: [["1feb25ea","needs","2026-12-02"],["672506b5","failed","2026-12-02"],["59e0e3e6","reading","2026-12-02"]],
+  kept: [["1618d626","read","2026-12-01"],["f4b8a9e3","read","2026-11-30"],["7e9d991c","typed","2026-11-24"]] };
+// CAST:end
+this.HQ = HQ;
+this.TODAY = TODAY;
+this.FLIGHT = FLIGHT;
+this.ME_INI = ME_INI;
+this.H = H;
+this.N = N;
+// Kinds in the order bottles are added most.
+this.KORDER = ['b', 'w', 's', 'c', 't', 'k'];
+this.WORD = { b: 'Beer', w: 'Wine', s: 'Spirit', c: 'Coffee', k: 'Sake', t: 'Tea' };
+this.GLYPH = {
+b: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+w: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+s: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+c: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+k: 'M5 8h14l-2 11H7zM5 8l2-3h10l2 3',
+t: 'M5 11h11v3a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 12h1.5a2 2 0 0 1 0 4H16M8 4c-1 1.2 1 2 0 3.5M12 4c-1 1.2 1 2 0 3.5'
+};
+this.ICON = {
+cam: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+code: 'M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12',
+type: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+lib: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01',
+glass: 'M6 4h12l-1.5 16h-9zM6.6 10h10.8',
+bottle: 'M10 3h4v4l2 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9l2-3zM8 14h8',
+spk: 'M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5',
+off: 'M3 3l18 18M11 3l1.9 5.6 5.6 1.9-3.2 1.1M9.1 9.1l-5.6 1.4 5.6 1.9L11 18l1.4-4.2',
+camOff: 'M3 3l18 18M9.5 5H15l2 3h3v10.5M17.5 19H4V8h3.5M10.3 10.6a3.5 3.5 0 0 0 4.6 4.8',
+todo: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01',
+check: 'M5 12.5l4.5 4.5L19 7.5',
+ask: 'M9.2 9.2a2.9 2.9 0 1 1 4.3 2.5c-.9.5-1.5 1.1-1.5 2.1M12 17.4h.01'
+};
+this.SP = 'M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z';
+this.MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+this.items = {};
+C.forEach((r) => {
+this.items[r[0]] = { id: r[0], kind: r[1], maker: r[2], name: r[3], year: r[4], style: r[5], abv: r[6], country: r[7],
+stars: r[8], photo: r[9], qty: r[10], avg: r[11], revN: r[12], open: !!r[13], left: r[14], fav: !!r[15], note: r[16] && r[16].text ? r[16].text : (r[16] || ''), ratedOn: r[17] };
+});
+// Two drinks not in this cellar today are re-enacted as first adds: they start out of the
+// catalog too, and come back when added.
+this.FRESH = FRESH;
+Object.keys(this.FRESH).forEach((id) => {
+Object.assign(this.items[id], { stars: null, avg: null, revN: 0, note: '', ratedOn: '', fav: false, open: false });
+});
+// What the simulated camera can point at. `code`: hit = a barcode the catalog knows, miss = a
+// barcode it does not, none = no barcode in the frame.
+this.CAST = AIM;
+// What the label read returns, per field: sure (read), likely (a guess), or nothing (not read).
+// The values are the item's real data; only the confidence is this board's choice.
+this.READS = READS;
+// What a kind usually carries. Revision: none of it stops an add; what is missing is asked on the item's own page.
+this.FLOOR = { b: ['maker', 'style', 'abv'], w: ['maker', 'style', 'year'], s: ['maker', 'style', 'abv'], c: ['maker', 'style', 'country'], k: ['maker', 'style'], t: ['maker', 'style'] };
+// Vintage chips: the three most common vintages in this cellar's catalog, newest first.
+const yc = {};
+C.forEach((r) => { if (r[1] === 'w' && r[4] && !this.FRESH[r[0]]) yc[r[4]] = (yc[r[4]] || 0) + 1; });
+this.YEARS = Object.keys(yc).sort((a, b) => yc[b] - yc[a]).slice(0, 3).sort().reverse();
+}
+
+fold(text) {
+return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+has(map, k) {
+return Object.prototype.hasOwnProperty.call(map, k);
+}
+
+ai() {
+return (this.props.ai ?? 'reads') !== 'off';
+}
+
+// `no-camera`: the camera did not start (permission refused or busy) until "Try again".
+noCam() {
+return (this.props.ai ?? 'reads') === 'no-camera' && !this.state.camTried;
+}
+
+floorLater() {
+return (this.props.floor ?? 'before') === 'later';
+}
+
+it(id) {
+const s = this.state;
+const m = s.made[id];
+const o = Object.assign({}, this.items[id] || {}, m ? m.v : {}, s.fixed[id] || {});
+o.id = id;
+if (m) o.photo = m.photo;
+if (this.has(s.rates, id)) { o.stars = s.rates[id]; o.ratedOn = '2026-11-25'; }
+return o;
+}
+
+qtyOf(id) {
+const s = this.state;
+const b = this.items[id];
+return (b ? b.qty : 0) + (s.plus[id] || 0) + (s.made[id] ? 1 : 0);
+}
+
+isOpen(id) {
+const s = this.state;
+if (this.has(s.opened, id)) return s.opened[id];
+return !!(this.items[id] && this.items[id].open);
+}
+
+title(o) {
+return o.name;   // kit rule 1.8: the year is a fact on the meta line, never written into the name
+}
+
+show(f, v, k) {
+if (f === 'abv') return v === 'np' ? 'Not printed' : (v ? v + '%' : '');
+if (f === 'year') return v === 'nv' ? 'No vintage' : (v || '');
+if (f === 'kind') return this.WORD[v] || '';
+if (f === 'style' && k && v) return this.styleWord(k, v);
+return v || '';
+}
+
+label(f, k) {
+if (f === 'maker') return { b: 'Brewery', w: 'Winery', s: 'Distillery', c: 'Roaster', k: 'Brewery', t: 'Tea maker' }[k] || 'Maker';
+if (f === 'style') return { b: 'Style', w: 'Style', s: 'Type', c: 'Roast', k: 'Grade', t: 'Type' }[k] || 'Style';
+if (f === 'country') return k === 'c' ? 'Origin' : 'Country';
+return { name: 'Name', kind: 'Kind', abv: 'Strength', year: 'Vintage' }[f] || f;
+}
+
+applies(f, k) {
+if (f === 'year') return k === 'w';
+if (f === 'abv') return k !== 'c' && k !== 't';
+return true;
+}
+
+fmt(iso) {
+if (!iso) return '';
+const p = iso.split('-');
+return dateFact(iso, this.TODAY);   // kit rule 3.4: the year only when it is not this one
+}
+
+uniq(xs) {
+const out = [];
+xs.forEach((x) => { if (x && out.indexOf(x) < 0) out.push(x); });
+return out;
+}
+
+// One line, one action.
+say(text, actText, act, stay) {
+const t = { text: text, actText: actText || '', act: act || this.noop, hasAct: !!act };
+this.setState({ toast: t, toastOut: false });
+this.after(stay || this.M.toastStay, () => { this.hush(t); });
+return t;
+}
+
+hush(t) {
+if (this.state.toast !== t) return;
+this.setState({ toastOut: true });
+this.after(this.dur(this.M.toastOut), () => {
+if (this.state.toast === t) this.setState({ toast: null, toastOut: false });
+});
+}
+
+closeSheet(then) {
+this.setState({ sheetOut: true });
+this.after(this.dur(this.M.sheetOut), () => {
+this.setState(Object.assign({ sheet: null, sheetOut: false }, then || {}));
+});
+}
+
+// ---- the camera -----------------------------------------------------------------------------
+// Revision: one camera for the whole app. The Capture-Camera board draws it; this board uses it as drawn. Every photo
+// becomes a line on the strip, and that line is the only confirmation. Nothing opens over the viewfinder by itself:
+// an ask opens when its line's "Finish" is tapped, or later from To finish. Never in the middle of a burst.
+
+openCam(draft) {
+this.stop(this.lockT);
+const s = this.state;
+this.setState({ screen: 'cam', camOut: false, camBase: s.tray.length, sheet: draft ? 'draft' : null, sheetOut: false, draft: draft || null,
+locked: -1, quiet: -1, added: -1, bc: -1, torch: false, strip: [], last: '', resumed: null, attach: false, kept: null, near: null, known: null,
+page: null, ask: null, fin: null, toast: null });
+if (!draft) this.watch(s.aim);
+}
+
+codeOf(i) {
+const c = this.CAST[i];
+if (c.code === 'miss' && this.state.made[c.id]) return 'hit';
+return c.code;
+}
+
+// The camera looks for a barcode as soon as something is in the frame. One the catalog knows waits on a card: one
+// tap, or the shutter, adds it. One it does not know says so, and the shutter reads the label.
+watch(i) {
+this.stop(this.lockT);
+if (this.noCam() || this.codeOf(i) === 'none') return;
+this.lockT = this.after(this.M.lock, () => {
+const s = this.state;
+if (s.screen !== 'cam' || s.aim !== i || s.sheet || s.quiet === i || s.attach || this.noCam()) return;
+this.setState({ locked: i, bc: this.codeOf(i) === 'hit' ? i : -1 });
+});
+}
+
+// One toast at a time.
+hushAll() {
+if (this.state.toast) this.hush(this.state.toast);
+}
+
+aimAt(i) {
+this.setState({ aim: i, locked: -1, quiet: -1, added: -1, bc: -1 });
+this.watch(i);
+}
+
+flashOnce() {
+if (this.calm()) return;
+this.setState({ flash: true });
+this.after(this.M.flash, () => { this.setState({ flash: false }); });
+}
+
+// The strip: one entry per photo, oldest first. st: reading · added · new (a sure read of a new thing, waiting for
+// "Add new") · check (not sure what it is) · which (which one of yours) · kept (closed with "Finish later").
+push(e) {
+this.seq += 1;
+const key = 'p' + this.seq;
+this.setState((s) => ({ strip: s.strip.concat([Object.assign({ key: key }, e)]), last: key }));
+return key;
+}
+
+patch(key, e) {
+this.setState((s) => ({ strip: s.strip.map((x) => (x.key === key ? Object.assign({}, x, e) : x)), last: key }));
+}
+
+// `lib`: a photo chosen from the library is read exactly like a shot. The shutter never waits for a read to end.
+shoot(lib) {
+const s = this.state;
+if (s.sheet || (this.noCam() && !lib)) return;
+const i = s.aim;
+const c = this.CAST[i];
+const photo = this.items[c.id].photo;
+this.stop(this.lockT);
+this.hushAll();
+if (!lib) this.flashOnce();
+if (s.attach && s.kept) {
+// N-25: the second photo is the back label. Both photos are read together; only empty fields fill.
+const d = s.attach === 'back' ? this.withBack(s.kept) : Object.assign({}, s.kept, { photo: photo });
+this.setState({ attach: false, kept: null, draft: d, sheet: 'draft', sheetOut: false });
+return;
+}
+// a barcode the catalog knows: the shutter adds what the card shows
+if (s.bc === i && this.codeOf(i) === 'hit') { this.addKnown(c.id, true, null); return; }
+// label reading is not set up: the photo is kept, and the sheet asks what it is
+if (!this.ai()) { this.setState({ draft: this.typedDraft(photo, ''), sheet: 'draft', sheetOut: false }); return; }
+const key = this.push({ item: c.id, photo: photo, st: 'reading' });
+this.after(this.M.readStep * 2, () => {
+const now = this.state;
+const e = now.strip.filter((x) => x.key === key)[0];
+if (!e || e.st !== 'reading') return;
+// ruling RA-2: a read lands by itself only when it matches something the catalog already holds
+if (c.how === 'plus' || c.how === 'had' || !!now.made[c.id]) { this.addKnown(c.id, now.screen === 'cam' && now.aim === i, key); return; }
+if (c.how === 'near') { this.patch(key, { st: 'which' }); return; }
+this.patch(key, { st: this.sureRead(this.fromRead(c.id, false)) ? 'new' : 'check' });
+});
+}
+
+openTyped(name) {
+this.hushAll();
+this.setState({ draft: this.typedDraft('', name || ''), sheet: 'draft', sheetOut: false, attach: false });
+}
+
+// Leaving the camera (X or Done). What landed is in the cellar already. What still asks is kept in To finish, and
+// one toast says so. Nothing is lost, and nothing is asked on the way out.
+land() {
+const s = this.state;
+this.stop(this.lockT);
+const added = s.tray.slice(s.camBase);
+const units = this.uniq(added.map((e) => KT[this.it(e.id).kind]));
+const loose = s.sheet === 'draft' && s.draft ? s.draft : (s.attach ? s.kept : null);
+const drafts = s.drafts.slice();
+const runs = s.runs.slice();
+let asks = 0;
+let going = 0;
+const keepDraft = (d) => { this.seq += 1; drafts.unshift({ id: 'k' + this.seq, on: this.TODAY, d: d }); asks += 1; };
+s.strip.forEach((e) => {
+if (e.st === 'new' || e.st === 'check') keepDraft(loose && loose.key === e.key ? loose : this.fromRead(e.item, false));
+if (e.st === 'which') { this.seq += 1; runs.unshift({ id: 'r' + this.seq, item: e.item, st: 'needs', on: this.TODAY }); asks += 1; }
+if (e.st === 'reading') { this.seq += 1; runs.push({ id: 'r' + this.seq, item: e.item, st: 'reading', on: this.TODAY }); going += 1; }
+if (e.st === 'kept') asks += 1;
+});
+if (loose && loose.kid) {
+const at = drafts.map((x) => x.id).indexOf(loose.kid);
+if (at >= 0) drafts[at] = Object.assign({}, drafts[at], { d: loose });
+if (!s.strip.some((e) => e.kid === loose.kid)) asks += 1;
+} else if (loose && !loose.key && (String(loose.v.name || '').trim() || loose.photo)) keepDraft(loose);
+const n = added.length;
+const last = n ? this.title(this.it(added[n - 1].id)) : '';
+this.setState({ camOut: true });
+this.after(this.dur(this.M.sheetOut), () => {
+this.setState({ screen: 'cellar', camOut: false, sheet: null, sheetOut: false, draft: null, known: null, near: null, attach: false, kept: null,
+strip: [], last: '', bc: -1, torch: false, resumed: null, drafts: drafts, runs: runs,
+landed: this.state.landed || n > 0, q: '', kind: null, openOnly: false, toast: null });
+if (this.scroller) this.scroller.scrollTop = 0;
+if (asks) this.say(asks === 1 ? 'Kept in To finish' : asks + ' kept in To finish', 'Open', () => { this.openFin(); });
+else if (going) this.say('Still reading ' + count(going, ['label', 'labels']));
+else if (n === 1) this.say('Added ' + last, 'Undo', () => { this.undoLast(); });
+else if (n > 1) this.say(count(n, unitOf(units)) + ' added to ' + this.HQ, 'Undo last', () => { this.undoLast(); });
+});
+}
+
+// Something the catalog already holds: one more in the cellar, with no sheet (ruling RA-2). `here`: it is the thing
+// in the frame, so its barcode stops matching. `key`: the strip line of the photo it came from.
+addKnown(id, here, key) {
+this.seq += 1;
+const tid = 't' + this.seq;
+this.setState((s) => {
+const plus = Object.assign({}, s.plus);
+plus[id] = (plus[id] || 0) + 1;
+return { plus: plus, tray: s.tray.concat([{ id: id, how: 'plus', tid: tid }]), known: null, near: null, bc: -1 };
+});
+const b = this.it(id);
+this.note(id, tid, here, key, this.title(b), b.photo);
+}
+
+// The one confirmation. In the camera it is the strip's line; anywhere else, a one-line toast that names the thing.
+note(id, tid, here, key, name, photo) {
+const s = this.state;
+if (s.screen !== 'cam') {
+this.setState({ landed: true });
+this.say('Added ' + name, 'Undo', () => { this.undoTray(tid); }, this.M.receiptStay);
+return;
+}
+if (here) this.setState({ added: s.aim, quiet: s.aim, locked: -1 });
+const e = { item: id, photo: photo || '', st: 'added', tray: tid, name: name };
+if (key && s.strip.some((x) => x.key === key)) this.patch(key, e);
+else this.push(e);
+}
+
+// Undo on a line (or on its toast) takes back that one thing, and only that.
+undoTray(tid) {
+const s = this.state;
+const e = s.tray.filter((x) => x.tid === tid)[0];
+if (!e) return;
+const plus = Object.assign({}, s.plus);
+const made = Object.assign({}, s.made);
+const name = this.title(this.it(e.id));
+if (e.how === 'new') delete made[e.id];
+else plus[e.id] = Math.max(0, (plus[e.id] || 0) - 1);
+const tray = s.tray.filter((x) => x.tid !== tid);
+this.setState({ tray: tray, plus: plus, made: made, landed: s.landed && tray.length > 0, locked: -1, quiet: -1, added: -1,
+camBase: Math.min(s.camBase, tray.length), strip: s.strip.filter((x) => x.tray !== tid), last: '' });
+if (s.screen !== 'cam') this.say('Removed ' + name);
+}
+
+// "Add new": the one tap a sure read of a new thing asks for (ruling RA-2). No form.
+addNew(key) {
+const e = this.state.strip.filter((x) => x.key === key)[0];
+if (e) this.addDraft(this.fromRead(e.item, false), key);
+}
+
+// "Finish" on a line opens its ask.
+openEntry(key) {
+const s = this.state;
+const e = s.strip.filter((x) => x.key === key)[0];
+if (!e || s.sheet) return;
+this.stop(this.lockT);
+if (e.st === 'which') { this.openWhich(this.CAST.map((c) => c.id).indexOf(e.item), key); return; }
+if (e.st === 'kept') {
+const k = s.drafts.filter((x) => x.id === e.kid)[0];
+if (k) this.setState({ draft: this.reopen(Object.assign({}, k.d, { kid: k.id, key: key })), sheet: 'draft', sheetOut: false });
+return;
+}
+const d = this.fromRead(e.item, false);
+d.key = key;
+this.setState({ draft: d, sheet: 'draft', sheetOut: false });
+}
+
+// "Finish later" (the footer, the scrim, a swipe down): the draft is kept in To finish, and a line says where it went.
+finishLater() {
+const s = this.state;
+const d = s.draft;
+if (!d) return;
+const inCam = s.screen === 'cam';
+const nothing = !String(d.v.name || '').trim() && !d.photo && !d.kid && !d.key;
+this.closeSheet({ draft: null, resumed: null });
+if (nothing) return;
+let kid = d.kid || null;
+if (kid) this.setState((x) => ({ drafts: x.drafts.map((k) => (k.id === kid ? Object.assign({}, k, { d: d }) : k)) }));
+else kid = this.keep(d);
+if (inCam) {
+const e = { item: d.id || '', photo: d.photo || '', st: 'kept', kid: kid, name: String(d.v.name || '').trim() };
+if (d.key && s.strip.some((x) => x.key === d.key)) this.patch(d.key, e);
+else this.push(e);
+return;
+}
+if (!s.resumed) this.say('Kept in To finish', 'Open', () => { this.openFin(); });
+}
+
+// The sheet's photo, or its "Back label": the draft waits while the camera takes the photo, then comes back.
+toCam(d, mode) {
+const s = this.state;
+this.closeSheet({ draft: null });
+if (s.screen === 'cam') { this.setState({ kept: d, attach: mode }); return; }
+this.setState({ screen: 'cam', camOut: false, camBase: s.tray.length, fin: null, page: null, ask: null, toast: null, strip: [], last: '', bc: -1,
+locked: -1, quiet: -1, added: -1, kept: d, attach: mode });
+}
+
+// ---- round A · landing without the form (N-26), and drafts in flight (N-27) -------------------------
+
+// Sure of what it is: the kind, the name and the maker were all read, none guessed.
+sureRead(d) {
+return !d.typed && ['kind', 'name', 'maker'].every((f) => d.conf[f] === 'sure');
+}
+
+// What the kind usually carries and this one still lacks. Never a reason to stop an add (ruling RA-11): the item
+// lands, and its own page asks, one field at a time.
+gaps(d) {
+const k = d.v.kind;
+return (this.FLOOR[k] || []).filter((f) => this.applies(f, k) && !String(d.v[f] || '').trim());
+}
+
+// What an added item carries from its draft: what its page will ask for (todo) and what was guessed (gs).
+madeOf(d, v) {
+return { v: v || d.v, photo: d.photo || '', todo: this.gaps(d), gs: this.guesses(d), ok: Object.keys(d.ok), read: d.read.slice(), on: this.TODAY };
+}
+
+// A draft left for later is kept in To finish, with the day it was started.
+keep(d) {
+this.seq += 1;
+const id = 'k' + this.seq;
+this.setState((s) => ({ drafts: [{ id: id, d: d, on: this.TODAY }].concat(s.drafts) }));
+return id;
+}
+
+// "Finish" on a To finish row: the draft's sheet opens over the list, asking only what it stopped on.
+resume(kid) {
+const k = this.state.drafts.filter((x) => x.id === kid)[0];
+if (!k) return;
+this.setState({ resumed: kid, toast: null, draft: this.reopen(Object.assign({}, k.d, { kid: kid })), sheet: 'draft', sheetOut: false });
+}
+
+// N-25 · the back label, kept: what the front label did not say is read from the back. A value the person or
+// the first read already gave is never overwritten. The sheet lists what the back added.
+withBack(d0) {
+const d = Object.assign({}, d0, { v: Object.assign({}, d0.v), conf: Object.assign({}, d0.conf), rows: d0.rows.slice(), g: Object.assign({}, d0.g),
+ok: Object.assign({}, d0.ok), read: d0.read.slice(), back: true, from: 'front and back labels', backFields: [] });
+const it = this.items[d0.id] || {};
+['maker', 'style', 'year', 'abv', 'country'].forEach((f) => {
+if (this.applies(f, d.v.kind) && !String(d.v[f] || '').trim() && it[f]) { d.v[f] = it[f]; d.conf[f] = 'sure'; d.read.push(f); d.backFields.push(f); }
+});
+this.grow(d);
+return d;
+}
+
+// A draft comes back asking only for what it still wants. Everything else is behind "More fields".
+reopen(d) {
+d.rows = [];
+d.more = false;
+this.grow(d);
+return d;
+}
+
+openFin() {
+this.setState({ fin: 'page', page: null, ask: null, toast: null });
+}
+
+yr(o) {
+return o.year && o.year !== 'nv' ? String(o.year) : '';
+}
+
+// the one style fact, written by the kit's label() from the stored value
+styleOf(o) {
+return o.style ? styleFact({ t: KT[o.kind], style: o.style, type: o.style, roast: o.style, category: o.style }) : '';
+}
+
+// a style as a chip or a field's value: the kit's word, without the noun its field label already says ("Red", "Rosé")
+styleWord(k, x) {
+const w = this.styleOf({ kind: k, style: x });
+const tail = { w: ' wine', c: ' roast', t: ' tea' }[k];
+return tail && w.length > tail.length && w.slice(-tail.length) === tail ? w.slice(0, -tail.length) : w;
+}
+
+// kit rule 2: the unit a kind is added in; "item" while the kind is not known
+unitWord(k) {
+return k && UNIT[KT[k]] ? UNIT[KT[k]][0] : 'item';
+}
+
+// To finish: only what could not land by itself (rulings RA-1, RA-11). In order: what asks, what failed, what is
+// still being read. "n to finish" counts the first two; a photo being read is nobody's chore.
+// One vocabulary with the camera's strip: Which one? · What is it? · New · Failed · Reading.
+finVm() {
+const s = this.state;
+const n = this.noop;
+const when = (iso) => dateAgo(iso, this.TODAY);
+const row = (o) => {
+const r = Object.assign({ cls: '', glyph: '', photo: '', hasPhoto: false, imgCls: '', title: '', hasMeta: false, meta: '', status: '', bad: false, badGlyph: this.ICON.todo,
+hasAct: true, actText: 'Finish', actAria: '', aria: '', going: false, go: n, act: null }, o);
+if (!r.act) r.act = r.go;
+return r;
+};
+const runOf = (x) => s.runs.filter((r) => r.st === x);
+const need = [];
+runOf('needs').forEach((r) => {
+const b = this.items[r.item];
+const meta = this.styleOf(b);
+need.push(row({ cls: 'needs', glyph: this.GLYPH[b.kind], photo: b.photo, hasPhoto: !!b.photo, title: b.maker || b.name, hasMeta: !!meta, meta: meta,
+status: facts(['Which one?', when(r.on)]), actAria: 'Finish: say which one it is', aria: (b.maker || b.name) + ', which one is it',
+go: () => { this.say('Which one? Drawn on the Capture-Camera board'); } }));
+});
+s.drafts.forEach((k) => {
+const d = k.d;
+const v = d.v;
+const name = String(v.name || '').trim();
+const guessed = this.isGuess(d, 'name');
+// "What is it?": no kind, no name, or a name or kind the read only guessed. Otherwise it is a new thing, ready to add.
+const what = !v.kind || !name || guessed || this.isGuess(d, 'kind');
+const sure = !what && this.sureRead(d);
+const title = name && !guessed ? name : (v.maker || 'New item');
+const meta = !v.kind || d.typed ? '' : (what ? this.styleOf(v) : facts([this.yr(v), this.styleOf(v), v.maker]));
+const status = what ? 'What is it?' : 'New';
+need.push(row({ cls: 'needs', glyph: d.typed || !v.kind ? this.ICON.type : this.GLYPH[v.kind], photo: d.photo, hasPhoto: !!d.photo, title: title, hasMeta: !!meta, meta: meta,
+status: facts([status, when(k.on)]), actText: sure ? 'Add new' : 'Finish', actAria: (sure ? 'Add new · ' : 'Finish ') + title, aria: title + ', ' + status,
+go: () => { this.resume(k.id); }, act: sure ? () => { this.addDraft(Object.assign({}, d, { kid: k.id }), null); } : null }));
+});
+const failed = runOf('failed').map((r) => {
+const b = this.items[r.item];
+return row({ cls: 'failed', glyph: this.GLYPH[b.kind], photo: b.photo, hasPhoto: !!b.photo, imgCls: 'blur', title: 'Too blurry to read', bad: true,
+status: facts(['Failed', when(r.on)]), actText: 'Retake', actAria: 'Retake this photo', aria: 'Too blurry to read. Retake',
+go: () => { this.setState({ runs: this.state.runs.filter((x) => x.id !== r.id), fin: null }); this.openCam(null); } });
+});
+const reading = runOf('reading').map((r) => {
+const b = this.items[r.item];
+return row({ cls: 'reading', glyph: this.GLYPH[b.kind], photo: b.photo, hasPhoto: !!b.photo, title: 'Reading the label', status: when(r.on), hasAct: false, going: true, aria: 'Reading the label' });
+});
+const rows = need.concat(failed, reading);
+const load = s.finLoad;
+const todo = need.length + failed.length;
+return {
+has: !load && rows.length > 0, empty: !load && rows.length === 0, loading: load === 'loading', error: load === 'error',
+n: todo, going: reading.length, rows: rows, skel: [0, 1, 2, 3],
+hasSub: !load && rows.length > 0,
+sub: facts([todo ? todo + ' to finish' : '', reading.length ? reading.length + ' reading' : '']),
+errGlyph: this.ICON.todo,
+back: () => { this.setState({ fin: null }); },
+retry: () => { this.setState({ finLoad: '' }); },
+add: () => { this.setState({ fin: null }); this.openCam(null); }
+};
+}
+
+// The strip's view: the line (the last thing that happened) and the row of thumbs under it, what asks first.
+stripVm() {
+const s = this.state;
+const n = this.noop;
+const strip = s.strip;
+if (s.screen !== 'cam' || !strip.length || s.attach) {
+return { show: false, cls: '', glyph: '', title: '', hasSub: false, sub: '', hasAct: false, hasBtn: false, actText: '', actAria: '', act: n, aria: '', open: n,
+thumbs: [], hasMore: false, more: '', hasSum: false, sum: '', going: false };
+}
+const lead = strip.filter((x) => x.key === s.last)[0] || strip[strip.length - 1];
+const b = lead.item ? this.it(lead.item) : null;
+const name = lead.name || (b ? b.name : '') || 'New item';
+const by = b ? (b.maker || b.name) : name;
+const asks = (x) => x.st === 'new' || x.st === 'check' || x.st === 'which' || x.st === 'kept';
+const fin = () => { this.openEntry(lead.key); };
+const line = { glyph: this.ICON.ask, title: name, sub: '', btn: false, actText: 'Finish', actAria: 'Finish ' + name, act: fin };
+if (lead.st === 'reading') Object.assign(line, { glyph: this.ICON.spk, title: 'Reading the label', actText: '', act: null });
+if (lead.st === 'added') {
+const q = this.qtyOf(lead.item);
+Object.assign(line, { glyph: this.ICON.check, sub: q > 1 && b ? facts(['Added', count(q, UNIT[KT[b.kind]]) + ' now']) : 'Added to ' + this.HQ,
+actText: 'Undo', actAria: 'Undo: ' + name, act: () => { this.undoTray(lead.tray); } });
+}
+if (lead.st === 'new') Object.assign(line, { sub: b ? facts(['New', this.styleOf(b), b.maker]) : 'New', btn: true, actText: 'Add new', actAria: 'Add new · ' + name, act: () => { this.addNew(lead.key); } });
+if (lead.st === 'check') Object.assign(line, { title: by, sub: 'What is it?', actAria: 'Finish: say what it is' });
+if (lead.st === 'which') Object.assign(line, { title: by, sub: 'Which one?', actAria: 'Finish: say which one it is' });
+if (lead.st === 'kept') line.sub = 'Kept in To finish';
+const rank = (x) => (asks(x) ? 0 : (x.st === 'reading' ? 1 : 2));
+const order = strip.slice().reverse().sort((x, y) => rank(x) - rank(y));
+const many = order.length > 6;
+const nFin = strip.filter(asks).length;
+const nGoing = strip.filter((x) => x.st === 'reading').length;
+const sum = nFin ? nFin + ' to finish' : (nGoing ? nGoing + ' reading' : (strip.length - nFin - nGoing) + ' added');
+return {
+show: true, cls: lead.st === 'new' ? 'ask' : '', glyph: line.glyph, title: line.title, hasSub: !!line.sub, sub: line.sub,
+hasAct: !!line.act && !line.btn, hasBtn: !!line.act && line.btn, actText: line.actText, actAria: line.actAria, act: line.act || n,
+aria: 'Your photos: ' + sum + '. Open the list', open: () => { this.say('The list of photos: drawn on the Capture-Camera board'); },
+thumbs: order.slice(0, many ? 5 : 6).map((x) => ({ cls: asks(x) ? 'needs' : (x.st === 'reading' ? 'reading' : ''), photo: x.photo || '', hasPhoto: !!x.photo,
+hasMark: x.st !== 'added', mark: x.st === 'reading' ? this.ICON.spk : this.ICON.ask })),
+hasMore: many, more: '+' + (order.length - 5), hasSum: strip.length > 1, sum: sum, going: nGoing > 0
+};
+}
+
+undoFrom(base) {
+const s = this.state;
+const plus = Object.assign({}, s.plus);
+const made = Object.assign({}, s.made);
+s.tray.slice(base).forEach((e) => {
+if (e.how === 'new') delete made[e.id];
+else plus[e.id] = Math.max(0, (plus[e.id] || 0) - 1);
+});
+const tray = s.tray.slice(0, base);
+this.setState({ tray: tray, plus: plus, made: made, landed: s.landed && tray.length > 0, toast: null, locked: -1, quiet: -1, added: -1,
+camBase: Math.min(s.camBase, tray.length) });
+}
+
+// Undo takes back the last bottle only; a shop run is never removed in one tap.
+undoLast() {
+const s = this.state;
+if (!s.tray.length) return;
+const e = s.tray[s.tray.length - 1];
+const name = this.title(this.it(e.id));
+this.undoFrom(s.tray.length - 1);
+this.say('Removed ' + name);
+}
+
+blank(id, kind) {
+return { id: id, kind: kind, maker: '', name: '', year: '', style: '', abv: '', country: '', stars: null, photo: '', qty: 0, avg: null, revN: 0,
+open: false, left: 100, fav: false, note: '', ratedOn: '' };
+}
+
+// ---- a known bottle, found by typing its name --------------------------------------------------
+// A label or a barcode that matches needs no sheet (ruling RA-2): it lands, and the strip says so. Only a name
+// typed into a draft opens this one, because picking a row from a list of names is not yet "add it".
+
+openKnown(id, how, back) {
+this.setState({ known: { id: id, how: how, back: back || null }, sheet: 'known', sheetOut: false });
+}
+
+plusOne(id) {
+const s = this.state;
+const back = s.known && s.known.back;
+const c = this.CAST[s.aim];
+const here = s.screen === 'cam' && !!c && c.id === id;
+if (back && back.kid) this.setState((x) => ({ drafts: x.drafts.filter((k) => k.id !== back.kid), resumed: null }));
+this.closeSheet({ draft: null });
+this.addKnown(id, here, back ? back.key || null : null);
+}
+
+knownNo() {
+const s = this.state;
+const back = s.known && s.known.back;
+if (back) { this.setState({ draft: back, sheet: 'draft', known: null }); return; }
+this.closeSheet({ known: null });
+}
+
+// ---- a near match: "Is it this?" --------------------------------------------------------------
+
+// The bottles in this cellar with this one's maker and name: its other vintages, newest first.
+nearIds(id) {
+const a = this.items[id];
+if (!a) return [];
+const n = this.fold(a.name);
+const m = this.fold(a.maker);
+return Object.keys(this.items).filter((x) => {
+if (this.FRESH[x] && !this.state.made[x]) return false;
+const b = this.it(x);
+return b.kind === a.kind && this.fold(b.name) === n && this.fold(b.maker) === m && this.qtyOf(x) > 0;
+}).sort((x, y) => String(this.it(y).year).localeCompare(String(this.it(x).year)));
+}
+
+openWhich(i, key) {
+const c = this.CAST[i];
+const rd = this.ai() ? this.READS[c.id] : null;
+const g = rd && rd.f.year ? this.items[c.id].year : '';
+this.setState({ near: { id: c.id, year: g, guess: g, ok: false, typing: false, key: key || null }, sheet: 'which', sheetOut: false });
+}
+
+setNear(patch) {
+this.setState({ near: Object.assign({}, this.state.near, patch) });
+}
+
+whichGo() {
+const s = this.state;
+const n = s.near;
+if (!n || !n.year) return;
+const hit = this.nearIds(n.id).filter((x) => (this.it(x).year || '') === n.year)[0];
+this.closeSheet();
+if (hit) { this.addKnown(hit, true, n.key); return; }
+const base = this.items[n.id];
+this.seq += 1;
+const id = 'u' + this.seq;
+const tid = 't' + this.seq;
+this.items[id] = this.blank(id, base.kind);
+const v = { kind: base.kind, name: base.name, maker: base.maker, style: base.style, abv: base.abv, country: base.country, year: n.year };
+const m = { v: v, photo: base.photo, todo: [], gs: [], ok: n.guess && n.year === n.guess ? ['year'] : [],
+read: this.ai() ? ['kind', 'name', 'maker', 'style', 'abv', 'country'] : [], on: this.TODAY };
+this.setState((x) => ({ made: Object.assign({}, x.made, { [id]: m }), tray: x.tray.concat([{ id: id, how: 'new', tid: tid }]), near: null }));
+this.note(id, tid, true, n.key, v.name, base.photo);
+}
+
+// ---- a draft --------------------------------------------------------------------------------
+
+typedDraft(photo, name) {
+const v = { kind: '', name: name || '', maker: '', style: '', abv: '', year: '', country: '' };
+// N-20: nothing was read, so nothing is assumed. The kind is picked by the person ("Pick one"), never preselected.
+return this.mkDraft({ id: null, photo: photo || '', typed: true, from: '', v: v, conf: {}, alt: null, read: [] });
+}
+
+// `asNew`: the read is of a bottle the person said is not the match, so it saves as a new item.
+fromRead(id, asNew) {
+const it = this.items[id];
+const rd = this.READS[id] || null;
+const v = { kind: it.kind, name: '', maker: '', style: '', abv: '', year: '', country: '' };
+const conf = {};
+const read = [];
+['name', 'maker', 'style', 'abv', 'year', 'country'].forEach((f) => {
+const c = rd ? rd.f[f] : (it[f] ? 'sure' : '');
+if (c && it[f]) { v[f] = it[f]; conf[f] = c; if (c === 'sure') read.push(f); }
+});
+conf.kind = rd ? rd.kind : 'sure';
+if (conf.kind === 'sure') read.push('kind');
+return this.mkDraft({ id: asNew ? null : id, photo: it.photo, typed: false, from: rd ? rd.from : 'label', v: v, conf: conf, alt: rd ? rd.alt : null, read: read });
+}
+
+mkDraft(d) {
+d.more = false;
+d.other = false;
+d.differ = false;
+d.rows = [];
+// What was guessed, so a confirmed guess can be told from a value the person chose.
+d.g = {};
+Object.keys(d.conf).forEach((f) => { if (d.conf[f] === 'likely') d.g[f] = d.v[f]; });
+d.ok = {};
+this.grow(d);
+return d;
+}
+
+isGuess(d, f) {
+return d.conf[f] === 'likely';
+}
+
+guesses(d) {
+return ['kind', 'name', 'maker', 'style', 'year', 'abv', 'country'].filter((f) =>
+this.isGuess(d, f) && (f === 'kind' || f === 'name' || this.applies(f, d.v.kind)));
+}
+
+// Strength outside 0.5 to 70 % is almost always a slip (0.1116 for 11.16).
+abvOdd(v) {
+if (!v || v === 'np') return false;
+const n = Number(String(v).replace(',', '.'));
+return isNaN(n) || n < 0.5 || n > 70;
+}
+
+// What still wants a look before this is added: a guess not yet touched, no name, no kind, an odd strength.
+checks(d) {
+const k = d.v.kind;
+return ['name', 'kind', 'maker', 'style', 'year', 'abv', 'country'].filter((f) => {
+if (f === 'name') return this.isGuess(d, f) || !String(d.v.name || '').trim();
+if (f === 'kind') return this.isGuess(d, f) || !k;
+if (!this.applies(f, k)) return false;
+return this.isGuess(d, f) || (f === 'abv' && this.abvOdd(d.v.abv));
+});
+}
+
+// Rows only ever join: a row the person has answered stays where it is. A sheet opens with only what it has to
+// ask (what was guessed; typed, the name and the kind). Every other field is behind "More fields".
+grow(d) {
+const k = d.v.kind;
+d.rows = ['name', 'kind', 'maker', 'style', 'year', 'abv', 'country'].filter((f) => {
+if (f !== 'kind' && f !== 'name' && !this.applies(f, k)) return false;
+if (d.rows.indexOf(f) >= 0) return true;
+if (f === 'name') return d.typed || this.isGuess(d, 'name') || !String(d.v.name || '').trim();
+if (f === 'kind') return d.typed || this.isGuess(d, 'kind') || !k;
+if (d.more) return true;
+if (d.differ && (f === 'style' || f === 'abv' || f === 'year')) return true;
+if (f === 'abv' && this.abvOdd(d.v.abv)) return true;
+return this.isGuess(d, f);
+});
+}
+
+copyDraft() {
+const d = this.state.draft;
+return Object.assign({}, d, { v: Object.assign({}, d.v), conf: Object.assign({}, d.conf), rows: d.rows.slice(),
+g: Object.assign({}, d.g), ok: Object.assign({}, d.ok), read: d.read.slice() });
+}
+
+// Any touch answers a field; touching the guessed value itself records a confirmed guess.
+setVal(f, val, keepOther) {
+const d = this.copyDraft();
+d.v[f] = val;
+d.conf[f] = '';
+d.read = d.read.filter((x) => x !== f);
+if (this.has(d.g, f) && d.g[f] === val) d.ok[f] = true;
+else delete d.ok[f];
+if (f === 'kind') {
+if (!this.applies('year', val)) d.v.year = '';
+if (!this.applies('abv', val)) d.v.abv = '';
+// A new kind has its own floor: keep the rows already answered, redraw the rest.
+d.rows = d.rows.filter((x) => x === 'name' || x === 'kind' || String(d.v[x] || '').trim());
+}
+if (f === 'year' && !keepOther) d.other = false;
+this.grow(d);
+this.setState({ draft: d });
+}
+
+patchDraft(fn) {
+const d = this.copyDraft();
+fn(d);
+this.grow(d);
+this.setState({ draft: d });
+}
+
+// What stops an add: no name, no kind, a strength that cannot be right. A guess never stops one (adding confirms
+// what the sheet shows), and neither does a field the kind usually carries (ruling RA-11).
+blockers(d) {
+return this.checks(d).filter((f) => !this.isGuess(d, f));
+}
+
+dupOf(v, self) {
+const n = this.fold(v.name).trim();
+const m = this.fold(v.maker).trim();
+if (!n || !m) return null;
+const ids = Object.keys(this.items);
+for (let x = 0; x < ids.length; x++) {
+const id = ids[x];
+if (id === self) continue;
+if (this.FRESH[id] && !this.state.made[id]) continue;
+const b = this.it(id);
+if (!b.name || b.kind !== v.kind || this.fold(b.name) !== n || this.fold(b.maker) !== m) continue;
+if (v.kind === 'w' && (b.year || '') !== (v.year || '')) continue;
+return id;
+}
+return null;
+}
+
+// "It's a different drink" needs one field the person set that the match does not share.
+differs(d, dup) {
+const b = this.it(dup);
+return ['year', 'style', 'abv'].some((f) => this.applies(f, d.v.kind) && !this.isGuess(d, f) && !this.abvOdd(f === 'abv' ? d.v.abv : '') &&
+String(d.v[f] || '').trim() && this.fold(d.v[f]) !== this.fold(b[f]));
+}
+
+// Add. `given`: a draft added without its sheet ("Add new", on the strip or in To finish). `key`: its strip line.
+// What the kind usually carries and this one lacks goes with it as `todo`, for the item's own page to ask.
+addDraft(given, key) {
+const s = this.state;
+const d0 = given || s.draft;
+if (!d0 || this.blockers(d0).length) return;
+const dup = this.dupOf(d0.v, d0.id);
+if (dup && !(d0.differ && this.differs(d0, dup))) return;
+// adding from the sheet confirms the guesses the sheet shows
+const d = given ? d0 : Object.assign({}, d0, { conf: Object.assign({}, d0.conf), ok: Object.assign({}, d0.ok) });
+if (!given) d.rows.forEach((f) => { if (this.isGuess(d, f)) { d.conf[f] = ''; d.ok[f] = true; } });
+const v = Object.assign({}, d.v, { name: String(d.v.name).trim(), maker: String(d.v.maker || '').trim() });
+let id = d.id;
+if (!id) {
+const n = this.fold(v.name);
+id = Object.keys(this.FRESH).filter((x) => !s.made[x] && this.fold(this.items[x].name) === n && this.items[x].kind === v.kind)[0] || null;
+}
+if (!id) {
+this.seq += 1;
+id = 'u' + this.seq;
+this.items[id] = this.blank(id, v.kind);
+}
+this.seq += 1;
+const tid = 't' + this.seq;
+const m = this.madeOf(d, v);
+const kid = d.kid || null;
+this.setState((x) => ({ made: Object.assign({}, x.made, { [id]: m }), tray: x.tray.concat([{ id: id, how: 'new', tid: tid }]), kept: null,
+drafts: kid ? x.drafts.filter((k) => k.id !== kid) : x.drafts, resumed: null }));
+if (!given) this.closeSheet({ draft: null });
+const c = this.CAST[s.aim];
+const here = s.screen === 'cam' && !!c && (c.id === id || (!!d.photo && d.photo === this.items[c.id].photo));
+this.note(id, tid, here, key || d.key || null, v.name, d.photo);
+}
+
+suggest() {
+const d = this.state.draft;
+const n = this.fold(d.v.name).trim();
+const id = Object.keys(this.items).filter((x) => this.fold(this.items[x].name) === n)[0];
+if (!id) { this.say('Nothing to suggest for that name'); return; }
+const it = this.items[id];
+this.patchDraft((x) => {
+x.v.kind = it.kind;
+['maker', 'style', 'abv', 'year', 'country'].forEach((f) => {
+if (this.applies(f, it.kind) && !x.v[f] && it[f]) { x.v[f] = it[f]; x.conf[f] = 'likely'; x.g[f] = it[f]; }
+});
+x.suggested = true;
+});
+}
+
+// ---- the page, and what it asks --------------------------------------------------------------
+
+// What an item's page asks, one at a time: each guess by its field's name, then what the item is still missing.
+queueOf(m) {
+return m ? m.gs.map((f) => 'g:' + f).concat(m.todo) : [];
+}
+
+queue(id) {
+return this.queueOf(this.state.made[id]);
+}
+
+// A tile opens the page. A bottle saved to finish asks at once, one step at a time.
+openPage(id) {
+const q = this.queue(id);
+this.setState({ page: id, ask: q.length ? { id: id, f: null, total: q.length, val: '', hide: false, edit: false } : null });
+if (this.pageEl) this.pageEl.scrollTop = 0;
+}
+
+laterField(id) {
+const s = this.state;
+const b = this.it(id);
+const k = b.kind;
+const order = (this.FLOOR[k] || []).concat(['abv', 'country']);
+for (let x = 0; x < order.length; x++) {
+const f = order[x];
+if (!this.applies(f, k) || String(b[f] || '').trim() || s.asked[id + ':' + f]) continue;
+return f;
+}
+return null;
+}
+
+pageAct(id) {
+const s = this.state;
+const b = this.it(id);
+if (this.isOpen(id)) this.say('Checked in · ' + this.title(b));
+else {
+const opened = Object.assign({}, s.opened);
+opened[id] = true;
+this.setState({ opened: opened });
+this.say('Opened ' + this.title(b), 'Undo', () => {
+const o = Object.assign({}, this.state.opened);
+delete o[id];
+this.setState({ opened: o });
+});
+}
+if (this.queue(id).length) return;
+const f = this.laterField(id);
+if (f) this.setState({ ask: { id: id, f: f, total: 1, val: '', hide: false, edit: false } });
+}
+
+answer(id, f, val) {
+const s = this.state;
+const m = s.made[id];
+if (m && m.todo.indexOf(f) >= 0) {
+const made = Object.assign({}, s.made);
+const v = Object.assign({}, m.v);
+v[f] = val;
+made[id] = Object.assign({}, m, { v: v, todo: m.todo.filter((x) => x !== f) });
+this.setState({ made: made, ask: Object.assign({}, s.ask, { val: '' }) });
+if (!this.queueOf(made[id]).length) this.say(this.label(f, v.kind) + ' saved');
+return;
+}
+const fixed = Object.assign({}, s.fixed);
+fixed[id] = Object.assign({}, fixed[id] || {});
+fixed[id][f] = val;
+const asked = Object.assign({}, s.asked);
+asked[id + ':' + f] = true;
+this.setState({ fixed: fixed, asked: asked, ask: null });
+this.say(this.label(f, this.it(id).kind) + ' saved');
+}
+
+// "Looks right" keeps a guess as it was read.
+okGuess(id, f) {
+const s = this.state;
+const m = s.made[id];
+if (!m) return;
+const made = Object.assign({}, s.made);
+made[id] = Object.assign({}, m, { ok: m.ok.concat([f]), gs: m.gs.filter((x) => x !== f) });
+this.setState({ made: made, ask: Object.assign({}, s.ask, { edit: false, val: '' }) });
+if (!this.queueOf(made[id]).length) this.say(this.label(f, m.v.kind) + ' saved');
+}
+
+// "Change", then a pick: the guess is replaced by what the person chose.
+fixGuess(id, f, val) {
+const s = this.state;
+const m = s.made[id];
+if (!m) return;
+if (val === m.v[f]) { this.okGuess(id, f); return; }
+const made = Object.assign({}, s.made);
+const v = Object.assign({}, m.v);
+v[f] = val;
+made[id] = Object.assign({}, m, { v: v, gs: m.gs.filter((x) => x !== f), read: m.read.filter((x) => x !== f) });
+this.setState({ made: made, ask: Object.assign({}, s.ask, { edit: false, val: '' }) });
+if (!this.queueOf(made[id]).length) this.say(this.label(f, v.kind) + ' saved');
+}
+
+// "Not now" puts a one-off question away for good; a bottle to finish asks again next visit.
+skipAsk() {
+const s = this.state;
+if (s.ask.f) {
+const asked = Object.assign({}, s.asked);
+asked[s.ask.id + ':' + s.ask.f] = true;
+this.setState({ asked: asked, ask: null });
+return;
+}
+this.setState({ ask: Object.assign({}, s.ask, { hide: true }) });
+}
+
+rateTo(id, raw) {
+const n = Math.max(0, Math.min(5, Math.round(Number(raw) * 2) / 2));
+const rates = Object.assign({}, this.state.rates);
+rates[id] = n > 0 ? n : null;
+this.setState({ rates: rates });
+this.say(n > 0 ? 'Rated ' + n.toFixed(1) : 'Rating cleared');
+}
+
+toggleFav(id) {
+const favs = Object.assign({}, this.state.favs);
+const b = this.items[id];
+favs[id] = !(this.has(favs, id) ? favs[id] : (b && b.fav));
+this.setState({ favs: favs });
+}
+
+isFav(id) {
+const s = this.state;
+return this.has(s.favs, id) ? s.favs[id] : !!(this.items[id] && this.items[id].fav);
+}
+
+// ---- view models ----------------------------------------------------------------------------
+
+chip(word, on, pick, guess) {
+return { word: word, on: on, cls: on ? (guess ? 'on guess' : 'on') : '', pick: pick };
+}
+
+tileVals(id, o) {
+const b = this.it(id);
+const rated = b.stars !== null && b.stars !== undefined;
+const starsText = rated ? Number(b.stars).toFixed(1) : '';
+const note = String(b.note || '').trim();
+const wide = !o.small && note.length > 0;
+const showAvg = !rated && b.avg !== null && b.avg !== undefined;
+const mk = b.maker;
+const st = b.style;
+const both = !!mk && !!st;
+const qty = this.qtyOf(id);
+const open = this.isOpen(id);
+const fav = this.isFav(id);
+return {
+cls: (o.small ? 'sm ' : '') + (o.land ? 'land' : ''),
+delay: o.land ? Math.round(this.dur(this.M.landGap) * (o.n || 0)) + 'ms' : '0ms',
+std: !wide,
+wide: wide,
+noteQ: '“' + note + '”',
+noteCls: note.length <= 24 ? 't-title q4' : (note.length <= 62 ? 't-quote q5' : 't-body q6'),
+notedOn: rated ? this.fmt(b.ratedOn) : '',
+// kit rules 1 and 4: the name alone (no year in it), then year · style, then the maker. Both lines always there.
+title: b.name,
+m1: facts([this.yr(b), this.styleOf(b)]) || this.WORD[b.kind],
+m2: mk || '\u00a0',
+sub: facts([this.yr(b), this.styleOf(b), mk]) || this.WORD[b.kind],
+glyph: this.GLYPH[b.kind],
+photo: b.photo,
+hasPhoto: !!b.photo,
+multi: !o.pill && qty > 1,
+qtyText: '×' + qty,
+open: !o.pill && open,
+openText: 'Open · ' + b.left + '%',
+hasPill: !!o.pill,
+pill: o.pill || '',
+rated: rated,
+starsText: starsText,
+numCls: 't-head',
+starW: rated ? (b.stars * (o.small ? 15 : 18)) + 'px' : '0px',
+showAvg: showAvg,
+showStars: !showAvg,
+avgText: showAvg ? Number(b.avg).toFixed(1) : '',
+avgSub: '(' + b.revN + ')',
+fav: fav,
+favCls: fav ? 'on' : '',
+aria: this.title(b) + (this.yr(b) ? ', ' + this.yr(b) : '') + (mk ? ', ' + mk : '') + (rated ? ', your rating ' + starsText : ', not rated') +
+(o.pill ? ', ' + o.pill : '') + (qty > 1 ? ', ' + count(qty, UNIT[KT[b.kind]]) : '') + (open ? ', open' : ''),
+go: () => { this.openPage(id); },
+toggleFav: () => { this.toggleFav(id); }
+};
+}
+
+rowVm(d, f, diff) {
+const s = this.state;
+const k = d.v.kind;
+const v = d.v[f] || '';
+const g = this.isGuess(d, f);
+const lab = this.label(f, k);
+// the count of what to check is on the fields themselves, never on the button
+const tag = g || (f === 'abv' && this.abvOdd(v)) || (diff && (f === 'year' || f === 'style' || f === 'abv')) ? 'Check this' : (f === 'kind' && !v ? 'Pick one' : '');
+const r = {
+label: lab, tag: tag, hasTag: !!tag,
+hasInput: false, hasSuf: false, hasChips: false, hasHits: false, chips: [], hits: [],
+val: '', ph: '', im: 'text', aria: lab, onIn: this.noop
+};
+const set = (x) => { this.setVal(f, x); };
+const typeIn = (e) => { this.setVal(f, e.target.value, true); };
+const mine = (x) => this.has(d.g, f) && d.g[f] === x;
+if (f === 'kind') {
+r.hasChips = true;
+r.chips = this.KORDER.map((kk) => this.chip(this.WORD[kk], v === kk, () => { set(kk); }, g));
+}
+if (f === 'name') {
+r.hasInput = true; r.val = v; r.ph = 'Name on the label'; r.onIn = typeIn;
+r.hits = this.hitsFor(v, d);
+r.hasHits = r.hits.length > 0;
+}
+if (f === 'maker') {
+r.hasInput = true; r.val = v; r.ph = lab; r.onIn = typeIn;
+const hist = (this.H[k] && this.H[k].m) || [];
+let list = hist.slice(0, 6);
+const q = this.fold(v).trim();
+const exact = (xs) => xs.some((x) => this.fold(x) === q);
+if (q && !mine(v) && !exact(hist)) {
+const known = Object.keys(this.items).filter((x) => !this.FRESH[x] || s.made[x]).map((x) => this.items[x].maker);
+const all = this.uniq(hist.concat(known));
+list = all.filter((x) => this.fold(x).indexOf(q) >= 0).slice(0, 4);
+}
+if (v && list.indexOf(v) < 0 && mine(v)) list = [v].concat(list);
+r.chips = list.map((x) => this.chip(x, x === v, () => { set(x); }, g));
+r.hasChips = r.chips.length > 0;
+}
+if (f === 'style') {
+const list = this.uniq([g ? v : ''].concat(d.alt || [], (this.H[k] && this.H[k].s) || [], [v])).slice(0, 8);
+r.chips = list.map((x) => this.chip(this.styleWord(k, x), x === v, () => { set(x); }, g));
+r.hasChips = r.chips.length > 0;
+if (!r.hasChips) { r.hasInput = true; r.val = v; r.ph = lab; r.onIn = typeIn; }
+}
+if (f === 'abv') {
+r.hasInput = true; r.hasSuf = true; r.val = v === 'np' ? '' : v; r.ph = 'As printed'; r.im = 'decimal'; r.onIn = typeIn;
+r.hasChips = true;
+const n = Number(String(v).replace(',', '.'));
+if (this.abvOdd(v) && n > 0 && n < 0.5) {
+const fix = String(Number((n * 100).toFixed(2)));
+r.label = lab + ': ' + fix + '%?';
+r.chips.push(this.chip(fix + '%', false, () => { set(fix); }));
+}
+r.chips.push(this.chip('Not printed', v === 'np', () => { set('np'); }));
+}
+if (f === 'year') {
+const years = this.uniq((g && v ? [v] : []).concat(this.YEARS));
+r.chips = years.map((x) => this.chip(x, x === v && !d.other, () => { set(x); }, g))
+.concat([this.chip('No vintage', v === 'nv', () => { set('nv'); }), this.chip('Other', d.other, () => { this.patchDraft((x) => { x.other = true; x.v.year = ''; x.conf.year = ''; }); })]);
+r.hasChips = true;
+if (d.other || (v && v !== 'nv' && years.indexOf(v) < 0)) { r.hasInput = true; r.val = v; r.ph = 'Year'; r.im = 'numeric'; r.onIn = typeIn; }
+}
+if (f === 'country') {
+const list = this.uniq([v].concat((this.H[k] && this.H[k].c) || [])).slice(0, 7);
+r.chips = list.map((x) => this.chip(x, x === v, () => { set(x); }, g));
+r.hasChips = true;
+}
+return r;
+}
+
+hitsFor(q, d) {
+const n = this.fold(q).trim();
+if (n.length < 2) return [];
+const s = this.state;
+const dup = d ? this.dupOf(d.v, d.id) : null;
+const ids = Object.keys(this.items).filter((id) => {
+if (this.FRESH[id] && !s.made[id]) return false;
+if (dup && id === dup) return false;
+const b = this.it(id);
+return !!b.name && (this.fold(b.name).indexOf(n) >= 0 || this.fold(b.maker + ' ' + b.name).indexOf(n) >= 0);
+});
+ids.sort((a, b) => this.qtyOf(b) - this.qtyOf(a));
+return ids.slice(0, 3).map((id) => {
+const b = this.it(id);
+const qty = this.qtyOf(id);
+const rated = b.stars !== null && b.stars !== undefined;
+return {
+title: this.title(b),
+sub: [this.yr(b), b.maker, qty > 0 ? '×' + qty + ' in ' + this.HQ : (rated ? 'You gave it ' + Number(b.stars).toFixed(1) : 'In the catalog')].filter(Boolean).join(' · '),
+goText: qty > 0 ? 'Add one more' : 'Add',
+aria: (qty > 0 ? 'Add another ' : 'Add ') + this.title(b),
+photo: b.photo, hasPhoto: !!b.photo, glyph: this.GLYPH[b.kind],
+pick: () => { this.openKnown(id, 'name', d); }
+};
+});
+}
+
+draftVm(d) {
+const k = d.v.kind;
+const ai = this.ai();
+// what the back label added, said once
+const added = (d.backFields || []).filter((f) => d.rows.indexOf(f) < 0).map((f) => ({ l: this.label(f, k), v: this.show(f, d.v[f], k) }));
+const stop = this.blockers(d);
+const dup = this.dupOf(d.v, d.id);
+const db = dup ? this.it(dup) : null;
+const dq = dup ? this.qtyOf(dup) : 0;
+const drated = !!db && db.stars !== null && db.stars !== undefined;
+const instead = dq > 0 ? 'Add one more instead' : 'Add that one instead';
+const differs = !!dup && d.differ && this.differs(d, dup);
+const named = !!String(d.v.name || '').trim();
+const nameRow = d.rows.indexOf('name') >= 0;
+const head = k ? KIND_WORD[KT[k]][0] : 'item';
+const sub = nameRow || !named ? (d.v.maker || '') : facts([d.v.maker, this.WORD[k]]);
+const toKnown = () => { this.openKnown(dup, 'name', d); };
+const canMore = !!k && !d.more && ['maker', 'style', 'year', 'abv', 'country'].some((f) => this.applies(f, k) && d.rows.indexOf(f) < 0);
+const canSuggest = ai && d.typed && !d.suggested && this.fold(d.v.name).trim().length >= 3;
+const canBack = ai && !d.typed && !!d.photo && !d.back;
+const foot = { footCls: dup && !differs ? 'stack' : '', blocked: false, addText: '', add: this.noop, hasAlt: false, altText: '', alt: this.noop };
+if (dup && !differs) {
+if (!d.differ) {
+Object.assign(foot, { addText: instead, add: toKnown, hasAlt: true, altText: 'It’s a different drink', alt: () => { this.patchDraft((x) => { x.differ = true; }); } });
+} else {
+Object.assign(foot, { blocked: true, hasAlt: true, altText: 'Use that one', alt: toKnown,
+addText: k === 'w' ? 'Change vintage or style' : (this.applies('abv', k) ? 'Change style or strength' : 'Change the style') });
+}
+} else {
+// One footer on every draft: "Finish later", and "Add". The primary is never a counter; it dims only while the
+// draft has no name or no kind, which no drawn state shows.
+Object.assign(foot, { blocked: stop.length > 0, addText: 'Add ' + article(this.unitWord(k)), add: () => { this.addDraft(); },
+hasAlt: true, altText: 'Finish later', alt: () => { this.finishLater(); } });
+}
+// a class, not the disabled attribute (ruling RA-4)
+foot.addCls = foot.blocked ? 'off' : '';
+return Object.assign(foot, {
+photo: d.photo, hasPhoto: !!d.photo, phGlyph: d.photo ? (this.GLYPH[k] || this.ICON.bottle) : this.ICON.cam,
+phAria: d.photo ? 'Retake the photo' : 'Add a photo',
+photoTap: () => { this.toCam(d, true); },
+aria: 'New ' + head,
+// the name is said once: in its field while it is being asked, in the title once it is known
+title: nameRow || !named ? 'New ' + head : d.v.name,
+titleCls: 't-head clamp2',
+sub: sub,
+hasSub: !!sub,
+hasFrom: !d.typed,
+from: 'Read from the ' + d.from,
+hasFacts: added.length > 0,
+facts: added,
+rows: d.rows.map((f) => this.rowVm(d, f, !!dup && d.differ && !differs)),
+hasDup: !!dup,
+dupTitle: db ? this.title(db) : '',
+dupSub: db ? (dq > 0 ? 'Already in ' + this.HQ + ' · ×' + dq : (drated ? 'You gave it ' + Number(db.stars).toFixed(1) + ' · none in ' + this.HQ : 'Already in the catalog')) : '',
+dupAria: db ? (dq > 0 ? 'Already in ' + this.HQ + ': ' : 'Already in the catalog: ') + this.title(db) : '',
+dupPhoto: db ? db.photo : '', dupHasPhoto: !!(db && db.photo), dupGlyph: db ? this.GLYPH[db.kind] : '',
+hasLinks: canMore || canSuggest || canBack,
+canBack: canBack,
+backGlyph: this.ICON.cam,
+back: () => { this.toCam(d, 'back'); },
+canMore: canMore,
+moreT: () => { this.patchDraft((x) => { x.more = true; }); },
+canSuggest: canSuggest,
+suggest: () => { this.suggest(); },
+close: () => { this.finishLater(); }
+});
+}
+
+// One ask on the item's page. A guess is one line, "Style · Geuze", with two answers. "Change" turns it into the
+// field, the guess first among its choices. A field the item is missing is asked the same way, without a guess.
+askRow(id, q) {
+const s = this.state;
+const b = this.it(id);
+const k = b.kind;
+const isG = q.indexOf('g:') === 0;
+const f = isG ? q.slice(2) : q;
+const cur = b[f] || '';
+const lab = this.label(f, k);
+const r = { isGuess: false, isField: true, line: '', guessOk: this.noop, change: this.noop, okAria: '', changeAria: '', label: lab, hasInput: false, hasSuf: false, hasSave: false,
+hasChips: true, chips: [], val: s.ask.val, ph: '', im: 'text', aria: lab, onIn: this.noop, save: this.noop };
+if (isG && !s.ask.edit) {
+const shown = this.show(f, cur, k);
+return Object.assign(r, { isGuess: true, isField: false, hasChips: false, line: facts([lab, shown]), okAria: lab + ' ' + shown + ': looks right', changeAria: 'Change the ' + lab.toLowerCase(),
+guessOk: () => { this.okGuess(id, f); },
+change: () => { this.setState({ ask: Object.assign({}, this.state.ask, { edit: true, val: f === 'name' || f === 'maker' ? cur : '' }) }); } });
+}
+const pick = (x) => { if (isG) this.fixGuess(id, f, x); else this.answer(id, f, x); };
+const typed = (e) => { this.setState({ ask: Object.assign({}, this.state.ask, { val: e.target.value }) }); };
+const H = this.H[k] || { m: [], s: [], c: [], a: [] };
+const on = (x) => isG && x === cur;
+const lead = (xs) => this.uniq((isG && cur ? [cur] : []).concat(xs || []));
+if (f === 'name') { r.hasChips = false; r.hasInput = true; r.ph = 'Name on the label'; r.onIn = typed; }
+if (f === 'kind') r.chips = this.KORDER.map((kk) => this.chip(this.WORD[kk], on(kk), () => { pick(kk); }, isG));
+if (f === 'abv') {
+const n = Number(String(b.abv || '').replace(',', '.'));
+const fix = this.abvOdd(b.abv) && n > 0 && n < 0.5 ? [String(Number((n * 100).toFixed(2)))] : [];
+r.chips = fix.concat(H.a || []).map((x) => this.chip(x + '%', false, () => { pick(x); })).concat([this.chip('Not printed', false, () => { pick('np'); })]);
+r.hasInput = true; r.hasSuf = true; r.ph = 'As printed'; r.im = 'decimal'; r.onIn = typed;
+}
+if (f === 'maker') { r.chips = lead((H.m || []).slice(0, 6)).map((x) => this.chip(x, on(x), () => { pick(x); }, isG)); r.hasInput = true; r.ph = lab; r.onIn = typed; }
+if (f === 'style') r.chips = lead(((this.READS[id] && this.READS[id].alt) || []).concat(H.s || [])).slice(0, 8).map((x) => this.chip(this.styleWord(k, x), on(x), () => { pick(x); }, isG));
+if (f === 'year') r.chips = lead(this.YEARS).map((x) => this.chip(x, on(x), () => { pick(x); }, isG)).concat([this.chip('No vintage', false, () => { pick('nv'); })]);
+if (f === 'country') r.chips = lead(H.c).map((x) => this.chip(x, on(x), () => { pick(x); }, isG));
+const v = String(s.ask.val || '').trim();
+r.hasSave = r.hasInput && v.length > 0;
+r.save = () => { pick(v); };
+return r;
+}
+
+pageVm(id) {
+const s = this.state;
+const b = this.it(id);
+const k = b.kind;
+const m = s.made[id];
+const rated = b.stars !== null && b.stars !== undefined;
+const showAvg = !rated && b.avg !== null && b.avg !== undefined;
+const open = this.isOpen(id);
+const qty = this.qtyOf(id);
+const fav = this.isFav(id);
+const lbl = m ? m.read.concat(m.ok) : [];
+const q = this.queue(id);
+const a = s.ask && s.ask.id === id && !s.ask.hide ? s.ask : null;
+const f = a ? (a.f || q[0] || null) : null;
+const isG = !!f && f.indexOf('g:') === 0;
+const about = [{ k: 'Kind', v: this.WORD[k], spk: lbl.indexOf('kind') >= 0 }];
+['style', 'abv', 'year', 'country'].forEach((x) => {
+if (!this.applies(x, k)) return;
+const v = this.show(x, b[x], k);
+if (v) about.push({ k: this.label(x, k), v: v, spk: lbl.indexOf(x) >= 0 });
+});
+return {
+title: b.name,
+meta: facts([this.yr(b), this.styleOf(b), b.maker, b.abv && b.abv !== 'np' ? b.abv + '%' : '']),
+glyph: this.GLYPH[k], photoUrl: b.photo, hasPhoto: !!b.photo, noPhoto: !b.photo, barCls: b.photo ? '' : 'nop', camGlyph: this.ICON.cam,
+photo: () => { this.say('The camera opens for its photo'); },
+fav: fav, favCls: fav ? 'on' : '', toggleFav: () => { this.toggleFav(id); },
+hasAsk: !!f,
+// a guess is the AI's: the sparkle and its words head the card. A missing field is plain "One more thing".
+askRead: isG,
+askHead: f ? (isG ? 'Read from the label' : 'One more thing') + (a.total > 1 ? ' · ' + (a.total - q.length + 1) + ' of ' + a.total : '') : '',
+canSkip: !!f && !isG,
+ask: f ? [this.askRow(id, f)] : [],
+skip: () => { this.skipAsk(); },
+rateHead: 'Your rating' + (rated ? ' · ' + (this.has(s.rates, id) ? 'Today' : this.fmt(b.ratedOn)) : ''),
+showAvg: showAvg, avgText: showAvg ? Number(b.avg).toFixed(1) + ' (' + b.revN + ')' : '',
+big: [1, 2, 3, 4, 5].map((n) => ({ w: !rated ? '0px' : (b.stars >= n ? '40px' : (b.stars >= n - 0.5 ? '20px' : '0px')) })),
+rated: rated, starsText: rated ? Number(b.stars).toFixed(1) : '', rateVal: rated ? b.stars : 0,
+onRate: (e) => { this.rateTo(id, e.target.value); },
+leftText: open ? (b.left > 0 ? b.left + '% left' : 'Empty') : (qty > 1 ? qty + ' sealed' : 'Sealed'),
+actText: open ? 'Check in' : 'Open one', actGlyph: open ? this.ICON.glass : this.ICON.bottle,
+act: () => { this.pageAct(id); },
+since: s.tray.some((e) => e.id === id) ? 'Added to ' + this.HQ + ' today' : 'In ' + this.HQ,
+facts: about,
+hasRead: lbl.length > 0,
+close: () => { this.setState({ page: null, ask: null }); },
+menu: () => { this.say('Edit, move or remove: on the Cellar flow board'); }
+};
+}
+
+renderVals() {
+const s = this.state;
+const ai = this.ai();
+const sheet = s.sheet;
+const cam = s.screen === 'cam';
+const n = this.noop;
+
+// the cellar
+const qn = this.fold(s.q).trim();
+const shelf = Object.keys(this.items).filter((id) => this.qtyOf(id) > 0);
+const total = shelf.reduce((a, id) => a + this.qtyOf(id), 0);
+const list = shelf.filter((id) => {
+const b = this.it(id);
+if (s.kind && b.kind !== s.kind) return false;
+if (s.openOnly && !this.isOpen(id)) return false;
+if (qn && this.fold([b.name, b.maker, b.style, b.year].join(' ')).indexOf(qn) < 0) return false;
+return true;
+});
+const key = (id) => this.fold(this.it(id).name);
+list.sort((a, b) => (key(a) < key(b) ? -1 : (key(a) > key(b) ? 1 : 0)));
+const shown = list.slice(0, 24);
+const filtering = !!(qn || s.kind || s.openOnly);
+const seen = {};
+const addedE = [];
+for (let x = s.tray.length - 1; x >= 0; x--) { const e = s.tray[x]; if (!seen[e.id]) { seen[e.id] = 1; addedE.push(e); } }
+const hasAdded = s.landed && addedE.length > 0 && !filtering;
+const byKind = {};
+shelf.forEach((id) => { const k = this.it(id).kind; byKind[k] = (byKind[k] || 0) + this.qtyOf(id); });
+const openN = shelf.filter((id) => this.isOpen(id)).length;
+// "To finish" counts what asks and what failed. A photo still being read is nobody's chore; neither is a guess.
+const fp = this.finVm();
+const kindsIn = {};
+Object.keys(byKind).forEach((k) => { kindsIn[KT[k]] = byKind[k]; });
+
+// the camera
+const ci = this.CAST[s.aim];
+const aimIt = this.items[ci.id];
+const lockedHere = s.locked === s.aim;
+const code = this.codeOf(s.aim);
+const err = cam && this.noCam();
+const live = cam && !err;
+const lock = live && lockedHere && code !== 'none' && s.quiet !== s.aim;
+const bcOn = live && !sheet && !s.attach && s.bc === s.aim && code === 'hit';
+const qb = this.stripVm();
+
+// the sheets
+const kn = s.known ? (() => {
+const b = this.it(s.known.id);
+const qty = this.qtyOf(s.known.id);
+const rated = b.stars !== null && b.stars !== undefined;
+return {
+head: qty > 0 ? 'In ' + this.HQ : (rated ? 'You’ve had this' : 'In the catalog'),
+title: this.title(b), sub: [this.yr(b), this.styleOf(b), b.maker].filter(Boolean).join(' · '),
+photo: b.photo, hasPhoto: !!b.photo, glyph: this.GLYPH[b.kind],
+howGlyph: s.known.how === 'code' ? this.ICON.code : (s.known.how === 'name' ? this.ICON.type : this.ICON.cam),
+status: (s.known.how === 'code' ? 'Barcode match' : (s.known.how === 'name' ? 'Name match' : 'Label match')) + ' · ' + (qty > 0 ? '×' + qty + ' in ' + this.HQ : 'none in ' + this.HQ + ' now'),
+rated: rated, starW: rated ? (b.stars * 18) + 'px' : '0px', starsText: rated ? Number(b.stars).toFixed(1) : '',
+ratedOn: rated && b.ratedOn ? 'Yours · ' + this.fmt(b.ratedOn) : '',
+goText: qty > 0 ? 'Add one more' : 'Add ' + article(UNIT[KT[b.kind]][0]),
+go: () => { this.plusOne(s.known.id); },
+no: () => { this.knownNo(); }
+};
+})() : { head: '', title: '', sub: '', photo: '', hasPhoto: false, glyph: '', howGlyph: '', status: '', rated: false, starW: '0px', starsText: '', ratedOn: '', goText: '', go: n, no: n };
+
+const w = s.near ? (() => {
+const nr = s.near;
+const mine = this.items[nr.id];
+const ids = this.nearIds(nr.id);
+const hit = ids.filter((x) => (this.it(x).year || '') === nr.year)[0];
+const th = this.it(hit || ids[0] || nr.id);
+const pending = !!nr.guess && nr.year === nr.guess && !nr.ok;
+const years = this.uniq(ids.map((x) => this.it(x).year).concat([nr.guess])).sort().reverse();
+const row = {
+label: 'Vintage on yours', tag: 'Check this', hasTag: !nr.year || pending, hasChips: true, hasInput: nr.typing, val: nr.typing ? nr.year : '', ph: 'Year', im: 'numeric', aria: 'Vintage on your bottle',
+onIn: (e) => { this.setNear({ year: /^(19|20)\d\d$/.test(e.target.value) ? e.target.value : '', ok: true }); },
+chips: years.map((x) => this.chip(x, nr.year === x && !nr.typing, () => { this.setNear({ year: x, ok: true, typing: false }); }, pending))
+.concat([this.chip('Other', nr.typing, () => { this.setNear({ typing: true, year: '', ok: true }); }), this.chip('No vintage', nr.year === 'nv', () => { this.setNear({ year: 'nv', ok: true, typing: false }); })])
+};
+const nm = th.name;
+return {
+mine: mine.photo, mineTitle: ai ? mine.name : 'Not read', mineSub: ai ? [mine.maker, mine.style].join(' · ') : 'Label reading isn’t set up',
+theirs: th.photo, theirTitle: this.title(th), theirSub: [this.yr(th), '×' + this.qtyOf(th.id) + ' in ' + this.HQ].filter(Boolean).join(' · '),
+rows: [row],
+hasRead: ai, readText: 'Read from the label',
+off: !nr.year, offCls: !nr.year ? 'off' : '',
+goText: !nr.year ? 'Pick the vintage' : (hit ? 'Add one more of the ' + nr.year : 'Add the ' + (nr.year === 'nv' ? 'no-vintage ' + nm : nr.year + ' ' + nm)),
+go: () => { this.whichGo(); },
+notText: 'Not ' + nm,
+notIt: () => { const nd = ai ? this.fromRead(nr.id, true) : this.typedDraft(mine.photo, ''); nd.key = nr.key || null; this.setState({ draft: nd, sheet: 'draft', near: null }); },
+close: () => { this.closeSheet({ near: null }); }
+};
+})() : { mine: '', mineTitle: '', mineSub: '', theirs: '', theirTitle: '', theirSub: '', rows: [], hasRead: false, readText: '', off: true, offCls: 'off', goText: '', go: n, notText: '', notIt: n, close: n };
+
+const d = s.draft ? this.draftVm(s.draft) : null;
+const pg = s.page && !cam ? this.pageVm(s.page) : null;
+
+const say = (t) => () => { this.say(t); };
+return {
+themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
+setApp: this.setApp,
+setScroller: this.setScroller,
+setPageEl: this.setPageEl,
+img: this.img,
+sp: this.SP,
+spk: this.ICON.spk,
+totalText: cellarLine(kindsIn, openN),
+hq: this.HQ, meIni: this.ME_INI,
+q: s.q,
+hasQ: s.q.length > 0,
+onQ: (e) => { this.setState({ q: e.target.value }); },
+clearQ: () => { this.setState({ q: '' }); },
+openF: {
+n: openN, on: s.openOnly, cls: s.openOnly ? 'on' : '',
+aria: 'Open only, ' + openN + (s.openOnly ? ', showing only these' : ''),
+toggle: () => { this.setState({ openOnly: !s.openOnly }); }
+},
+// kit rule 1.5: All, then the types present, in KIT order; count over label, no glyph
+kinds: [{ n: total, word: 'All', on: !s.kind, cls: !s.kind ? 'on' : '', aria: 'All, ' + total, toggle: () => { this.setState({ kind: null }); } }]
+.concat(['b', 'w', 's', 'c', 't', 'k'].filter((k) => byKind[k]).map((k) => ({
+n: byKind[k], word: this.WORD[k], on: s.kind === k, cls: s.kind === k ? 'on' : '',
+aria: count(byKind[k], KIND_WORD[KT[k]]) + (s.kind === k ? ', showing only these' : ''),
+toggle: () => { this.setState({ kind: s.kind === k ? null : k }); }
+}))),
+fin: {
+has: (fp.n + fp.going) > 0 && !filtering,
+text: fp.n ? fp.n + ' to finish' : fp.going + ' reading',
+aria: (fp.n ? fp.n + ' to finish' : fp.going + ' reading') + ': open the list',
+glyph: this.ICON.todo,
+go: () => { this.openFin(); }
+},
+hasAdded: hasAdded,
+addedN: addedE.length,
+added: hasAdded ? addedE.map((e, x) => this.tileVals(e.id, { small: true, land: true, n: x,
+pill: e.how === 'new' ? 'New' : '' })) : [],
+hasGrid: shown.length > 0,
+gridAria: filtering ? 'Results' : this.HQ + ', A to Z',
+shelfText: String(shelf.length),
+tiles: shown.map((id) => this.tileVals(id, {})),
+isNone: shown.length === 0,
+noneText: qn ? 'Nothing called “' + s.q.trim() + '” in ' + this.HQ : 'Nothing here',
+addIt: () => { const name = s.q.trim(); this.setState({ q: '' }); this.openCam(this.typedDraft('', name)); },
+endText: filtering ? (list.length > 24 ? '24 of ' + list.length + ' shown' : '') : (shelf.length > 24 ? 'First 24 of ' + shelf.length + ', A to Z' : ''),
+tabCellars: () => { this.setState({ page: null, ask: null }); if (this.scroller) this.scroller.scrollTop = 0; },
+openAdd: () => { this.openCam(null); },
+go: {
+top: () => { if (this.scroller) this.scroller.scrollTop = 0; },
+cellars: say('Your cellars: drawn on the Cellar flow board'),
+rows: say('Rows: drawn on the Cellar flow board'),
+sort: say('Sorting: drawn on the Cellar flow board'),
+search: say('Search: drawn on the Landing board'),
+map: say('Map: drawn on the Map board'),
+lists: say('Lists: drawn on the Tier list board'),
+more: say('More: settings and the rest'),
+me: say('Your profile')
+},
+hasFin: s.fin === 'page' && !cam,
+fp: fp,
+hasPage: !!pg,
+pg: pg || { title: '', meta: '', glyph: '', photoUrl: '', hasPhoto: false, noPhoto: false, barCls: '', camGlyph: '', photo: n, fav: false, favCls: '', toggleFav: n,
+hasAsk: false, askRead: false, askHead: '', canSkip: false, ask: [], skip: n, rateHead: '', showAvg: false, avgText: '', big: [], rated: false, starsText: '', rateVal: 0, onRate: n,
+leftText: '', actText: '', actGlyph: '', act: n, since: '', facts: [], hasRead: false, close: n, menu: n },
+hasCam: cam,
+cam: {
+// only a live viewfinder keeps the dark values; a page with no feed follows the theme
+cls: (live ? 'keep-dark ' : '') + (s.camOut ? 'out' : ''),
+title: 'Add to ' + this.HQ,
+pickAria: 'Add to ' + this.HQ + '. Change where it goes',
+pick: say('Where it goes: drawn on the Capture-Camera board'),
+live: live,
+aims: this.CAST.map((c, i) => {
+const b = this.items[c.id];
+return { photo: b.photo, cap: c.cap, on: s.aim === i, cls: s.aim === i ? 'on' : '', aria: 'Point at ' + this.title(b) + ' (' + c.cap + ')', pick: () => { this.aimAt(i); } };
+}),
+photo: aimIt.photo,
+alt: 'Viewfinder: ' + this.title(aimIt),
+err: err,
+errGlyph: this.ICON.camOff,
+brkCls: err ? 'dim' : (lock ? 'lock' : '') + (qb.show ? ' q' : ''),
+hasPill: live && !bcOn && (!!s.attach || !ai || (lockedHere && code === 'miss' && s.added !== s.aim)),
+pill: s.attach === 'back' ? 'Shoot the back label' : (s.attach ? 'Shoot it for your draft' : (!ai ? 'Label reading isn’t set up' : 'New barcode')),
+pillGlyph: s.attach ? this.ICON.cam : (!ai ? this.ICON.off : this.ICON.code),
+flash: s.flash,
+shutCls: err ? 'off' : '',
+shutOff: err,
+shutAria: s.attach === 'back' ? 'Take the back label photo' : (s.attach ? 'Take the photo for your draft' : 'Take the photo'),
+// Done is a plain word, and appears with the first photo; the X leaves at any time
+hasDone: s.strip.length > 0 || s.tray.length > s.camBase,
+noDone: !(s.strip.length > 0 || s.tray.length > s.camBase),
+torchOn: s.torch,
+torchCls: s.torch ? 'on' : '',
+torch: () => { this.setState({ torch: !this.state.torch }); },
+libGlyph: this.ICON.lib,
+typeGlyph: this.ICON.type,
+close: () => { this.land(); },
+done: () => { this.land(); },
+lib: () => { this.shoot(true); },
+retry: () => { this.setState({ camTried: true }); this.after(this.dur(this.M.camIn), () => { this.watch(this.state.aim); }); },
+type: () => { this.stop(this.lockT); this.openTyped(''); },
+shoot: () => { this.shoot(false); },
+bottle: () => { this.aimAt(s.aim); },
+menu: say('Menus: drawn on the Capture-Camera board'),
+recipe: say('Recipes: drawn on the Capture-Camera board')
+},
+bc: (() => {
+if (!bcOn) return { show: false, title: '', sub: '', addText: '', addAria: '', add: n };
+const b = this.it(ci.id);
+const qty = this.qtyOf(ci.id);
+return { show: true, title: b.name, sub: qty > 0 ? count(qty, UNIT[KT[b.kind]]) + ' in ' + this.HQ : facts([this.styleOf(b), b.maker]),
+addText: qty > 0 ? 'Add one more' : 'Add', addAria: (qty > 0 ? 'Add one more: ' : 'Add: ') + b.name, add: () => { this.addKnown(ci.id, true, null); } };
+})(),
+qb: qb,
+scrimCls: s.sheetOut ? 'out' : '',
+hasKnown: sheet === 'known' && !!s.known,
+kn: kn,
+hasWhich: sheet === 'which' && !!s.near,
+w: w,
+hasDraft: sheet === 'draft' && !!d,
+d: d || { aria: '', addCls: '', photo: '', hasPhoto: false, phGlyph: '', phAria: '', photoTap: n, title: '', titleCls: '', sub: '', hasSub: false, hasFrom: false, from: '',
+hasFacts: false, facts: [], rows: [], hasDup: false, dupTitle: '', dupSub: '', dupAria: '', dupPhoto: '', dupHasPhoto: false, dupGlyph: '', hasLinks: false, canMore: false,
+moreT: n, canSuggest: false, canBack: false, backGlyph: '', back: n, suggest: n, footCls: '', blocked: true, addText: '', add: n, hasAlt: false, altText: '', alt: n, close: n },
+hasToast: !!s.toast && !sheet,
+toast: Object.assign({ cls: (s.toastOut ? 'out ' : '') + (cam ? 'up' + (qb.show ? ' q' : '') : '') }, s.toast || { text: '', actText: '', act: n, hasAct: false })
+};
+}
+}
+</script>
+</body>
+</html>
