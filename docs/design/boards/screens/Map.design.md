@@ -120,3 +120,54 @@ Places-Place and Capture-Place carry the same shared layer (RA-10).
 - **One control standard** (`r6/CONTROLS-STANDARD.md`): selected words are ink. A control fills raised while pressed, and a selected one stays sel.
   A run of place rows is one panel parted by hairlines. On the dock and in a sheet that panel is the card surface itself.
   No control sits on raised, so edge-2 serves everywhere.
+
+## Round 8 (2026-12-06)
+
+R8-STANDARD applied. Places-Place and Capture-Place copy this board's map (RA-10).
+
+- **Frame.** 54 px status bar, a 64+34 tab bar and a 134×5 home indicator. The map view runs 746 tall, and the dock's bottom sits at 98.
+  Toasts sit 34 higher than before.
+- **Place rows** open the quick card in the same sheet (RA-17). They have no chevron and are `button aria-haspopup="dialog"`.
+  The row leads with a 40×40 rank tile, and the meta starts with the band word (L4-04). The tile is not a separate target (L1-03).
+  Rows grow from a 56 px minimum, so a long name wraps.
+- **`list-pressed`** (new step): the row pressed is raised, and its hairlines are hidden.
+- **Pins (L4-12).** A bare dot's 44 px target never overlaps another mark's. Marks whose targets would overlap join a count disc, and the layout runs again, up to four passes.
+  Where targets still meet, a tap goes to the mark whose centre is nearest.
+- **Empty and error.** `search-none` and `list-map-empty` use the empty frame: a 48 glyph in a 96 disc, and one solid way forward.
+  The `error` pill's "Try again" is an outline (L3-17). The verb is "Add to a list" (L5-06).
+
+**Doors**
+- Place row (list, search): opens the quick card in the same sheet.
+- Search hit pin, place pin: opens the quick card.
+- Count disc: zooms in to the group.
+- Town chip: moves the map. It is not a page.
+- Quick card "Your rank" row (rank tile, no chevron): opens the band sheet.
+- "Add to a list": opens the list picker sheet.
+- Quick card "Open page": pushes Places-Place.
+- Directions: leaves for the maps app.
+
+**Accessibility**
+
+| Control | Role | Name pattern | Announces |
+|---|---|---|---|
+| Place row | button, `aria-haspopup="dialog"` | "{name}, {band}, #{rank}, {kind}, {distance}" | opens a dialog |
+| Pin | button | "{name}, {band}" | opens a dialog |
+| Count disc | button | "{best name} and {N} more, zoom in" | — |
+| Town chip | button | "{town}, {N} places, move map" | — |
+| Status pill Try again | button | "Try again" | busy while loading (`aria-busy`) |
+| Search field | searchbox | "Search places" | result count, via a polite live region |
+| Toast | status | words only: Undo or View | polite; Undo pauses on focus (L4-07) |
+
+**Desktop (next round)** (L5-02, L5-11, L5-22)
+- From md up: a fixed 400 px left panel, with the place in a `MapPlacePane` and no "Show list".
+- Hovering a row and hovering its pin highlight each other. `list-map` gets the same.
+- Keys go in a per-screen KeysDialog. M, the digits 1–5 and F collide, so the globals become G-prefixed.
+
+## Round 8 sweep (2026-12-06)
+
+- **Tab bar (RA-18 (1)).** Five slots, copied from kit-rules `tab-bar`: Home · Cellars · ＋ · Lists · Map, 64 + 34 px. The lit tab has a `sel` pill behind its glyph, a 700 ink label and `aria-current="page"`; the pill parts from the bar at only about 1.5:1, so the label weight and `aria-current` carry the state. Each tab is a link.
+- **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
+- **Lit tab.** Map is lit on the map. On a tier list's map (`list-map*`, reached from a list, back goes to the list) Lists stays lit.
+- **Me avatar (RA-18 (1)).** The map is a tab root, so it carries kit-rules `me-avatar` with its badge ("Me, 1 friend request"). The map has no header, so the avatar sits at the right end of the drawer's search row, after Map options: the drawer is the map's header, and there it stays reachable at every drawer height. At the top right of the screen it would collide with the town chips and the error pill, and the full drawer would cover it. It hides while a query is typed (the back arrow takes the slot's place) and on a list's map, which is a pushed page. Tap pushes the Me page.
+- **More.** The More slot is gone; its rows live under Me (RA-18 (2)). "More for this place" (the place's `…` menu) is unchanged.
+- **Rank tiles** read "#12" (R8 §2); the pin chips already did.

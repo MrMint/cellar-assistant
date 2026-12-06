@@ -156,3 +156,60 @@ rule sits inside the `lp` block, so Social-Placing's list page carries it byte f
   Toasts keep their outline.
 
 Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`, then `scratch/r6-lists-sync.mjs`.
+
+## Revision (round 8, 2026-12-06)
+
+Applies R8-STANDARD and RA-12 (this board owns the list screens; Social-Placing copies its marked
+blocks byte for byte). RA-17 keeps the scrubber where it is; only its bottom moved 132 → 166 to
+clear the home inset.
+
+- **Frame (§1).** 54 px status bar, 34 px home indicator, 64+34 tab bar. Skip links: "Skip to the
+  list actions" (the dock) and "Skip to the tabs".
+- **Ranked rows (§2).** 40×40 rank tile in the band fill, a two-line name, the meta line with the
+  band word, an ink-3 chevron; 1 px `edge` separators inset to the text column (64 px). Pressed is a
+  full-row `raised` fill with the hairlines hidden (`ranked-pressed`). "Top of each kind" uses the
+  same rows. "Try this next" rows are links; the bookmark is their one trailing control.
+- **Header (L3-07).** Map, Share and Details live in "…" (`list-menu`). The title collapses to a
+  44 px bar (bg at 92 % with blur) on scroll. Search reveals itself on a pull at the top.
+- **Sort (L1-12).** The button is named by its order: "By rank ▾". Arrange options are radio
+  picker rows under `role=listbox`.
+- **Edit order (L1-09).** Always shown in Arrange; disabled while filters are on, with its reason
+  as a visible caption ("Clear the filters to change the order"). Edit bar: "Drag ≡ or tap a place
+  to move it". `edit-order`, `edit-moving`, `moved` (the move toast with Undo).
+- **Empty and error (§4).** 96 px disc, 48 px glyph, a 20/24 light head, one action; retries are
+  outlines. Discs on a sheet sit on `raised`.
+- **Pickers.** Unselected ring 1.5 px `ink-3`; selected is an `act` fill with an `on-act` check
+  and a 1 px `act-ink` ring (lead corrections, round 8).
+- **Disabled reasons (L4-17).** "…" and the Insights segment point at "Waits for the list to load".
+
+### Accessibility
+
+| Control | Role | Name pattern | Announces |
+|---|---|---|---|
+| Ranked row | link | "#N name, band, meta" | opens the item or place page |
+| "…" | button, `aria-haspopup=menu` | "More for this list" | Map, Share, Details |
+| Sort | button | "Order: by rank. Change" | the Arrange sheet |
+| Arrange option | option in listbox "Arrange by" | option name | `aria-selected` |
+| Edit order | button, `aria-disabled` when filtered | "Edit order" | the caption by `aria-describedby` |
+| Scrubber | slider | "Jump to a band" | the band word while dragging |
+
+### Desktop (next round)
+
+The list becomes a two-pane layout at `md`: list on the left, the quick look on the right;
+"…" items become header buttons. Not drawn this round.
+
+## Round 8 sweep (2026-12-06) · tab bar and loose ends; this section wins where it differs
+
+- **Tab bar (RA-18 (1)).** kit-rules' five slots, Home · Cellars · ＋ · Lists · Map, at 64 + 34. The four tabs are links; the lit one carries the `sel` pill, an ink label at 700 and `aria-current="page"` (the pill alone parts from the bar at about 1.5:1, so the label weight and `aria-current` carry the state). ＋ is neutral (owner, 2026-12-06): `raised` fill, 1.5 px `ink-3` ring, ink glyph, `sel` when pressed; it keeps its size and its "Add …" name.
+- **Lit tab:** Lists, on every state (the list page is pushed from the Lists index). The tab bar sits outside the synced blocks; Social-Placing draws the same markup, and the bar's CSS sits inside `lp`, so the sync carries it.
+- **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
+- **Me avatar.** Not drawn: the list page is pushed. Social-Lists draws it on the Lists index.
+- **Ranks are "#n" everywhere (R8 §2).** The rank tiles on the bare list and on Insights' Best rows now read "#12", not "12"; three digits keep the 13/16 size.
+- **Doors.** Home: Home. Cellars: Cellars. Lists: closes the page back to the Lists index. Map: the Map.
+
+### Accessibility (tab bar)
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
+| ＋ | button | "Add …" (where it adds) | opens the camera |

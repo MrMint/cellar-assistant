@@ -126,3 +126,49 @@ only this board's own parts.
   Toasts keep their outline.
 
 Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`, then `scratch/r6-lists-sync.mjs`.
+
+## Revision (round 8, 2026-12-06)
+
+Copies Tier-list's marked blocks (`lp:*`, `nx`, the cast lines) through
+`scratch/r8-lists-sync.mjs`; never edit those blocks here.
+
+- **List rows** are the ranked links Tier-list draws (tile, crown, meta, crowd, chevron);
+  `list-pressed` draws the pressed row.
+- **Header** as Tier-list: Map, Share and Details in "…" (`list-menu`); search moved into the
+  shared head and reveals on a pull.
+- **The picker** is a listbox of option rows: the whole row toggles a checkbox (ring 1.5 px
+  `ink-3`, check `on-act`). "On this list" rows are links ("#N · Band", chevron). `add-search`
+  draws it with the keyboard up (336 + 44 accessory bar).
+- **Failed save** retries as an outline with a spinner and `aria-busy` ("Trying again";
+  `place-saving`).
+- **Job moved.** The one-tap path (tap a row when nothing is picked, go straight to its band) is
+  gone: pick, then "Add 1 beer". Flagged to the owner.
+
+### Accessibility
+
+| Control | Role | Name pattern | Announces |
+|---|---|---|---|
+| Picker | listbox, `aria-multiselectable` | the group head | selection count on the primary |
+| Picker row | option | "name, sub" | `aria-selected` |
+| On this list row | link | "name, #N in band" | opens the page |
+| Retry | button, `aria-busy` while trying | "Try again" | "Trying again" |
+
+### Desktop (next round)
+
+The picker becomes a dialog from `md` up; the list keeps Tier-list's two panes.
+
+## Round 8 sweep (2026-12-06) · tab bar and loose ends; this section wins where it differs
+
+- **Tab bar (RA-18 (1)).** kit-rules' five slots, Home · Cellars · ＋ · Lists · Map, at 64 + 34. The four tabs are links; the lit one carries the `sel` pill, an ink label at 700 and `aria-current="page"` (the pill alone parts from the bar at about 1.5:1, so the label weight and `aria-current` carry the state). ＋ is neutral (owner, 2026-12-06): `raised` fill, 1.5 px `ink-3` ring, ink glyph, `sel` when pressed; it keeps its size and its "Add …" name.
+- **Lit tab:** Lists, on every state. The bar is Tier-list's markup; its CSS comes over in the synced `lp` block.
+- **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
+- **Me avatar.** Not drawn: the list page is pushed.
+- **Ranks are "#n" (R8 §2).** The ranked rows' tiles and the Insights Best tiles read "#n".
+- **Doors.** Home: Landing. Cellars: Cellars-Shelves. Lists: Social-Lists. Map: the Map board.
+
+### Accessibility (tab bar)
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
+| ＋ | button | "Add …" (where it adds) | opens the camera |

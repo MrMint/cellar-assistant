@@ -1,5 +1,97 @@
 # Landing · design note (round A, part home, after the revision)
 
+## Round 8 (2026-12-06): Landing becomes Home (RA-17, RA-18, IA sketch)
+
+The tab is **Home**. The page runs top to bottom: greeting, item count and the Me avatar with its
+badge · search with Scan and Photo · You're at · Favorites, Want to try, Top rated · To finish
+(only when something waits) · the Open rail, past its best first · Near · Activity. The text
+below this section is round 7's and stays as history; where it disagrees, this section rules.
+
+### Which state draws what
+
+| State | Draws |
+|---|---|
+| home | The top of Home with 4 to finish waiting, at Home Cellar |
+| found | Same page, nothing waiting: no To finish row |
+| bar | At Copper Still. The place name is the door to its page, "Not here?" opens the where sheet, then Rate a drink here · Scan menu · Add to a list, and the 3 places nearest the bar |
+| searching | Location pending: skeleton under "Finding where you are" |
+| off | Location off: "Where are you?" with At Home Cellar and Pick a place |
+| offline | The offline strip; To finish says "Waits for a connection"; the Open rail from cache; Near fails with Try again |
+| near | Scrolled to Near: compact bar, kind chips, 6 ranked places within 2 km, Show more |
+| end | Page end: Show more, then Activity with See all and 6 rows |
+| end-pressed | `end` with the second activity row pressed |
+| feed-loading | Activity loading: skeleton rows |
+| feed-error | Activity failed: disc, "Couldn't load activity", one line, outline Try again |
+| where-sheet | The where sheet: a listbox of radios (Home Cellar picked) and Search places |
+
+Round 7's peek, place-overlay, band, remove and rate states became doors to the boards that own
+those surfaces; their names live on as rows in the Doors table.
+
+### Doors
+
+Avatar → Me (Shell-Home "Me"). Search field → Search. Scan → Capture, label mode. Photo → the
+photo picker. "You're at" Home Cellar ⌄ → where sheet; at a bar the place name → the place page and "Not here?" → where sheet. Favorites, Want to
+try, Top rated → their list pages. 4 to finish → the to-finish page (Add-bottle). Open tile →
+item page; its heart toggles favorite with an Undo toast. See all (Open) → Open in Cellars. Near
+row → place page; Show more → Map, list view. Activity row → the item or place page (a grouped check-in row → the day view); See all →
+Activity (Shell-Home "Feed"). ＋ (neutral since the owner's ruling of 2026-12-06: `raised` fill, `ink-3` ring, `ink` glyph) → Capture with "Into Home Cellar" (or "At Copper Still").
+
+### Accessibility
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Me avatar | link | "Me, 1 friend request" ("Me" with none) | pushes Me |
+| Search field, at rest | link | "Search items, places, lists" | pushes Search |
+| Scan, Photo | button | "Scan a barcode", "Search by photo" | open the camera, the picker |
+| You're at Home Cellar ⌄ | button, aria-haspopup=dialog | "You're at Home Cellar. Change" | opens the where sheet |
+| You're at a place (bar) | link | "Copper Still Cocktail Room, cocktail bar, Madison, not ranked" | pushes the place |
+| Not here? | button, aria-haspopup=dialog | "Not here?" | opens the where sheet |
+| Shortcut chips | link | "Favorites", "Want to try", "Top rated" | push the list |
+| To finish row | link | "4 to finish, reading 1 label, 2 menu matches" | pushes To finish |
+| Open tile | link (cover) | name, pill, stars | pushes the item |
+| Tile heart | button, aria-pressed | "Add … to favorites" / "Remove … from favorites" | toggles; Undo toast |
+| Near row | link | "Number 10, The Gilded Lily, cocktail bar, 35 m, Outstanding" | pushes the place |
+| Activity row | link | verb, name, stars, day ("You checked in, Kettle & Kiln Coffee, Kenya …, your stars 4, Today") | pushes item or place |
+| Friend's bookmark | button | "Save … to Want to try" | adds; Undo toast |
+| Where sheet | listbox "Where are you?", rows role=option, aria-selected | place name | picks and closes |
+| Try again | button | "Try again" | aria-busy while it retries |
+
+Glyphs in rows, chevrons and the badge digit are aria-hidden; their meaning is in the row's name.
+
+### The activity feed (lead rulings, 2026-12-06)
+
+- **Home's Activity shows the same events as the Activity page's All:** your check-ins, ratings
+  and adds, and friends' check-ins, ratings and rankings, newest first. Home shows the first 6
+  rows, then See all. So friends reach Home: today's first rows are you, Test Two, Maya Chen.
+- **Several check-ins by one person on one day are one row,** placed at the newest of them:
+  "You checked in 2 · <place>" when one place, "Test Two checked in 3" otherwise; the title lists
+  the items, comma-separated, cut to one line; the lead shows the newest one's photo, or its glyph.
+  Ratings and adds are not grouped.
+- **Doors:** a grouped row opens **the day view**, which is the Activity page scoped to that person
+  and that day (same rows, a "Today · You" header, one row per check-in). A single check-in opens
+  its item. The day view is not drawn this round.
+- **One trailing control still:** a grouped row has the chevron, even for a friend (no bookmark:
+  which of 3 items would it save?). A friend's single row keeps the bookmark.
+- A grouped row's name: "You checked in 2, Today: Kenya Nyeri Gatomboya AA, Aceh Small Holders
+  Lot. Opens the day".
+
+### Desktop (next round)
+
+From `md` the page becomes two columns: search, You're at, shortcuts, To finish and Activity on
+the left; the Open rail as a 3-up grid and Near on the right. The tab bar becomes the side rail
+with Me at its foot. Not drawn this round.
+
+### Jobs moved (say so: none dropped)
+
+- **Drink soon** "Open" leaves Home for the Cellars index (another designer draws it).
+- **Friend requests** leave Home for Me (the avatar badge counts them).
+- **Your recent, Added lately, Friends ranked, From friends** fold into the one Activity list.
+- **Waiting rows' dismiss ×, Undo and More actions** move one tap deeper, to the To finish page
+  (Add-bottle).
+- **Peek, place overlay, band and remove sheets, rate sheet**: Landing no longer draws them; each
+  is a door to its owner board (Item, Place, Lists, Rate).
+
+
 The six states keep their names (`home`, `bar`, `found`, `searching`, `off`, `offline`). Round A
 applied the kit rules (`round-a/kit-rules.md`) to what the board already draws. The revision
 answered the critic's list (`round-a/CRITIC-home.md`) and added a `scroll` prop (`top`, `near`,

@@ -159,3 +159,110 @@ mid-round rule that controls still look like controls. Look only: no state, cont
 - **No-photo thumbs** are one tonal well with the kind glyph, with no inner box.
 - The board notes (`Board note ·`, the simulated camera) keep their dashed scaffold outline. They are not
   UI.
+
+## Round 8 (2026-12-06)
+
+Round 8 applies `review-r7/R8-STANDARD.md` to every state and fixes the findings that name this board.
+No state, job, control or word is removed. Where a word changed, the old word's job is kept and noted
+below.
+
+### The one camera dock (R8 §5, L2-12, L3-18)
+
+This board owns the dock. Capture-Place copies it, and Add-bottle uses it as it is.
+
+- **Top row:** X at the top left, the title (the cellar picker) in the middle, `Light` at the top right.
+  Where the device has no torch, an empty slot holds the place, so the title never moves.
+- **Shoot row:** `Photos` and `Type it` sit left of the shutter, and `Done` sits right of it. `Done`
+  appears with the first photo.
+- Every control has a word under its glyph and a fixed place. Nothing in the dock moves between states.
+- The status bar and the home indicator are white over the live camera. Over a sheet or a no-feed page,
+  they are ink.
+
+### New states
+
+| state | what it draws |
+|---|---|
+| `blocked-help` | The `Turn on the camera` steps sheet, opened by `How to turn it on`. It has three steps and `Done` (L2-05). |
+| `queue-sheet-pressed` | The Photos sheet with its first row held: a raised fill, and the hairlines either side hidden (R8 §2, L1-05). |
+| `add-new-busy` | The strip's `Add new` in flight: a 16 px spinner in place of the label, with `aria-busy` (R8 §3, L1-19). |
+| `pick-cellar` | The title's cellar picker as picker rows with a trailing radio, in a `listbox` (R8 §2). |
+
+### Words changed, and why
+
+- **Blocked camera.** The lead is now `Use a photo`; `How to turn it on` opens the steps sheet. A web app
+  cannot open the phone's Settings, so `Open Settings` was a dead door (L2-05). The body still says
+  `Turn it on in Settings to scan.`
+- **Retries are outlines.** `Try again` on `busy` and `slow` is a ghost button: a retry is an outline,
+  and a way forward is solid (R8 §4).
+- **Recipe card.** `Open Recipes` becomes `Write a recipe`, because "Open" is only for opening a bottle
+  (R8 §5). The door is the same: the recipe editor, with the card read in.
+- **Toasts** say `View` where they used to say `See it` or `Open` (L1-04, L1-17). Undo stays Undo.
+- **Photos sheet rows** read as "Photo 3 of 6, reading" to a screen reader (L4-13).
+
+### Doors, per row type (R8 §2)
+
+- **Page row** (a photo added, on the Photos sheet): an `<a>` to the item's page. The 16 px ink-3
+  chevron is on the strip's added card.
+- **Sheet row** (a photo that asks, on the Photos sheet): a button with `aria-haspopup="dialog"` and no
+  chevron. It opens `Which one?` or `What is it?`.
+- **Picker row** (`pick-cellar`): `role="option"` with a trailing 22 px radio. The tap picks and closes.
+- **Action row** (the strip's `Add new`, `Add it`, `Retry`): the teal verb is the action. The card's body
+  opens the draft, and the verb adds (RA-17 §8). See the owner question in the report.
+
+### Empty and error frames (R8 §4)
+
+The no-feed pages (`no-camera`, `blocked`, `busy`, `slow`) use the kit's empty frame. Each has a 48 px
+glyph in a 96 px card disc, a head at 20/24 and weight 300, one line of body, and one action. A way
+forward is solid; a retry is an outline.
+
+### Accessibility
+
+| control | role and name | notes |
+|---|---|---|
+| Shutter | button, `Take the photo` (`Shoot this page` for a menu) | dimmed by class, never `disabled`, so it reads live in a still |
+| `Light` | button, `aria-pressed` | top right; absent with no torch |
+| `Photos` | button, `Choose from your photos` | opens the system picker |
+| `Type it` | button | opens the search sheet; it is `Paste it` in recipe mode |
+| `Done` | button | appears with the first photo |
+| Title | button, "<cellar>, change where it goes", `aria-haspopup="listbox"` | opens `pick-cellar` |
+| Picker rows | `option`, `aria-selected` | in a `listbox` labelled `Add to` |
+| Photos sheet rows | button; `aria-haspopup` on rows that ask | label "Photo n of m, status" |
+| Busy `Add new` | button, `aria-busy="true"` | the label stays in the tree; the spinner is hidden from it |
+| Status bar, home indicator | `aria-hidden` | drawing only |
+
+Contrast was audited on every state in both themes. Text is at least 4.5:1, and glyphs and boundaries
+are at least 3:1. The picker's unselected radio ring is 1.5 px `ink-3`, per R8-STANDARD §2 as revised in
+round 8: 7.1:1 on card in dark, 6.9:1 in light. The selected radio's check is `on-act` ink on the act fill
+(6.7:1 dark, 5.7:1 light). The audit's 2.83:1 was a white check on the dark act fill.
+
+### Browser limits (L2-18)
+
+- **iOS file picker.** `Photos` opens iOS's own menu (Photo Library, Take Photo, Choose File), not the
+  library directly. The board draws the result, not that menu.
+- **Torch.** Some Safari and Firefox tracks have no torch control. `Light` is then absent, and its slot
+  stays empty.
+- **Paste.** iOS shows its own Paste bubble before a web page can read the clipboard, so `Paste it` in
+  recipe mode costs a second tap there.
+- **Settings.** A web app cannot open Settings; this is why `blocked-help` exists.
+
+### Desktop (next round) (L5-16)
+
+From `md` up, the camera becomes a 560 px dialog:
+- a drop zone that also takes a paste;
+- `Choose photos` as the lead, and `Type it` beside it;
+- the modes (bottle, menu, recipe, barcode) as tabs across the top;
+- the Photos list inline under the drop zone, not in a sheet.
+
+The live viewfinder appears only where a webcam is granted. Not drawn this round.
+
+### Scrolled stills
+
+A board cannot hold a scroll position in a render, so a scrolled state is drawn as a still with a
+static offset class on the scroller. The live app scrolls.
+
+## Round 8 sweep (2026-12-06)
+
+- **Tab bar (RA-18 (1)).** Five slots, copied from kit-rules `tab-bar`: Home · Cellars · ＋ · Lists · Map, 64 + 34 px. The lit tab has a `sel` pill behind its glyph, a 700 ink label and `aria-current="page"`; the pill parts from the bar at only about 1.5:1, so the label weight and `aria-current` carry the state. Each tab is a link.
+- **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
+- **Lit tab.** The camera states draw no tab bar. The only bar on this board is the cellar page behind the camera (`not-yours`, and after the camera closes): Cellars is lit. ＋ is named "Add, into Home Cellar" ("Add" on Maya's cellar).
+- **More and Me.** The More and Me slots are gone. More's rows moved to their areas (RA-18 (2)); Me is the avatar on a tab root. The cellar page is pushed, so it has no avatar.

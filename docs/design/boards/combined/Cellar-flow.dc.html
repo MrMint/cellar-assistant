@@ -520,7 +520,7 @@ span.pplate{border-style:solid}
 /* a photograph fills the tile; the caption rides a fade of today's bg at its foot */
 .tile:has(.ph img){--ink:var(--x-oi);--ink-2:var(--x-oi2);--ink-3:var(--x-oi3);--gold:var(--x-ogold);--glyph:var(--x-oglyph);--heart:var(--x-oheart);color:var(--x-oi);background:var(--x-under)}
 .tile:has(.ph img) .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1}
-.tile:has(.ph img) .tx{padding-top:52px;background:linear-gradient(180deg,transparent,var(--x-fade2) 40px,var(--x-fade))}
+.tile:has(.ph img) .tx{padding-top:52px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--x-under) 80%,transparent) 22px,var(--x-fade) 48px)}
 .tile:has(.ph img) .foot{background:var(--x-fade)}
 
 /* ================================ Item page ================================ */
@@ -661,6 +661,149 @@ span.pplate{border-style:solid}
 .psec .crow-t .t-head{font-weight:var(--w-reg);font-size:16.5px}
 /* the sticky bar is 111 px now (the header and the outlined strip grew); group heads stick under it */
 .sec-h{top:111px}
+/* R8-FLOW-BEGIN · the list rows (round 8): a page row with a chevron; your rating leads the meta */
+.rows:has(.rowt) .rowt+.rowt{box-shadow:none}
+.rows:has(.rowt) .rowt+.rowt::before{content:'';position:absolute;left:64px;right:0;top:0;height:1px;background:var(--edge);z-index:1}
+.rows .rowt.is-pressed::before,.rows .rowt.is-pressed+.rowt::before{display:none}
+.rows .rowt.is-pressed,.rows .rowt:has(.rmain:active){background:var(--raised)}
+.rowt .rmain{align-items:center;padding-right:16px}
+.rowt .rmain .rtx{padding-right:0}
+.rowt .rl>.t-head.line1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rl-m{gap:6px}
+.rsc{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--ink-2)}
+.rsc .rstar{width:12px;height:12px;fill:var(--gold);stroke:none}
+.rsc.avg .ic{width:14px;height:14px;color:var(--ink-3)}
+.rsc+.line1::before{content:'· ';color:var(--ink-3)}
+/* R8-FLOW-END */
+/* R8-ITEM-BEGIN · the one item page (RA-14), round 8: doors as rows, a display-only level, one "Your rank" block */
+/* the bottle block: one row per bottle (opens its sheet: no chevron) with one trailing ghost control; one row per cellar (opens a page: chevron) */
+.card.bot{overflow:hidden}
+.bot .botrs{margin:0}
+.bot .botr{margin:0 -16px;padding:0 16px 0 0;min-height:60px;gap:0}
+.bot .brow{flex:1;min-width:0;min-height:60px;display:flex;align-items:center;gap:12px;padding:8px 12px 8px 16px;text-align:left;color:var(--ink);border-radius:0}
+.bot .brow:active,.bot .brow.is-pressed{background:var(--raised)}
+.bot .bact{flex:none;height:44px;padding:0 14px}
+.bot .crow{margin:0 -16px;width:auto;min-height:60px;padding:8px 16px;gap:12px;border-radius:0}
+.bot .crow.is-pressed,.bot .crow:active{background:var(--raised)}
+.bot .mono{width:40px;height:40px;color:var(--ink-2)}
+.bot .rule{margin:0 0 0 52px;background:var(--edge)}
+.bot .rule:has(+ .is-pressed),.bot .botrs:has(.is-pressed) + .rule{background:transparent}
+.bot .crow + .crow{box-shadow:inset 52px 1px 0 var(--card),inset 0 1px 0 var(--edge)}
+/* the level: a display-only gauge of ten cells; the Pour sheet is where it changes */
+.lvl{display:flex;gap:3px;height:10px;margin:2px 0 4px}
+.lvl i{flex:1;display:block;border-radius:2px;background:var(--sel)}
+.lvl i.on{background:var(--ink-3)}
+.lvl-cap{margin-top:-2px}
+/* Your rank: one panel, one row. The 40x40 band tile leads (a label, never a target); the row opens the band sheet */
+.rcard{padding:0;gap:0;overflow:hidden}
+.rrow{width:100%;min-height:64px;display:flex;align-items:center;gap:12px;padding:12px 16px;text-align:left;color:var(--ink)}
+.rrow:active,.rrow.is-pressed{background:var(--raised)}
+.rtile{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.rtile.k3,.rtile.k4,.rtile.k5,.rtile.k2,.rtile.k1{box-shadow:inset 0 0 0 1px var(--k-edge)}
+.rcard .rnone{min-height:64px;padding:10px 16px}
+.rcard .rnone .btn{flex:none;padding:0 14px}
+/* your log: the whole row opens the check-in's sheet; the dots are its cue, in a 44 px box */
+.lrows{padding-top:0;padding-bottom:0;overflow:hidden}
+.lrow{padding:0;margin:0 -16px;border-top:0}
+.lrow + .lrow{box-shadow:inset 0 1px 0 var(--edge)}
+.lrow-x{width:100%;display:flex;gap:12px;padding:12px 6px 12px 16px;text-align:left;color:var(--ink)}
+.lrow-x:active,.lrow-x.is-pressed{background:var(--raised)}
+.lrow-x .lmore{margin:-10px 0 -10px 0}
+.lrow-x .lnote,.lrow-x .ltags{display:flex}
+.lrow-x .lnote{display:-webkit-box}
+.lrow .lall{margin:0 16px}
+/* §2 long names wrap to two lines before they truncate */
+.bot .crow-t .t-head.line1,.rcard .crow-t .t-head.line1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.bot .brow .t-cap.line1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* §3 compact bar on scroll: 44 px, bg at 92 % with blur, back and the inline title */
+.pbar.stuck{height:44px;padding:0 8px 0 0;gap:4px}
+.pbar.stuck::before{background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:none;border:0}
+.pbar.stuck .circ{width:44px;height:44px}
+.pbar.stuck .pbar-t{text-align:left;font-size:17px;line-height:22px;font-weight:500}
+/* §3 keyboard up: the sheet rises above the keyboard; the field and the primary stay in view */
+.app.kb-up .scrim{bottom:380px}
+.app.kb-up .scrim-x{height:calc(100% + 380px)}
+.app.kb-up .sheet{padding-bottom:0;max-height:410px}
+.app.kb-up .hind{z-index:71}
+.app.kb-up .ta.focus{border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
+.sheet-h .tbtn{margin:-10px -10px -10px auto}
+.sheet-h:has(.tbtn){display:flex;align-items:center}
+/* R8-ITEM-END */
+/* R8-CELLARS-BEGIN · round 8 standard: safe areas, rows, empty states (lead's R8-STANDARD.md) */
+.app{--sa-top:54px;--sa-bot:34px}
+/* §1 status bar: no fill of its own, ink in both themes, white over the camera */
+.sb{position:absolute;left:0;right:0;top:0;height:54px;z-index:70;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0 52px;color:var(--ink);pointer-events:none}
+.sb-t{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sb-i{display:flex;align-items:center;gap:6px}
+.sb-i svg{display:block;fill:currentColor}
+.sb-i .bat-o{fill:none;stroke:currentColor;stroke-width:1;opacity:.4}
+.hind{position:absolute;left:128px;bottom:8px;width:134px;height:5px;z-index:70;display:block;border-radius:3px;background:var(--ink);pointer-events:none}
+.app:has(.cam) .sb,.app.on-cam .sb{color:var(--x-oi)}
+.app:has(.cam) .hind,.app.on-cam .hind{background:var(--x-oi)}
+/* §1 tab bar: 64 + 34; labels stay in the top 64 */
+.tabs{height:98px;padding-bottom:34px}
+.scroll,.page,.epage{top:54px;bottom:98px}
+.toast{bottom:110px}
+.doorx{top:62px}
+/* a sheet's primary sits above the 34 px inset; the sheet never rises under the status bar */
+.sheet{padding-bottom:34px;max-height:782px}
+.cam{padding-top:54px}
+.cam .shoot{padding-bottom:34px}
+/* §2 rows: chevron 16 px ink-3, 12 px after trailing data; pressed = raised, hairlines hidden */
+.ic.go,.ic.chev{width:16px;height:16px;color:var(--ink-3);margin-left:12px}
+a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rad{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;margin-left:12px;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--x-oi)}
+.rad .ic{width:12px;height:12px;stroke-width:2.5;opacity:0}
+[aria-selected="true"] .rad{background:var(--act);box-shadow:none}
+[aria-selected="true"] .rad .ic{opacity:1}
+.is-pressed,.is-pressed+*{--row-line:transparent}
+/* §4 empty and error frame: 48 px glyph in a 96 px card disc, head 20/24 300, one line, one action */
+.ef{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:56px 24px 24px}
+.ef-disc{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.ef-disc .ic{width:48px;height:48px;stroke-width:1.5}
+.ef-h{margin:4px 0 0;font-size:20px;line-height:24px;font-weight:300;color:var(--ink)}
+.ef-b{margin:0;max-width:300px;font-size:15px;line-height:20px;color:var(--ink-2)}
+.ef .btn{flex:none;min-width:160px;margin-top:8px;padding:0 20px}
+/* §3 busy button: the label becomes a 16 px spinner in the button's ink, full strength */
+.btn[aria-busy="true"]{position:relative;color:transparent !important;opacity:1 !important}
+.btn[aria-busy="true"]::after{content:'';position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:8px;border:2px solid var(--on-act);border-right-color:transparent;animation:r8spin 800ms linear infinite}
+.btn.ghost[aria-busy="true"]::after{border-color:var(--ink);border-right-color:transparent}
+@keyframes r8spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.btn[aria-busy="true"]::after{animation-duration:2400ms}}
+/* §3 compact bar on scroll: 44 px under the status bar, bg at 92 % with blur, 44 px back, inline title 17/22 500 */
+.cbar{position:absolute;left:0;right:0;top:0;z-index:8;height:44px;display:flex;align-items:center;gap:4px;padding:0 8px 0 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.cbar-b{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.cbar-t{flex:1;min-width:0;font-size:17px;line-height:22px;font-weight:500;color:var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* §3 keyboard up: iOS keyboard 336 px plus a 44 px accessory bar */
+.kb{position:absolute;left:0;right:0;bottom:0;z-index:65;display:flex;flex-direction:column;background:var(--kb-bg);color:var(--ink)}
+.kb-acc{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;background:var(--kb-acc);box-shadow:inset 0 1px 0 var(--edge)}
+.kb-acc .ic{color:var(--ink-3)}
+.kb-acc .kb-nav{display:flex;gap:4px}
+.kb-acc .kb-done{min-height:44px;padding:0 8px;font-weight:600;color:var(--act-ink)}
+.kb-keys{height:336px;flex:none;display:flex;flex-direction:column;gap:11px;padding:8px 3px 0}
+.kb-r{display:flex;justify-content:center;gap:6px}
+.kb-k{height:42px;min-width:32px;flex:0 0 32px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:var(--kb-key);color:var(--ink);font-size:22px;line-height:28px;box-shadow:0 1px 0 var(--kb-sh)}
+.kb-k.w{flex:0 0 42px;background:var(--kb-fn)}
+.kb-k.sp{flex:1 1 auto;font-size:16px}
+.kb-k.ret{flex:0 0 88px;font-size:16px;background:var(--kb-fn)}
+.kb-k.ret.go{background:var(--act);color:var(--on-act)}
+.kb-k.n{flex:1 1 0;height:46px;flex-direction:column;font-size:24px;line-height:28px}
+.kb-k.n small{font-size:10px;line-height:12px;font-weight:600;letter-spacing:.12em;color:var(--ink-2)}
+.kb-k.n.blank{background:transparent;box-shadow:none}
+.app{--kb-bg:var(--card);--kb-acc:var(--card);--kb-key:var(--sel);--kb-fn:var(--raised);--kb-sh:var(--bg)}
+.app.light{--kb-bg:var(--raised);--kb-acc:var(--raised);--kb-key:var(--card);--kb-fn:var(--sel);--kb-sh:var(--edge-2)}
+/* R8-CELLARS-END */
+/* ==== r8 sweep · tab bar: kit-rules' five slots (RA-18), Home · Cellars · ＋ · Lists · Map, 64 + 34 inset.
+   The lit tab: sel pill, ink label at 700, aria-current. ＋ is neutral (owner, 2026-12-06): raised fill, 1.5 px ink-3 ring,
+   ink glyph, sel when pressed. ==== */
+.tabs{height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card);border-top-color:transparent}
+.tabs .tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);text-decoration:none}
+.tabs .tab.on{color:var(--ink)}
+.tabs .tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tabs .tab.on .tg{background:var(--sel)}
+.tabs .tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.plus:active{background:var(--sel)}
 </style>
 </helmet>
 
@@ -720,18 +863,18 @@ span.pplate{border-style:solid}
 </sc-if>
 
 <sc-if value="{{isError}}" hint-placeholder-val="{{false}}">
-<div class="empty" role="alert">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg>
-<p class="t-head">{{cel.error}}</p>
-<span class="t-cap sub">You’re offline</span>
+<div class="empty ef" role="alert">
+<span class="ef-disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span>
+<p class="ef-h">{{cel.error}}</p>
+<span class="ef-b">You’re offline</span>
 <button class="btn ghost t-head" style="flex: none" onClick="{{retry}}">Try again</button>
 </div>
 </sc-if>
 
 <sc-if value="{{isBare}}" hint-placeholder-val="{{false}}">
-<div class="empty">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg>
-<p class="t-head">{{cel.bare}}</p>
+<div class="empty ef">
+<span class="ef-disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span>
+<p class="ef-h">{{cel.bare}}</p>
 <button class="btn solid t-head" style="flex: none" onClick="{{openAdd}}">Add an item</button>
 </div>
 </sc-if>
@@ -805,16 +948,16 @@ span.pplate{border-style:solid}
 <div class="rows">
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="8">
 <article class="rowt {{b.cls}}" data-id="{{b.did}}">
-<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
+<a href="#" class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
 <span class="rph">
 <span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span>
 <sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
 </span>
 <span class="rtx">
 <span class="rl"><span class="t-head line1">{{b.title}}</span></span>
-<span class="rl"><span class="t-cap sub num line1">{{b.rmeta}}</span><sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{b.starWs}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><sc-if value="{{b.showAvg}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.avgText}}</span></span></sc-if></span>
+<span class="rl rl-m"><sc-if value="{{b.rated}}" hint-placeholder-val="{{true}}"><span class="rsc"><span class="t-cap num">{{b.starsText}}</span><svg class="ic s12 rstar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"></path></svg></span></sc-if><sc-if value="{{b.showAvg}}" hint-placeholder-val="{{false}}"><span class="rsc avg"><svg class="ic s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-cap num">{{b.avgText}}</span></span></sc-if><span class="t-cap sub num line1">{{b.rmeta}}</span></span></span>
 </span>
-</button>
+<svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 </article>
 </sc-for>
 </div>
@@ -824,9 +967,9 @@ span.pplate{border-style:solid}
 </div>
 </sc-if>
 <sc-if value="{{isEmpty}}" hint-placeholder-val="{{false}}">
-<div class="empty">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6M8.8 8.8l4.4 4.4M13.2 8.8l-4.4 4.4"></path></svg>
-<p class="t-head">{{empty.text}}</p>
+<div class="empty ef">
+<span class="ef-disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6M8.8 8.8l4.4 4.4M13.2 8.8l-4.4 4.4"></path></svg></span>
+<p class="ef-h">{{empty.text}}</p>
 <sc-if value="{{empty.canAdd}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" style="flex: none" onClick="{{empty.add}}">{{empty.addText}}</button></sc-if>
 <button class="tbtn t-head" onClick="{{clearAll}}">{{empty.allText}}</button>
 </div>
@@ -885,21 +1028,23 @@ span.pplate{border-style:solid}
 <sc-if value="{{pg.canCheck}}" hint-placeholder-val="{{true}}"><button class="btn solid ci t-head" onClick="{{pg.checkIn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l-1.5 16h-9zM6.6 10h10.8"></path></svg>Check in</button></sc-if>
 </div>
 <sc-if value="{{pg.finAsk}}" hint-placeholder-val="{{false}}"><div class="acts"><button class="btn ghost t-head" onClick="{{pg.notYet}}">Not yet</button><button class="btn solid t-head" onClick="{{pg.finished}}">Finished</button></div></sc-if>
-<sc-if value="{{pg.isOpen}}" hint-placeholder-val="{{false}}"><div class="lbar ro" role="img" aria-label="{{pg.levelAria}}"><span class="ltrack"><i style="transform: {{pg.leftS}}"></i></span></div></sc-if>
+<sc-if value="{{pg.isOpen}}" hint-placeholder-val="{{false}}"><div class="lvl" role="img" aria-label="{{pg.levelAria}}"><sc-for list="{{pg.segs}}" as="g" hint-placeholder-count="10"><i class="{{g.cls}}"></i></sc-for></div></sc-if>
 <div class="botrs">
-<sc-for list="{{pg.rows}}" as="r" hint-placeholder-count="1"><div class="botr {{r.cls}}"><sc-if value="{{r.hasText}}" hint-placeholder-val="{{true}}"><button class="opened t-cap num" aria-label="{{r.aria}}" onClick="{{r.open}}"><span class="line1">{{r.text}}</span><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if><sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{r.act}}">{{r.actText}}</button></sc-if></div></sc-for>
+<sc-for list="{{pg.rows}}" as="r" hint-placeholder-count="1"><div class="botr {{r.cls}}"><sc-if value="{{r.hasText}}" hint-placeholder-val="{{true}}"><button class="brow" aria-haspopup="dialog" aria-label="{{r.aria}}" onClick="{{r.open}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><span class="crow-t"><span class="t-head line1">{{r.title}}</span><span class="t-cap muted num line1">{{r.text}}</span></span></button></sc-if><sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head bact" onClick="{{r.act}}">{{r.actText}}</button></sc-if></div></sc-for>
 </div>
 <sc-if value="{{pg.hasCellars}}" hint-placeholder-val="{{true}}">
 <span class="rule" aria-hidden="true"></span>
-<sc-for list="{{pg.cellars}}" as="c" hint-placeholder-count="1"><button class="crow" aria-label="{{c.aria}}" onClick="{{c.go}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="crow-t"><span class="t-head line1">{{c.name}}</span><span class="t-cap muted num line1">{{c.fact}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-for>
+<sc-for list="{{pg.cellars}}" as="c" hint-placeholder-count="1"><a href="#" class="crow" aria-label="{{c.aria}}" onClick="{{c.go}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="crow-t"><span class="t-head line1">{{c.name}}</span><span class="t-cap muted num line1">{{c.fact}}</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></sc-for>
 </sc-if>
 </section>
 </sc-if>
 
 <section class="psec" aria-label="Your rank">
 <div class="rhead"><span class="t-micro muted">Your rank</span></div>
-<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="crow" onClick="{{pg.openTier}}"><span class="crow-t"><span class="t-head line1">{{pg.tierTitle}}</span><span class="t-cap muted line1">{{pg.tierSub}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
-<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="lv"><span class="t-head">Not ranked</span><button class="btn ghost t-head" style="flex: none; padding: 0 14px" onClick="{{pg.openTier}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add to a list</button></div></sc-if>
+<div class="card rcard">
+<sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="rrow" aria-haspopup="dialog" aria-label="{{pg.rankAria}}" onClick="{{pg.openBand}}"><span class="rtile {{pg.rkCls}}" aria-hidden="true">{{pg.rankNo}}</span><span class="crow-t"><span class="t-head line1">{{pg.tierTitle}}</span><span class="t-cap muted line1">{{pg.tierSub}}</span></span></button></sc-if>
+<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="lv rnone"><span class="t-head">Not ranked</span><button class="btn ghost t-head" onClick="{{pg.openTier}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add to a list</button></div></sc-if>
+</div>
 </section>
 
 <sc-if value="{{pg.hasOthers}}" hint-placeholder-val="{{false}}">
@@ -919,7 +1064,7 @@ span.pplate{border-style:solid}
 <section class="psec" aria-label="Your log">
 <div class="rhead"><h2 class="t-micro muted">Your log</h2></div>
 <div class="card">
-<sc-if value="{{pg.hasLogs}}" hint-placeholder-val="{{true}}"><button class="crow" onClick="{{pg.goLog}}"><span class="crow-t"><span class="t-head num">{{pg.logText}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<sc-if value="{{pg.hasLogs}}" hint-placeholder-val="{{true}}"><a href="#" class="crow" onClick="{{pg.goLog}}"><span class="crow-t"><span class="t-head num">{{pg.logText}}</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></sc-if>
 <sc-if value="{{pg.logEmpty}}" hint-placeholder-val="{{false}}"><p class="t-body muted">No check-ins yet</p></sc-if>
 </div>
 </section>
@@ -935,8 +1080,8 @@ span.pplate{border-style:solid}
 <sc-for list="{{pg.facts}}" as="f" hint-placeholder-count="4"><span class="fct"><span class="t-micro muted">{{f.k}}</span><span class="t-head num">{{f.v}}</span></span></sc-for>
 </div>
 <span class="rule" aria-hidden="true"></span>
-<sc-if value="{{pg.hasTrk}}" hint-placeholder-val="{{false}}"><button class="crow" aria-label="{{pg.trkAria}}" onClick="{{pg.trkGo}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><span class="crow-t"><span class="t-head line1">{{pg.trkName}}</span><span class="t-cap muted num line1">{{pg.trkSub}}</span></span><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-head num">{{pg.trkMean}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
-<button class="crow" aria-label="{{pg.makerAria}}" onClick="{{pg.makerGo}}"><span class="mono t-head" aria-hidden="true">{{pg.makerMark}}</span><span class="crow-t"><span class="t-head line1">{{pg.maker}}</span><span class="t-cap muted num line1">{{pg.makerSub}}</span></span><sc-if value="{{pg.hasMakerRec}}" hint-placeholder-val="{{false}}"><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-head num">{{pg.makerRec}}</span></span></sc-if><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<sc-if value="{{pg.hasTrk}}" hint-placeholder-val="{{false}}"><a href="#" class="crow" aria-label="{{pg.trkAria}}" onClick="{{pg.trkGo}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><span class="crow-t"><span class="t-head line1">{{pg.trkName}}</span><span class="t-cap muted num line1">{{pg.trkSub}}</span></span><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-head num">{{pg.trkMean}}</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></sc-if>
+<a href="#" class="crow" aria-label="{{pg.makerAria}}" onClick="{{pg.makerGo}}"><span class="mono t-head" aria-hidden="true">{{pg.makerMark}}</span><span class="crow-t"><span class="t-head line1">{{pg.maker}}</span><span class="t-cap muted num line1">{{pg.makerSub}}</span></span><sc-if value="{{pg.hasMakerRec}}" hint-placeholder-val="{{false}}"><span class="rec"><svg class="sf" viewBox="2 1.6 20 20" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-head num">{{pg.makerRec}}</span></span></sc-if><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 </section>
 
 <sc-if value="{{pg.hasMore}}" hint-placeholder-val="{{true}}">
@@ -1012,15 +1157,7 @@ span.pplate{border-style:solid}
 </section>
 </sc-if>
 
-<nav class="tabs" aria-label="Main">
-<button class="tab on" aria-current="page" onClick="{{tabCellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
-<button class="tab" onClick="{{go.search}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
-<button class="tab" onClick="{{go.map}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
-<button class="plus" aria-label="Add an item" onClick="{{openAdd}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-<button class="tab" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
-<button class="tab" onClick="{{go.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
-<button class="tab me" onClick="{{go.me}}"><span class="ava t-head" aria-hidden="true">T</span><span class="t-micro">Me</span></button>
-</nav>
+<nav class="tabs" aria-label="Main"><a href="#" class="tab" onClick="{{tabGo.home}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab on" aria-current="page" onClick="{{tabGo.cellars}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="Add an item" onClick="{{openAdd}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button><a href="#" class="tab" onClick="{{tabGo.lists}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab" onClick="{{tabGo.map}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a></nav>
 
 <sc-if value="{{hasPeek}}" hint-placeholder-val="{{false}}">
 <div class="scrim pk {{pk.cls}}">
@@ -1077,15 +1214,17 @@ span.pplate{border-style:solid}
 <sc-if value="{{hasTier}}" hint-placeholder-val="{{false}}">
 <div class="scrim {{scrimCls}}">
 <button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
-<section class="sheet" role="dialog" aria-label="Add to tier list">
+<section class="sheet" role="dialog" aria-label="Add to a list">
 <span class="grab" aria-hidden="true"></span>
 <div class="sheet-in" style="gap: 0">
-<div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Add to tier list</h2></div>
+<div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Add to a list</h2></div>
+<div role="listbox" aria-multiselectable="true" aria-label="Lists">
 <sc-for list="{{tier.lists}}" as="t" hint-placeholder-count="1">
-<button class="opt {{t.cls}}" aria-pressed="{{t.on}}" onClick="{{t.pick}}"><span class="t-body">{{t.name}}</span><span class="t-cap muted">{{t.band}}</span><sc-if value="{{t.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+<button class="opt {{t.cls}}" role="option" aria-selected="{{t.on}}" onClick="{{t.pick}}"><span class="t-body">{{t.name}}</span><span class="t-cap muted">{{t.band}}</span><span class="rad" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></button>
 </sc-for>
+</div>
 <sc-if value="{{tier.hasStart}}" hint-placeholder-val="{{false}}"><button class="way" onClick="{{tier.start}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-body">{{tier.startText}}</span></button></sc-if>
-<button class="way" onClick="{{go.lists}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-body">All tier lists</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<a href="#" class="way" onClick="{{go.lists}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-body">All tier lists</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 </div>
 </section>
 </div>
@@ -1122,8 +1261,8 @@ span.pplate{border-style:solid}
 <div class="sheet-in" style="gap: 0">
 <div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Share</h2></div>
 <button class="way" onClick="{{share.copy}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg><span class="t-body">Copy link</span></button>
-<button class="way" onClick="{{go.friend}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4L3 11l7 3 3 7zM10 14L20 4"></path></svg><span class="t-body">Send to a friend</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
-<button class="way" onClick="{{go.shareMore}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-body">More</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<a href="#" class="way" onClick="{{go.friend}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4L3 11l7 3 3 7zM10 14L20 4"></path></svg><span class="t-body">Send to a friend</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+<a href="#" class="way" onClick="{{go.shareMore}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-body">More</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 </div>
 </section>
 </div>
@@ -1156,7 +1295,7 @@ span.pplate{border-style:solid}
 <div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title">Arrange</h2><sc-if value="{{sort.canJump}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{openJump}}">{{sort.jumpWord}}</button></sc-if></div>
 <sc-for list="{{sorts}}" as="o" hint-placeholder-count="9">
 <sc-if value="{{o.rule}}" hint-placeholder-val="{{false}}"><span class="rule" aria-hidden="true" style="margin: 6px 0"></span></sc-if>
-<button class="opt {{o.cls}}" aria-pressed="{{o.on}}" onClick="{{o.pick}}"><span class="t-body">{{o.label}}</span><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></button>
+<button class="opt {{o.cls}}" role="option" aria-selected="{{o.on}}" onClick="{{o.pick}}"><span class="t-body">{{o.label}}</span><span class="rad" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></button>
 </sc-for>
 </div>
 </section>
@@ -1195,8 +1334,8 @@ span.pplate{border-style:solid}
 <div class="sheet-in">
 <div class="sheet-h"><h2 class="t-title">Add an item</h2><span class="t-cap muted">{{cel.to}}</span></div>
 <div>
-<button class="way" onClick="{{go.scan}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="t-body">Scan the barcode</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
-<button class="way" onClick="{{go.snap}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="t-body">Photograph the label</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<a href="#" class="way" onClick="{{go.scan}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="t-body">Scan the barcode</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+<a href="#" class="way" onClick="{{go.snap}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="t-body">Photograph the label</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 </div>
 <input class="inp t-body" type="text" placeholder="Or type its name" aria-label="Name of the item" autoComplete="off" value="{{add.name}}" onChange="{{add.onName}}">
 <div role="group" aria-label="Type" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
@@ -1206,7 +1345,7 @@ span.pplate{border-style:solid}
 </div>
 <div class="acts"><button class="btn solid t-head" aria-disabled="{{add.off}}" onClick="{{add.submit}}">{{cel.addTo}}</button></div>
 <span class="rule" aria-hidden="true"></span>
-<button class="way" onClick="{{go.rate}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-body">Rate something you are drinking</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<a href="#" class="way" onClick="{{go.rate}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="t-body">Rate something you are drinking</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 </div>
 </section>
 </div>
@@ -1216,9 +1355,26 @@ span.pplate{border-style:solid}
 <div class="toast {{toast.cls}}" role="status" ref="{{setToastEl}}"><span class="t-cap">{{toast.text}}</span><sc-if value="{{toast.hasAct}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></sc-if></div>
 </sc-if>
 
+
+<!-- R8-KB --><sc-if value="{{kb.on}}" hint-placeholder-val="{{false}}"><div class="kb" aria-hidden="true">
+<div class="kb-acc"><span class="kb-nav"><svg class="ic s24" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"></path></svg><svg class="ic s24" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="kb-done t-head">Done</span></div>
+<sc-if value="{{kb.letters}}" hint-placeholder-val="{{true}}"><div class="kb-keys">
+<div class="kb-r"><span class="kb-k">q</span><span class="kb-k">w</span><span class="kb-k">e</span><span class="kb-k">r</span><span class="kb-k">t</span><span class="kb-k">y</span><span class="kb-k">u</span><span class="kb-k">i</span><span class="kb-k">o</span><span class="kb-k">p</span></div>
+<div class="kb-r"><span class="kb-k">a</span><span class="kb-k">s</span><span class="kb-k">d</span><span class="kb-k">f</span><span class="kb-k">g</span><span class="kb-k">h</span><span class="kb-k">j</span><span class="kb-k">k</span><span class="kb-k">l</span></div>
+<div class="kb-r"><span class="kb-k w"><svg class="ic s20" viewBox="0 0 24 24"><path d="M12 4l7 8h-4v7H9v-7H5z"></path></svg></span><span class="kb-k">z</span><span class="kb-k">x</span><span class="kb-k">c</span><span class="kb-k">v</span><span class="kb-k">b</span><span class="kb-k">n</span><span class="kb-k">m</span><span class="kb-k w"><svg class="ic s20" viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"></path></svg></span></div>
+<div class="kb-r"><span class="kb-k w" style="flex-basis: 88px; font-size: 16px">123</span><span class="kb-k sp">space</span><span class="kb-k ret {{kb.retCls}}">{{kb.ret}}</span></div>
+</div></sc-if>
+<sc-if value="{{kb.digits}}" hint-placeholder-val="{{false}}"><div class="kb-keys" style="gap: 7px; padding: 6px 6px 0">
+<div class="kb-r"><span class="kb-k n">1<small>&nbsp;</small></span><span class="kb-k n">2<small>ABC</small></span><span class="kb-k n">3<small>DEF</small></span></div>
+<div class="kb-r"><span class="kb-k n">4<small>GHI</small></span><span class="kb-k n">5<small>JKL</small></span><span class="kb-k n">6<small>MNO</small></span></div>
+<div class="kb-r"><span class="kb-k n">7<small>PQRS</small></span><span class="kb-k n">8<small>TUV</small></span><span class="kb-k n">9<small>WXYZ</small></span></div>
+<div class="kb-r"><span class="kb-k n blank">{{kb.dot}}</span><span class="kb-k n">0</span><span class="kb-k n blank"><svg class="ic s24" viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5"></path></svg></span></div>
+</div></sc-if>
+</div></sc-if><!-- /R8-KB -->
+<!-- R8-CELLARS-SB --><div class="sb" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1"></rect><rect x="5" y="5" width="3" height="7" rx="1"></rect><rect x="10" y="2.5" width="3" height="9.5" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12l2.6-2.9a3.6 3.6 0 0 0-5.2 0zM3.6 7.1a6.2 6.2 0 0 1 8.8 0l1.5-1.6a8.4 8.4 0 0 0-11.8 0zM.6 3.9a10.6 10.6 0 0 1 14.8 0L16 3.2l-.6-.7A12.6 12.6 0 0 0 .6 2.5L0 3.2z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat-o" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div><span class="hind" aria-hidden="true"></span><!-- /R8-CELLARS-SB -->
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","item","item-more","described"],"default":"list"},"show":{"editor":"enum","options":["shelf","loading","empty","error"],"default":"shelf"},"view":{"editor":"enum","options":["grid","rows"],"default":"grid"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","list-pressed","item","item-more","described"],"default":"list"},"show":{"editor":"enum","options":["shelf","loading","empty","error"],"default":"shelf"},"view":{"editor":"enum","options":["grid","rows"],"default":"grid"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement on this board is timed here. Durations are milliseconds; `slow` multiplies
 // all of them (set it to 8 to study a movement). Only transform and opacity are ever animated,
 // and with "reduce motion" on nothing moves at all.
@@ -1510,6 +1666,9 @@ move: (e) => { this.holdMove(e); },
 end: () => { this.holdOff(); },
 menu: (e) => { e.preventDefault(); }
 };
+// tab bar (RA-18): the four tabs are links, so each tap keeps the page where it is
+const tgo = (fn) => (e) => { if (e && e.preventDefault) e.preventDefault(); fn(); };
+this.tabGo = { home: tgo(() => this.go.home()), cellars: tgo(() => this.tabCellars()), lists: tgo(() => this.go.lists()), map: tgo(() => this.go.map()) };
 const door = (text) => () => { this.shut(); this.say(text); };
 this.door = door;
 this.go = {
@@ -1518,7 +1677,7 @@ cellar: door('Goes to the ' + this.CELLAR + ' page'),
 search: door('Goes to Search'),
 map: door('Goes to the Map'),
 lists: door('Goes to Tier lists'),
-more: door('Opens More'),
+home: door('Goes to Home'),
 me: door('Goes to Me'),
 photo: door('Opens the camera'),
 scan: door('Opens the barcode scanner'),
@@ -2354,6 +2513,16 @@ const s = this.state;
 return { left: s.left, opened: s.opened, openedNow: s.openedNow, glasses: s.glasses, gone: s.gone, fin: s.fin, more: s.more };
 }
 
+openOne(id) {
+const b = this.find(id);
+if (!b) return;
+const before = this.keep();
+const undo = () => { this.tickLevel = true; this.setState(Object.assign({ toast: null, glide: id }, before)); };
+this.tickLevel = true;
+this.shut({ left: this.put('left', id, 100), opened: this.put('opened', id, true), openedNow: this.put('openedNow', id, true), glide: id });
+this.say('Opened ' + b.name, 'Undo', undo);
+}
+
 pour(id, count) {
 const s = this.state;
 const b = this.find(id);
@@ -2468,6 +2637,7 @@ return byName;
 }
 
 renderVals() {
+this.rowSeen = 0;
 const s = this.state;
 const M = this.M;
 const tile = s.tilePick || (this.props.view === 'rows' ? 'row' : 'card');
@@ -2566,6 +2736,7 @@ setAboutEl: this.setAboutEl,
 setToastEl: this.setToastEl,
 onPageScroll: this.onPageScroll,
 go: this.go,
+tabGo: this.tabGo,
 hold: this.hold,
 img: this.img,
 retry: this.retry,
@@ -2660,6 +2831,7 @@ word: this.WORD[k], on: s.addKind === k, cls: s.addKind === k ? 'on' : '',
 pick: () => { this.setState({ addKind: k }); }
 }))
 },
+kb: { on: false },
 hasToast: !!s.toast,
 toast: Object.assign({ cls: s.toastOut ? 'out' : '' }, s.toast || { text: '', actText: '', act: this.noop, hasAct: false })
 };
@@ -2688,7 +2860,7 @@ const line = hasNote ? ('“' + note + '”') : (tr ? this.traceOf(tr, true) : '
 const ctx = o.ctx || null;
 return {
 did: did,
-cls: (o.small ? 'sm ' : '') + (o.away === did ? 'away' : ''),
+cls: (o.small ? 'sm ' : '') + (o.away === did ? 'away' : '') + (this.props.start === 'list-pressed' && !o.small && !o.onPage && ++this.rowSeen === 2 ? ' is-pressed' : ''),
 std: !wide,
 wide: wide,
 noteQ: '“' + note + '”',
@@ -2715,7 +2887,7 @@ numCls: o.small ? 't-head' : 't-title',
 starW: v.rated ? (v.stars * (o.small ? 15 : 18)) + 'px' : '0px',
 starWs: v.rated ? (v.stars * 15) + 'px' : '0px',
 showAvg: showAvg,
-showStars: !showAvg,
+showStars: v.rated,
 avgText: avgText,
 avgSub: '· ' + v.revN + (v.revN === 1 ? ' review' : ' reviews'),
 line: line,
@@ -2760,7 +2932,7 @@ rated: v.rated,
 starsText: v.rated ? v.stars.toFixed(1) : '',
 starW: v.rated ? (v.stars * 18) + 'px' : '0px',
 showAvg: showAvg,
-showStars: !showAvg,
+showStars: v.rated,
 avgText: showAvg ? v.avg.toFixed(1) : '',
 avgSub: '· ' + v.revN + (v.revN === 1 ? ' review' : ' reviews'),
 hasNote: note.length > 0,
@@ -2816,8 +2988,10 @@ const askFin = inCellar && v.open && v.left <= 0;
 const pourDoor = this.door('Opens the Pour sheet · Cellars-Pour');
 const nSealed = inCellar ? v.qty - (v.open ? 1 : 0) : 0;
 const botRows = [];
-if (inCellar && v.open) botRows.push({ text: openedText, act: askFin || single ? null : ['Pour…', pourDoor] });
-if (nSealed > 0) botRows.push({ text: (b.added ? 'Added ' + this.fmt(b.added) : 'Sealed') + (nSealed > 1 ? ' · ' + count(nSealed, b.unit) : ''), act: !v.open && !single ? ['Pour…', pourDoor] : null });
+// verbs as Add-bottle draws them: "Open one" sealed (Undo); Pour…, Steep… or Brew… once open; an open beer has none
+const verb = (b.kind === 't' ? 'Steep' : b.kind === 'c' ? 'Brew' : 'Pour') + '…';
+if (inCellar && v.open) botRows.push({ text: openedText, act: askFin || single ? null : [verb, pourDoor] });
+if (nSealed > 0) botRows.push({ n: nSealed, text: b.added ? 'Added ' + this.fmt(b.added) : 'Sealed', act: !v.open ? ['Open one', () => { this.openOne(id); }] : null });
 if (!inCellar) botRows.push({ text: '', act: ['Add another', () => { this.another(id); }] });
 
 // History, newest first. The open bottle's own "Opened" is the caption above the rows, so it
@@ -2880,6 +3054,9 @@ this.say(on ? ('Removed from ' + name) : ('Added to ' + name));
 };
 });
 const onLists = lists.filter((t) => t.on);
+// the rank tile: the item's place on its first list, as the tier list numbers it (band, then position)
+const BANDK = { 'Outstanding': 5, 'Very Good': 4, 'Good': 3, 'Mediocre': 2, 'Bad': 1 };
+const rk0 = onLists.length && BANDK[onLists[0].band] ? { n: Object.keys(this.TIER).filter((k) => this.TIER[k][onLists[0].name]).indexOf(id) + 1, k: BANDK[onLists[0].band] } : null;
 
 const pl = this.place(id, s.ctx, env);
 // The rail leaves out the two bottles Previous / Next already show, when it has others to show.
@@ -2932,8 +3109,9 @@ showBot: true,
 status: !inCellar ? (finN > 0 ? 'Finished' : 'No ' + b.unit[1]) : askFin ? 'Finished it?' : leftText,
 canCheck: !askFin, checkIn: this.door('Opens Check in · Cellars-Pour'),
 finAsk: askFin, notYet: () => { this.shut({ left: this.put('left', id, 5) }); }, finished: () => { this.finish(id); },
-levelAria: leftText, rows: botRows.map((r) => ({
-cls: r.text ? '' : 'solo', hasText: !!r.text, text: r.text, aria: r.text + '. Dates, price, where it lives', open: this.door('Opens This ' + b.unit[0] + ' · Cellars-Pour'),
+levelAria: leftText, segs: Array.from({ length: 10 }, (_, i) => ({ cls: i < Math.round(level / 10) ? 'on' : '' })), rows: botRows.map((r) => ({
+cls: r.text ? '' : 'solo', hasText: !!r.text, title: r.n > 1 ? count(r.n, b.unit) : 'This ' + b.unit[0], text: r.text,
+aria: (r.n > 1 ? count(r.n, b.unit) : 'This ' + b.unit[0]) + ', ' + r.text.charAt(0).toLowerCase() + r.text.slice(1) + '. Dates, price, where it lives', open: this.door('Opens This ' + b.unit[0] + ' · Cellars-Pour'),
 hasAct: !!r.act, actText: r.act ? r.act[0] : '', act: r.act ? r.act[1] : () => {}
 })),
 hasCellars: inCellar,
@@ -3009,8 +3187,8 @@ trkAria: srec ? ('Your ' + b.style + ' record: ' + srec.n + ' rated, average ' +
 trkGo: toList({ sort: 'style' }, { sec: 'style|' + skey, did: id }, b.style + ' · ' + sShelf + ' on your shelf'),
 maker: b.maker || 'Add the maker',
 makerMark: b.maker ? b.maker.trim().charAt(0).toUpperCase() : '+',
-makerSub: b.maker ? [(mrec && mShelf > 1) ? '' : this.ROLE[b.kind], mrec ? (mrec.n + ' rated') : '', mShelf > 1 ? (mShelf + ' on your shelf') : ''].filter(Boolean).join(' · ') : 'Not set',
-makerAria: b.maker ? (b.maker + ', ' + this.ROLE[b.kind]) : 'Add the maker',
+makerSub: b.maker ? [(mrec && mShelf > 1) ? '' : 'Maker', mrec ? (mrec.n + ' rated') : '', mShelf > 1 ? (mShelf + ' on your shelf') : ''].filter(Boolean).join(' · ') : 'Not set',
+makerAria: b.maker ? (b.maker + ', maker') : 'Add the maker',
 hasMakerRec: !!mrec,
 makerRec: mrec ? mrec.text : '',
 makerGo: b.maker ? this.door('Goes to ' + b.maker) : openEdit,
@@ -3023,15 +3201,17 @@ moreAria: 'See all from ' + b.maker,
 moreGo: toList({ sort: 'maker' }, { sec: 'maker|' + b.maker, did: id }),
 more: railMates.slice(0, 8).map((x) => this.tileVals(x, { card: rail, small: rail, onPage: true, pre: 'mk:', ctx: mctx, hide: 'maker', away: null })),
 tierTitle: onLists.length ? onLists[0].band : '',
+rankNo: rk0 ? '#' + rk0.n : '', rkCls: rk0 ? 'k' + rk0.k : '', openBand: this.door('Opens the band sheet · Cellars-Pour'),
+rankAria: rk0 ? 'Your rank: #' + rk0.n + ' on ' + onLists[0].name + ', ' + onLists[0].band + '. Change band or remove' : '',
 tierSub: onLists.map((t) => t.name).join(', '),
 openTier: openTier,
 hasNav: pl.idx >= 0 && pl.n > 1,
 posText: pl.text,
 nav: [navOne(pl.prev, 'Previous', -1), navOne(pl.next, 'Next', 1)],
-barCls: s.pgSolid === 2 ? 'stuck' : '',
+barCls: s.pgSolid === 2 || this.props.start === 'item-more' ? 'stuck' : '',
 openMenu: () => { this.openSheet('menu'); },
 menu: [
-{ label: 'Add to tier list', glyph: this.ICON.list, cls: '', go: openTier },
+{ label: 'Add to a list', glyph: this.ICON.list, cls: '', go: openTier },
 { label: 'Add another to ' + this.CELLAR, glyph: this.ICON.plus, cls: '', go: () => { this.another(id); } },
 { label: 'Edit item', glyph: this.ICON.edit, cls: '', go: openEdit },
 { label: 'Share', glyph: this.ICON.share, cls: '', go: () => { this.openSheet('share'); } },
@@ -3084,7 +3264,7 @@ hasDesc: false, desc: '', descOpen: false, descCls: '', teaseCls: '', rateHead: 
 hasTrk: false, trkName: '', trkSub: '', trkMean: '', trkAria: '', trkGo: n,
 maker: '', makerMark: '', makerSub: '', makerAria: '', hasMakerRec: false, makerRec: '', makerGo: n,
 hasMore: false, moreHead: '', moreAll: false, moreRail: false, moreRows: false, moreAria: '', moreGo: n, more: [],
-tierTitle: '', tierSub: '', openTier: n,
+tierTitle: '', tierSub: '', openTier: n, rankNo: '', rkCls: '', openBand: n, rankAria: '', segs: [],
 hasNav: false, posText: '', nav: [], showOthers: false, othersText: '', barCls: '', openMenu: n, menu: [],
 tier: { lists: [], hasStart: false, startText: '', start: n },
 edit: { name: '', maker: '', style: '', abv: '', year: '', country: '', onName: n, onMaker: n, onStyle: n, onAbv: n, onYear: n, onCountry: n, off: true, save: n },

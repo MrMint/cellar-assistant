@@ -50,7 +50,7 @@ It keeps the doors to it and the sheets a To finish row opens.
 | `resume-failed` | `Couldn’t read this label` | Try again; Type it → Capture-Camera |
 | `to-finish` | The cellar with its `To finish 2` row, and a board note | row → To finish · Add-bottle |
 | `to-finish-empty` | The cellar with no row, and a board note | none (Add-bottle draws the empty state) |
-| `photo-not-saved` | Toast `Added, photo not saved · Retry` over the live camera | Retry |
+| `photo-not-saved` | Toast `Added, photo not saved · Try again` over the live camera | Try again (retries in place) |
 
 ## Jobs moved
 
@@ -76,3 +76,63 @@ The shared layer is identical to Map's (RA-10).
 - **One control standard** (`r6/CONTROLS-STANDARD.md`): selected words are ink. A control fills raised while pressed, and a selected one stays sel.
   A run of place rows is one panel parted by hairlines. On the dock and in a sheet that panel is the card surface itself.
   No control sits on raised, so edge-2 serves everywhere.
+
+## Round 8 (2026-12-06)
+
+R8-STANDARD applied. The camera dock is copied from Capture-Camera (L2-12, L3-18, L5-18).
+- Rows: 54 status bar, 44 top row (× in a 56 slot, centred title, an empty 56 slot where Light goes, since this board has no torch), and 50 modes (Label · Menu · Recipe).
+- The 96 px shoot row holds Photos · Type it · the 76 shutter · an empty slot · Done. Done is outlined after the first photo. Then the 34 inset.
+- Menu mode puts the Send tray in Done's slot. Recipe relabels "Type it" as "Paste it".
+- The status bar and home indicator are white over the camera.
+
+- **Picker (L1-02, L3-12, L4-04).** A panel listbox of rows (`role="option"`, `aria-selected`).
+  - Each row has a 22 px trailing radio: a 1.5 px `ink-3` ring; selected is an `act` fill with an `on-act` check and an `act-ink` edge.
+  - The band word is in the meta. There is no rank chip.
+  - A tap picks and closes. There is no "Use this place" footer, so the flow is unchanged.
+  - `picker-pressed` (new) shows a row raised under the finger.
+- **No location (L2-05).** Empty frame. "Search by name" is the solid primary; "How to turn it on" is a text button.
+  - It opens `picker-location-help` (new), a steps sheet: 1 Open Settings; 2 Privacy & Security, then Location Services; 3 Safari Websites: While Using the App.
+- **Empty and error (L3-19, L3-17).** The picker's none and error states use the 48-in-96 disc. Retry is an outline; `resume-failed` has an outline "Try again".
+- **Which one? (L1-13).** Copied from Capture-Camera: hits with "Add one more", footer "Finish later" and "None of these". "+1" is gone.
+- **Toasts (L1-17).** Words are Undo or View, plus Try again on a failure toast. Review, See why and See it became View; `photo-not-saved` keeps Try again (sweep, below).
+- **Queue (L4-13).** Rows read "Photo 3 of 6, reading".
+- **New place (L2-06, L1-19, L2-08).** New steps:
+  - `new-place-keys`: keyboard, caret in the name.
+  - `new-place-busy`: "Adding", spinner, `aria-busy`.
+  - `new-place-draft`: reopened with the draft.
+- **New steps:** `picker-pressed`, `picker-location-help`, `new-place-keys`, `new-place-busy`, `new-place-draft`.
+
+**Doors**
+- Picker row: picks the place and closes the sheet (pick; radio, no chevron).
+- "Add a place": opens the new-place form in the same sheet.
+- "Search by name": focuses the search field.
+- "How to turn it on": opens the steps sheet.
+- To finish row: reopens that photo's sheet (sheet).
+- "Reading the menu" row: pushes the menu scan (page; chevron).
+- "All to finish": pushes the To finish list.
+- Toast View: pushes the bottle page.
+- Shutter: takes a photo. Done: closes the camera to the cellar. Photos: opens the photo picker.
+
+**Accessibility**
+
+| Control | Role | Name pattern | Announces |
+|---|---|---|---|
+| Picker | listbox | "Where’s this menu from?" | — |
+| Picker row | option, `aria-selected` | "{name}, {band}, {kind}, {distance}" | selected or not |
+| Shutter | button | "Take photo" | — |
+| Mode | radio in a radiogroup | Label, Menu, Recipe | selected |
+| Queue row | button | "Photo {n} of {N}, {reading or failed}" | opens a dialog |
+| Add and send (busy) | button, `aria-busy` | "Adding" | busy |
+| Disabled submit | button, `aria-disabled` | "Add and send" | its reason, via `aria-describedby` |
+| Toast | status | Undo or View | polite; pauses on focus |
+
+**Desktop (next round)**
+- The camera stays phone-only. On desktop, Photos (file pick) is the primary, and the picker is a dialog.
+
+## Round 8 sweep (2026-12-06)
+
+- **Tab bar (RA-18 (1)).** Five slots, copied from kit-rules `tab-bar`: Home · Cellars · ＋ · Lists · Map, 64 + 34 px. The lit tab has a `sel` pill behind its glyph, a 700 ink label and `aria-current="page"`; the pill parts from the bar at only about 1.5:1, so the label weight and `aria-current` carry the state. Each tab is a link.
+- **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
+- **Lit tab.** The camera states draw no tab bar. The bar shows only on the cellar page behind the camera (`new-place-draft`, `to-finish`, `to-finish-empty`): Cellars is lit. ＋ is named "Add, into Home Cellar".
+- **More and Me.** The More and Me slots are gone; Me is the avatar on a tab root. The cellar page is pushed, so it has no avatar.
+- **Failure toast.** `photo-not-saved` says `Added, photo not saved · Try again`. Try again retries the upload in place and ends in `Photo saved` (lead ruling, R8 §4 amended). This replaces round 8's View.

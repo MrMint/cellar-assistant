@@ -72,3 +72,60 @@ The board now carries the round 4 Track A "Today, refined" layer (`style-explore
 - Containers lose their outline: cards, tiles, rows, sheets, the share card, the recipe plate, panels. Lists of rows are one `card` panel with `hair` lines between rows.
 - Empty, error and permission heads are 20/24 at 300.
 - Lined up with the other areas: sheet titles (`.sheet-h`, `.bsh`) are 24/28 300, letter-spacing -.015em, while the global `t-title` stays 30/34. The opened or added date (`Opened Jul 15 ›`) and the friends/everyone average are `act-ink` text, because anything tappable must look tappable. A disabled ghost button is the same control at 40% opacity, keeping its solid `edge-2` outline (`aria-disabled`, RA-4).
+
+## Round 8 (2026-12-06) · this section wins where it differs from the text above
+
+- **The item page is Cellars-Pour's (RA-14, L3-11, L3-12).** Bottle rows with a ghost next act ("Pour…", "Put back", "Add another"), the ten-cell level, and Your rank as a panel with the "#5" tile. Identical sealed bottles share one row: "2 beers" over "Added Nov 3".
+- **Your rank row opens the band sheet** (drawn on Cellars-Pour), as on every item page. It used to open the list. The list is now one tap deeper, through "Exact position…".
+- **Camera off (L2-05).** "From photos" stays the primary. "How to turn it on" opens a sheet of three steps (`photo-denied-help`). No "Open Settings": a web app can't open it.
+- **New states.** `page-pressed` (the bottle row in `raised`), `add-busy` (the add primary as a spinner), `photo-denied-help`. `page-more` shows the compact bar.
+- Your rating carries aria-valuetext ("4.5 stars", "Not rated").
+- Frame (R8 §1): 54 px status bar (white over the camera), home indicator, tab bar 64 + 34, sheets keep their primary above the inset. Toasts sit 12 px above the tab bar, say Undo or View only, and pause while focused or hovered.
+
+### Doors
+
+| Row | Opens | Cue |
+|---|---|---|
+| Bottle row | This bottle · Cellars-Pour (sheet) | none |
+| Pour… | the Pour sheet · Cellars-Pour | ghost button |
+| Put back / Add another | puts the bottle back / the Add sheet | ghost button |
+| Cellar row | that shelf · Cellars-Shelves | chevron |
+| Your rank row | the band sheet · Cellars-Pour | none |
+| Everyone, Your log, Maker, Edit details | their pages | chevron |
+| How to turn it on | the steps sheet | text button |
+
+### Accessibility
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Bottle row | button, aria-haspopup="dialog" | "This beer, added Nov 3. Dates, price, where it lives" | opens a dialog |
+| Level | img | "70% left" | — |
+| Your rating | slider | "Your rating, in half stars up to 5" | aria-valuetext |
+| Rank row | button, aria-haspopup="dialog" | "Your rank: #17 on Beers, ranked, Mediocre. Change band or remove" | opens a dialog |
+| Add | button, aria-busy while saving | "Add 2 beers" | busy |
+| How to turn it on | button, aria-haspopup="dialog" | its words | opens a dialog |
+| Steps | ol | — | three items |
+
+### Desktop (next round)
+
+The page follows Cellars-Pour's two columns. The Add sheet becomes a 480 px dialog; the camera stays full-window.
+
+### Lead corrections (round 8)
+
+- **The bottle row's verbs, identical to Add-bottle.** A sealed bottle's row carries a ghost **Open one**: it opens the bottle with an "Opened <name> · Undo" toast. Once open, the verb is **Pour…** (wine, spirit, sake), **Steep…** (tea) or **Brew…** (coffee: the Pour sheet in grams, Cup 18 g, Mug 25 g, Pot 60 g). An open single-serve beer has **no verb**: its check-in finishes it, so the solid **Check in** is the only act. A finished bottle offers **Add another**. Check in stays the block's solid verb.
+- **Radio ring:** an unselected radio is a 1.5 px `ink-3` ring, per the lead's correction to R8 §2. `edge-2` measured 2.83:1 on card in dark.
+
+## Round 8 sweep (2026-12-06) · tab bar and loose ends; this section wins where it differs
+
+- **Tab bar (RA-18 (1)).** kit-rules' five slots, Home · Cellars · ＋ · Lists · Map, at 64 + 34. The four tabs are links; the lit one carries the `sel` pill, an ink label at 700 and `aria-current="page"` (the pill alone parts from the bar at about 1.5:1, so the label weight and `aria-current` carry the state). ＋ is neutral (owner, 2026-12-06): `raised` fill, 1.5 px `ink-3` ring, ink glyph, `sel` when pressed; it keeps its size and its "Add …" name.
+- **Lit tab:** Cellars, on every state.
+- **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
+- **Me avatar.** Not drawn: every state here is a pushed page, not a tab root.
+- **Doors.** Home: Landing. Cellars, Lists, Map: their tabs.
+
+### Accessibility (tab bar)
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
+| ＋ | button | "Add …" (where it adds) | opens the camera |

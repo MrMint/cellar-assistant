@@ -551,7 +551,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .aside{flex:none;display:flex;align-items:center;gap:6px;padding-right:4px;color:var(--ink-2)}
 .aside .bmk{height:16px;width:5px}
 .pick{width:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
-.pick i{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--edge-2);border-radius:12px;color:var(--on-act);transition:transform var(--d-press,90ms) var(--e-out,ease-out)}
+.pick i{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--ink-3);border-radius:12px;color:var(--on-act);transition:transform var(--d-press,90ms) var(--e-out,ease-out)}
 .pick i .ic{opacity:0}
 .pick.on i{background:var(--act);border-color:var(--act)}
 .pick.on i .ic{opacity:1}
@@ -872,6 +872,126 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .nx-bn,.nx-pct .t-head,.cleg .cchip .t-head{font-weight:var(--w-reg)}
 .nx-tile .t-head{font-size:18px;line-height:22px;font-weight:var(--w-light);letter-spacing:-.01em}
 .nx-big{gap:var(--s2)}
+/* ==== round 8 · R8-STANDARD (2026-12-06) · inside lp, so Social-Placing carries it byte for byte ==== */
+/* §1 frame: a 54 px status bar over the page and a 34 px home inset; the tab bar is 64 + 34 */
+.sbar{position:absolute;left:0;right:0;top:0;z-index:60;height:54px;display:flex;align-items:center;justify-content:space-between;padding:2px 24px 0 44px;color:var(--ink);pointer-events:none}
+.sbar .sb-t{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sbar .sb-i{display:flex;align-items:center;gap:6px}
+.sbar svg{display:block;fill:currentColor}
+.sbar .sb-dim{opacity:.4}
+.sbar.on-photo{color:var(--on-glass)}
+.hind{position:absolute;left:50%;bottom:8px;z-index:60;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:var(--ink);pointer-events:none}
+.hind.on-photo{background:var(--on-glass)}
+.scroll{top:54px;bottom:98px}
+.tabs{height:98px;padding-bottom:34px}
+.dock,.ebar{bottom:98px}
+.page{bottom:98px}
+.pbar{height:110px;padding-top:54px}
+.toast{bottom:110px}
+.toast.lift1{bottom:166px}
+.toast.lift{bottom:204px}
+.toast.up{top:66px}
+.sheet{max-height:778px;padding-bottom:34px}
+.scrub,.filtered .scrub,.scr-l .scrub{bottom:166px}
+/* §3 compact bar: once the title has scrolled away, 44 px under the status bar, bg at 92% with a blur */
+.cbar{position:absolute;left:0;right:0;top:0;z-index:7;height:98px;display:flex;align-items:center;gap:4px;padding:54px 4px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.cbar .back{color:var(--ink)}
+.cb-t{flex:1;min-width:0;text-align:center;font-size:17px;line-height:22px;font-weight:var(--w-med)}
+.list .sec-h{top:44px}
+.list{padding-top:0}
+/* L3-07 · the header: back, the title (two lines, never cut), "…"; Map, Share and Details live in "…" */
+.hdr{padding-right:4px}
+.hdr .more{margin-top:2px}
+.bar{position:static;box-shadow:none;padding-top:0}
+.bar:not(:has(.frow)){display:none}
+.lp-find{display:flex;gap:8px;padding:4px 16px 8px}
+.tools .strip{flex:1}
+.tools .sortb{width:auto;min-width:0;padding:0 10px 0 12px;gap:4px}
+.tools .sortb .ic{color:var(--ink-2)}
+/* §2 rows · a ranked row: the rank tile leads, the name wraps to two lines, a quiet chevron ends it */
+.rmain{color:inherit;text-decoration:none;align-items:center}
+a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;border-radius:var(--r-l)}
+.rowt+.rowt{box-shadow:none}
+.rowt+.rowt::before{content:"";position:absolute;left:64px;right:0;top:0;z-index:1;height:1px;background:var(--edge);pointer-events:none}
+.rowt.pressed,.rowt:has(>.rmain:active){background:var(--raised)}
+.rowt.pressed::before,.rowt.pressed+.rowt::before,.rowt:has(>.rmain:active)::before,.rowt:has(>.rmain:active)+.rowt::before{opacity:0}
+.rtile{width:40px;height:40px;flex:none;align-self:center;margin-left:var(--s3);display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.rtile.n3{font-size:13px;line-height:16px}
+.rowt .rmain{min-height:60px}
+.rowt .rtx{padding:var(--s2) var(--s3)}
+.rl>.t-head.rnm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:normal;flex:1;min-width:0;font-weight:var(--w-reg);font-size:17px;line-height:22px}
+.rl .crown{color:var(--gold);flex:none;margin-right:-4px}
+.rchev{width:16px;height:16px;flex:none;align-self:center;margin-right:var(--s4);color:var(--ink-3)}
+.rowt .rph+.rtx,.rowt .rtile+.rtx{padding-left:var(--s3)}
+/* a row you came to, or picked up in Edit order: sel with an ink ring, never the focus ring's teal (L4-18) */
+.list .rowt.ring,.erow.on{outline:0;border-color:transparent;background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+.erow.on::before,.erow.on+.rowt::before,.list .rowt.ring::before,.list .rowt.ring+.rowt::before{opacity:0}
+/* Edit order (L1-09): each row ends in a drag grip; tap a row to pick it up for the move buttons */
+.egrip{width:48px;height:60px;flex:none;align-self:center;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.erow.on .egrip{color:var(--ink)}
+/* the "…" menu: rows on the sheet; Map pushes a page (chevron), Share and Details open sheets (none) */
+.lm-row{min-height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink);text-decoration:none}
+.lm-row .lead{color:var(--ink-2)}
+.lm-row .t-body{flex:1}
+.lm-row:active{background:var(--raised)}
+.lm-row{position:relative}
+.lm-row+.lm-row::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--edge)}
+/* §2 picker rows: a 22 px radio, act fill and a white check when picked */
+.rad{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.rad.box{border-radius:var(--r-m)}
+.rad .ic{width:12px;height:12px;stroke-width:2.5;color:var(--on-act);opacity:0}
+[aria-selected="true"] .rad,.rad.on{background:var(--act);box-shadow:0 0 0 1px var(--act-ink)}
+[aria-selected="true"] .rad .ic,.rad.on .ic{opacity:1}
+/* §4 empty and error: a 48 px glyph in a 96 px card disc, a 20/24 light head, one action */
+.disc{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.disc .ic{width:48px;height:48px;stroke-width:1.5}
+.sheet .disc{background:var(--raised)}
+.empty{padding-top:64px}
+.lp-bare{padding-top:96px}
+/* L3-09 · L1-20 · the scrubber's callout: lifted, edged in ink-3, beside the thumb with a tail; the thumb has a grip */
+.sc-bub{border:1px solid var(--ink-3);box-shadow:var(--sh-pop)}
+.sc-bub::before{content:"";position:absolute;left:-6px;top:50%;width:10px;height:10px;margin-top:-5px;background:var(--raised);border-left:1px solid var(--ink-3);border-bottom:1px solid var(--ink-3);transform:rotate(45deg)}
+.sc-thumb::after{content:"";position:absolute;left:5px;right:5px;top:50%;height:6px;margin-top:-3px;border-top:1.5px solid var(--bg);border-bottom:1.5px solid var(--bg)}
+/* L4-03 · larger text (the text-200 step): names and meta at twice the size, wrapping before they cut */
+.tx2 .ttl-b .t-title{font-size:40px;line-height:46px}
+.tx2 .list .sec-h .t-head{font-size:36px;line-height:42px}
+.tx2 .list .sec-h .t-cap{font-size:26px;line-height:32px}
+.tx2 .rl>.t-head.rnm{font-size:34px;line-height:40px}
+.tx2 .rowt .rl .t-cap{font-size:26px;line-height:32px;white-space:normal}
+.tx2 .rtile{width:56px;height:56px;font-size:26px;line-height:32px}
+.tx2 .rowt+.rowt::before{left:80px}
+.tx2 .tools .t-head,.tx2 .dk .t-head,.tx2 .hdr .t-cap{font-size:24px;line-height:30px}
+.tx2 .tabs .t-micro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tx2 .tabs{height:98px}
+.tx2 .list .sec-h{flex-wrap:wrap;row-gap:0}
+.tx2 .dock{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 16px}
+/* the first band sits close under the tools row */
+.list .grid>.sec:first-child .sec-h{padding-top:8px}
+/* §4 the empty and error head: 20/24 light */
+.empty>p.t-head{font-size:20px;line-height:24px;font-weight:300;color:var(--ink)}
+/* L4-06 skip links: off screen until focused, then a raised pill under the status bar */
+.skip{position:absolute;left:16px;top:58px;z-index:80;height:44px;display:flex;align-items:center;padding:0 16px;border-radius:var(--r-l);background:var(--raised);color:var(--ink);text-decoration:none;transform:translateY(-200px)}
+.skip:focus-visible{transform:none;outline:2px solid var(--act-ink);outline-offset:2px}
+/* L4-17 a reason for every disabled control; .vh is read, not seen */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.way[aria-disabled="true"]{opacity:.4}
+.way-why{display:block;margin:-10px 0 6px 36px;color:var(--ink-2)}
+/* Arrange: picker rows with a radio, the order you are in is selected */
+.opt.pick{justify-content:flex-start;height:52px;color:var(--ink)}
+.opt.pick .t-body{flex:1}
+/* the photo well is raised: its outline is ink-3 (edge-2 measures 2.48 there) */
+.pk-ph .ghost{border-color:var(--ink-3)}
+/* ==== r8 sweep · tab bar: kit-rules' five slots (RA-18), Home · Cellars · ＋ · Lists · Map, 64 + 34 inset.
+   The lit tab: sel pill, ink label at 700, aria-current. ＋ is neutral (owner, 2026-12-06): raised fill, 1.5 px ink-3 ring,
+   ink glyph, sel when pressed. ==== */
+.tabs{height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card);border-top-color:transparent}
+.tabs .tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);text-decoration:none}
+.tabs .tab.on{color:var(--ink)}
+.tabs .tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tabs .tab.on .tg{background:var(--sel)}
+.tabs .tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.plus:active{background:var(--sel)}
 /* lp:end */
 /* this board only */
 [data-off="true"]{opacity:.4;cursor:default}
@@ -906,10 +1026,43 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .nr.gap{background:none;box-shadow:none}
 /* Insights' own states and Try this next cards */
 .aiw,.note2,.tn,.tn-e{border-color:transparent;border-radius:var(--r-l)}
+/* round 8 · Social-Placing's own: picker rows, the keyboard, the busy button */
+.pkl{display:flex;flex-direction:column}
+.pkr{width:100%;align-items:center;text-align:left;color:var(--ink);text-decoration:none;min-height:60px}
+.pkr .rph{align-self:center}
+.pkr .rtx{flex:1;min-width:0;padding:var(--s2) var(--s3)}
+.pkr .rad{margin:0 var(--s4) 0 var(--s2)}
+.pkr .rchev{margin-left:var(--s2)}
+.sprow.pkr+.sprow.pkr{box-shadow:none}
+.sprow.pkr+.sprow.pkr::before{content:"";position:absolute;left:64px;right:0;top:0;height:1px;background:var(--edge)}
+.sprow.pkr.on{background:var(--sel);box-shadow:none}
+.sprow.pkr.on::before,.sprow.pkr.on+.sprow.pkr::before{opacity:0}
+.sprow.pkr:active{background:var(--raised)}
+.lpkb{position:absolute;left:0;right:0;bottom:0;z-index:40;height:380px;display:flex;flex-direction:column;gap:12px;padding:0 3px 0;background:var(--raised)}
+.kb-acc{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;margin:0 -3px;padding:0 16px;background:var(--card);border-top:1px solid var(--hair);color:var(--ink)}
+.kb-ch{display:flex;gap:16px;color:var(--ink-2)}
+.kb-r{display:flex;justify-content:center;gap:6px;padding:0 3px}
+.kb-r i{flex:0 0 32px;height:42px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:var(--card);color:var(--ink);font-style:normal;font-size:20px;line-height:24px}
+.kb-r .kb-f{flex:0 0 42px;background:var(--sel);font-size:16px}
+.kb-r .kb-w{flex:0 0 88px}
+.kb-r .kb-sp{flex:1;font-size:16px}
+.kb-r .kb-go{flex:0 0 88px;background:var(--act);color:var(--on-act)}
+.kbup .scrim .sheet{margin-bottom:380px;height:auto;max-height:410px;padding-bottom:0}
+.kbup .sfoot{display:none}
+.spin{width:16px;height:16px;flex:none;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin .8s linear infinite}
+@keyframes r8spin{to{transform:rotate(1turn)}}
+[aria-busy="true"]{pointer-events:none}
 </style>
 </helmet>
 
 <div class="app {{themeCls}} {{appCls}}" style="width: 390px; height: 844px" ref="{{setApp}}">
+
+<!-- lp-sbar:begin -->
+<div class="sbar" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.3c2.4 0 4.6.9 6.3 2.5l1.2-1.3C13.5 1.6 10.9.6 8 .6S2.5 1.6.5 3.5l1.2 1.3C3.4 3.2 5.6 2.3 8 2.3zM8 5.7c1.5 0 2.9.6 3.9 1.5l1.2-1.3C11.8 4.7 10 4 8 4S4.2 4.7 2.9 5.9l1.2 1.3c1-.9 2.4-1.5 3.9-1.5zM8 11.4l2.4-2.5C9.8 8.3 8.9 8 8 8s-1.8.3-2.4.9z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="sb-dim" x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path class="sb-dim" d="M25 4.5v4c.8-.3 1.5-1.1 1.5-2s-.7-1.7-1.5-2z"></path></svg></span></div>
+<span class="hind" aria-hidden="true"></span>
+<a class="skip t-head" href="#lp-acts">Skip to the list actions</a>
+<a class="skip t-head" href="#lp-tabs">Skip to the tabs</a>
+<!-- lp-sbar:end -->
 
 <main class="scroll" ref="{{setScroller}}">
 <i class="pre" style="margin-top: {{pre}}" aria-hidden="true"></i>
@@ -917,35 +1070,35 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- lp-head:begin -->
 <header class="hdr">
 <button class="back" aria-label="Back to Lists" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<h1 class="ttl"><button class="ttl-b" aria-label="{{head.aria}}" onClick="{{head.open}}"><span class="t-title">{{head.name}}</span><sc-if value="{{head.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{head.meta}}</span></sc-if><sc-if value="{{head.loading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 96px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
+<h1 class="ttl"><button class="ttl-b" aria-label="{{head.aria}}" aria-haspopup="dialog" onClick="{{head.open}}"><span class="t-title">{{head.name}}</span><sc-if value="{{head.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{head.meta}}</span></sc-if><sc-if value="{{head.loading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 96px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
+<button class="back more {{head.offCls}}" aria-label="More for this list: map, share, details" aria-haspopup="dialog" aria-disabled="{{head.off}}" aria-describedby="lp-why" onClick="{{head.more}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"></path></svg></button>
 </header>
+
+<sc-if value="{{srch.show}}" hint-placeholder-val="{{false}}">
+<div class="lp-find" role="search">
+<label class="field">
+<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<input class="t-body" type="search" enterKeyHint="search" placeholder="Search this list" aria-label="Search this list by name, city or kind" autoComplete="off" value="{{q}}" onChange="{{onQ}}">
+<sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
+</label>
+</div>
+</sc-if>
 
 <div class="intro">
 <div class="tools">
 <div class="strip" role="group" aria-label="Show">
-<button class="seg {{tab2.rankCls}}" aria-pressed="{{tab2.rankOn}}" onClick="{{tab2.rank}}"><span class="t-head">Rankings</span></button>
-<button class="seg {{tab2.insCls}} {{head.offCls}}" aria-pressed="{{tab2.insOn}}" aria-disabled="{{head.off}}" onClick="{{tab2.ins}}"><span class="t-head">Insights</span></button>
+<button class="seg {{tab2.rankCls}}" aria-pressed="{{tab2.rankOn}}" onClick="{{tab2.rank}}"><span class="t-head">Ranked</span></button>
+<button class="seg {{tab2.insCls}} {{head.offCls}}" aria-pressed="{{tab2.insOn}}" aria-disabled="{{head.off}}" aria-describedby="lp-why" onClick="{{tab2.ins}}"><span class="t-head">Insights</span></button>
 </div>
-<div class="view" role="group" aria-label="List actions">
-<sc-if value="{{head.isPlace}}" hint-placeholder-val="{{true}}"><button class="vbtn tl {{head.offCls}}" aria-label="Show this list on the map" aria-disabled="{{head.off}}" onClick="{{head.map}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button></sc-if>
-<button class="vbtn tl {{head.offCls}}" aria-label="Share this list" aria-disabled="{{head.off}}" onClick="{{head.share}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-micro">Share</span></button>
-<button class="vbtn tl {{head.offCls}}" aria-label="List details: name, description and privacy" aria-disabled="{{head.off}}" onClick="{{head.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg><span class="t-micro">Details</span></button>
+<sc-if value="{{sort.show}}" hint-placeholder-val="{{true}}"><button class="sortb" aria-label="{{sort.aria}}" aria-haspopup="dialog" onClick="{{openSort}}"><span class="t-head">{{sort.short}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
 </div>
-</div>
+<span class="vh" id="lp-why">{{head.why}}</span>
 </div>
 <!-- lp-head:end -->
 
 <sc-if value="{{isRank}}" hint-placeholder-val="{{true}}">
 <sc-if value="{{hasBar}}" hint-placeholder-val="{{true}}">
 <div class="bar">
-<div class="find">
-<label class="field">
-<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
-<input class="t-body" type="text" placeholder="Search this list" aria-label="Search this list by name or town" autoComplete="off" value="{{q}}" onChange="{{onQ}}">
-<sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
-</label>
-<button class="sortb" aria-label="Sorted by rank: change the order" onClick="{{go.sort}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">Rank</span></button>
-</div>
 <!-- lp-frow:begin -->
 <sc-if value="{{flt.row}}" hint-placeholder-val="{{false}}">
 <div class="filt frow" role="group" aria-label="Filters on">
@@ -965,7 +1118,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- lp-bare:begin -->
 <sc-if value="{{isBare}}" hint-placeholder-val="{{false}}">
 <div class="empty lp-bare">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>
+<span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span>
 <p class="t-head">Nothing ranked yet</p>
 <button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openAdd}}">{{bare.add}}</button>
 </div>
@@ -980,17 +1133,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="rows">
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="6">
 <article class="rowt {{b.cls}}" data-id="{{b.did}}">
-<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
-<span class="rph">
-<sc-if value="{{b.flat}}" hint-placeholder-val="{{true}}"><span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></sc-if>
-<sc-if value="{{b.plate}}" hint-placeholder-val="{{false}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span></sc-if>
-<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
-</span>
+<a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="rtile {{b.rkCls}} {{b.nCls}}" aria-hidden="true">{{b.rkText}}</span>
+<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{false}}"><span class="rph"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></span></sc-if>
 <span class="rtx">
-<span class="rl"><span class="t-head line1">{{b.title}}</span><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s20 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="rk {{b.rkCls}} t-head num">{{b.rkText}}</span></span>
-<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.crowd}}</span><span class="t-cap num">{{b.reviewsB}}</span></span></sc-if></span>
+<span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
+<span class="rl"><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.crowd}}</span><span class="t-cap num">{{b.reviewsB}}</span></span></sc-if></span>
 </span>
-</button>
+<svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
 </article>
 </sc-for>
 </div>
@@ -1001,7 +1152,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <sc-if value="{{noMatch}}" hint-placeholder-val="{{false}}">
 <div class="empty">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg></span>
 <p class="t-head">{{noMatchText}}</p>
 <button class="btn ghost t-head" style="flex: none" onClick="{{addFromQ}}">{{bareText}}</button>
 </div>
@@ -1017,7 +1168,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- lp-ins:begin -->
 <sc-if value="{{nx.few}}" hint-placeholder-val="{{false}}">
 <div class="empty nx-few">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"></path></svg>
+<span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"></path></svg></span>
 <p class="t-head">{{nx.fewText}}</p>
 <span class="meter" role="img" aria-label="{{nx.fewAria}}"><sc-for list="{{nx.fewMeter}}" as="m" hint-placeholder-count="3"><i class="{{m.cls}}"></i></sc-for></span>
 <button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{nx.add}}">{{nx.addText}}</button>
@@ -1085,16 +1236,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="rows">
 <sc-for list="{{nx.best}}" as="b" hint-placeholder-count="5">
 <article class="rowt">
-<button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
-<span class="rph">
-<span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span>
-<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
-</span>
+<a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}">
+<span class="rtile {{b.kCls}} {{b.nCls}}" aria-hidden="true">{{b.rank}}</span>
 <span class="rtx">
-<span class="rl"><span class="t-head line1">{{b.title}}</span><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><span class="rkt"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg><span class="rk {{b.kCls}} t-head num">{{b.rank}}</span></span></sc-if><sc-if value="{{b.plain}}" hint-placeholder-val="{{true}}"><span class="rk {{b.kCls}} t-head num">{{b.rank}}</span></sc-if></span>
-<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
+<span class="rl"><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
-</button>
+<svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
 </article>
 </sc-for>
 </div>
@@ -1107,13 +1256,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="rows">
 <sc-for list="{{tn.cards}}" as="c" hint-placeholder-count="3">
 <article class="rowt nx-try">
-<button class="rmain" aria-label="{{c.aria}}" onClick="{{c.open}}">
+<a class="rmain" href="#" aria-label="{{c.aria}}" onClick="{{c.open}}">
 <span class="rph">
 <span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{c.glyph}}"></path></svg></span>
 <sc-if value="{{c.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{c.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
 </span>
 <span class="rtx"><span class="t-head line1">{{c.title}}</span><span class="t-cap sub num line1">{{c.sub}}</span><span class="t-cap muted line1">{{c.reason}}</span></span>
-</button>
+</a>
 <button class="nx-save {{c.saveCls}}" aria-pressed="{{c.saved}}" aria-label="{{c.saveAria}}" onClick="{{c.save}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path class="{{c.saveFill}}" d="M7 4h10v16l-5-4-5 4z"></path></svg></button>
 </article>
 </sc-for>
@@ -1169,6 +1318,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 </main>
 
+<!-- lp-cbar:begin -->
+<sc-if value="{{cb.show}}" hint-placeholder-val="{{false}}">
+<div class="cbar">
+<button class="back" aria-label="Back to Lists" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span class="cb-t line1" aria-hidden="true">{{head.name}}</span>
+<button class="back" aria-label="More for this list: map, share, details" aria-haspopup="dialog" onClick="{{head.more}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"></path></svg></button>
+</div>
+</sc-if>
+<!-- lp-cbar:end -->
 <!-- lp-scrub:begin -->
 <sc-if value="{{sc.show}}" hint-placeholder-val="{{true}}">
 <div class="scrub {{sc.cls}}" ref="{{setScrubEl}}" onPointerDown="{{sc.down}}" onPointerMove="{{sc.move}}" onPointerUp="{{sc.up}}" onPointerCancel="{{sc.cancel}}" onContextMenu="{{sc.menu}}">
@@ -1188,7 +1346,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- lp-dock:begin -->
 <sc-if value="{{dock.show}}" hint-placeholder-val="{{true}}">
-<div class="dock" role="toolbar" aria-label="List actions">
+<div class="dock" id="lp-acts" tabindex="-1" role="toolbar" aria-label="List actions">
 <button class="dk {{flt.dkCls}}" aria-label="{{flt.dkAria}}" onClick="{{openFilter}}"><sc-if value="{{flt.none}}" hint-placeholder-val="{{true}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></sc-if><span class="t-head">Filter</span><sc-if value="{{flt.any}}" hint-placeholder-val="{{false}}"><span class="t-head num">{{flt.n}}</span></sc-if></button>
 <sc-if value="{{dock.hasNear}}" hint-placeholder-val="{{true}}"><button class="dk {{dock.nearCls}}" aria-pressed="{{dock.nearOn}}" aria-label="{{dock.nearAria}}" onClick="{{dock.near}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"></path></svg><span class="t-head">Near me</span></button></sc-if>
 <button class="dk solid push" onClick="{{openAdd}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="t-head">{{bare.add}}</span></button>
@@ -1196,16 +1354,33 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <!-- lp-dock:end -->
 
-<nav class="tabs" aria-label="Main">
-<button class="tab" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg><span class="t-micro">Cellars</span></button>
-<button class="tab" onClick="{{go.search}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-micro">Search</span></button>
-<button class="tab" onClick="{{go.mapTab}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-micro">Map</span></button>
-<button class="plus" aria-label="Open the camera" onClick="{{go.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
-<button class="tab on" aria-current="page" onClick="{{go.lists}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg><span class="t-micro">Lists</span></button>
-<button class="tab" onClick="{{go.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg><span class="t-micro">More</span></button>
-<button class="tab me" onClick="{{go.me}}"><span class="ava t-head" aria-hidden="true">{{meIni}}</span><span class="t-micro">Me</span></button>
-</nav>
+<sc-if value="{{kb.show}}" hint-placeholder-val="{{false}}">
+<div class="lpkb" aria-hidden="true">
+<div class="kb-acc"><span class="kb-ch"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"></path></svg><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="t-head">Done</span></div>
+<div class="kb-r"><i>q</i><i>w</i><i>e</i><i>r</i><i>t</i><i>y</i><i>u</i><i>i</i><i>o</i><i>p</i></div>
+<div class="kb-r"><i>a</i><i>s</i><i>d</i><i>f</i><i>g</i><i>h</i><i>j</i><i>k</i><i>l</i></div>
+<div class="kb-r"><i class="kb-f">⇧</i><i>z</i><i>x</i><i>c</i><i>v</i><i>b</i><i>n</i><i>m</i><i class="kb-f">⌫</i></div>
+<div class="kb-r"><i class="kb-f kb-w">123</i><i class="kb-sp">space</i><i class="kb-f kb-go">search</i></div>
+</div>
+</sc-if>
+<nav class="tabs" id="lp-tabs" tabindex="-1" aria-label="Main"><a href="#" class="tab" onClick="{{tabGo.home}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab" onClick="{{tabGo.cellars}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="Open the camera" onClick="{{go.plus}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button><a href="#" class="tab on" aria-current="page" onClick="{{tabGo.lists}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab" onClick="{{tabGo.map}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a></nav>
 
+<!-- lp-menu:begin -->
+<sc-if value="{{lm.show}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Close" onClick="{{closeSheet}}"></button>
+<section class="sheet" role="dialog" aria-label="This list">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in" style="gap: 0">
+<div class="sheet-h" style="padding-bottom: 8px"><h2 class="t-title clamp2">{{head.name}}</h2></div>
+<sc-if value="{{head.isPlace}}" hint-placeholder-val="{{true}}"><a class="lm-row" href="#" onClick="{{lm.map}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-body">Show on the map</span><svg class="ic s16 rchev" style="margin-right: 0" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if>
+<button class="lm-row" aria-haspopup="dialog" onClick="{{lm.share}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg><span class="t-body">Share</span></button>
+<button class="lm-row" aria-haspopup="dialog" onClick="{{lm.details}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg><span class="t-body">Details</span><span class="t-cap muted line1" style="flex: none">Name, note, who sees it</span></button>
+</div>
+</section>
+</div>
+</sc-if>
+<!-- lp-menu:end -->
 <!-- lp-filter:begin -->
 <sc-if value="{{hasFilter}}" hint-placeholder-val="{{false}}">
 <div class="scrim {{scrimCls}}">
@@ -1249,7 +1424,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="alist">
 <sc-if value="{{pk.err}}" hint-placeholder-val="{{false}}">
 <div class="empty" role="alert" style="padding: 32px 8px 8px">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg>
+<span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span>
 <p class="t-head">Couldn’t load suggestions</p>
 <span class="t-cap sub">Search still works</span>
 <button class="btn ghost t-head" style="flex: none" onClick="{{pk.retry}}">Try again</button>
@@ -1257,9 +1432,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <sc-for list="{{pk.groups}}" as="g" hint-placeholder-count="2">
 <span class="t-micro muted ahead">{{g.head}}</span>
+<div class="pkl" role="{{g.role}}" aria-multiselectable="{{g.multi}}" aria-label="{{g.head}}">
 <sc-for list="{{g.items}}" as="a" hint-placeholder-count="5">
-<div class="sprow {{a.cls}}">
-<button class="amain" aria-label="{{a.aria}}" onClick="{{a.open}}">
+<sc-if value="{{a.canPick}}" hint-placeholder-val="{{true}}">
+<button class="sprow pkr {{a.cls}}" role="option" aria-selected="{{a.picked}}" aria-label="{{a.aria}}" onClick="{{a.toggle}}">
 <span class="rph">
 <sc-if value="{{a.flat}}" hint-placeholder-val="{{true}}"><span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{a.glyph}}"></path></svg></span></sc-if>
 <sc-if value="{{a.plate}}" hint-placeholder-val="{{false}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{a.glyph}}"></path></svg></span></span></sc-if>
@@ -1268,16 +1444,27 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <span class="rtx"><span class="t-head line1">{{a.title}}</span><span class="t-cap sub num line1">{{a.sub}}</span></span>
 <sc-if value="{{a.hasCrowd}}" hint-placeholder-val="{{false}}"><span class="aside"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{a.crowd}}</span><span class="t-cap muted num">{{a.reviewsB}}</span></span></sc-if>
 <sc-if value="{{a.hasSug}}" hint-placeholder-val="{{false}}"><span class="aside"><sc-if value="{{a.hasFriend}}" hint-placeholder-val="{{false}}"><span class="ava oth sm t-micro" aria-hidden="true">{{a.friendAva}}</span></sc-if><span class="bmk {{a.sugK}}" aria-hidden="true"></span><span class="t-micro">{{a.sugWord}}</span></span></sc-if>
-<sc-if value="{{a.onList}}" hint-placeholder-val="{{false}}"><span class="onl"><span class="t-micro muted">On list</span><span class="rk {{a.rkCls}} t-head num">{{a.rkText}}</span></span></sc-if>
+<span class="rad box" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
 </button>
-<sc-if value="{{a.canPick}}" hint-placeholder-val="{{true}}"><button class="pick {{a.pickCls}}" aria-pressed="{{a.picked}}" aria-label="{{a.pickAria}}" onClick="{{a.toggle}}"><i><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></i></button></sc-if>
-</div>
+</sc-if>
+<sc-if value="{{a.onList}}" hint-placeholder-val="{{false}}">
+<a class="sprow pkr" href="#" aria-label="{{a.aria}}" onClick="{{a.open}}">
+<span class="rph">
+<sc-if value="{{a.flat}}" hint-placeholder-val="{{true}}"><span class="noph fl" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{a.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{a.plate}}" hint-placeholder-val="{{false}}"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{a.glyph}}"></path></svg></span></span></sc-if>
+<sc-if value="{{a.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{a.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if>
+</span>
+<span class="rtx"><span class="t-head line1">{{a.title}}</span><span class="t-cap sub num line1">{{a.onText}}</span></span>
+<svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
+</sc-if>
 </sc-for>
+</div>
 <sc-if value="{{g.hasMore}}" hint-placeholder-val="{{false}}"><button class="morer t-head num" onClick="{{g.more}}">{{g.moreText}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"></path></svg></button></sc-if>
 </sc-for>
 <sc-if value="{{pk.none}}" hint-placeholder-val="{{false}}">
 <div class="empty" style="padding: 32px 8px 8px">
-<svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg>
+<span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg></span>
 <p class="t-head">{{pk.noneText}}</p>
 <button class="btn ghost t-head" style="flex: none" onClick="{{pk.addNew}}">{{pk.newText}}</button>
 </div>
@@ -1381,7 +1568,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p class="t-head">{{fl.title}}</p>
 <span class="t-cap sub">{{fl.text}}</span>
 </div>
-<div class="acts"><button class="btn ghost t-head" style="color: var(--ink-2)" onClick="{{fl.over}}">Start over</button><button class="btn solid t-head" onClick="{{fl.retry}}">Try again</button></div>
+<div class="acts"><button class="btn ghost t-head" style="color: var(--ink-2)" onClick="{{fl.over}}">Start over</button><button class="btn ghost t-head" aria-busy="{{fl.busy}}" onClick="{{fl.retry}}"><sc-if value="{{fl.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{fl.retryText}}</button></div>
 </div>
 </sc-if>
 
@@ -1398,7 +1585,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","link","empty","drink","insights-loading","insights-off","add-error","place-failed","insights","insights-few","drink-filter"],"default":"list"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","link","empty","drink","insights-loading","insights-off","add-error","place-failed","insights","insights-few","drink-filter","list-pressed","place-saving","add-search","list-menu"],"default":"list"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // ---- Social-Placing: putting something on a tier list, and what the list says back ----------------
 // Add entry (suggestions, search, nothing found), Which band?, the two-at-a-time questions that find
 // its exact spot, where it landed (Undo), a failed save, Insights (ready, the AI at work, AI off, too
@@ -1510,7 +1697,7 @@ function bandForStars(s) { if (s === null || s === undefined) return 0; return s
 // Board scaffold: a door marker names where a tap goes, then clears (Capture-Camera's TIME.door).
 const DOOR_MS = 2500;
 // The tab bar's doors, by tab (the boards that draw each tab's first screen).
-const TAB_BOARD = { cellars: 'Cellars-Shelves', search: 'Recipes-Search', map: 'Places-Place', lists: 'Social-Lists', more: 'Shell-Me', add: 'Capture-Camera' };
+const TAB_BOARD = { cellars: 'Cellars-Shelves', search: 'Recipes-Search', map: 'Places-Place', lists: 'Social-Lists', add: 'Capture-Camera' };
 // ==== round A · kit rules (round-a/kit-rules.md §6, pasted as written) ====
 // ==== kit rule 1 · the meta line =================================================================
 // One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
@@ -1698,7 +1885,8 @@ function nxView(f, h) {
   const kinds = f.kinds.map((g) => row(g, h.kind(g.k), 'cat'));
   const cities = f.cities.map((g) => row(g, g.k, 'city'));
   const allKinds = h.open.kinds || kinds.length <= NX_TOP + 1;
-  const best = f.best.map((r) => Object.assign({ rank: '#' + r.rank, kCls: KC[5 - r.v], crown: r.rank === 1, plain: r.rank !== 1 }, h.face(r.id)));
+  // Each is a ranked row (R8 §2): the rank tile, the band word in the meta line since bands mix here, a link.
+  const best = f.best.map((r) => { const fc = h.face(r.id); return Object.assign({}, fc, { rank: '#' + r.rank, num: String(r.rank), nCls: r.rank > 99 ? 'n3' : '', kCls: KC[5 - r.v], crown: r.rank === 1, plain: r.rank !== 1, meta: fc.meta + ' · ' + h.band(r.v), go: (e) => { if (e && e.preventDefault) e.preventDefault(); fc.go(); } }); });
   const allBest = h.open.best || best.length <= NX_TOP + 1;
   const withAdds = f.months.filter((m) => m.n > 0).length;
   const maxM = Math.max.apply(null, f.months.map((m) => m.n).concat([1]));
@@ -1762,7 +1950,7 @@ class Component extends DCLogic {
       sheet: false, sheetOut: false, step: 'pick', aq: '', picks: [], shown: {}, addErr: false,
       subj: [], pair: null, landed: null, undone: null, pending: null, failNext: false, swap: 0, beerAt: '',
       ring: [], beerAi: 'none', ins: 'ready', insAt: String(READ.generatedAt || '').slice(0, 10), open: {}, saved: {},
-      toast: null, toastOut: false, door: '', pre: 0, at: 0, f: {}, fsheet: false
+      toast: null, toastOut: false, door: '', pre: 0, at: 0, f: {}, fsheet: false, lmenu: false, pressed: null, busy: false, kb: false
     };
     if (start === 'empty') s.list = 'bars';
     // Finding 11 · the link start opens at the linked row, ringed.
@@ -1782,8 +1970,18 @@ class Component extends DCLogic {
     if (start === 'insights') s.tab = 'ins';
     if (start === 'insights-few') { s.list = 'bars'; s.tab = 'ins'; }
     if (start === 'add-error') { s.sheet = true; s.addErr = true; }
+    // Round 8 (R8 §3): a pressed row, the retry while it saves, the search with the keyboard up, the "…" menu.
+    if (start === 'list-pressed') s.pressed = s.orders.cafe[5][2];
+    if (start === 'add-search') { s.list = 'beers'; s.sheet = true; s.aq = 'slow'; s.kb = true; }
+    if (start === 'list-menu') s.lmenu = true;
     if (start === 'place-failed') {
       s.sheet = true; s.step = 'failed'; s.subj = [FAIL_WITH];
+      const good = s.orders.cafe[3];
+      s.pending = { id: FAIL_WITH, v: 3, pos: 20, asked: 5 };
+      s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) + 1 };
+    }
+    if (start === 'place-saving') {
+      s.sheet = true; s.step = 'failed'; s.subj = [FAIL_WITH]; s.busy = true;
       const good = s.orders.cafe[3];
       s.pending = { id: FAIL_WITH, v: 3, pos: 20, asked: 5 };
       s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) + 1 };
@@ -2051,11 +2249,11 @@ class Component extends DCLogic {
         const hasCrowd = it.kind === 'place' && it.rating !== null && it.rating !== undefined;
         tiles.push(Object.assign(f, {
           did: id, title: it.name, crown: r === 1, rkCls: B.k, rkText: '#' + r,
-          cls: s.ring.indexOf(id) >= 0 ? 'hit' : '',
+          cls: (s.ring.indexOf(id) >= 0 ? 'ring' : '') + (s.pressed === id ? ' pressed' : ''), num: String(r), nCls: r > 99 ? 'n3' : '',
           meta: this.rowMeta(it),
           hasCrowd: false, crowd: '', reviewsB: '',
           aria: '#' + r + ', ' + WORD[B.v] + ': ' + it.name,
-          go: this.door(it.kind === 'place' ? 'Opens the place page · Places-Place' : 'Opens the drink page · Cellars-Pour')
+          go: ((d) => (e) => { if (e && e.preventDefault) e.preventDefault(); d(); })(this.door(it.kind === 'place' ? 'Opens the place page · Places-Place' : 'Opens the drink page · Cellars-Pour'))
         }));
       });
       rank += ids.length;
@@ -2084,7 +2282,7 @@ class Component extends DCLogic {
         did: id, title: it.name, sub: this.subOf(it), canPick: true, onList: false, picked, pickCls: picked ? 'on' : '', cls: picked ? 'on' : '',
         hasCrowd, crowd: hasCrowd ? it.rating.toFixed(1) : '', reviewsB: hasCrowd && it.reviews ? '(' + this.revs(it.reviews) + ')' : '',
         hasSug: false, sugK: '', sugWord: '', hasFriend: false, friendAva: '', rkCls: '', rkText: '',
-        aria: it.name + (picking ? (picked ? ': picked, tap to unpick' : ': pick it too') : ': choose its band'),
+        aria: it.name + ', ' + this.subOf(it), onText: '',
         pickAria: (picked ? 'Unpick ' : 'Pick ') + it.name,
         toggle: () => this.togglePick(id),
         open: () => (picking ? this.togglePick(id) : this.toBand([id]))
@@ -2097,7 +2295,7 @@ class Component extends DCLogic {
       const open = q || s.shown[key];
       const items = (open ? all : all.slice(0, 5)).map(mk);
       const rest = all.length - items.length;
-      groups.push({ head, items, hasMore: rest > 0, moreText: 'Show ' + rest + ' more', more: () => { this.sound('press'); this.setState({ shown: Object.assign({}, s.shown, { [key]: true }) }); } });
+      groups.push({ head, role: 'listbox', multi: 'true', items, hasMore: rest > 0, moreText: 'Show ' + rest + ' more', more: () => { this.sound('press'); this.setState({ shown: Object.assign({}, s.shown, { [key]: true }) }); } });
     };
     if (!s.addErr) {
       if (L.kind === 'place') {
@@ -2117,7 +2315,7 @@ class Component extends DCLogic {
         });
         addGroup('f', 'Friends ranked', FRIEND.rows.map((r) => r[0]), (id) => {
           const it = IT[id];
-          return row(id, { hasSug: true, hasFriend: true, friendAva: FRIEND.ava, sugK: KCLS[it.friendBand], sugWord: WORD[it.friendBand], aria: it.name + ', ' + FRIEND.who + ' ranks it ' + WORD[it.friendBand] + (picking ? ': pick it too' : ': choose its band') });
+          return row(id, { hasSug: true, hasFriend: true, friendAva: FRIEND.ava, sugK: KCLS[it.friendBand], sugWord: WORD[it.friendBand], aria: it.name + ', ' + FRIEND.who + ' ranks it ' + WORD[it.friendBand] });
         }, true);
       }
     }
@@ -2132,11 +2330,11 @@ class Component extends DCLogic {
           return Object.assign(this.face(it), {
             did: id, title: it.name, sub: this.subOf(it), canPick: false, onList: true, picked: false, pickCls: '', cls: '',
             hasCrowd: false, crowd: '', reviewsB: '', hasSug: false, sugK: '', sugWord: '', hasFriend: false, friendAva: '',
-            rkCls: KCLS[pl.v], rkText: '#' + pl.rank, aria: it.name + ', on this list at #' + pl.rank + ': show it',
-            pickAria: '', toggle: this.noop, open: () => { this.sound('press'); this.shut(() => this.goTo([id], true)); }
+            rkCls: KCLS[pl.v], rkText: '#' + pl.rank, onText: '#' + pl.rank + ' · ' + WORD[pl.v], aria: it.name + ', on this list at #' + pl.rank + ', ' + WORD[pl.v] + ': show it',
+            pickAria: '', toggle: this.noop, open: (e) => { if (e && e.preventDefault) e.preventDefault(); this.sound('press'); this.shut(() => this.goTo([id], true)); }
           });
         });
-        groups.push({ head: 'On this list', items, hasMore: false, moreText: '', more: this.noop });
+        groups.push({ head: 'On this list', role: 'list', multi: 'false', items, hasMore: false, moreText: '', more: this.noop });
       }
     }
     const none = !!q && !groups.length;
@@ -2418,11 +2616,11 @@ class Component extends DCLogic {
     const failed = s.pending ? IT[s.pending.id] : null;
     return {
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
-      appCls: (lockOn ? 'haslock' : '') + (laneOn ? ' scr-l' : ''),
+      appCls: (lockOn ? 'haslock' : '') + (laneOn ? ' scr-l' : '') + (s.kb && s.sheet ? ' kbup' : ''),
       setApp: this.setApp, setScroller: this.setScroller, setPickScroll: this.setPickScroll, img: this.img,
       head: {
         name: L.name, meta: n ? L.who + ' · ' + this.plural(n, L) : L.who, aria: L.name + ', ' + L.who + ', ' + this.plural(n, L) + ': list details',
-        known: true, loading: false, off: false, offCls: '', isPlace: L.kind === 'place',
+        known: true, loading: false, off: false, offCls: '', why: '', isPlace: L.kind === 'place', more: () => { this.sound('press'); this.setState({ lmenu: true }); },
         open: this.door('Opens List details · Social-Lists'), share: this.door('Opens Share · Social-Lists'), map: this.door('Opens Map with these ' + this.plural(n, L))
       },
       tab2: {
@@ -2433,14 +2631,21 @@ class Component extends DCLogic {
           if (s.list === 'beers' && s.beerAi === 'none' && n >= 3) this.writeBeers();
         }
       },
+      // tab bar (RA-18): the four tabs are links, so each tap keeps the page where it is
+      tabGo: ['home', 'cellars', 'lists', 'map'].reduce((o, k) => { const d = { home: 'Opens Home · Landing', cellars: 'Opens Cellars · Cellars-Shelves', lists: 'Opens Lists · Social-Lists', map: 'Opens Map · Map board' }[k]; o[k] = (e) => { if (e && e.preventDefault) e.preventDefault(); this.door(d)(); }; return o; }, {}),
       go: {
         lists: this.door('Opens Lists · Social-Lists'), details: this.door('Opens List details · Social-Lists'), share: this.door('Opens Share · Social-Lists'),
         map: this.door('Opens Map with these ' + this.plural(n, L)), sort: this.door('Opens Sort · Tier-list board'),
         cellars: this.door('Opens Cellars · Cellars-Bottles'), search: this.door('Opens Search · Recipes-Search'), mapTab: this.door('Opens Map · Map board'),
-        plus: this.door('Opens the camera · Capture-Camera'), more: this.door('Opens More · Shell-Me'), me: this.door('Opens Me · Shell-Me'),
+        plus: this.door('Opens the camera · Capture-Camera'), home: this.door('Opens Home · Landing'),
         taste: this.door('Opens Taste profile · Social-Recap')
       },
       isRank, isIns: !isRank,
+      // Round 8: the shared head's search (revealed by a pull, kept while there is a query), the compact bar on a
+      // drawn scroll, the "…" menu, the sort button named by its order, the keyboard.
+      srch: { show: isRank && has && !!s.q }, cb: { show: !!s.pre }, kb: { show: !!s.kb },
+      lm: { show: !!s.lmenu, map: (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ lmenu: false }); this.door('Opens Map with these ' + this.plural(n, L))(); }, share: () => { this.setState({ lmenu: false }); this.door('Opens Share · Social-Lists')(); }, details: () => { this.setState({ lmenu: false }); this.door('Opens List details · Social-Lists')(); } },
+      sort: { show: isRank && has, short: 'By rank', aria: 'Arrange: by rank' }, openSort: this.door('Opens Arrange · Tier-list board'),
       hasBar: has, q: s.q, onQ: this.onQ, hasQ: !!s.q, clearQ: this.clearQ,
       isBare: !has, bareText: L.kind === 'place' ? 'Add a place' : 'Add a beer', openAdd: this.openAdd, bare: { add: L.kind === 'place' ? 'Add a place' : 'Add a beer' },
       hasSecs: lv.secs.length > 0, secs: lv.secs,
@@ -2464,7 +2669,7 @@ class Component extends DCLogic {
       },
       flt, hasFilter: !!s.fsheet, openFilter: flt.open, clearF: flt.clear,
       hasSheet: s.sheet, scrimCls: s.sheetOut ? 'out' : '',
-      closeSheet: s.fsheet ? () => { this.sound('press'); this.setState({ fsheet: false }); } : this.closeSheet,
+      closeSheet: s.lmenu ? () => { this.sound('press'); this.setState({ lmenu: false }); } : s.fsheet ? () => { this.sound('press'); this.setState({ fsheet: false }); } : this.closeSheet,
       sh: {
         cls: tall ? 'tall' : '', aria: tall ? (L.kind === 'place' ? 'Add a place' : 'Add a beer') : step === 'band' ? 'Which band?' : step === 'pair' ? 'Which do you like more?' : 'Placed',
         isPick: step === 'pick', isBand: step === 'band', isPair: step === 'pair', isLanded: step === 'landed', isUndone: step === 'undone', isFailed: step === 'failed'
@@ -2481,7 +2686,7 @@ class Component extends DCLogic {
         choose: () => { this.sound('press'); this.setState({ step: 'band', landed: null, pair: null, undone: null }); }
       },
       fl: {
-        title: failed ? 'Couldn’t add ' + failed.name : '', text: 'Nothing changed',
+        title: failed ? 'Couldn’t add ' + failed.name : '', text: 'Nothing changed', busy: !!s.busy, retryText: s.busy ? 'Trying again' : 'Try again',
         retry: () => { const d = s.pending; this.retried = true; this.setState({ failNext: false }); this.commit(s.pair, d.v, d.pos); },
         over: () => { this.retried = true; this.sound('press'); this.chooseBand(s.pending ? s.pending.v : 3); }
       },

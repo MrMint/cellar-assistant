@@ -1,5 +1,63 @@
 # kit-rules · design note (round A, part K)
 
+## Round 8 (2026-12-06): safe-area frame, row rule, tab bar, Me avatar, activity row
+
+Every state now draws the 54 px status bar and the 134×5 home indicator; the page sits between.
+The text below this section is round 7's and stays as history; where it disagrees, this section
+rules.
+
+### What changed in the round 7 states
+
+- **meta-cards (L1-21):** the Edit button nested inside the cellar card is gone; the card is one
+  link. Edit moves to the cellar page (Cellars-Shelves draws it). One tap deeper; flagged.
+- **meta-rows (L1-01, L4-04, L4-05):** every row is a page link with a 16 px `ink-3` chevron. A
+  ranked place leads with its 40×40 r4 rank tile (number only) and its meta line ends with the band
+  word; round 7's `#n` chip at the end of the name is gone. Unranked places keep their glyph well.
+  Separators are 1 px `edge`, inset to the text column (64 px).
+
+### New states
+
+| State | Draws |
+|---|---|
+| tab-bar | The 5-slot bar lit as Home, Cellars, Lists and Map (Map's bar shows ＋ pressed); how ＋ is named. ＋ is neutral by the owner's ruling of 2026-12-06: `raised` fill, 1.5 px `ink-3` ring, `ink` glyph, `sel` pressed; size and shape unchanged |
+| me-avatar | The avatar in a tab root's header; badge "1", "9+", none; in the compact bar |
+| row-rule | Page rows (item with photo and stars, ranked place, list) with chevrons; a sheet row with none |
+| row-pick | Picker rows: 22 px radio, 1.5 px `ink-3` ring, picked teal with an `on-act` check; the action row with a teal verb |
+| row-pressed | Pressed rows (fill `raised`, neighbours' hairlines hidden); rank tiles at 1, 2 and 3 digits (Northpoint Café, 106, 13/16) |
+| feed-row | Your activity rows (check-in, add, rank) with one pressed; friends' rows with the bookmark |
+
+### Doors
+
+Specimens only: a page row's door is its page, a sheet row opens its sheet, a picker row picks
+and closes the sheet, an action row does its verb. Feed rows go to the item or place page; a
+friend's bookmark saves to Want to try with Undo.
+
+### Accessibility
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Page row | link | everything the row says, rank first ("Number 10, The Gilded Lily, …") | pushes |
+| Sheet row | button, aria-haspopup=dialog | its title | opens the sheet |
+| Picker row | option in a listbox, aria-selected | its title | picks |
+| Action row | link (cover) + verb is aria-hidden text | "2 menu matches to confirm, Lakeside Tap House. Check" | does it |
+| Feed row | link (cover) + bookmark button | verb, name, stars, day | pushes |
+| Tab | link, aria-current | its label | switches |
+| Avatar | link | "Me, 1 friend request" | pushes Me |
+
+### Contrast (measured from this board's tokens)
+
+Dark / light: chevron and radio ring `ink-3` on card 7.10 / 6.93, on raised 5.70 / 5.76; check
+`on-act` on `act` 6.70 / 5.71; teal verb `act-ink` on card 8.07 / 6.16, on raised 6.48 / 5.11;
+badge digit `bg` on `ink` 18.94 / 16.53; rank tile digits `on-k` on k1–k5 5.67–11.45 both themes.
+Neutral ＋: its ring `ink-3` on the bar (`card`) 7.10 / 6.93; glyph `ink` on `raised` and on `sel`
+well over 4.5 in both themes. Rank tile boundary: dark fill on card 3.89 or more; light needs the `k-edge` ring (k3 fill alone is
+1.65 on white, with the ring 4.00), so every rank tile and mini chip carries it.
+
+### Desktop (next round)
+
+Rows keep their anatomy on desktop; the tab bar becomes the side rail. Not drawn.
+
+
 A demo board, not a screen of the app. It draws the four shared rules of `round-a/kit-rules.md` once, on the
 full fixture, in both themes, so the five area designers and the owner can see them before any board changes.
 `route: null` on every step. It changes no other board.

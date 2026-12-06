@@ -83,3 +83,71 @@ The board now carries the round 4 Track A "Today, refined" layer (`style-explore
 - Containers lose their outline: cards, tiles, rows, sheets, the share card, the recipe plate, panels. Lists of rows are one `card` panel with `hair` lines between rows.
 - Empty, error and permission heads are 20/24 at 300.
 - Lined up with the other areas: sheet titles (`.sheet-h`, `.bsh`) are 24/28 300, letter-spacing -.015em, while the global `t-title` stays 30/34. The opened or added date (`Opened Jul 15 ›`) and the friends/everyone average are `act-ink` text, because anything tappable must look tappable. A disabled ghost button is the same control at 40% opacity, keeping its solid `edge-2` outline (`aria-disabled`, RA-4).
+
+## Round 8 (2026-12-06) · this section wins where it differs from the text above
+
+This is **the one item page** (RA-14). Cellar-flow `item`, Cellars-Bottles `page`, Social-Lists `add-drink` and Add-bottle draw it block for block.
+
+- **Bottle block (L1-14).** One row per bottle: "This bottle" over "Added Oct 9 · Rack A". The row opens This bottle (a sheet, so no chevron). Its one next act is a ghost button: "Pour…", "Steep…" or "Add another". The cellar row below is a page row with a chevron.
+- **Level (L1-11).** A display-only gauge of ten cells. Only the Pour sheet changes it.
+- **Your rank (L3-11).** One panel, one row: the 40×40 band tile with "#5", the band word, the list name. The row opens the band sheet: band, "Exact position…" (the list page) and "Remove from list". Unranked: "Not ranked" and a ghost "Add to a list".
+- **Remove from list (L1-09).** Toast "Removed from Wine shelf" with Undo (`band-removed`).
+- **Log rows (L1-15).** The whole row opens that check-in's sheet; the dots are only its cue.
+- **Check in sheet (L2-06, L1-19).** `log-keyboard`: the sheet rises above the keyboard, Return reads Done. `log-busy`: Save becomes a spinner. `log-draft`: reopened with the draft and a Clear.
+- **Compact bar (L2-07).** `your-log` and `page-more` show the 44 px bar with the inline title.
+- **Pressed.** `page-pressed`: the cellar row in `raised`, its hairlines hidden.
+- Frame (R8 §1): 54 px status bar (white over the camera), home indicator, tab bar 64 + 34, sheets keep their primary above the inset. Toasts sit 12 px above the tab bar, say Undo or View only, and pause while focused or hovered.
+
+### Doors
+
+| Row | Opens | Cue |
+|---|---|---|
+| Bottle row | This bottle (sheet: dates, price, where) | none |
+| Pour… / Steep… | the Pour sheet | ghost button |
+| Cellar row | that shelf · Cellars-Shelves | chevron |
+| Your rank row | the band sheet | none |
+| Exact position… | the list at this item · Social-Lists | chevron |
+| Add to a list | the lists picker · Social-Lists | ghost button |
+| Log row | that check-in's sheet (edit, delete) | dots |
+| Everyone | everyone's ratings | chevron |
+| Maker row | the maker's page · Cellars-Shelves | chevron |
+| Edit details | the edit page | chevron |
+
+### Accessibility
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Bottle row | button, aria-haspopup="dialog" | "This bottle, added Oct 9 · Rack A. Dates, price, where it lives" | opens a dialog |
+| Level | img | "70% left" | — |
+| Your rating | slider, 0–5 step 0.5 | "Your rating, in half stars up to 5" | aria-valuetext "4.5 stars" / "Not rated" |
+| Pour amount | slider | the vessel and unit | aria-valuetext "150 ml, 50% left" |
+| Rank row | button, aria-haspopup="dialog" | "Your rank: #5 on Wine shelf, Outstanding. Change band or remove" | opens a dialog |
+| Bands | listbox › option, aria-selected | band word and count | selected |
+| Log row | listitem › button, aria-haspopup="dialog" | "4 stars, Nov 3, Home. Edit or delete" | opens a dialog |
+| Save | button, aria-busy while saving | "Save" | busy |
+| Toast | status | "Removed from Wine shelf", Undo | polite |
+
+### Desktop (next round)
+
+At lg the page is two columns (L5-17): a sticky 400 px left column (photo, verdict, Check in, the bottle block) and the rest on the right. Edit details is one 720 px column. The band sheet, Pour and the item menu become 280 px anchored popovers (L5-04).
+
+### Lead corrections (round 8)
+
+- **The bottle row's verbs, identical to Add-bottle.** A sealed bottle's row carries a ghost **Open one**: it opens the bottle with an "Opened <name> · Undo" toast. Once open, the verb is **Pour…** (wine, spirit, sake), **Steep…** (tea) or **Brew…** (coffee: the Pour sheet in grams, Cup 18 g, Mug 25 g, Pot 60 g). An open single-serve beer has **no verb**: its check-in finishes it, so the solid **Check in** is the only act. A finished bottle offers **Add another**. Check in stays the block's solid verb.
+- The `pour` and `pour-error` states now start on an open bottle, since Pour… is only offered once a bottle is open (`last-pour` already did this). Coffee is a fourth KIND, so the Brew verb is defined where the other boards copy it from.
+- **Radio ring:** an unselected radio is a 1.5 px `ink-3` ring, per the lead's correction to R8 §2. `edge-2` measured 2.83:1 on card in dark.
+
+## Round 8 sweep (2026-12-06) · tab bar and loose ends; this section wins where it differs
+
+- **Tab bar (RA-18 (1)).** kit-rules' five slots, Home · Cellars · ＋ · Lists · Map, at 64 + 34. The four tabs are links; the lit one carries the `sel` pill, an ink label at 700 and `aria-current="page"` (the pill alone parts from the bar at about 1.5:1, so the label weight and `aria-current` carry the state). ＋ is neutral (owner, 2026-12-06): `raised` fill, 1.5 px `ink-3` ring, ink glyph, `sel` when pressed; it keeps its size and its "Add …" name.
+- **Lit tab:** Cellars, on every state.
+- **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
+- **Me avatar.** Not drawn: every state here is a pushed page, not a tab root.
+- **Doors.** Home: Landing. Cellars, Lists, Map: their tabs.
+
+### Accessibility (tab bar)
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
+| ＋ | button | "Add …" (where it adds) | opens the camera |

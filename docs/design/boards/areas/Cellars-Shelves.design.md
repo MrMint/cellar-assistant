@@ -91,3 +91,67 @@ The board now carries the round 4 Track A "Today, refined" layer (`style-explore
 - Containers lose their outline: cards, tiles, rows, sheets, the share card, the recipe plate, panels. Lists of rows are one `card` panel with `hair` lines between rows.
 - Empty, error and permission heads are 20/24 at 300.
 - Lined up with the other areas: sheet titles (`.sheet-h`, `.bsh`) are 24/28 300, letter-spacing -.015em, while the global `t-title` stays 30/34. The opened or added date (`Opened Jul 15 ›`) and the friends/everyone average are `act-ink` text, because anything tappable must look tappable. A disabled ghost button is the same control at 40% opacity, keeping its solid `edge-2` outline (`aria-disabled`, RA-4).
+
+## Round 8 (2026-12-06) · this section wins where it differs from the text above
+
+- **Drink soon leads the Cellars index (RA-18).** Moved from Home. A compact panel: at most three rows, then "See all" with the count (79 in the demo seed). Each row is a page row to the bottle page; there is no one-tap Open. It is drawn only when a cellar of yours holds bottles, so `empty` has none. `index-pressed` presses its second row.
+- **"Cellars · Recipes" (RA-18).** The segment once read "Your bar". Recipes opens on Make now (Recipes-Browse).
+- **Makers (L1-07, L5-20).** Monogram rows, as on the item page, in one panel with a chevron each. "Maker" everywhere. `brands-pressed`.
+- **Item rows (L1-01, L3-13).** Finished, elsewhere and by-date rows are page rows with a chevron. Your rating leads the meta as "4.5 ★"; unrated says nothing. Names wrap to two lines. Separators are `edge`, inset to the text.
+- **An empty cellar's card (L3-16)** is one well with the cellar glyph, not four skeleton cells.
+- **Empty and error (L3-17, L3-19).** The §4 frame everywhere: a 48 px glyph in a 96 px disc. A way forward is solid (New cellar, Add an item); a retry is an outline (Try again).
+- **The maker picker (L3-12)** sits in a panel with 8 px of padding; options are radios in a listbox.
+- **New cellar.** Make cellar is disabled until there is a name, and says why: "Add a name first" (aria-describedby). `add-keyboard`: the sheet above the keyboard, Return reads Done. `add-busy`: the primary as a spinner.
+- **Photo captions (L4-09).** The fade reaches 80% within 22 px, so the caption's second and third lines hold contrast.
+- Frame (R8 §1): 54 px status bar (white over the camera), home indicator, tab bar 64 + 34, sheets keep their primary above the inset. Toasts sit 12 px above the tab bar, say Undo or View only, and pause while focused or hovered.
+
+### Doors
+
+| Row | Opens | Cue |
+|---|---|---|
+| Drink soon row | the bottle page · Cellars-Pour | chevron |
+| Drink soon "See all" | the drink-soon list · Cellar-flow | text button |
+| Recipes segment | Recipes, on Make now · Recipes-Browse | segment |
+| Cellar card | that shelf | whole card |
+| Item row (finished, elsewhere) | the item page | chevron |
+| Maker row, maker group head | the maker's page | chevron |
+| Maker option | sets the item's maker | radio |
+| Co-owners | the people step in the sheet | chevron |
+
+### Accessibility
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Drink soon row | link | "Woodward Canyon Dry White Riesling, sealed · ended jan 2011" | — |
+| See all | button | "See all 79 to drink soon" | — |
+| Cellars · Recipes | group of toggle buttons, aria-pressed | "Cellars", "Recipes" | pressed |
+| Maker row | link | "Hoshizora Shuzo, maker, 3 sakes" | — |
+| Maker picker | listbox › option, aria-selected | maker name | selected |
+| Sort picker | listbox › option, aria-selected | sort name | selected |
+| Make cellar | button, aria-disabled, aria-describedby "Add a name first", aria-busy while saving | "Make cellar" | disabled, busy |
+| Empty and error | role="alert" on error | the head | — |
+
+### Desktop (next round)
+
+The index becomes a grid of cellar cards with Drink soon as a three-row panel at its top left. The New cellar and Edit sheets become 480 px dialogs (L5-04); the maker picker an anchored 320 px popover.
+
+### Lead corrections (round 8)
+
+- **No stars on unrated items (L3-14).** Shelf and maker tiles draw the star row and score only when you rated the item, matching Add-bottle. An unrated tile's foot holds just the heart.
+- **Radio ring:** an unselected radio is a 1.5 px `ink-3` ring, per the lead's correction to R8 §2. `edge-2` measured 2.83:1 on card in dark.
+
+## Round 8 sweep (2026-12-06) · tab bar and loose ends; this section wins where it differs
+
+- **Tab bar (RA-18 (1)).** kit-rules' five slots, Home · Cellars · ＋ · Lists · Map, at 64 + 34. The four tabs are links; the lit one carries the `sel` pill, an ink label at 700 and `aria-current="page"` (the pill alone parts from the bar at about 1.5:1, so the label weight and `aria-current` carry the state). ＋ is neutral (owner, 2026-12-06): `raised` fill, 1.5 px `ink-3` ring, ink glyph, `sel` when pressed; it keeps its size and its "Add …" name.
+- **Lit tab:** Cellars, on every state.
+- **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
+- **Me avatar** (kit-rules `me-avatar`, badge included) at the right end of the Cellars index header, after New cellar, on `index`, `index-pressed`, `index-loading`, `index-error` and `empty`. It pushes the Me page (Shell-Me). Shelf, maker and edit pages are pushed, so they have none.
+- **Doors.** Home: Landing. Cellars: back to the index. Lists: Social-Lists. Map: the Map board.
+
+### Accessibility (tab bar)
+
+| Control | Role | Name | Announces |
+|---|---|---|---|
+| Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
+| ＋ | button | "Add …" (where it adds) | opens the camera |
+| Me avatar | link | "Me, 1 friend request" ("Me" with none) | pushes the Me page |

@@ -334,3 +334,91 @@ Sections are 32 apart on Home and index pages, and blocks are 24 apart on the it
 
 The app has no constants for these yet. Phase 4 adds them to `globals.css` and `tokens.ts`, and
 updates the `t-*` utilities to the table above.
+
+## Kit amendment: round 8 (rows, safe areas, states; lead, 2026-12-06)
+
+Binding on every board in `docs/design/boards/`. The owner's decisions behind it are RA-17 to RA-19 in `docs/design/boards/RULINGS.md`. The tab bar is Home · Cellars · ＋ · Lists · Map with a neutral ＋ (RA-18, RA-19); kit-rules draws it.
+
+Every area designer in round 8 uses these exact values, so that 15 boards stay one app. If a value here doesn't work on your board, say so in your report. Don't invent your own. Ruling RA-17 (in `docs/design/boards/RULINGS.md`) carries the owner's decisions behind this standard.
+
+### 1. Frame: safe areas (L2-01, L2-13)
+- **The frame stays 390×844.** Everything below sits inside it.
+- **Status bar, 54 px, top, on every state:**
+  - "9:41" at the left: 17/22, weight 600, tabular.
+  - Signal, Wi-Fi and battery glyphs at the right, drawn as simple shapes.
+  - Colour is ink in both themes. Over the camera viewfinder or a dark photo hero, it is white.
+  - No background of its own: it sits over the page. A sticky bar starts under it.
+- **Home indicator, 34 px bottom inset:**
+  - A 134×5 bar, radius 3, centred, 8 px from the bottom.
+  - Ink colour, white over the camera.
+  - The tab bar becomes 64 + 34 px. Its labels stay in the top 64.
+  - A sheet's or dock's primary button sits above the inset.
+- **Camera:** × and the title move below the status bar. Nothing goes under the Dynamic Island area (x 127–263, y 11–48).
+
+### 2. Rows (RA-17 §1)
+- **A row that opens a page:**
+  - Trailing chevron: lucide `chevron-right`, 16 px, stroke 1.75, `ink-3`. It sits 12 px after any trailing data, with 16 px right padding.
+  - The whole row is the target.
+  - In markup it is `<a href="#">`. Drop label suffixes like ", open page".
+- **A row that opens a sheet or card:** no chevron. In markup it is `<button aria-haspopup="dialog">`.
+- **A picker row:**
+  - Trailing radio, 22 px: a 1.5 px `ink-3` ring (`edge-2` measured 2.83:1 on card in dark, so it fails). Selected is an `act` fill with a 12 px check in `on-act` (a white check on teal was 2.83:1 in dark).
+  - Multi-select uses a 22 px r6 checkbox in the same colours.
+  - In markup the rows sit in `role="listbox"`, and each row is `role="option"` with `aria-selected`.
+  - No rank chip on picker rows.
+- **An action row (To finish):** keeps its trailing teal verb. Tapping the row body does the same as the verb. Write that in the notes.
+- **Pressed:**
+  - The full row fills `raised`, and the hairlines either side of it are hidden.
+  - Every board that has a list draws one pressed state, named `<state>-pressed` (for example `ranked-pressed`), with its own manifest step.
+- **Separators:** 1 px in the `edge` token, inset to the start of the text column. The row padding stays as it is. The thumbnail column runs as a clean rail.
+- **Thumbnails:** use the real photo where the cast has one. A glyph well is the fallback only.
+- **Ranked lists** (tier list, Social-Placing, Map rows with ranks, Landing `end`):
+  - The rank leads as a 40×40 tile, r4. It uses the existing rank-chip fill and ink for its band.
+  - The tile reads "#12" in tabular 15/18 600. Three digits ("#113") drop to 13/16. Write it as "#n" everywhere: in tiles, chips and text. The tile replaces the glyph well.
+  - The kind word stays in the meta line.
+  - The chevron goes at the end.
+  - Wherever rows from several bands mix, the band word joins the meta line (L4-04).
+  - The rank tile or chip is a label, never a separate target (L1-03).
+- **Long names wrap to two lines before they truncate** (L4-03). The row grows.
+- **One trailing control at most per row** (L1-03). The bookmark stays; the rank or stars move to the left of the meta line.
+
+### 3. States every list or form board adds where it applies
+- `*-pressed` (§2).
+- **Busy button:** the label is replaced by a 16 px spinner in the button's ink. The control stays at full strength with `aria-busy`. One state per board that submits (L1-19).
+- **Keyboard up:** draw the iOS keyboard at 336 px plus a 44 px accessory bar. The sheet rises, so the active field and its primary sit above the keyboard. Return keys are Next, Done or Search. Numeric fields use `inputmode` numeric or decimal (L2-06).
+- **Compact bar on scroll:**
+  - 44 px tall under the status bar, filled `bg` at 92% with backdrop blur.
+  - A 44 px back button and the inline title, 17/22 500, ellipsized.
+  - One state per page that scrolls past its title (L2-07).
+- **A sheet reopened with its draft** (L2-08), where a sheet takes typed input.
+
+### 4. Empty, error, disabled, toast
+- **Empty state:**
+  - A 48 px glyph in a 96 px `card` disc, centred optically in the top half.
+  - Head 20/24 300, one line of body at most.
+  - One action. A way forward is solid primary; a retry is an outline (L3-17, L3-19).
+- **Error:** the same frame. "Try again" is an outline.
+- **Disabled:** 40% opacity. Every disabled control carries a reason, as visible caption text or as an `aria-describedby` line in the notes (L1-18, L4-17).
+- **Toast words:** Undo or View, plus "Try again" on a failure toast, where retrying is the expected action. A toast that navigates says View (L1-04, L1-17).
+- **Toast behaviour (notes):** it pauses while focused or hovered. A move toast's Undo stays available from the item's menu for a while (L4-07).
+
+### 5. Words and taps
+- **"Open"** is only for "open this bottle", and only on the bottle's own page. Rows never carry a state-changing button. Drink soon rows go to the bottle page (RA-17 §8).
+- **One verb for ranking:** "Add to a list". The tier list's sort button shows the current order as a noun ("By rank ▾", "Nearest ▾"). The list segment is "Ranked" (L5-06, L1-12).
+- **"Favorite"**, US spelling, everywhere.
+- **"Maker"** everywhere: routes, titles, sort options (L5-20).
+- **Camera words:** Label · Menu · Recipe, and "Type it". Capture-Camera owns the camera dock, and every other camera copies it (L2-12, L3-18).
+- **Unrated items show no stars on tiles and rows** (L3-14). The item page keeps the rating input.
+- **"Open Settings" is never a primary.** Use the alternative ("Use a photo", "Search by name") as the primary, plus a quiet "How to turn it on" that opens a short steps sheet (L2-05).
+
+### 6. Notes (every `.design.md` you touch)
+- **Doors:** add a "Doors" line for every row type: what a tap does, and whether it pushes a page, opens a sheet or picks.
+- **Accessibility:** add a short "Accessibility" table with control, role, name pattern and what it announces (L4-15).
+- **Desktop:** don't draw it this round, but note anything you notice for the desktop round under "Desktop (next round)".
+
+### Out of scope in round 8
+- Moving the scrubber (RA-17 §4).
+- High-contrast modes (RA-17 §6).
+- Desktop layouts (later round).
+- The tab bar and Home were settled after this standard was written: RA-18 and RA-19, drawn on kit-rules.
+- Token changes to light gold, the danger ink, or `edge-2`: the lead takes these to the KIT and phase 4.

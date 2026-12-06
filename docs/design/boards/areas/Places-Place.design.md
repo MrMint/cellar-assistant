@@ -139,3 +139,62 @@ The shared layer is identical to Map's (RA-10).
 - **One control standard** (`r6/CONTROLS-STANDARD.md`): selected words are ink. A control fills raised while pressed, and a selected one stays sel.
   A run of place rows is one panel parted by hairlines. On the dock and in a sheet that panel is the card surface itself.
   No control sits on raised, so edge-2 serves everywhere.
+
+## Round 8 (2026-12-06)
+
+R8-STANDARD applied. This page is the one place page: Social-Lists `add-place` copies it (L3-02).
+
+- **Hero (L3-10).** A map snippet with the place's pin. It is the rank tag when ranked, and a 36 px ringed disc when not.
+  A photo is the hero when the place has one. Glass back and "…" sit over it.
+  The `-more` and `-pressed` states scroll to the end and show the compact bar.
+- **Your rank (L3-11).** One block. Ranked: a row with a rank tile and no chevron, which opens the band sheet. Unranked: "Not ranked" and a ghost "Add to a list".
+  Cellars-Pour matches this.
+- **Address card.** Directions is the trailing button in the address row, not a full-width bar.
+- **Share off (L1-18, L4-17).** "Share opens once it’s checked" sits under the tiles, linked by `aria-describedby="pp-off-why"`.
+- **On your lists.** Page rows, each `<a>` with a rank tile and a 16 px chevron (L4-01).
+- **Delete (L1-10).** Removed from the review card. It lives in "…" with its ConfirmSheet; `mine-menu` (new) shows it.
+- **Create (L2-06, L2-08, L2-15, L1-19).** The sheet covers the tab bar. New steps:
+  - `create-keys`: keyboard 336+44, "Add here" kept above the keys.
+  - `create-busy`: "Adding", spinner, `aria-busy`, at full strength.
+  - `create-draft`: the sheet reopened with its draft after a drag down.
+- **New steps:** `ranked`, `ranked-pressed`, `mine-menu`, `create-keys`, `create-busy`, `create-draft`.
+- **Map states** copy Map round 8's geometry: map view 746, dock at bottom 98 and 684 tall, towns at top 62.
+
+**Doors**
+- "Your rank" row: opens the band sheet (sheet; no chevron).
+- "Add to a list": opens the list picker sheet.
+- On your lists row: pushes that list's tier list (page; chevron).
+- Directions: leaves for the maps app.
+- Action tiles (Visited, Want to try, Favorite, Add photo): toggle in place, with a toast offering Undo.
+- "…": opens the menu sheet (Edit, Delete place → ConfirmSheet).
+- Map quick card: as on Map. "Open page" pushes this page.
+- Create sheet: a kind chip picks; "Add here" submits.
+
+**Accessibility**
+
+| Control | Role | Name pattern | Announces |
+|---|---|---|---|
+| Back | link | "Back" | — |
+| "…" | button, `aria-haspopup="menu"` | "More for {name}" | — |
+| Your rank row | button, `aria-haspopup="dialog"` | "Your rank, {band}, #{n} in {list}" | opens a dialog |
+| On your lists row | link | "{list}, #{n}" | — |
+| Directions | link | "Directions to {name}, {distance}" | — |
+| Action tile | button, `aria-pressed` | "{word}" | pressed or not |
+| Share (off) | button, `aria-disabled` | "Share" | its reason, via `aria-describedby` |
+| Kind chip | radio in a radiogroup | "{kind}" | selected |
+| Add here (busy) | button, `aria-busy` | "Adding" | busy |
+| Toast | status | Undo or View | polite; pauses on focus |
+
+**Desktop (next round)**
+- From md up, the page sits in Map's 400 px `MapPlacePane` (L5-11).
+- The create sheet becomes a dialog.
+- Keys: E edit, D directions, through the KeysDialog (L5-22).
+
+## Round 8 sweep (2026-12-06)
+
+- **Tab bar (RA-18 (1)).** Five slots, copied from kit-rules `tab-bar`: Home · Cellars · ＋ · Lists · Map, 64 + 34 px. The lit tab has a `sel` pill behind its glyph, a 700 ink label and `aria-current="page"`; the pill parts from the bar at only about 1.5:1, so the label weight and `aria-current` carry the state. Each tab is a link.
+- **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
+- **Lit tab.** Map is lit on every state: this board reaches the page from the map. A place opened from a list keeps Lists lit (the list boards draw that path). ＋ is named "Add, at {place}" on the page, "Add" on the map.
+- **Me avatar.** The `map` states draw the Map tab root, so the avatar sits at the end of the search row after Map options, as on the Map board; hidden while a query is typed. The place page is pushed, so it has none.
+- **More.** The More slot is gone; its rows live under Me (RA-18 (2)). The page's `…` (More for {name}) is unchanged.
+- **Rank tiles** read "#12" in the Your-rank block, the map's quick card and the rows (R8 §2).
