@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop · Lists</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none;cursor:pointer}
+input,textarea{font:inherit;color:inherit;margin:0}
+h1,h2,h3,p{margin:0;font:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px}
+/* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+/* round 4 · Today, refined: today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* desktop round: the drawn pointer (a system cursor, the same in both themes) */
+.app{--cur-fill:#ffffff;--cur-ink:#000000}
+/* ==== end of the token block ==== */
+.app{position:relative;overflow:hidden;display:flex;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-title{font-size:24px;line-height:28px;font-weight:300}
+.t-head{font-size:15px;line-height:20px;font-weight:500}
+.t-body{font-size:15px;line-height:20px;font-weight:400}
+.t-cap{font-size:13px;line-height:16px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:500}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}
+.k5{background:var(--k5);box-shadow:inset 0 0 0 1px var(--k-edge)}.k4{background:var(--k4);box-shadow:inset 0 0 0 1px var(--k-edge)}.k3{background:var(--k3);box-shadow:inset 0 0 0 1px var(--k-edge)}.k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}.k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
+
+/* ---- the side rail: copied from desktop/Home-desktop (rail, keys states): 88 wide, items 64, glyph pill 56x32; Add neutral 48x40; Keys and Me at the foot ---- */
+.rail{width:88px;flex:none;height:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 0;background:var(--card)}
+.ri{position:relative;width:72px;height:64px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;color:var(--ink-3);text-align:center}
+.ri .tg{position:relative;width:56px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.ri .lb{font-size:11px;line-height:14px;font-weight:500}
+.ri.on{color:var(--ink)} .ri.on .tg{background:var(--sel)} .ri.on .lb{font-weight:700}
+.ri.on .ic{stroke-width:2.25}
+.ri.add .ab{width:48px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--ink)}
+.ri.add{gap:2px}
+.rfoot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:4px}
+.ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
+.ava.sm{width:24px;height:24px;border-radius:12px;font-size:10px;line-height:12px}
+.badge{position:absolute;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+.ri.me .badge{top:-4px;left:34px}
+
+/* ---- keys dialog: Home-desktop's shape (560, two columns, rows 36) ---- */
+.kdh{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.kdh h2{font-size:24px;line-height:28px;font-weight:300;letter-spacing:-.015em}
+.kcols{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:12px}
+.kgs+.kgs{margin-top:16px}
+.kh{font-size:13px;line-height:16px;font-weight:400;color:var(--ink-2);margin-bottom:4px}
+.kl{margin:0}
+.krw{display:flex;align-items:center;gap:12px;min-height:36px;box-shadow:inset 0 -1px 0 var(--hair)}
+.krw:last-child{box-shadow:none}
+.krw dt{width:88px;flex:none}
+.krw dd{margin:0;font-size:15px;line-height:20px;color:var(--ink)}
+.kcs{display:inline-flex;gap:3px;flex:none}
+kbd.kc{font-family:inherit}
+
+/* ---- page shell ---- */
+.main{position:relative;flex:1;min-width:0;height:100%;display:flex;flex-direction:column}
+.dh{height:76px;flex:none;display:flex;align-items:center;gap:12px;padding:0 32px;background:var(--bg)}
+.dt{font-size:28px;line-height:32px;font-weight:300;letter-spacing:-.01em}
+.dtw{min-width:0;max-width:520px;display:flex;flex-direction:column}
+.dtw .dt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-l);color:var(--ink-2);margin-left:-12px;margin-right:-4px}
+.dsearch{width:320px;height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:var(--r-l);color:var(--ink-3)}
+.dsearch input{flex:1;min-width:0;height:40px;padding:0;background:none;border:0;outline:0;color:var(--ink)}
+.dsearch input::placeholder{color:var(--ink-3);opacity:1}
+.kc{min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:var(--r-s);border:1px solid var(--ink-3);color:var(--ink-2);font-size:12px;line-height:14px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp{flex:1}
+.btn{height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:var(--r-m);white-space:nowrap}
+.btn.sq{width:44px;padding:0}
+.btn.sm{height:36px;padding:0 12px}
+.ghost{border:1px solid var(--edge-2);color:var(--ink)}
+.solid{background:var(--act);color:var(--on-act)}
+.ghost.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);border-color:var(--ink)}
+.off{opacity:.4;cursor:default}
+.dng{color:var(--dng)}
+.ghost .ic{color:var(--ink-2)}
+.cnt{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:20px;font-weight:600;text-align:center}
+
+/* ---- Lists index ---- */
+.ixb{flex:1;min-height:0;display:flex;gap:32px;padding:24px 32px 0 24px;overflow:hidden}
+.ixpins{width:280px;flex:none;display:flex;flex-direction:column;gap:12px}
+.pins{display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-l);overflow:hidden}
+.pin{position:relative;min-height:48px;display:flex;align-items:center;gap:12px;padding:0 16px 0 12px;color:var(--ink)}
+.pin+.pin::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--edge)}
+.pin .pw{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.pin .pn{flex:1;min-width:0}
+.chev{width:16px;height:16px;flex:none;color:var(--ink-3)}
+.ixmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:32px}
+.sech{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
+.sech h2{font-size:22px;line-height:26px;font-weight:300}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.lc{position:relative;min-height:164px;display:flex;flex-direction:column;gap:6px;padding:16px 16px 16px;background:var(--card);border-radius:var(--r-l)}
+.lc .lr1{display:flex;align-items:flex-start;gap:12px}
+.lc .ln{flex:1;min-width:0;font-size:22px;line-height:26px;font-weight:300}
+.lc .chev{margin-top:5px}
+.lc .lm{display:flex;align-items:center;gap:8px;color:var(--ink-2)}
+.lc .ltop{color:var(--ink-2)}
+.lbands{margin-top:auto;height:6px;display:flex;gap:2px}
+.lbands i{display:block;min-width:4px;height:6px;border-radius:3px}
+.lc.hov{background:var(--raised)}
+.lc.hov .ltop,.lc.hov .lm{color:var(--ink-2)}
+.sk{background:var(--skel);border-radius:4px;display:block}
+.skc{min-height:164px;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--card);border-radius:var(--r-l)}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:96px 24px 0;text-align:center}
+.disc{width:96px;height:96px;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph);margin-bottom:8px}
+.disc .ic{width:48px;height:48px;stroke-width:1.5}
+.empty .eh{font-size:20px;line-height:24px;font-weight:300}
+.side .disc{background:var(--raised)}
+
+/* ---- the list page: band index | list | side column ---- */
+.lb{flex:1;min-height:0;display:flex;gap:24px;padding:0 32px 0 24px}
+.bidx{width:168px;flex:none;display:flex;flex-direction:column;gap:2px;padding-top:16px}
+.bidx .bt{padding:0 12px 8px;color:var(--ink-2)}
+.be{position:relative;min-height:56px;display:flex;align-items:center;gap:10px;padding:6px 10px 6px 12px;border-radius:var(--r-l);color:var(--ink)}
+.be .bm{width:4px;height:28px;flex:none;border-radius:2px}
+.be .bw{flex:1;min-width:0;display:flex;flex-direction:column}
+.be .bw .t-cap{color:var(--ink-2)}
+.be.cur{background:var(--sel)}
+.be.cur .t-head{font-weight:700}
+.be.tgt{background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink)}
+.be.nil{opacity:.4}
+.lcol{position:relative;width:720px;flex:none;min-width:0;display:flex;flex-direction:column}
+.lb.narrow{padding-right:0}
+.lb.narrow .lcol{width:672px}
+.tbar{height:68px;flex:none;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--edge)}
+.tbar .t-head.sel-n{padding-right:4px}
+.strip{height:48px;flex:none;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--edge)}
+.fchip{height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 8px 0 12px;border-radius:var(--r-m);background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.keyh{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.keyh+.keyh{margin-left:12px}
+.lscroll{position:relative;flex:1;min-height:0;overflow:hidden}
+.lin{padding:0 0 24px}
+.bsec{margin-top:28px}
+.bsec:first-child{margin-top:12px}
+.bh{height:40px;display:flex;align-items:center;gap:10px}
+.bh .bm{width:4px;height:20px;border-radius:2px;flex:none}
+.bh h2{font-size:24px;line-height:28px;font-weight:300}
+.panel{margin-top:8px;background:var(--card);border-radius:var(--r-l);overflow:hidden}
+.row{position:relative;height:60px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;color:var(--ink)}
+.row+.row::before{content:"";position:absolute;left:62px;right:0;top:0;height:1px;background:var(--edge)}
+.rtile{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.rtile.d3{font-size:13px;line-height:16px}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column}
+.rn{font-size:17px;line-height:22px;font-weight:400}
+.rm{color:var(--ink-2)}
+.crown{width:14px;height:14px;flex:none;color:var(--gold);display:inline-block;vertical-align:-2px;margin-right:4px}
+.row.hov,.row.sel{background:var(--raised)}
+.row.hov::before,.row.hov+.row::before,.row.sel::before,.row.sel+.row::before,.row.ring::before,.row.ring+.row::before,.row.kbd::before,.row.kbd+.row::before{opacity:0}
+.row.ring{box-shadow:inset 0 0 0 2px var(--ink)}
+.row.kbd{box-shadow:inset 0 0 0 2px var(--act-ink)}
+.row .grip{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;margin-right:-12px;color:var(--ink-2);border-radius:var(--r-m)}
+.row.hole{background:transparent;box-shadow:inset 0 0 0 1px var(--dash)}
+.row.hole>*{visibility:hidden}
+.panel:has(.row.hole){background:var(--card)}
+.row.ins{margin-bottom:60px}
+.row.ins::after{content:"";position:absolute;left:6px;right:6px;top:calc(100% + 4px);height:52px;border-radius:var(--r-l);background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink);z-index:2}
+.ghostrow{position:absolute;left:34px;width:700px;height:60px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;background:var(--raised);border-radius:var(--r-l);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--ink-3);transform:rotate(-.6deg);z-index:4}
+.ghostrow .lab{height:28px;display:inline-flex;align-items:center;padding:0 8px;border-radius:var(--r-m);background:var(--bg);color:var(--ink)}
+.chkb{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.chkb.on{background:var(--act);box-shadow:inset 0 0 0 1px var(--act-ink);color:var(--on-act)}
+
+/* ---- the side column: Insights 360, or Filter 360, or the place pane / compare 440 ---- */
+.side{position:relative;width:360px;flex:none;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.lb.narrow .side{width:440px;margin-left:auto}
+.sideh{height:68px;flex:none;display:flex;align-items:center;gap:8px}
+.sideh h2{flex:1;font-size:20px;line-height:24px;font-weight:300}
+.sideb{flex:1;min-height:0;display:flex;flex-direction:column;gap:20px;overflow:hidden;padding-bottom:24px}
+.ccard{display:flex;flex-direction:column;gap:8px;padding:16px;background:var(--card);border-radius:var(--r-l)}
+.aiby{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.aiby .sp{flex:1}
+.ai-t{font-size:20px;line-height:24px;font-weight:300}
+.blk h3{font-size:20px;line-height:24px;font-weight:300;display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.shp{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;margin:0 -8px;border-radius:var(--r-m)}
+.shp .w{width:92px;flex:none;color:var(--ink-2)}
+.shp .bar{flex:1;height:14px;display:flex}
+.shp .bar i{display:block;height:14px;border-radius:4px}
+.shp .n{width:28px;text-align:right}
+.stand{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stile{display:flex;flex-direction:column;gap:2px;padding:12px 14px 14px;background:var(--card);border-radius:var(--r-l)}
+.stile .big{font-size:34px;line-height:38px;font-weight:200}
+.trow{position:relative;min-height:60px;display:flex;align-items:center;gap:8px;padding:0 0 0 14px}
+.trow+.trow::before{content:"";position:absolute;left:14px;right:0;top:0;height:1px;background:var(--edge)}
+.bmk{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.krow{display:flex;flex-direction:column;gap:6px;padding:10px 14px}
+.krow+.krow{border-top:1px solid var(--edge)}
+.krow .kr1{display:flex;align-items:baseline;gap:8px}
+.krow .kr1 .t-head{flex:1}
+.mix{height:6px;display:flex;gap:2px}
+.mix i{display:block;height:6px;border-radius:3px}
+/* filter panel */
+.fgrp{display:flex;flex-direction:column;gap:8px}
+.fgrp .gh{color:var(--ink-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:var(--r-m);border:1px solid var(--edge-2);color:var(--ink)}
+.chip .n{color:var(--ink-2)}
+.chip.on{background:var(--sel);border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.chip.on .n{color:var(--ink)}
+.chip .dot{width:8px;height:8px;border-radius:4px;flex:none}
+.chip.nil{opacity:.4}
+/* place pane */
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card)}
+.paneh{height:68px;flex:none;display:flex;align-items:center;gap:4px;padding:0 14px 0 24px;border-bottom:1px solid var(--edge)}
+.paneh .pos{flex:1;color:var(--ink-2)}
+.paneb{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:16px;padding:0 24px 24px}
+.hero{height:176px;margin:0 -20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--raised);color:var(--glyph)}
+.hero .ic{width:44px;height:44px;stroke-width:1.25}
+.hero .ghost{border-color:var(--ink-3)}
+.pname{font-size:28px;line-height:32px;font-weight:300}
+.rankrow{display:flex;align-items:center;gap:12px}
+.tiles4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile4{height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:var(--r-l);border:1px solid var(--edge-2);color:var(--ink)}
+.tile4 .ic{color:var(--ink-2)}
+.tile4.on{background:var(--sel);border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.tile4.on .ic{color:var(--ink)}
+.addr{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)}
+.addr .t-body{flex:1;min-width:0}
+.onl{display:flex;align-items:center;gap:12px;min-height:48px}
+/* compare */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--edge)}
+.cmpc{display:flex;flex-direction:column;gap:10px;padding:16px 16px 16px 0}
+.cmpc+.cmpc{padding:16px 0 16px 16px;border-left:1px solid var(--edge)}
+.cmpk{display:grid;grid-template-columns:88px 1fr 1fr;align-items:start;gap:0 12px;padding:10px 0;border-top:1px solid var(--edge)}
+.cmpk .k{color:var(--ink-2)}
+/* meter (too few for insights) */
+.meter{display:flex;gap:6px}
+.meter i{flex:1;height:8px;border-radius:4px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--ink-3)}
+
+/* ---- overlays ---- */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:10}
+.pop{position:absolute;width:280px;z-index:12;padding:6px;background:var(--raised);border-radius:var(--r-l);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--edge-2)}
+.opt{position:relative;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:var(--r-m);color:var(--ink)}
+.opt .t-body{flex:1}
+.opt.hov{background:var(--sel)}
+.radio{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.radio.on{background:var(--act);box-shadow:inset 0 0 0 1px var(--act-ink);color:var(--on-act)}
+.pop .sepl{height:1px;margin:6px 6px;background:var(--edge-2)}
+.pop .ic{color:var(--ink-2)}
+.pop .dng .ic{color:var(--dng)}
+.dlg{position:absolute;z-index:12;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-sheet);box-shadow:var(--sh-pop)}
+.dlgh{height:68px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 24px}
+.dlgh h2{flex:1;font-size:24px;line-height:28px;font-weight:300}
+.dlgb{display:flex;flex-direction:column;gap:20px;padding:4px 24px 24px}
+.dlgf{display:flex;align-items:center;gap:8px;padding:16px 24px;border-top:1px solid var(--edge)}
+.fld{display:flex;flex-direction:column;gap:8px}
+.inp{height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--edge-2);border-radius:var(--r-l);background:var(--bg);color:var(--ink)}
+.inp.foc{border-color:var(--act-ink);box-shadow:inset 0 0 0 1px var(--act-ink)}
+.inp.ta{height:72px;align-items:flex-start;padding-top:11px}
+.inp .ph{color:var(--ink-3)}
+.caret{display:inline-block;width:1.5px;height:20px;background:var(--ink);margin-left:-6px}
+.seg3{display:flex;height:44px;border-radius:var(--r-m);border:1px solid var(--edge-2);overflow:hidden}
+.seg3 button{flex:1;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.seg3 button+button{border-left:1px solid var(--edge-2)}
+.seg3 button.on{background:var(--sel);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sw{width:52px;height:32px;flex:none;border-radius:16px;background:var(--act);position:relative}
+.sw::after{content:"";position:absolute;top:4px;left:24px;width:24px;height:24px;border-radius:12px;background:var(--on-act)}
+.setr{display:flex;align-items:center;gap:12px}
+.setr .t1{flex:1;display:flex;flex-direction:column}
+.pk{display:flex;flex-direction:column;background:var(--bg);border-radius:var(--r-l);overflow:hidden}
+.pkr{position:relative;min-height:60px;display:flex;align-items:center;gap:12px;padding:0 16px 0 12px}
+.pkr+.pkr::before{content:"";position:absolute;left:58px;right:0;top:0;height:1px;background:var(--edge)}
+.pkr .gw{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);background:var(--raised);color:var(--glyph)}
+.pkr .t1{flex:1;min-width:0;display:flex;flex-direction:column}
+.pkr .t1 .t-cap{color:var(--ink-2)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pc{position:relative;min-height:200px;display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:var(--r-l);border:1px solid var(--edge-2);background:var(--bg)}
+.pc .pt{font-size:22px;line-height:26px;font-weight:300}
+.pc .kc{position:absolute;right:12px;top:12px}
+.pc .gw{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);background:var(--raised);color:var(--glyph)}
+.prog{display:flex;gap:4px}
+.prog i{width:28px;height:4px;border-radius:2px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--ink-3)}
+.prog i.on{background:var(--ink);box-shadow:none}
+.krows{display:grid;grid-template-columns:1fr 1fr;gap:4px 32px}
+.kgrp{display:flex;flex-direction:column}
+.kgrp h3{font-size:13px;line-height:16px;font-weight:600;color:var(--ink-2);padding:12px 0 6px}
+.kr{min-height:32px;display:flex;align-items:center;gap:12px}
+.kr .ks{width:112px;flex:none;display:flex;gap:4px;align-items:center}
+.toast{position:absolute;z-index:14;width:460px;min-height:52px;display:flex;align-items:center;gap:12px;padding:0 8px 0 16px;border-radius:var(--r-l);background:var(--toast);color:var(--toast-ink);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--toast-edge)}
+.toast .t-body{flex:1}
+.toast .tb{height:40px;padding:0 12px;display:flex;align-items:center;color:var(--toast-act);font-weight:600;border-radius:var(--r-m)}
+.ptr{position:absolute;z-index:20;width:22px;height:24px;pointer-events:none}
+.ptr path{fill:var(--cur-fill);stroke:var(--cur-ink);stroke-width:1.2;stroke-linejoin:round}
+.tip{position:absolute;z-index:16;height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:var(--r-m);background:var(--toast);color:var(--toast-ink);box-shadow:inset 0 0 0 1px var(--toast-edge)}
+</style>
+</helmet>
+
+<div class="app {{themeCls}}" style="width: 1440px; height: 900px">
+<nav class="rail" aria-label="Main"><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="lb">Home</span></a><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="lb">Cellars</span></a><button class="ri add" aria-label="Add, into Home Cellar"><span class="ab"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span class="lb" aria-hidden="true">Add</span></button><a href="#" class="ri on" aria-current="page"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="lb">Lists</span></a><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="lb">Map</span></a><span class="rfoot"><button class="ri {{rl.keysCls}}" aria-haspopup="dialog" aria-keyshortcuts="?"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M19 10h0M7 14h10"></path></svg></span><span class="lb">Keys</span></button><a href="#" class="ri me" aria-label="Me, 1 friend request"><span class="tg"><span class="ava" aria-hidden="true">T</span><span class="badge num" aria-hidden="true">1</span></span><span class="lb" aria-hidden="true">Me</span></a></span></nav>
+<main class="main">
+<sc-if value="{{isIx}}" hint-placeholder-val="{{false}}">
+<header class="dh"><h1 class="dt">Lists</h1><span class="sp"></span>
+<button class="btn ghost t-head" aria-keyshortcuts="C"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New list</button>
+<label class="dsearch" role="search"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="search" placeholder="Search lists" aria-label="Search your lists and lists shared with you" aria-keyshortcuts="/"><span class="kc" aria-hidden="true">/</span></label></header>
+<div class="ixb">
+<aside class="ixpins" aria-label="Pinned">
+<nav class="pins" aria-label="Pinned lists">
+<sc-for list="{{ix.pins}}" as="p" hint-placeholder-count="3"><a class="pin" href="#" aria-label="{{p.aria}}"><span class="pw"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{p.g}}"></path></svg></span><span class="pn t-body">{{p.name}}</span><sc-if value="{{p.known}}" hint-placeholder-val="{{true}}"><span class="t-cap sub num">{{p.n}}</span></sc-if><sc-if value="{{p.wait}}" hint-placeholder-val="{{false}}"><span class="sk" style="width: 22px; height: 10px"></span></sc-if><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-for>
+</nav>
+<sc-if value="{{ix.ready}}" hint-placeholder-val="{{true}}"><nav class="pins" aria-label="Sections on this page"><sc-for list="{{ix.secs}}" as="q" hint-placeholder-count="3"><a class="pin" href="#" aria-label="{{q.name}}, {{q.n}} lists"><span class="pn t-body">{{q.name}}</span><span class="t-cap sub num">{{q.n}}</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-for></nav></sc-if>
+</aside>
+<div class="ixmain">
+<sc-if value="{{ix.loading}}" hint-placeholder-val="{{false}}"><div role="status" aria-label="Loading your lists" style="display: flex; flex-direction: column; gap: 32px">
+<sc-for list="{{ix.skSecs}}" as="q" hint-placeholder-count="2"><section><div class="sech"><span class="sk" style="width: 96px; height: 20px"></span></div><div class="cgrid"><sc-for list="{{q.cards}}" as="c" hint-placeholder-count="3"><div class="skc"><span class="sk" style="width: {{c.w}}; height: 18px"></span><span class="sk" style="width: 40%; height: 10px"></span><span class="sk" style="width: 80%; height: 10px"></span><span class="sk" style="width: 100%; height: 6px; margin-top: auto"></span></div></sc-for></div></section></sc-for>
+</div></sc-if>
+<sc-if value="{{ix.error}}" hint-placeholder-val="{{false}}"><div class="empty" role="alert"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="eh">Couldn’t load your lists</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head">Try again</button></div></sc-if>
+<sc-if value="{{ix.none}}" hint-placeholder-val="{{false}}"><div class="empty"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><p class="eh">No lists yet</p><button class="btn solid t-head">New list</button></div></sc-if>
+<sc-for list="{{ix.secs}}" as="q" hint-placeholder-count="3"><section aria-label="{{q.name}}"><div class="sech"><h2>{{q.name}}</h2><span class="t-cap muted num">{{q.n}}</span></div>
+<div class="cgrid"><sc-for list="{{q.cards}}" as="c" hint-placeholder-count="3"><a class="lc {{c.cls}}" href="#" aria-label="{{c.aria}}">
+<span class="lr1"><span class="ln clamp2">{{c.name}}</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></span>
+<span class="lm"><sc-if value="{{c.other}}" hint-placeholder-val="{{false}}"><span class="ava sm" aria-hidden="true">{{c.ini}}</span></sc-if><span class="t-cap num line1">{{c.meta}}</span></span>
+<sc-if value="{{c.hasTop}}" hint-placeholder-val="{{true}}"><span class="t-cap ltop clamp2">{{c.top}}</span></sc-if>
+<sc-if value="{{c.hasBands}}" hint-placeholder-val="{{true}}"><span class="lbands" aria-hidden="true"><sc-for list="{{c.bands}}" as="b" hint-placeholder-count="5"><i class="{{b.k}}" style="flex-grow: {{b.n}}"></i></sc-for></span></sc-if>
+</a></sc-for></div></section></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isList}}" hint-placeholder-val="{{true}}">
+<header class="dh"><a class="back" href="#" aria-label="Back to Lists"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div class="dtw"><h1 class="dt">{{L.name}}</h1><sc-if value="{{L.known}}" hint-placeholder-val="{{true}}"><span class="t-cap sub num line1">{{L.meta}}</span></sc-if><sc-if value="{{L.wait}}" hint-placeholder-val="{{false}}"><span class="sk" style="width: 120px; height: 10px; margin: 3px 0"></span></sc-if></div>
+<span class="sp"></span>
+
+<button class="btn ghost t-head {{L.offCls}}" aria-haspopup="dialog"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button>
+<button class="btn ghost sq {{L.offCls}} {{L.menuCls}}" aria-label="More for this list: map, details, delete" aria-haspopup="menu" aria-expanded="{{L.menuOpen}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+<label class="dsearch {{L.offCls}}" role="search"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><input class="t-body" type="search" placeholder="Search this list" aria-label="Search this list by name, city or kind" aria-keyshortcuts="/"><span class="kc" aria-hidden="true">/</span></label>
+</header>
+<div class="lb {{L.lbCls}}">
+<sc-if value="{{bx.show}}" hint-placeholder-val="{{true}}"><nav class="bidx" aria-label="Jump to a band">
+<span class="t-cap bt">{{bx.title}}</span>
+<sc-for list="{{bx.items}}" as="e" hint-placeholder-count="5"><a class="be {{e.cls}}" href="#" aria-label="{{e.aria}}" aria-current="{{e.cur}}"><span class="bm {{e.k}}"></span><span class="bw"><span class="t-head">{{e.word}}</span><span class="t-cap num">{{e.cap}}</span></span><sc-if value="{{e.hasKey}}" hint-placeholder-val="{{false}}"><span class="kc" aria-hidden="true">{{e.key}}</span></sc-if></a></sc-for>
+<sc-if value="{{bx.skel}}" hint-placeholder-val="{{false}}"><sc-for list="{{bx.sk}}" as="e" hint-placeholder-count="5"><div class="be"><span class="sk" style="width: 4px; height: 28px"></span><span class="bw" style="gap: 6px"><span class="sk" style="width: {{e.w}}; height: 12px"></span><span class="sk" style="width: 56px; height: 10px"></span></span></div></sc-for></sc-if>
+</nav></sc-if><sc-if value="{{bx.gap}}" hint-placeholder-val="{{false}}"><div class="bidx" aria-hidden="true"></div></sc-if>
+<section class="lcol" aria-label="Ranked">
+<sc-if value="{{tb.normal}}" hint-placeholder-val="{{true}}"><div class="tbar" role="toolbar" aria-label="List actions">
+<button class="btn ghost t-head {{tb.sortCls}} {{tb.offCls}}" aria-label="Order: by rank. Change" aria-haspopup="listbox" aria-expanded="{{tb.sortOpen}}" aria-keyshortcuts="S">By rank<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<button class="btn ghost t-head {{tb.fCls}} {{tb.offCls}}" aria-pressed="{{tb.fOn}}" aria-keyshortcuts="X"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filter<sc-if value="{{tb.fHasN}}" hint-placeholder-val="{{false}}"><span class="cnt num">{{tb.fN}}</span></sc-if></button>
+<button class="btn ghost t-head {{tb.offCls}}" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg>Near me</button>
+<span class="sp"></span>
+<button class="btn ghost t-head {{tb.editCls}}" aria-disabled="{{tb.editOff}}" aria-describedby="rd-why" aria-keyshortcuts="E">Edit order</button><sc-if value="{{tb.whyVh}}" hint-placeholder-val="{{true}}"><span class="vh" id="rd-why">{{tb.why}}</span></sc-if>
+<button class="btn solid t-head {{tb.offCls}}" aria-keyshortcuts="A"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button>
+</div></sc-if>
+<sc-if value="{{tb.select}}" hint-placeholder-val="{{false}}"><div class="tbar" role="toolbar" aria-label="Selection">
+<span class="t-head num sel-n">2 selected</span><button class="btn ghost t-head sm">Clear</button>
+<span class="sp"></span>
+<button class="btn ghost t-head" aria-keyshortcuts="E">Edit order</button>
+<button class="btn solid t-head"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button>
+</div></sc-if>
+<sc-if value="{{tb.edit}}" hint-placeholder-val="{{false}}"><div class="tbar" role="toolbar" aria-label="Edit order">
+<button class="btn ghost t-head" aria-keyshortcuts="Meta+Z"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>Undo</button>
+<button class="btn ghost t-head {{tb.redoCls}}" aria-disabled="{{tb.redoOff}}" aria-describedby="rd-redo" aria-keyshortcuts="Shift+Meta+Z"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path></svg>Redo</button>
+<span class="vh" id="rd-redo">Nothing to redo yet</span>
+<span class="sp"></span>
+<button class="btn ghost t-head" aria-keyshortcuts="A"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button>
+<button class="btn solid t-head" aria-keyshortcuts="Escape">Done</button>
+</div>
+<div class="strip" aria-label="Keys for moving">
+<span class="keyh t-cap"><span class="kc">Alt</span><span class="kc">↑</span><span class="kc">↓</span>Move</span>
+<span class="keyh t-cap"><span class="kc">5</span>–<span class="kc">1</span>Band</span>
+<span class="keyh t-cap"><span class="kc">Delete</span>Remove</span>
+<span class="keyh t-cap"><span class="kc">⌘</span><span class="kc">Z</span>Undo</span>
+</div></sc-if>
+<sc-if value="{{tb.fstrip}}" hint-placeholder-val="{{false}}"><div class="strip" role="group" aria-label="Filters on">
+<span class="t-cap sub num">{{tb.fCount}}</span>
+<sc-for list="{{tb.fChips}}" as="c" hint-placeholder-count="1"><button class="fchip t-head" aria-label="{{c.aria}}"><sc-if value="{{c.dot}}" hint-placeholder-val="{{false}}"><span class="bm {{c.k}}" style="width: 8px; height: 8px; border-radius: 4px"></span></sc-if>{{c.label}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-for>
+<span class="sp"></span><span class="t-cap sub" id="rd-why">Clear filters to edit the order</span>
+</div></sc-if>
+<div class="lscroll">
+<sc-if value="{{lv.rows}}" hint-placeholder-val="{{true}}"><div class="lin" style="margin-top: {{lv.pre}}" role="{{lv.role}}">
+<sc-for list="{{lv.secs}}" as="s" hint-placeholder-count="5"><section class="bsec" aria-label="{{s.word}}"><div class="bh"><span class="bm {{s.k}}"></span><h2>{{s.word}}</h2><span class="t-cap sub num">{{s.cap}}</span></div>
+<div class="panel"><sc-for list="{{s.rows}}" as="r" hint-placeholder-count="4"><sc-if value="{{r.link}}" hint-placeholder-val="{{true}}"><a class="row {{r.cls}}" href="#" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}</span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1"><sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path></svg></sc-if>{{r.meta}}</span></span><sc-if value="{{r.chk}}" hint-placeholder-val="{{false}}"><span class="chkb on" aria-hidden="true"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{r.edit}}" hint-placeholder-val="{{false}}"><div class="row {{r.cls}}" role="listitem" aria-roledescription="sortable" tabindex="0" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}</span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><span class="grip" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if></sc-for></div></section></sc-for>
+</div></sc-if>
+<sc-if value="{{lv.skel}}" hint-placeholder-val="{{false}}"><div class="lin" role="status" aria-label="Loading the list"><section class="bsec"><div class="bh"><span class="sk" style="width: 160px; height: 18px"></span></div><div class="panel"><sc-for list="{{lv.sk}}" as="k" hint-placeholder-count="10"><div class="row"><span class="sk" style="width: 40px; height: 40px"></span><span class="rtx" style="gap: 6px"><span class="sk" style="width: {{k.w}}; height: 14px"></span><span class="sk" style="width: 120px; height: 10px"></span></span></div></sc-for></div></section></div></sc-if>
+<sc-if value="{{lv.error}}" hint-placeholder-val="{{false}}"><div class="empty" role="alert"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="eh">Couldn’t load this list</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head">Try again</button></div></sc-if>
+<sc-if value="{{lv.empty}}" hint-placeholder-val="{{false}}"><div class="empty"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><p class="eh">Nothing ranked yet</p><button class="btn solid t-head" aria-keyshortcuts="A"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button></div></sc-if>
+<sc-if value="{{lv.none}}" hint-placeholder-val="{{false}}"><div class="empty"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></span><p class="eh">No places match</p><button class="btn ghost t-head">Clear filters</button></div></sc-if>
+<sc-if value="{{lv.drag}}" hint-placeholder-val="{{false}}"><div class="ghostrow" style="top: {{lv.dragY}}px" aria-hidden="true"><span class="rtile k5">#8</span><span class="rtx"><span class="rn line1">Badger Lantern Pub</span><span class="rm t-cap line1">Pub · Madison</span></span><span class="lab t-cap num">#13 · Very Good</span><span class="grip" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if>
+</div>
+</section>
+<sc-if value="{{sd.show}}" hint-placeholder-val="{{true}}"><aside class="side" aria-label="{{sd.label}}">
+<sc-if value="{{sd.ins}}" hint-placeholder-val="{{true}}">
+<div class="sideh"><h2>Insights</h2><button class="btn ghost t-head sm" aria-keyshortcuts="I">Hide</button></div>
+<div class="sideb">
+<div class="ccard"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-micro num">Written by AI · Nov 30</span><span class="sp"></span><button class="btn ghost t-head sm">Rewrite</button></span>
+<p class="ai-t">Cocktail bars come out on top</p><p class="t-body sub">7 of your top 26 places are cocktail bars. Chicago holds 10 of the 23 in Bad.</p></div>
+<div class="blk"><h3>Shape<span class="t-cap sub num">113 places</span></h3>
+<sc-for list="{{ins.shape}}" as="b" hint-placeholder-count="5"><a class="shp" href="#" aria-label="{{b.aria}}"><span class="w t-cap">{{b.word}}</span><span class="bar"><i class="{{b.k}}" style="width: {{b.w}}"></i></span><span class="n t-cap num">{{b.n}}</span></a></sc-for></div>
+<div class="blk"><h3>Standouts</h3><div class="stand">
+<a class="stile" href="#" aria-label="Cocktail bar: 7 of 12 in your top two bands"><span><span class="big num">7</span> <span class="t-cap sub num">of 12</span></span><span class="t-head">Cocktail bar</span><span class="t-cap sub">Top two bands</span></a>
+<a class="stile" href="#" aria-label="Chicago: 10 of 28 in Bad"><span><span class="big num">10</span> <span class="t-cap sub num">of 28</span></span><span class="t-head">Chicago</span><span class="t-cap sub">In Bad</span></a>
+</div></div>
+<div class="blk"><h3>Try this next<span class="t-cap sub">Same kind, same town</span></h3><div class="ccard" style="padding: 0; gap: 0">
+<sc-for list="{{ins.try}}" as="t" hint-placeholder-count="3"><div class="trow"><a href="#" class="rtx" aria-label="{{t.aria}}"><span class="t-body line1">{{t.name}}</span><span class="t-cap sub line1">{{t.why}}</span></a><button class="bmk" aria-label="Save {{t.name}} to Want to try" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg></button></div></sc-for>
+</div></div>
+<div class="blk"><h3>Kinds you rank highest</h3><div class="ccard" style="padding: 0; gap: 0">
+<sc-for list="{{ins.kinds}}" as="k" hint-placeholder-count="3"><a class="krow" href="#" aria-label="{{k.aria}}"><span class="kr1"><span class="t-head">{{k.name}}</span><span class="t-cap sub num">{{k.share}}</span></span><span class="mix" aria-hidden="true"><sc-for list="{{k.mix}}" as="m" hint-placeholder-count="5"><i class="{{m.k}}" style="flex-grow: {{m.n}}"></i></sc-for></span></a></sc-for>
+</div></div>
+</div>
+</sc-if><sc-if value="{{sd.skel}}" hint-placeholder-val="{{false}}"><div class="sideh"><h2>Insights</h2></div><div class="sideb" role="status" aria-label="Loading insights"><div class="ccard" style="gap: 10px"><span class="sk" style="width: 40%; height: 10px"></span><span class="sk" style="width: 80%; height: 18px"></span><span class="sk" style="width: 100%; height: 10px"></span><span class="sk" style="width: 64%; height: 10px"></span></div><div class="ccard" style="gap: 14px"><sc-for list="{{lv.sk5}}" as="k" hint-placeholder-count="5"><span class="sk" style="width: {{k.w}}; height: 12px"></span></sc-for></div></div></sc-if><sc-if value="{{sd.meter}}" hint-placeholder-val="{{false}}"><div class="sideh"><h2>Insights</h2></div><div class="sideb"><div class="ccard" style="gap: 12px; padding: 20px"><p class="ai-t">Insights start at 3 places</p><span class="meter" role="img" aria-label="0 of 3 places"><i></i><i></i><i></i></span><span class="t-cap sub num">0 of 3</span></div></div></sc-if><sc-if value="{{sd.filter}}" hint-placeholder-val="{{false}}">
+<div class="sideh"><h2>Filter</h2><span class="t-cap sub num">{{fp.count}}</span><button class="btn ghost t-head sm">Clear</button><button class="btn ghost sq" style="width: 36px; height: 36px" aria-label="Close the filter"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="sideb" role="region" aria-label="Filters">
+<sc-for list="{{fp.groups}}" as="g" hint-placeholder-count="5"><div class="fgrp" role="group" aria-label="{{g.name}}"><span class="t-cap gh">{{g.name}}</span><div class="chips"><sc-for list="{{g.chips}}" as="c" hint-placeholder-count="4"><button class="chip t-head {{c.cls}}" aria-pressed="{{c.on}}" aria-label="{{c.aria}}"><sc-if value="{{c.dot}}" hint-placeholder-val="{{false}}"><span class="dot {{c.k}}"></span></sc-if>{{c.label}}<sc-if value="{{c.hasN}}" hint-placeholder-val="{{true}}"><span class="n t-cap num">{{c.n}}</span></sc-if></button></sc-for></div></div></sc-for>
+</div>
+</sc-if><sc-if value="{{sd.pane}}" hint-placeholder-val="{{false}}"><section class="pane" aria-label="{{pn.name}}">
+<div class="paneh"><span class="pos t-cap num">{{pn.pos}}</span>
+<button class="btn ghost sq" aria-label="Previous place" aria-keyshortcuts="K"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button class="btn ghost sq" aria-label="Next place" aria-keyshortcuts="J"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<a class="btn ghost t-head" href="#" aria-keyshortcuts="Enter">Open page</a>
+<button class="btn sq" aria-label="Close the place pane" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="paneb">
+<div class="hero"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h9v12H6zM15 11h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M6 8a2.5 2.5 0 0 1 4.5-1.5A2.5 2.5 0 0 1 15 8"></path></svg><button class="btn ghost t-head"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Add a photo</button></div>
+<div style="display: flex; flex-direction: column; gap: 4px"><h2 class="pname">{{pn.name}}</h2><span class="t-cap sub">{{pn.where}}</span></div>
+<div class="rankrow"><span class="rtile k5">#5</span><span class="rtx"><span class="t-head">Outstanding</span><span class="t-cap sub">Every place I’ve been, ranked</span></span></div>
+<p class="t-body sub">{{pn.about}}</p>
+<div class="tiles4"><button class="tile4 t-micro" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>Want to try</button><button class="tile4 on t-micro" aria-pressed="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Visited</button><button class="tile4 t-micro" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"></path></svg>Favorite</button><button class="tile4 t-micro" aria-haspopup="dialog"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
+<div class="addr"><span class="t-body">{{pn.addr}}</span><a class="btn ghost t-head sm" href="#"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9.5 14v-3h5M12.5 8.5l2 2.5-2 2.5"></path></svg>Directions</a></div>
+<span class="t-cap sub num">{{pn.added}}</span>
+</div></section></sc-if><sc-if value="{{sd.cmp}}" hint-placeholder-val="{{false}}"><section class="pane" aria-label="Compare 2 places">
+<div class="paneh"><span class="pos t-head">Compare</span><button class="btn ghost t-head sm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"></path></svg>Swap them</button><button class="btn sq" aria-label="Close compare" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="paneb" style="padding-top: 16px; gap: 0">
+<div class="cmpk" style="border-top: 0; padding-top: 0"><span></span><sc-for list="{{cp.cols}}" as="c" hint-placeholder-count="2"><span style="display: flex; flex-direction: column; gap: 8px"><span class="rtile k5">{{c.rank}}</span><a href="#" class="t-head clamp2" style="font-size: 20px; line-height: 24px; font-weight: 300">{{c.name}}</a></span></sc-for></div>
+<sc-for list="{{cp.facts}}" as="f" hint-placeholder-count="6"><div class="cmpk"><span class="k t-cap">{{f.k}}</span><span class="t-cap">{{f.a}}</span><span class="t-cap">{{f.b}}</span></div></sc-for>
+<div class="cmpk"><span></span><a class="btn ghost t-head sm" href="#">Open page</a><a class="btn ghost t-head sm" href="#">Open page</a></div>
+</div></section></sc-if>
+</aside></sc-if>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{ov.scrim}}" hint-placeholder-val="{{false}}"><div class="scrim" aria-hidden="true"></div></sc-if>
+
+<sc-if value="{{ov.sort}}" hint-placeholder-val="{{false}}"><div class="pop" style="left: 304px; top: 140px" role="listbox" aria-label="Arrange by">
+<sc-for list="{{ov.sorts}}" as="o" hint-placeholder-count="4"><div class="opt {{o.cls}}" role="option" aria-selected="{{o.on}}"><span class="t-body">{{o.label}}</span><span class="radio {{o.rCls}}" aria-hidden="true"><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span></div></sc-for>
+</div></sc-if>
+
+<sc-if value="{{ov.menu}}" hint-placeholder-val="{{false}}"><div class="pop" style="left: 1032px; top: 66px" role="menu" aria-label="More for this list">
+<a class="opt" href="#" role="menuitem"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg><span class="t-body">View on the map</span></a>
+<button class="opt hov" role="menuitem" aria-haspopup="dialog"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8h.01"></path></svg><span class="t-body">Details</span></button>
+<span class="sepl" role="separator"></span>
+<button class="opt dng" role="menuitem" aria-haspopup="dialog"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Delete list</span></button>
+</div></sc-if>
+
+<sc-if value="{{ov.newList}}" hint-placeholder-val="{{false}}"><section class="dlg" style="left: 484px; top: 96px; width: 560px" role="dialog" aria-modal="true" aria-label="New list">
+<div class="dlgh"><h2>New list</h2><button class="btn sq" aria-label="Close" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="dlgb">
+<div class="fld"><span class="t-head">Kind</span><div class="chips" role="radiogroup" aria-label="Kind"><sc-for list="{{nl.kinds}}" as="k" hint-placeholder-count="7"><button class="chip t-head {{k.cls}}" role="radio" aria-checked="{{k.on}}">{{k.label}}</button></sc-for></div></div>
+<div class="fld"><span class="t-head">Name</span><span class="inp foc t-body">My beers<i class="caret" style="margin-left: 0"></i></span></div>
+<div class="fld"><span class="t-head">Description</span><span class="inp ta t-body"><span class="ph">Optional</span></span></div>
+<div class="fld"><span class="t-head">Who can see it</span><div class="seg3" role="radiogroup" aria-label="Who can see it"><button class="t-head" role="radio" aria-checked="false">Only me</button><button class="t-head on" role="radio" aria-checked="true">Friends</button><button class="t-head" role="radio" aria-checked="false">Everyone</button></div><span class="t-cap sub">Friends can open the link</span></div>
+<label class="setr"><span class="t1"><span class="t-body">From my ratings</span><span class="t-cap sub num">Your 65 beers</span></span><span class="sw" role="switch" aria-checked="true" aria-label="From my ratings"></span></label>
+</div>
+<div class="dlgf"><span class="t-cap muted"><span class="kc">⌘</span> <span class="kc">↩</span></span><span class="sp"></span><button class="btn ghost t-head">Cancel</button><button class="btn solid t-head" aria-keyshortcuts="Meta+Enter">Create list</button></div>
+</section></sc-if>
+
+<sc-if value="{{ov.add}}" hint-placeholder-val="{{false}}"><section class="dlg" style="left: 484px; top: 72px; width: 560px; height: 756px" role="dialog" aria-modal="true" aria-label="Add a place">
+<div class="dlgh"><h2>Add a place</h2><button class="btn sq" aria-label="Close" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="dlgb" style="flex: 1; min-height: 0; overflow: hidden; gap: 12px">
+<span class="inp foc"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-body ph">Search places</span><i class="caret" style="margin-left: -2px"></i></span>
+<span class="t-cap sub" style="padding-top: 4px">Near you · not on this list</span>
+<div class="pk" role="listbox" aria-multiselectable="true" aria-label="Near you">
+<sc-for list="{{ad.rows}}" as="p" hint-placeholder-count="8"><div class="pkr" role="option" aria-selected="{{p.on}}"><span class="gw" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{p.g}}"></path></svg></span><span class="t1"><span class="t-body line1">{{p.name}}</span><span class="t-cap line1 num">{{p.meta}}</span></span><span class="chkb {{p.cls}}" aria-hidden="true"><sc-if value="{{p.on}}" hint-placeholder-val="{{false}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span></div></sc-for>
+</div>
+</div>
+<div class="dlgf"><span class="t-cap sub num">2 picked</span><span class="sp"></span><button class="btn ghost t-head">Cancel</button><button class="btn solid t-head">Add 2 places</button></div>
+</section></sc-if>
+
+<sc-if value="{{ov.pair}}" hint-placeholder-val="{{false}}"><section class="dlg" style="left: 484px; top: 160px; width: 560px" role="dialog" aria-modal="true" aria-label="Which do you like more?">
+<div class="dlgh" style="padding-left: 12px"><button class="back" aria-label="Back to bands" style="margin-left: 0"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h2>Which do you like more?</h2><button class="btn sq" aria-label="Close" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="dlgb" style="gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px"><span class="t-cap sub num" style="flex: 1">Outstanding · 2 of 4</span><span class="prog" role="img" aria-label="Question 2 of 4"><i class="on"></i><i class="on"></i><i></i><i></i></span></div>
+<div class="pair" role="group" aria-label="Pick one">
+<button class="pc" aria-keyshortcuts="ArrowLeft"><span class="kc" aria-hidden="true">←</span><span class="gw" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-.5 5a3.5 3.5 0 0 1-7 0zM12 11.5V20M8.5 20h7"></path></svg></span><span class="pt">Copper Still Cocktail Room</span><span class="t-cap sub">Cocktail bar · Madison</span><span class="t-cap sub" style="margin-top: auto">New</span></button>
+<button class="pc" aria-keyshortcuts="ArrowRight"><span class="kc" aria-hidden="true">→</span><span class="rtile k5">#2</span><span class="pt">Saint Agnes Cocktail Club</span><span class="t-cap sub">Cocktail bar · Madison</span><span class="t-cap sub" style="margin-top: auto">Outstanding</span></button>
+</div>
+<div style="display: flex; gap: 8px"><button class="btn ghost t-head" style="flex: 1" aria-keyshortcuts="=">About the same<span class="kc" aria-hidden="true">=</span></button><button class="btn ghost t-head" style="flex: 1" aria-keyshortcuts="S">Skip<span class="kc" aria-hidden="true">S</span></button></div>
+</div>
+</section></sc-if>
+
+<sc-if value="{{ov.keys}}" hint-placeholder-val="{{false}}"><section class="dlg" style="left: 484px; top: 90px; width: 560px; padding: 20px 24px 24px" role="dialog" aria-modal="true" aria-labelledby="rd-kt">
+<div class="kdh"><h2 id="rd-kt">Keys</h2><button class="btn sq" aria-label="Close" style="color: var(--ink); margin-right: -10px"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="kcols"><sc-for list="{{ky.cols}}" as="col" hint-placeholder-count="2"><div><sc-for list="{{col.groups}}" as="g" hint-placeholder-count="2"><section class="kgs"><h3 class="kh">{{g.name}}</h3><dl class="kl"><sc-for list="{{g.rows}}" as="r" hint-placeholder-count="5"><div class="krw"><dt><span class="kcs"><sc-for list="{{r.keys}}" as="k" hint-placeholder-count="2"><kbd class="kc">{{k.k}}</kbd></sc-for></span></dt><dd>{{r.does}}</dd></div></sc-for></dl></section></sc-for></div></sc-for></div>
+</section></sc-if>
+
+<sc-if value="{{ov.toast}}" hint-placeholder-val="{{false}}"><div class="toast" style="left: 534px; top: 824px" role="status"><span class="t-body">Badger Lantern Pub moved to #13 · Very Good</span><button class="tb t-head">Undo</button></div></sc-if>
+
+<sc-if value="{{cur.show}}" hint-placeholder-val="{{false}}"><svg class="ptr" viewBox="0 0 24 24" aria-hidden="true" style="left: {{cur.x}}px; top: {{cur.y}}px"><path d="M9 11V4.8a1.6 1.6 0 0 1 3.2 0V10M12.2 10V9a1.6 1.6 0 0 1 3.2 0v1.6M15.4 10.6a1.6 1.6 0 0 1 3.2 0v3.9c0 3.4-2.4 6-5.8 6h-1.3c-2 0-3.3-.8-4.6-2.3L4 15.2a1.5 1.5 0 0 1 2.2-2.1L9 15z"></path></svg></sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"show": {"editor": "enum", "options": ["index", "index-hover", "index-loading", "index-empty", "index-error", "new-list", "ranked", "ranked-hover", "loading", "empty", "error", "arrange", "list-menu", "filter", "filter-none", "pane", "edit-order", "edit-dragging", "moved", "compare", "add-place", "add-pair", "keys"], "default": "ranked"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark"}, "$preview": {"width": 1440, "height": 900}}'>
+const PLACES = [["Clark Street Roasters", "Coffee shop", "Chicago", "IL", 5, "Pour-over bar and a few tables by the window.", "1834 W Division St", "2026-04-16"], ["Saint Agnes Cocktail Club", "Cocktail bar", "Madison", "WI", 5, "Ask for the bartender's pick; it is usually right.", "1243 Williamson St", "2026-07-16"], ["Midnight Circus", "Cocktail bar", "Chicago", "IL", 5, "Ask for the bartender's pick; it is usually right.", "1701 W Division St", "2026-07-13"], ["The Lantern Room", "Cocktail bar", "Minneapolis", "MN", 5, "Ask for the bartender's pick; it is usually right.", "2535 Central Ave NE", "2025-12-24"], ["North Loop Brewing", "Brewery", "Minneapolis", "MN", 5, "A patio in summer and a fireplace in winter.", "2450 Hennepin Ave S", "2026-06-28"], ["Juneau Whiskey Room", "Whiskey bar", "Milwaukee", "WI", 5, "Quiet weekday afternoons, good for a slow glass.", "1009 N Water St", "2026-11-17"], ["Vineland Wine Bar", "Wine bar", "Minneapolis", "MN", 5, "Small room, long list, friendly staff.", "251 Washington Ave N", "2026-04-05"], ["Badger Lantern Pub", "Pub", "Madison", "WI", 5, "Rotating taps and a short food menu.", "658 Williamson St", "2026-02-23"], ["Lyndale Tap", "Beer bar", "Minneapolis", "MN", 5, "Rotating taps and a short food menu.", "150 Washington Ave N", "2026-06-11"], ["The Gilded Lily", "Cocktail bar", "Madison", "WI", 5, "Ask for the bartender's pick; it is usually right.", "350 E Johnson St", "2026-02-08"], ["Steeple & Stein", "Beer bar", "Milwaukee", "WI", 5, "A patio in summer and a fireplace in winter.", "2835 S Kinnickinnic Ave", "2026-06-17"], ["The Northern Light", "Cocktail bar", "Minneapolis", "MN", 4, "Ask for the bartender's pick; it is usually right.", "2801 Lyndale Ave S", "2026-01-22"], ["Pine & Paddle", "Beer bar", "Minneapolis", "MN", 4, "Rotating taps and a short food menu.", "3335 Lyndale Ave S", "2026-01-27"], ["Picnic Point Coffee", "Coffee shop", "Madison", "WI", 4, "Roasts on site on Tuesdays; the whole block smells of it.", "2627 Monroe St", "2025-12-14"], ["Willy Street Wine & Spirits", "Liquor store", "Madison", "WI", 4, "A short list by the glass that changes every week.", "1009 Williamson St", "2026-03-22"], ["Corkscrew & Cleaver", "Restaurant", "Madison", "WI", 4, "A short list by the glass that changes every week.", "227 State St", "2026-07-25"], ["Minnehaha Pub", "Pub", "Minneapolis", "MN", 4, "Rotating taps and a short food menu.", "2551 Hennepin Ave S", "2026-03-19"], ["The Velvet Rope", "Cocktail bar", "Chicago", "IL", 4, "Quiet weekday afternoons, good for a slow glass.", "1751 N Milwaukee Ave", "2026-06-12"], ["Kinnickinnic Kitchen", "Restaurant", "Milwaukee", "WI", 4, "A short list by the glass that changes every week.", "926 N Old World 3rd St", "2026-03-26"], ["The Driftless Dram", "Whiskey bar", "Madison", "WI", 4, "Quiet weekday afternoons, good for a slow glass.", "393 State St", "2025-12-06"], ["Five Points Pub", "Pub", "Milwaukee", "WI", 4, "Busy on weekends; go early for a seat at the bar.", "1026 N Old World 3rd St", "2026-04-11"], ["Cardinal Bar & Grill", "Pub", "Madison", "WI", 4, "Rotating taps and a short food menu.", "476 State St", "2026-07-21"], ["Brass Rail Saloon", "Pub", "Milwaukee", "WI", 4, "Rotating taps and a short food menu.", "1600 E Brady St", "2026-04-22"], ["The Iron Gate", "Cocktail bar", "Milwaukee", "WI", 4, "Ask for the bartender's pick; it is usually right.", "1201 E Brady St", "2026-06-05"], ["Como Avenue Coffee", "Coffee shop", "Minneapolis", "MN", 4, "Pour-over bar and a few tables by the window.", "1450 W Lake St", "2026-03-03"], ["Blackbird Roasting Co.", "Coffee shop", "Minneapolis", "MN", 4, "Roasts on site on Tuesdays; the whole block smells of it.", "350 Washington Ave N", "2026-07-11"], ["Saint Lazarus", "Gastropub", "Chicago", "IL", 3, "Busy on weekends; go early for a seat at the bar.", "1093 W Randolph St", "2026-08-13"], ["Union Corners Tavern", "Pub", "Madison", "WI", 3, "A patio in summer and a fireplace in winter.", "1126 Williamson St", "2026-01-14"], ["Ukrainian Village Liquors", "Liquor store", "Chicago", "IL", 3, "A short list by the glass that changes every week.", "5151 N Clark St", "2026-10-26"], ["Twin Rivers Distillery", "Distillery", "Minneapolis", "MN", 3, "Ask for the bartender's pick; it is usually right.", "2267 Central Ave NE", "2026-06-15"], ["Copper Hen", "Gastropub", "Minneapolis", "MN", 3, "Rotating taps and a short food menu.", "451 Washington Ave N", "2026-01-01"], ["Tannery Taproom", "Beer bar", "Milwaukee", "WI", 3, "Busy on weekends; go early for a seat at the bar.", "2700 S Kinnickinnic Ave", "2026-06-15"], ["The Night Owl", "Cocktail bar", "Milwaukee", "WI", 3, "Quiet weekday afternoons, good for a slow glass.", "1243 N Water St", "2026-03-25"], ["Linden Hills Bistro", "Restaurant", "Minneapolis", "MN", 3, "Quiet weekday afternoons, good for a slow glass.", "3200 Lyndale Ave S", "2026-10-27"], ["Lakeview Tea & Coffee", "Coffee shop", "Chicago", "IL", 3, "Good pastries, and the line moves fast.", "2235 W Division St", "2026-10-06"], ["Matsu", "Izakaya", "Minneapolis", "MN", 3, "Sake by the glass and small plates late into the night.", "1250 W Lake St", "2026-03-02"], ["Bean There Café", "Coffee shop", "Madison", "WI", 3, "Roasts on site on Tuesdays; the whole block smells of it.", "892 Williamson St", "2026-11-13"], ["Nordeast Brewing Co.", "Brewery", "Minneapolis", "MN", 3, "Busy on weekends; go early for a seat at the bar.", "2666 Lyndale Ave S", "2026-01-19"], ["Ninebark Café", "Coffee shop", "Milwaukee", "WI", 3, "Pour-over bar and a few tables by the window.", "2434 S Kinnickinnic Ave", "2026-01-11"], ["Hilltop Kitchen & Bar", "Restaurant", "Madison", "WI", 3, "A short list by the glass that changes every week.", "559 State St", "2026-07-26"], ["Cream City Brewing", "Brewery", "Milwaukee", "WI", 3, "A patio in summer and a fireplace in winter.", "1066 E Brady St", "2026-06-19"], ["Taverna Kyma", "Restaurant", "Chicago", "IL", 3, "Quiet weekday afternoons, good for a slow glass.", "5450 N Clark St", "2026-04-23"], ["Hinoki Sake Bar", "Izakaya", "Chicago", "IL", 3, "Sake by the glass and small plates late into the night.", "1008 W Randolph St", "2026-06-24"], ["Vin Rouge", "Wine bar", "Madison", "WI", 3, "Quiet weekday afternoons, good for a slow glass.", "2101 Atwood Ave", "2025-12-05"], ["Ironhorse Roasters", "Coffee shop", "Madison", "WI", 3, "Pour-over bar and a few tables by the window.", "2234 Atwood Ave", "2026-05-30"], ["Brady Street Wine Cellar", "Liquor store", "Milwaukee", "WI", 3, "Quiet weekday afternoons, good for a slow glass.", "777 N Water St", "2026-07-12"], ["Lucky Penny Lounge", "Cocktail bar", "Madison", "WI", 3, "Small room, long list, friendly staff.", "777 Williamson St", "2026-11-23"], ["Yahara River Brewing", "Brewery", "Madison", "WI", 3, "Busy on weekends; go early for a seat at the bar.", "142 State St", "2026-09-11"], ["Kingfield Kitchen", "Restaurant", "Minneapolis", "MN", 3, "A short list by the glass that changes every week.", "2850 Hennepin Ave S", "2026-02-21"], ["Pearl Street Teahouse", "Tea house", "Madison", "WI", 3, "Loose-leaf tins on the wall and a quiet back room.", "550 E Johnson St", "2026-04-14"], ["Bay View Brewing Collective", "Brewery", "Milwaukee", "WI", 3, "A patio in summer and a fireplace in winter.", "158 S 2nd St", "2026-04-20"], ["Bitter Root Lounge", "Cocktail bar", "Minneapolis", "MN", 3, "Ask for the bartender's pick; it is usually right.", "2001 Central Ave NE", "2026-11-15"], ["The Gilded Pigeon", "Cocktail bar", "Chicago", "IL", 3, "Small room, long list, friendly staff.", "1176 W Randolph St", "2026-11-07"], ["Lindenhof Biergarten", "Beer garden", "Milwaukee", "WI", 3, "A patio in summer and a fireplace in winter.", "2567 S Kinnickinnic Ave", "2026-11-05"], ["Mill City Taproom", "Beer bar", "Minneapolis", "MN", 3, "Rotating taps and a short food menu.", "1866 Central Ave NE", "2026-04-13"], ["Old World Taphouse", "Beer bar", "Milwaukee", "WI", 3, "Rotating taps and a short food menu.", "2166 S Kinnickinnic Ave", "2026-04-07"], ["Kanpai House", "Izakaya", "Chicago", "IL", 3, "Sake by the glass and small plates late into the night.", "5250 N Clark St", "2026-11-24"], ["Sedgwick Ale Room", "Pub", "Chicago", "IL", 3, "Busy on weekends; go early for a seat at the bar.", "5351 N Clark St", "2026-10-07"], ["Division Street Whiskey Club", "Whiskey bar", "Chicago", "IL", 3, "Ask for the bartender's pick; it is usually right.", "2085 N Milwaukee Ave", "2026-05-24"], ["Tanuki", "Izakaya", "Madison", "WI", 3, "Sake by the glass and small plates late into the night.", "2176 Monroe St", "2026-01-15"], ["Old Sauk Taphouse", "Beer bar", "Madison", "WI", 3, "Busy on weekends; go early for a seat at the bar.", "1966 Atwood Ave", "2026-09-17"], ["Paper Boat Coffee", "Coffee shop", "Minneapolis", "MN", 3, "Roasts on site on Tuesdays; the whole block smells of it.", "2134 Central Ave NE", "2026-03-13"], ["Golden Crane Tea Room", "Tea house", "Milwaukee", "WI", 3, "Loose-leaf tins on the wall and a quiet back room.", "392 S 2nd St", "2026-07-30"], ["Uptown Wine & Spirits", "Liquor store", "Minneapolis", "MN", 3, "Quiet weekday afternoons, good for a slow glass.", "1151 W Lake St", "2026-06-16"], ["Seward Supper Club", "Restaurant", "Minneapolis", "MN", 3, "Quiet weekday afternoons, good for a slow glass.", "550 Washington Ave N", "2026-05-02"], ["Mendota Beer Garden", "Beer garden", "Madison", "WI", 3, "Busy on weekends; go early for a seat at the bar.", "651 E Johnson St", "2026-07-16"], ["La Petite Cave", "Wine bar", "Milwaukee", "WI", 3, "A short list by the glass that changes every week.", "1077 N Old World 3rd St", "2026-07-17"], ["Lindenwood Bistro", "Restaurant", "Madison", "WI", 3, "Small room, long list, friendly staff.", "2635 Atwood Ave", "2025-12-11"], ["Kinzie Distilling", "Distillery", "Chicago", "IL", 2, "Small room, long list, friendly staff.", "1967 W Division St", "2026-03-13"], ["Nicollet Whiskey Bar", "Whiskey bar", "Minneapolis", "MN", 2, "Quiet weekday afternoons, good for a slow glass.", "3067 Lyndale Ave S", "2026-10-23"], ["Fox & Fiddle", "Pub", "Madison", "WI", 2, "Busy on weekends; go early for a seat at the bar.", "2500 Atwood Ave", "2026-06-28"], ["Elmwood Beer Garden", "Beer garden", "Minneapolis", "MN", 2, "Busy on weekends; go early for a seat at the bar.", "1351 W Lake St", "2026-05-11"], ["Two Lakes Taproom", "Beer bar", "Madison", "WI", 2, "Busy on weekends; go early for a seat at the bar.", "750 E Johnson St", "2026-05-07"], ["Hob & Hearth", "Gastropub", "Milwaukee", "WI", 2, "A patio in summer and a fireplace in winter.", "1467 E Brady St", "2026-09-03"], ["Bucktown Bistro", "Restaurant", "Chicago", "IL", 2, "A short list by the glass that changes every week.", "2100 W Division St", "2026-08-09"], ["Third Wave Bakehouse", "Coffee shop", "Madison", "WI", 2, "Good pastries, and the line moves fast.", "308 State St", "2026-03-15"], ["Dinkytown Tavern", "Pub", "Minneapolis", "MN", 2, "Rotating taps and a short food menu.", "2400 Central Ave NE", "2026-07-16"], ["Riverwest Alehouse", "Pub", "Milwaukee", "WI", 2, "Rotating taps and a short food menu.", "658 N Water St", "2026-11-14"], ["Blue Line Brewing", "Brewery", "Chicago", "IL", 2, "Busy on weekends; go early for a seat at the bar.", "842 W Randolph St", "2026-06-21"], ["Atwood Supper Club", "Restaurant", "Madison", "WI", 2, "Quiet weekday afternoons, good for a slow glass.", "2027 Monroe St", "2025-12-15"], ["Spruce & Thistle", "Gastropub", "Madison", "WI", 2, "A patio in summer and a fireplace in winter.", "2327 Monroe St", "2026-09-25"], ["Humboldt Bottle Co.", "Liquor store", "Chicago", "IL", 2, "A short list by the glass that changes every week.", "5551 N Clark St", "2026-02-28"], ["Velvet Hour", "Cocktail bar", "Milwaukee", "WI", 2, "Ask for the bartender's pick; it is usually right.", "2301 S Kinnickinnic Ave", "2026-05-25"], ["Southport Coffee Co.", "Coffee shop", "Chicago", "IL", 2, "Good pastries, and the line moves fast.", "1916 N Milwaukee Ave", "2025-12-30"], ["The Wandering Moose", "Pub", "Minneapolis", "MN", 2, "Rotating taps and a short food menu.", "2951 Hennepin Ave S", "2026-11-20"], ["Little Sprout Coffee", "Coffee shop", "Madison", "WI", 2, "Good pastries, and the line moves fast.", "451 E Johnson St", "2026-09-19"], ["Third Ward Spirits", "Liquor store", "Milwaukee", "WI", 2, "A short list by the glass that changes every week.", "277 S 2nd St", "2026-06-29"], ["Menomonee Valley Distillery", "Distillery", "Milwaukee", "WI", 2, "Ask for the bartender's pick; it is usually right.", "509 S 2nd St", "2026-03-22"], ["Loring Park Coffee", "Coffee shop", "Minneapolis", "MN", 2, "Good pastries, and the line moves fast.", "2934 Lyndale Ave S", "2026-08-24"], ["Wrigley Corner Pub", "Pub", "Chicago", "IL", 2, "Busy on weekends; go early for a seat at the bar.", "3676 N Southport Ave", "2026-05-02"], ["Bramble & Bone", "Restaurant", "Chicago", "IL", 1, "Quiet weekday afternoons, good for a slow glass.", "2250 N Milwaukee Ave", "2025-12-24"], ["Wicker & Vine", "Wine bar", "Chicago", "IL", 1, "Small room, long list, friendly staff.", "1566 W Division St", "2026-08-04"], ["Kettle Moraine Coffee", "Coffee shop", "Milwaukee", "WI", 1, "Pour-over bar and a few tables by the window.", "1334 E Brady St", "2026-05-21"], ["Harbor Light Roasters", "Coffee shop", "Milwaukee", "WI", 1, "Pour-over bar and a few tables by the window.", "977 N Old World 3rd St", "2026-07-10"], ["Andersonville Wine Shop", "Liquor store", "Chicago", "IL", 1, "Small room, long list, friendly staff.", "927 W Randolph St", "2026-08-27"], ["Lincoln Square Biergarten", "Beer garden", "Chicago", "IL", 1, "A patio in summer and a fireplace in winter.", "3593 N Southport Ave", "2026-01-19"], ["Bluff Street Bistro", "Restaurant", "Milwaukee", "WI", 1, "Small room, long list, friendly staff.", "1126 N Old World 3rd St", "2026-04-24"], ["Shiroi", "Izakaya", "Milwaukee", "WI", 1, "Sake by the glass and small plates late into the night.", "892 N Water St", "2026-04-26"], ["Pilsen Yards Brewing", "Brewery", "Chicago", "IL", 1, "Busy on weekends; go early for a seat at the bar.", "3342 N Southport Ave", "2026-06-27"], ["Stone Arch Tavern", "Pub", "Minneapolis", "MN", 1, "Rotating taps and a short food menu.", "1050 W Lake St", "2026-03-21"], ["Brickyard Distilling", "Distillery", "Madison", "WI", 1, "Ask for the bartender's pick; it is usually right.", "2476 Monroe St", "2026-03-16"], ["Hiawatha Liquors", "Liquor store", "Minneapolis", "MN", 1, "Quiet weekday afternoons, good for a slow glass.", "2650 Hennepin Ave S", "2026-05-06"], ["Polonia Tavern", "Pub", "Milwaukee", "WI", 1, "Rotating taps and a short food menu.", "1735 E Brady St", "2026-04-21"], ["Ashland Avenue Tap", "Beer bar", "Chicago", "IL", 1, "Busy on weekends; go early for a seat at the bar.", "2417 N Milwaukee Ave", "2026-11-10"], ["Lotus Tea Room", "Tea house", "Minneapolis", "MN", 1, "Loose-leaf tins on the wall and a quiet back room.", "2751 Hennepin Ave S", "2026-11-20"], ["Northpoint Café", "Coffee shop", "Milwaukee", "WI", 1, "Pour-over bar and a few tables by the window.", "626 S 2nd St", "2026-11-30"], ["Capitol Square Liquors", "Liquor store", "Madison", "WI", 1, "A short list by the glass that changes every week.", "2367 Atwood Ave", "2026-04-02"], ["Damen Avenue Taproom", "Beer bar", "Chicago", "IL", 1, "Rotating taps and a short food menu.", "5050 N Clark St", "2026-01-01"], ["Copper Kettle Supper Club", "Restaurant", "Milwaukee", "WI", 1, "Small room, long list, friendly staff.", "1126 N Water St", "2026-08-08"], ["Fulton Grind", "Coffee shop", "Chicago", "IL", 1, "Roasts on site on Tuesdays; the whole block smells of it.", "3427 N Southport Ave", "2026-02-08"], ["Monona Bay Brewing Co.", "Brewery", "Madison", "WI", 1, "Rotating taps and a short food menu.", "1876 Monroe St", "2026-08-15"], ["Jade Leaf Tea House", "Tea house", "Chicago", "IL", 1, "Loose-leaf tins on the wall and a quiet back room.", "3508 N Southport Ave", "2026-05-14"], ["Logan Hound Tavern", "Pub", "Chicago", "IL", 1, "Busy on weekends; go early for a seat at the bar.", "1584 N Milwaukee Ave", "2026-11-03"]];
+const NEARBY = [["Copper Still Cocktail Room", "Cocktail bar", "Madison", "WI", "Low-lit bar off the Square; stirred drinks and a deep amaro shelf.", "118 King St"], ["Fennel Street Coffee Cart", "Coffee shop", "", "", "A coffee cart that parks by the lake on weekend mornings.", ""], ["Hollow Oak Brewing", "Brewery", "Madison", "WI", "Neighborhood brewery: hazy IPAs, a farmhouse saison, and a fresh-hop release every fall.", "2210 Atwood Ave"], ["Isthmus Bottle Shop", "Liquor store", "Madison", "WI", "Small shop, big Old World wine section, Saturday tastings.", "1340 E Washington Ave"], ["Kettle & Kiln Coffee", "Coffee shop", "Madison", "WI", "Light-roast pour-overs and a rotating single-origin.", "655 State St"], ["Lakeside Tap House", "Beer bar", "Madison", "WI", "Thirty taps, a patio over the water, and a Belgian bottle list.", "402 W Gorman St"], ["Larkspur Wine Room", "Wine bar", "Madison", "WI", "A narrow wine bar with a long by-the-glass list.", "1450 Williamson St"], ["Night Heron Mezcaleria", "Cocktail bar", "Madison", "WI", "New agave bar on Park Street — mezcal flights and a short taco menu.", "27 S Park St"], ["Quarry Lane Bottle Shop", "Liquor store", "Madison", "WI", "Bottles to go.", "2310 Atwood Ave"], ["Sakura Izakaya", "Izakaya", "Madison", "WI", "Yakitori and forty sakes by the glass.", "1012 Regent St"]];
+const KINDS_TOP = [["Cocktail bar", 12, 7, [4, 3, 4, 1, 0]], ["Whiskey bar", 4, 2, [1, 1, 1, 1, 0]], ["Pub", 15, 5, [1, 4, 2, 5, 3]], ["Beer bar", 10, 3, [2, 1, 4, 1, 2]], ["Wine bar", 4, 1, [1, 0, 2, 0, 1]], ["Coffee shop", 17, 4, [1, 3, 5, 4, 4]], ["Restaurant", 13, 2, [0, 2, 6, 2, 3]], ["Brewery", 8, 1, [1, 0, 4, 1, 2]], ["Liquor store", 9, 1, [0, 1, 3, 2, 3]], ["Gastropub", 4, 0, [0, 0, 2, 2, 0]], ["Distillery", 4, 0, [0, 0, 1, 2, 1]], ["Izakaya", 5, 0, [0, 0, 4, 0, 1]], ["Tea house", 4, 0, [0, 0, 2, 0, 2]], ["Beer garden", 4, 0, [0, 0, 2, 1, 1]]];
+const CITIES_TOP = [["Minneapolis", 28, 9, [4, 5, 11, 5, 3]], ["Madison", 29, 8, [3, 5, 12, 6, 3]], ["Milwaukee", 28, 6, [2, 4, 10, 5, 7]], ["Chicago", 28, 3, [2, 1, 9, 6, 10]]];
+const LISTS = {"mine": [{"name": "Empty list", "meta": "Only me · Empty", "top": "", "bands": [], "owner": "", "ini": ""}, {"name": "Every place I've been, ranked", "meta": "Friends · 113 places", "top": "Clark Street Roasters · Saint Agnes Cocktail Club · Midnight Circus", "bands": [11, 15, 42, 22, 23], "owner": "", "ini": ""}, {"name": "Madison drinking spots", "meta": "Everyone · 6 places", "top": "Copper Still Cocktail Room · Lakeside Tap House · Sakura Izakaya", "bands": [2, 2, 2, 0, 0], "owner": "", "ini": ""}, {"name": "Wine shelf", "meta": "Friends · 10 wines", "top": "López de Heredia Viña Tondonia Blanco Reserva · Château Musar Rouge · Billecart-Salmon Brut Rosé", "bands": [5, 5, 0, 0, 0], "owner": "", "ini": ""}, {"name": "Beers, ranked", "meta": "Friends · 19 beers", "top": "Cantillon Gueuze 100% Lambic Bio · Pliny the Elder · Saison Dupont", "bands": [4, 5, 4, 4, 2], "owner": "", "ini": ""}], "friends": [{"name": "Beers I'd defend", "meta": "Omar Haddad · 6 beers", "top": "Petrus Oud Bruin · Rock Leopard Step Up Stout · Blanche de Namur", "bands": [0, 3, 3, 0, 0], "owner": "Omar Haddad", "ini": "OH"}, {"name": "Fridge favorites", "meta": "Test Two · 6 beers", "top": "Tree House Julius · Pliny the Elder · Bell's Two Hearted IPA", "bands": [2, 2, 1, 1, 0], "owner": "Test Two", "ini": "TT"}, {"name": "Reds worth the splurge", "meta": "Maya Chen · 5 wines", "top": "Château Musar Rouge · Domaine Tempier Bandol Rouge · Produttori del Barbaresco", "bands": [2, 2, 1, 0, 0], "owner": "Maya Chen", "ini": "MC"}], "disc": [{"name": "Milwaukee, start to finish", "meta": "Lena Okafor · 5 places", "top": "Juneau Whiskey Room · Cream City Brewing · Ninebark Café", "bands": [2, 2, 1, 0, 0], "owner": "Lena Okafor", "ini": "LO"}, {"name": "Stouts for cold nights", "meta": "Theo Lindqvist · 4 beers", "top": "Coopers Best Extra Stout · Rock Leopard Step Up Stout · Kingfisher Imperial Stout", "bands": [1, 2, 1, 0, 0], "owner": "Theo Lindqvist", "ini": "TL"}]};
+
+const WORD = { 5: 'Outstanding', 4: 'Very Good', 3: 'Good', 2: 'Mediocre', 1: 'Bad' };
+const ORDER = [5, 4, 3, 2, 1];
+const GL = { cup: 'M5 9h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v3M12 3.5v3', wine: 'M8 3h8l-.5 5a3.5 3.5 0 0 1-7 0zM12 11.5V20M8.5 20h7', beer: 'M6 8h9v12H6zM15 11h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M6 8a2.5 2.5 0 0 1 4.5-1.5A2.5 2.5 0 0 1 15 8', shop: 'M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8', fork: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1.5-3 4-3 7h3v11' };
+const KIND_GL = { 'Coffee shop': 'cup', 'Cocktail bar': 'wine', 'Wine bar': 'wine', 'Brewery': 'beer', 'Beer bar': 'beer', 'Liquor store': 'shop', 'Izakaya': 'fork', 'Restaurant': 'fork' };
+const PIN_GL = { top: 'M12 20V10M18 20V4M6 20v-4', heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z', bookmark: 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = (iso) => MON[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8, 10));
+// NEEDS SEED · distances from the desktop's position: the cast has none for NEARBY, so the dialog draws none.
+const NEAR_FROM = 'Madison';
+// Row geometry (the pre-scrolled steps): a band section is 28 top + 40 head + 8 gap, rows are 60.
+const ROW = 60;
+const SEC_TOP = 28;
+const SEC_HEAD = 48;
+
+class Component extends DCLogic {
+  places() { return PLACES.map((p, i) => ({ id: i + 1, name: p[0], kind: p[1], city: p[2], st: p[3], band: p[4], about: p[5], addr: p[6], added: p[7] })); }
+
+  // order: places in list order; opts: filter, hover, ring, kbd, sel, hole, ins, edit, mixed
+  sections(order, o) {
+    const out = [];
+    let rank = 0;
+    ORDER.forEach((b) => {
+      const all = order.filter((p) => p.band === b);
+      const first = rank + 1;
+      const rows = [];
+      all.forEach((p) => {
+        rank += 1;
+        if (o.filter && !o.filter(p)) return;
+        const r = '#' + rank;
+        const cls = [o.hover === p.id ? 'hov' : '', o.ring && o.ring.indexOf(p.id) >= 0 ? 'ring' : '', o.kbd === p.id ? 'kbd' : '', o.sel && o.sel.indexOf(p.id) >= 0 ? 'sel' : '', o.hole === p.id ? 'hole' : '', o.ins === p.id ? 'ins' : ''].filter(Boolean).join(' ');
+        rows.push({ rank: r, d3: rank > 99 ? 'd3' : '', k: 'k' + b, name: p.name, meta: p.kind + ' · ' + p.city, crown: rank === 1, cls, chk: !!(o.sel && o.sel.indexOf(p.id) >= 0),
+          link: !o.edit, edit: !!o.edit, aria: r + ' ' + p.name + ', ' + WORD[b] + ', ' + p.kind + ', ' + p.city });
+      });
+      const n = all.length;
+      if (!n) return;
+      const cap = o.filter ? rows.length + ' of ' + n : n + ' · #' + first + '–' + rank;
+      if (o.filter && !rows.length) return;
+      out.push({ word: WORD[b], k: 'k' + b, cap, rows, n });
+    });
+    return out;
+  }
+
+  bandIndex(order, o) {
+    let rank = 0;
+    return ORDER.map((b) => {
+      const n = order.filter((p) => p.band === b).length;
+      const first = rank + 1; rank += n;
+      const m = o.filter ? order.filter((p) => p.band === b && o.filter(p)).length : n;
+      const cls = o.target === b ? 'tgt' : o.cur === b ? 'cur' : (o.filter && !m ? 'nil' : '');
+      return { word: WORD[b], k: 'k' + b, cap: o.filter ? m + ' of ' + n : n + ' · #' + first + '–' + rank, cls, cur: o.cur === b ? 'location' : 'false',
+        hasKey: !!o.edit, key: String(b), aria: 'Jump to ' + WORD[b] + ', ' + (o.filter ? m + ' of ' + n : n + ' places') + (o.edit ? '. Key ' + b + ' moves the picked place here' : '') };
+    });
+  }
+
+  renderVals() {
+    const s = this.props.show || 'ranked';
+    const light = this.props.theme === 'light';
+    const isIx = /^index/.test(s) || s === 'new-list';
+    const P = this.places();
+    const v = { themeCls: light ? 'light' : '', isIx, isList: !isIx };
+
+    // ---- index ----
+    if (isIx) {
+      const loading = s === 'index-loading', error = s === 'index-error', none = s === 'index-empty';
+      const ready = !loading && !error && !none;
+      const pinN = none ? ['0', '0', '0'] : ['190', '8', '10'];
+      v.ix = {
+        loading, error, none,
+        pins: [['Top rated', PIN_GL.top], ['Favorites', PIN_GL.heart], ['Want to try', PIN_GL.bookmark]].map(([name, g], i) => ({ name, g, n: pinN[i], known: !loading && !error, wait: loading || error, aria: name + (loading || error ? '' : ', ' + pinN[i]) })),
+        skSecs: [{ cards: ['70%', '56%', '64%', '48%', '60%'].map((w) => ({ w })) }, { cards: ['52%', '66%', '58%'].map((w) => ({ w })) }],
+        secs: !ready ? [] : [['Yours', LISTS.mine], ['From friends', LISTS.friends], ['Discover', LISTS.disc]].map(([name, cards]) => ({
+          name, n: String(cards.length),
+          cards: cards.map((c) => ({ name: c.name, meta: c.meta, top: c.top, hasTop: !!c.top, other: !!c.owner, ini: c.ini,
+            hasBands: c.bands.length > 0, bands: c.bands.map((n, i) => ({ n, k: 'k' + (5 - i) })).filter((b) => b.n > 0),
+            cls: s === 'index-hover' && c.name === 'Madison drinking spots' ? 'hov' : '', aria: c.name + ', ' + c.meta }))
+        }))
+      };
+      v.ix.ready = ready;
+      v.cur = { show: s === 'index-hover', x: 1240, y: 210 };
+      v.rl = { keysCls: '' };
+      v.ov = { scrim: s === 'new-list', newList: s === 'new-list' };
+      v.nl = { kinds: ['Places', 'Beers', 'Wines', 'Spirits', 'Coffees', 'Teas', 'Sakes'].map((label) => ({ label, on: label === 'Beers' ? 'true' : 'false', cls: label === 'Beers' ? 'on' : '' })) };
+      return v;
+    }
+
+    // ---- the list page ----
+    const loading = s === 'loading', error = s === 'error', empty = s === 'empty';
+    const edit = /^edit|^moved/.test(s);
+    const filterOn = s === 'filter' || s === 'filter-none';
+    const narrow = s === 'pane' || s === 'compare';
+    const flt = s === 'filter' ? (p) => p.kind === 'Cocktail bar' : s === 'filter-none' ? (p) => p.kind === 'Restaurant' && p.band === 5 : null;
+    let order = P;
+    if (s === 'moved') {
+      const pub = P.find((p) => p.id === 8);
+      const rest = P.filter((p) => p.id !== 8);
+      const at = rest.findIndex((p) => p.id === 13) + 1;
+      order = rest.slice(0, at).concat([Object.assign({}, pub, { band: 4 })], rest.slice(at));
+    }
+    const o = { edit, filter: flt };
+    if (s === 'ranked-hover') o.hover = 4;
+    if (s === 'pane') o.ring = [5];
+    if (s === 'compare') { o.sel = [2, 3]; }
+    if (s === 'edit-order') o.kbd = 8;
+    if (s === 'edit-dragging') { o.hole = 8; o.ins = 13; }
+    if (s === 'moved') o.ring = [8];
+    const pre = (s === 'edit-dragging' || s === 'moved') ? 352 : 0;
+    v.L = {
+      name: empty ? 'Empty list' : 'Every place I’ve been, ranked',
+      meta: empty ? 'Only me' : 'Friends · 113 places · Updated Nov 30',
+      known: !loading, wait: loading, offCls: loading ? 'off' : '',
+      menuCls: s === 'list-menu' ? 'on' : '', menuOpen: s === 'list-menu' ? 'true' : 'false',
+      lbCls: narrow ? 'narrow' : ''
+    };
+    v.bx = {
+      show: !error && !empty, gap: error || empty, skel: loading, title: loading ? '' : edit ? 'Bands · keys' : 'Bands',
+      items: loading ? [] : this.bandIndex(order, { cur: s === 'edit-dragging' ? 0 : (s === 'moved' ? 4 : 5), target: s === 'edit-dragging' ? 4 : 0, filter: flt, edit }),
+      sk: ['80px', '64px', '48px', '72px', '40px'].map((w) => ({ w }))
+    };
+    v.tb = {
+      normal: !edit && s !== 'compare' && !error && !empty,
+      select: s === 'compare', edit, fstrip: filterOn,
+      sortCls: s === 'arrange' ? 'on' : '', sortOpen: s === 'arrange' ? 'true' : 'false',
+      fCls: filterOn ? 'on' : '', fOn: filterOn ? 'true' : 'false', fHasN: filterOn, fN: s === 'filter' ? '1' : '2',
+      offCls: loading ? 'off' : '', editOff: (loading || filterOn) ? 'true' : 'false', editCls: (loading || filterOn) ? 'off' : '',
+      redoCls: 'off', redoOff: 'true', whyVh: !filterOn, why: loading ? 'Waits for the list to load' : 'Drag rows or use Alt and the arrow keys',
+      fCount: s === 'filter' ? '12 of 113' : '0 of 113',
+      fChips: s === 'filter' ? [{ label: 'Cocktail bar', dot: false, aria: 'Remove Cocktail bar' }] : [{ label: 'Restaurant', dot: false, aria: 'Remove Restaurant' }, { label: 'Outstanding', dot: true, k: 'k5', aria: 'Remove Outstanding' }]
+    };
+    const secs = this.sections(order, o);
+    v.lv = {
+      rows: !loading && !error && !empty && s !== 'filter-none', skel: loading, error, empty, none: s === 'filter-none',
+      pre: '-' + pre + 'px', role: edit ? 'list' : 'none', secs,
+      sk: ['52%', '40%', '61%', '47%', '35%', '58%', '44%', '50%', '38%', '55%', '42%'].map((w) => ({ w })),
+      sk5: ['90%', '72%', '100%', '60%', '66%'].map((w) => ({ w })),
+      drag: s === 'edit-dragging', dragY: 0
+    };
+    if (s === 'edit-dragging') {
+      // the insertion line sits under #13: Outstanding rows 60..720, Very Good rows from 796 (12 + 48 + 11 rows, then 28 + 48)
+      const ins = 12 + SEC_HEAD + 11 * ROW + SEC_TOP + SEC_HEAD + 2 * ROW;
+      v.lv.dragY = ins - pre + 28;
+    }
+    // side column
+    const side = error ? null : empty ? 'meter' : loading ? 'skel' : filterOn ? 'filter' : s === 'pane' ? 'pane' : s === 'compare' ? 'cmp' : 'ins';
+    v.sd = { show: !!side, ins: side === 'ins', skel: side === 'skel', meter: side === 'meter', filter: side === 'filter', pane: side === 'pane', cmp: side === 'cmp',
+      label: { ins: 'Insights', skel: 'Insights', meter: 'Insights', filter: 'Filter', pane: 'Place', cmp: 'Compare' }[side] || '' };
+    const tot = P.length;
+    const byBand = ORDER.map((b) => P.filter((p) => p.band === b).length);
+    const max = Math.max.apply(null, byBand);
+    const tryRows = [['Copper Still Cocktail Room', 'Saint Agnes Cocktail Club'], ['Isthmus Bottle Shop', 'Willy Street Wine & Spirits'], ['Kettle & Kiln Coffee', 'Picnic Point Coffee']];
+    v.ins = {
+      shape: ORDER.map((b, i) => ({ word: WORD[b], k: 'k' + b, n: String(byBand[i]), w: Math.round(byBand[i] / max * 100) + '%', aria: WORD[b] + ', ' + byBand[i] + '. Jump to it' })),
+      try: tryRows.map(([name, like]) => ({ name, why: 'Like ' + like, aria: name + ', like ' + like })),
+      kinds: KINDS_TOP.slice(0, 3).map(([name, n, top, mix]) => ({ name, share: top + ' of ' + n, mix: mix.map((m, i) => ({ n: m, k: 'k' + (5 - i) })).filter((m) => m.n > 0), aria: name + ', ' + top + ' of ' + n + ' in your top two bands' }))
+    };
+    // filter panel: counts from the rows
+    const cnt = (f) => P.filter(f).length;
+    const ft = s === 'filter' ? { kind: 'Cocktail bar' } : { kind: 'Restaurant', band: 5 };
+    const KINDS = ['Coffee shop', 'Pub', 'Restaurant', 'Cocktail bar', 'Beer bar', 'Liquor store'];
+    const chip = (label, n, on, extra) => Object.assign({ label, n: String(n), hasN: true, on: on ? 'true' : 'false', cls: on ? 'on' : '', dot: false, aria: label + ', ' + n + ' places' + (on ? ', on' : '') }, extra || {});
+    v.fp = {
+      count: s === 'filter' ? '12 of 113' : '0 of 113',
+      groups: [
+        { name: 'Near me', chips: [chip('Within 2 km', 17, false), chip('Within 10 km', 29, false)] },
+        { name: 'Place type', chips: KINDS.map((k) => chip(k, cnt((p) => p.kind === k), ft.kind === k)).concat([Object.assign(chip('8 more', 0, false), { hasN: false, aria: 'Show 8 more place types' })]) },
+        { name: 'City', chips: ['Madison', 'Chicago', 'Milwaukee', 'Minneapolis'].map((c) => chip(c, cnt((p) => p.city === c), false)) },
+        { name: 'State', chips: ['WI', 'IL', 'MN'].map((c) => chip(c, cnt((p) => p.st === c), false)) },
+        { name: 'Band', chips: ORDER.map((b, i) => chip(WORD[b], byBand[i], ft.band === b, { dot: true, k: 'k' + b })) }
+      ]
+    };
+    const nl = P[4];
+    v.pn = { name: nl.name, where: nl.kind + ' · ' + nl.city + ', ' + nl.st, about: nl.about, addr: nl.addr, added: 'Added ' + day(nl.added), pos: '5 of 113 · By rank' };
+    const a = P[1], b = P[2];
+    v.cp = {
+      cols: [{ rank: '#2', name: a.name }, { rank: '#3', name: b.name }],
+      facts: [['Band', 'Outstanding', 'Outstanding'], ['Kind', a.kind, b.kind], ['Where', a.city + ', ' + a.st, b.city + ', ' + b.st], ['Added', day(a.added), day(b.added)], ['Your note', a.about, b.about], ['Also on', 'None', 'None']].map(([k, x, y]) => ({ k, a: x, b: y }))
+    };
+    v.ad = {
+      rows: NEARBY.filter((p) => p[2] === NEAR_FROM).slice(0, 8).map((p, i) => ({ name: p[0], meta: p[1] + ' · ' + p[2], g: GL[KIND_GL[p[1]] || 'beer'], on: i === 0 || i === 3, cls: i === 0 || i === 3 ? 'on' : '' }))
+    };
+    v.ov = {
+      scrim: s === 'add-place' || s === 'add-pair' || s === 'keys',
+      sort: s === 'arrange', menu: s === 'list-menu', add: s === 'add-place', pair: s === 'add-pair', keys: s === 'keys', toast: s === 'moved',
+      sorts: [['By rank', true], ['Nearest', false], ['By city', false], ['Crowd’s rating', false]].map(([label, on], i) => ({ label, on, rCls: on ? 'on' : '', cls: i === 2 ? 'hov' : '' }))
+    };
+    const K = (does, ...keys) => ({ does, keys: keys.map((k) => ({ k })) });
+    v.ky = { cols: [
+      { groups: [
+        { name: 'Anywhere', rows: [K('Home', 'G', 'H'), K('Cellars', 'G', 'C'), K('Lists', 'G', 'L'), K('Map', 'G', 'M'), K('Me', 'G', 'P'), K('Search', '/'), K('Add', 'N'), K('Keys', '?'), K('Close what is on top', 'Esc')] },
+        { name: 'In Edit order', rows: [K('Move up, down', 'Alt', '↑↓'), K('Top, end of band', 'Alt', '⇧', '↑↓'), K('Move to a band', '5', '1'), K('Remove', 'Delete'), K('Undo, redo', '⌘Z', '⇧⌘Z'), K('Done', 'Esc')] }
+      ] },
+      { groups: [
+        { name: 'On this list', rows: [K('Next, previous row', 'J', 'K'), K('Go to its page', 'Enter'), K('Place pane', 'Space'), K('Band before, after', '[', ']'), K('Order', 'S'), K('Filter', 'X'), K('Insights', 'I'), K('Edit order', 'E'), K('Add a place', 'A'), K('Pick a row', '⌘', 'Click'), K('Compare 2', 'C')] }
+      ] }
+    ] };
+    v.rl = { keysCls: s === 'keys' ? 'on' : '' };
+    v.cur = { show: s === 'ranked-hover' || s === 'edit-dragging', x: s === 'edit-dragging' ? 980 : 760, y: s === 'edit-dragging' ? 76 + 68 + 48 + v.lv.dragY + 26 : 76 + 68 + 12 + 48 + 3 * ROW + 26 };
+    return v;
+  }
+}
+</script>
+</body>
+</html>
