@@ -159,6 +159,16 @@ fails; the same with `--tlsv1.2` answers.
 
 Undo: set it back to TLS 1.0.
 
+**The edge certificate's CA is Let's Encrypt (since 2026-12-06), on purpose.**
+Universal SSL was moved off Google Trust Services, whose intermediate is P-256,
+so that every CA key in the chain visitors see is P-384 ahead of Chrome's
+reported P-256 CA distrust in March 2027. The Free plan's dashboard has no CA
+control for Universal SSL, so the setting is read and changed only through the
+API (`/zones/<zone-id>/ssl/universal/settings`). Don't switch it back to Google
+because the dashboard looks like the default. The check, the undo and the
+token it needs are in node-red-config's `docs/reference/network.md`, "The edge
+certificate is Let's Encrypt, on purpose".
+
 ## 5. Create the tunnel and start `cloudflared` (owner runs)
 
 No traffic moves in this step.
