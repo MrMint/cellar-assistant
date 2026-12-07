@@ -10,6 +10,7 @@
  * Errors are plain text with their status: a map library reads the status,
  * not a GraphQL error body.
  */
+import { PLACES_TILE_PATH } from "@cellar-assistant/contracts/map-tiles";
 import { authOrigin, graphqlApiUrl } from "@/lib/api/config";
 import type { FetchLike } from "@/lib/api/proxy";
 import { downstreamHeaders, forwardRequest } from "@/lib/api/proxy";
@@ -28,12 +29,8 @@ import {
   TokenExchangeError,
 } from "@/lib/api/token";
 
-/**
- * The api's tile path, `API_TILE_PATH` in contracts' `map-tiles.ts`
- * (mirrored, not imported: see `components/map/maplibre/tiles.ts`;
- * `tiles.test.ts` holds them equal).
- */
-export const API_TILE_PATH = "/tiles/places";
+/** The api's tile path, from contracts (its `./map-tiles` subpath). */
+export const API_TILE_PATH = PLACES_TILE_PATH;
 
 /** The browser-facing prefix; `tiles.ts`'s URL template starts with it. */
 export const TILE_PROXY_PREFIX = "/api/tiles";
@@ -43,19 +40,27 @@ const plain = (status: number, message: string): Response =>
     status,
     headers: {
       "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
+      "cache-control": BROWSER_TILE_CACHE_CONTROL,
     },
   });
+
+/**
+ * What the browser may do with a tile: keep nothing. A tile holds the
+ * viewer's own unshared places and bands, and the browser's cache is keyed by
+ * URL alone: the api's `Vary: authorization` names a header the browser never
+ * sends (this route reads the cookie), so a cached tile would outlive a
+ * sign-out and reach the next person on the same device (F-10, C-3).
+ */
+export const BROWSER_TILE_CACHE_CONTROL = "private, no-store";
 
 const withSessionCookies = (
   response: Response,
   setCookies: readonly string[],
 ): Response => {
-  if (setCookies.length === 0) return response;
   const headers = downstreamHeaders(response.headers);
   for (const cookie of setCookies) headers.append("set-cookie", cookie);
-  // A response that sets a session cookie is never cached, tile or not.
-  headers.set("cache-control", "no-store");
+  headers.set("cache-control", BROWSER_TILE_CACHE_CONTROL);
+  headers.delete("vary");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

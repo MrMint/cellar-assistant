@@ -66,7 +66,9 @@ import {
   isMapCluster,
   MAP_RESULT_CAP,
   MapActorDescriptor,
+  malformedTierListId,
   mapActorId,
+  ValidationError,
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
@@ -212,6 +214,22 @@ const MapEntryConnection = builder.connectionObject(
 /* Query.mapBrowse                                                             */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * `tierListIds` as strings, refused when one is not a uuid: the privacy gate
+ * reads them in SQL, where a malformed id is a 22P02 and an unexpected error
+ * rather than an input error (F-11, C-4).
+ */
+const tierListIdsArg = (
+  ids: readonly (string | number)[] | null | undefined,
+): string[] | null => {
+  const strings = ids?.map(String) ?? null;
+  const bad = malformedTierListId(strings);
+  if (bad !== null) {
+    throw new ValidationError(`tierListIds: not a tier list id: ${bad}`);
+  }
+  return strings;
+};
+
 builder.queryField("mapBrowse", (t) =>
   t.field({
     type: MapEntryConnection,
@@ -260,7 +278,7 @@ builder.queryField("mapBrowse", (t) =>
         categories: args.categories ?? null,
         minRating: args.minRating ?? null,
         visitStatus: args.visitStatus ?? null,
-        tierListIds: args.tierListIds?.map(String) ?? null,
+        tierListIds: tierListIdsArg(args.tierListIds),
         limit: args.limit ?? null,
       };
       return connectionFromPage(
@@ -322,7 +340,7 @@ builder.queryField("mapInView", (t) =>
             filters: {
               categories: args.categories ?? null,
               minRating: args.minRating ?? null,
-              tierListIds: args.tierListIds?.map(String) ?? null,
+              tierListIds: tierListIdsArg(args.tierListIds),
               visitStatus: args.visitStatus ?? null,
             },
           },
