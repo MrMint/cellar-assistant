@@ -147,6 +147,7 @@ export const KEYLESS_TYPES = [
   "PageInfo",
   "PlaceBrandConnection",
   "PlaceBrandEdge",
+  "PlaceCardRank",
   "PlaceEnrichment",
   "PlaceInteractionConnection",
   "PlaceInteractionEdge",
