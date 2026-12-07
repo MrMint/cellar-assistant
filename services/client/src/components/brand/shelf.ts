@@ -111,6 +111,13 @@ export const kindCount = (n: number, kind: ApiItemType | null): string => {
 };
 
 /**
+ * A maker's count wherever it shows (W-12, L7): in the kind's own word, and a
+ * maker with nothing reads "No bottles yet" rather than "0 items".
+ */
+export const makerCount = (n: number, kind: ApiItemType | null): string =>
+  n <= 0 ? "No bottles yet" : kindCount(n, kind);
+
+/**
  * The maker's count line (CEL-46): "23 beers" for one kind; each kind's own
  * count ("3 wines · 2 spirits") when every item is loaded; else "40 items".
  */
@@ -128,5 +135,5 @@ export const brandSubtitle = (
       )
       .join(" · ");
   }
-  return kindCount(total, null);
+  return makerCount(total, null);
 };
