@@ -188,7 +188,6 @@ describe("app keys", () => {
   const actions = {
     navigate: (href: string) => calls.push(`go ${href}`),
     openKeys: () => calls.push("keys"),
-    openMore: () => calls.push("more"),
     focusSearch: () => false,
   };
   const key = (k: string, target: EventTarget | null = document.body) => ({
