@@ -412,8 +412,9 @@ describe("B2 · item onboarding defaults", () => {
     // Both labels are loaded, front first.
     expect(loadedIds[0]).toEqual(["front-id", "back-id"]);
     expect(asked[0]?.request.images).toHaveLength(2);
-    // A label read is what the whole onboarding hangs off (§8.5).
-    expect(asked[0]?.quality).toBe("high");
+    // "medium" since the 2026-12 model eval; thinking held low.
+    expect(asked[0]?.quality).toBe("medium");
+    expect(asked[0]?.request.thinkingLevel).toBe("low");
   });
 
   it("F-77: says which kind the label is for, and keeps it out of defaults", async () => {
@@ -835,9 +836,11 @@ describe("B2 · item onboarding defaults", () => {
       expect(verdict).toContain(nearMiss);
     }
     // The prompt carries the same rule, for a provider that ignores schemas.
-    expect(asked[0]?.request.prompt).toContain(
-      "A surface that merely names a wine is not a wine label",
-    );
+    const prompt = asked[0]?.request.prompt ?? "";
+    expect(prompt).toContain("name a wine without being its label");
+    for (const nearMiss of ["menu", "price tag", "receipt"]) {
+      expect(prompt).toContain(nearMiss);
+    }
   });
 
   it("clamps a confidence the model put outside 0–1", async () => {

@@ -224,18 +224,23 @@ export const DEFAULT_AI_REQUEST_TIMEOUT_MS = 120_000;
  * - `medium`: `gemini-3.5-flash-lite`. GA, at least until 2027-07-21. Google
  *   calls it "a suitable replacement for Gemini 2.5 Flash", at the same price.
  * - `high`: `gemini-3.5-flash`. GA, at least until 2027-05-19. This tier
- *   reads label, menu and recipe photographs. It beat `gemini-3.8-flash` in a
+ *   reads menu and recipe photographs; label photographs moved to `medium`
+ *   on 2026-12-06, after an eval on 64 hand-read labels
+ *   (`src/eval/models/README.md`). It beat `gemini-3.8-flash` in a
  *   bake-off on ten real production label photos, run through the real
  *   item-defaults seam on 2026-10-04. Neither model returned a wrong value.
  *   3.5 filled 20 ground-truth fields and 3.8 filled 17; 3.8 left out more,
  *   such as a printed vintage and a wine style. Both refused a venue photo
- *   sent as a label. 3.8 is cheaper until 2026-12-31 and faster, but it is on
- *   Google's short-availability list: no date, only 45 days' notice. Swap it
- *   in only after a better eval.
+ *   sent as a label. Re-measured 2026-12-06 on 64 labels: 3.8 was no more
+ *   accurate, cost the same or more from 2027, and was slower at the tail
+ *   (p90 15–50 s). Vertex now lists it GA to 2027-09-02, so availability is
+ *   no longer the objection; the eval is.
  *
- * No `thinkingConfig` is sent. Each model thinks at its own default, and
- * `gemini-3.8-flash` answers `400` to `thinkingLevel: MINIMAL`, so it must not
- * be sent one. `thinkingBudget` is deprecated on 3.x. `providers.test.ts`
+ * A `thinkingConfig` is sent only when a seam asks for one
+ * (`GenerateContentRequest.thinkingLevel`, today the label read and item
+ * suggestions, both LOW); every other seam thinks at the model's default.
+ * `gemini-3.8-flash` answers `400` to `thinkingLevel: MINIMAL`, so it is never
+ * sent. `thinkingBudget` is deprecated on 3.x. `providers.test.ts`
  * fails if any default here is on its list of retired ids.
  */
 export const GEMINI_CHAT_MODELS: QualityModels = {

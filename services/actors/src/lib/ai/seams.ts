@@ -406,10 +406,17 @@ export const providerItemDefaults =
         }),
         images,
         schema: itemDefaultsSchema(request.itemType, vocabulary),
+        thinkingLevel: "low",
       },
-      // "high" for a label: the whole onboarding hangs off reading it right,
-      // and §8.5 already sanctions this actor holding a slow call.
-      "high",
+      // "medium", not "high", since 2026-12-06. The whole onboarding hangs off
+      // reading the label right, so this was "high" (`gemini-3.5-flash`).
+      // Measured on the fixture corpus's 64 hand-read labels
+      // (`src/eval/models/`): with this prompt, `gemini-3.5-flash-lite` at
+      // thinking LOW got 92–94% of names and 87% of fields right against
+      // 85% for `gemini-3.5-flash` on the same prompt, at a fifth of the cost
+      // (0.17 cents a label against 0.9). Menus and recipe photos stay on
+      // "high"; they were not measured.
+      "medium",
     );
     const answer = parseModelJson(content, "item defaults");
     const detectedItemType = detectedItemTypeOf(answer.labelItemType);
@@ -533,6 +540,9 @@ export const providerItemSuggestions =
           vocabulary,
           request.wanted,
         ),
+        // Measured 2026-12-06 (`src/eval/models/`): fields right went from
+        // 56% to 69% on `gemini-3.5-flash-lite`, wrong ones 4% to 6%.
+        thinkingLevel: "low",
       },
       "medium",
     );
