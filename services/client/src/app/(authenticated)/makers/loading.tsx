@@ -1,6 +1,6 @@
 import { ListPageShell } from "@/components/app/RouteShells";
 
-/** Lead stub (phase 5A): the list shell until stream `feed` draws this page. */
+/** `/makers`' shell while its first page is read. */
 export default function Loading() {
   return <ListPageShell label="makers" title="Makers" />;
 }

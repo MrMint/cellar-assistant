@@ -416,8 +416,8 @@ describe("rows", () => {
     assert.deepEqual(
       rows.map((row) => [row.title, row.description, row.href]),
       [
-        ["Ridge", "Winery · 3 drinks", "/brands/b1"],
-        ["New", undefined, "/brands/b2"],
+        ["Ridge", "Winery · 3 drinks", "/makers/b1"],
+        ["New", undefined, "/makers/b2"],
       ],
     );
   });
