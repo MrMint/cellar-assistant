@@ -66,6 +66,10 @@ const place = (id: string, name: string, distanceMeters: number) => ({
   distanceMeters,
   place: { __typename: "Place", id, name, primaryCategory: "wine_bar" },
 });
+/** Capabilities a test switches off (`menuScan: false`, …). */
+let capsOff: Record<string, boolean> = {};
+/** The scan's creation answers with nothing: the menu is not sent. */
+let scanFails = false;
 const answers: Record<string, (variables: Record<string, unknown>) => unknown> =
   {
     AiCapabilities: () => ({
@@ -81,6 +85,7 @@ const answers: Record<string, (variables: Record<string, unknown>) => unknown> =
           recipePhoto: true,
           tierListInsights: true,
           detailSuggestions: true,
+          ...capsOff,
         },
       },
     }),
@@ -128,19 +133,22 @@ const answers: Record<string, (variables: Record<string, unknown>) => unknown> =
         verifiedAt: "2030-01-01T00:00:00Z",
       },
     }),
-    MapCreateMenuScan: (variables) => ({
-      createMenuScan: {
-        __typename: "MenuScan",
-        id: variables.menuScanId,
-        processingStatus: "pending",
-        matchStatus: "waiting",
-        processingError: null,
-        itemsDetected: 0,
-        itemsMatched: 0,
-        confidenceScore: null,
-        placeId: "cork",
-      },
-    }),
+    MapCreateMenuScan: (variables) =>
+      scanFails
+        ? { createMenuScan: null }
+        : {
+            createMenuScan: {
+              __typename: "MenuScan",
+              id: variables.menuScanId,
+              processingStatus: "pending",
+              matchStatus: "waiting",
+              processingError: null,
+              itemsDetected: 0,
+              itemsMatched: 0,
+              confidenceScore: null,
+              placeId: "cork",
+            },
+          },
   };
 
 /** Holds the photo's PUT until released, when a test sets it. */
@@ -237,6 +245,8 @@ beforeEach(() => {
   sent.length = 0;
   pushed.length = 0;
   uploadGate = null;
+  capsOff = {};
+  scanFails = false;
   window.localStorage.clear();
 });
 
@@ -326,7 +336,7 @@ describe("MenuCapture (X06): a menu from anywhere", () => {
     assert.match(card?.textContent ?? "", /At Cork & Barrel\?/);
     assert.match(card?.textContent ?? "", /40 m away/);
 
-    await click(button(/^Yes, I.m here$/));
+    await click(button(/^I.m here$/));
     await settle();
     const created = sent.find((s) => s.operationName === "MapCreateMenuScan");
     assert.ok(created, "the scan was created");
@@ -377,7 +387,7 @@ describe("MenuCapture (X06): a menu from anywhere", () => {
   test("a place confirmed first: the card says so, and nothing is sent without a photo", async () => {
     await render(<MenuCapture />);
     await settle();
-    await click(button(/^Yes, I.m here$/));
+    await click(button(/^I.m here$/));
     await settle();
     assert.match(
       document.querySelector('[data-slot="menu-place"]')?.textContent ?? "",
@@ -402,7 +412,7 @@ describe("MenuCapture (X06): a send that outlives the surface", () => {
     );
     await settle();
     assert.ok(document.querySelector('[data-slot="mode-row"]'));
-    await click(button(/^Yes, I.m here$/));
+    await click(button(/^I.m here$/));
     await settle();
     assert.equal(document.querySelector('[data-slot="mode-row"]'), null);
     release();
@@ -416,7 +426,7 @@ describe("MenuCapture (X06): a send that outlives the surface", () => {
     });
     await render(<MenuCapture initialPhoto={PHOTO} />);
     await settle();
-    await click(button(/^Yes, I.m here$/));
+    await click(button(/^I.m here$/));
     await settle();
     // Close (or another tab) while the PUT is still in flight.
     await act(async () => root.unmount());
@@ -445,5 +455,67 @@ describe("RecipeCapture (X06)", () => {
       sent.some((s) => s.operationName === "CreateUploadTarget"),
       false,
     );
+  });
+});
+
+describe("Capture-Camera frames in Menu and Recipe (J-22)", () => {
+  test("menu-no-reading: the kit's frame, Add an item, no camera asked", async () => {
+    capsOff = { menuScan: false };
+    let added = 0;
+    await render(<MenuCapture onAddItem={() => (added += 1)} />);
+    await settle();
+    const text = document.body.textContent ?? "";
+    assert.match(text, /Menu reading isn’t set up/);
+    assert.match(text, /Labels and places still work\./);
+    assert.doesNotMatch(text, /Menus can't be read here/);
+    assert.equal(button("Choose from your photos"), undefined);
+    await click(button("Add an item"));
+    assert.equal(added, 1);
+  });
+
+  test("recipe-no-reading: Write a recipe and Paste it, and no long hint", async () => {
+    capsOff = { recipePhoto: false };
+    await render(<RecipeCapture />);
+    await settle();
+    const text = document.body.textContent ?? "";
+    assert.match(text, /Recipe reading isn’t set up/);
+    assert.match(text, /You can still write one\./);
+    assert.ok(button("Paste it"));
+    await click(button("Write a recipe"));
+    assert.equal(pushed.at(-1), "/recipes/new?source=type");
+  });
+
+  test("live recipe mode: Paste it in the shoot row, the 25-word hint gone", async () => {
+    await render(<RecipeCapture />);
+    await settle();
+    assert.ok(button("Paste it"));
+    assert.doesNotMatch(
+      document.body.textContent ?? "",
+      /A recipe card, a book page or a screenshot/,
+    );
+  });
+
+  test("ADD-31: the place card's buttons are outlines, never a second solid", async () => {
+    await render(<MenuCapture initialPhoto={PHOTO} />);
+    await settle();
+    const card = document.querySelector('[data-slot="menu-place"]');
+    const buttons = [...(card?.querySelectorAll("button") ?? [])];
+    assert.ok(buttons.length > 0);
+    for (const b of buttons) {
+      assert.doesNotMatch(b.className, /bg-primary/, b.textContent ?? "");
+    }
+  });
+
+  test("ADD-33: a menu that was not sent says so on the strip, with Try again", async () => {
+    scanFails = true;
+    await render(<MenuCapture initialPhoto={PHOTO} />);
+    await settle();
+    await click(button(/^I.m here$/));
+    await settle();
+    const strip = document.querySelector('[data-slot="menu-not-sent"]');
+    assert.match(strip?.textContent ?? "", /The menu wasn’t sent/);
+    const retry = button("Try again");
+    assert.ok(retry);
+    assert.doesNotMatch(retry?.className ?? "", /bg-primary/);
   });
 });

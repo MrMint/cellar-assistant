@@ -94,6 +94,11 @@ export type CaptureCameraProps = {
   /** Overlaid at the top of the picture, under the barcode chip. */
   overlay?: ReactNode;
   /**
+   * On the picture's bottom edge, above the modes: an opaque card that
+   * asks something (the menu's place card, ADD-31). Not on a no-feed page.
+   */
+  footer?: ReactNode;
+  /**
    * Capture-Camera 01: the mode row (Label · Menu · Recipe) under the
    * picture, above the shoot row. A mode change remounts the camera; inside
    * a `CameraStreamPool` the stream, and the light, carry over.
@@ -153,6 +158,7 @@ export function CaptureCamera({
   barcode,
   shutterLabel = "Take photo",
   overlay,
+  footer,
   modeRow,
   leftAction,
   rightAction,
@@ -677,6 +683,15 @@ export function CaptureCamera({
           />
         )}
 
+        {footer !== undefined && words === null && !off && (
+          <div
+            data-slot="viewfinder-footer"
+            className="absolute inset-x-3 bottom-3 z-20"
+          >
+            {footer}
+          </div>
+        )}
+
         {light !== null && lightSlot === null && (
           // No header slot to sit in (a camera in a sheet): top right.
           <div className="absolute top-3 right-3 z-20 rounded-md bg-glass text-on-glass">
@@ -693,6 +708,13 @@ export function CaptureCamera({
           </p>
         )}
       </div>
+
+      {footer !== undefined && words !== null && (
+        // No picture to sit on: the card follows the page, under it.
+        <div data-slot="viewfinder-footer" className="px-3 pt-2">
+          {footer}
+        </div>
+      )}
 
       {modeRow !== undefined && (
         <div className="flex min-h-12 items-center justify-center px-2 pt-2">
