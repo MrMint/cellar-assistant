@@ -633,6 +633,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .pp .ghost.on{background:var(--sel);border-color:var(--edge-2)}
 .avgm.pub{align-self:flex-start;min-height:28px}
 .sgone{padding-top:96px}
+/* c-lists · Q-84 · the shared header's Sign in is an outline button on every shared page */
+.stop .sgn{flex:none;min-height:40px;padding:0 14px;margin-right:10px}
 .acts.ft{justify-content:space-between;align-items:center}
 .acts.ft .btn{flex:none;padding:0 24px}
 .tbtn.q{color:var(--ink-2);margin-left:-10px}
@@ -844,6 +846,36 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .pin .pin-w{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
 .pin .pin-n{flex:1;min-width:0}
 .pin .rchev,.lc .rchev{width:16px;height:16px;flex:none;color:var(--ink-3)}
+/* c-lists · D12 · pinned pages: Cellars-Shelves' type strip (count over word) and list rows in one card panel */
+.pinpg{padding:0 16px 32px}
+.pinpg>.pp-hd{margin:0 -16px}
+.pp-hd{height:auto;min-height:60px;align-items:flex-start;padding-bottom:12px}
+.pp-h{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:6px}
+.pp-h h1{margin:0}
+.pp-strip{display:flex;padding:0;margin:0 0 12px}
+.pp-strip .strip{flex:1;height:auto}
+.pinpg .seg .t-head.num{font-weight:var(--w-reg);font-size:17px}
+.pp-sec{padding:0;margin:0}
+.pp-sec+.pp-sec{margin-top:16px}
+.pp-sec .sec-h{align-items:center;gap:6px;height:auto;padding:4px 0 8px}
+.pp-sec .sec-h h2{font-size:20px;line-height:24px;font-weight:var(--w-light)}
+.pp-rows{background:var(--card);border-radius:var(--r-l);overflow:hidden}
+.pp-row{position:relative;display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 12px;color:var(--ink);text-decoration:none}
+.pp-row+.pp-row::before{content:'';position:absolute;left:64px;right:0;top:0;height:1px;background:var(--edge)}
+.pp-row:active{background:var(--raised)}
+.pp-row:active::before,.pp-row:active+.pp-row::before{opacity:0}
+.pp-th{position:relative;width:40px;height:40px;flex:none;border-radius:var(--r-s);background:var(--raised);color:var(--glyph);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pp-th .ic{width:22px;height:22px;stroke-width:1.5}
+.pp-th img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.pp-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pp-sv{display:inline-flex;align-items:center;gap:2px}
+.pp-sv .sep{margin:0 4px 0 2px}
+.pp-st{width:14px;height:14px;flex:none;color:var(--gold)}
+.pp-sec .sec-h .pp-st{width:16px;height:16px}
+.pp-row .rchev{width:16px;height:16px;flex:none;color:var(--ink-3)}
+.pp-z{padding-top:96px}
+.pp-go{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 4px;color:var(--act-ink);text-decoration:none}
+
 .pin:active,.pin.pressed{background:var(--raised)}
 .pin:active::before,.pin.pressed::before,.pin:active+.pin::before,.pin.pressed+.pin::before{opacity:0}
 .pin:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;border-radius:var(--r-l)}
@@ -1121,6 +1153,27 @@ a.lmain{color:inherit;text-decoration:none}
 </div>
 </sc-if>
 
+<!-- c-lists · D12 · a pinned page (Top rated, Favorites, Want to try): Cellars-Shelves' type strip and its list rows -->
+<sc-if value="{{isPin}}" hint-placeholder-val="{{false}}">
+<div class="scr {{scrCls}}">
+<main class="scroll pinpg">
+<header class="hdr2 pp-hd"><button class="back" aria-label="Back to Lists" onClick="{{back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div class="pp-h"><h1 class="t-title">{{pp.title}}</h1><sc-if value="{{pp.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num">{{pp.sub}}</span></sc-if></div></header>
+<sc-if value="{{pp.hasStrip}}" hint-placeholder-val="{{true}}"><div class="pp-strip"><div class="strip" role="group" aria-label="Type"><sc-for list="{{pp.segs}}" as="k" hint-placeholder-count="5"><button class="seg {{k.cls}}" aria-pressed="{{k.on}}" aria-label="{{k.aria}}" onClick="{{k.tap}}"><span class="t-head num">{{k.n}}</span><span class="t-micro">{{k.word}}</span></button></sc-for></div></div></sc-if>
+<sc-for list="{{pp.groups}}" as="g" hint-placeholder-count="2">
+<section class="pp-sec" aria-label="{{g.aria}}">
+<sc-if value="{{g.hasHead}}" hint-placeholder-val="{{true}}"><div class="sec-h" aria-hidden="true"><h2 class="t-head num">{{g.head}}</h2><svg class="ic pp-st" viewBox="0 0 24 24"><path class="fillc" d="{{g.star}}"></path></svg><span class="t-cap muted num">{{g.n}}</span></div></sc-if>
+<div class="pp-rows">
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="6">
+<a href="#" class="pp-row" aria-label="{{r.aria}}" onClick="{{r.go}}"><span class="pp-th" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{r.glyph}}"></path></svg><sc-if value="{{r.hasPhoto}}" hint-placeholder-val="{{false}}"><img src="{{r.photo}}" alt="" loading="lazy" draggable="false"></sc-if></span><span class="pp-tx"><span class="t-head line1">{{r.name}}</span><span class="pp-m t-cap sub num line1"><sc-if value="{{r.hasStar}}" hint-placeholder-val="{{false}}"><span class="pp-sv">{{r.star}}<svg class="ic pp-st" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{r.starPath}}"></path></svg><span class="sep">·</span></span></sc-if>{{r.meta}}</span></span><svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+</sc-for>
+</div>
+</section>
+</sc-for>
+<sc-if value="{{pp.empty}}" hint-placeholder-val="{{false}}"><div class="empty pp-z"><span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{pp.zGlyph}}"></path></svg></span><p class="t-head">{{pp.zHead}}</p><a href="#" class="pp-go t-head" onClick="{{pp.zGo}}">{{pp.zText}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></div></sc-if>
+</main>
+</div>
+</sc-if>
+
 <sc-if value="{{isSubj}}" hint-placeholder-val="{{false}}">
 <div class="scr {{scrCls}}">
 <main class="scroll">
@@ -1181,10 +1234,10 @@ a.lmain{color:inherit;text-decoration:none}
 <sc-if value="{{isShared}}" hint-placeholder-val="{{false}}">
 <div class="scr {{scrCls}}">
 <div class="sfr">
-<header class="stop"><span class="mk"><span class="mkg" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7"></path></svg></span><span class="t-head">Cellar Assistant</span></span><sc-if value="{{sh.topSign}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{sh.signIn}}">Sign in</button></sc-if></header>
+<header class="stop"><span class="mk"><span class="mkg" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7"></path></svg></span><span class="t-head">Cellar Assistant</span></span><sc-if value="{{sh.topSign}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head sgn" onClick="{{sh.signIn}}">Sign in</button></sc-if></header>
 <div class="sscr" ref="{{setSharedScroller}}">
-<sc-if value="{{sh.isGone}}" hint-placeholder-val="{{false}}"><div class="empty sgone"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"></path></svg><p class="t-head">Can’t open this list</p><span class="t-cap sub">It’s gone, or it isn’t shared with you.</span><button class="btn ghost t-head" onClick="{{sh.signIn}}">Sign in</button></div></sc-if>
-<sc-if value="{{sh.isErr}}" hint-placeholder-val="{{false}}"><div class="empty sgone" role="alert"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><p class="t-head">Couldn’t load this list</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head" aria-disabled="{{sh.busy}}" data-off="{{sh.busy}}" onClick="{{sh.retry}}">Try again</button></div></sc-if>
+<sc-if value="{{sh.isGone}}" hint-placeholder-val="{{false}}"><div class="empty sgone"><span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"></path></svg></span><p class="t-head">Can’t open this list</p><span class="t-cap sub">It’s gone, or it isn’t shared with you.</span></div></sc-if>
+<sc-if value="{{sh.isErr}}" hint-placeholder-val="{{false}}"><div class="empty sgone" role="alert"><span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="t-head">Couldn’t load this list</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head" aria-disabled="{{sh.busy}}" data-off="{{sh.busy}}" onClick="{{sh.retry}}">Try again</button></div></sc-if>
 
 <sc-if value="{{sh.isList}}" hint-placeholder-val="{{true}}">
 <div class="sbody">
@@ -1364,7 +1417,7 @@ a.lmain{color:inherit;text-decoration:none}
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["lists","lists-more","lists-empty","lists-loading","lists-offline","lists-partial","add-place","add-place-saved","add-drink","recipe-share","shared-gone","shared-error","lists-pressed","lists-refresh","new-typing","new-saving","new-draft"],"default":"lists"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["lists","lists-more","lists-empty","lists-loading","lists-offline","lists-partial","add-place","add-place-saved","add-drink","recipe-share","shared-gone","shared-error","lists-pressed","lists-refresh","new-typing","new-saving","new-draft","pin-top","pin-favorites","pin-want","pin-empty"],"default":"lists"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement and every buzz on this board is named here, and nowhere else. Values are the
 // motion study's (DP/motion/SPEC.md) and lib/motion.ts. Only transform and opacity move; with
 // reduce motion on, nothing slides.
@@ -1551,7 +1604,14 @@ const SEED_DISC = [
 ];
 // RA-13 · starts that open scrolled, so the foot of Lists is in a frame. Measured from the render (scratch/rv-lists-measure.mjs).
 const PRE = { 'lists-more': 1013, 'lists-partial': 847 };
-const PIN_N = { favorites: 8, wantToTry: 10 };
+const PIN_N = { favorites: 4, wantToTry: 9 }; // the full fixture's counts for `me` (PIN_FAV, PIN_WANT)
+// c-lists · D12 · the pinned pages. Favorites and Want to try are the full fixture's own rows for `me` (demo seed
+// FAVORITES and WANT_TO_TRY, newest first: the seed writes them in this order's reverse). The cast export does not
+// carry them yet (lead: seed); a favourite's stars come from the rated rows below. [kind, name, maker or meta]
+const PIN_FAV = [["coffee","Ethiopia Yirgacheffe Kochere","Counter Culture Coffee"],["spirit","Lagavulin 16 Year Old","Lagavulin"],["beer","Saison Dupont","Brasserie Dupont"],["wine","Ridge Lytton Springs","Ridge Vineyards"]];
+const PIN_WANT = [["place","Sakura Izakaya","Izakaya · Madison"],["place","Night Heron Mezcaleria","Cocktail bar · Madison"],["recipe","Last Word","Recipe · 4 min"],["beer","North Coast Old Rasputin","North Coast Brewing Co."],["tea","Yame Sencha","Ippodo Tea"],["sake","Hakkaisan Tokubetsu Honjozo","Hakkaisan Brewery"],["coffee","Sumatra Mandheling","Stumptown Coffee Roasters"],["beer","Schneider Aventinus","Schneider Weisse"],["beer","Rodenbach Grand Cru","Brouwerij Rodenbach"]];
+const PIN_KINDS = ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake', 'place', 'recipe']; // KIT order, then places and recipes
+const PIN_WORD = { beer: 'Beer', wine: 'Wine', spirit: 'Spirit', coffee: 'Coffee', tea: 'Tea', sake: 'Sake', place: 'Place', recipe: 'Recipe' };
 const PIN_GL = { top: 'M12 20V10M18 20V4M6 20v-4', heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z', bookmark: 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' };
 class Component extends DCLogic {
   constructor() {
@@ -1577,9 +1637,15 @@ class Component extends DCLogic {
     let nf0 = null;
     if (start === 'new-typing' || start === 'new-saving') { sheet = 'new'; nf0 = { kind: 'wine', name: 'Natural wines', typed: true, about: '', who: 'ME', rate: true, bad: false }; }
     if (start === 'new-draft') { sheet = 'new'; nf0 = { kind: 'wine', name: 'Natural wines', typed: true, about: 'Skin contact and pét-nat', who: 'FRIENDS', rate: false, bad: false, draft: true }; }
+    // c-lists · D12 · the pinned pages, pushed from the pins (back returns to the index)
+    let pin = null;
+    if (start === 'pin-top') { scr = 'pin'; pin = { key: 'top', type: 'all' }; }
+    if (start === 'pin-favorites') { scr = 'pin'; pin = { key: 'fav', type: 'all' }; }
+    if (start === 'pin-want') { scr = 'pin'; pin = { key: 'want', type: 'all' }; }
+    if (start === 'pin-empty') { scr = 'pin'; pin = { key: 'fav', type: 'all' }; }
     if (start === 'recipe-share') { scr = 'subj'; subj = { kind: 'recipe', key: 'recipe' }; sheet = 'share'; share = { kind: 'recipe', code: false }; }
     this.state = Object.assign({}, this.state, {
-      scr, dir: 'flat', stack: [], subj, listId: null, shared, pLoved: start === 'add-place-saved', pVisited: false, pWant: start === 'add-place-saved',
+      scr, pin, dir: 'flat', stack: [], subj, listId: null, shared, pLoved: start === 'add-place-saved', pVisited: false, pWant: start === 'add-place-saved',
       lists, mineIds: start === 'lists-empty' ? FIRST_RUN.mine : MINE.map((m) => m.id),
       ix: start === 'lists-loading' ? 'loading' : start === 'lists-offline' ? 'offline' : 'ready',
       disc: start === 'lists-partial' ? 'err' : 'ok',
@@ -1627,11 +1693,62 @@ class Component extends DCLogic {
   }
 
   // ---- screens: a stack, so Back always returns where you came from -------------------------
+  // c-lists · D12 · a pinned page: the type strip filters in place; rows open their own page (other boards).
+  pinPage(s) {
+    const z = { title: '', hasSub: false, sub: '', hasStrip: false, segs: [], groups: [], empty: false, zGlyph: '', zHead: '', zText: '', zGo: this.noop };
+    const p = s.pin;
+    if (!p) return z;
+    const first = this.props.start === 'pin-empty' || this.props.start === 'lists-empty';
+    const go = (t) => (e) => { if (e && e.preventDefault) e.preventDefault(); this.door(t); };
+    const glyph = (k) => k === 'place' ? GL.pin : k === 'recipe' ? GL.bar : (GL[k] || GL.beer);
+    const opens = (k) => k === 'place' ? 'the place page · Places-Place' : k === 'recipe' ? 'the recipe page · Recipes-Recipe' : 'the item page · Cellars-Pour';
+    const rated = [].concat(BEERS.map((r) => ['beer', r]), ...['wine', 'spirit', 'coffee'].map((k) => (OTHER[k] || []).map((r) => [k, r])));
+    const starOf = {}; const photoOf = {};
+    for (const [, r] of rated) { starOf[r[0]] = r[5]; photoOf[r[0]] = r[2]; }
+    const row = (k, name, meta, star) => ({ name, meta, glyph: glyph(k), hasPhoto: !!photoOf[name], photo: photoOf[name] || '',
+      hasStar: star != null, star: star != null ? star.toFixed(1) : '', starPath: GL.star,
+      aria: name + ', ' + (star != null ? star.toFixed(1) + ' stars, ' : '') + meta, go: go('Opens ' + opens(k)) });
+    let all = [];
+    if (p.key === 'top') {
+      all = rated.map(([k, r]) => ({ k, star: r[5], r: row(k, r[0], PIN_WORD[k] + (r[1] ? ' · ' + r[1] : ''), null) }));
+      all.sort((a, b) => (b.star || 0) - (a.star || 0) || PIN_KINDS.indexOf(a.k) - PIN_KINDS.indexOf(b.k));
+    } else {
+      const src = first ? [] : p.key === 'fav' ? PIN_FAV : PIN_WANT;
+      all = src.map(([k, name, meta]) => ({ k, r: row(k, name, (k === 'place' || k === 'recipe' ? '' : PIN_WORD[k] + ' · ') + meta, p.key === 'fav' ? starOf[name] : null) }));
+    }
+    // counts: Top rated counts every rating the fixture holds (RATED, tea and sake included); the others count their rows
+    const n = {};
+    if (p.key === 'top' && !first) for (const k of Object.keys(RATED)) n[k] = RATED[k];
+    else for (const x of all) n[x.k] = (n[x.k] || 0) + 1;
+    const total = Object.keys(n).reduce((a, k) => a + n[k], 0);
+    const kinds = PIN_KINDS.filter((k) => n[k]);
+    const type = kinds.indexOf(p.type) >= 0 ? p.type : 'all';
+    const pick = (t) => () => { this.buzz('tick'); this.setState({ pin: Object.assign({}, s.pin, { type: t }) }); };
+    const seg = (t, word, c) => ({ n: String(c), word, on: type === t, cls: type === t ? 'on' : '', aria: word + ', ' + c, tap: pick(t) });
+    z.title = p.key === 'top' ? 'Top rated' : p.key === 'fav' ? 'Favorites' : 'Want to try';
+    z.hasSub = total > 0;
+    z.sub = total + (p.key === 'top' ? ' rated' : p.key === 'fav' ? (total === 1 ? ' item' : ' items') : ' saved');
+    z.hasStrip = kinds.length > 1;
+    z.segs = [seg('all', 'All', total)].concat(kinds.map((k) => seg(k, PIN_WORD[k], n[k])));
+    const shown = all.filter((x) => type === 'all' || x.k === type);
+    if (p.key === 'top') {
+      const by = [];
+      for (const x of shown) { const h = (x.star || 0).toFixed(1); let g = by.find((y) => y.h === h); if (!g) { g = { h, rows: [] }; by.push(g); } g.rows.push(x.r); }
+      z.groups = by.map((g) => ({ hasHead: true, head: g.h, star: GL.star, n: String(g.rows.length), aria: g.h + ' stars, ' + g.rows.length, rows: g.rows }));
+    } else if (shown.length) z.groups = [{ hasHead: false, head: '', star: '', n: '', aria: z.title, rows: shown.map((x) => x.r) }];
+    if (!all.length) {
+      z.empty = true; z.hasStrip = false;
+      z.zGlyph = p.key === 'top' ? PIN_GL.top : p.key === 'fav' ? PIN_GL.heart : PIN_GL.bookmark;
+      z.zHead = p.key === 'top' ? 'Nothing rated yet' : p.key === 'fav' ? 'No favorites yet' : 'Nothing saved yet';
+      z.zText = 'Go to Cellars'; z.zGo = go('Cellars · Cellars-Shelves');
+    }
+    return z;
+  }
   snap() {
     const s = this.state;
     if (s.scr === 'lists' && this.scroller) this.restore.lists = this.scroller.scrollTop;
     if (s.scr === 'list' && this.listScroller) this.restore.list = this.listScroller.scrollTop;
-    return { scr: s.scr, listId: s.listId, subj: s.subj, shared: s.shared, q: s.q };
+    return { scr: s.scr, listId: s.listId, subj: s.subj, shared: s.shared, q: s.q, pin: s.pin };
   }
   putBack(el, which) {
     if (!el || this.restore[which] == null || !this.restoring) return;
@@ -1900,13 +2017,13 @@ class Component extends DCLogic {
   renderVals() { return Object.assign(this.appVals(), { hasDoor: !!this.state.door, doorText: this.state.door || '' }); }
   appVals() {
     const s = this.state, L = s.lists;
-    const isLists = s.scr === 'lists', isList = s.scr === 'list', isSubj = s.scr === 'subj', isShared = s.scr === 'shared';
+    const isLists = s.scr === 'lists', isList = s.scr === 'list', isSubj = s.scr === 'subj', isShared = s.scr === 'shared', isPin = s.scr === 'pin';
     const v = {
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
       setApp: this.setApp, onKey: this.onKey, onIxScroll: this.onIxScroll,
       appCls: (isShared ? 'notabs' : '') + (s.kb && s.sheet ? ' kbup' : ''), kb: { show: !!s.kb && !!s.sheet, go: 'next' },
       setScroller: this.setScroller, setListScroller: this.setListScroller, setSharedScroller: this.setSharedScroller, setSheetEl: this.setSheetEl,
-      isLists, isList, isSubj, isShared, back: this.back, openNew: this.openNew, openDetails: this.openDetails,
+      isLists, isList, isSubj, isShared, isPin, back: this.back, openNew: this.openNew, openDetails: this.openDetails,
       openShareList: this.openShareList, openShareSubj: this.openShareSubj, openAdd: this.openAdd,
       q: s.q, hasQ: !!s.q, onQ: this.onQ, clearQ: this.clearQ, editing: false, closeSheet: this.closeSheet
     };
@@ -2012,7 +2129,7 @@ class Component extends DCLogic {
     v.sh = { isList: !!shL, isItem: !!(sh && sh.kind === 'item'), isRecipe: !!(sh && sh.kind === 'recipe'), over: '', name: '', ini: ME.ini, by: '', hasAbout: false, about: '',
       secs: [], hasMore: false, more: '', photo: '', hasPhoto: false, noPhoto: true, glyph: GL.beer, hasAvg: false, sub: '', avg: '', starW: '0px', from: '', ings: [], steps: [], pitch: PITCH.list,
       signIn: () => { this.door('Sign in · Shell-Entry'); this.later(() => this.pop(), 1400); }, join: () => this.door('Join · Shell-Entry'),
-      isGone: !!(sh && sh.kind === 'gone'), isErr: !!(sh && sh.err), busy: !!(sh && sh.busy), topSign: !(sh && sh.kind === 'gone'), hasJoin: !!(sh && sh.kind !== 'gone' && !sh.err), avgAria: '',
+      isGone: !!(sh && sh.kind === 'gone'), isErr: !!(sh && sh.err), busy: !!(sh && sh.busy), topSign: true, hasJoin: !!(sh && sh.kind !== 'gone' && !sh.err), avgAria: '',
       retry: () => { this.buzz('tick'); this.setState({ shared: Object.assign({}, sh, { busy: true }) }); this.later(() => this.setState({ shared: { kind: 'list', id: sh.id } }), 900); } };
     if (shL) {
       const SR = this.ranks(shL); let left = 100, more = 0;
@@ -2039,10 +2156,11 @@ class Component extends DCLogic {
     const onLists = isLists || isList;
     v.hasTabs = !isShared;
     // RA-18 · pinned above your lists: Top rated (was More › Rankings), Favorites and Want to try (were Me › Lists).
-    // NEEDS SEED · the fixture carries no favourite or want-to-try counts; these are the IA sketch's.
+    // Favorites 4 and Want to try 9 are the full fixture's (c-lists, D12); each pin pushes its page (`pin-*`).
     const first = this.props.start === 'lists-empty';
     const nRated = first ? 0 : Object.keys(RATED).reduce((a, k) => a + RATED[k], 0);
-    const pin = (name, n, glyph, path) => ({ name, n: s.ix === 'ready' && n ? String(n) : '', glyph, cls: '', aria: name + (s.ix === 'ready' && n ? ', ' + n : ''), open: (e) => { if (e && e.preventDefault) e.preventDefault(); this.door(name + ' (' + path + ') · not drawn in this area'); } });
+    const pin = (name, n, glyph, path) => ({ name, n: s.ix === 'ready' && n ? String(n) : '', glyph, cls: '', aria: name + (s.ix === 'ready' && n ? ', ' + n : ''), open: (e) => { if (e && e.preventDefault) e.preventDefault(); this.push({ scr: 'pin', pin: { key: path === '/top-rated' ? 'top' : path === '/favorites' ? 'fav' : 'want', type: 'all' } }); } });
+    v.pp = this.pinPage(s);
     v.pins = [pin('Top rated', nRated, PIN_GL.top, '/top-rated'), pin('Favorites', first ? 0 : PIN_N.favorites, PIN_GL.heart, '/favorites'), pin('Want to try', first ? 0 : PIN_N.wantToTry, PIN_GL.bookmark, '/want-to-try')];
     // RA-18: Lists is lit on every tabbed state of this board; a place or drink page reached from a list keeps it lit.
     const tgo = (fn) => (e) => { if (e && e.preventDefault) e.preventDefault(); fn(); };

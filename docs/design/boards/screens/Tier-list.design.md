@@ -16,11 +16,12 @@ The tier list page: one list of ranked places, its filter, and its Insights tab.
 - **Scrubber.** A 6 px rail in full band colour, one segment per band sized by its count, notches at band
   starts, and a 24 px thumb at the reader's position. It shows when the ranked list has more than 8 rows. The
   32 px lane stays while a filter is on, so rows never shift. `scrubbing` is the held state: the bubble reads
-  "#41 · Good · #27–68" and the row's name, and the search bar stays pinned. A press on the rail jumps to that band.
+  "#41 · Good · #27–68" and the row's name, and the title bar stays pinned (search reveals itself only on a pull at the top). A press on the rail jumps to that band.
 - **Dock.** Filter (with a count), Near me, Add a place (the one solid). Near me is one tap: this list within
   2 km (RA-3: m and km). With location off, `filter-off` draws "Use my location" in the Near me group.
-- **Filter sheet.** Near me, Place type (kit-rules `LABELS`, RA-5), City, State, Band. Footer "Show N places"; "Clear".
-- **Empty.** KIT's empty state, once: glyph, "Nothing ranked yet", "Add a place" as an r8 button.
+- **Filter sheet.** Near me, Place type (kit-rules `LABELS`, RA-5), City, State, Band. Footer: an outline "Done" until a filter is set, then the solid "Show N places" (Q-107); "Clear".
+- **Empty.** KIT's empty state, once: glyph, "Nothing ranked yet", "Add a place" (solid), and under it the
+  quiet outline "Add from what you’ve tasted", which opens the Add sheet on the owner's ratings (D14, Q-70).
 - **Insights.** Shape is the hero: the AI byline with Rewrite, the AI title, one sentence, and five band bars.
   A bar opens Rankings filtered to that band. Then Standouts (tiles), Top of each kind (rows; the crown only on
   the list's #1; "Show all N" filters Rankings), Try this next ("Same kind, same town": three rows, "Like
@@ -63,7 +64,8 @@ the Shape chart: how the list's own places fall across the five bands.
 ## Components
 
 - **Row** (kit-rules §4): `.rtx > .rl > .line1 + .rk`, then `.rl > .t-cap.sub.num.line1`. The crown
-  marks the owner's #1 in gold. No glyph or chip in the meta line.
+  marks the owner's #1 in gold, as a small pill on the rank tile's top edge (Q-108: the same on every
+  board, Insights' "best" tiles included). No glyph or chip in the meta line.
 - **Scrubber** (N-30). Left edge, 280 px tall, bottom-anchored 132 px above the screen bottom, so the
   whole rail sits in the lower half (about y 435 to 715). It has a 48 px lane, so rows never run
   under it. It shows only when the list has more than 20 rows. `scrub: right` still renders.
@@ -72,7 +74,7 @@ the Shape chart: how the list's own places fall across the five bands.
   `Add a place` (the one solid teal). It no longer hides on scroll.
 - **Filter sheet** (N-32). Groups of chips, each chip with its count from the rows: Near you
   (within 2 km, within 10 km), Place type (six, then `8 more`), City, Region, Band. The title
-  carries a live count (`12 of 113 places`). `Clear` top right, solid `Done` at the bottom.
+  carries a live count (`12 of 113 places`). `Clear` top right; the footer is an outline `Done` until a filter is set, then the solid `Show N places`.
 - **Filtered strip.** Under search: `6 of 113`, then one removable chip per filter. The dock's
   Filter pill is filled and carries the count (`Filter 3`).
 - **Insights blocks** (N-33), in this order: the AI read, Shape, Standouts, You and the crowd,
@@ -88,7 +90,7 @@ the Shape chart: how the list's own places fall across the five bands.
 | `loading` | Skeleton rows and a skeleton rail; tabs and tools dimmed; no dock. |
 | `empty` | Dashed `Add a place` tile, `Nothing ranked yet`; no dock; Insights dimmed. |
 | `error` | `Couldn't load this list`, `You're offline`, `Try again`. |
-| `left`, `right` | The scrubber on each side. Left is the rule. |
+| `scrub` prop `left` / `right` | Not a state: the scrubber on each side. Left is the rule (RA-17). |
 | `filter` (new) | The Filter sheet open with Cocktail bar picked. |
 | `filtered` (new) | Within 2 km, Pub and Cocktail bar: 6 of 113, in their bands, with list ranks kept (#2, #8, #10 ...). `Edit order` is off while a filter is on. |
 | `filter-none` (new) | Restaurant and Outstanding: `0 of 113`, `No places match`, `Clear filters`. |
@@ -143,13 +145,13 @@ rule sits inside the `lp` block, so Social-Placing's list page carries it byte f
 - **Type.** The list title is 28/32 light; band heads 24/28 light with a 4×20 band mark; row names
   17/22 regular; data 13/16 tabular. Insights heads are 20/24 light, standout numbers thin.
 - **One tonal panel per band.** A band's rows are one `card` panel (r8), parted by hairlines; row
-  thumbs are 40×40 r4 wells. A picked or arrived-at row is ringed inside its panel (2 px `act-ink`).
+  thumbs are 40×40 r4 wells. A picked or arrived-at row is ringed inside its panel: `sel` fill and a 1 px inset ink ring (the selection standard; teal stays action, Q-89).
 - **Fewer outlines.** Rows, panels, Insights cards, the bar, the dock and the sheet's top lose
   their edge; sheets keep 16 top corners and a light 24/28 title.
 - **Controls (the round 6 control standard).** Ghost, Rank, dock buttons, chips, the view switch and
   the Rankings/Insights strip are no fill + 1 px `edge-2`, r6; segments r4. Selected is `sel`, an
   ink outline (a 1 px inset ink ring on a segment) and ink words; pressed is `raised`. "Add a
-  place" and "Show N places" stay solid teal; a control on `raised` is outlined in `ink-3`.
+  place" and "Show N places" (once a filter is set) stay solid teal; a control on `raised` is outlined in `ink-3`.
 - **Fixed under the new sizes.** The pre-scrolled steps still land where they did.
 - **Settled rules (CONTROLS-STANDARD).** Empty-state heads are 20/24 light. On `raised`, every
   outline is `ink-3`, fields and AI-guess dashes included; a selected chip keeps its ink outline.
@@ -170,7 +172,7 @@ clear the home inset.
   full-row `raised` fill with the hairlines hidden (`ranked-pressed`). "Top of each kind" uses the
   same rows. "Try this next" rows are links; the bookmark is their one trailing control.
 - **Header (L3-07).** Map, Share and Details live in "…" (`list-menu`). The title collapses to a
-  44 px bar (bg at 92 % with blur) on scroll. Search reveals itself on a pull at the top.
+  44 px bar (opaque `bg`, hairline under) on scroll; it is what stays pinned during a scrub (Q-73). Search reveals itself on a pull at the top.
 - **Sort (L1-12).** The button is named by its order: "By rank ▾". Arrange options are radio
   picker rows under `role=listbox`.
 - **Edit order (L1-09).** Always shown in Arrange; disabled while filters are on, with its reason
@@ -213,3 +215,20 @@ The list becomes a two-pane layout at `md`: list on the left, the quick look on 
 |---|---|---|---|
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
+
+## Revision (c-lists, 2026-12-06)
+
+- **`search-results` (new, Q-75).** The query "tap": 8 matches across their bands with list ranks kept
+  (#9, #32, #55 ...); no scrubber at 8 rows or fewer. `search` stays the revealed, empty field.
+- **Crown (Q-108).** On the rank tile, never the meta line; see Components.
+- **Large text (Q-79, L9).** Tab labels never drop: 16/18, centred, wrapping to two lines; the bar is
+  76 + 34 px. A glyph is never a control's only label.
+- **Filter footer (Q-107).** `filter-off` draws "Done" (outline); a set filter makes it "Show N places".
+- **Quick look (Q-111).** With no position, the location line is dropped and Directions stands alone,
+  start-aligned; the distance line returns when the phone has a position.
+- **Rankings/Insights segment (Q-113).** Fixed width on both tabs; the sort button is not drawn on
+  Insights (its space is kept) or on an empty list.
+- **Empty (D14, Q-70).** The quiet second path "Add from what you’ve tasted"; see Behaviour.
+- **Pushed place page.** Its preview carries the pin, not a kind glyph (A115).
+- **Band chips.** `.fchip .dot` is a 4×16 band bar (D13), inside the `lp` block, so Social-Placing has it.
+- **Gutter (Q-68).** The dock keeps the 16 px gutter; Add a place ends at 374 (A122).

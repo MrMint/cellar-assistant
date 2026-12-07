@@ -780,7 +780,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .bar{position:static;box-shadow:none;padding-top:0}
 .bar:not(:has(.frow)){display:none}
 .lp-find{display:flex;gap:8px;padding:4px 16px 8px}
-.tools .strip{flex:1}
+.tools .strip{flex:none;width:calc(100% - 110px)}
+.tx2 .tools .strip{width:calc(100% - 150px)}
+.tools .sortb{flex:1}
 .tools .sortb{width:auto;min-width:0;padding:0 10px 0 12px;gap:4px}
 .tools .sortb .ic{color:var(--ink-2)}
 /* §2 rows · a ranked row: the rank tile leads, the name wraps to two lines, a quiet chevron ends it */
@@ -795,7 +797,11 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .rowt .rmain{min-height:60px}
 .rowt .rtx{padding:var(--s2) var(--s3)}
 .rl>.t-head.rnm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:normal;flex:1;min-width:0;font-weight:var(--w-reg);font-size:17px;line-height:22px}
-.rl .crown{color:var(--gold);flex:none;margin-right:-4px}
+/* The owner's #1 wears the crown on its rank tile (Q-108): a gold crown on a pill of the row's own fill, centred on the tile's top edge. Never on the meta line. */
+.rtile{position:relative}
+.rtile .rcrown{position:absolute;top:-11px;left:50%;width:26px;height:16px;margin-left:-13px;border-radius:8px;background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center}
+.rtile .rcrown .ic{width:16px;height:16px}
+.rowt.pressed .rcrown,.rowt:has(>.rmain:active) .rcrown{background:var(--raised)}
 .rchev{width:16px;height:16px;flex:none;align-self:center;margin-right:var(--s4);color:var(--ink-3)}
 .rowt .rph+.rtx,.rowt .rtile+.rtx{padding-left:var(--s3)}
 /* a row you came to, or picked up in Edit order: sel with an ink ring, never the focus ring's teal (L4-18) */
@@ -836,8 +842,8 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .tx2 .rtile{width:56px;height:56px;font-size:26px;line-height:32px}
 .tx2 .rowt+.rowt::before{left:80px}
 .tx2 .tools .t-head,.tx2 .dk .t-head,.tx2 .hdr .t-cap{font-size:24px;line-height:30px}
-.tx2 .tabs .t-micro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.tx2 .tabs{height:98px}
+.tx2 .tabs .t-micro{font-size:16px;line-height:18px;text-align:center;white-space:normal;max-width:100%}
+.tx2 .tabs{height:110px}
 .tx2 .list .sec-h{flex-wrap:wrap;row-gap:0}
 .tx2 .dock{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 16px}
 /* the first band sits close under the tools row */
@@ -867,6 +873,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .tabs .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .plus:active{background:var(--sel)}
+.fchip .dot{width:4px;height:16px;border-radius:1px}
 /* lp:end */
 /* this board only */
 [data-off="true"]{opacity:.4;cursor:default}
@@ -967,6 +974,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span>
 <p class="t-head">Nothing ranked yet</p>
 <button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openAdd}}">{{bare.add}}</button>
+<button class="btn ghost t-head" style="flex: none; padding: 0 16px" onClick="{{bare.fromRated}}">Add from what you’ve tasted</button>
 </div>
 </sc-if>
 <!-- lp-bare:end -->
@@ -981,11 +989,11 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="8">
 <article class="rowt {{b.cls}}" data-id="{{b.did}}">
 <a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
-<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}</span>
+<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}<sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
 <sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{false}}"><span class="rph"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></span></sc-if>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
-<span class="rl"><sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
 <svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
 </a>
@@ -998,10 +1006,10 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="8">
 <article class="rowt erow {{b.pickCls}}" data-id="{{b.did}}">
 <button class="rmain emain" aria-pressed="{{b.picked}}" aria-label="{{b.editAria}}" onClick="{{b.pick}}">
-<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}</span>
+<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}<sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
-<span class="rl"><sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
 <span class="egrip" aria-hidden="true"><svg class="ic s24" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"></path></svg></span>
 </button>
@@ -1105,10 +1113,10 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{nx.best}}" as="b" hint-placeholder-count="5">
 <article class="rowt">
 <a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}">
-<span class="rtile {{b.kCls}} {{b.nCls}}" aria-hidden="true">{{b.rank}}</span>
+<span class="rtile {{b.kCls}} {{b.nCls}}" aria-hidden="true">{{b.rank}}<sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
-<span class="rl"><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
 <svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
 </a>
@@ -1355,7 +1363,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 </div>
 <sc-if value="{{pk.hasSummary}}" hint-placeholder-val="{{false}}"><p class="t-body sub q3">{{pk.summary}}</p></sc-if>
 <div class="pk-lv">
-<span class="pk-l t-body num line1" style="flex: 1">{{pk.dist}}</span>
+<sc-if value="{{pk.hasDist}}" hint-placeholder-val="{{false}}"><span class="pk-l t-body num line1" style="flex: 1">{{pk.dist}}</span></sc-if>
 <button class="btn ghost t-head" style="flex: none; padding: 0 10px; gap: 6px" onClick="{{pk.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9.5 14v-3h5M12.5 8.5l2 2.5-2 2.5"></path></svg>Directions</button>
 </div>
 <div class="acts">
@@ -1403,7 +1411,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 </div>
 </div>
 </sc-for>
-<button class="btn solid t-head" style="flex: none" onClick="{{closeSheet}}">{{flt.showText}}</button>
+<button class="btn {{flt.showCls}} t-head" style="flex: none" onClick="{{closeSheet}}">{{flt.showText}}</button>
 </div>
 </section>
 </div>
@@ -1584,7 +1592,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["ranked","loading","empty","error","filter","filtered","filter-none","insights","scrubbing","arrange","filter-off","insights-2","insights-3","insights-4","empty-insights","ranked-pressed","search","scrolled","list-menu","edit-order","edit-moving","moved","quick-look","large-text"],"default":"ranked"},"scrub":{"editor":"enum","options":["left","right"],"default":"left"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["ranked","loading","empty","error","filter","filtered","filter-none","insights","scrubbing","arrange","filter-off","insights-2","insights-3","insights-4","empty-insights","ranked-pressed","search","search-results","scrolled","list-menu","edit-order","edit-moving","moved","quick-look","large-text"],"default":"ranked"},"scrub":{"editor":"enum","options":["left","right"],"default":"left"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement on this board is timed here (the combined board's constants, plus `nudge`).
 // Durations are milliseconds; `slow` multiplies all of them. Only transform and opacity are
 // ever animated, and with "reduce motion" on nothing moves at all.
@@ -2127,6 +2135,8 @@ x.order = o; x.editing = true; x.picked = ids[4];
 x.toast = { text: 'Moved to #4 · ' + this.bandOf(5).word, actText: 'Undo', hasAct: true, act: () => { this.setState({ toast: null, order: this.firstOrder() }); } };
 }
 if (show === 'quick-look') x.peek = ids[1];
+// A typed query: "tap" matches 8 places across four bands; each keeps its list rank (Q-75).
+if (show === 'search-results') { x.srch = true; x.q = 'tap'; }
 return Object.assign(x, { f: f, bands: bands, sheet: sheet, tab: tab, scrub: scrub, pre: PRE[show] || 0, at: scrub ? scrub.i : (AT0[show] || 0) });
 }
 
@@ -3095,7 +3105,7 @@ bandAria: '#' + R.rank[pid] + ', ' + this.bandOf(R.band[pid]).word + ': change t
 openBand: () => { this.openBand(pid); },
 hasCrowd: !!crowd, crowd: crowd, reviewsB: this.revB(p),
 hasSummary: !!p.summary, summary: p.summary,
-dist: this.fromHome(p),
+dist: this.hasKm(p) ? this.fromHome(p) : '', hasDist: this.hasKm(p),
 noPrev: i <= 0, noNext: i >= flat.length - 1,
 prev: () => { if (i > 0) this.peekGo(flat[i - 1], -1); },
 next: () => { if (i < flat.length - 1) this.peekGo(flat[i + 1], 1); },
@@ -3117,7 +3127,7 @@ const visited = !!s.visited[gid];
 const placed = (this.added && this.added[gid]) || p.placedOn;
 pg = {
 title: p.name, meta: [p.cat].concat(p.also).map((c) => this.word(c)).join(' · ') + (p.price ? ' · ' + '$$$$'.slice(0, p.price) : ''),
-glyph: this.glyph(p.cat), photo: p.photo, hasPhoto: !!p.photo, noPhoto: !p.photo, closed: p.closed,
+glyph: GLYPH.pin, photo: p.photo, hasPhoto: !!p.photo, noPhoto: !p.photo, closed: p.closed,
 saved: saved, saveCls: saved ? 'on' : '',
 save: () => { this.setState({ saved: Object.assign({}, s.saved, { [gid]: !saved }) }); this.say(saved ? 'Removed from Favorites' : 'Added to Favorites'); },
 head: 'Your rank',
@@ -3451,7 +3461,7 @@ setApp: this.setApp, setScroller: this.setScroller, setListEl: this.setListEl, s
 sc: sc, anyBand: showFilt,
 flt: {
 row: showFilt, on: fOn, any: fOn.length > 0, none: !fOn.length, n: String(fOn.length), count: ids.length + ' of ' + total, count2: ids.length + ' of ' + places(total),
-groups: fGroups, showText: 'Show ' + places(ids.length), dkCls: fOn.length ? 'on' : '', dkAria: 'Filter' + (fOn.length ? ', ' + fOn.length + ' on' : '')
+groups: fGroups, showText: fOn.length ? 'Show ' + places(ids.length) : 'Done', showCls: fOn.length ? 'solid' : 'ghost', dkCls: fOn.length ? 'on' : '', dkAria: 'Filter' + (fOn.length ? ', ' + fOn.length + ' on' : '')
 },
 hasFilter: s.sheet === 'filter', openFilter: this.openFilter, clearF: this.clearF,
 setPageRoot: this.setPageRoot, setPageEl: this.setPageEl, setPeekEl: this.setPeekEl, setToastEl: this.setToastEl,
@@ -3480,7 +3490,7 @@ srch: { show: isRank && ready && !isBare && (s.srch || !!s.q) },
 cb: { show: !!s.compact && ready && !gid },
 lm: { show: s.sheet === 'lmenu', map: (e) => { if (e && e.preventDefault) e.preventDefault(); this.shut(); this.go.onMap(); }, share: () => { this.openShare(); }, details: () => { this.openSheet('details', { draft: { name: s.list.name, about: s.list.about, privacy: s.list.privacy } }, true); } },
 q: s.q, hasQ: !!s.q, onQ: this.onQ, clearQ: this.clearQ,
-sort: { show: !s.editing && isRank, short: sortDef.short, aria: 'Arrange: ' + sortDef.label + (anyBand ? ', some bands hidden' : ''), off: !ready, tap: ready ? this.openSort : this.noop },
+sort: { show: !s.editing && isRank && !isBare, short: sortDef.short, aria: 'Arrange: ' + sortDef.label + (anyBand ? ', some bands hidden' : ''), off: !ready, tap: ready ? this.openSort : this.noop },
 sorts: SORTS.map((x) => ({ label: x.label, on: s.sort === x.key, cls: s.sort === x.key ? 'on' : '', pick: () => { this.settleNext = true; this.shut({ sort: x.key }); } })),
 isRank: isRank, isIns: isIns, isLoading: isLoading, isError: isError, isBare: isBare,
 skel: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ delay: (i * this.M.skeletonGap) + 'ms', w: [132, 168, 120, 180, 150, 104, 140, 160][i] + 'px' })),
@@ -3489,7 +3499,7 @@ isEmpty: isEmptyNow,
 empty: { text: emptyText, byFilter: anyBand, bySearch: !anyBand, add: () => { this.openSheet('add', { addQ: qt, addPick: null }); } },
 hasEnd: ready && !isBare && isRank && secs.length > 0,
 endNote: (filtered ? ids.length + ' of ' + total + ' places' : total + ' places') + (this.firstIds.some((id) => this.hasKm(this.byId[id])) ? ' · distances from ' + HOME : '') + (filtered ? '' : ' · updated ' + this.date(s.list.updated || LIST.updated).replace(/, \d{4}$/, '')),
-ins: ins, nx: nx, tn: tn, dock: dock, bare: { add: 'Add a place' }, edit: edit, pre: s.pre ? '-' + s.pre + 'px' : '0',
+ins: ins, nx: nx, tn: tn, dock: dock, bare: { add: 'Add a place', fromRated: this.openAdd }, edit: edit, pre: s.pre ? '-' + s.pre + 'px' : '0',
 editing: !!s.editing && isRank, eb: eb,
 hasPage: !!gid, pg: pg, menu: menu,
 hasPeek: !!pid, pk: pk,
