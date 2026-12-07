@@ -667,6 +667,23 @@ describe("TabBar", () => {
     sessionStorage.clear();
   });
 
+  test("F-29: the rail lights Me on /me and its children, pushed from Home", async () => {
+    const { SideRail } = await import("./SideRail");
+    for (const path of ["/me", "/me/settings"]) {
+      sessionStorage.clear();
+      sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/"]));
+      pathname = path;
+      await render(<SideRail />);
+      const lit = [...container.querySelectorAll("[aria-current=page]")];
+      assert.deepEqual(
+        lit.map((a) => a.getAttribute("data-slot")),
+        ["me-tab"],
+        path,
+      );
+    }
+    sessionStorage.clear();
+  });
+
   test("＋ is neutral: raised fill, ink-3 ring, ink glyph, sel pressed (RA-19 (1))", async () => {
     pathname = "/cellars";
     await render(<TabBar />);
@@ -1302,5 +1319,43 @@ describe("notify + Toaster", () => {
       left === undefined || left?.getAttribute("data-removed") === "true",
       "dismissed",
     );
+  });
+});
+
+describe("F-28: the header's search popover (Home-desktop search-pop)", () => {
+  test("A96's kinds, then Recent with Clear, then Photo and Scan", async () => {
+    const { DesktopHeader, DesktopHeaderProvider } = await import(
+      "@/components/shell/DesktopHeader"
+    );
+    window.localStorage.setItem(
+      "ca:recent-searches",
+      JSON.stringify(["mezcal", "rioja"]),
+    );
+    pathname = "/";
+    const scroller = { current: null };
+    await render(
+      <DesktopHeaderProvider>
+        <DesktopHeader scrollerRef={scroller} />
+      </DesktopHeaderProvider>,
+    );
+    const field = container.querySelector<HTMLInputElement>(
+      '[data-slot="header-search"] input',
+    );
+    assert.ok(field);
+    await act(async () => field.focus());
+    const pop = container.querySelector('[data-slot="header-search-popover"]');
+    assert.ok(pop);
+    assert.deepEqual(
+      [...pop.querySelectorAll("fieldset button")].map((b) => b.textContent),
+      ["All", "Items", "Places", "Recipes", "Makers", "Cellars"],
+    );
+    const recent = pop.querySelector('section[aria-label="Recent"]');
+    assert.deepEqual(
+      [...(recent?.querySelectorAll("li") ?? [])].map((li) => li.textContent),
+      ["mezcal", "rioja"],
+    );
+    assert.match(recent?.textContent ?? "", /Clear/);
+    assert.match(pop.textContent ?? "", /Photo.*Scan/);
+    window.localStorage.clear();
   });
 });

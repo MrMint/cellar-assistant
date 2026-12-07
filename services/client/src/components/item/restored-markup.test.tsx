@@ -171,7 +171,7 @@ describe("ItemPageView (X09: one item page)", () => {
     // sections under it are h2s.
     assert.match(html, /<h1[^>]*>Dragonwell/);
     assert.equal(html.match(/<h1\b/g)?.length, 1);
-    assert.match(html, /href="\/brands\/b"[^>]*>West Lake</);
+    assert.match(html, /href="\/makers\/b"[^>]*>West Lake</);
     assert.match(html, /Green · Loose Leaf · China/);
     assert.match(html, /aria-label="Favorite Dragonwell"/);
   });

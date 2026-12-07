@@ -143,7 +143,8 @@ builder.objectFields(Brand, (t) => ({
     type: BrandConnection,
     description:
       "Sub-brands of this brand — `brands(parentBrandId:)` scoped to it. " +
-      "Alphabetical, like the index. `totalCount` is real, so a page can " +
+      "The most items first, ties A to Z, like the index. `totalCount` is " +
+      "real, so a page can " +
       "say how many there are without walking them.",
     args: t.arg.connectionArgs(),
     resolve: async (brand, args, context) => {
@@ -164,7 +165,8 @@ builder.queryField("brands", (t) =>
   t.field({
     type: BrandConnection,
     description:
-      "`/brands` — the alphabetical brand index (C3's " +
+      "`/makers` — the brand index, the most items first and ties A to Z " +
+      "(L39; C3's " +
       "`BrandsCollectionActor`, §2.2). A **projection**, not ids: §1.5 names " +
       "the brand index as the catalog case, and a `BrandDto` is the whole " +
       "row the card renders. Free text is `brandSearch`, not this.",

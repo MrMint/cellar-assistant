@@ -26,7 +26,10 @@
  *
  * Free text belongs to `BrandSearchActor` (§2.3) for the same reason it does in
  * `RecipeGroupsCollectionActor`: two differently-ranked text searches over one
- * catalog eventually disagree. This is the alphabetical index.
+ * catalog eventually disagree. This is the index in the board's order (L39):
+ * the makers with the most items first, ties A to Z, then id. "Items" is the
+ * same count `Brand.itemCount` shows (`item_brands` rows, `itemCounts` in
+ * `BrandLinksCollectionActor`), so the order and the count on a row agree.
  *
  * Catalog visibility (§1.6): any signed-in viewer, which is B3's rule for the
  * brand catalog and the default `CollectionActorBase.authorize` applies.
@@ -46,16 +49,12 @@ import {
   BrandsCollectionActorDescriptor,
   brandsCollectionActorId,
   mapPage,
+  ValidationError,
 } from "@cellar-assistant/contracts";
-import { sql } from "@cellar-assistant/db/orm";
+import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { KeysetCursor, PageScope } from "../lib/collection-actor-base.ts";
 import { ScopedCollectionActorBase } from "../lib/collection-actor-base.ts";
-import {
-  keysetOrder,
-  keysetWhere,
-  requireUuidValue,
-  toIso,
-} from "../lib/collection-sql.ts";
+import { requireUuidValue, toIso } from "../lib/collection-sql.ts";
 
 type BrandRow = {
   readonly id: string;
@@ -66,6 +65,7 @@ type BrandRow = {
   readonly parent_brand_id: string | null;
   readonly created_at: Date | string | null;
   readonly updated_at: Date | string | null;
+  readonly item_count: number;
 };
 
 /**
@@ -80,8 +80,38 @@ const iso = (value: Date | string | null): string =>
 const isBrandType = (value: string): value is BrandType =>
   (BRAND_TYPES as readonly string[]).includes(value);
 
-const SORT = sql`b.name`;
-const ID = sql`b.id`;
+/**
+ * The keyset cursor's `sort` for the composite order (item count desc, name
+ * asc, id asc): the count and the name as one JSON pair, since
+ * `KeysetCursor.sort` is a single string.
+ */
+const sortKey = (row: Pick<BrandRow, "item_count" | "name">): string =>
+  JSON.stringify([row.item_count, row.name]);
+
+const parseSortKey = (sort: string): { n: number; name: string } => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(sort);
+  } catch {
+    parsed = null;
+  }
+  if (
+    Array.isArray(parsed) &&
+    parsed.length === 2 &&
+    Number.isInteger(parsed[0]) &&
+    typeof parsed[1] === "string"
+  ) {
+    return { n: parsed[0] as number, name: parsed[1] };
+  }
+  throw new ValidationError(`not a makers cursor: ${sort}`);
+};
+
+/** Rows after the cursor in (count desc, name asc, id asc). */
+const afterCursor = (after: KeysetCursor | null): SQL => {
+  if (after === null) return sql`true`;
+  const { n, name } = parseSortKey(after.sort);
+  return sql`(c.n < ${n}::int or (c.n = ${n}::int and (b.name, b.id) > (${name}::text, ${requireUuidValue(after.id, "cursor id")}::uuid)))`;
+};
 
 export class BrandsCollectionActor
   extends ScopedCollectionActorBase<BrandsFilter>
@@ -105,7 +135,7 @@ export class BrandsCollectionActor
         filter,
         page,
         (after, limit) => this.#read(filter, after, limit),
-        (row) => ({ sort: row.name, id: row.id }),
+        (row) => ({ sort: sortKey(row), id: row.id }),
         () => this.#scope(filter),
       ),
       (row): BrandDto => ({
@@ -159,11 +189,16 @@ export class BrandsCollectionActor
     const { rows } = await this.db.execute<BrandRow>(sql`
       select b.id, b.name, b.description, b.logo_url,
              b.brand_type::text as brand_type, b.parent_brand_id,
-             b.created_at, b.updated_at
+             b.created_at, b.updated_at, c.n as item_count
       from ${from}
+      cross join lateral (
+        select count(*)::int as n
+        from public.item_brands ib
+        where ib.brand_id = b.id
+      ) c
       where ${where}
-        and ${keysetWhere(after, SORT, ID, "text", "asc")}
-      order by ${keysetOrder(SORT, ID, "asc")}
+        and ${afterCursor(after)}
+      order by c.n desc, b.name asc, b.id asc
       limit ${limit}
     `);
     return rows;
