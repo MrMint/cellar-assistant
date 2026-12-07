@@ -116,15 +116,17 @@ export function PlaceQuickLook({
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
   const items: QuickLookItem[] = useMemo(
     () =>
-      places.map((row) => withCard(row, card)).map((place) => ({
-        id: place.id,
-        title: place.name,
-        meta: [categoryWords(place.primary_category), place.street_address]
-          .filter(Boolean)
-          .join(" · "),
-        extra: <PlaceLookExtra place={place} origin={origin} />,
-        href: hrefFor(place),
-      })),
+      places
+        .map((row) => withCard(row, card))
+        .map((place) => ({
+          id: place.id,
+          title: place.name,
+          meta: [categoryWords(place.primary_category), place.street_address]
+            .filter(Boolean)
+            .join(" · "),
+          extra: <PlaceLookExtra place={place} origin={origin} />,
+          href: hrefFor(place),
+        })),
     [places, card, origin, hrefFor],
   );
   return (

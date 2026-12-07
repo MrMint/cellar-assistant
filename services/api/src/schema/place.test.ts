@@ -823,7 +823,9 @@ describe("Query.placeCard (MC-placecard)", () => {
     );
     expect(result.errors).toBeUndefined();
     expect(result.data?.placeCard).toMatchObject({ photoUrl: null });
-    expect(calls[0]).toMatchObject({ args: [expect.anything(), { fromListId: null }] });
+    expect(calls[0]).toMatchObject({
+      args: [expect.anything(), { fromListId: null }],
+    });
   });
 
   it("an unshared place of another user answers NotFoundError in the result union", async () => {
