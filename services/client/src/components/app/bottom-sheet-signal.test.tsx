@@ -15,8 +15,10 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+/** `min-width` queries match while this is set (the desktop dialog tests). */
+let desktopViewport = false;
 window.matchMedia = ((query: string) => ({
-  matches: false,
+  matches: desktopViewport && query.includes("min-width"),
   media: query,
   onchange: null,
   addEventListener: () => {},
@@ -59,6 +61,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   viewportHeight = 800;
+  desktopViewport = false;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -174,6 +177,100 @@ describe("BottomSheet open-sheet signal", () => {
     assert.equal(inset(), "200px");
   });
 
+  test("settles on the sheet's own animationend (vaul's rise is an animation)", async () => {
+    await render({ lower: true, upper: false });
+    assert.equal(inset(), "");
+    const sheet = document.querySelector('[data-slot="bottom-sheet"]');
+    assert.ok(sheet !== null);
+    await act(async () => {
+      sheet.dispatchEvent(new Event("animationend"));
+    });
+    assert.equal(inset(), "300px");
+  });
+
+  test("a sheet that has not risen yet never publishes 0px (W-4)", async () => {
+    await act(async () => {
+      root.render(
+        <BottomSheet
+          open
+          onOpenChange={() => {}}
+          title="Share"
+          className="sheet-top-800"
+        >
+          <p>share</p>
+        </BottomSheet>,
+      );
+      await wait(20);
+    });
+    const sheet = document.querySelector('[data-slot="bottom-sheet"]');
+    assert.ok(sheet !== null);
+    await act(async () => {
+      sheet.dispatchEvent(new Event("transitionend"));
+    });
+    assert.equal(isOpen(), true);
+    assert.notEqual(inset(), "0px");
+  });
+
+  test("waits for a running rise, then measures", async () => {
+    await render({ lower: true, upper: false });
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-slot="bottom-sheet"]',
+    );
+    assert.ok(sheet !== null);
+    let finish: () => void = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const realClass = sheet.className;
+    // Mid-rise: still low on the screen.
+    sheet.className = realClass.replace("sheet-top-500", "sheet-top-780");
+    sheet.getAnimations = () =>
+      [{ playState: "running", finished }] as unknown as Animation[];
+    await act(async () => {
+      sheet.dispatchEvent(new Event("transitionend"));
+    });
+    assert.equal(inset(), "", "measured mid-rise");
+    sheet.className = realClass;
+    sheet.getAnimations = () => [];
+    await act(async () => {
+      finish();
+      await wait(0);
+    });
+    assert.equal(inset(), "300px");
+  });
+
+  test("re-measures when the open sheet's height changes (W-4)", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const RealResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      await render({ lower: true, upper: false }, SETTLED_MS);
+      assert.equal(inset(), "300px");
+      const sheet = document.querySelector<HTMLElement>(
+        '[data-slot="bottom-sheet"]',
+      );
+      assert.ok(sheet !== null);
+      // Its content arrived: the sheet grew, its top rose to 200.
+      sheet.className = sheet.className.replace(
+        "sheet-top-500",
+        "sheet-top-200",
+      );
+      await act(async () => {
+        for (const callback of callbacks) callback([], {} as ResizeObserver);
+      });
+      assert.equal(inset(), "600px");
+    } finally {
+      globalThis.ResizeObserver = RealResizeObserver;
+    }
+  });
+
   test("unmounting an open sheet clears the signal", async () => {
     await render({ lower: true, upper: false }, SETTLED_MS);
     assert.equal(isOpen(), true);
@@ -193,9 +290,13 @@ describe("BottomSheet open-sheet signal", () => {
 const { ActionBar } = await import("./ActionBar");
 const { BOTTOM_BAR_ATTRIBUTE, BOTTOM_BAR_INSET_PROPERTY, watchBottomBars } =
   await import("./toastLayer");
-const { TOAST_OFFSET, DESKTOP_TOAST_OFFSET, TOAST_ACTION_CLASS } = await import(
-  "./Toaster"
-);
+const {
+  TOAST_OFFSET,
+  DESKTOP_TOAST_OFFSET,
+  DESKTOP_TOASTER_STYLE,
+  TOAST_ACTION_CLASS,
+} = await import("./Toaster");
+const { ResponsiveDialog } = await import("./ResponsiveDialog");
 
 const barInset = () => html.style.getPropertyValue(BOTTOM_BAR_INSET_PROPERTY);
 /** One animation frame and a bit: the watcher measures once per frame. */
@@ -293,5 +394,31 @@ describe("sheet title weight (L34)", () => {
     assert.ok(title !== undefined, "no sheet title rendered");
     assert.match(title.className, /\bt-large\b/);
     assert.doesNotMatch(title.className, /\bt-title\b/);
+  });
+});
+
+describe("desktop overlays sit on the content column", () => {
+  test("the toaster is shifted by half the 88 rail, inline so sonner's margin: 0 cannot undo it (W-17)", () => {
+    const style = DESKTOP_TOASTER_STYLE as Record<string, unknown>;
+    assert.equal(style.marginLeft, "2.75rem");
+    assert.equal(style["--width"], "460px");
+  });
+
+  test("the desktop dialog's column never outgrows its box (FI-1)", async () => {
+    desktopViewport = true;
+    await act(async () =>
+      root.render(
+        <ResponsiveDialog open onOpenChange={() => {}} title="New list">
+          <div style={{ display: "flex", whiteSpace: "nowrap" }}>wide row</div>
+        </ResponsiveDialog>,
+      ),
+    );
+    await act(async () => wait(20));
+    const content = document.querySelector('[data-slot="dialog-content"]');
+    assert.ok(content !== null, "no desktop dialog rendered");
+    assert.match(content.className, /grid-cols-\[minmax\(0,1fr\)\]/);
+    const body = content.querySelector('[data-slot="dialog-body"]');
+    assert.ok(body !== null);
+    assert.match(body.className, /\bmin-w-0\b/);
   });
 });
