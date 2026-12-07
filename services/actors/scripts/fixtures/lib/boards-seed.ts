@@ -315,12 +315,41 @@ export async function befriend(
 /* ── The fix round's additions to `full` (fx-seed, F-31) ──────────────────────────────── */
 
 /**
- * D22 (H-31): how many places `me` has been to and not ranked, the leading "Been there, not
- * ranked" section of a place list's add sheet (Q-47). They are picked from the places already in
- * `full`: approved, open, on none of `me`'s lists and not yet in `me`'s places, first by name, so
- * every apply picks the same three.
+ * D22 (H-31): places `me` has been to and not ranked, the leading "Been there, not ranked"
+ * section of a place list's add sheet (Q-47). `full` had none to mark: "Every place I've been,
+ * ranked" holds every approved place but the closed one and the addressless cart (measured
+ * 2026-12-06: 121 approved, 2 unranked). So these are new places, made by `me` through the API,
+ * approved as `recast`'s are, and marked visited with no rating.
  */
-export const VISITED_UNRANKED = 3;
+export const VISITED_UNRANKED = [
+  {
+    key: "place:tamarack",
+    name: "Tamarack Taproom",
+    categories: ["bar"],
+    street: "915 E Johnson St",
+    postcode: "53703",
+    lat: 43.0812,
+    lng: -89.3781,
+  },
+  {
+    key: "place:juniper-lane",
+    name: "Juniper Lane Wine Bar",
+    categories: ["wine_bar"],
+    street: "402 S Park St",
+    postcode: "53715",
+    lat: 43.0634,
+    lng: -89.4006,
+  },
+  {
+    key: "place:old-mill",
+    name: "Old Mill Cider House",
+    categories: ["bar"],
+    street: "1820 Monroe St",
+    postcode: "53711",
+    lat: 43.0668,
+    lng: -89.4187,
+  },
+] as const;
 
 /** Cellars-desktop item-pour (H-31): one Ridge bottle in Home Cellar, opened today, all left. */
 export const OPENED_BOTTLE = {
@@ -354,21 +383,12 @@ const UPDATE_CELLAR_ITEM = gql`
   }
 `;
 
-/**
- * The places to mark visited: `need` minus those already visited-and-unranked, from `candidates`
- * (in order), skipping any that is ranked or already one of `me`'s places.
- */
-export function pickVisitedUnranked(a: {
-  need: number;
-  already: number;
-  candidates: readonly { id: string; name: string }[];
-  ranked: ReadonlySet<string>;
-  mine: ReadonlySet<string>;
-}): { id: string; name: string }[] {
-  const left = Math.max(0, a.need - a.already);
-  return a.candidates
-    .filter((p) => !a.ranked.has(p.id) && !a.mine.has(p.id))
-    .slice(0, left);
+/** The ids of `wanted` that are on one of `me`'s lists: a visited-unranked place must be on none. */
+export function rankedAmong(
+  wanted: readonly string[],
+  ranked: ReadonlySet<string>,
+): string[] {
+  return wanted.filter((id) => ranked.has(id));
 }
 
 /**
@@ -392,44 +412,66 @@ export function withGuess(
   };
 }
 
-/** D22: `me` marks VISITED_UNRANKED places visited, with no rating, on none of `me`'s lists. */
+const CREATE_VISITED_PLACE = gql`
+  mutation FixtureCreateVisitedPlace($input: CreatePlaceInput!) {
+    createPlace(input: $input) {
+      __typename
+      ... on CreatePlacePayload { place { id } }
+      ... on Error { message }
+    }
+  }
+`;
+
+/** D22: VISITED_UNRANKED made (once), approved, and marked visited by `me` with no rating. */
 export async function seedVisitedUnranked(email: string): Promise<string[]> {
   const me = await userIdFor(email, "run `bun run dev:seed` first");
+  for (const p of VISITED_UNRANKED) {
+    const id = fixtureId(p.key);
+    if (!(await exists(sql`select 1 from places where id = ${id}::uuid`)))
+      await run(
+        email,
+        CREATE_VISITED_PLACE,
+        {
+          input: {
+            placeId: id,
+            name: p.name,
+            categories: p.categories,
+            location: { lat: p.lat, lng: p.lng },
+            streetAddress: p.street,
+            locality: "Madison",
+            region: "WI",
+            postcode: p.postcode,
+            countryCode: "US",
+          },
+        },
+        "CreatePlacePayload",
+      );
+    // The AI review's verdict, as recast writes it: a review job that runs later skips it.
+    await db().execute(sql`
+      update places
+         set review_status = 'approved', reviewed_at = coalesce(reviewed_at, now()), updated_at = now()
+       where id = ${id}::uuid and review_status is distinct from 'approved'
+    `);
+  }
+  const ids = VISITED_UNRANKED.map((p) => fixtureId(p.key));
   const ranked = await db().execute<{ id: string }>(sql`
     select distinct i.place_id::text as id from tier_list_items i
       join tier_lists l on l.id = i.tier_list_id
      where l.created_by_id = ${me}::uuid and i.place_id is not null
   `);
-  const mine = await db().execute<{ id: string; visited: boolean }>(sql`
-    select place_id::text as id, (is_visited and rating is null) as visited
-      from user_place_interactions where user_id = ${me}::uuid
-  `);
-  const rankedIds = new Set(ranked.rows.map((r) => r.id));
-  const already = mine.rows.filter(
-    (r) => r.visited && !rankedIds.has(r.id),
-  ).length;
-  const candidates = await db().execute<{ id: string; name: string }>(sql`
-    select p.id::text, p.name from places p
-      left join place_google_enrichments g on g.place_id = p.id
-     where p.review_status = 'approved' and p.street_address is not null
-       and g.google_business_status is distinct from 'CLOSED_PERMANENTLY'
-     order by p.name, p.id
-  `);
-  const picks = pickVisitedUnranked({
-    need: VISITED_UNRANKED,
-    already,
-    candidates: candidates.rows,
-    ranked: rankedIds,
-    mine: new Set(mine.rows.map((r) => r.id)),
-  });
-  for (const p of picks)
+  const clash = rankedAmong(ids, new Set(ranked.rows.map((r) => r.id)));
+  if (clash.length > 0)
+    throw new Error(
+      `visited-unranked places are on a list: ${clash.join(", ")}`,
+    );
+  for (const id of ids)
     await run(
       email,
       RECORD_VISIT,
-      { input: { placeId: p.id, isVisited: true } },
+      { input: { placeId: id, isVisited: true } },
       "PlaceInteraction",
     );
-  return picks.map((p) => p.name);
+  return VISITED_UNRANKED.map((p) => p.name);
 }
 
 /** H-31: one Ridge bottle in `me`'s Home Cellar opened on the fixture day, 100% left. */

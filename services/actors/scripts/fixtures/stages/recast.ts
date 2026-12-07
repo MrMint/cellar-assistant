@@ -388,7 +388,7 @@ async function main(): Promise<void> {
   await seedToFinish(ME);
   console.log(`[recast] makers linked to places: ${await seedPlaceBrands(ME)}`);
   console.log(
-    `[recast] visited, unranked: ${(await seedVisitedUnranked(ME)).join(", ") || "already"}`,
+    `[recast] visited, unranked: ${(await seedVisitedUnranked(ME)).join(", ")}`,
   );
   console.log(`[recast] Ridge bottle: ${await seedOpenedBottle(ME)}`);
   await seedAiGuess(ME);

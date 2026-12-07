@@ -10,7 +10,7 @@ import {
   failedOnboardingRow,
   friendsOf,
   PLACE_BRANDS,
-  pickVisitedUnranked,
+  rankedAmong,
   TO_FINISH_DRAFTS,
   TO_FINISH_FAILED,
   VISITED_UNRANKED,
@@ -102,38 +102,16 @@ describe("the data", () => {
 });
 
 describe("the fix round's additions (F-31)", () => {
-  it("picks unranked places that are not yet me's, up to three (D22)", () => {
-    const candidates = ["a", "b", "c", "d", "e"].map((id) => ({
-      id,
-      name: id.toUpperCase(),
-    }));
-    expect(VISITED_UNRANKED).toBe(3);
-    expect(
-      pickVisitedUnranked({
-        need: VISITED_UNRANKED,
-        already: 0,
-        candidates,
-        ranked: new Set(["a"]),
-        mine: new Set(["c"]),
-      }).map((p) => p.id),
-    ).toEqual(["b", "d", "e"]);
+  it("names three distinct new places, each with an address (D22)", () => {
+    expect(VISITED_UNRANKED).toHaveLength(3);
+    expect(new Set(VISITED_UNRANKED.map((p) => p.name)).size).toBe(3);
+    expect(new Set(VISITED_UNRANKED.map((p) => p.key)).size).toBe(3);
+    for (const p of VISITED_UNRANKED) expect(p.street).not.toBe("");
   });
 
-  it("tops up rather than adding three more on a second run", () => {
-    const candidates = [
-      { id: "x", name: "X" },
-      { id: "y", name: "Y" },
-    ];
-    const pick = (already: number) =>
-      pickVisitedUnranked({
-        need: 3,
-        already,
-        candidates,
-        ranked: new Set(),
-        mine: new Set(),
-      }).length;
-    expect(pick(3)).toBe(0);
-    expect(pick(2)).toBe(1);
+  it("refuses a visited place that is already ranked", () => {
+    expect(rankedAmong(["a", "b", "c"], new Set(["b", "z"]))).toEqual(["b"]);
+    expect(rankedAmong(["a"], new Set())).toEqual([]);
   });
 
   it("marks one field a guess, keeps the rest, and unconfirms it (A14)", () => {

@@ -705,7 +705,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "brand-empty",
-      "route": "/makers",
+      "route": "/makers/{brand:Thornapple Ridge Distilling}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -1344,8 +1344,7 @@
       "route": "/activity",
       "viewport": "phone",
       "fixture": "friends-quiet",
-      "owner": "home",
-      "setup": ["tap Friends"]
+      "owner": "home"
     },
     {
       "board": "Shell-Home",
@@ -1847,7 +1846,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": ["tap Edit order", "tap ~Move up"],
+      "setup": ["tap Edit order", "tap ~North Loop Brewing", "tap Move up"],
       "writes": true
     },
     {
@@ -2236,11 +2235,11 @@
     {
       "board": "Map",
       "step": "place",
-      "route": "/map",
+      "route": "/map?placeId={place:Badger Lantern Pub}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": ["tap Show the list", "tap ~Badger Lantern Pub"]
+      "setup": ["wait 800"]
     },
     {
       "board": "Map",
@@ -2924,11 +2923,11 @@
     {
       "board": "Map-desktop",
       "step": "place",
-      "route": "/map",
+      "route": "/map?placeId={place:Badger Lantern Pub}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["tap ~Badger Lantern Pub", "wait 800"]
+      "setup": ["wait 800"]
     },
     {
       "board": "Map-desktop",
@@ -3350,7 +3349,7 @@
     {
       "board": "Add-desktop",
       "step": "landed",
-      "route": "/cellars/{cellar:me/Home Cellar}",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3358,7 +3357,7 @@
     {
       "board": "Add-desktop",
       "step": "kept",
-      "route": "/cellars/{cellar:me/Home Cellar}",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
