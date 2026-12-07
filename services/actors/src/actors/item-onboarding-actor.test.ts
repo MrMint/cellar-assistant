@@ -16,12 +16,15 @@ import { randomUUID } from "node:crypto";
 import type { Ctx } from "@cellar-assistant/contracts";
 import {
   adminCtx,
+  CATALOG_CANDIDATES_KEY,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
   draftImageBatchActorId,
   ForbiddenError,
   NotFoundError,
+  onboardingCandidatesOf,
   systemCtx,
+  toFinishReasonOf,
   userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
@@ -57,7 +60,12 @@ import type {
   BrandResolver,
   ImageSigner,
 } from "./item-onboarding-actor.ts";
-import { ItemOnboardingActor } from "./item-onboarding-actor.ts";
+import {
+  CANDIDATE_SPREAD,
+  ItemOnboardingActor,
+  pickCandidates,
+  sameVintage,
+} from "./item-onboarding-actor.ts";
 
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
@@ -2212,6 +2220,335 @@ describe.skipIf(skip)(
             onboardingIds: [],
           }),
         ).toEqual([]);
+      });
+    });
+  },
+);
+
+/* -------------------------------------------------------------------------- */
+/* MC-whichone (H-44): the candidate store                                     */
+/* -------------------------------------------------------------------------- */
+
+describe("pickCandidates (MC-whichone)", () => {
+  const row = (name: string, score: number, type = "BEER") => ({
+    item_type: type,
+    item_id: randomUUID(),
+    name,
+    score,
+  });
+
+  it("a name only one item has exactly is that item alone (the sure path)", () => {
+    const exact = row("Demo  tripel", 0.7);
+    const picked = pickCandidates(" demo Tripel ", [
+      row("Demo Tripel Reserve", 0.9),
+      exact,
+    ]);
+    expect(picked.map((c) => c.item.id)).toEqual([exact.item_id]);
+  });
+
+  it("otherwise keeps the best four within the spread, best first", () => {
+    const rows = [0.95, 0.9, 0.85, 0.8, 0.75, 0.6].map((score, i) =>
+      row(`Demo ${i}`, score),
+    );
+    const picked = pickCandidates("Demo", rows);
+    expect(picked.map((c) => c.confidence)).toEqual([0.95, 0.9, 0.85, 0.8]);
+    const spread = pickCandidates("Demo", [row("A", 0.9), row("B", 0.6)]);
+    expect(spread.length).toBe(1);
+    expect(0.9 - 0.6).toBeGreaterThan(CANDIDATE_SPREAD);
+  });
+
+  it("two items with the same exact name are both a question, and an unknown kind is dropped", () => {
+    const picked = pickCandidates("Demo", [
+      row("Demo", 1),
+      row("Demo", 1, "WINE"),
+      row("Demo", 1, "CIDER"),
+    ]);
+    expect(picked.map((c) => c.item.type).sort()).toEqual(["BEER", "WINE"]);
+  });
+});
+
+describe("sameVintage (MC-whichone: catalog-match.ts's rule, NV is not dated)", () => {
+  it("a wine: same year, or NV with NV (a NULL column); a read with no vintage matches nothing", () => {
+    expect(sameVintage("WINE", { vintage: "2019-01-01" }, "2019-01-01")).toBe(
+      true,
+    );
+    expect(sameVintage("WINE", { vintage: "2019" }, "2018-01-01")).toBe(false);
+    expect(sameVintage("WINE", { vintage: "NV" }, null)).toBe(true);
+    expect(sameVintage("WINE", { vintage: "Non-Vintage" }, null)).toBe(true);
+    expect(sameVintage("WINE", { vintage: "NV" }, "2019-01-01")).toBe(false);
+    expect(sameVintage("WINE", { vintage: "2019" }, null)).toBe(false);
+    expect(sameVintage("WINE", {}, null)).toBe(false);
+    expect(sameVintage("WINE", {}, "2019-01-01")).toBe(false);
+  });
+
+  it("a beer, spirit or sake also matches with no vintage on either side; coffee and tea always", () => {
+    expect(sameVintage("BEER", {}, null)).toBe(true);
+    expect(sameVintage("BEER", { vintage: "2020" }, null)).toBe(false);
+    expect(sameVintage("SAKE", { vintageYear: 2020 }, "2020")).toBe(true);
+    expect(sameVintage("SAKE", { vintageYear: "2020" }, "2021")).toBe(false);
+    expect(sameVintage("COFFEE", { vintage: "2020" }, null)).toBe(true);
+  });
+});
+
+describe.skipIf(skip)(
+  "ItemOnboardingActor candidate store (MC-whichone, H-44)",
+  () => {
+    afterAll(closeTestDb);
+
+    const seedItem = async (
+      db: DbOrTx,
+      type: "BEER" | "WINE",
+      name: string,
+      createdById: string,
+      vintage: string | null = null,
+    ): Promise<string> => {
+      const onboardingId = randomUUID();
+      await db.execute(sql`
+      insert into public.item_onboardings (id, user_id, item_type, status)
+      values (${onboardingId}::uuid, ${createdById}::uuid, ${type}, 'CONFIRMED')
+    `);
+      const id = randomUUID();
+      if (type === "BEER") {
+        await db.execute(sql`
+        insert into public.beers (id, name, created_by_id, item_onboarding_id)
+        values (${id}::uuid, ${name}, ${createdById}::uuid, ${onboardingId}::uuid)
+      `);
+      } else {
+        await seedReferenceValues(db);
+        await db.execute(sql`
+        insert into public.wines (id, name, created_by_id, vintage, style, item_onboarding_id)
+        values (${id}::uuid, ${name}, ${createdById}::uuid, ${vintage}::date, 'RED', ${onboardingId}::uuid)
+      `);
+      }
+      return id;
+    };
+
+    const readOf = (name: string, detected: "BEER" | null) => ({
+      defaults: { name, fieldConfidence: { name: "sure" } },
+      raw: JSON.stringify({ labelItemType: detected ?? "NONE" }),
+      model: "test-vision-1",
+      confidence: 0.8,
+      brandName: null,
+      detectedItemType: detected,
+    });
+
+    /** Three beers and a wine sharing a made-up word, by someone else. */
+    const seedCatalog = async (db: DbOrTx) => {
+      const maker = await seedUser(db);
+      const word = `Zorvak${randomUUID().slice(0, 6)}`;
+      const tripel = await seedItem(db, "BEER", `${word} Tripel`, maker);
+      const blond = await seedItem(db, "BEER", `${word} Blond`, maker);
+      const dubbel = await seedItem(db, "BEER", `${word} Dubbel`, maker);
+      const rouge = await seedItem(db, "WINE", `${word} Rouge`, maker);
+      return { word, tripel, blond, dubbel, rouge };
+    };
+
+    const ids = (defaults: string | null) =>
+      onboardingCandidatesOf(defaults)
+        .map((c) => c.item.id)
+        .sort();
+
+    it("a read that matches several items of its kind stores them, and the session asks Which one?", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const { word, tripel, blond, dubbel } = await seedCatalog(db);
+        const actor = await activate(
+          newOnboardingActor(randomUUID(), db, provider(readOf(word, "BEER"))),
+        );
+        const dto = await actor.start(userCtx(owner, "r"), {
+          itemType: "BEER",
+        });
+        expect(dto.status).toBe("COMPLETED");
+        expect(ids(dto.defaults)).toEqual([tripel, blond, dubbel].sort());
+        for (const candidate of onboardingCandidatesOf(dto.defaults)) {
+          expect(candidate.item.type).toBe("BEER");
+          expect(candidate.confidence).toBeGreaterThan(0);
+          expect(candidate.confidence).toBeLessThanOrEqual(1);
+        }
+        expect(toFinishReasonOf(dto, false)).toBe("WHICH_ONE");
+      });
+    });
+
+    it("a read that names one item exactly stores that one alone: no question", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const { word, tripel } = await seedCatalog(db);
+        const actor = await activate(
+          newOnboardingActor(
+            randomUUID(),
+            db,
+            provider(readOf(`${word} tripel`, "BEER")),
+          ),
+        );
+        const dto = await actor.start(userCtx(owner, "r"), {
+          itemType: "BEER",
+        });
+        expect(ids(dto.defaults)).toEqual([tripel]);
+        expect(toFinishReasonOf(dto, false)).toBeNull();
+      });
+    });
+
+    it("a read that named no kind is looked up in every kind; one with no name stores no lookup", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const { word, rouge } = await seedCatalog(db);
+        const anyKind = await activate(
+          newOnboardingActor(randomUUID(), db, provider(readOf(word, null))),
+        );
+        const dto = await anyKind.start(userCtx(owner, "r"), {
+          itemType: "BEER",
+        });
+        // No vintage read: the three beers (none either), never the NV wine.
+        const found = onboardingCandidatesOf(dto.defaults);
+        expect(found.map((c) => c.item.type)).toEqual(["BEER", "BEER", "BEER"]);
+        // An NV read started as a beer still finds the NV wine, and only it.
+        const nv = await activate(
+          newOnboardingActor(
+            randomUUID(),
+            db,
+            provider({
+              ...readOf(word, null),
+              defaults: { name: word, vintage: "NV" },
+            }),
+          ),
+        );
+        const nvDto = await nv.start(userCtx(owner, "r"), { itemType: "BEER" });
+        expect(ids(nvDto.defaults)).toEqual([rouge]);
+
+        const plain = await activate(
+          newOnboardingActor(
+            randomUUID(),
+            db,
+            provider({ ...readOf("", "BEER"), defaults: { style: "ALE" } }),
+          ),
+        );
+        const none = await plain.start(userCtx(owner, "r"), {
+          itemType: "BEER",
+        });
+        expect(JSON.parse(none.defaults ?? "{}")).not.toHaveProperty(
+          CATALOG_CANDIDATES_KEY,
+        );
+      });
+    });
+
+    it("wines are offered only at the read's vintage: dated with dated, NV with NV, nothing without one", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const maker = await seedUser(db);
+        const word = `Quillet${randomUUID().slice(0, 6)}`;
+        const reserva19 = await seedItem(
+          db,
+          "WINE",
+          `${word} Reserva`,
+          maker,
+          "2019-01-01",
+        );
+        const crianza19 = await seedItem(
+          db,
+          "WINE",
+          `${word} Crianza`,
+          maker,
+          "2019-01-01",
+        );
+        const reserva18 = await seedItem(
+          db,
+          "WINE",
+          `${word} Reserva`,
+          maker,
+          "2018-01-01",
+        );
+        const brut = await seedItem(db, "WINE", `${word} Brut`, maker, null);
+        const startWith = async (vintage: string | undefined) => {
+          const actor = await activate(
+            newOnboardingActor(
+              randomUUID(),
+              db,
+              provider({
+                ...readOf(word, null),
+                raw: JSON.stringify({ labelItemType: "WINE" }),
+                detectedItemType: "WINE",
+                defaults: {
+                  name: word,
+                  ...(vintage === undefined ? {} : { vintage }),
+                },
+              }),
+            ),
+          );
+          return ids(
+            (await actor.start(userCtx(owner, "r"), { itemType: "WINE" }))
+              .defaults,
+          );
+        };
+        expect(await startWith("2019")).toEqual([reserva19, crianza19].sort());
+        expect(await startWith("2018-01-01")).toEqual([reserva18]);
+        expect(await startWith("NV")).toEqual([brut]);
+        expect(await startWith(undefined)).toEqual([]);
+      });
+    });
+
+    it("saving the draft's own fields answers None of these, and a re-read keeps that answer", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const { word } = await seedCatalog(db);
+        const id = randomUUID();
+        const actor = await activate(
+          newOnboardingActor(id, db, provider(readOf(word, "BEER"))),
+        );
+        await actor.start(userCtx(owner, "r"), { itemType: "BEER" });
+
+        // A stranger cannot answer it: absent, and nothing changes.
+        const stranger = await seedUser(db);
+        await expect(
+          actor.saveDraft(userCtx(stranger, "w"), {
+            fields: {},
+            confirmedFields: [],
+            vintageAnswer: "UNANSWERED",
+          }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(
+          onboardingCandidatesOf(
+            (await actor.get(userCtx(owner, "r"))).defaults,
+          ).length,
+        ).toBe(3);
+
+        const saved = await actor.saveDraft(userCtx(owner, "w"), {
+          fields: { name: "My own beer" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(saved.status).toBe("NEEDS_DETAILS");
+        expect(JSON.parse(saved.defaults ?? "{}")).toMatchObject({
+          name: word,
+          [CATALOG_CANDIDATES_KEY]: [],
+        });
+        expect(toFinishReasonOf(saved, false)).toBe("UNFINISHED");
+
+        await actor.reprocess(systemCtx("job-turn"), {});
+        const reread = await actor.get(userCtx(owner, "r"));
+        expect(JSON.parse(reread.defaults ?? "{}")).toMatchObject({
+          [CATALOG_CANDIDATES_KEY]: [],
+        });
+        expect(reread.status).toBe("NEEDS_DETAILS");
+      });
+    });
+
+    it("an open session without a lookup gets one from a re-read", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const { word } = await seedCatalog(db);
+        const id = randomUUID();
+        // Started before candidates existed: a read with no lookup stored.
+        await db.execute(sql`
+        insert into public.item_onboardings (id, user_id, item_type, status, defaults)
+        values (${id}::uuid, ${owner}::uuid, 'BEER', 'COMPLETED',
+                ${JSON.stringify({ name: "old" })}::jsonb)
+      `);
+        const actor = await activate(
+          newOnboardingActor(id, db, provider(readOf(word, "BEER"))),
+        );
+        await actor.reprocess(systemCtx("job-turn"), {});
+        const dto = await actor.get(userCtx(owner, "r"));
+        expect(onboardingCandidatesOf(dto.defaults).length).toBe(3);
       });
     });
   },

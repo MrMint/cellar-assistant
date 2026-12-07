@@ -4439,6 +4439,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "backLabelImageId", type: { kind: "SCALAR", name: "ID" } },
           { name: "barcode", type: { kind: "SCALAR", name: "String" } },
           { name: "barcodeType", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "candidates",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "OnboardingCandidateConnection" },
+            },
+          },
           { name: "cellarId", type: { kind: "SCALAR", name: "ID" } },
           { name: "confidence", type: { kind: "SCALAR", name: "Float" } },
           {
@@ -4510,6 +4517,21 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "ENUM", name: "VintageAnswer" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ItemOnboardingCandidateResolution",
+        fields: [
+          { name: "item", type: { kind: "INTERFACE", name: "Item" } },
+          {
+            name: "onboarding",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ItemOnboarding" },
             },
           },
         ],
@@ -5921,6 +5943,16 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "resolveItemOnboardingCandidate",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "UNION",
+                name: "ResolveItemOnboardingCandidateResult",
+              },
+            },
+          },
+          {
             name: "restoreCellarItem",
             type: {
               kind: "NON_NULL",
@@ -6345,6 +6377,76 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "INTERFACE", name: "ActorError" },
           { kind: "INTERFACE", name: "Error" },
         ],
+      },
+      {
+        kind: "OBJECT",
+        name: "OnboardingCandidate",
+        fields: [
+          {
+            name: "confidence",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+          {
+            name: "item",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "INTERFACE", name: "Item" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "OnboardingCandidateConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "OnboardingCandidateEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "OnboardingCandidateEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "OnboardingCandidate" },
+            },
+          },
+        ],
+        interfaces: [],
       },
       {
         kind: "UNION",
@@ -10241,6 +10343,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "BudgetExceededError" },
           { kind: "OBJECT", name: "ConflictError" },
           { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "ResolveItemOnboardingCandidateResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "ItemOnboardingCandidateResolution" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
