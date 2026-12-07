@@ -248,7 +248,9 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
         status: "COMPLETED",
         defaults: {
           ...read,
-          catalogCandidates: [{ type: "WINE", id: randomUUID(), confidence: 1 }],
+          catalogCandidates: [
+            { type: "WINE", id: randomUUID(), confidence: 1 },
+          ],
         },
       });
       // "None of these" (`[]`) leaves the draft to the other reasons.

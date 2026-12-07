@@ -61,9 +61,7 @@ export type ResolveOnboardingResultDto = {
 const UUID_SHAPE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const parsedObject = (
-  defaults: unknown,
-): Record<string, unknown> | null => {
+const parsedObject = (defaults: unknown): Record<string, unknown> | null => {
   let value: unknown = defaults;
   if (typeof defaults === "string") {
     try {

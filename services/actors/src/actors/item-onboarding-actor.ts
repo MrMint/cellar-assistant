@@ -119,6 +119,7 @@ import {
   isVintageAnswer,
   itemActorId,
   itemAttributeKeys,
+  NON_VINTAGE,
   normalizeBrandName,
   ONBOARDING_CANDIDATES_MAX,
   type OnboardingCandidateDto,
@@ -374,6 +375,61 @@ type LookAlikeRow = {
   readonly item_id: string;
   readonly name: string;
   readonly score: number;
+  /** The item's vintage column as text (`2015-01-01`, `2015`), or `null`. */
+  readonly vintage?: string | null;
+};
+
+/**
+ * The read's key for each kind's vintage, and the item column it compares
+ * with — `null` for the two kinds with no vintage. The client's quick-add
+ * (`OnboardingWizard/catalog-match.ts`, `VINTAGE_KEY`) uses the same table.
+ */
+const VINTAGE_READ_KEY: Readonly<Record<ItemType, string | null>> = {
+  WINE: "vintage",
+  BEER: "vintage",
+  SPIRIT: "vintage",
+  SAKE: "vintageYear",
+  COFFEE: null,
+  TEA: null,
+};
+
+const NON_VINTAGE_TEXT = /^(n\.?\s*v\.?|non[-\s]?vintage|multi[-\s]?vintage)$/i;
+
+/** A year, or "NV" — `undefined` for anything else (catalog-match's `vintageOf`). */
+const vintageOf = (value: unknown): string | undefined => {
+  if (typeof value === "number" && Number.isInteger(value)) {
+    return vintageOf(String(value));
+  }
+  if (typeof value !== "string") return undefined;
+  if (NON_VINTAGE_TEXT.test(value.trim())) return NON_VINTAGE;
+  const year = value.trim().slice(0, 4);
+  return /^\d{4}$/.test(year) ? year : undefined;
+};
+
+/**
+ * MC-whichone's vintage rule, the client's `sameVintage` (catalog-match.ts):
+ * the same year, or both NV — NV is never a dated bottle, nor a dated one NV.
+ * A wine's `NULL` vintage is NV (X19), and a wine read with no vintage at all
+ * matches nothing: it is not evidence the bottle is the NV one. A beer,
+ * spirit or sake also matches when neither side has one; coffee and tea
+ * have no vintage to compare.
+ */
+export const sameVintage = (
+  type: ItemType,
+  read: Record<string, unknown>,
+  itemVintage: string | null | undefined,
+): boolean => {
+  const key = VINTAGE_READ_KEY[type];
+  if (key === null) return true;
+  const ours = vintageOf(read[key]);
+  if (type === "WINE" && ours === undefined) return false;
+  const theirs =
+    itemVintage === null || itemVintage === undefined
+      ? type === "WINE"
+        ? NON_VINTAGE
+        : undefined
+      : vintageOf(itemVintage);
+  return ours === theirs;
 };
 
 const normalisedName = (name: string): string =>
@@ -423,6 +479,7 @@ export const pickCandidates = (
  */
 const lookAlikes = async (
   tx: DbOrTx,
+  read: Record<string, unknown>,
   readName: string,
   types: readonly ItemType[],
 ): Promise<OnboardingCandidateDto[]> => {
@@ -436,6 +493,7 @@ const lookAlikes = async (
     types.map(
       (type) => sql`
         select ${type}::text as item_type, t.id::text as item_id, t.name as name,
+               ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
                ((strict_word_similarity(${name}, t.name)
                  + similarity(${name}, t.name)) / 2)::float8 as score
         from ${ITEM_TABLES[type]} t
@@ -444,11 +502,18 @@ const lookAlikes = async (
     sql` union all `,
   );
   const { rows } = await tx.execute<LookAlikeRow>(sql`
-    select item_type, item_id, name, score from (${arms}) look_alikes
+    select item_type, item_id, name, vintage, score from (${arms}) look_alikes
     order by score desc, name asc, item_id asc
-    limit ${ONBOARDING_CANDIDATES_MAX * 4}
+    limit ${ONBOARDING_CANDIDATES_MAX * 8}
   `);
-  return pickCandidates(name, rows);
+  return pickCandidates(
+    name,
+    rows.filter(
+      (row) =>
+        isItemType(row.item_type) &&
+        sameVintage(row.item_type, read, row.vintage),
+    ),
+  );
 };
 
 /**
@@ -472,7 +537,7 @@ const withCandidates = async (
       : detected === null
         ? ITEM_TYPES
         : [detected];
-  const candidates = await lookAlikes(tx, name, types);
+  const candidates = await lookAlikes(tx, defaults, name, types);
   return {
     ...defaults,
     [CATALOG_CANDIDATES_KEY]: candidates.map((candidate) => ({
