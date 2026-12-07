@@ -252,11 +252,15 @@ export async function run(
   );
 }
 
-/** Poll until `check` passes, for rows the outbox writes a moment later. */
+/**
+ * Poll until `check` passes, for rows the outbox writes a moment later. 60 s by default: at load
+ * average ~35-50 (measured 2026-12-06) an item create took longer than 20 s to deliver and `scale`
+ * died with "timed out waiting for item …".
+ */
 export async function eventually(
   check: () => Promise<boolean>,
   what: string,
-  timeoutMs = 20_000,
+  timeoutMs = 60_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

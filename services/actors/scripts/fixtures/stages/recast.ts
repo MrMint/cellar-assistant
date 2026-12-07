@@ -41,8 +41,11 @@ import { deflateSync } from "node:zlib";
 import { daysAgo, fixtureId, gql, run } from "../lib/api.ts";
 import {
   befriend,
+  seedAiGuess,
+  seedOpenedBottle,
   seedPlaceBrands,
   seedToFinish,
+  seedVisitedUnranked,
   unfriendAll,
 } from "../lib/boards-seed.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
@@ -353,7 +356,8 @@ async function stepScans(me: string): Promise<void> {
 /**
  * `--only unfriend`: "items, no friends" (A37) on top of full. `--only befriend`: "friends, no
  * friend activity" (A39) on top of first-run. With no flag, the recast states and the phase 5A
- * additions (To finish rows, makers with places).
+ * additions (To finish rows, makers with places) and the fix round's (visited-unranked places, an
+ * opened Ridge bottle, an AI guess on Ridge's variety).
  */
 export function recastMode(
   argv: readonly string[],
@@ -383,6 +387,12 @@ async function main(): Promise<void> {
   await stepScans(me);
   await seedToFinish(ME);
   console.log(`[recast] makers linked to places: ${await seedPlaceBrands(ME)}`);
+  console.log(
+    `[recast] visited, unranked: ${(await seedVisitedUnranked(ME)).join(", ")}`,
+  );
+  console.log(`[recast] Ridge bottle: ${await seedOpenedBottle(ME)}`);
+  await seedAiGuess(ME);
+  console.log("[recast] Ridge variety: an AI guess to check");
 }
 
 if (import.meta.main) await runStage("recast", main);

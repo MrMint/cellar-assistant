@@ -66,6 +66,30 @@ describe("placeholders from the cast", () => {
     );
   });
 
+  it("reads {brand:<name>} from an exported cast's brands (FI-14)", () => {
+    const exported = parseCast(
+      JSON.stringify({
+        ...cast,
+        brands: [
+          { id: "b-1", name: "Thornapple Ridge" },
+          { id: "b-2", name: "Alder Cellars" },
+        ],
+      }),
+    );
+    assert.equal(
+      fillPlaceholders("/makers/{brand:thornapple}", exported),
+      "/makers/b-1",
+    );
+    assert.throws(
+      () => resolvePlaceholder("brand", "Thornapple", cast),
+      /the cast has no brands list/,
+    );
+    assert.throws(
+      () => resolvePlaceholder("brand", "Oak", exported),
+      /no brand named "Oak"/,
+    );
+  });
+
   it("reads {scan:latest} from an exported cast's scans (H-8)", () => {
     const exported = parseCast(
       JSON.stringify({

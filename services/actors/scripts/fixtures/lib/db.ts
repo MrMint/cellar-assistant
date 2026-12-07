@@ -11,8 +11,20 @@ export { sql };
 type Db = ReturnType<typeof createDb>;
 let handle: Db | undefined;
 
+/**
+ * How long a stage waits for a connection. The service pool's 5 s (`POOL_SETTINGS`) is right for
+ * a request and wrong for a seed that runs while the stack has just restarted: at load average
+ * ~35-70 (measured 2026-12-06) `scale` and `db:seed` died on "Connection terminated due to
+ * connection timeout" and applied on a retry (FI-15).
+ */
+export const STAGE_CONNECT_TIMEOUT_MS = 60_000;
+
 export function db(): Db {
-  handle ??= createDb(env().databaseUrl);
+  if (handle === undefined) {
+    handle = createDb(env().databaseUrl);
+    // pg's Pool reads this at each connect, so setting it before the first query is enough.
+    handle.$client.options.connectionTimeoutMillis = STAGE_CONNECT_TIMEOUT_MS;
+  }
   return handle;
 }
 

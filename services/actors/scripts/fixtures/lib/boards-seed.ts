@@ -9,7 +9,7 @@
  * provider and the hour. This inserts the row the actor's failure leaves: status `FAILED`, the
  * viewer's own verified label photo, aimed at the viewer's own cellar.
  */
-import { fixtureId, gql, run } from "./api.ts";
+import { daysAgo, fixtureId, gql, run } from "./api.ts";
 import { db, exists, one, sql, userIdFor } from "./db.ts";
 import { uploadPhoto } from "./photos.ts";
 
@@ -310,4 +310,233 @@ export async function befriend(
     { requestId: sent?.id },
     "AcceptFriendRequestPayload",
   );
+}
+
+/* ── The fix round's additions to `full` (fx-seed, F-31) ──────────────────────────────── */
+
+/**
+ * D22 (H-31): places `me` has been to and not ranked, the leading "Been there, not ranked"
+ * section of a place list's add sheet (Q-47). `full` had none to mark: "Every place I've been,
+ * ranked" holds every approved place but the closed one and the addressless cart (measured
+ * 2026-12-06: 121 approved, 2 unranked). So these are new places, made by `me` through the API,
+ * approved as `recast`'s are, and marked visited with no rating.
+ */
+export const VISITED_UNRANKED = [
+  {
+    key: "place:tamarack",
+    name: "Tamarack Taproom",
+    categories: ["bar"],
+    street: "915 E Johnson St",
+    postcode: "53703",
+    lat: 43.0812,
+    lng: -89.3781,
+  },
+  {
+    key: "place:juniper-lane",
+    name: "Juniper Lane Wine Bar",
+    categories: ["wine_bar"],
+    street: "402 S Park St",
+    postcode: "53715",
+    lat: 43.0634,
+    lng: -89.4006,
+  },
+  {
+    key: "place:old-mill",
+    name: "Old Mill Cider House",
+    categories: ["bar"],
+    street: "1820 Monroe St",
+    postcode: "53711",
+    lat: 43.0668,
+    lng: -89.4187,
+  },
+] as const;
+
+/** Cellars-desktop item-pour (H-31): one Ridge bottle in Home Cellar, opened today, all left. */
+export const OPENED_BOTTLE = {
+  cellar: "Home Cellar",
+  wine: "Ridge Lytton Springs",
+  percentageRemaining: 100,
+} as const;
+
+/** Cellars-Pour edit-check (H-22, A14): the label read guessed Ridge's variety, unconfirmed. */
+export const AI_GUESS = {
+  wine: "Ridge Lytton Springs",
+  field: "variety",
+} as const;
+
+const RECORD_VISIT = gql`
+  mutation FixtureRecordVisit($input: RecordPlaceInteractionInput!) {
+    recordPlaceInteraction(input: $input) {
+      __typename
+      ... on PlaceInteraction { id }
+      ... on Error { message }
+    }
+  }
+`;
+const UPDATE_CELLAR_ITEM = gql`
+  mutation FixtureOpenBottle($cellarId: ID!, $cellarItemId: ID!, $input: UpdateCellarItemInput!) {
+    updateCellarItem(cellarId: $cellarId, cellarItemId: $cellarItemId, input: $input) {
+      __typename
+      ... on CellarItem { id }
+      ... on Error { message }
+    }
+  }
+`;
+
+/** The ids of `wanted` that are on one of `me`'s lists: a visited-unranked place must be on none. */
+export function rankedAmong(
+  wanted: readonly string[],
+  ranked: ReadonlySet<string>,
+): string[] {
+  return wanted.filter((id) => ranked.has(id));
+}
+
+/**
+ * An onboarding's `defaults` and `confirmed_fields` with `field` marked as the label read's guess
+ * ("check"), and no longer confirmed: what `Item.unconfirmedFields` reads (drafts-collection-actor
+ * `guessedFieldsOf` minus `confirmed_fields`). Every other key is kept.
+ */
+export function withGuess(
+  defaults: unknown,
+  confirmed: readonly string[],
+  field: string,
+): { defaults: Record<string, unknown>; confirmedFields: string[] } {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  const base = isObj(defaults) ? { ...defaults } : {};
+  const levels = isObj(base.fieldConfidence) ? { ...base.fieldConfidence } : {};
+  levels[field] = "check";
+  return {
+    defaults: { ...base, fieldConfidence: levels },
+    confirmedFields: confirmed.filter((f) => f !== field),
+  };
+}
+
+const CREATE_VISITED_PLACE = gql`
+  mutation FixtureCreateVisitedPlace($input: CreatePlaceInput!) {
+    createPlace(input: $input) {
+      __typename
+      ... on CreatePlacePayload { place { id } }
+      ... on Error { message }
+    }
+  }
+`;
+
+/** D22: VISITED_UNRANKED made (once), approved, and marked visited by `me` with no rating. */
+export async function seedVisitedUnranked(email: string): Promise<string[]> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  for (const p of VISITED_UNRANKED) {
+    const id = fixtureId(p.key);
+    if (!(await exists(sql`select 1 from places where id = ${id}::uuid`)))
+      await run(
+        email,
+        CREATE_VISITED_PLACE,
+        {
+          input: {
+            placeId: id,
+            name: p.name,
+            categories: p.categories,
+            location: { lat: p.lat, lng: p.lng },
+            streetAddress: p.street,
+            locality: "Madison",
+            region: "WI",
+            postcode: p.postcode,
+            countryCode: "US",
+          },
+        },
+        "CreatePlacePayload",
+      );
+    // The AI review's verdict, as recast writes it: a review job that runs later skips it.
+    await db().execute(sql`
+      update places
+         set review_status = 'approved', reviewed_at = coalesce(reviewed_at, now()), updated_at = now()
+       where id = ${id}::uuid and review_status is distinct from 'approved'
+    `);
+  }
+  const ids = VISITED_UNRANKED.map((p) => fixtureId(p.key));
+  const ranked = await db().execute<{ id: string }>(sql`
+    select distinct i.place_id::text as id from tier_list_items i
+      join tier_lists l on l.id = i.tier_list_id
+     where l.created_by_id = ${me}::uuid and i.place_id is not null
+  `);
+  const clash = rankedAmong(ids, new Set(ranked.rows.map((r) => r.id)));
+  if (clash.length > 0)
+    throw new Error(
+      `visited-unranked places are on a list: ${clash.join(", ")}`,
+    );
+  for (const id of ids)
+    await run(
+      email,
+      RECORD_VISIT,
+      { input: { placeId: id, isVisited: true } },
+      "PlaceInteraction",
+    );
+  return VISITED_UNRANKED.map((p) => p.name);
+}
+
+/** H-31: one Ridge bottle in `me`'s Home Cellar opened on the fixture day, 100% left. */
+export async function seedOpenedBottle(email: string): Promise<string> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const cellarId = await ownCellar(me, OPENED_BOTTLE.cellar);
+  const opened = await one<{ id: string }>(sql`
+    select ci.id from cellar_items ci join wines w on w.id = ci.wine_id
+     where ci.cellar_id = ${cellarId}::uuid and w.name = ${OPENED_BOTTLE.wine}
+       and ci.open_at is not null and ci.empty_at is null limit 1
+  `);
+  if (opened !== undefined) return "already open";
+  const bottle = await one<{ id: string }>(sql`
+    select ci.id from cellar_items ci join wines w on w.id = ci.wine_id
+     where ci.cellar_id = ${cellarId}::uuid and w.name = ${OPENED_BOTTLE.wine}
+       and ci.empty_at is null
+     order by ci.created_at, ci.id limit 1
+  `);
+  if (bottle === undefined)
+    throw new Error(
+      `no ${OPENED_BOTTLE.wine} bottle in ${OPENED_BOTTLE.cellar}`,
+    );
+  await run(
+    email,
+    UPDATE_CELLAR_ITEM,
+    {
+      cellarId,
+      cellarItemId: bottle.id,
+      input: {
+        openAt: daysAgo(0, 18).toISOString(),
+        percentageRemaining: OPENED_BOTTLE.percentageRemaining,
+      },
+    },
+    "CellarItem",
+  );
+  return "opened";
+}
+
+/**
+ * H-22: Ridge's variety as an unconfirmed AI guess for `me`. A direct write, like the FAILED
+ * onboarding above: only the label-reading model (`ItemOnboardingActor`) writes `defaults`, so the
+ * API offers no way to set one. The row is the wine's own onboarding, which must be `me`'s.
+ */
+export async function seedAiGuess(email: string): Promise<void> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const row = await one<{
+    id: string;
+    userId: string;
+    defaults: unknown;
+    confirmed: string[];
+  }>(sql`
+    select o.id, o.user_id as "userId", o.defaults, o.confirmed_fields as confirmed
+      from wines w join item_onboardings o on o.id = w.item_onboarding_id
+     where w.name = ${AI_GUESS.wine} and w.created_by_id = ${me}::uuid
+     order by w.created_at limit 1
+  `);
+  if (row === undefined)
+    throw new Error(`no ${AI_GUESS.wine} of ${email}'s with an onboarding`);
+  if (row.userId !== me)
+    throw new Error(`${AI_GUESS.wine}'s onboarding is not ${email}'s`);
+  const next = withGuess(row.defaults, row.confirmed ?? [], AI_GUESS.field);
+  await db().execute(sql`
+    update item_onboardings
+       set defaults = ${JSON.stringify(next.defaults)}::jsonb,
+           confirmed_fields = array_remove(confirmed_fields, ${AI_GUESS.field})
+     where id = ${row.id}::uuid
+  `);
 }

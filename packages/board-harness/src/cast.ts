@@ -9,6 +9,7 @@
 //   {place:<name>}           a place's id, by name
 //   {recipe:<name>}          a recipe's id, by name
 //   {user:<key>}             a user's id, by key
+//   {brand:<name>}           a maker's id, by name (the cast's `brands`)
 //   {scan:latest}            the newest scan's id (the cast's `scans`; {scan:<owner>/latest} narrows by owner)
 //
 // Names match ignoring case, with a curly apostrophe read as a straight one: exactly, else a unique
@@ -48,6 +49,8 @@ export interface Cast {
   readonly places: readonly { id: string; name: string }[];
   readonly recipes: readonly { id: string; name: string }[];
   readonly counts: Readonly<Record<string, number>>;
+  /** Makers, by name (`/makers/{brand:…}`). Absent in an older cast. */
+  readonly brands?: readonly { id: string; name: string }[];
   /** The fixture users' menu scans (MC-cast, FR-5); `owner` is a user key. Absent in an older cast. */
   readonly scans?: readonly {
     id: string;
@@ -75,6 +78,7 @@ export function parseCast(text: string, name = "cast"): Cast {
     "places",
     "recipes",
     "scans",
+    "brands",
   ]) {
     if (c[list] !== undefined && !Array.isArray(c[list]))
       throw new Error(`${name}: ${list} is a list`);
@@ -91,6 +95,7 @@ export function parseCast(text: string, name = "cast"): Cast {
     recipes: (c.recipes as Cast["recipes"]) ?? [],
     counts: (c.counts as Cast["counts"]) ?? {},
     ...(Array.isArray(c.scans) ? { scans: c.scans as Cast["scans"] } : {}),
+    ...(Array.isArray(c.brands) ? { brands: c.brands as Cast["brands"] } : {}),
   };
 }
 
@@ -138,6 +143,12 @@ export function resolvePlaceholder(
       return pickOne(cast.places, a, (p) => p.name, "place").id;
     case "recipe":
       return pickOne(cast.recipes, a, (r) => r.name, "recipe").id;
+    case "brand":
+      if (cast.brands === undefined)
+        throw new Error(
+          "the cast has no brands list: re-export it with `bun run dev:fixture --export-cast`",
+        );
+      return pickOne(cast.brands, a, (b) => b.name, "brand").id;
     case "user":
       return pickOne(cast.users, a, (u) => u.key, "user").id;
     case "cellar":

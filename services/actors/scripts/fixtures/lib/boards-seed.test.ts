@@ -10,8 +10,11 @@ import {
   failedOnboardingRow,
   friendsOf,
   PLACE_BRANDS,
+  rankedAmong,
   TO_FINISH_DRAFTS,
   TO_FINISH_FAILED,
+  VISITED_UNRANKED,
+  withGuess,
 } from "./boards-seed.ts";
 import { PHOTOS_DIR } from "./photos.ts";
 
@@ -95,5 +98,35 @@ describe("the data", () => {
   it("links each place to one maker", () => {
     const places = PLACE_BRANDS.map((p) => p.place);
     expect(new Set(places).size).toBe(places.length);
+  });
+});
+
+describe("the fix round's additions (F-31)", () => {
+  it("names three distinct new places, each with an address (D22)", () => {
+    expect(VISITED_UNRANKED).toHaveLength(3);
+    expect(new Set(VISITED_UNRANKED.map((p) => p.name)).size).toBe(3);
+    expect(new Set(VISITED_UNRANKED.map((p) => p.key)).size).toBe(3);
+    for (const p of VISITED_UNRANKED) expect(p.street).not.toBe("");
+  });
+
+  it("refuses a visited place that is already ranked", () => {
+    expect(rankedAmong(["a", "b", "c"], new Set(["b", "z"]))).toEqual(["b"]);
+    expect(rankedAmong(["a"], new Set())).toEqual([]);
+  });
+
+  it("marks one field a guess, keeps the rest, and unconfirms it (A14)", () => {
+    const out = withGuess(
+      { name: "Ridge", fieldConfidence: { country: "sure" } },
+      ["name", "variety"],
+      "variety",
+    );
+    expect(out.defaults).toEqual({
+      name: "Ridge",
+      fieldConfidence: { country: "sure", variety: "check" },
+    });
+    expect(out.confirmedFields).toEqual(["name"]);
+    expect(withGuess(null, [], "variety").defaults).toEqual({
+      fieldConfidence: { variety: "check" },
+    });
   });
 });
