@@ -3914,6 +3914,19 @@ type MapEntryEdge {
   node: MapEntry!
 }
 
+type MapInViewConnection {
+  edges: [MapInViewEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type MapInViewEdge {
+  cursor: String!
+  node: MapPlace!
+}
+
 """
 One place marker. Thirteen fields, every one of them read by the marker renderer (§2.4); the address and contact block lives on `Place` and is fetched by id when the drawer opens.
 """
@@ -5749,6 +5762,36 @@ type Query {
     visitStatus: VisitStatusFilter
   ): QueryMapBrowseResult!
 
+  """
+  The map's "In view" rows and count for a box (MapActor.inView), from the same predicate the `/tiles/places` vector tiles are drawn from: `totalCount` equals the sum of the tiles' cluster counts and points over that box. Best first (rating, then rating count). Signed-in only; a `tierListIds` filter is reduced to the lists the viewer may see and returns nothing if none of them are.
+  """
+  mapInView(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+    bounds: MapBoundsInput!
+
+    """`places.categories` values, already mapped from types."""
+    categories: [String!]
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+    minRating: Float
+    tierListIds: [ID!]
+    visitStatus: VisitStatusFilter
+  ): QueryMapInViewResult!
+
   """The signed-in viewer, or null for an anonymous request."""
   me: Viewer
 
@@ -6359,6 +6402,8 @@ type QueryItemSuccess {
 union QueryLovedRecipesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipeConnection | ValidationError
 
 union QueryMapBrowseResult = BudgetExceededError | ConflictError | ForbiddenError | MapEntryConnection | NotFoundError | ValidationError
+
+union QueryMapInViewResult = BudgetExceededError | ConflictError | ForbiddenError | MapInViewConnection | NotFoundError | ValidationError
 
 union QueryMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 

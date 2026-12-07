@@ -273,3 +273,62 @@ builder.queryField("mapBrowse", (t) =>
     },
   }),
 );
+
+/* -------------------------------------------------------------------------- */
+/* Query.mapInView (MC-tiles, L30)                                             */
+/* -------------------------------------------------------------------------- */
+
+const MapInViewConnection = builder.connectionObject(
+  { type: MapPlaceType, name: "MapInViewConnection" },
+  { name: "MapInViewEdge" },
+);
+
+builder.queryField("mapInView", (t) =>
+  t.field({
+    type: MapInViewConnection,
+    description:
+      'The map\'s "In view" rows and count for a box (MapActor.inView), ' +
+      "from the same predicate the `/tiles/places` vector tiles are drawn " +
+      "from: `totalCount` equals the sum of the tiles' cluster counts and " +
+      "points over that box. Best first (rating, then rating count). " +
+      "Signed-in only; a `tierListIds` filter is reduced to the lists the " +
+      "viewer may see and returns nothing if none of them are.",
+    errors: {},
+    args: {
+      ...t.arg.connectionArgs(),
+      bounds: t.arg({ type: MapBoundsInput, required: true }),
+      categories: t.arg.stringList({
+        required: false,
+        description: "`places.categories` values, already mapped from types.",
+      }),
+      minRating: t.arg.float({ required: false }),
+      tierListIds: t.arg.idList({ required: false }),
+      visitStatus: t.arg({ type: VisitStatusEnum, required: false }),
+    },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) {
+        throw new ForbiddenError("sign in to browse the map");
+      }
+      return connectionFromPage(
+        await context.actor(MapActorDescriptor, mapActorId(viewerId)).inView(
+          {
+            bounds: {
+              west: args.bounds.west,
+              south: args.bounds.south,
+              east: args.bounds.east,
+              north: args.bounds.north,
+            },
+            filters: {
+              categories: args.categories ?? null,
+              minRating: args.minRating ?? null,
+              tierListIds: args.tierListIds?.map(String) ?? null,
+              visitStatus: args.visitStatus ?? null,
+            },
+          },
+          toPageArgs(args),
+        ),
+      );
+    },
+  }),
+);
