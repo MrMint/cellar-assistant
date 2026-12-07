@@ -521,25 +521,30 @@ export const FriendsClient = () => {
         />
         <InviteFriendButton variant="outline" className="shrink-0" />
       </div>
-      {desktop ? (
-        <div className="grid grid-cols-[minmax(0,340px)_minmax(0,1fr)] items-start gap-6">
-          {list}
-          {selectedId !== null && !searching && (
-            <div data-slot="friend-pane" className="min-w-0">
-              <FriendPane
-                key={selectedId}
-                userId={selectedId}
-                onRemoved={() => {
-                  setChosen(null);
-                  refreshLists();
-                }}
-              />
-            </div>
-          )}
-        </div>
-      ) : (
-        list
-      )}
+      {/* One tree on both sides of the breakpoint: `desktop` is false on the
+          first render and turns true after mount, and swapping the list's
+          parent then remounted it, dropping what was typed (F-39). */}
+      <div
+        className={cn(
+          desktop
+            ? "grid grid-cols-[minmax(0,340px)_minmax(0,1fr)] items-start gap-6"
+            : "contents",
+        )}
+      >
+        {list}
+        {desktop && selectedId !== null && !searching && (
+          <div data-slot="friend-pane" className="min-w-0">
+            <FriendPane
+              key={selectedId}
+              userId={selectedId}
+              onRemoved={() => {
+                setChosen(null);
+                refreshLists();
+              }}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 };

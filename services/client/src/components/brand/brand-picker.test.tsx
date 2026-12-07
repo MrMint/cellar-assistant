@@ -232,6 +232,22 @@ describe("BrandPicker (free-solo combobox)", () => {
     assert.equal(label?.getAttribute("for"), input.id);
   });
 
+  test("a maker word labels the whole picker, not just the field (F-36, L19)", async () => {
+    const input = await mount(answering("Viet", ["Vietti"]), "Winery");
+    assert.equal(input.getAttribute("placeholder"), "Search or type a winery…");
+    await typeInto(input, "Viet");
+    await settle();
+    assert.equal(
+      document.querySelector('[role="listbox"]')?.getAttribute("aria-label"),
+      "Wineries",
+    );
+    assert.match(
+      container.textContent ?? "",
+      /will be added as a new winery\./,
+    );
+    assert.doesNotMatch(container.textContent ?? "", /brand/i);
+  });
+
   test("Clear search shows only when nothing matched, and empties the box (H-134)", async () => {
     const some = await mount(answering("Viet", ["Vietti"]));
     await typeInto(some, "Viet");

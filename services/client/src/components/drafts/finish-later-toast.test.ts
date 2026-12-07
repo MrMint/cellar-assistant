@@ -37,4 +37,18 @@ describe("the Finish later toast's action (F-21)", () => {
     assert.ok(source.includes("finishLaterToast("), "uses finishLaterToast");
     assert.ok(!source.includes('actionLabel: "Open"'), 'says "Open"');
   });
+
+  test("Add passes where it lands, so no cellar means no View (F-35)", () => {
+    const source = readFileSync(
+      new URL("../common/OnboardingWizard/ItemOnboarding.tsx", import.meta.url),
+      "utf8",
+    );
+    const call = source.slice(source.indexOf("finishLaterToast({"));
+    assert.match(
+      call.slice(0, call.indexOf("});")),
+      /landsOn/,
+      "finishLaterToast is told where the app lands",
+    );
+    assert.match(source, /action === null/, "a null action shows no View");
+  });
 });

@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { IconButton } from "@/components/app/IconButton";
@@ -187,7 +188,8 @@ function ReviewState({
     }
     // Close first, then leave once the sheet's Back has landed: a replace in
     // the same tick is undone by that Back, and the page stays (F-45).
-    setConfirming(false);
+    // Commit the close before afterHistorySettles' deferred replace (F-37).
+    flushSync(() => setConfirming(false));
     notify(`Deleted ${placeName}`, { tone: "success" });
     afterHistorySettles(() => navigate.replace("/map"));
   };
