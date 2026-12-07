@@ -210,7 +210,9 @@ const click = async (el: HTMLElement) => {
 };
 const footer = () => {
   const found = [...document.querySelectorAll("button")].find((el) =>
-    /^(Add \d+ (wine|place)|Pick what to add)/.test(el.textContent?.trim() ?? ""),
+    /^(Add \d+ (wine|place)|Pick what to add)/.test(
+      el.textContent?.trim() ?? "",
+    ),
   );
   if (found === undefined) throw new Error("no footer action");
   return found;

@@ -291,7 +291,9 @@ export function FavoritesClient({
           onTypesChange={setTypes}
         />
       </div>
-      {list.failure !== null && <ApiError error={list.failure} title="Favorites" />}
+      {list.failure !== null && (
+        <ApiError error={list.failure} title="Favorites" />
+      )}
       <VirtualGrid
         items={items}
         totalCount={virtualTotal(list)}

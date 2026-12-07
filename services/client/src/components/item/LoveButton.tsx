@@ -57,7 +57,10 @@ export function LoveButton({
     value: isFavorite,
     commit,
     onError: (message) =>
-      notify("Couldn’t update Favorites", { tone: "error", description: message }),
+      notify("Couldn’t update Favorites", {
+        tone: "error",
+        description: message,
+      }),
   });
 
   return (

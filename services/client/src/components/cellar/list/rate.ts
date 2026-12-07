@@ -224,9 +224,7 @@ export function useBottleKeyWrites(
         }
         settle(bottle.itemId, "favorite", token);
         notify(
-          next
-            ? `Favorited · ${bottle.name}`
-            : `Unfavorited · ${bottle.name}`,
+          next ? `Favorited · ${bottle.name}` : `Unfavorited · ${bottle.name}`,
         );
         refresh();
       });

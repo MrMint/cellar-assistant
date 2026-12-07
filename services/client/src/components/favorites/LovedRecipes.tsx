@@ -77,7 +77,9 @@ export function LovedRecipes({
       <AppBar title="Favorites" parent="/me" />
       <LovedSubtitle counts={counts} />
       <LovedSegment value="recipes" />
-      {list.failure !== null && <ApiError error={list.failure} title="Favorites" />}
+      {list.failure !== null && (
+        <ApiError error={list.failure} title="Favorites" />
+      )}
       {list.rows.length === 0 && list.failure === null ? (
         <EmptyState
           illustration={<Love aria-hidden strokeWidth={1.5} />}
