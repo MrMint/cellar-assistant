@@ -586,9 +586,11 @@ function RowBody({
       </Link>
     );
   }
-  if (row.kind === "which") {
+  if (row.kind === "which" || row.draft.reason === "UNKNOWN_KIND") {
     // MC-whichone-sheet: until capresult's WhichOneSheet merges, the capture
-    // sheet answers `Which one?`.
+    // sheet answers `Which one?`. A read that named no kind goes there too:
+    // `saveDraft` cannot change a draft's kind, so the draft sheet could
+    // only land it as the kind it was started with (no surprise actions).
     return (
       <Link
         href={resumeHref(row)}

@@ -390,6 +390,13 @@ describe("NeedsDetailsScreen", () => {
           { ...DRAFTS[1], reason: "FAILED_PHOTO" } as (typeof DRAFTS)[number],
           DRAFTS[2] as (typeof DRAFTS)[number],
           { ...DRAFTS[0], reason: "WHICH_ONE" } as (typeof DRAFTS)[number],
+          {
+            ...DRAFTS[0],
+            id: "55555555-5555-4555-8555-555555555555",
+            displayName: "Amber bottle",
+            draftFields: { name: "Amber bottle" },
+            reason: "UNKNOWN_KIND",
+          } as (typeof DRAFTS)[number],
         ]}
         endCursor={null}
         failed={false}
@@ -399,6 +406,7 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual(rowTitles(), [
       "Hillside Garnacha",
       "Morning Field",
+      "Amber bottle",
       "Too blurry to read",
     ]);
     const links = [
@@ -408,6 +416,9 @@ describe("NeedsDetailsScreen", () => {
     ].map((a) => a.getAttribute("href"));
     assert.deepEqual(links, [
       `/add?draft=${GARNACHA_ID}&type=WINE`,
+      // What is it? with no kind read: the capture sheet, never a landing
+      // as the kind the draft was started with.
+      "/add?draft=55555555-5555-4555-8555-555555555555&type=WINE",
       "/add?cellar=c-lake",
     ]);
     assert.match(document.body.textContent ?? "", /Which one\? · Today/);
