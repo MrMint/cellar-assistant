@@ -213,3 +213,9 @@ Global keys are Home-desktop's: G H, G C, G L, G M, G P, /, N (Add), ?, Esc. No 
   in `full`.
 - **D18:** every count line reads bottles. **D15:** a disabled button is `raised` with an `ink-3` label (Make cellar
   in index-new). **Rail:** Add box 48×44, hover `raised` plus a dash ring, pressed `sel` (D6).
+
+## Sweep 2 (2026-12-06)
+
+- **NV (D21).** Billecart-Salmon Brut Rosé is the seed's non-vintage bottle: wherever this board draws its meta, it
+  reads "NV" (e.g. "NV · Champagne"), never blank or "–".
+  The table's Vintage cell reads "NV" and the pane's meta "NV · Champagne · Billecart-Salmon".

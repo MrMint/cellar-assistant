@@ -299,7 +299,7 @@ use a static offset class (`at`) on the scroller. The live app scrolls.
 
 - **Tab bar (RA-18 (1)).** Five slots, copied from kit-rules `tab-bar`: Home · Cellars · ＋ · Lists · Map, 64 + 34 px. The lit tab has a `sel` pill behind its glyph, a 700 ink label and `aria-current="page"`; the pill parts from the bar at only about 1.5:1, so the label weight and `aria-current` carry the state. Each tab is a link.
 - **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
-- **Lit tab.** Cellars, on the cellar page and on To finish. ＋ is named "Add, into Home Cellar". The cellar page is pushed, so it has no Me avatar.
+- **Lit tab.** Cellars on the cellar page; Home on To finish, which lives under Home (FI-13, sweep2; as on Add-desktop and in the app's nav). Cellars from To finish closes it and shows the cellar. ＋ is named "Add, into Home Cellar". The cellar page is pushed, so it has no Me avatar.
 - **More and Me.** The More and Me slots are gone; More's rows moved to their areas and Me is the avatar on a tab root (RA-18).
 - **Brew… (loose end).** An open coffee's ghost verb is `Brew…`; it opens the Pour sheet in grams, as on Cellars-Pour. An open beer has no verb.
 
@@ -326,3 +326,9 @@ This section rules over anything above it that disagrees.
 
 New state: `resume-typed-new` (prop `start`), route null like `resume-typed`.
 
+
+## Sweep 2 (2026-12-06)
+
+- **Lit tab (FI-13).** Home on To finish; Cellars on the cellar page (see Round 8 sweep).
+- **NV (D21).** Billecart-Salmon Brut Rosé, the seed's non-vintage bottle, reads "NV · Champagne" on the shelf. The
+  board marks NV by id (`NV_IDS`) until the cast carries a flag; a null vintage alone is not NV.
