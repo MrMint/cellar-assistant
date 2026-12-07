@@ -255,7 +255,7 @@ kbd.kc{font-family:inherit}
 
 /* ---- overlays ---- */
 .scrim{position:absolute;inset:0;background:var(--scrim);z-index:10}
-.pop{position:absolute;width:280px;z-index:12;padding:6px;background:var(--raised);border-radius:var(--r-l);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--edge-2)}
+.pop{position:absolute;width:280px;z-index:12;display:flex;flex-direction:column;padding:6px;background:var(--raised);border-radius:var(--r-l);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--edge-2)}
 .opt{position:relative;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:var(--r-m);color:var(--ink)}
 .opt .t-body{flex:1}
 .opt.hov{background:var(--sel)}
@@ -312,7 +312,7 @@ kbd.kc{font-family:inherit}
 </helmet>
 
 <div class="app {{themeCls}}" style="width: 1440px; height: 900px">
-<nav class="rail" aria-label="Main"><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="lb">Home</span></a><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="lb">Cellars</span></a><button class="ri add" aria-label="Add, into Home Cellar"><span class="ab"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span class="lb" aria-hidden="true">Add</span></button><a href="#" class="ri on" aria-current="page"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="lb">Lists</span></a><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="lb">Map</span></a><span class="rfoot"><button class="ri {{rl.keysCls}}" aria-haspopup="dialog" aria-keyshortcuts="?"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M19 10h0M7 14h10"></path></svg></span><span class="lb">Keys</span></button><a href="#" class="ri me" aria-label="Me, 1 friend request"><span class="tg"><span class="ava" aria-hidden="true">T</span><span class="badge num" aria-hidden="true">1</span></span><span class="lb" aria-hidden="true">Me</span></a></span></nav>
+<nav class="rail" aria-label="Main"><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="lb">Home</span></a><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="lb">Cellars</span></a><button class="ri add" aria-label="Add, into Home Cellar"><span class="ab"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span class="lb" aria-hidden="true">Add</span></button><a href="#" class="ri on" aria-current="page"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="lb">Lists</span></a><a href="#" class="ri"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="lb">Map</span></a><span class="rfoot"><button class="ri {{rl.keysCls}}" aria-haspopup="dialog" aria-keyshortcuts="?"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M19 10h0M7 14h10"></path></svg></span><span class="lb">Keys</span></button><a href="#" class="ri me" aria-label="{{meAria}}"><span class="tg"><span class="ava" aria-hidden="true">T</span><sc-if value="{{meBadge}}" hint-placeholder-val="{{true}}"><span class="badge num" aria-hidden="true">1</span></sc-if></span><span class="lb" aria-hidden="true">Me</span></a></span></nav>
 <main class="main">
 <sc-if value="{{isIx}}" hint-placeholder-val="{{false}}">
 <header class="dh"><h1 class="dt">Lists</h1><span class="sp"></span>
@@ -578,7 +578,7 @@ class Component extends DCLogic {
     const light = this.props.theme === 'light';
     const isIx = /^index/.test(s) || s === 'new-list';
     const P = this.places();
-    const v = { themeCls: light ? 'light' : '', isIx, isList: !isIx };
+    const v = { themeCls: light ? 'light' : '', isIx, isList: !isIx, meBadge: s !== 'index-empty', meAria: s === 'index-empty' ? 'Me' : 'Me, 1 friend request' };
 
     // ---- index ----
     if (isIx) {
@@ -693,7 +693,7 @@ class Component extends DCLogic {
     const a = P[1], b = P[2];
     v.cp = {
       cols: [{ rank: '#2', name: a.name }, { rank: '#3', name: b.name }],
-      facts: [['Band', 'Outstanding', 'Outstanding'], ['Kind', a.kind, b.kind], ['Where', a.city + ', ' + a.st, b.city + ', ' + b.st], ['Added', day(a.added), day(b.added)], ['Your note', a.about, b.about], ['Also on', 'None', 'None']].map(([k, x, y]) => ({ k, a: x, b: y }))
+      facts: [['Band', 'Outstanding', 'Outstanding'], ['Kind', a.kind, b.kind], ['Where', a.city + ', ' + a.st, b.city + ', ' + b.st], ['Added', day(a.added), day(b.added)], ['Your note', 'None', 'None'], ['Also on', 'None', 'None']].map(([k, x, y]) => ({ k, a: x, b: y }))
     };
     v.ad = {
       rows: NEARBY.filter((p) => p[2] === NEAR_FROM).slice(0, 8).map((p, i) => ({ name: p[0], meta: p[1] + ' · ' + p[2], g: GL[KIND_GL[p[1]] || 'beer'], on: i === 0 || i === 3, cls: i === 0 || i === 3 ? 'on' : '' }))

@@ -623,10 +623,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </a>
 <div class="pg-t"><h1 class="t-name">{{pg.name}}</h1><span class="t-cap sub">{{pg.kinds}}</span><p class="t-body">{{pg.summary}}</p></div>
 <div class="cards">
-<section class="card" aria-label="Your rank"><div class="card-h"><h2 class="t-sec">Your rank</h2></div><div class="unr"><span class="t-body sub">Not ranked</span><button class="btn ghost t-head" aria-haspopup="dialog" aria-keyshortcuts="R" onClick="{{door.addList}}">Add to a list</button></div></section>
+<section class="card" aria-label="Your rank"><div class="card-h"><h2 class="t-sec">Your rank</h2></div><button class="vrow" aria-haspopup="dialog" aria-keyshortcuts="R" aria-label="{{pg.rankAria}}" onClick="{{door.band}}"><span class="lead rk {{pg.rkCls}}" aria-hidden="true">{{pg.rank}}</span><span class="vt"><span class="t-head">{{pg.band}}</span><span class="t-cap sub num">{{pg.of}}</span></span></button></section>
 <section class="card" aria-label="Address"><div class="card-h"><h2 class="t-sec">Address</h2></div><div class="adr"><span class="grow"><span class="t-head">{{pg.street}}</span><span class="t-cap sub num">{{pg.town}}</span></span><a href="#" class="btn solid t-head" aria-keyshortcuts="D" onClick="{{door.dir}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9 13v-2.5a1.5 1.5 0 0 1 1.5-1.5H15M13 7l2 2-2 2"></path></svg>Directions</a></div></section>
 </div>
 <div class="acts" role="group" aria-label="Actions"><sc-for list="{{pg.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-keyshortcuts="{{a.key}}" onClick="{{door.act}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.word}}</span></button></sc-for></div>
+<section class="card" aria-label="On your lists"><div class="card-h"><h2 class="t-sec">On your lists</h2><span class="t-sec num n">1</span></div><a href="#" class="lrow" aria-label="{{pg.listAria}}" onClick="{{door.list}}"><span class="lead rk {{pg.rkCls}}" aria-hidden="true">{{pg.rank}}</span><span class="ptx"><span class="t-row">{{pg.list}}</span><span class="t-cap line1">{{pg.listMeta}}</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></section>
 <section class="card" aria-label="Menu">
 <div class="card-h"><h2 class="t-sec">Menu</h2><span class="t-sec num n">{{pg.mN}}</span><span class="t-cap sub num" style="margin-left: auto">{{pg.mFrom}}</span><button class="btn ghost t-head" onClick="{{door.scan}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>New photo</button></div>
 <sc-for list="{{pg.groups}}" as="g" hint-placeholder-count="2">
@@ -942,7 +943,8 @@ const PICK = {
   page: '93dae6a9',                            // Lakeside Tap House: not ranked, with a menu scan (Places-Place `sample`)
   found: 'd1cefe77'                            // Copper Still Cocktail Room: the add dialog's "Already on the map?"
 };
-const SAMPLE = {"i":"93dae6a9","n":"Lakeside Tap House","c":["beer_bar"],"a":"402 W Gorman St","ci":"Madison","r":"WI","cc":"US","lat":43.0731,"lng":-89.391,"s":"Thirty taps, a patio over the water, and a Belgian bottle list.","sample":true,"scanAgo":8,"lines":[{"n":"Pliny the Elder","sec":"Draft","pr":9,"t":"beer","note":"Double IPA, 8%","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Saison Dupont","sec":"Bottles","pr":12,"t":"beer","note":"Belgian farmhouse ale, 750ml","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Spotted Cow","sec":"Draft","pr":6,"t":"beer","note":"Farmhouse cream ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Guinness","sec":"Draft","pr":7,"t":"beer","note":"Nitro stout","st":"matched"},{"n":"Two Hearted","sec":"Draft","pr":7,"t":"beer","st":"matched","why":"like","wt":"You rated it 4"},{"n":"Orval","sec":"Bottles","pr":11,"t":"beer","note":"Trappist pale ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Zombie Dust (guest tap)","sec":"Draft","pr":8,"t":"beer","st":"suggested"},{"n":"Celebrator","sec":"Bottles","pr":9,"t":"beer","note":"Doppelbock","st":"suggested"},{"n":"House Kölsch","sec":"Draft","pr":6,"t":"beer","note":"Brewed for us by Hollow Oak","st":"none"},{"n":"Hollow Oak Fresh Hop Pale","sec":"Draft","pr":8,"t":"beer","note":"Seasonal","st":"none"},{"n":"Lakeside Old Fashioned","sec":"Cocktails","pr":12,"t":"cocktail","note":"Bourbon, demerara, house bitters","st":"none"}]};
+const SPOTS = { name: "Madison drinking spots", at: 2, n: 6, b: 5 };
+const SAMPLE = {"i":"93dae6a9","n":"Lakeside Tap House","c":["beer_bar"],"a":"402 W Gorman St","ci":"Madison","r":"WI","cc":"US","lat":43.0731,"lng":-89.391,"s":"Thirty taps, a patio over the water, and a Belgian bottle list.","sample":true,"scanAgo":8,"lines":[{"n":"Pliny the Elder","sec":"Draft","pr":9,"t":"beer","note":"Double IPA, 8%","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Saison Dupont","sec":"Bottles","pr":12,"t":"beer","note":"Belgian farmhouse ale, 750ml","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Two Hearted","sec":"Draft","pr":7,"t":"beer","st":"matched","why":"like","wt":"You rated it 4"},{"n":"Spotted Cow","sec":"Draft","pr":6,"t":"beer","note":"Farmhouse cream ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Guinness","sec":"Draft","pr":7,"t":"beer","note":"Nitro stout","st":"matched","why":"like","wt":"You rated it 3"},{"n":"Orval","sec":"Bottles","pr":11,"t":"beer","note":"Trappist pale ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Zombie Dust (guest tap)","sec":"Draft","pr":8,"t":"beer","st":"suggested"},{"n":"Celebrator","sec":"Bottles","pr":9,"t":"beer","note":"Doppelbock","st":"suggested"},{"n":"House Kölsch","sec":"Draft","pr":6,"t":"beer","note":"Brewed for us by Hollow Oak","st":"none"},{"n":"Hollow Oak Fresh Hop Pale","sec":"Draft","pr":8,"t":"beer","note":"Seasonal","st":"none"},{"n":"Lakeside Old Fashioned","sec":"Cocktails","pr":12,"t":"cocktail","note":"Bourbon, demerara, house bitters","st":"none"}]};
 const FORMS = {"mine":{"n":"Night Heron Mezcaleria","c":["cocktail_bar"],"pin":[47.1,935.3],"street":"27 S Park St","city":"Madison","region":"WI","postal":"53715","country":"US","phone":"","web":"","desc":"New agave bar on Park Street — mezcal flights and a short taco menu."},"rejected":{"n":"Quarry Lane Bottle Shop","c":["liquor_store"],"pin":[1887.1,-388.4],"street":"2310 Atwood Ave","city":"Madison","region":"WI","postal":"53704","country":"US","phone":"","web":"","desc":"Bottles to go."},"details":{"n":"Night Heron Mezcaleria","c":["cocktail_bar"],"pin":[47.1,935.3],"street":"27 S Park St","city":"Madison","region":"WI","postal":"53715","country":"US","phone":"","web":"","desc":"New agave bar on Park Street — mezcal flights and a short taco menu."},"noaddr":{"n":"Fennel Street Coffee Cart","c":["coffee_shop"],"pin":[397.4,814.5],"street":"","city":"","region":"","postal":"","country":"US","phone":"","web":"","desc":"A coffee cart that parks by the lake on weekend mornings."}};
 const GL = {
   people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8',
@@ -1085,7 +1087,7 @@ if (show === 'plan-select' || show === 'plan') PICK.plan.forEach((id) => { st.pi
 if (show === 'plan') st.planOn = true;
 if (show === 'keys') st.dlg = 'keys';
 if (show === 'page' || show === 'page-more') { st.screen = 'page'; st.sel = PICK.page; }
-if (show === 'page-more') st.scroll = 560;
+if (show === 'page-more') st.scroll = 708;
 if (show.indexOf('add') === 0) st.dlg = show;
 const mapW = DESK.w - DESK.rail - (st.view === 'table' ? DESK.wide : DESK.panel);
 this.use(st.scene, mapW);
@@ -1104,6 +1106,9 @@ if (st.planOn) {
 const ps = PICK.plan.map((id) => this.byId[id]);
 fx = ps.reduce((n, p) => n + p.x, 0) / ps.length;
 fy = ps.reduce((n, p) => n + p.y, 0) / ps.length;
+// the route's frame is padded 24 at the top, so a name laid along the top edge (Hollow Oak Brewing)
+// sits inside the map rather than cut by it (DSB-27)
+fy -= 24;
 }
 const x = fx - (st.vl + G.vw) / 2;
 const y = fy - (DESK.top + G.vh) / 2;
@@ -1926,6 +1931,9 @@ name: p.n, hdTitle: s.scroll ? p.n : '', hdCls: s.scroll ? 'stuck' : '', at: 'tr
 kinds: label('place_type', S.c[0]), summary: S.s, street: p.a, town: facts([[p.t, p.rg].filter(Boolean).join(', '), p.dTxt]),
 heroCls: s.light ? 'lite' : '', heroAt: 'translate(' + Math.round(hx - p.x) + 'px, ' + Math.round(hy - p.y) + 'px)', pinAt: this.at(p.x, p.y), glyph: p.glyph,
 mapAria: 'Map at ' + p.n + ', open the map here',
+rank: '#' + SPOTS.at, rkCls: 'k' + SPOTS.b, band: BAND[SPOTS.b], of: 'of ' + SPOTS.n + ' · ' + SPOTS.name,
+rankAria: 'Your rank, ' + BAND[SPOTS.b] + ', #' + SPOTS.at + ' of ' + SPOTS.n + ' in ' + SPOTS.name,
+list: SPOTS.name, listMeta: facts([BAND[SPOTS.b], SPOTS.n + ' places']), listAria: SPOTS.name + ', #' + SPOTS.at,
 acts: [
 { key: 'W', word: 'Want to try', glyph: PATH.want, on: 'false', cls: '' },
 { key: 'V', word: 'Visited', glyph: PATH.check, on: 'false', cls: '' },
