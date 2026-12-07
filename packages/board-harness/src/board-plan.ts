@@ -39,6 +39,8 @@ export interface PlanStep {
   readonly frame: { readonly width: number; readonly height: number };
   readonly fixture: string;
   readonly user?: string;
+  /** Shot with no session (MC-manifest `signedOut`). */
+  readonly signedOut?: true;
   readonly setup: readonly string[];
   readonly writes?: true;
   readonly fullFrame?: true;
@@ -88,6 +90,7 @@ export function planFromManifest(
       frame: { width, height },
       fixture: e.fixture,
       ...(e.user !== undefined ? { user: e.user } : {}),
+      ...(e.signedOut ? { signedOut: true as const } : {}),
       setup: e.setup,
       ...(e.writes ? { writes: true as const } : {}),
       ...(e.fullFrame ? { fullFrame: true as const } : {}),

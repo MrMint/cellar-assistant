@@ -39,6 +39,12 @@
  */
 import { deflateSync } from "node:zlib";
 import { daysAgo, fixtureId, gql, run } from "../lib/api.ts";
+import {
+  befriend,
+  seedPlaceBrands,
+  seedToFinish,
+  unfriendAll,
+} from "../lib/boards-seed.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import type { StageInfo } from "../types.ts";
 
@@ -344,12 +350,39 @@ async function stepScans(me: string): Promise<void> {
   }
 }
 
+/**
+ * `--only unfriend`: "items, no friends" (A37) on top of full. `--only befriend`: "friends, no
+ * friend activity" (A39) on top of first-run. With no flag, the recast states and the phase 5A
+ * additions (To finish rows, makers with places).
+ */
+export function recastMode(
+  argv: readonly string[],
+): "all" | "unfriend" | "befriend" {
+  const i = argv.indexOf("--only");
+  if (i === -1) return "all";
+  const v = argv[i + 1];
+  if (v === "unfriend" || v === "befriend") return v;
+  throw new Error(`recast --only takes unfriend or befriend, not ${String(v)}`);
+}
+
 async function main(): Promise<void> {
+  const mode = recastMode(process.argv.slice(2));
+  if (mode === "unfriend") {
+    console.log(`[recast] unfriended ${await unfriendAll(ME)}`);
+    return;
+  }
+  if (mode === "befriend") {
+    await befriend(ME, "test2@test.com");
+    console.log("[recast] test and test2 are friends");
+    return;
+  }
   const me = await userIdFor(ME, "run `bun run dev:seed` first");
   await stepBrand();
   await stepPlaces(me);
   await stepTierList(me);
   await stepScans(me);
+  await seedToFinish(ME);
+  console.log(`[recast] makers linked to places: ${await seedPlaceBrands(ME)}`);
 }
 
 if (import.meta.main) await runStage("recast", main);

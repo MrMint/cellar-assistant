@@ -60,7 +60,7 @@ import {
   signUp,
 } from "../lib/api.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
-import { loadPhotos } from "../lib/photos.ts";
+import { loadPhotos, loadStandIns } from "../lib/photos.ts";
 import type { StageInfo } from "../types.ts";
 import { settleDates } from "./demo.ts";
 
@@ -612,6 +612,14 @@ async function stepPhotos(c: ScaleCorpus): Promise<void> {
     return { id: need(ids.item, key, "item"), type: i.type };
   });
   console.log(`[scale] photos attached: ${n}`);
+  // The boards' stand-ins (CEL-22): resolved by name over the corpus and demo's items.
+  const named = new Map<string, { id: string; type: string }>();
+  for (const i of [...c.items, ...demo.values()]) {
+    const id = ids.item.get(i.key);
+    if (id !== undefined) named.set(i.name, { id, type: i.type });
+  }
+  const s = await loadStandIns(EMAILS.me, (name) => named.get(name));
+  console.log(`[scale] stand-in photos attached: ${s}`);
 }
 
 async function report(): Promise<void> {

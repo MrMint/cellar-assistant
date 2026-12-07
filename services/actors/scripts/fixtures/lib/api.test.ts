@@ -7,7 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { gql, readEnv } from "./api.ts";
+import { settleAnchor } from "../stages/demo.ts";
+import { gql, readEnv, seedNow } from "./api.ts";
 
 const STACK = {
   DATABASE_URL: "postgres://cellar:cellar@localhost:15433/cellar",
@@ -128,4 +129,26 @@ describe("turbo's actors#test env", () => {
       expect(listed.has(name)).toBe(true);
     });
   }
+});
+
+describe("the seed's today (L33)", () => {
+  it("seedNow is the fixture day at noon UTC, and the wall clock without one", () => {
+    expect(seedNow("2026-11-02", NOW)).toBe(Date.parse("2026-11-02T12:00:00Z"));
+    expect(seedNow(undefined, NOW)).toBe(NOW);
+    expect(seedNow("", NOW)).toBe(NOW);
+  });
+
+  it("seedNow never dates past the wall clock (logDrink refuses a future drankAt)", () => {
+    expect(seedNow("2026-11-21", NOW)).toBe(NOW);
+    expect(seedNow("2027-01-01", NOW)).toBe(NOW);
+    expect(() => seedNow("soon", NOW)).toThrow(/not an ISO date/);
+  });
+
+  it("settleDates counts back from the fixture day, never from a later one", () => {
+    const day = new Date("2026-11-02T12:00:00Z");
+    expect(settleAnchor(day, NOW)).toEqual(day);
+    expect(settleAnchor(new Date("2027-01-01T12:00:00Z"), NOW).getTime()).toBe(
+      NOW,
+    );
+  });
 });

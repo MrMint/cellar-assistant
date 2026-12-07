@@ -95,6 +95,7 @@ import {
   checkManifest,
   discoverBoards,
   ManifestError,
+  manifestFixtureClock,
   parseManifest,
   stepSlug,
   type Theme,
@@ -120,6 +121,7 @@ import {
   takenWords,
 } from "./shot-cache.ts";
 import { endsOnWait, reachStep, StepError } from "./step-run.ts";
+import { setFixtureClock } from "./stubs.ts";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
@@ -802,6 +804,9 @@ async function routesCommand(
   console.log(
     `board-shot: ${steps.length} steps to shoot at ${base}${noFixture ? " (--no-fixture)" : ""}`,
   );
+  // MC-clock: every route shot runs on the manifest's fixtureClock (the boards' day by default).
+  const clock = manifestFixtureClock(readFileSync(run.manifest, "utf8"));
+  console.log(`board-shot: fixture clock ${clock}`);
   const browser = await chromium.launch();
   let failures = 0;
   let fixtureNow: string | null = null;
@@ -854,28 +859,33 @@ async function routesCommand(
           continue;
         }
       }
-      // The session (L10): one sign-in per user per fixture application.
-      const listed = run.fixtures?.get(s.fixture) ?? null;
-      const user = userOf(s, listed ?? cast?.users ?? null);
-      r.user = user;
-      const email =
-        cast?.users.find((u) => u.key === user)?.email ??
-        listed?.find((u) => u.key === user)?.email ??
-        SEEDED_EMAILS[user];
-      if (email === undefined) {
-        fail(
-          `${s.label}: no email for user "${user}" (not in the cast, the fixture list, or the seeded accounts)`,
-        );
-        continue;
-      }
-      const state = statePath(root, noFixture ? "no-fixture" : s.fixture, user);
-      if (!signedIn.has(user)) {
-        try {
-          await signIn(base, email, state);
-          signedIn.set(user, state);
-        } catch (error) {
-          fail(`${s.label}: ${firstLine(error)}`);
+      let state: string | undefined;
+      if (s.signedOut === true) {
+        r.user = null;
+      } else {
+        // The session (L10): one sign-in per user per fixture application.
+        const listed = run.fixtures?.get(s.fixture) ?? null;
+        const user = userOf(s, listed ?? cast?.users ?? null);
+        r.user = user;
+        const email =
+          cast?.users.find((u) => u.key === user)?.email ??
+          listed?.find((u) => u.key === user)?.email ??
+          SEEDED_EMAILS[user];
+        if (email === undefined) {
+          fail(
+            `${s.label}: no email for user "${user}" (not in the cast, the fixture list, or the seeded accounts)`,
+          );
           continue;
+        }
+        state = statePath(root, noFixture ? "no-fixture" : s.fixture, user);
+        if (!signedIn.has(user)) {
+          try {
+            await signIn(base, email, state);
+            signedIn.set(user, state);
+          } catch (error) {
+            fail(`${s.label}: ${firstLine(error)}`);
+            continue;
+          }
         }
       }
       let route: string;
@@ -891,6 +901,7 @@ async function routesCommand(
         state,
         cast,
         L,
+        clock,
       });
       for (const shot of shoot.shots) {
         r.shots.push(shot);
@@ -949,12 +960,14 @@ async function shootStep(
     state,
     cast,
     L,
+    clock,
   }: {
     base: string;
     route: string;
-    state: string;
+    state: string | undefined;
     cast: Cast | null;
     L: Layout;
+    clock: string;
   },
 ): Promise<{
   shots: Shot[];
@@ -969,15 +982,18 @@ async function shootStep(
   let writes = 0;
   let firstWrite: string | null = null;
   const phone = s.viewport === "phone";
-  const contextFor = (theme: Theme): Promise<BrowserContext> =>
-    browser.newContext({
+  const contextFor = async (theme: Theme): Promise<BrowserContext> => {
+    const context = await browser.newContext({
       viewport: { width: s.frame.width, height: s.frame.height },
       deviceScaleFactor: 2,
       isMobile: phone,
       hasTouch: phone,
       colorScheme: theme,
-      storageState: state,
+      ...(state !== undefined ? { storageState: state } : {}),
     });
+    await setFixtureClock(context, base, clock);
+    return context;
+  };
   const take = async (page: Page, theme: Theme, oneLoad: boolean) => {
     if (s.fullFrame === true && !oneLoad) await growToSheet(page, s.label);
     const out = routePng(L, s, theme);
