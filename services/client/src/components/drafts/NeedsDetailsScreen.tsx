@@ -1,36 +1,36 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
-import { FilterChip } from "@/components/app/FilterChip";
-import { Add, ChevronRight, Success } from "@/components/app/icons";
+import { Add, ErrorIcon, Keyboard, Success } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { captureDrafts } from "@/components/capture/drafts";
 import { Button } from "@/components/ui/button";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { FinishOneSheet } from "./FinishOneSheet";
+import { FinishOneSheet, resumeHref } from "./FinishOneSheet";
 import type { LoadedDraft } from "./load";
 import {
-  bottlesLine,
-  chipWord,
   confirmInput,
+  countLine,
   type Draft,
   type DraftRow,
   type Edits,
   type FinishPlan,
   finishPlan,
-  type Need,
-  needCounts,
-  restoreInput,
+  hasEdits,
+  orderRows,
   rowOf,
+  whenLabel,
 } from "./needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
@@ -42,7 +42,7 @@ import {
 type Row = DraftRow & { imageUrl?: string | null };
 
 /**
- * A draft waiting out its Undo: a filed one before it becomes a bottle
+ * A draft waiting out its Undo: an added one before it is filed as a bottle
  * (`plan`), or a deleted one before its session is closed (`plan` null).
  */
 type Pending = {
@@ -51,20 +51,41 @@ type Pending = {
   readonly index: number;
 };
 
-const SAVE_TOAST = "needs-details-save";
+/** A label still being read on this device (the capture store). */
+type Reading = { readonly id: string; readonly photo: string | null };
+
+const SAVE_TOAST = "to-finish-save";
 
 const rowWith = (draft: Draft, imageUrl?: string | null): Row => ({
   ...rowOf(draft),
   imageUrl,
 });
 
+/** The capture store's reads still in flight, newest first. */
+const readingNow = (): Reading[] =>
+  captureDrafts
+    .list()
+    .filter((draft) => draft.settled.state === "reading")
+    .map((draft) => ({ id: draft.id, photo: draft.meta.photo ?? null }));
+
+/** The camera, for `Retake` and `Add an item`: into the draft's cellar. */
+const cameraHref = (cellarId: string | null | undefined): string =>
+  cellarId ? `/add?cellar=${encodeURIComponent(cellarId)}` : "/add";
+
+const ROW_BODY =
+  "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left outline-none focus-visible:bg-raised";
+const VERB =
+  "t-head flex min-h-11 shrink-0 items-center px-3 text-act-ink outline-none focus-visible:underline";
+
 /**
- * `/to-finish` (RA-1; was `/needs-details`; Capture-Place 25 to 28; CROSS-LOT "Drafts needing
- * details"): every saved draft of every kind, newest first, or one cellar's
- * with `?cellar=`. Chips filter by what is missing; a row opens the
- * finish-one sheet with "n left"; Save moves on to the next bottle with
- * "Saved · Undo". A draft with nothing left is filed as a bottle only when
- * its Undo has run out, so Undo never has to delete one.
+ * `/to-finish` (J-8; RA-1, RA-11; Add-bottle `to-finish`): what blocks
+ * landing, one row per draft with its reason (H-14, FI-6, W-5): `Which one?`
+ * first, then drafts (`What is it?`, `New`) newest first, then failed
+ * photos, then labels still reading on this device. Each row is a status
+ * line (`status · when`) and one verb: `Finish` opens the draft sheet, `Add
+ * new` lands a named draft as it is, `Retake` goes back to the camera. Adding
+ * says `Added <name> · Undo`; a draft is filed only when its Undo runs out, so
+ * Undo never has to delete a bottle.
  */
 export function NeedsDetailsScreen({
   cellar,
@@ -72,12 +93,15 @@ export function NeedsDetailsScreen({
   drafts,
   endCursor,
   failed,
+  now,
 }: {
   cellar: { id: string; name: string } | null;
   count: number;
   drafts: readonly LoadedDraft[];
   endCursor: string | null;
   failed: boolean;
+  /** The page's clock (ms), for the status lines' "when". */
+  now: number;
 }) {
   const [, runSave] = useMutation(SaveNeedsDetailsDraftMutation);
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
@@ -87,10 +111,10 @@ export function NeedsDetailsScreen({
   const routerRef = useRef(router);
   routerRef.current = router;
   const [rows, setRows] = useState<Row[]>(() =>
-    drafts.map((draft) => rowWith(draft, draft.imageUrl)),
+    orderRows(drafts.map((draft) => rowWith(draft, draft.imageUrl))),
   );
   const [count, setCount] = useState(initialCount);
-  const [filter, setFilter] = useState<Need | null>(null);
+  const [reading, setReading] = useState<Reading[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,13 +124,27 @@ export function NeedsDetailsScreen({
   const loadingMore = after !== null;
   const pending = useRef(new Map<string, Pending>());
 
-  const visible = useMemo(
-    () =>
-      filter === null ? rows : rows.filter((row) => row.needs.includes(filter)),
-    [rows, filter],
-  );
-  const chips = useMemo(() => needCounts(rows), [rows]);
   const openRow = rows.find((row) => row.draft.id === openId) ?? null;
+
+  // Reads in flight on this device: listed after the rest, and gone once
+  // they settle (a settled read is a draft the server lists after refresh).
+  useEffect(() => {
+    let live = true;
+    setReading(readingNow());
+    for (const entry of captureDrafts.list()) {
+      if (entry.settled.state !== "reading") continue;
+      void entry.promise
+        .catch(() => undefined)
+        .then(() => {
+          if (!live) return;
+          setReading(readingNow());
+          routerRef.current.refresh();
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const putBack = useCallback((entry: Pending) => {
     setRows((current) => {
@@ -167,7 +205,7 @@ export function NeedsDetailsScreen({
     for (const id of Array.from(pending.current.keys())) confirm(id);
   }, [confirm]);
 
-  // Leaving the page (or the tab) never loses a filed draft.
+  // Leaving the page (or the tab) never loses an added draft.
   useEffect(() => {
     window.addEventListener("pagehide", confirmAll);
     return () => {
@@ -176,14 +214,67 @@ export function NeedsDetailsScreen({
     };
   }, [confirmAll]);
 
-  const save = async (row: Row, edits: Edits) => {
+  /**
+   * Take a row off the list until its Undo runs out: added (`plan`) or
+   * deleted (null). One toast at a time, so the last one's Undo ends here.
+   */
+  const setAside = (row: Row, plan: FinishPlan | null, message: string) => {
+    confirmAll();
+    const index = rows.findIndex((r) => r.draft.id === row.draft.id);
+    pending.current.set(row.draft.id, { row, plan, index });
+    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+    setCount((n) => Math.max(0, n - 1));
+    setOpenId(null);
+    const id = row.draft.id;
+    notify(message, {
+      id: SAVE_TOAST,
+      undo: () => {
+        const entry = pending.current.get(id);
+        pending.current.delete(id);
+        if (entry !== undefined) putBack(entry);
+      },
+      onAutoClose: () => confirm(id),
+      onClose: () => confirm(id),
+    });
+  };
+
+  /**
+   * Land a draft (the sheet's `Add a bottle`, a row's `Add new`). Nothing is
+   * written until Undo runs out: then one confirm carries the edits, onto the
+   * draft's own cellar. Something still blocking is refused in words.
+   */
+  const add = (row: Row, edits: Edits) => {
     const plan = finishPlan(row.draft, edits);
-    // A draft with nothing left ("Ready to add") files as it is (F-66).
-    if (row.needs.length > 0 && plan.needs.length === row.needs.length) {
+    if (!plan.complete) {
       feedback("refuse");
-      setError("Fill in one field, or Not now.");
+      setError(
+        plan.needs.includes("name")
+          ? "Give it a name."
+          : plan.needs.includes("style")
+            ? "Pick a style."
+            : "Add the vintage, or No vintage.",
+      );
+      setOpenId(row.draft.id);
       return;
     }
+    feedback("success");
+    setError(null);
+    const name = plan.save.fields.name ?? row.title;
+    setAside(row, plan, `Added ${name}`);
+  };
+
+  /**
+   * `Finish later`, or the sheet closed any other way: the draft stays in To
+   * finish. What was typed is kept (`saveDraft`); with nothing typed, nothing
+   * is sent.
+   */
+  const later = async (row: Row, edits: Edits) => {
+    if (!hasEdits(edits)) {
+      setOpenId(null);
+      setError(null);
+      return;
+    }
+    const plan = finishPlan(row.draft, edits);
     setSaving(true);
     setError(null);
     const result = await runSave({
@@ -200,15 +291,6 @@ export function NeedsDetailsScreen({
       );
       return;
     }
-    feedback("success");
-    // One toast at a time: the last save's Undo ends here, so file it.
-    confirmAll();
-
-    const index = rows.findIndex((r) => r.draft.id === row.draft.id);
-    const at = visible.findIndex((r) => r.draft.id === row.draft.id);
-    // On to the next bottle, round to the top from the last one (F-67).
-    const next =
-      visible.slice(at + 1)[0] ?? visible.slice(0, Math.max(0, at))[0] ?? null;
     const node = saved.data;
     const updated = rowWith(
       {
@@ -221,58 +303,18 @@ export function NeedsDetailsScreen({
         confirmedFields: node.confirmedFields,
         vintageAnswer: node.vintageAnswer,
         imageId: node.imageId ?? null,
+        reason: row.draft.reason ?? null,
+        // W-8: the row keeps its place; it moves only on the next visit.
+        updatedAt: row.draft.updatedAt ?? null,
       },
       row.imageUrl,
     );
-
-    if (plan.complete) {
-      pending.current.set(row.draft.id, { row, plan, index });
-      setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-      setCount((n) => Math.max(0, n - 1));
-    } else {
-      setRows((current) =>
-        current.map((r) => (r.draft.id === row.draft.id ? updated : r)),
-      );
-    }
-    setOpenId(next?.draft.id ?? null);
-
-    const id = row.draft.id;
-    notify("Saved", {
-      id: SAVE_TOAST,
-      undo: () => {
-        const entry = pending.current.get(id);
-        pending.current.delete(id);
-        if (entry !== undefined) putBack(entry);
-        else
-          setRows((current) =>
-            current.map((r) => (r.draft.id === id ? row : r)),
-          );
-        void runSave({ input: restoreInput(row.draft) }).then((result) => {
-          const restored = unwrapResult(
-            result.data?.saveDraft,
-            "ItemOnboarding",
-          );
-          if (restored.ok) return;
-          // F-70: too late (it was filed when the page was left), or not
-          // sent: say so, and show the draft as the server holds it.
-          feedback("refuse");
-          const filed = restored.error.code === "CONFLICT";
-          setRows((current) =>
-            filed
-              ? current.filter((r) => r.draft.id !== id)
-              : current.map((r) => (r.draft.id === id ? updated : r)),
-          );
-          notify(
-            filed
-              ? `Couldn't undo · ${row.title} is in your cellar`
-              : "Couldn't undo. Try again.",
-            { tone: "error" },
-          );
-        });
-      },
-      onAutoClose: () => confirm(id),
-      onClose: () => confirm(id),
-    });
+    setRows((current) =>
+      current.map((r) => (r.draft.id === row.draft.id ? updated : r)),
+    );
+    setOpenId(null);
+    // Already on To finish, so the toast has no View (`finishLaterToast`).
+    notify("Kept in To finish", { id: SAVE_TOAST });
   };
 
   /**
@@ -283,27 +325,7 @@ export function NeedsDetailsScreen({
   const discard = (row: Row) => {
     // The sheet's Button gives the press cue.
     setError(null);
-    // One toast at a time: the last one's Undo ends here.
-    confirmAll();
-    const index = rows.findIndex((r) => r.draft.id === row.draft.id);
-    const at = visible.findIndex((r) => r.draft.id === row.draft.id);
-    const next =
-      visible.slice(at + 1)[0] ?? visible.slice(0, Math.max(0, at))[0] ?? null;
-    pending.current.set(row.draft.id, { row, plan: null, index });
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-    setCount((n) => Math.max(0, n - 1));
-    setOpenId(next?.draft.id ?? null);
-    const id = row.draft.id;
-    notify("Draft deleted", {
-      id: SAVE_TOAST,
-      undo: () => {
-        const entry = pending.current.get(id);
-        pending.current.delete(id);
-        if (entry !== undefined) putBack(entry);
-      },
-      onAutoClose: () => confirm(id),
-      onClose: () => confirm(id),
-    });
+    setAside(row, null, "Draft deleted");
   };
 
   const [morePage] = useQuery({
@@ -334,13 +356,17 @@ export function NeedsDetailsScreen({
           vintageAnswer: node.vintageAnswer,
           imageId: node.imageId ?? null,
           reason: node.toFinishReason ?? null,
+          updatedAt: node.updatedAt,
         },
         node.imageUrl ?? null,
       ),
     );
     setRows((current) => {
       const seen = new Set(current.map((row) => row.draft.id));
-      return [...current, ...more.filter((row) => !seen.has(row.draft.id))];
+      return orderRows([
+        ...current,
+        ...more.filter((row) => !seen.has(row.draft.id)),
+      ]);
     });
     setCursor(
       page.data.pageInfo.hasNextPage
@@ -356,23 +382,22 @@ export function NeedsDetailsScreen({
   };
 
   const parent = cellar === null ? "/" : `/cellars/${cellar.id}/items`;
-  const subtitle =
-    cellar === null
-      ? `${bottlesLine(count)} · All cellars`
-      : `${bottlesLine(count)} · ${cellar.name}`;
+  const empty = rows.length === 0 && reading.length === 0;
 
   return (
     <Page data-slot="needs-details">
       <div className="flex flex-col gap-1">
         <AppBar title="To finish" parent={parent} />
-        {!failed && count > 0 && (
-          <p className="t-cap tabular m-0 text-ink-2">{subtitle}</p>
+        {!failed && !empty && (
+          <p className="t-cap tabular m-0 text-ink-2">
+            {countLine(count, reading.length)}
+          </p>
         )}
       </div>
 
       {failed ? (
         <ErrorState
-          title="Couldn't load To finish"
+          title="Couldn't load these"
           reason="Check your connection."
           action={
             <Button variant="ghost" onClick={() => router.refresh()}>
@@ -380,95 +405,82 @@ export function NeedsDetailsScreen({
             </Button>
           }
         />
-      ) : rows.length === 0 ? (
+      ) : empty ? (
         <EmptyState
-          illustration={<Success aria-hidden />}
+          illustration={
+            <span className="flex size-24 items-center justify-center rounded-full bg-card">
+              <Success aria-hidden className="size-12" />
+            </span>
+          }
           title="Nothing to finish"
+          description="Everything you added has landed."
           action={
-            <Button variant="outline" asChild>
-              <Link
-                href={cellar === null ? "/add" : `/add?cellar=${cellar.id}`}
-                underline="none"
-              >
+            <Button asChild>
+              <Link href={cameraHref(cellar?.id)} underline="none">
                 <Add aria-hidden />
-                Add a bottle
+                Add an item
               </Link>
             </Button>
           }
         />
       ) : (
         <>
-          <div
-            role="toolbar"
-            aria-label="Filter by what is missing"
-            className="-mx-4 -mt-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]"
-          >
-            <FilterChip
-              selected={filter === null}
-              count={count}
-              onClick={() => setFilter(null)}
-            >
-              All
-            </FilterChip>
-            {chips.map(({ need, count: n }) => (
-              <FilterChip
-                key={need}
-                selected={filter === need}
-                count={n}
-                onClick={() => setFilter(filter === need ? null : need)}
-              >
-                {chipWord(need, rows)}
-              </FilterChip>
-            ))}
-          </div>
-
           <ul
             aria-label="To finish"
-            className="m-0 flex list-none flex-col p-0"
+            className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
           >
-            {visible.map((row) => (
+            {rows.map((row) => (
               <li
                 key={row.draft.id}
-                className="border-hair border-b last:border-b-0"
+                data-kind={row.kind}
+                className="relative flex items-stretch transition-colors before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden has-[[data-slot=draft-row]:active]:bg-raised has-[[data-slot=draft-row]:active]:before:hidden has-[[data-slot=draft-row]:active]:[&+li]:before:hidden"
               >
-                <button
-                  type="button"
-                  data-slot="draft-row"
-                  onClick={() => {
+                <RowBody
+                  row={row}
+                  now={now}
+                  onOpen={() => {
                     feedback("press");
                     setError(null);
                     setOpenId(row.draft.id);
                   }}
-                  className="flex min-h-14 w-full items-center gap-3 py-2 text-left outline-none transition-transform active:scale-97 focus-visible:bg-raised motion-reduce:active:scale-100"
-                >
-                  <DraftThumb
-                    imageUrl={row.imageUrl}
-                    glyph={
-                      <TypeGlyph
-                        type={row.draft.itemType}
-                        className="size-6 text-glyph"
-                      />
-                    }
-                    className="size-[54px] rounded-md"
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="t-head truncate text-ink">
-                      {row.title}
-                    </span>
-                    {row.detail !== "" && (
-                      <span className="t-cap truncate text-ink-2">
-                        {row.detail}
-                      </span>
-                    )}
-                    <span className="t-cap truncate text-ink-2">
-                      {row.needLine}
-                    </span>
+                />
+                {row.kind === "new" && row.verb === "Add new" && (
+                  <button
+                    type="button"
+                    data-slot="draft-verb"
+                    onClick={() => add(row, {})}
+                    className={VERB}
+                  >
+                    Add new
+                  </button>
+                )}
+              </li>
+            ))}
+            {reading.map((read) => (
+              <li
+                key={read.id}
+                data-kind="reading"
+                className="relative flex items-center gap-3 py-2.5 pr-3 pl-3 before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden"
+              >
+                <DraftThumb
+                  imageUrl={read.photo}
+                  glyph={<Keyboard aria-hidden className="size-5 text-glyph" />}
+                  className="size-14 rounded-sm"
+                  sizes="56px"
+                />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="t-body truncate text-ink">
+                    Reading the label
                   </span>
-                  <ChevronRight
-                    aria-hidden
-                    className="size-5 shrink-0 text-ink-3"
-                  />
-                </button>
+                  <span className="t-cap text-ink-2">Today</span>
+                  <span
+                    role="progressbar"
+                    aria-label="Reading the label"
+                    className="relative block h-0.5 w-full overflow-hidden rounded-full bg-edge"
+                  >
+                    <span className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-ink-2 motion-safe:animate-pulse" />
+                  </span>
+                </span>
               </li>
             ))}
           </ul>
@@ -481,21 +493,123 @@ export function NeedsDetailsScreen({
 
       <FinishOneSheet
         row={openRow}
-        left={visible.length}
         saving={saving}
         error={error}
-        onSave={(row, edits) => void save(row, edits)}
+        onAdd={(row, edits) => {
+          const target = rows.find((r) => r.draft.id === row.draft.id);
+          if (target !== undefined) add(target, edits);
+        }}
+        onLater={(row, edits) => {
+          const target = rows.find((r) => r.draft.id === row.draft.id);
+          if (target !== undefined) void later(target, edits);
+        }}
         onDelete={(row) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) discard(target);
         }}
-        onOpenChange={(open) => {
-          if (!open) {
-            setOpenId(null);
-            setError(null);
-          }
-        }}
       />
     </Page>
+  );
+}
+
+/**
+ * One To finish row's body (Add-bottle `.frow`): a 56 px photo (a keyboard
+ * glyph for a typed draft, blurred for a failed one), the name, one meta
+ * line, the status line, and — on a row whose body does what its verb does —
+ * the teal verb. `Which one?` and failed rows are links (to the capture sheet
+ * and the camera); the rest open the draft sheet.
+ */
+function RowBody({
+  row,
+  now,
+  onOpen,
+}: {
+  row: Row;
+  now: number;
+  onOpen: () => void;
+}) {
+  const failed = row.kind === "failed";
+  const verbInBody = !(row.kind === "new" && row.verb === "Add new");
+  const content = (
+    <>
+      <DraftThumb
+        imageUrl={row.imageUrl}
+        blurred={failed}
+        glyph={
+          row.draft.imageId === null ? (
+            <Keyboard aria-hidden className="size-5 text-glyph" />
+          ) : (
+            <TypeGlyph
+              type={row.draft.itemType}
+              className="size-6 text-glyph"
+            />
+          )
+        }
+        className="size-14 rounded-sm"
+        sizes="56px"
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="t-body line-clamp-2 text-ink">{row.title}</span>
+        {row.detail !== "" && (
+          <span className="t-cap truncate text-ink-2">{row.detail}</span>
+        )}
+        <span
+          data-slot="draft-status"
+          className={cn(
+            "t-cap flex items-center gap-1 font-semibold",
+            failed ? "text-danger" : "text-ink",
+          )}
+        >
+          {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
+          {row.status} · {whenLabel(row.draft.updatedAt, now)}
+        </span>
+      </span>
+      {verbInBody && (
+        <span aria-hidden className={cn(VERB, "pr-0")}>
+          {row.verb}
+        </span>
+      )}
+    </>
+  );
+  const className = cn(ROW_BODY, verbInBody && "pr-3");
+  if (failed) {
+    return (
+      <Link
+        href={cameraHref(row.draft.cellarId)}
+        underline="none"
+        data-slot="draft-row"
+        aria-label={`Retake, ${row.title}`}
+        onClick={() => feedback("press")}
+        className={className}
+      >
+        {content}
+      </Link>
+    );
+  }
+  if (row.kind === "which") {
+    // MC-whichone-sheet: until capresult's WhichOneSheet merges, the capture
+    // sheet answers `Which one?`.
+    return (
+      <Link
+        href={resumeHref(row)}
+        underline="none"
+        data-slot="draft-row"
+        onClick={() => feedback("press")}
+        className={className}
+      >
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-slot="draft-row"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      className={className}
+    >
+      {content}
+    </button>
   );
 }

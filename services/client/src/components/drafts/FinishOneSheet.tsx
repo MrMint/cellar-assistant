@@ -1,19 +1,13 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { AI, Camera, Keyboard } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import {
-  FormField,
-  NumberField,
-  parseDecimal,
-} from "@/components/app/parts/Field";
+import { FormField } from "@/components/app/parts/Field";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { TypeGlyph } from "@/components/app/TypeChip";
-import { BrandPicker } from "@/components/brand/BrandPicker";
-import {
-  humanizeReferenceValue,
-  ITEM_FORM_RULES,
-} from "@/components/item-api/itemFormRules";
+import { typeWords } from "@/components/drink-log/type-words";
+import { ITEM_FORM_RULES } from "@/components/item-api/itemFormRules";
 import { useReferenceOptions } from "@/components/item-api/useReferenceOptions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,22 +15,22 @@ import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { type DraftRow, type Edits, kindSpec, type Need } from "./needs";
+import {
+  type DraftRow,
+  type Edits,
+  kindSpec,
+  type Need,
+  newTitle,
+} from "./needs";
 
 const SELECT =
   "t-body h-11 w-full appearance-none rounded-md border border-edge-2 bg-card px-3 text-ink outline-none focus-visible:border-act-ink";
 
-/** The coffee roast levels (`CoffeeRoastLevel`, a Postgres enum). */
-const ROASTS = [
-  "LIGHT",
-  "LIGHT_MEDIUM",
-  "MEDIUM",
-  "MEDIUM_DARK",
-  "DARK",
-  "EXTRA_DARK",
-] as const;
-
-/** Where the full form resumes this draft (K1's add flow, `?draft=`). */
+/**
+ * Where the capture sheet resumes this draft (`/add?draft=`): `More fields`,
+ * `Back label` (the capture sheet's back-label door), and the rows the draft
+ * sheet cannot answer yet (`Which one?`, until capresult's `WhichOneSheet`).
+ */
 export const resumeHref = (row: DraftRow): string => {
   const query = new URLSearchParams({
     draft: row.draft.id,
@@ -45,52 +39,61 @@ export const resumeHref = (row: DraftRow): string => {
   return `/add?${query.toString()}`;
 };
 
+/** The fields the sheet asks: what blocks landing, and a name in question. */
+export const asksOf = (row: DraftRow): Need[] => {
+  const out = new Set<Need>(row.needs);
+  if (row.nameInQuestion) out.add("name");
+  return (["name", "style", "vintage"] as const).filter((need) =>
+    out.has(need),
+  );
+};
+
 /**
- * Capture-Place 27 and 28, the finish-one sheet: the bottle (photo, name,
- * what is known) with "n left", one field per thing it still needs, and
- * "Not now" beside Save. Save keeps the draft's own cellar; the list decides
- * what happens next (the next bottle, Undo).
+ * Add-bottle `resume` (ADD-70, ADD-77; Capture-Place `resume`): the draft
+ * sheet, reopened from To finish. Photo, title (`New wine` while the name is
+ * in question), how it was read, then only the fields that block landing or
+ * that the read is unsure of (`Check this`). `Back label` and `More fields`
+ * go on to the capture sheet. The footer is `Finish later` and `Add a
+ * bottle`; the primary never counts, and is off only while the name is
+ * blank. Closing the sheet any other way (drag, scrim, Escape) is `Finish
+ * later` too: it keeps the draft, and what was typed.
  */
 export function FinishOneSheet({
   row,
-  left,
   saving,
   error,
-  onSave,
+  onAdd,
+  onLater,
   onDelete,
-  onOpenChange,
 }: {
   row: (DraftRow & { imageUrl?: string | null }) | null;
-  /** How many bottles the current filter still shows, this one included. */
-  left: number;
   saving: boolean;
   error: string | null;
-  onSave: (row: DraftRow, edits: Edits) => void;
+  /** Land it: the list files it, with Undo. */
+  onAdd: (row: DraftRow, edits: Edits) => void;
+  /** Keep it in To finish, with what was typed. */
+  onLater: (row: DraftRow, edits: Edits) => void;
   /** Delete this draft (F-65); the list offers Undo. */
   onDelete: (row: DraftRow) => void;
-  onOpenChange: (open: boolean) => void;
 }) {
   const [edits, setEdits] = useState<Edits>({});
-  const [strengthText, setStrengthText] = useState("");
   const [yearText, setYearText] = useState("");
   const draftId = row?.draft.id ?? null;
-  // A fresh form for each bottle.
+  // A fresh sheet for each draft.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset per draft
   useEffect(() => {
     setEdits({});
-    setStrengthText("");
     setYearText("");
   }, [draftId]);
 
-  const open = row !== null;
   const ids = useId();
-  const { optionsFor, countries } = useReferenceOptions();
+  const { optionsFor } = useReferenceOptions();
 
   if (row === null) {
     return (
       <ResponsiveDialog
         open={false}
-        onOpenChange={onOpenChange}
+        onOpenChange={() => {}}
         title="To finish"
       />
     );
@@ -101,43 +104,41 @@ export function FinishOneSheet({
   const styleField = ITEM_FORM_RULES[type].attributes.find(
     (field) => field.key === spec.style.key,
   );
-  const styleOptions =
-    type === "COFFEE"
-      ? ROASTS.map((value) => ({ value, comment: null }))
-      : styleField === undefined
-        ? []
-        : optionsFor(styleField);
+  const styleOptions = styleField === undefined ? [] : optionsFor(styleField);
+  const asks = asksOf(row);
+  const nameValue = edits.name ?? row.fields.name ?? "";
+  const named = nameValue.trim() !== "";
+  const read = row.draft.imageId !== null;
+  const title = row.nameInQuestion ? newTitle(type) : row.title;
+  const subtitle = row.nameInQuestion ? (row.fields.name ?? "") : row.detail;
 
   const idOf = (need: Need) => `${ids}-${need}`;
   const set = (patch: Edits) =>
     setEdits((current) => ({ ...current, ...patch }));
+  /** A name in question that was left as read is accepted by Add. */
+  const finalEdits = (): Edits =>
+    row.nameInQuestion && edits.name === undefined && named
+      ? { ...edits, name: nameValue }
+      : edits;
 
   const field = (need: Need) => {
     switch (need) {
       case "name":
         return (
-          <FormField key={need} label="Name" htmlFor={idOf(need)}>
+          <FormField
+            key={need}
+            label="Name"
+            htmlFor={idOf(need)}
+            check={row.fields.name !== undefined && edits.name === undefined}
+          >
             <Input
               id={idOf(need)}
-              value={edits.name ?? ""}
+              value={nameValue}
               onChange={(event) => set({ name: event.target.value })}
               autoComplete="off"
               maxLength={200}
             />
           </FormField>
-        );
-      case "maker":
-        // Capture-Place ruling 6: the brand picker (F-72), labelled with the
-        // kind's maker word the row's need line uses (F-23, L19): "Winery"
-        // for a wine, never "Brand".
-        return (
-          <BrandPicker
-            key={need}
-            label={spec.maker}
-            value={edits.maker ?? ""}
-            onChange={(maker) => set({ maker })}
-            disabled={saving}
-          />
         );
       case "style":
         return (
@@ -151,45 +152,10 @@ export function FinishOneSheet({
                 set({ style: event.target.value });
               }}
             >
-              <option value="">Choose</option>
+              <option value="">Pick one</option>
               {styleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {spec.style.words(option.value)}
-                </option>
-              ))}
-            </select>
-          </FormField>
-        );
-      case "strength":
-        return (
-          <FormField key={need} label="Strength" htmlFor={idOf(need)}>
-            <NumberField
-              id={idOf(need)}
-              unit="%"
-              value={strengthText}
-              onChange={(event) => {
-                setStrengthText(event.target.value);
-                set({ strength: parseDecimal(event.target.value) });
-              }}
-            />
-          </FormField>
-        );
-      case "origin":
-        return (
-          <FormField key={need} label="Origin" htmlFor={idOf(need)}>
-            <select
-              id={idOf(need)}
-              className={cn(SELECT, edits.origin ? "" : "text-ink-3")}
-              value={edits.origin ?? ""}
-              onChange={(event) => {
-                feedback("tick");
-                set({ origin: event.target.value });
-              }}
-            >
-              <option value="">Choose</option>
-              {countries.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {humanizeReferenceValue(option.value)}
                 </option>
               ))}
             </select>
@@ -226,10 +192,8 @@ export function FinishOneSheet({
                   set({ vintage: nv ? null : "NV" });
                 }}
                 className={cn(
-                  "t-head h-11 shrink-0 rounded-md border px-3.5 transition-transform active:scale-97 motion-reduce:active:scale-100",
-                  nv
-                    ? "border-edge-2 bg-sel text-ink"
-                    : "border-edge bg-transparent text-ink",
+                  "t-head h-11 shrink-0 rounded-md border px-3.5 text-ink transition-transform active:scale-97 motion-reduce:active:scale-100",
+                  nv ? "border-ink bg-sel" : "border-edge-2 bg-transparent",
                 )}
               >
                 No vintage
@@ -243,26 +207,39 @@ export function FinishOneSheet({
 
   return (
     <ResponsiveDialog
-      open={open}
-      onOpenChange={saving ? () => {} : onOpenChange}
-      title={row.title}
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onLater(row, edits);
+      }}
+      title={title}
       hideTitle
       footer={
         <div className="flex w-full items-center gap-3">
           <Button
             variant="quiet-muted"
-            onClick={() => onOpenChange(false)}
+            onClick={() => onLater(row, edits)}
             disabled={saving}
           >
-            Not now
+            Finish later
           </Button>
           <Button
-            className="flex-1"
-            onClick={() => onSave(row, edits)}
-            disabled={saving}
+            className={cn(
+              "flex-1",
+              !named &&
+                "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
+            )}
+            aria-disabled={!named || undefined}
+            aria-busy={saving || undefined}
+            onClick={() => {
+              if (!named || saving) {
+                feedback("refuse");
+                return;
+              }
+              onAdd(row, finalEdits());
+            }}
           >
             {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            Save
+            {saving ? "Adding" : `Add a ${typeWords(type).container}`}
           </Button>
         </div>
       }
@@ -271,42 +248,62 @@ export function FinishOneSheet({
         <div className="flex items-start gap-3">
           <DraftThumb
             imageUrl={row.imageUrl}
-            glyph={<TypeGlyph type={type} className="size-8 text-glyph" />}
-            className="size-[72px] rounded-md"
+            glyph={
+              read ? (
+                <TypeGlyph type={type} className="size-8 text-glyph" />
+              ) : (
+                <Keyboard aria-hidden className="size-7 text-glyph" />
+              )
+            }
+            className="size-[72px] rounded-sm"
           />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {/* F-7 (W-7): the light sheet title, as BottomSheet draws one (L34). */}
             <p className="t-large m-0 line-clamp-2 wrap-break-word text-ink">
-              {row.title}
+              {title}
             </p>
-            {row.detail !== "" && (
-              <p className="t-cap m-0 truncate text-ink-2">{row.detail}</p>
+            {subtitle !== "" && (
+              <p className="t-cap m-0 truncate text-ink-2">{subtitle}</p>
+            )}
+            {read && (
+              <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
+                <AI aria-hidden className="size-3.5" />
+                Read from the label
+              </p>
             )}
           </div>
-          <span className="t-cap tabular shrink-0 text-ink-2">{left} left</span>
         </div>
-        {row.needs.map(field)}
+        {asks.map(field)}
         {error !== null && (
           <p role="alert" className="t-cap m-0 text-danger">
             {error}
           </p>
         )}
-        <div className="flex items-center justify-between gap-3">
-          <Link
-            href={resumeHref(row)}
-            underline="none"
-            className="t-cap py-3 text-act-ink"
-            onClick={() => feedback("press")}
-          >
-            All fields
-          </Link>
-          {/* Button fires its own press cue. */}
-          {/* F-24 (W-7): the default size, a 44 px target. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" asChild>
+            <Link
+              href={resumeHref(row)}
+              underline="none"
+              onClick={() => feedback("press")}
+            >
+              <Camera aria-hidden />
+              Back label
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link
+              href={resumeHref(row)}
+              underline="none"
+              onClick={() => feedback("press")}
+            >
+              More fields
+            </Link>
+          </Button>
+          {/* ADD-77: danger is text and outline. Button fires its own cue. */}
           <Button
-            variant="quiet"
+            variant="outline"
             onClick={() => onDelete(row)}
             disabled={saving}
-            className="text-danger"
+            className="ml-auto border-danger text-danger"
           >
             Delete draft
           </Button>
