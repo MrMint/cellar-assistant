@@ -997,8 +997,8 @@ a.finrow{text-decoration:none}
 </main>
 
 <nav class="tabs" aria-label="Main">
-<a href="#" class="tab" onClick="{{go.home}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a>
-<a href="#" class="tab on" aria-current="page" onClick="{{tabCellars}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a>
+<a href="#" class="tab {{tabs.home}}" aria-current="{{tabs.homeCur}}" onClick="{{go.home}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a>
+<a href="#" class="tab {{tabs.cellars}}" aria-current="{{tabs.cellarsCur}}" onClick="{{tabCellars}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a>
 <button class="plus" aria-label="{{plusAria}}" onClick="{{openAdd}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
 <a href="#" class="tab" onClick="{{go.lists}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a>
 <a href="#" class="tab" onClick="{{go.map}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a>
@@ -1395,6 +1395,11 @@ function styleFact(it) {
   }
   return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
 }
+// D21: the bottles the seed itself marks non-vintage (demo-seed-data.ts stores NV as an explicit null vintage:
+// w_billecart, Billecart-Salmon Brut Rosé). The labelled corpus' null vintages mean "not visible", not NV, so a null
+// alone is not NV. Until the cast carries an NV flag (lead question, sweep2), this is the board's list, by id.
+const NV_IDS = ['39e52ff2'];
+const isNV = (id) => NV_IDS.indexOf(String(id || '').slice(0, 8)) >= 0;
 const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayOf = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return { y, m, d, n: Date.UTC(y, m - 1, d) / 864e5 }; };
@@ -1649,7 +1654,7 @@ this.SP = 'M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.
 this.MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 this.items = {};
 C.forEach((r) => {
-this.items[r[0]] = { id: r[0], kind: r[1], maker: r[2], name: r[3], year: r[4], style: r[5], abv: r[6], country: r[7],
+this.items[r[0]] = { id: r[0], kind: r[1], maker: r[2], name: r[3], year: r[4] || (isNV(r[0]) ? 'nv' : ''), style: r[5], abv: r[6], country: r[7],
 stars: r[8], photo: r[9], qty: r[10], avg: r[11], revN: r[12], open: !!r[13], left: r[14], fav: !!r[15], note: r[16] && r[16].text ? r[16].text : (r[16] || ''), ratedOn: r[17] };
 });
 // round 8 · the shelf as Cellars-Shelves draws it (L3-03): its meta word for each thing in Home Cellar (a wine's variety),
@@ -3128,7 +3133,9 @@ isNone: shown.length === 0,
 noneText: qn ? 'Nothing called “' + s.q.trim() + '” in ' + this.HQ : 'Nothing here',
 addIt: () => { const name = s.q.trim(); this.setState({ q: '' }); this.openCam(this.typedDraft('', name)); },
 endText: filtering ? (list.length > 24 ? '24 of ' + list.length + ' shown' : '') : (shelf.length > 24 ? 'First 24 of ' + shelf.length + ', A to Z' : ''),
-tabCellars: () => { this.setState({ page: null, ask: null }); if (this.scroller) this.scroller.scrollTop = 0; },
+// FI-13: To finish lives under Home, so Home is lit there (as on Add-desktop); the cellar page lights Cellars.
+tabs: s.fin === 'page' && !cam ? { home: 'on', homeCur: 'page', cellars: '', cellarsCur: 'false' } : { home: '', homeCur: 'false', cellars: 'on', cellarsCur: 'page' },
+tabCellars: () => { this.setState({ page: null, ask: null, fin: null }); if (this.scroller) this.scroller.scrollTop = 0; },
 openAdd: () => { this.openCam(null); }, plusAria: 'Add, into ' + this.HQ,
 go: {
 top: () => { if (this.scroller) this.scroller.scrollTop = 0; },

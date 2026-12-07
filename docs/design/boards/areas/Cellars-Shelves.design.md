@@ -169,3 +169,8 @@ The index becomes a grid of cellar cards with Drink soon as a three-row panel at
 
 ### States
 `similar` is new (manifest step from the lead); `elsewhere` changes fixture and cellar.
+
+## Sweep 2 (2026-12-06)
+
+- **NV (D21).** Billecart-Salmon Brut Rosé is the seed's non-vintage bottle: wherever this board draws its meta, it
+  reads "NV" (e.g. "NV · Champagne"), never blank or "–".

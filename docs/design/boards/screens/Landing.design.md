@@ -245,3 +245,9 @@ changed; no state, control or word did (the rendered text of all eight states is
   two-line name fits; under a pill the plate starts below it.
 
 Generator: `style-explore/r6/home-r6-build.py`.
+
+## Sweep 2 (2026-12-06)
+
+- **NV (D21).** Billecart-Salmon Brut Rosé is the seed's non-vintage bottle: wherever this board draws its meta, it
+  reads "NV" (e.g. "NV · Champagne"), never blank or "–".
+  The Open rail's tile is inside the generated CAST block (`TILES.open`), edited by hand: a regeneration must emit it.

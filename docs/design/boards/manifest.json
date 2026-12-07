@@ -3676,6 +3676,23 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
+    },
+    {
+      "board": "Places-Place",
+      "step": "ranked-top",
+      "route": "/places/{place:Clark Street Roasters}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "E2"
+    },
+    {
+      "board": "Cellar-flow",
+      "step": "edit",
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "E1",
+      "setup": ["tap More actions", "tap Edit details"]
     }
   ]
 }

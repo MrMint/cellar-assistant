@@ -251,3 +251,13 @@ is 3 px taller each way so the rim is not clipped.
 - "See the whole menu", "Menu read · View": the whole-menu page.
 - "‹ Map" (from a link): the map at this place.
 - "More kinds": the kinds sheet. "More details": the details form.
+
+## Sweep 2 (2026-12-06): the crown (D23)
+
+- **The owner's #1 wears the crown on its rank tile (D23, Q-108), as on Tier-list.** Wherever this board draws a rank
+  tile (the Your-rank row, the On-your-lists row, the quick card, the dock's rows) and the place is #1 on "Every place
+  I've been, ranked", a gold crown sits on a pill of the row's own fill, centred on the tile's top edge; the pill takes
+  `raised` while the row is pressed. Never on the meta line, never on a map pin: a pin is a photo and its "#n" chip
+  stays plain.
+- **New step:** `ranked-top`: the page of the fixture's #1 (Outstanding, first: Clark Street Roasters). The board reads
+  it from the cast (`TOP`), so a regeneration keeps it.
