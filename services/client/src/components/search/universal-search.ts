@@ -755,7 +755,7 @@ export const brandRows = (
         brand.brandType === null ? null : formatBrandType(brand.brandType),
         counted(brand.itemCount, "drink", "drinks"),
       ]),
-      href: `/brands/${brand.id}`,
+      href: `/makers/${brand.id}`,
       thumb: { kind: "icon", icon: "brand" },
     }),
   );

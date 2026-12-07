@@ -42,9 +42,17 @@ const brandTypeLook = (brandType: string): BrandTypeLook => {
   };
 };
 
-export const formatBrandType = (brandType: string): string => {
-  return brandType.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
+/**
+ * A stored word in sentence case (CEL-47): `wine_producer` and
+ * `WINE_PRODUCER` both read "Wine producer". Never ALL CAPS, never Title Case.
+ */
+export const sentenceCase = (value: string): string => {
+  const words = value.replace(/_/g, " ").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+export const formatBrandType = (brandType: string): string =>
+  sentenceCase(brandType);
 
 /** The brand type as a chip: its glyph and its word on the type's tint. */
 export function BrandTypeChip({
