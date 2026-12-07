@@ -60,7 +60,7 @@ Doors on the page top: the chip and the plate open the display photo camera (Cel
   - Below the block: Your rank (band and list names, or "Not ranked" + "Add to a list"), Everyone, Your log ("All 4 check-ins"), Seen at, About.
   - `item-more` is `item` scrolled to its foot (RA-13).
   - Check in, Pour… and the date rows are doors to Cellars-Pour. The quick look's Check in is the same door.
-- **Shelf header matches Cellars-Shelves:** back, name over count, "Edit" (a door to Cellars-Shelves), view toggle.
+- **Shelf header matches Cellars-Shelves:** back, name over count ("27 bottles · 5 open", D18), "Edit" (a door to Cellars-Shelves). The view toggle is in the bar, after the sort (A34).
 - **Empty cellar (`show: empty`):** no count, no search row, no strip, no view toggle. One form: house glyph, "Nothing in Gift Closet yet", solid "Add an item".
 - **Rows view:** the new `view` prop (`grid` / `rows`) sets the opening view. Manifest step `list` passes `props: { view: "rows" }`, so `list` draws rows and `shelf` draws tiles.
 - **Photos on the lead shelf (S20):** `NEEDS_SEED_PHOTO` (after `CAST:end`) gives six Home Cellar wines another cast wine's photo as a stand-in. The same table is on Cellars-Shelves. They need real photos in the seed.
@@ -134,3 +134,18 @@ The shelf keeps its grid at four to six columns; rows become a two-column table 
 |---|---|---|---|
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
+
+## c-cellars designer round (2026-12-06) · this section wins where it differs
+
+- **Toolbar (A34).** As Cellars-Shelves: search, sort, Tiles/Rows in the bar; the header keeps back, the name (two lines) and Edit.
+- **Error (Q-25).** Edit is disabled (40%, aria-disabled) until "Try again" loads the shelf; the toggle and sort leave with the bar.
+- **Pager (Q-26).** "20 of 26 items · A–Z": the pager walks items, the header counts bottles (Ridge is two bottles), so 26 items and 27 bottles agree (L7). Section heads read "All items".
+- **About (Q-66, from Cellars-Pour).** No Type cell; Style is the stored style ("Red"), Region shows; the grape stays the variety row below.
+- Not carried yet: the friends' check-ins row (O-8) and the log rows without dots are drawn on Cellars-Pour, the model; the item states here end above Your log.
+
+## sweep1 (2026-12-06)
+
+- **Edit sheet (Q-66, D21).** Fields match Cellars-Pour's Edit: Style is a picker, a wine adds Variety and
+  Region, Type is not editable, and a wine's Year carries an `NV` toggle. No start state opens the sheet (lead question).
+- **See all** is ink text with a chevron (O-4); the lit tab gets its ink ring (Q-16); disabled controls are the raised
+  fill with ink-3 words (D15); a busy Save keeps its fill and reads `Saving` behind a spinner arc (D20).

@@ -21,15 +21,15 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 /* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
    `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -263,6 +263,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .way{height:52px;flex:none;display:flex;align-items:center;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink);width:calc(100% + 32px)}
 .way .lead{color:var(--act-ink)}
 .way.dng,.way.dng .lead{color:var(--dng)}
+.btn.rmv{flex:none;width:100%;margin-top:8px}
 .way:active,.opt:active{background:var(--raised)}
 .rule{display:block;height:1px;flex:none;background:var(--rule)}
 .opt{height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -16px;padding:0 16px;color:var(--ink-2);width:calc(100% + 32px)}
@@ -505,6 +506,17 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .ltags{display:flex;flex-wrap:wrap;gap:4px 6px}
 .ltag{padding:2px 7px;border-radius:6px;background:var(--raised);color:var(--ink-2)}
 .lall{align-self:flex-start;margin:0 0 -6px -10px}
+.card.frlog{padding:0;margin-top:12px;gap:0}
+.frl-h{width:100%;min-height:64px;display:flex;align-items:center;gap:12px;padding:10px 14px;text-align:left;border-radius:inherit;color:var(--ink)}
+.frl-h:active{background:var(--raised)}
+.frl-h .crow-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.frl-h .disc{color:var(--ink-3);flex:none;transition:transform var(--d-short) var(--e-std,ease)}
+.frlog.open .frl-h .disc{transform:rotate(180deg)}
+.frl-r{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;border-top:1px solid var(--hair)}
+.frl-r .crow-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.frl-t{display:flex;align-items:baseline;gap:8px;min-width:0}
+.frl-s{color:var(--ink-2);flex:none}
+.frl-n{color:var(--ink-2);flex:none}
 .lsk{display:flex;flex-direction:column;gap:10px;padding:6px 0}
 
 /* new: the bottle you pour from */
@@ -593,6 +605,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .acts.sf{align-items:center;gap:8px}
 .acts.sf .tbtn{flex:none}
 .acts.sf .btn{flex:1}
+/* O-4: Cancel and Clear act, so they carry the outline (no longer bare text) */
+.acts.sf .btn.ghost{flex:none;padding:0 20px}
+.sheet-h .btn.ghost{flex:none;height:44px;padding:0 16px;align-self:center;margin:-4px 0 -4px auto}
 .win{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
 
 /* new: item edit */
@@ -629,7 +644,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .lbl .pn{hyphens:auto;-webkit-hyphens:auto;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--ink);overflow-wrap:anywhere}
 /* final sweep: text buttons 44 x 44, board notes */
 .clr{width:44px;height:44px;margin:-1px -1px -1px 0;border-radius:0 8px 8px 0}
-.page:has(.hero .noph) .pbar .circ{color:var(--ink)}.page:has(.hero .noph) .pbar .circ::before{background:var(--card)}
+.page:has(.hero .noph) .pbar .circ{color:var(--ink)}.page:has(.hero .noph) .pbar .circ::before{background:var(--card);box-shadow:inset 0 0 0 1px var(--edge-2)}
 /* ==== round A · cellars: the item page top (N-07, N-08, W-14). The same block on Cellar-flow, Cellars-Bottles and Cellars-Pour ==== */
 /* a photo gets a 240 px hero; an item with no photo gets no hero, only room for the glass discs */
 .hero{height:240px}
@@ -660,7 +675,7 @@ span.pplate{border-style:solid}
 .rt .rin{width:242px}
 .rt .rring{left:8px;width:234px}
 .page:has(.hero.bare) .pbar .circ{color:var(--ink)}
-.page:has(.hero.bare) .pbar .circ::before{background:var(--card)}
+.page:has(.hero.bare) .pbar .circ::before{background:var(--card);box-shadow:inset 0 0 0 1px var(--edge-2)}
 .lv>.t-title{white-space:nowrap}
 /* ==== revision · one item page (RA-14, RA-4) ==== */
 /* a control that is really off: aria-disabled, never the disabled attribute (the runtime writes disabled="false") */
@@ -1019,6 +1034,20 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 .tabs .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .plus:active{background:var(--sel)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+[aria-disabled="true"],[aria-disabled="true"]:active{opacity:1;color:var(--ink-3)}
+.btn[aria-disabled="true"],.ghost:disabled,.ghost[aria-disabled="true"],.tbtn[aria-disabled="true"],.btn[aria-disabled="true"]:active,.ghost:disabled:active,.ghost[aria-disabled="true"]:active,.tbtn[aria-disabled="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* D20: a busy primary keeps its fill and its word in -ing ("Saving"), a 16 px arc before it, in the button's ink; its siblings go disabled (D15) */
+.btn[aria-busy="true"]{position:relative;gap:10px;color:var(--on-act) !important;opacity:1 !important}
+.btn.ghost[aria-busy="true"]{color:var(--ink) !important}
+.btn[aria-busy="true"]::after{content:none}
+.btn[aria-busy="true"]::before{content:'';width:16px;height:16px;flex:none;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 800ms linear infinite}
+@media (prefers-reduced-motion: reduce){.btn[aria-busy="true"]::before{animation-duration:2400ms}}
+.nvt{width:44px;align-self:stretch;flex:none;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--edge);border-radius:0 7px 7px 0;color:var(--ink-3)}
+.nvt.on{background:var(--sel);color:var(--ink)}
 </style>
 </helmet>
 <div class="app {{themeCls}} {{kbCls}}" ref="{{setApp}}" style="width: 390px; height: 844px">
@@ -1116,9 +1145,10 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <sc-if value="{{l.hasPhoto}}" hint-placeholder-val="{{false}}"><span class="fth"><img src="{{l.photo}}" alt="Your photo of the glass"></span></sc-if>
 <span class="lrow-b">
 <span class="lrow-h"><span class="grow">
+<sc-if value="{{l.rated}}" hint-placeholder-val="{{false}}"><span class="t-head line1">Rated</span></sc-if>
 <sc-if value="{{l.hasStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg class="so" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="st-on" style="width: {{l.w}}"><svg class="sf" viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span><span class="t-head num">{{l.score}}</span></sc-if>
 <sc-if value="{{l.hasHead}}" hint-placeholder-val="{{false}}"><span class="t-head line1">{{l.head}}</span></sc-if>
-</span><span class="lmore" aria-hidden="true"><svg class="ic s20 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></span></span>
+</span></span>
 <sc-if value="{{l.hasNote}}" hint-placeholder-val="{{false}}"><span class="t-body clamp2 lnote">{{l.note}}</span></sc-if>
 <sc-if value="{{l.hasTags}}" hint-placeholder-val="{{false}}"><span class="ltags"><sc-for list="{{l.tags}}" as="t" hint-placeholder-count="2"><span class="ltag t-cap">{{t.t}}</span></sc-for></span></sc-if>
 <span class="t-cap muted num line1">{{l.meta}}</span>
@@ -1128,6 +1158,10 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <sc-if value="{{pg.logMore}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head lall" onClick="{{pg.allLogs}}">{{pg.logMoreText}}</button></sc-if>
 </div>
 <sc-if value="{{pg.sampleLogs}}" hint-placeholder-val="{{false}}"><p class="bnote t-cap">Board note · some logs here are samples</p></sc-if>
+<sc-if value="{{pg.hasFrLog}}" hint-placeholder-val="{{false}}"><div class="card frlog {{pg.frLogCls}}">
+<button class="frl-h" aria-expanded="{{pg.frLogOpen}}" aria-controls="frlog-rows" aria-label="{{pg.frLogAria}}" onClick="{{pg.toggleFrLog}}"><span class="faces" aria-hidden="true"><sc-for list="{{pg.frLogFaces}}" as="f" hint-placeholder-count="2"><span class="ava oth t-micro">{{f.ini}}</span></sc-for></span><span class="crow-t"><span class="t-head line1">{{pg.frLogTitle}}</span><span class="t-cap muted line1">{{pg.frLogSub}}</span></span><span class="t-head num frl-n">{{pg.frLogN}}</span><svg class="ic s20 disc" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<sc-if value="{{pg.frLogOpen}}" hint-placeholder-val="{{false}}"><div id="frlog-rows" role="list" aria-label="Friends’ check-ins, newest first"><sc-for list="{{pg.frLogs}}" as="l" hint-placeholder-count="2"><div class="frl-r" role="listitem"><span class="ava oth t-micro" aria-hidden="true">{{l.ini}}</span><span class="crow-t"><span class="frl-t"><span class="t-head line1">{{l.name}}</span><sc-if value="{{l.hasStars}}" hint-placeholder-val="{{false}}"><span class="t-cap num frl-s" aria-label="{{l.starsAria}}">★ {{l.stars}}</span></sc-if></span><span class="t-cap muted num line1">{{l.meta}}</span></span></div></sc-for></div></sc-if>
+</div></sc-if>
 </sc-if>
 </section>
 
@@ -1181,25 +1215,28 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <div class="df"><div class="df-h"><span class="t-head">Name</span></div><div class="field {{ed.nameCls}}"><input class="t-body" type="text" aria-label="Name" autoComplete="off" value="{{ed.name}}" onChange="{{ed.onName}}"></div>
 <sc-if value="{{ed.nameBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
 
-<div class="df"><div class="df-h"><span class="t-head">Type</span></div><div class="crail" role="group" aria-label="Type"><sc-for list="{{ed.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip t-head {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></div>
-
 <div class="df"><div class="df-h"><span class="t-head">Description</span></div><textarea class="ta grow t-body" aria-label="Description" value="{{ed.desc}}" onChange="{{ed.onDesc}}">{{ed.desc}}</textarea></div>
 
 <div class="brow">
-<div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Vintage</span></div><div class="field"><input class="t-body num" type="text" inputMode="numeric" placeholder="Year" aria-label="Vintage" autoComplete="off" value="{{ed.vintage}}" onChange="{{ed.onVintage}}"></div></div>
+<div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Vintage</span></div><div class="field"><input class="t-body num" type="text" inputMode="numeric" placeholder="Year" aria-label="Vintage" autoComplete="off" value="{{ed.vintage}}" onChange="{{ed.onVintage}}"><sc-if value="{{ed.isWine}}" hint-placeholder-val="{{false}}"><button class="nvt {{ed.nvCls}}" type="button" aria-pressed="{{ed.nv}}" aria-label="NV, non-vintage" onClick="{{ed.onNv}}"><span class="t-head">NV</span></button></sc-if></div></div>
 <div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Strength</span></div><div class="field"><input class="t-body num" type="text" inputMode="decimal" aria-label="Strength, percent alcohol" autoComplete="off" value="{{ed.abv}}" onChange="{{ed.onAbv}}"><span class="suf t-body">% ABV</span></div></div>
 </div>
 <sc-if value="{{ed.abvChip}}" hint-placeholder-val="{{false}}"><button class="kchip guess use" aria-label="{{ed.abvAria}}" onClick="{{ed.useAbv}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-cap">Label says {{ed.abvSug}}%</span><span class="t-head">Use</span></button></sc-if>
 
-<div class="df" ref="{{setStyleEl}}"><div class="df-h"><span class="t-head">Style</span><sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><span class="tag t-micro">Check this</span></sc-if></div><div class="field"><input class="t-body" type="text" aria-label="Style" autoComplete="off" value="{{ed.style}}" onChange="{{ed.onStyle}}"></div>
+<div class="df"><div class="df-h"><span class="t-head">Style</span></div><button class="pickb" aria-haspopup="dialog" aria-label="{{ed.styleAria}}" onClick="{{ed.openStyle}}"><span class="t-body line1">{{ed.styleText}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+
+<sc-if value="{{ed.isWine}}" hint-placeholder-val="{{true}}">
+<div class="df" ref="{{setStyleEl}}"><div class="df-h"><span class="t-head">Variety</span><sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><span class="tag t-micro">Check this</span></sc-if></div><div class="field"><input class="t-body" type="text" aria-label="Variety, the grape" autoComplete="off" value="{{ed.variety}}" onChange="{{ed.onVariety}}"></div>
 <sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><span class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Guessed when you added it</span><button class="tbtn t-head ok" onClick="{{ed.styleOk}}">Looks right</button></sc-if></div>
+<div class="df"><div class="df-h"><span class="t-head">Region</span></div><div class="field"><input class="t-body" type="text" aria-label="Region" autoComplete="off" value="{{ed.region}}" onChange="{{ed.onRegion}}"></div></div>
+</sc-if>
 
 <div class="df"><div class="df-h"><span class="t-head">Country</span></div><button class="pickb" aria-label="{{ed.countryAria}}" onClick="{{ed.openCountry}}"><span class="t-body line1">{{ed.countryText}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
 <sc-if value="{{ed.countryChip}}" hint-placeholder-val="{{false}}"><button class="kchip guess use" aria-label="{{ed.countryAria2}}" onClick="{{ed.useCountry}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-cap">Suggested: {{ed.countrySug}}</span><span class="t-head">Use</span></button></sc-if>
 
 <div class="df"><div class="df-h"><span class="t-head">Maker</span></div><button class="pickb" aria-label="{{ed.makerAria}}" onClick="{{ed.changeMaker}}"><span class="t-body line1">{{ed.maker}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div>
 </div>
-<div class="efoot"><sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><button class="kchip chk t-head" aria-label="1 detail to check, go to Style" onClick="{{ed.goCheck}}">1 to check</button></sc-if><div class="acts" style="flex: 1"><button class="btn solid t-head" onClick="{{ed.save}}">Save</button></div></div>
+<div class="efoot"><sc-if value="{{ed.styleCheck}}" hint-placeholder-val="{{false}}"><button class="btn ghost chk t-head" aria-label="Review the guessed variety" onClick="{{ed.goCheck}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>Review 1 guess</button></sc-if><div class="acts" style="flex: 1"><button class="btn solid t-head" onClick="{{ed.save}}">Save</button></div></div>
 </section>
 </sc-if>
 
@@ -1256,7 +1293,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 </div>
 </sc-if>
 
-<!-- Band sheet: Social-Lists 23 (CROSS-LOT); in the pour flow it ends in Done -->
+<!-- Band sheet: Social-Lists 23 (CROSS-LOT). Single-select (RA-19(5)): a tap on a band commits it and closes the sheet, with Undo in the toast; no Done (c-cellars Q-64) -->
 <sc-if value="{{ps.isBand}}" hint-placeholder-val="{{false}}">
 <div class="stepin" style="gap: 4px">
 <div class="bsh"><h2 class="t-title clamp2">{{ps.bTitle}}</h2><span class="t-cap sub num line1">{{ps.bSub}}</span></div>
@@ -1265,8 +1302,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 </div>
 <span class="rule" aria-hidden="true"></span>
 <a href="#" class="way" onClick="{{ps.exact}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5"></path></svg><span class="t-body">Exact position…</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
-<sc-if value="{{ps.onList}}" hint-placeholder-val="{{true}}"><button class="way dng" onClick="{{ps.remove}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Remove from list</span></button></sc-if>
-<sc-if value="{{ps.bandStep}}" hint-placeholder-val="{{true}}"><div class="acts stick"><button class="btn solid t-head" onClick="{{ps.done}}">Done</button></div></sc-if>
+<sc-if value="{{ps.onList}}" hint-placeholder-val="{{true}}"><button class="btn dngb rmv t-head" onClick="{{ps.remove}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg>Remove from list</button></sc-if>
 </div>
 </sc-if>
 
@@ -1293,14 +1329,14 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <sc-for list="{{dp.days}}" as="d" hint-placeholder-count="30"><button class="cd t-body num {{d.cls}}" style="grid-column-start: {{d.col}}" aria-label="{{d.aria}}" aria-pressed="{{d.on}}" aria-disabled="{{d.off}}" onClick="{{d.pick}}">{{d.n}}</button></sc-for>
 </div>
 <sc-if value="{{dp.hasTime}}" hint-placeholder-val="{{false}}"><div class="tstep"><span class="t-head">Time</span><button class="navb" aria-label="15 minutes earlier" onClick="{{dp.minus}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg></button><span class="t-head num tv">{{dp.time}}</span><button class="navb" aria-label="15 minutes later" aria-disabled="{{dp.plusOff}}" onClick="{{dp.plus}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button></div></sc-if>
-<div class="acts stick sf"><sc-if value="{{dp.canClear}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{dp.clear}}">Clear</button></sc-if><button class="btn solid t-head" onClick="{{dp.done}}">Done</button></div>
+<div class="acts stick sf"><sc-if value="{{dp.canClear}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{dp.clear}}">Clear</button></sc-if><button class="btn solid t-head" onClick="{{dp.done}}">Done</button></div>
 </div>
 </sc-if>
 
 <!-- Check in -->
 <sc-if value="{{ls.on}}" hint-placeholder-val="{{false}}">
 <div class="stepin">
-<div class="sheet-h"><h2 class="t-title">{{ls.title}}</h2><sc-if value="{{ls.kept}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{ls.clear}}">Clear</button></sc-if></div>
+<div class="sheet-h"><h2 class="t-title">{{ls.title}}</h2><sc-if value="{{ls.kept}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{ls.clear}}">Clear</button></sc-if></div>
 <div class="rate">
 <sc-for list="{{ls.big}}" as="s" hint-placeholder-count="5"><span class="rst" aria-hidden="true"><svg class="so" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="rst-on" style="width: {{s.w}}"><svg class="sf" viewBox="2 1.6 20 20"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-for>
 <span class="t-score num rnum">{{ls.num}}</span>
@@ -1347,7 +1383,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <sc-if value="{{ls.photoOpen}}" hint-placeholder-val="{{false}}">
 <div class="panel"><div class="prow3"><span class="thumb"><sc-if value="{{ls.hasShot}}" hint-placeholder-val="{{true}}"><img src="{{ls.photo}}" alt="Your photo of the glass"></sc-if></span><span class="t-cap muted" style="flex: 1">Your photo</span><button class="tbtn t-head" style="margin-right: -10px" onClick="{{ls.dropPhoto}}">Remove</button></div></div>
 </sc-if>
-<div class="acts stick sf"><button class="tbtn t-head" onClick="{{ls.cancel}}">Cancel</button><button class="btn solid t-head" aria-busy="{{ls.busy}}" onClick="{{ls.save}}">{{ls.saveText}}</button></div>
+<div class="acts stick sf"><button class="btn ghost t-head" aria-disabled="{{ls.busy}}" onClick="{{ls.cancel}}">Cancel</button><button class="btn solid t-head" aria-busy="{{ls.busy}}" onClick="{{ls.save}}">{{ls.saveText}}</button></div>
 </div>
 </sc-if>
 
@@ -1372,7 +1408,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <a href="#" class="crow mvrow" aria-label="{{fs.cellarAria}}" onClick="{{fs.openMove}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="crow-t"><span class="t-head line1">{{fs.cellarText}}</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
 <div class="df"><span class="t-head">Where it lives</span><div class="field"><input class="t-body" type="text" placeholder="Rack B, row 3" aria-label="Where it lives" autoComplete="off" value="{{fs.where}}" onChange="{{fs.onWhere}}"></div></div>
 <div class="df"><span class="t-head">Price</span><div class="field"><input class="t-body num" type="text" placeholder="48 USD" aria-label="Price and currency" autoComplete="off" value="{{fs.priceText}}" onChange="{{fs.onPrice}}"></div></div>
-<div class="acts stick sf"><button class="tbtn t-head" onClick="{{fs.cancel}}">Cancel</button><button class="btn solid t-head" onClick="{{fs.save}}">Save</button></div>
+<div class="acts stick sf"><button class="btn ghost t-head" onClick="{{fs.cancel}}">Cancel</button><button class="btn solid t-head" onClick="{{fs.save}}">Save</button></div>
 </div>
 </sc-if>
 
@@ -1425,7 +1461,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <!-- R8-CELLARS-SB --><div class="sb" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1"></rect><rect x="5" y="5" width="3" height="7" rx="1"></rect><rect x="10" y="2.5" width="3" height="9.5" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12l2.6-2.9a3.6 3.6 0 0 0-5.2 0zM3.6 7.1a6.2 6.2 0 0 1 8.8 0l1.5-1.6a8.4 8.4 0 0 0-11.8 0zM.6 3.9a10.6 10.6 0 0 1 14.8 0L16 3.2l-.6-.7A12.6 12.6 0 0 0 .6 2.5L0 3.2z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat-o" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div><span class="hind" aria-hidden="true"></span><!-- /R8-CELLARS-SB -->
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","page-more","pour","pour-error","last-pour","rate","tea","band","log","your-log","freshness","freshness-error","visitor","friends","edit","edit-check","loading","page-pressed","band-removed","log-keyboard","log-busy","log-draft"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","page-more","pour","pour-error","last-pour","rate","tea","band","log","your-log","freshness","freshness-error","visitor","friends","edit","edit-check","loading","page-pressed","band-removed","log-keyboard","log-busy","log-draft","friends-log"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Motion, haptics and sound come from the kit (KIT.md, SPEC). Nothing here invents a value.
 const DUR = { micro: 90, short: 160, medium: 240, long: 400, celebrate: 700 };
 const EXIT = 2 / 3;
@@ -1488,15 +1524,22 @@ const CAST = {
   },
 };
 const STEP_FX = {};
-const STEP_ITEM = {"page":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","pour":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","pour-error":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","last-pour":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","rate":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","tea":"me|efad197e-76af-56b5-ac24-1689d5f13743","band":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","your-log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","freshness":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","freshness-error":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","visitor":"test2|79a67bbf-2ddd-54c4-9798-c66a70380d66","friends":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","edit":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","edit-check":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","loading":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66"};
+const STEP_ITEM = {"page":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","pour":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","pour-error":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","last-pour":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","rate":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","tea":"me|efad197e-76af-56b5-ac24-1689d5f13743","band":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","your-log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","freshness":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","freshness-error":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","visitor":"test2|79a67bbf-2ddd-54c4-9798-c66a70380d66","friends":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","edit":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","edit-check":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","loading":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66","friends-log":"me|79a67bbf-2ddd-54c4-9798-c66a70380d66"};
 // CAST:end
 // FACTS · round A: per item id, [year, stored style fields] from casts/full.rows.json (wines: style, variety; beer style;
 // spirit type; roast; tea and sake category). The kit's yearOf() and styleFact() read these; the CAST rows above
 // hold only a humanised style. Written by scratch/cellars-facts.mjs (2 items); the recast generator should carry them.
+// REGION · c-cellars (Q-66): a wine's region, from casts/full.rows.json (wines.region). The recast generator should carry it.
+const REGION = {"79a67bbf-2ddd-54c4-9798-c66a70380d66":"Dry Creek Valley"};
+// FRIEND_LOGS · c-cellars (O-8): friends' check-ins on an item, from casts/full.rows.json (check_ins, user not the viewer): [friend id, when (local), stars, place, with you]
+const FRIEND_LOGS = {"79a67bbf-2ddd-54c4-9798-c66a70380d66":[["test2","2026-09-26T17:56",null,null,true],["maya","2026-07-02T14:58",4.5,"Isthmus Bottle Shop",true]]};
 const FACTS = {"79a67bbf-2ddd-54c4-9798-c66a70380d66":["2019","RED","ZINFANDEL"],"efad197e-76af-56b5-ac24-1689d5f13743":["2026","green"]};
 // CELLAR_KINDS · round A: per cellar name, the item types it holds now, from casts/full.rows.json. The count's noun
 // comes from them (kit §2: bottles, bags, beers, else items). The recast generator should carry them in CAST.
 const CELLAR_KINDS = {"My Cellar":[],"Home Cellar":["beer","wine","spirit","tea"],"Bar Cart & Pantry":["spirit","coffee","tea","sake"],"Lake House Fridge":["beer","sake"],"Apartment Fridge":["beer","wine","spirit","coffee"],"Basement Racks":["wine"],"Garage Beer Fridge":["beer","sake"],"Whisky & Amaro Shelf":["spirit"],"Coffee & Tea Drawer":["coffee","tea"]};
+// The fixture's count of this item in its cellar, live bottles (ITM-51 · A1): Ridge is two sealed in Home Cellar, as Cellars-Bottles draws it.
+// The bottle the page follows is one of them; the rest stay sealed and share a row.
+const HELD = { '79a67bbf-2ddd-54c4-9798-c66a70380d66': 2 };
 // NEEDS SEED · round A: these two items have no description in the fixture, and the page's top is drawn with one.
 const NEEDS_SEED = {
   '79a67bbf-2ddd-54c4-9798-c66a70380d66': 'A Zinfandel-led red from Dry Creek Valley. Ripe dark fruit, pepper and firm structure; built to age a decade or more.',
@@ -1656,7 +1699,7 @@ class Component extends DCLogic {
     const st = start || 'page';
     const item = useCast(st), it = ITEMS[item], b = it.bottle || {};
     const s = {
-      item, stuck: false, descOpen: false, glide: true, logAll: false,
+      item, stuck: false, descOpen: false, glide: true, logAll: false, frLog: false,
       left: { [item]: b.left == null ? 100 : b.left }, open: { [item]: b.opened || null }, fin: { [item]: false }, ask: { [item]: false }, finOn: { [item]: null },
       stars: { [item]: it.stars }, ratedOn: { [item]: it.ratedOn }, fav: { [item]: !!it.fav },
       hist: { [item]: it.hist.map((e) => this.ev(e[0], e[1], e[2])) },
@@ -1666,7 +1709,7 @@ class Component extends DCLogic {
       loading: st === 'loading',
       sheet: null, sheetOut: false, step: 'pour', pour: this.blankPour(item, b.left == null ? 100 : b.left), rateDraft: null, rateWas: null,
       draft: null, logMenu: null, fd: null, dp: null, mv: false, sampleLogs: false, edit: null, toast: null, toastOut: false,
-      pressed: st === 'page-pressed' ? 'cellar' : '', kb: st === 'log-keyboard', busy: st === 'log-busy', kept: st === 'log-draft'
+      pressed: st === 'page-pressed' ? 'bottle' : '', /* A10: the first bottle row, in view (the cellar row sat under the tab bar) */ kb: st === 'log-keyboard', busy: st === 'log-busy', kept: st === 'log-draft'
     };
     const L = s.left[item], K = KIND[it.kind];
     if (st === 'pour') { s.sheet = 'pour'; if (!s.open[item]) s.open[item] = TODAY; }   // Pour… is the open bottle's verb; a sealed one says "Open one"
@@ -1684,8 +1727,9 @@ class Component extends DCLogic {
     }
     if (st === 'log') { s.sheet = 'log'; s.draft = this.blankDraft(); }
     if (st === 'your-log') s.logAll = true;
+    if (st === 'friends-log') s.frLog = true;   // O-8: the friends' check-ins row, opened
     // R8 §3: a page scrolled past its title shows the compact bar.
-    if (st === 'your-log' || st === 'page-more') s.stuck = true;
+    if (st === 'your-log' || st === 'page-more' || st === 'friends-log') s.stuck = true;
     // L1-09: Remove from list, with its Undo in the toast (and in the band sheet for a while after).
     if (st === 'band-removed') { const was = s.band; s.band = 0; s.toast = { text: 'Removed from ' + it.listName, act: { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ band: was }); this.toast('Back on ' + it.listName); } }, bottom: '110px', k: ++this.seq }; }
     // R8 §3: the Check in sheet with the keyboard up, busy, and reopened with the draft it kept.
@@ -1703,7 +1747,7 @@ class Component extends DCLogic {
   afterBoot(start) {
     if (start === 'loading') this.later(() => this.setState({ loading: false }), TIME.load);
     // RA-13: the page is taller than the screen, so two steps open scrolled: your-log at the log, page-more at the foot.
-    if (start === 'your-log' || start === 'page-more') this.later(() => { if (this.scroller) this.scroller.scrollTop = start === 'your-log' && this.logEl ? this.logEl.offsetTop - 64 : this.scroller.scrollHeight; }, 0);
+    if (start === 'your-log' || start === 'page-more' || start === 'friends-log') this.later(() => { if (this.scroller) this.scroller.scrollTop = start !== 'page-more' && this.logEl ? this.logEl.offsetTop - 64 : this.scroller.scrollHeight; }, 0);
   }
   ev(kind, stars, on) { return { kind, stars, on, k: ++this.seq }; }
   blankPour(item, left) {
@@ -1718,7 +1762,9 @@ class Component extends DCLogic {
   addMonths(iso, n) { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 + n, d = iso.slice(8, 10); const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12 + 1; return yy + '-' + String(mm).padStart(2, '0') + '-' + d; }
   blankEdit(item, check) {
     const it = this.it(item);
-    return { name: it.name, kind: it.kind, desc: it.desc || NEEDS_SEED[it.id] || '', vintage: it.vintage, abv: check ? '' : it.abv, style: it.style, country: check ? '' : it.country, maker: it.maker,
+    const f = FACTS[it.id] || [];
+    return { name: it.name, kind: it.kind, desc: it.desc || NEEDS_SEED[it.id] || '', vintage: it.vintage, abv: it.abv, style: it.style, country: it.country, maker: it.maker,
+      styleKey: f[1] || '', variety: it.kind === 'wine' && f[2] ? label('wine_variety', f[2]) : '', region: REGION[it.id] || '',
       styleCheck: check, abvSug: '', countrySug: '', busy: false, work: '', msg: '', msgKind: '', nameBad: false };
   }
   logRow(o) { return Object.assign({ k: ++this.seq, stars: null, note: '', tags: [], co: {}, place: null, photo: false, head: '', when: NOW, fresh: false }, o); }
@@ -1848,8 +1894,18 @@ class Component extends DCLogic {
     const [yr, sfact] = factOf(it.id, it.kind);
     const desc = it.desc || NEEDS_SEED[it.id] || '';
     const descLong = desc.length > 130;
+    const frl = (FRIEND_LOGS[it.id] || []).map(([fid, when, st, place, withYou]) => {
+      const f = FRIENDS.find((x) => x.id === fid) || { name: fid, ini: '?' };
+      return { name: f.name, ini: f.ini, hasStars: st != null, stars: st != null ? st.toFixed(1) : '', starsAria: st != null ? st + ' stars' : '',
+        meta: facts([this.ago(when), withYou ? 'with you' : '', place || '']) };
+    });
+    const frNames = [...new Set(frl.map((r) => r.name))].join(', ');
     const factRows = [];
-    if (sfact || it.style) factRows.push({ label: 'Style', val: sfact || it.style });
+    const fx = FACTS[it.id] || [];
+    if (it.kind === 'wine' && fx[1]) factRows.push({ label: 'Style', val: label('wine_style', fx[1]).replace(/ wine$/, '') });
+    else if (sfact || it.style) factRows.push({ label: 'Style', val: sfact || it.style });
+    if (it.kind === 'wine' && fx[2]) factRows.push({ label: 'Variety', val: label('wine_variety', fx[2]) });
+    if (REGION[it.id]) factRows.push({ label: 'Region', val: REGION[it.id] });
     if (it.abv) factRows.push({ label: 'Strength', val: parseFloat(it.abv) + '%' });
     if (it.country) factRows.push({ label: 'Country', val: it.country });
     if (it.vintage) factRows.push({ label: 'Vintage', val: it.vintage });
@@ -1862,17 +1918,26 @@ class Component extends DCLogic {
     const openPour = () => this.openSheet('pour', { step: 'pour', pour: this.blankPour(id, left), glide: true });
     // a sealed bottle's verb is "Open one" (ghost, with Undo); once open it is Pour…, Steep… or Brew… (as Add-bottle draws it)
     const openOne = () => { this.buzz('tick'); const snap = { open: s.open, left: s.left }; this.setState({ open: Object.assign({}, s.open, { [id]: TODAY }), left: Object.assign({}, s.left, { [id]: 100 }), glide: true }); this.toast('Opened ' + it.name, this.undoTo(snap, 'Sealed again')); };
-    const botRows = (fin
-      ? [{ text: 'Finished ' + this.day(s.finOn[id] || TODAY), hasAct: true, actText: 'Add another', act: this.door('Add ' + article(unit[0]) + ' · Cellars-Bottles') }]
-      : [{ text: opened ? 'Opened ' + this.day(opened) : 'Added ' + this.day(b0.added || it.added), hasAct: !ask, actText: opened ? K.verb + '…' : 'Open one', act: opened ? openPour : openOne }]
-    ).map((r) => {
+    // The bottles held (A1): the one the page follows, plus the others, still sealed. Identical sealed bottles share a row (Cellars-Bottles S13).
+    const others = Math.max(0, (HELD[it.id] || 1) - 1);
+    const liveOpen = !!opened && !fin;
+    const sealedN = others + (!opened && !fin ? 1 : 0);
+    const live = sealedN + (liveOpen ? 1 : 0);
+    const putBack = () => { const snap = this.snap(); this.buzz('tick'); this.setState({ fin: Object.assign({}, s.fin, { [id]: false }), left: Object.assign({}, s.left, { [id]: 2 }), glide: true }); this.toast('Put back · a drop left', this.undoTo(snap, 'Change undone')); };
+    const rowsRaw = [];
+    // only the followed bottle's row names where it lives: the fixture gives no place for the others
+    if (liveOpen) rowsRaw.push({ n: 1, text: 'Opened ' + this.day(opened), hasAct: !ask, actText: K.verb + '…', act: openPour, here: true });
+    if (sealedN) rowsRaw.push({ n: sealedN, text: 'Added ' + this.day(b0.added || it.added), hasAct: !liveOpen && !fin, actText: 'Open one', act: openOne, here: !opened && !fin });
+    if (fin) rowsRaw.push({ n: 1, text: 'Finished ' + this.day(s.finOn[id] || TODAY), hasAct: true, actText: live ? 'Put back' : 'Add another', act: live ? putBack : this.door('Add ' + article(unit[0]) + ' · Cellars-Bottles') });
+    const botRows = rowsRaw.map((r, i) => {
       const where = (s.fresh[id] && s.fresh[id].where) || b0.where || '';
-      const text = r.text + (where && !fin ? ' · ' + where : '');
-      return Object.assign(r, { cls: '', pCls: '', hasText: true, title: K.thing, text, open: openFresh, aria: K.thing + ', ' + text.charAt(0).toLowerCase() + text.slice(1) + '. Dates, price, where it lives' });
+      const text = r.text + (where && r.here ? ' · ' + where : '');
+      const title = r.n > 1 ? count(r.n, unit) : K.thing;
+      return Object.assign(r, { cls: '', pCls: s.pressed === 'bottle' && i === 0 ? 'is-pressed' : '', hasText: true, title, text, open: openFresh, aria: title + ', ' + text.charAt(0).toLowerCase() + text.slice(1) + '. Dates, price, where it lives' });
     });
 
     const pg = {
-      atCls: this.props.start === 'your-log' ? 'at-log' : this.props.start === 'page-more' ? 'at-foot' : '',
+      atCls: this.props.start === 'your-log' || this.props.start === 'friends-log' ? 'at-log' : this.props.start === 'page-more' ? 'at-foot' : '',
       title: it.name, meta, heroCls: it.photo ? '' : 'bare', canPhoto: mine, addPhoto: mine && !it.photo, plainPlate: !mine && !it.photo,
       goPhoto: this.door('Display photo · Cellars-Bottles'), favAria: s.fav[id] ? 'Remove from favorites' : 'Add to favorites', thing: K.thing, histAria: K.thing + ', newest first', pageCls: fin ? 'fin' : '', barCls: s.stuck ? 'stuck' : '',
       hasPhoto: !!it.photo, noPhoto: !it.photo, photo: it.photo || '', glyph: G[it.kind],
@@ -1901,16 +1966,16 @@ class Component extends DCLogic {
       goEveryone: () => { this.buzz('tick'); if (this.scroller && this.everyoneEl) this.scroller.scrollTo({ top: this.everyoneEl.offsetTop - 72, behavior: this.calm() ? 'auto' : 'smooth' }); },
       mine, visitor: !mine,
       // The bottle block (RA-14). The status is one answer: "Sealed", "70% left", "Finished it?", "Finished".
-      status: fin ? 'Finished' : ask ? 'Finished it?' : opened ? Math.round(left) + '% left' : 'Sealed',
+      status: ask ? 'Finished it?' : liveOpen ? Math.round(left) + '% left' : sealedN > 1 ? sealedN + ' sealed' : sealedN ? 'Sealed' : 'Finished',
       canCheck: !ask, finAsk: ask, isOpen: !!opened && !fin && !ask,
       levelAria: Math.round(left) + '% left', leftS: 'scaleX(' + (left / 100) + ')',
       segs: Array.from({ length: 10 }, (_, i) => ({ cls: i < Math.round(left / 10) ? 'on' : '' })),
       rateText: stars ? stars + ' stars' : 'Not rated',
       // Check in is the one verb for having a drink: this button, the sheet's title and its confirm, and the log row.
       checkIn: () => this.openSheet('log', { draft: this.blankDraft() }),
-      rows: botRows, hasCellars: !fin,
+      rows: botRows, hasCellars: live > 0,
       // the row's fact is how many of this item the cellar holds, never the cellar's total (W-12)
-      cellars: fin ? [] : [{ cls: s.pressed === 'cellar' ? 'is-pressed' : '', name: it.cellarName || '', fact: count(1, unit), aria: (it.cellarName || '') + ', ' + count(1, unit), go: this.door(it.cellarName + ' · Cellar-flow') }],
+      cellars: live ? [{ cls: '', name: it.cellarName || '', fact: count(live, unit), aria: (it.cellarName || '') + ', ' + count(live, unit), go: this.door(it.cellarName + ' · Cellar-flow') }] : [],
       // "Finished it?" is asked here, in the block, when the level reaches nothing (S3).
       notYet: () => {
         const snap = this.snap();
@@ -1931,7 +1996,7 @@ class Component extends DCLogic {
       rankAria: rk ? 'Your rank: #' + this.teaRank(s.band) + ' on ' + it.listName + ', ' + this.bandName(s.band) + '. Change band or remove' : '',
       openBand: () => this.openSheet('band'),
       addList: this.door('Add to a list · Social-Lists'),
-      ownIni: it.owner ? it.owner[1] : '', ownCellar: it.owner ? it.owner[0] + '’s ' + it.cellarName : '', ownSub: opened ? Math.round(left) + '% left · opened ' + this.day(opened) : 'Sealed', ownAria: it.owner ? it.owner[0] + '’s ' + it.cellarName + ', ' + (opened ? Math.round(left) + '% left' : 'sealed') : '',
+      ownIni: it.owner ? it.owner[1] : '', ownCellar: it.owner ? it.owner[0] + '’s ' + it.cellarName : '', ownSub: opened ? Math.round(left) + '% left · opened ' + this.day(opened) : sealedN > 1 ? sealedN + ' sealed' : 'Sealed', ownAria: it.owner ? it.owner[0] + '’s ' + it.cellarName + ', ' + (opened ? Math.round(left) + '% left' : sealedN > 1 ? sealedN + ' sealed' : 'sealed') : '',
       goOwner: this.door((it.owner ? it.owner[0] : '') + ' · Social-Friends'),
       hasEveryone: !!it.everyone, faces: it.everyone ? it.everyone[0].map((ini) => ({ ini })) : [],
       othWho: it.everyone ? it.everyone[1] : '',
@@ -1942,14 +2007,21 @@ class Component extends DCLogic {
         if (l.place) bits.push(l.place);
         return {
           cls: l.fresh ? 'in' : '', hasPhoto: !!l.photo, photo: l.photo || '', hasStars: !!l.stars, w: this.starW(l.stars), score: l.stars ? l.stars.toFixed(1) : '',
-          hasHead: !l.stars, head: l.head || 'Checked in', hasNote: !!l.note, note: l.note, hasTags: l.tags.length > 0, tags: l.tags.map((t) => ({ t })),
-          meta: bits.join(' · '), pCls: '', aria: (l.stars ? l.stars + ' stars, ' : 'Checked in, ') + bits.join(', ') + '. Edit or delete',
+          rated: !!l.stars && !l.note && !l.place && !co && !l.tags.length && !l.photo, hasHead: !l.stars, head: l.head || 'Checked in', hasNote: !!l.note, note: l.note, hasTags: l.tags.length > 0, tags: l.tags.map((t) => ({ t })),
+          meta: bits.join(' · '), pCls: '', aria: (l.stars ? (!l.note && !l.place && !co ? 'Rated ' : '') + l.stars + ' stars, ' : 'Checked in, ') + bits.join(', ') + '. Edit or delete',
           more: () => this.openSheet('logmenu', { logMenu: l.k })
         };
       }),
       logMore: !s.logAll && logs.length > 3, logMoreText: 'All ' + logs.length + ' check-ins', sampleLogs: s.sampleLogs && logs.length > 0,
       samplePeople: false,
       allLogs: () => { this.buzz('tick'); this.setState({ logAll: true }); },
+      // O-8 (PAR-5): friends' check-ins on this item, one collapsed row under your log; it opens in place.
+      hasFrLog: it.mine && frl.length > 0, frLogOpen: !!s.frLog, frLogCls: s.frLog ? 'open' : '',
+      frLogFaces: frl.slice(0, 3).map((r) => ({ ini: r.ini })),
+      frLogTitle: 'Friends’ check-ins', frLogSub: frNames, frLogN: String(frl.length),
+      frLogAria: 'Friends’ check-ins: ' + frNames + ', ' + count(frl.length, ['check-in', 'check-ins']),
+      toggleFrLog: () => { this.buzz('tick'); this.setState({ frLog: !this.state.frLog }); },
+      frLogs: frl,
       logDrink: () => this.openSheet('log', { draft: this.blankDraft() }),
       seenLoading: s.loading, seenEmpty: !s.loading, scanMenu: this.door('Scan a menu · Capture-Camera'),
       facts: factRows, maker: it.maker, makerMark: it.mark, makerAria: it.maker + ', maker', goMaker: this.door(it.maker + ' · Cellars-Shelves'),
@@ -2018,16 +2090,16 @@ class Component extends DCLogic {
       bands: BANDS.map((b) => {
         const c = this.teaCounts(s.band);
         const on = s.band === b.k;
-        return { word: b.name, kCls: b.cls, n: String(c[b.k]), on, aria: b.name + ', ' + c[b.k] + (on ? ', ' + it.name + ' is here' : ''),
+        return { word: b.name, kCls: b.cls, n: count(c[b.k], MIXED), on, aria: b.name + ', ' + count(c[b.k], MIXED) + (on ? ', ' + it.name + ' is here' : ''),
           pick: () => {
             const alone = s.sheet === 'band';
-            if (on) { if (alone) this.closeSheet(); return; }
+            if (on) { this.closeSheet(); return; }
             const was = s.band, wasRank = was > 0 ? this.teaRank(was) : 0;
             const undo = { text: 'Undo', fn: () => { this.buzz('undo'); this.setState({ band: was }); this.toast(was > 0 ? 'Back to ' + this.bandName(was) + ' · #' + wasRank : 'Off ' + it.listName); } };
             const msg = (was > 0 ? 'Moved to ' : 'Added to ') + b.name + ' · #' + this.teaRank(b.k) + ' · ' + it.name;
             this.buzz('detent');
             this.setState({ band: b.k });
-            if (alone) this.closeSheet(() => this.toast(msg, undo)); else this.toast(msg, undo);
+            this.closeSheet(() => this.toast(msg, undo));
           } };
       }),
       remove: () => {
@@ -2052,7 +2124,7 @@ class Component extends DCLogic {
     const panel = (k) => () => { this.buzz('tick'); setD({ panel: d.panel === k ? null : k, photo: k === 'photo' && !d.photo ? true : d.photo }); };
     const addIt = () => { const t = d.addVal.trim().toLowerCase(); if (!t) { setD({ adding: false }); return; } this.buzz('tick'); setD({ tags: d.tags.indexOf(t) < 0 ? d.tags.concat([t]) : d.tags, addVal: '', adding: false }); };
     const ls = {
-      on: s.sheet === 'log' && !s.dp, title: d.id ? 'Edit check-in' : 'Check in', saveText: d.id ? 'Save' : 'Check in',
+      on: s.sheet === 'log' && !s.dp, title: d.id ? 'Edit check-in' : 'Check in', saveText: s.busy ? (d.id ? 'Saving' : 'Checking in') : d.id ? 'Save' : 'Check in',
       busy: !!s.busy, kept: !!s.kept, taCls: s.kb ? 'focus' : '', valText: d.stars ? d.stars + ' stars' : 'Not rated',
       clear: () => { this.buzz('tick'); this.setState({ draft: this.blankDraft(), kept: false }); },
       big: this.bigStars(d.stars), num: d.stars ? d.stars.toFixed(1) : '', val: d.stars || 0,
@@ -2153,7 +2225,7 @@ class Component extends DCLogic {
       priceText: f.priceText != null ? f.priceText : [f.price, f.cur].filter(Boolean).join(' '), where: f.where,
       onPrice: (e) => { const v = e.target.value, m = v.match(/[0-9.]+/); setF({ priceText: v, price: m ? m[0] : '', cur: v.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3) }); },
       onWhere: (e) => setF({ where: e.target.value }),
-      bad, badText: K.fromL + ' comes before ' + K.untilL.toLowerCase() + '.',
+      bad, badText: K.untilL + ' is before ' + K.fromL.toLowerCase() + '.',
       hasWin: !!win, win,
       cancel: () => this.closeSheet(),
       save: () => {
@@ -2185,7 +2257,7 @@ class Component extends DCLogic {
     // ---- item edit, and its country sheet ----
     const e0 = s.edit;
     const ed = { backAria: 'Back to ' + it.name, back: n, busy: false, working: false, workText: '', hasMsg: false, msg: '', msgCls: '', msgGlyph: '', name: '', nameCls: '', nameBad: false, onName: n,
-      kinds: [], desc: '', onDesc: n, vintage: '', onVintage: n, abv: '', onAbv: n, abvChip: false, abvSug: '', abvAria: '', useAbv: n, style: '', onStyle: n, styleCheck: false, styleOk: n, goCheck: n,
+      styleText: '', styleAria: '', openStyle: n, isWine: false, variety: '', onVariety: n, region: '', onRegion: n, desc: '', onDesc: n, vintage: '', onVintage: n, nv: false, nvCls: '', onNv: n, abv: '', onAbv: n, abvChip: false, abvSug: '', abvAria: '', useAbv: n, style: '', onStyle: n, styleCheck: false, styleOk: n, goCheck: n,
       countryText: '', countryAria: '', openCountry: n, countryChip: false, countrySug: '', countryAria2: '', useCountry: n, maker: '', makerAria: '', changeMaker: n, save: n, reread: n, suggest: n };
     if (e0) {
       const setE = (o) => this.setState({ edit: Object.assign({}, this.state.edit, o) });
@@ -2200,10 +2272,15 @@ class Component extends DCLogic {
         hasMsg: !!e0.msg, msg: e0.msg, msgCls: e0.msgKind === 'err' ? 'err' : 'from', msgGlyph: e0.msgKind === 'err' ? G.err : G.tick,
         name: e0.name, nameCls: e0.nameBad ? 'bad' : '', nameBad: e0.nameBad,
         onName: (ev) => setE({ name: ev.target.value, nameBad: e0.nameBad && !ev.target.value.trim() }),
-        kinds: [['beer', 'Beer'], ['wine', 'Wine'], ['spirit', 'Spirit'], ['coffee', 'Coffee'], ['tea', 'Tea'], ['sake', 'Sake']].map(([k, label]) => ({ label, on: e0.kind === k, cls: e0.kind === k ? 'on' : '',
-          pick: () => { this.buzz('tick'); setE({ kind: k }); } })),
+        // Q-66: the type is not edited here (a wine stays a wine); Style is the stored style, a picker; a wine's grape is Variety.
+        styleText: e0.kind === 'wine' && e0.styleKey ? label('wine_style', e0.styleKey).replace(/ wine$/, '') : (e0.style || 'Choose'),
+        styleAria: 'Style: ' + (e0.kind === 'wine' && e0.styleKey ? label('wine_style', e0.styleKey).replace(/ wine$/, '') : (e0.style || 'none')) + '. Change style',
+        openStyle: this.door('Style picker · a single-select sheet'),
+        isWine: e0.kind === 'wine', variety: e0.variety, onVariety: (ev) => setE({ variety: ev.target.value }),
+        region: e0.region, onRegion: (ev) => setE({ region: ev.target.value }),
         desc: e0.desc, onDesc: (ev) => setE({ desc: ev.target.value }),
-        vintage: e0.vintage, onVintage: (ev) => setE({ vintage: ev.target.value.replace(/[^0-9]/g, '').slice(0, 4) }),
+        vintage: e0.vintage === 'NV' ? '' : e0.vintage, onVintage: (ev) => setE({ vintage: ev.target.value.replace(/[^0-9]/g, '').slice(0, 4) }),
+        nv: e0.vintage === 'NV', nvCls: e0.vintage === 'NV' ? 'on' : '', onNv: () => setE({ vintage: e0.vintage === 'NV' ? '' : 'NV' }),
         abv: e0.abv, onAbv: (ev) => setE({ abv: ev.target.value.replace(/[^0-9.]/g, ''), abvSug: '' }),
         abvChip: !!e0.abvSug, abvSug: e0.abvSug ? parseFloat(e0.abvSug) : '', abvAria: 'Use ' + (e0.abvSug ? parseFloat(e0.abvSug) : '') + '% from the label',
         useAbv: () => { this.buzz('tick'); setE({ abv: e0.abvSug, abvSug: '' }); },

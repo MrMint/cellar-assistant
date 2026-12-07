@@ -20,15 +20,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 
 /* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 6 · Today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -182,7 +182,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 /* ---- buttons (kit): solid teal is the page's one primary; ghost keeps an edge-2 outline; text buttons are act-ink */
 .btn{height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:6px;white-space:nowrap}
 .btn.solid{background:var(--act);color:var(--on-act)}
-.btn.solid.off{opacity:.4;cursor:default}
+.btn.solid.off{opacity:1;background:var(--raised);border-color:var(--edge);color:var(--ink-3);cursor:default} /* D15: raised fill, ink-3 words, never an opacity */
 .btn.ghost{border:1px solid var(--edge-2);color:var(--ink)}
 .btn.ghost.on{background:var(--sel);border-color:var(--ink)}
 .btn.wide{width:100%}
@@ -303,6 +303,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .m-towns{position:absolute;left:12px;right:12px;top:12px;z-index:3;height:44px;display:flex;gap:8px}
 .m-town{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;border-radius:6px;background:var(--mp-glass);border:1px solid var(--mp-ctl-edge);box-shadow:var(--sh-map);color:var(--mp-ink);white-space:nowrap}
 .m-town .ic,.m-town .num{color:var(--mp-sub)}
+/* town chips: a 2 px paper rim outside the ring holds 3:1 over any paint (A74) */
+.m-town{box-shadow:0 0 0 2px var(--mp-rim),var(--sh-map)}
 .m-stat{position:absolute;left:50%;top:12px;z-index:3;height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;transform:translateX(-50%);white-space:nowrap;border-radius:6px;background:var(--mp-glass);border:1px solid var(--mp-ctl-edge);box-shadow:var(--sh-map);color:var(--mp-ink)}
 .m-wait{width:8px;height:8px;flex:none;border-radius:4px;background:var(--mp-sub)}
 .m-ctl{position:absolute;right:16px;bottom:24px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -623,10 +625,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </a>
 <div class="pg-t"><h1 class="t-name">{{pg.name}}</h1><span class="t-cap sub">{{pg.kinds}}</span><p class="t-body">{{pg.summary}}</p></div>
 <div class="cards">
-<section class="card" aria-label="Your rank"><div class="card-h"><h2 class="t-sec">Your rank</h2></div><div class="unr"><span class="t-body sub">Not ranked</span><button class="btn ghost t-head" aria-haspopup="dialog" aria-keyshortcuts="R" onClick="{{door.addList}}">Add to a list</button></div></section>
+<section class="card" aria-label="Your rank"><div class="card-h"><h2 class="t-sec">Your rank</h2></div><button class="vrow" aria-haspopup="dialog" aria-keyshortcuts="R" aria-label="{{pg.rankAria}}" onClick="{{door.band}}"><span class="lead rk {{pg.rkCls}}" aria-hidden="true">{{pg.rank}}</span><span class="vt"><span class="t-head">{{pg.band}}</span><span class="t-cap sub num">{{pg.of}}</span></span></button></section>
 <section class="card" aria-label="Address"><div class="card-h"><h2 class="t-sec">Address</h2></div><div class="adr"><span class="grow"><span class="t-head">{{pg.street}}</span><span class="t-cap sub num">{{pg.town}}</span></span><a href="#" class="btn solid t-head" aria-keyshortcuts="D" onClick="{{door.dir}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9 13v-2.5a1.5 1.5 0 0 1 1.5-1.5H15M13 7l2 2-2 2"></path></svg>Directions</a></div></section>
 </div>
 <div class="acts" role="group" aria-label="Actions"><sc-for list="{{pg.acts}}" as="a" hint-placeholder-count="4"><button class="qa {{a.cls}}" aria-pressed="{{a.on}}" aria-keyshortcuts="{{a.key}}" onClick="{{door.act}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.glyph}}"></path></svg><span class="t-micro">{{a.word}}</span></button></sc-for></div>
+<section class="card" aria-label="On your lists"><div class="card-h"><h2 class="t-sec">On your lists</h2><span class="t-sec num n">1</span></div><a href="#" class="lrow" aria-label="{{pg.listAria}}" onClick="{{door.list}}"><span class="lead rk {{pg.rkCls}}" aria-hidden="true">{{pg.rank}}</span><span class="ptx"><span class="t-row">{{pg.list}}</span><span class="t-cap line1">{{pg.listMeta}}</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></section>
 <section class="card" aria-label="Menu">
 <div class="card-h"><h2 class="t-sec">Menu</h2><span class="t-sec num n">{{pg.mN}}</span><span class="t-cap sub num" style="margin-left: auto">{{pg.mFrom}}</span><button class="btn ghost t-head" onClick="{{door.scan}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>New photo</button></div>
 <sc-for list="{{pg.groups}}" as="g" hint-placeholder-count="2">
@@ -659,7 +662,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </div>
 <sc-if value="{{add.found}}" hint-placeholder-val="{{false}}">
 <div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span>
-<a href="#" class="lrow" aria-label="{{add.foundAria}}" onClick="{{door.found}}"><span class="lead well" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{add.foundGlyph}}"></path></svg></span><span class="ptx"><span class="t-row">{{add.foundName}}</span><span class="t-cap line1 num">{{add.foundMeta}}</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+<a href="#" class="lrow" aria-label="{{add.foundAria}}" onClick="{{door.found}}"><span class="lead well" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{add.foundGlyph}}"></path></svg></span><span class="ptx"><span class="t-row">{{add.foundName}}</span><span class="t-cap line1 num">{{add.foundMeta}}</span></span></a>
 <button class="btn ghost t-head" style="align-self: flex-start" onClick="{{door.isNew}}">It’s a new place</button>
 </div>
 </sc-if>
@@ -942,7 +945,8 @@ const PICK = {
   page: '93dae6a9',                            // Lakeside Tap House: not ranked, with a menu scan (Places-Place `sample`)
   found: 'd1cefe77'                            // Copper Still Cocktail Room: the add dialog's "Already on the map?"
 };
-const SAMPLE = {"i":"93dae6a9","n":"Lakeside Tap House","c":["beer_bar"],"a":"402 W Gorman St","ci":"Madison","r":"WI","cc":"US","lat":43.0731,"lng":-89.391,"s":"Thirty taps, a patio over the water, and a Belgian bottle list.","sample":true,"scanAgo":8,"lines":[{"n":"Pliny the Elder","sec":"Draft","pr":9,"t":"beer","note":"Double IPA, 8%","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Saison Dupont","sec":"Bottles","pr":12,"t":"beer","note":"Belgian farmhouse ale, 750ml","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Spotted Cow","sec":"Draft","pr":6,"t":"beer","note":"Farmhouse cream ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Guinness","sec":"Draft","pr":7,"t":"beer","note":"Nitro stout","st":"matched"},{"n":"Two Hearted","sec":"Draft","pr":7,"t":"beer","st":"matched","why":"like","wt":"You rated it 4"},{"n":"Orval","sec":"Bottles","pr":11,"t":"beer","note":"Trappist pale ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Zombie Dust (guest tap)","sec":"Draft","pr":8,"t":"beer","st":"suggested"},{"n":"Celebrator","sec":"Bottles","pr":9,"t":"beer","note":"Doppelbock","st":"suggested"},{"n":"House Kölsch","sec":"Draft","pr":6,"t":"beer","note":"Brewed for us by Hollow Oak","st":"none"},{"n":"Hollow Oak Fresh Hop Pale","sec":"Draft","pr":8,"t":"beer","note":"Seasonal","st":"none"},{"n":"Lakeside Old Fashioned","sec":"Cocktails","pr":12,"t":"cocktail","note":"Bourbon, demerara, house bitters","st":"none"}]};
+const SPOTS = { name: "Madison drinking spots", at: 2, n: 6, b: 5 };
+const SAMPLE = {"i":"93dae6a9","n":"Lakeside Tap House","c":["beer_bar"],"a":"402 W Gorman St","ci":"Madison","r":"WI","cc":"US","lat":43.0731,"lng":-89.391,"s":"Thirty taps, a patio over the water, and a Belgian bottle list.","sample":true,"scanAgo":8,"lines":[{"n":"Pliny the Elder","sec":"Draft","pr":9,"t":"beer","note":"Double IPA, 8%","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Saison Dupont","sec":"Bottles","pr":12,"t":"beer","note":"Belgian farmhouse ale, 750ml","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Two Hearted","sec":"Draft","pr":7,"t":"beer","st":"matched","why":"like","wt":"You rated it 4"},{"n":"Spotted Cow","sec":"Draft","pr":6,"t":"beer","note":"Farmhouse cream ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Guinness","sec":"Draft","pr":7,"t":"beer","note":"Nitro stout","st":"matched","why":"like","wt":"You rated it 3"},{"n":"Orval","sec":"Bottles","pr":11,"t":"beer","note":"Trappist pale ale","st":"matched","why":"cellar","wc":"Lake House Fridge"},{"n":"Zombie Dust (guest tap)","sec":"Draft","pr":8,"t":"beer","st":"suggested"},{"n":"Celebrator","sec":"Bottles","pr":9,"t":"beer","note":"Doppelbock","st":"suggested"},{"n":"House Kölsch","sec":"Draft","pr":6,"t":"beer","note":"Brewed for us by Hollow Oak","st":"none"},{"n":"Hollow Oak Fresh Hop Pale","sec":"Draft","pr":8,"t":"beer","note":"Seasonal","st":"none"},{"n":"Lakeside Old Fashioned","sec":"Cocktails","pr":12,"t":"cocktail","note":"Bourbon, demerara, house bitters","st":"none"}]};
 const FORMS = {"mine":{"n":"Night Heron Mezcaleria","c":["cocktail_bar"],"pin":[47.1,935.3],"street":"27 S Park St","city":"Madison","region":"WI","postal":"53715","country":"US","phone":"","web":"","desc":"New agave bar on Park Street — mezcal flights and a short taco menu."},"rejected":{"n":"Quarry Lane Bottle Shop","c":["liquor_store"],"pin":[1887.1,-388.4],"street":"2310 Atwood Ave","city":"Madison","region":"WI","postal":"53704","country":"US","phone":"","web":"","desc":"Bottles to go."},"details":{"n":"Night Heron Mezcaleria","c":["cocktail_bar"],"pin":[47.1,935.3],"street":"27 S Park St","city":"Madison","region":"WI","postal":"53715","country":"US","phone":"","web":"","desc":"New agave bar on Park Street — mezcal flights and a short taco menu."},"noaddr":{"n":"Fennel Street Coffee Cart","c":["coffee_shop"],"pin":[397.4,814.5],"street":"","city":"","region":"","postal":"","country":"US","phone":"","web":"","desc":"A coffee cart that parks by the lake on weekend mornings."}};
 const GL = {
   people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8',
@@ -1085,7 +1089,7 @@ if (show === 'plan-select' || show === 'plan') PICK.plan.forEach((id) => { st.pi
 if (show === 'plan') st.planOn = true;
 if (show === 'keys') st.dlg = 'keys';
 if (show === 'page' || show === 'page-more') { st.screen = 'page'; st.sel = PICK.page; }
-if (show === 'page-more') st.scroll = 560;
+if (show === 'page-more') st.scroll = 708;
 if (show.indexOf('add') === 0) st.dlg = show;
 const mapW = DESK.w - DESK.rail - (st.view === 'table' ? DESK.wide : DESK.panel);
 this.use(st.scene, mapW);
@@ -1104,6 +1108,9 @@ if (st.planOn) {
 const ps = PICK.plan.map((id) => this.byId[id]);
 fx = ps.reduce((n, p) => n + p.x, 0) / ps.length;
 fy = ps.reduce((n, p) => n + p.y, 0) / ps.length;
+// the route's frame is padded 24 at the top, so a name laid along the top edge (Hollow Oak Brewing)
+// sits inside the map rather than cut by it (DSB-27)
+fy -= 24;
 }
 const x = fx - (st.vl + G.vw) / 2;
 const y = fy - (DESK.top + G.vh) / 2;
@@ -1829,7 +1836,7 @@ const sortWord = (SORTS.find((x) => x[0] === s.sort) || SORTS[0])[1];
 const list = isL ? (s.listEmpty ? EMPTY_LIST.name : LIST) : '';
 const pn = {
 aria: isL ? list + ', map' : 'Places',
-hasBack: isL || s.planOn, backAria: isL ? 'Back to ' + list : 'Back to the places', back: this.noop,
+hasBack: isL || s.planOn, backAria: isL ? 'Back to ' + list : 'Back to the picks', back: this.noop, // Q-37: back keeps the picks; only Clear drops them
 plainTitle: !isL, listTitle: isL, title: isL ? list : s.planOn ? 'Plan' : 'Map',
 sub: isL ? (s.listEmpty ? label('privacy', EMPTY_LIST.vis) : facts([label('privacy', LIST_VIS), count(rk.total, PLACE)])) : '',
 hasView: !isL && !s.planOn,
@@ -1926,6 +1933,9 @@ name: p.n, hdTitle: s.scroll ? p.n : '', hdCls: s.scroll ? 'stuck' : '', at: 'tr
 kinds: label('place_type', S.c[0]), summary: S.s, street: p.a, town: facts([[p.t, p.rg].filter(Boolean).join(', '), p.dTxt]),
 heroCls: s.light ? 'lite' : '', heroAt: 'translate(' + Math.round(hx - p.x) + 'px, ' + Math.round(hy - p.y) + 'px)', pinAt: this.at(p.x, p.y), glyph: p.glyph,
 mapAria: 'Map at ' + p.n + ', open the map here',
+rank: '#' + SPOTS.at, rkCls: 'k' + SPOTS.b, band: BAND[SPOTS.b], of: 'of ' + SPOTS.n + ' · ' + SPOTS.name,
+rankAria: 'Your rank, ' + BAND[SPOTS.b] + ', #' + SPOTS.at + ' of ' + SPOTS.n + ' in ' + SPOTS.name,
+list: SPOTS.name, listMeta: facts([BAND[SPOTS.b], SPOTS.n + ' places']), listAria: SPOTS.name + ', #' + SPOTS.at,
 acts: [
 { key: 'W', word: 'Want to try', glyph: PATH.want, on: 'false', cls: '' },
 { key: 'V', word: 'Visited', glyph: PATH.check, on: 'false', cls: '' },
@@ -1957,7 +1967,7 @@ foundName: fp.n, foundMeta: facts([fp.cat, fp.a, '40 m from the pin']), foundGly
 kinds: ADD_KINDS.map((k) => ({ key: k, word: PKIND[k].word, glyph: GLYPH[k], on: k === kind ? 'true' : 'false', cls: k === kind ? 'on' : '' })),
 hasExtra: busy, noExtra: !busy, full: busy, short: !busy,
 street: f.street, city: f.city, region: f.region, postal: f.postal,
-addr: found ? '118 King St, Madison, WI' : '350 E Johnson St, Madison, WI',
+addr: '350 E Johnson St, Madison, WI', // Q-40: the address follows the pin; a match is offered above, never written in
 hint: !name ? 'Name it to add it' : !kind ? 'Pick a kind to add it' : '',
 off: !name || !kind ? 'true' : 'false', offCls: !name || !kind ? 'off' : '', busy: busy, submitWord: busy ? 'Adding' : 'Add here'
 };

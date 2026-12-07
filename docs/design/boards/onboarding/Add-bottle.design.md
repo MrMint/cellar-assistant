@@ -14,7 +14,7 @@ bottle`, always live once the item has a name and a kind.
 
 **Cellar page**
 
-1. Header: cellar name, then `27 items · 5 open`.
+1. Header: cellar name, then `27 bottles · 5 open` (D18: a cellar counts bottles).
 2. Filter: the `Open` chip, then `All` and the types present.
 3. `n to finish` row, only when something waits. It opens To finish.
 4. `Added today` rail (tiles 160 px wide, 75 px stars, RA-6), then the grid A to Z.
@@ -31,7 +31,7 @@ bottle`, always live once the item has a name and a kind.
 1. Photo, title, maker, and how it was read (sparkle, `Read from the label`).
 2. Only the fields the read is unsure of, or that are missing. Each has a tag: `Check this` or
    `Pick one`.
-3. `Back label` and `More fields`.
+3. `Back label` and `More fields`, outlined buttons (O-4: an act is an outline, never teal text; sweep1).
 4. Footer: `Finish later` and `Add a bottle`.
 
 ## The rule for a read (RA-2, N-26)
@@ -51,7 +51,7 @@ bottle`, always live once the item has a name and a kind.
 ## Components
 
 - **Camera**: the Capture-Camera board's, part for part: title with the cellar chevron, the
-  simulated strip marked `Board note ·`, the strip of results from the first photo, the five-slot
+  simulated strip (its `Board note ·` line is hidden in the stills), the strip of results from the first photo, the five-slot
   shoot row with `Light` and a plain `Done`, the barcode card, the themed no-feed page. This board
   draws only the stills its own states need; the Photos sheet, `Which one?`, menus and recipes are
   doors to that board.
@@ -61,8 +61,8 @@ bottle`, always live once the item has a name and a kind.
   and its status has a glyph as well as danger ink, because dark danger ink reads as plain text
   (RA-15). A photo still reading has no action and a progress line.
 - **Draft sheet**: title is `New wine` while the name is still in question, and the name once it
-  is not. The primary never turns into a counter. It dims only when the name or the kind is
-  missing, which no still draws.
+  is not. The primary never turns into a counter. It is disabled only when the name or the kind is
+  missing (`resume-typed-new`): the `raised` fill with an `ink-3` label, never an opacity (D15).
 - **Check card**, on the item's page under the title: sparkle and `Read from the label`, then one
   line `Style · Geuze`, then `Change` and `Looks right`. `Change` swaps the line for the field with
   the guess first. A missing optional field uses the same card with the head `One more thing`, the
@@ -80,7 +80,7 @@ bottle`, always live once the item has a name and a kind.
 | `floor` | `before` | The same still as `cellar`: nothing has been set aside yet. |
 | `floor` | `later` | The moment after `Finish later` and `Done`: the cellar, toast `Kept in To finish` · `Open`, and the `1 to finish` row. |
 | `ai` | `off` | The camera with label reading not set up: pill `Label reading isn’t set up`. The shutter keeps the photo and the sheet asks the name and kind. |
-| `ai` | `no-camera` | The camera did not start: `Camera didn’t start` · `Try again` · `Use a photo`, in the person's theme. |
+| `ai` | `no-camera` | No camera: `No camera here` · `Use a photo, or type it in.` · `Use a photo`, in the person's theme. |
 | `start` | `landed` | One item just added (Boon Oude Geuze Mariage Parfait) in `Added today`, toast `Added <name>` · `Undo`. |
 | `start` | `check-details` | Its page: the check card asks `Style · Geuze`. |
 | `start` | `unsure` | A low-confidence read (California Square): the sheet asks one field, the name. |
@@ -221,8 +221,9 @@ both given below.
 | `check-details-scrolled` | The item page, scrolled to the bottle block, rank and About, under the compact bar. |
 | `to-finish-pressed` | A To finish row, held: a raised fill, with the hairlines either side hidden (R8 §2, L1-05). |
 | `unsure-keyboard` | The draft sheet with the name field focused. The sheet rides above the 336 + 44 px keyboard, and the focus ring shows (R8 §6, L2-06). |
-| `unsure-busy` | `Add it` in flight: a 16 px spinner and `aria-busy` (R8 §3, L1-19). |
-| `resume-typed` | A draft that was typed, not shot (`Hay Loft Pils`). The typed name is kept, and `Add an item` is disabled with the reason `Pick one` (L2-07). |
+| `unsure-busy` | `Add a bottle` in flight, reading `Adding` (D20): a 16 px spinner and `aria-busy` (R8 §3, L1-19). |
+| `resume-typed` | A draft that was typed, not shot (`Hay Loft Pils`), reopened with its words kept. The catalog holds that name once, so the match leads (Q-19, below). |
+| `resume-typed-new` | The same draft after `It’s a different drink`: the kind ask with `Pick one`, and `Add an item` disabled until a kind is picked (L2-07). |
 | `shelf-none` | A search with no match: the empty frame, `Check the spelling, or add it.`, and a solid `Add it` (R8 §4). |
 
 ### Words changed, and why
@@ -301,3 +302,27 @@ use a static offset class (`at`) on the scroller. The live app scrolls.
 - **Lit tab.** Cellars, on the cellar page and on To finish. ＋ is named "Add, into Home Cellar". The cellar page is pushed, so it has no Me avatar.
 - **More and Me.** The More and Me slots are gone; More's rows moved to their areas and Me is the avatar on a tab root (RA-18).
 - **Brew… (loose end).** An open coffee's ghost verb is `Brew…`; it opens the Pour sheet in grams, as on Cellars-Pour. An open beer has no verb.
+
+## Phase 5 (c) round (2026-12-06)
+
+This section rules over anything above it that disagrees.
+
+- **One solid while the check card asks (Q-18).** While the check card is open, `Looks right` is
+  the page's one solid and `Check in` is an outline with its glyph. Once the card is answered,
+  `Check in` is solid again (`check-details-scrolled` draws the answered page). Answering the
+  label's question comes first; checking in is still one tap away.
+- **A typed name the catalog holds leads (Q-19).** When the typed name matches exactly one
+  catalog item, the sheet treats it like a read that found a duplicate: the match box under the
+  title (`Hay Loft Pils` · `You gave it 4.0 · none in Home Cellar`), the solid `Add that one
+  instead`, and a quiet `It’s a different drink` under it. The kind ask is hidden, because the
+  catalog knows the kind. `It’s a different drink` brings back the kind ask with `Pick one`, drops
+  that match from the name's suggestions, and the footer returns to `Finish later` and
+  `Add an item` (`resume-typed-new`). The sheet holds one way to add at a time. `It’s a different
+  drink` is quiet ink-2 text, like `Not this` (RA-16, O-4), on the photo-read duplicate too.
+- **A disabled primary (D15)** is the `raised` fill with an `ink-3` label in both themes.
+- **Count line (D18):** `27 bottles · 5 open`.
+- **Busy (D20).** `unsure-busy` keeps the solid's fill and reads `Adding` after a 16 px arc;
+  `Finish later` is disabled in the D15 look while it runs (kit-rules `busy-button`).
+
+New state: `resume-typed-new` (prop `start`), route null like `resume-typed`.
+
