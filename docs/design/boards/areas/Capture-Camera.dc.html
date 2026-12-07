@@ -478,8 +478,10 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .st-r .tbtn{margin:-10px -6px -10px 0}
 .stage.bad .st-r>.ic{color:var(--dng)}
 .stage .ghost,.plc .ghost,.carry .ghost{border-color:var(--edge-2)}
-.shim{position:absolute;left:0;right:0;bottom:0;height:2px;display:block;overflow:hidden}
-.shim i{display:block;width:40%;height:100%;background:var(--ink-2);animation:shim 1400ms linear infinite}
+/* A57: progress is a fill on an edge track, never a bare full-width rule. Indeterminate: a 40% fill sweeps the track;
+   with reduce motion it holds still at the start of the track. */
+.shim{position:absolute;left:0;right:0;bottom:0;height:2px;display:block;overflow:hidden;background:var(--edge)}
+.shim i{display:block;width:40%;height:100%;background:var(--ink-2);animation:shim 1400ms linear -500ms infinite}
 .prog{position:absolute;left:0;right:0;bottom:0;height:2px;display:block;background:var(--rule)}
 .prog i{display:block;width:100%;height:100%;background:var(--ink-2);transform-origin:0 50%;transition:transform var(--d-med) var(--e-std)}
 .plc-h{display:flex;align-items:center;gap:10px}
@@ -509,7 +511,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .tray{position:relative;display:block;width:36px;height:36px;border-radius:8px;overflow:hidden;background:var(--raised);box-shadow:0 0 0 2px var(--ink)}
 .tray .mini{left:6px;right:6px;top:4px;bottom:4px;gap:3px;padding:4px 3px}
 .tray .lbl{width:70%;height:70%;border-radius:6px}
-.cnt{position:absolute;right:4px;top:0;min-width:22px;height:22px;padding:0 6px;display:flex;align-items:center;justify-content:center;border-radius:11px;background:var(--act);color:var(--on-act)}
+.cnt{position:absolute;right:4px;top:0;min-width:22px;height:22px;padding:0 6px;display:flex;align-items:center;justify-content:center;border-radius:11px;background:var(--ink);color:var(--bg)}   /* A52: a badge is ink, never a colour */
 .wk{position:absolute;left:10px;top:0;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:11px;background:var(--sel);color:var(--ink)}
 
 /* ---- the paper in front of the lens: a menu, a recipe card ------------------------------------ */
@@ -567,7 +569,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 @media (prefers-reduced-motion:reduce){
 .cam,.cam.out,.flash,.shim i,.brk.wait,.doorx{animation:none}
 .brk,.shut,.torch,.night,.prog i{transition:none}
-.shim i{width:100%}
+.shim i{width:40%}
 .shut:active,.torch:active{transform:none}
 }
 /* final sweep: no-photo plates (KIT): under 75 px the kind glyph at 50 % of the plate, r4; 75 px and up the name, r8 */
@@ -623,12 +625,14 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 /* the mark is the whole thumb, not a corner badge: a photo with no mark is in */
 .qmk{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .qth.failed .qmk{color:var(--dng)}
-/* a barcode read sits at the top of the frame until it is added, replaced by the next code, or the aim moves */
-.bcard{position:absolute;left:12px;right:12px;top:12px;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 4px 6px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink)}
+/* a barcode read sits docked on the bottom edge of the frame, where the strip lives, in thumb reach (A55), until it
+   is added, replaced by the next code, or the aim moves. With the strip up it sits just above it. */
+.bcard{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 4px 6px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink)}
 .bcard>.ic{color:var(--ink-2)}
 .bc-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.bcard .tbtn{flex:none;padding:0 10px}
-.vf-pill.bc-was{top:80px}
+.bcard .btn{flex:none;height:44px;margin-right:6px;padding:0 14px}
+.bcard.up{bottom:146px}
+.bc-was{color:var(--ink-2)}   /* A56: a replaced code is the card's own second line, not a pill */
 .toast.up.q{bottom:316px}
 .brk.q{bottom:138px}   /* the frame clears the strip */
 .sheet-f.q2{justify-content:space-between}
@@ -646,6 +650,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .qst .ic{display:inline-block;vertical-align:-2px;margin-right:4px}
 .qrow .tbtn{padding:0 10px}
 .qrow .shim i{background:var(--ink-3)}
+.qrow .shim{left:76px;right:16px;bottom:14px;border-radius:1px}   /* A57: in the text column, under `Reading`, so it never reads as a divider */
 /* the type, asked for only when the photo could not say (N-20): six plain choices, none preselected */
 .kgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .kbig{height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--raised);border:1px solid var(--edge);border-radius:8px;color:var(--ink);text-align:center}
@@ -811,8 +816,11 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .btn.busy .bl{visibility:hidden}
 .btn.busy .spin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 700ms linear infinite}
 .btn .spin{display:none}.btn.busy .spin{display:block}
+/* A51: starting is a loading state, so its words sit centred under a 24 px spinner in ink-2 */
+.vf-st.load{justify-content:center;padding-top:0}
+.vf-spin{width:24px;height:24px;border-radius:12px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 700ms linear infinite}
 @keyframes r8spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion: reduce){.btn.busy .spin{animation-duration:2000ms}}
+@media (prefers-reduced-motion: reduce){.btn.busy .spin,.vf-spin{animation-duration:2000ms}}
 /* §2 a picker row: a trailing 22 px radio, 1.5 px ink-3 ring; selected is an act fill with an on-act 12 px check */
 .radio{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:11px;border:1.5px solid var(--ink-3);color:var(--on-act)}
 [aria-selected="true"] .radio{border-color:var(--act);background:var(--act)}
@@ -939,14 +947,13 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 
 <!-- revision · a barcode read (N-21, N-22): the match waits here for one tap, or the shutter. A second code replaces it. -->
 <sc-if value="{{bc.show}}" hint-placeholder-val="{{false}}">
-<div class="bcard" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="bc-t"><span class="t-head line1">{{bc.title}}</span><span class="t-cap sub line1 num">{{bc.sub}}</span></span><button class="tbtn t-head" aria-label="{{bc.addAria}}" onClick="{{bc.add}}">{{bc.addText}}</button></div>
-<sc-if value="{{bc.hasWas}}" hint-placeholder-val="{{false}}"><span class="vf-pill bc-was t-cap" role="status">{{bc.was}}</span></sc-if>
+<div class="bcard {{bc.cls}}" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="bc-t"><span class="t-head line1">{{bc.title}}</span><sc-if value="{{bc.hasWas}}" hint-placeholder-val="{{false}}"><span class="t-cap bc-was">{{bc.was}}</span></sc-if><span class="t-cap sub line1 num">{{bc.sub}}</span></span><button class="btn ghost t-head" aria-label="{{bc.addAria}}" onClick="{{bc.add}}">{{bc.addText}}</button></div>
 </sc-if>
 
 <sc-if value="{{vf.hasStage}}" hint-placeholder-val="{{false}}">
 <div class="stage {{st.cls}}" role="status">
 <div class="st-r"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{st.glyph}}"></path></svg><span class="t-cap st-t">{{st.text}}</span><sc-if value="{{st.hasPct}}" hint-placeholder-val="{{false}}"><span class="t-cap num st-p">{{st.pct}}</span></sc-if><sc-if value="{{st.hasSide}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{st.side}}">{{st.sideText}}</button></sc-if></div>
-<sc-if value="{{st.hasActs}}" hint-placeholder-val="{{false}}"><div class="acts"><sc-if value="{{st.hasA2}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head" onClick="{{st.a2}}">{{st.a2Text}}</button></sc-if><button class="btn solid t-head" onClick="{{st.a1}}">{{st.a1Text}}</button></div></sc-if>
+<sc-if value="{{st.hasActs}}" hint-placeholder-val="{{false}}"><div class="acts"><sc-if value="{{st.hasA2}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head" onClick="{{st.a2}}">{{st.a2Text}}</button></sc-if><button class="btn {{st.a1Cls}} t-head" onClick="{{st.a1}}">{{st.a1Text}}</button></div></sc-if>
 <sc-if value="{{st.hasShim}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
 <sc-if value="{{st.hasBar}}" hint-placeholder-val="{{false}}"><span class="prog" aria-hidden="true"><i style="transform: {{st.barT}}"></i></span></sc-if>
 </div>
@@ -974,7 +981,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 
 <sc-if value="{{vf.hasCarry}}" hint-placeholder-val="{{false}}"><div class="carry"><button class="btn ghost t-head" onClick="{{vf.retake}}">Retake</button><button class="btn solid t-head" onClick="{{vf.readIt}}">Read this label</button></div></sc-if>
 
-<sc-if value="{{vf.starting}}" hint-placeholder-val="{{false}}"><div class="vf-st" role="status"><span class="brk wait" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="t-cap">Starting the camera</span></div></sc-if>
+<sc-if value="{{vf.starting}}" hint-placeholder-val="{{false}}"><div class="vf-st load" role="status"><span class="brk wait" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="vf-spin" aria-hidden="true"></span><span class="t-cap">Starting the camera</span></div></sc-if>
 
 <sc-if value="{{vf.hasPerm}}" hint-placeholder-val="{{false}}">
 <div class="vf-st" role="{{pm.role}}">
@@ -1169,6 +1176,9 @@ const HAPTIC = {
   medium: [14, 50, 14, 50, 20], big: [18, 60, 18, 60, 30, 90, 40], refuse: [30, 40, 30]
 };
 const CALMED = { success: true, medium: true, big: true };
+// A50: the render pass runs this script with a stub window (no document); the canvas runs it in a page.
+// A still draws the app only, so the board's scaffolding (the simulated camera's picker) stays out of it.
+const STILL = !(typeof window !== 'undefined' && window && window.document);
 // Quiet UI sound (DECISIONS 42): the names the build loads; not played on this board.
 // shutter and mode tabs: press (asus-kbd-soft); Read this label, Send, I'm here: primary
 // (asus-kbd-medium); light on/off and a bottle added: toggle (asus-kbd-space).
@@ -1195,6 +1205,7 @@ const G = {
   book: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3',
   // round A · the queue's marks: added, needs you, failed, and the offline line
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  plus: 'M12 5.5v13M5.5 12h13',   // A53: a sure read of a new thing; "?" stays for Which one? and What is it?
   ask: 'M9.2 9.2a2.9 2.9 0 1 1 4.3 2.5c-.9.5-1.5 1.1-1.5 2.1M12 17.4h.01',
   bang: 'M12 6.5v7M12 17.4h.01',
   clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2',
@@ -1233,6 +1244,9 @@ const QUEUE = [['norton', 'added'], ['zacapa', 'added'], ['reposado', 'needs', {
 // name with no kind). The list links to them; it does not redraw them.
 const EARLIER = 2;
 // CAST:end
+// A58: your cellars, as the full cast holds them (the same rows kit-rules' CAST.cellars carries, `mine` only, in its
+// order), so the title's picker lists all eight. Needs the generator to emit it inside the CAST block.
+const MINE = [['My Cellar', {}, 0], ['Home Cellar', HQ.kinds, HQ.open], ['Bar Cart & Pantry', { coffee: 3, sake: 2, spirit: 11, tea: 4 }, 16], ['Lake House Fridge', { beer: 12, sake: 1 }, 0], ['Basement Racks', { wine: 52 }, 0], ['Garage Beer Fridge', { beer: 54, sake: 6 }, 0], ['Whisky & Amaro Shelf', { spirit: 29 }, 9], ['Coffee & Tea Drawer', { coffee: 11, tea: 13 }, 4]];
 const RSTEPS = [['Uploading photo', 0.12], ['Reading the photo', 0.34], ['Writing down ingredients', 0.58], ['Writing down the method', 0.8], ['Saving the recipe', 0.95]];
 const KORDER = ['b', 'w', 's', 'c', 't', 'k'];
 const KWORD = { b: 'Beer', w: 'Wine', s: 'Spirit', c: 'Coffee', t: 'Tea', k: 'Sake' };
@@ -1762,7 +1776,7 @@ class Component extends DCLogic {
     const rd = s.read;
     const going = !!(rd && !rd.out);
     const noRead = s.noAI && mode !== 'bottle';
-    const intoWord = s.into === 'cat' ? 'the catalog' : HQ.name;
+    const intoWord = s.into === 'cat' ? 'the catalog' : (s.into === 'hq' ? HQ.name : s.into);
 
     // the top bar
     // kit rule 2: a fixed kind names its unit ("Add a bottle", "Add a bag"); until the kind is known it is just "Add"
@@ -1781,7 +1795,7 @@ class Component extends DCLogic {
     const aims = this.aimsFor(s, mode);
     const menuPaper = a.paper === 'menu1' || a.paper === 'menu2';
     const sim = {
-      show: shown, cls: aims.length < 4 ? 'few' : '',
+      show: shown && !STILL, cls: aims.length < 4 ? 'few' : '',
       text: menuPaper ? 'Board note · simulated camera · menu lines are samples' : 'Board note · simulated camera: tap what you point at',
       aims: aims.map((x, i) => ({
         cap: x.cap, aria: 'Point at: ' + x.alt, on: !pt && s.aim[mode] === i, cls: !pt && s.aim[mode] === i ? 'on' : '',
@@ -1827,7 +1841,7 @@ class Component extends DCLogic {
     const bcIt = s.bc ? SHOTS[s.bc.shot] : null;
     const bcHave = s.bc ? this.haveOf(s.bc.shot) : 0;
     const bc = {
-      show: !!bcIt && mode === 'bottle' && live && !rd && !s.carry,
+      show: !!bcIt && mode === 'bottle' && live && !rd && !s.carry, cls: '',
       title: bcIt ? bcIt.name : '', sub: bcIt ? (bcHave ? count(bcHave, UNIT[bcIt.t]) + ' in ' + HQ.name : facts([styleFact(bcIt), bcIt.maker])) : '',
       addText: bcIt && bcHave ? 'Add one more' : 'Add', addAria: bcIt ? (bcHave ? 'Add one more: ' : 'Add: ') + bcIt.name : '', add: () => this.addCode(),
       hasWas: !!(s.bc && s.bc.was), was: s.bc && s.bc.was ? 'Replaced ' + SHOTS[s.bc.was].name : ''
@@ -1835,9 +1849,10 @@ class Component extends DCLogic {
 
     // the stage bar of a read
     const st = { cls: '', glyph: G.spk, text: '', hasPct: false, pct: '', hasSide: false, sideText: '', side: n,
-      hasActs: false, hasA2: false, a1Text: '', a1: n, a2Text: '', a2: n, hasShim: false, hasBar: false, barT: 'scaleX(0)' };
+      hasActs: false, hasA2: false, a1Text: '', a1Cls: 'solid', a1: n, a2Text: '', a2: n, hasShim: false, hasBar: false, barT: 'scaleX(0)' };
     if (rd) {
-      const err = (t, a1t, a1, a2t, a2) => Object.assign(st, { cls: 'bad', glyph: G.alert, text: t, hasActs: true, a1Text: a1t, a1, hasA2: !!a2t, a2Text: a2t || '', a2: a2 || n });
+      // A52: a retry is an outline (R8 §4); `Try again` is always a retry
+      const err = (t, a1t, a1, a2t, a2) => Object.assign(st, { cls: 'bad', glyph: G.alert, text: t, hasActs: true, a1Text: a1t, a1Cls: 'ghost', a1, hasA2: !!a2t, a2Text: a2t || '', a2: a2 || n });
       if (rd.what === 'label') {
         if (!rd.out) Object.assign(st, { text: 'Reading the label', hasShim: true });
         if (rd.out === 'menu') Object.assign(st, { glyph: G.menu, text: 'This is a menu', hasActs: true, a1Text: 'Scan a menu', a1: () => this.scanAsMenu(), hasA2: true, a2Text: 'Retake', a2: () => this.retake() });
@@ -1932,7 +1947,7 @@ class Component extends DCLogic {
       close: () => this.closeSheet(), none: () => { this.buzz('tick'); this.closeSheet(() => this.setState({ codeAt: 'snap' })); }
     };
     const pk = {
-      rows: [['hq', G.cellar, HQ.name, cellarLine(HQ.kinds, HQ.open)], ['cat', G.book, 'Just the catalog', 'Not kept in a cellar']].map(([k, g, t, sb]) => ({
+      rows: MINE.map(([nm, kinds, open]) => [nm === HQ.name ? 'hq' : nm, G.cellar, nm, cellarLine(kinds, open)]).concat([['cat', G.book, 'Just the catalog', 'Not kept in a cellar']]).map(([k, g, t, sb]) => ({
         glyph: g, title: t, sub: sb, on: s.into === k, pick: () => { this.buzz('detent'); this.closeSheet(() => this.setState({ into: k })); }
       })),
       close: () => this.closeSheet(), make: () => this.closeSheet(() => this.door('Add cellar · Cellars-Shelves board'))
@@ -1958,7 +1973,7 @@ class Component extends DCLogic {
     if (k === 'b' || k === 's') textRows.push({ ...tr('cc-abv'), label: 'Alcohol', tag: named && !dr.abv, im: 'decimal', val: dr.abv, pct: true, on: (e) => this.setDraft({ abv: e.target.value }) });
     if (k === 'c') textRows.push({ ...tr('cc-origin'), label: 'Origin', tag: named && !dr.origin, im: 'text', val: dr.origin, pct: false, on: (e) => this.setDraft({ origin: e.target.value }) });
     const d = {
-      title: 'New ' + KWORD[k].toLowerCase(), into: s.into === 'cat' ? 'Into the catalog' : 'Into ' + HQ.name, glyph: KGLYPH[k],
+      title: 'New ' + KWORD[k].toLowerCase(), into: s.into === 'cat' ? 'Into the catalog' : 'Into ' + (s.into === 'hq' ? HQ.name : s.into), glyph: KGLYPH[k],
       kinds: KORDER.map((x) => chip(KWORD[x], k === x, () => { this.buzz('detent'); this.setDraft({ kind: x, style: '' }); })),
       name: dr.name, onName: (e) => this.setDraft({ name: e.target.value }),
       nameBad: s.nudge === 'cc-name', nameCls: s.nudge === 'cc-name' ? 'bad' : '',
@@ -2016,15 +2031,16 @@ class Component extends DCLogic {
     const lineText = lw ? (lastR.st === 'failed' ? lw.lineText : lw.actText || '') : '';
     const qShow = mode === 'bottle' && live && !rd && !s.carry && runs.length > 0;
     if (qShow && !vf.brkCls) vf.brkCls = 'q';
+    if (bc.show) { if (qShow) bc.cls = 'up'; else if (!vf.brkCls) vf.brkCls = 'q'; }   // A55: the card docks where the strip lives
     const q = {
       show: qShow, cls: lw && lw.bad ? 'bad' : (lw && lw.solid ? 'ask' : ''), going: !!(lw && lw.going),
-      glyph: lastR ? LEAD[lastR.st] : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
+      glyph: lastR ? (lastR.st === 'needs' && lastR.why === 'new' ? G.plus : LEAD[lastR.st]) : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
       hasAct: !!lineText && !(lw && lw.solid), hasBtn: !!lineText && !!(lw && lw.solid), actText: lineText, actAria: lw ? (lastR.st === 'failed' ? lineText : lw.actAria || '') : '',
       act: lw ? (lastR.st === 'failed' ? lw.lineAct : lw.act || n) : n,
       busy: !!(lastR && s.busy === lastR.id), busyCls: lastR && s.busy === lastR.id ? 'busy' : '',
       aria: 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', open: () => this.openSheet('queue'),
       thumbs: byNeed.slice(0, runs.length > 6 ? 5 : 6).map((r) => ({
-        photo: SHOTS[r.shot].photo, cls: r.st + (r.st === 'failed' && r.why === 'blur' ? ' blur' : ''), hasMark: !!MARK[r.st], mark: MARK[r.st] || ''
+        photo: SHOTS[r.shot].photo, cls: r.st + (r.st === 'failed' && r.why === 'blur' ? ' blur' : ''), hasMark: !!MARK[r.st], mark: r.st === 'needs' && r.why === 'new' ? G.plus : (MARK[r.st] || '')
       })),
       hasMore: runs.length > 6, more: '+' + (runs.length - 5),
       hasSum: runs.length > 1, sum: s.offline ? nWait + ' waiting' : (nFin ? nFin + ' to finish' : (nGoing ? nGoing + ' reading' : nAdded + ' added'))

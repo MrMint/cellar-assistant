@@ -394,8 +394,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .brk i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0;border-radius:0 0 8px 0}
 .vf-pill{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:var(--glass);color:var(--on-glass);white-space:nowrap}
 .spk{color:inherit}
-.shim{position:absolute;left:0;right:0;bottom:0;height:2px;display:block;overflow:hidden}
-.shim i{display:block;width:40%;height:100%;background:var(--ink-2);animation:shim var(--d-shim,1400ms) linear infinite}
+/* A57: progress is a fill on an edge track, never a bare full-width rule. Indeterminate: a 40% fill sweeps the track;
+   with reduce motion it holds still at the start of the track. */
+.shim{position:absolute;left:0;right:0;bottom:0;height:2px;display:block;overflow:hidden;background:var(--edge)}
+.shim i{display:block;width:40%;height:100%;background:var(--ink-2);animation:shim var(--d-shim,1400ms) linear -500ms infinite}
 .flash{position:absolute;left:0;top:0;width:100%;height:100%;display:block;background:var(--on-glass);pointer-events:none;animation:fade-out var(--d-flash,240ms) linear both}
 /* no feed: the kit's empty state (glyph, title, one line, one main action), in the person's theme */
 .vf-st{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 28px;background:var(--card);text-align:center;color:var(--ink-2)}
@@ -434,10 +436,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .qth.needs::after{border-color:var(--ink)}
 .qmk{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 /* a barcode the catalog knows: the match waits on a card for one tap, or the shutter */
-.bcard{position:absolute;left:12px;right:12px;top:12px;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 4px 6px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink)}
+/* A55 (carried from Capture-Camera): the barcode card docks on the bottom edge, where the strip lives, with a ghost verb */
+.bcard{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 4px 6px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink)}
 .bcard>.ic{color:var(--ink-2)}
 .bc-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.bcard .tbtn{flex:none;padding:0 10px}
+.bcard .btn{flex:none;height:44px;margin-right:6px;padding:0 14px}
+.bcard.up{bottom:146px}
 .toast.up{bottom:190px}
 .toast.up.q{bottom:316px}
 /* a toast is one line: the name is cut with an ellipsis before the line wraps */
@@ -478,6 +482,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .ask-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
 .ask-h .tbtn{margin:-10px -10px -10px 0}
 .ask .crail{margin:0 -14px;padding:0 14px}
+/* A49: Kind as Capture-Camera's 3×2 grid (`.kgrid`), never a clipped rail */
+.crail.kgrid,.ask .crail.kgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;overflow:visible;-webkit-mask-image:none;mask-image:none}
+.crail.kgrid .kchip{height:76px;flex-direction:column;gap:8px;padding:0}
+.crail.kgrid .kchip .ic{color:var(--glyph)}
 .land{animation:land var(--d-land,320ms) var(--e-out,ease-out) both}
 .side:active,.mode:active,.aim:active,.cam-x:active,.hit:active,.dph:active{opacity:.7}
 .shut:active{transform:scale(.92)}
@@ -491,6 +499,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .finrow{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:0 10px 0 12px;border-radius:8px;background:var(--card);border:1px solid var(--edge);color:var(--ink)}
 .finrow .go{margin-left:auto}
 .sheet-f .tbtn{flex:none;max-width:50%;white-space:normal;text-align:center}
+.tbtn.q{color:var(--ink-2)}   /* A54: `Finish later` is quiet ink-2, as on the camera's sheets (O-4, RA-16) */
 .kchip.guess{border-style:dashed}
 .sheet-f.stack{flex-direction:column-reverse;align-items:stretch;gap:4px}
 .sheet-f.stack .tbtn{max-width:none;align-self:center;margin:0}
@@ -506,7 +515,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @media (prefers-reduced-motion:reduce){
 .cam,.cam.out,.flash,.shim i,.land{animation:none}
 .brk,.shut{transition:none}
-.shim i{width:100%}
+.shim i{width:40%}
 }
 
 /* ==== round A · kit rules (part K), section 5: the tile rules. This board's headings already carry their
@@ -540,6 +549,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .frow.failed .fst{color:var(--dng)}
 .frow .tbtn{padding:0 10px}
 .frow .shim i{background:var(--ink-3)}
+.frow .shim{left:74px;right:16px;bottom:6px;border-radius:1px}   /* A57: in the text column, under the words, so it never reads as a divider */
 .fst .ic{display:inline-block;vertical-align:-2px;margin-right:4px}   /* a failed row is marked by a glyph, not by ink alone */
 .sk .frow{border-color:var(--hair)}
 .sk .fph{background:var(--skel)}
@@ -756,7 +766,7 @@ a.finrow{text-decoration:none}
 .cbar-b{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .cbar-t{flex:1;min-width:0;font-size:17px;line-height:22px;font-weight:500;color:var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* the scrolled stills: the content drawn as it stands once scrolled (a board cannot hold a scroll position) */
-.scroll.at>.list{margin-top:-260px}
+.scroll.at>.list{margin-top:-270px}   /* A60: the cut lands in the 12 px gap under the compact bar, so no sliver of a tile shows below it */
 .scroll.at>.hdr,.scroll.at>.bar{display:none}
 .pscroll.at>.hero{margin-top:-420px}
 /* the check card: on the card tone so the solid "Looks right" and the outline "Change" both keep 3:1 (R8 §6 control boundary) */
@@ -1043,7 +1053,7 @@ a.finrow{text-decoration:none}
 <div class="df">
 <div class="df-h"><span class="t-head">{{r.label}}</span></div>
 <sc-if value="{{r.hasInput}}" hint-placeholder-val="{{false}}"><div class="find"><div class="field"><input class="t-body" type="text" inputMode="{{r.im}}" placeholder="{{r.ph}}" aria-label="{{r.aria}}" autoComplete="off" value="{{r.val}}" onChange="{{r.onIn}}"><sc-if value="{{r.hasSuf}}" hint-placeholder-val="{{false}}"><span class="suf t-body">%</span></sc-if></div><sc-if value="{{r.hasSave}}" hint-placeholder-val="{{false}}"><button class="btn solid t-head" style="flex: none; width: 84px" onClick="{{r.save}}">Save</button></sc-if></div></sc-if>
-<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></sc-if>
+<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail {{r.railCls}}" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}"><sc-if value="{{c.hasGlyph}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg></sc-if>{{c.word}}</button></sc-for></div></sc-if>
 </div>
 </sc-if>
 </sc-for>
@@ -1107,7 +1117,7 @@ a.finrow{text-decoration:none}
 <sc-if value="{{cam.live}}" hint-placeholder-val="{{true}}"><button class="side torch tl {{cam.torchCls}}" aria-pressed="{{cam.torchOn}}" onClick="{{cam.torch}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l-1.5 5h-7zM8.5 8h7v3l-1.5 2.5V21h-4v-7.5L8.5 11zM12 15v2"></path></svg><span class="t-micro">Light</span></button></sc-if><sc-if value="{{cam.err}}" hint-placeholder-val="{{false}}"><span class="cam-x tl" aria-hidden="true"></span></sc-if>
 </div>
 
-<sc-if value="{{cam.live}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{cam.sim}}" hint-placeholder-val="{{true}}">
 <div class="sim" role="group" aria-label="Simulated camera">
 <span class="t-micro sim-t">Board note · simulated camera: tap what you point at</span>
 <div class="sim-r">
@@ -1123,16 +1133,16 @@ a.finrow{text-decoration:none}
 <span class="brk {{cam.brkCls}}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 <sc-if value="{{cam.hasPill}}" hint-placeholder-val="{{false}}"><span class="vf-pill t-cap" role="status"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cam.pillGlyph}}"></path></svg>{{cam.pill}}</span></sc-if>
 <sc-if value="{{bc.show}}" hint-placeholder-val="{{false}}">
-<div class="bcard" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="bc-t"><span class="t-head line1">{{bc.title}}</span><span class="t-cap sub line1 num">{{bc.sub}}</span></span><button class="tbtn t-head" aria-label="{{bc.addAria}}" onClick="{{bc.add}}">{{bc.addText}}</button></div>
+<div class="bcard {{bc.cls}}" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="bc-t"><span class="t-head line1">{{bc.title}}</span><span class="t-cap sub line1 num">{{bc.sub}}</span></span><button class="btn ghost t-head" aria-label="{{bc.addAria}}" onClick="{{bc.add}}">{{bc.addText}}</button></div>
 </sc-if>
 <sc-if value="{{cam.err}}" hint-placeholder-val="{{false}}">
 <div class="vf-st" role="alert">
 <div class="empty">
 <span class="edisc"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="{{cam.errGlyph}}"></path></svg></span>
-<p class="t-head ehead">Camera didn’t start</p>
-<p class="t-cap sub">It took too long.</p>
-<button class="btn ghost t-head" onClick="{{cam.retry}}">Try again</button>
-<button class="tbtn t-head" onClick="{{cam.lib}}">Use a photo</button>
+<!-- A46: `no-camera` is the Capture-Camera board's `no-camera`, word for word; a camera that is slow to start is that board's `slow-start` -->
+<p class="t-head ehead">No camera here</p>
+<p class="t-cap sub">Use a photo, or type it in.</p>
+<button class="btn solid t-head" onClick="{{cam.lib}}">Use a photo</button>
 </div>
 </div>
 </sc-if>
@@ -1206,7 +1216,7 @@ a.finrow{text-decoration:none}
 <div class="df-h"><span class="t-micro df-l">{{r.label}}</span>
 <sc-if value="{{r.hasTag}}" hint-placeholder-val="{{false}}"><span class="tag t-micro">{{r.tag}}</span></sc-if>
 </div>
-<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></sc-if>
+<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail {{r.railCls}}" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}"><sc-if value="{{c.hasGlyph}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg></sc-if>{{c.word}}</button></sc-for></div></sc-if>
 <sc-if value="{{r.hasInput}}" hint-placeholder-val="{{false}}"><div class="find"><div class="field"><input class="t-body" type="text" inputMode="{{r.im}}" placeholder="{{r.ph}}" aria-label="{{r.aria}}" autoComplete="off" value="{{r.val}}" onChange="{{r.onIn}}"></div></div></sc-if>
 </div>
 </sc-for>
@@ -1247,7 +1257,7 @@ a.finrow{text-decoration:none}
 </div>
 <sc-if value="{{r.hasInput}}" hint-placeholder-val="{{false}}"><div class="find"><div class="field {{r.focusCls}}"><input class="t-body" type="text" inputMode="{{r.im}}" placeholder="{{r.ph}}" aria-label="{{r.aria}}" autoComplete="off" value="{{r.val}}" onChange="{{r.onIn}}"><sc-if value="{{r.hasSuf}}" hint-placeholder-val="{{false}}"><span class="suf t-body">%</span></sc-if></div></div></sc-if>
 <sc-if value="{{r.hasHits}}" hint-placeholder-val="{{false}}"><div class="hits"><sc-for list="{{r.hits}}" as="h" hint-placeholder-count="2"><button class="hit" aria-label="{{h.aria}}" onClick="{{h.pick}}"><span class="hit-ph"><span class="noph" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{h.glyph}}"></path></svg></span></span><sc-if value="{{h.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{h.photo}}" alt=""></sc-if></span><span class="hit-t"><span class="t-head line1">{{h.title}}</span><span class="t-cap sub line1 num">{{h.sub}}</span></span><span class="hit-go t-head">{{h.goText}}</span></button></sc-for></div></sc-if>
-<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></sc-if>
+<sc-if value="{{r.hasChips}}" hint-placeholder-val="{{true}}"><div class="crail {{r.railCls}}" role="group" aria-label="{{r.label}}"><sc-for list="{{r.chips}}" as="c" hint-placeholder-count="4"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}"><sc-if value="{{c.hasGlyph}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg></sc-if>{{c.word}}</button></sc-for></div></sc-if>
 </div>
 </sc-for>
 <sc-if value="{{d.hasLinks}}" hint-placeholder-val="{{false}}">
@@ -1258,7 +1268,7 @@ a.finrow{text-decoration:none}
 </div>
 </sc-if>
 </div>
-<div class="sheet-f {{d.footCls}}"><sc-if value="{{d.hasAlt}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head" onClick="{{d.alt}}">{{d.altText}}</button></sc-if><button class="btn solid t-head {{d.addCls}}" aria-disabled="{{d.blocked}}" aria-busy="{{d.busy}}" onClick="{{d.add}}"><span class="bl">{{d.addText}}</span><span class="spin" aria-hidden="true"></span></button></div>
+<div class="sheet-f {{d.footCls}}"><sc-if value="{{d.hasAlt}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head {{d.altCls}}" onClick="{{d.alt}}">{{d.altText}}</button></sc-if><button class="btn solid t-head {{d.addCls}}" aria-disabled="{{d.blocked}}" aria-busy="{{d.busy}}" onClick="{{d.add}}"><span class="bl">{{d.addText}}</span><span class="spin" aria-hidden="true"></span></button></div>
 </section>
 </div>
 </sc-if>
@@ -1284,6 +1294,9 @@ a.finrow{text-decoration:none}
 // Every movement on this board is timed here, in milliseconds; `slow` multiplies all of them.
 // Only transform and opacity are animated, and with "reduce motion" on nothing moves. Two of the
 // waits are not motion but simulated work (finding a barcode, reading a label): they stay.
+// A50: the render pass runs this script with a stub window (no document); the canvas runs it in a page.
+// A still draws the app only, so the board's scaffolding (the simulated camera's picker) stays out of it.
+const STILL = !(typeof window !== 'undefined' && window && window.document);
 const MOTION = {
 slow: 1,
 ease: {
@@ -1503,7 +1516,7 @@ if (st === 'to-finish-pressed') Object.assign(S, flight(), { fin: 'page', presse
 if (st === 'unsure-keyboard' || st === 'unsure-busy') {
 const c = this.CAST[2];
 const d = this.fromRead(c.id, false);
-if (st === 'unsure-busy') { this.guesses(d).forEach((f) => { d.conf[f] = ''; d.ok[f] = true; }); this.reopen(d); }
+// A48: busy keeps the sheet exactly as it was when `Add a bottle` was tapped; only the button changes
 d.key = 'p0';
 Object.assign(S, { screen: 'cam', aim: 2, strip: [{ key: 'p0', item: c.id, photo: this.items[c.id].photo, st: 'check' }], last: 'p0', draft: d, sheet: 'draft',
 kb: st === 'unsure-keyboard', busy: st === 'unsure-busy' });
@@ -2594,8 +2607,13 @@ return this.has(s.favs, id) ? s.favs[id] : !!(this.items[id] && this.items[id].f
 
 // ---- view models ----------------------------------------------------------------------------
 
+// A49: the kind picker is one picture everywhere: Capture-Camera's 3×2 grid, glyph over word, in KIT order
+kindGrid(chips) {
+return chips.map((c, i) => Object.assign(c, { hasGlyph: true, glyph: this.GLYPH[this.KORDER[i]] }));
+}
+
 chip(word, on, pick, guess) {
-return { word: word, on: on, cls: on ? (guess ? 'on guess' : 'on') : '', pick: pick };
+return { word: word, on: on, cls: on ? (guess ? 'on guess' : 'on') : '', pick: pick, hasGlyph: false, glyph: '' };
 }
 
 tileVals(id, o) {
@@ -2660,7 +2678,7 @@ const lab = this.label(f, k);
 const tag = g || (f === 'abv' && this.abvOdd(v)) || (diff && (f === 'year' || f === 'style' || f === 'abv')) ? 'Check this' : (f === 'kind' && !v ? 'Pick one' : '');
 const r = {
 label: lab, tag: tag, hasTag: !!tag, focusCls: this.state.kb && f === 'name' ? 'focus' : '',
-hasInput: false, hasSuf: false, hasChips: false, hasHits: false, chips: [], hits: [],
+hasInput: false, hasSuf: false, hasChips: false, hasHits: false, chips: [], hits: [], railCls: '',
 val: '', ph: '', im: 'text', aria: lab, onIn: this.noop
 };
 const set = (x) => { this.setVal(f, x); };
@@ -2668,7 +2686,8 @@ const typeIn = (e) => { this.setVal(f, e.target.value, true); };
 const mine = (x) => this.has(d.g, f) && d.g[f] === x;
 if (f === 'kind') {
 r.hasChips = true;
-r.chips = this.KORDER.map((kk) => this.chip(this.WORD[kk], v === kk, () => { set(kk); }, g));
+r.chips = this.kindGrid(this.KORDER.map((kk) => this.chip(this.WORD[kk], v === kk, () => { set(kk); }, g)));
+r.railCls = 'kgrid';
 }
 if (f === 'name') {
 r.hasInput = true; r.val = v; r.ph = 'Name on the label'; r.onIn = typeIn;
@@ -2769,7 +2788,7 @@ const toKnown = () => { this.openKnown(dup, 'name', d); };
 const canMore = !!k && !d.more && ['maker', 'style', 'year', 'abv', 'country'].some((f) => this.applies(f, k) && d.rows.indexOf(f) < 0);
 const canSuggest = ai && d.typed && !d.suggested && this.fold(d.v.name).trim().length >= 3;
 const canBack = ai && !d.typed && !!d.photo && !d.back;
-const foot = { footCls: dup && !differs ? 'stack' : '', blocked: false, addText: '', add: this.noop, hasAlt: false, altText: '', alt: this.noop };
+const foot = { footCls: dup && !differs ? 'stack' : '', blocked: false, addText: '', add: this.noop, hasAlt: false, altText: '', altCls: '', alt: this.noop };
 if (dup && !differs) {
 if (!d.differ) {
 Object.assign(foot, { addText: instead, add: toKnown, hasAlt: true, altText: 'It’s a different drink', alt: () => { this.patchDraft((x) => { x.differ = true; }); } });
@@ -2781,7 +2800,7 @@ addText: k === 'w' ? 'Change vintage or style' : (this.applies('abv', k) ? 'Chan
 // One footer on every draft: "Finish later", and "Add". The primary is never a counter; it dims only while the
 // draft has no name or no kind, which no drawn state shows.
 Object.assign(foot, { blocked: stop.length > 0, addText: 'Add ' + article(this.unitWord(k)), add: () => { this.addDraft(); },
-hasAlt: true, altText: 'Finish later', alt: () => { this.finishLater(); } });
+hasAlt: true, altText: 'Finish later', altCls: 'q', alt: () => { this.finishLater(); } });
 }
 // a class, not the disabled attribute (ruling RA-4)
 foot.addCls = (foot.blocked ? 'off' : '') + (this.state.busy ? ' busy' : '');
@@ -2829,7 +2848,7 @@ const f = isG ? q.slice(2) : q;
 const cur = b[f] || '';
 const lab = this.label(f, k);
 const r = { isGuess: false, isField: true, line: '', guessOk: this.noop, change: this.noop, okAria: '', changeAria: '', label: lab, hasInput: false, hasSuf: false, hasSave: false,
-hasChips: true, chips: [], val: s.ask.val, ph: '', im: 'text', aria: lab, onIn: this.noop, save: this.noop };
+hasChips: true, chips: [], railCls: '', val: s.ask.val, ph: '', im: 'text', aria: lab, onIn: this.noop, save: this.noop };
 if (isG && !s.ask.edit) {
 const shown = this.show(f, cur, k);
 return Object.assign(r, { isGuess: true, isField: false, hasChips: false, line: facts([lab, shown]), okAria: lab + ' ' + shown + ': looks right', changeAria: 'Change the ' + lab.toLowerCase(),
@@ -2842,7 +2861,7 @@ const H = this.H[k] || { m: [], s: [], c: [], a: [] };
 const on = (x) => isG && x === cur;
 const lead = (xs) => this.uniq((isG && cur ? [cur] : []).concat(xs || []));
 if (f === 'name') { r.hasChips = false; r.hasInput = true; r.ph = 'Name on the label'; r.onIn = typed; }
-if (f === 'kind') r.chips = this.KORDER.map((kk) => this.chip(this.WORD[kk], on(kk), () => { pick(kk); }, isG));
+if (f === 'kind') { r.chips = this.kindGrid(this.KORDER.map((kk) => this.chip(this.WORD[kk], on(kk), () => { pick(kk); }, isG))); r.railCls = 'kgrid'; }
 if (f === 'abv') {
 const n = Number(String(b.abv || '').replace(',', '.'));
 const fix = this.abvOdd(b.abv) && n > 0 && n < 0.5 ? [String(Number((n * 100).toFixed(2)))] : [];
@@ -2878,7 +2897,8 @@ const about = [{ k: 'Kind', v: this.WORD[k], spk: lbl.indexOf('kind') >= 0 }];
 ['style', 'abv', 'year', 'country'].forEach((x) => {
 if (!this.applies(x, k)) return;
 const v = this.show(x, b[x], k);
-if (v) about.push({ k: this.label(x, k), v: v, spk: lbl.indexOf(x) >= 0 });
+// A47: a guessed field carries the sparkle too, until the check card's answer confirms it
+if (v) about.push({ k: this.label(x, k), v: v, spk: lbl.indexOf(x) >= 0 || (!!m && (m.gs || []).indexOf(x) >= 0) });
 });
 return {
 title: b.name,
@@ -2908,7 +2928,8 @@ since: (s.tray.some((e) => e.id === id) ? 'Added today' : 'In ' + this.HQ) + (op
 thing: k === 't' || k === 'c' ? 'This bag' : 'This bottle',
 rowCls: '', rowAria: (k === 't' || k === 'c' ? 'This bag' : 'This bottle') + ', added today. Dates, price, where it lives',
 openRow: () => { this.say('This bottle: dates, price and where it lives, drawn on the Cellars-Pour board'); },
-cellarFact: count(qty, UNIT[KT[k]] || MIXED), cellarAria: this.HQ + ', ' + count(qty, UNIT[KT[k]] || MIXED),
+// A47: the row counts this item in the cellar, never the cellar's own count ("1 beer" read as the shelf's total)
+cellarFact: qty.toLocaleString('en-US') + ' of this here', cellarAria: this.HQ + ', ' + qty.toLocaleString('en-US') + ' of this here',
 goCellar: (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ page: null, ask: null }); },
 addList: () => { this.say('Add to a list: drawn on the Tier list board'); },
 editNote: () => { this.say('Your note: drawn on the Cellars-Pour board'); },
@@ -2994,7 +3015,7 @@ const th = this.it(hit || ids[0] || nr.id);
 const pending = !!nr.guess && nr.year === nr.guess && !nr.ok;
 const years = this.uniq(ids.map((x) => this.it(x).year).concat([nr.guess])).sort().reverse();
 const row = {
-label: 'Vintage on yours', tag: 'Check this', hasTag: !nr.year || pending, hasChips: true, hasInput: nr.typing, val: nr.typing ? nr.year : '', ph: 'Year', im: 'numeric', aria: 'Vintage on your bottle',
+label: 'Vintage on yours', tag: 'Check this', hasTag: !nr.year || pending, hasChips: true, railCls: '', hasInput: nr.typing, val: nr.typing ? nr.year : '', ph: 'Year', im: 'numeric', aria: 'Vintage on your bottle',
 onIn: (e) => { this.setNear({ year: /^(19|20)\d\d$/.test(e.target.value) ? e.target.value : '', ok: true }); },
 chips: years.map((x) => this.chip(x, nr.year === x && !nr.typing, () => { this.setNear({ year: x, ok: true, typing: false }); }, pending))
 .concat([this.chip('Other', nr.typing, () => { this.setNear({ typing: true, year: '', ok: true }); }), this.chip('No vintage', nr.year === 'nv', () => { this.setNear({ year: 'nv', ok: true, typing: false }); })])
@@ -3096,6 +3117,7 @@ title: 'Add to ' + this.HQ,
 pickAria: 'Add to ' + this.HQ + '. Change where it goes',
 pick: say('Where it goes: drawn on the Capture-Camera board'),
 live: live,
+sim: live && !STILL,
 aims: this.CAST.map((c, i) => {
 const b = this.items[c.id];
 return { photo: b.photo, cap: c.cap, on: s.aim === i, cls: s.aim === i ? 'on' : '', aria: 'Point at ' + this.title(b) + ' (' + c.cap + ')', pick: () => { this.aimAt(i); } };
@@ -3104,7 +3126,7 @@ photo: aimIt.photo,
 alt: 'Viewfinder: ' + this.title(aimIt),
 err: err,
 errGlyph: this.ICON.camOff,
-brkCls: err ? 'dim' : (lock ? 'lock' : '') + (qb.show ? ' q' : ''),
+brkCls: err ? 'dim' : (lock ? 'lock' : '') + (qb.show || bcOn ? ' q' : ''),
 hasPill: live && !bcOn && (!!s.attach || !ai || (lockedHere && code === 'miss' && s.added !== s.aim)),
 pill: s.attach === 'back' ? 'Shoot the back label' : (s.attach ? 'Shoot it for your draft' : (!ai ? 'Label reading isn’t set up' : 'New barcode')),
 pillGlyph: s.attach ? this.ICON.cam : (!ai ? this.ICON.off : this.ICON.code),
@@ -3131,10 +3153,10 @@ menu: say('Menus: drawn on the Capture-Camera board'),
 recipe: say('Recipes: drawn on the Capture-Camera board')
 },
 bc: (() => {
-if (!bcOn) return { show: false, title: '', sub: '', addText: '', addAria: '', add: n };
+if (!bcOn) return { show: false, cls: '', title: '', sub: '', addText: '', addAria: '', add: n };
 const b = this.it(ci.id);
 const qty = this.qtyOf(ci.id);
-return { show: true, title: b.name, sub: qty > 0 ? count(qty, UNIT[KT[b.kind]]) + ' in ' + this.HQ : facts([this.styleOf(b), b.maker]),
+return { show: true, cls: qb.show ? 'up' : '', title: b.name, sub: qty > 0 ? count(qty, UNIT[KT[b.kind]]) + ' in ' + this.HQ : facts([this.styleOf(b), b.maker]),
 addText: qty > 0 ? 'Add one more' : 'Add', addAria: (qty > 0 ? 'Add one more: ' : 'Add: ') + b.name, add: () => { this.addKnown(ci.id, true, null); } };
 })(),
 qb: qb,
@@ -3146,7 +3168,7 @@ w: w,
 hasDraft: sheet === 'draft' && !!d,
 d: d || { aria: '', addCls: '', photo: '', hasPhoto: false, phGlyph: '', phAria: '', photoTap: n, title: '', titleCls: '', sub: '', hasSub: false, hasFrom: false, from: '',
 hasFacts: false, facts: [], rows: [], hasDup: false, dupTitle: '', dupSub: '', dupAria: '', dupPhoto: '', dupHasPhoto: false, dupGlyph: '', hasLinks: false, canMore: false,
-moreT: n, canSuggest: false, canBack: false, backGlyph: '', back: n, suggest: n, footCls: '', blocked: true, addText: '', add: n, hasAlt: false, altText: '', alt: n, close: n, busy: 'false' },
+moreT: n, canSuggest: false, canBack: false, backGlyph: '', back: n, suggest: n, footCls: '', blocked: true, addText: '', add: n, hasAlt: false, altText: '', altCls: '', alt: n, close: n, busy: 'false' },
 hasToast: !!s.toast && !sheet,
 toast: Object.assign({ cls: (s.toastOut ? 'out ' : '') + (cam ? 'up' + (qb.show ? ' q' : '') : '') }, s.toast || { text: '', actText: '', act: n, hasAct: false })
 };
