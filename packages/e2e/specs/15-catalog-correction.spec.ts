@@ -1,6 +1,12 @@
 import { firstReferenceValue, onboardItem } from "../fixtures/catalog.ts";
 import { aiCapabilities, unique } from "../fixtures/data.ts";
-import { bodyText, expect, test, watch } from "../fixtures/test.ts";
+import {
+  bodyText,
+  expect,
+  test,
+  visibleOnly,
+  watch,
+} from "../fixtures/test.ts";
 
 /**
  * X19 — the catalog correction loop, and D8's one-tap brand change.
@@ -135,7 +141,8 @@ test("the edit form: NV pressed, the brand in place, and a year round-trips", as
 
   await nv.click();
   await expect(nv).toHaveAttribute("aria-pressed", "false");
-  await primary.getByLabel("Vintage").fill("2018");
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  await visibleOnly(primary.getByLabel("Vintage")).first().fill("2018");
   await primary.getByRole("button", { name: "Save", exact: true }).click();
   await expect(primary).toHaveURL(new RegExp(`/wines/${wineId}$`), {
     timeout: 15_000,
@@ -174,7 +181,10 @@ test("the AI helpers are offered only where they can work, and only propose", as
     return;
   }
   await expect(suggest).toBeVisible();
-  const region = primary.getByLabel("Region", { exact: true });
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  const region = visibleOnly(
+    primary.getByLabel("Region", { exact: true }),
+  ).first();
   const before = await region.inputValue();
   await suggest.click();
   // Whatever the model says — suggestions, an abstention, or a refusal —

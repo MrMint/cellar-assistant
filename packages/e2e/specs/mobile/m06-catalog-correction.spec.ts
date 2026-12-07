@@ -1,7 +1,7 @@
 import { firstReferenceValue, onboardItem } from "../../fixtures/catalog.ts";
 import { unique } from "../../fixtures/data.ts";
 import { edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * X19 / D8 at 390x844, thumb-first: the brand correction is a bottom sheet
@@ -71,7 +71,8 @@ test("the vintage row: year and NV side by side, inside the gutter", async ({
   const nv = page.getByRole("button", { name: "NV", exact: true });
   await nv.scrollIntoViewIfNeeded();
   await expect(nv).toHaveAttribute("aria-pressed", "true");
-  const year = page.getByLabel("Vintage");
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  const year = visibleOnly(page.getByLabel("Vintage")).first();
   const [nvEdges, yearEdges] = await Promise.all([edgesOf(nv), edgesOf(year)]);
   // One row: the chip sits beside the year, not under it.
   expect(Math.abs(nvEdges.top - yearEdges.top)).toBeLessThan(12);

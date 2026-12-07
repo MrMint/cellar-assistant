@@ -276,7 +276,8 @@ test("Finished is a diary: the date, how long, your log and your note", async ({
   const entry = page.locator('[data-slot="diary-entry"]');
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
   await expect(entry).toContainText(names.sencha);
-  await expect(entry).toContainText(/Finished \d{1,2} [A-Z][a-z]{2}/);
+  // The kit's month-first date, no year this year (CEL-33, ITM-11).
+  await expect(entry).toContainText(/Finished [A-Z][a-z]{2} \d{1,2}\b/);
   await expect(entry).toContainText("Your log: 1 pour · last 4.5★");
   await expect(entry).toContainText("“Grassy, then sweet”");
   // Headed by the month, in the overline.
