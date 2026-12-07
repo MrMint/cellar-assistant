@@ -288,7 +288,9 @@ describe("down (press without release)", () => {
     });
     // The button flips to "Held" only on pointerup: still "Hold me" while the press is held.
     assert.equal(await at.page.locator("#held").textContent(), "Hold me");
-    assert.ok(Number(await at.page.locator("#held").getAttribute("data-t")) > 0);
+    assert.ok(
+      Number(await at.page.locator("#held").getAttribute("data-t")) > 0,
+    );
     await at.page.mouse.up();
     assert.equal(await at.page.locator("#held").textContent(), "Held");
     await context.close();

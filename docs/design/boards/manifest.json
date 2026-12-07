@@ -119,10 +119,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "camera denied",
-        "tap Turn on the camera"
-      ]
+      "setup": ["camera denied", "tap Turn on the camera"]
     },
     {
       "board": "Capture-Camera",
@@ -131,10 +128,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "camera notfound",
-        "tap Turn on the camera"
-      ]
+      "setup": ["camera notfound", "tap Turn on the camera"]
     },
     {
       "board": "Capture-Camera",
@@ -143,10 +137,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "camera notreadable",
-        "tap Turn on the camera"
-      ]
+      "setup": ["camera notreadable", "tap Turn on the camera"]
     },
     {
       "board": "Capture-Camera",
@@ -178,9 +169,7 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap Menu"
-      ],
+      "setup": ["tap Menu"],
       "owner": "E4"
     },
     {
@@ -190,10 +179,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "geolocation deny",
-        "tap Menu"
-      ]
+      "setup": ["geolocation deny", "tap Menu"]
     },
     {
       "board": "Capture-Camera",
@@ -218,9 +204,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "tap Recipe"
-      ]
+      "setup": ["tap Recipe"]
     },
     {
       "board": "Capture-Camera",
@@ -349,9 +333,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "add",
-      "setup": [
-        "tap ~Add to"
-      ]
+      "setup": ["tap ~Add to"]
     },
     {
       "board": "Add-bottle",
@@ -370,9 +352,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "tap Turn on the camera"
-      ]
+      "setup": ["tap Turn on the camera"]
     },
     {
       "board": "Add-bottle",
@@ -382,9 +362,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": [
-        "tap Turn on the camera"
-      ]
+      "setup": ["tap Turn on the camera"]
     },
     {
       "board": "Add-bottle",
@@ -402,10 +380,7 @@
       "route": "/add/wines",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap Type it",
-        "tap Finish later"
-      ],
+      "setup": ["tap Type it", "tap Finish later"],
       "owner": "E4",
       "writes": true
     },
@@ -498,9 +473,7 @@
       "viewport": "phone",
       "fixture": "drafts-waiting",
       "owner": "add",
-      "setup": [
-        "tap ~Ridgeline Old Vine Carignan"
-      ]
+      "setup": ["tap ~Ridgeline Old Vine Carignan"]
     },
     {
       "board": "Add-bottle",
@@ -519,9 +492,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "add",
-      "setup": [
-        "scroll ~Norton Reserva Malbec"
-      ]
+      "setup": ["scroll ~Norton Reserva Malbec"]
     },
     {
       "board": "Add-bottle",
@@ -540,9 +511,7 @@
       "viewport": "phone",
       "fixture": "drafts-waiting",
       "owner": "add",
-      "setup": [
-        "hold ~Ridgeline Old Vine Carignan"
-      ]
+      "setup": ["hold ~Ridgeline Old Vine Carignan"]
     },
     {
       "board": "Add-bottle",
@@ -618,9 +587,7 @@
       "route": "/cellars",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap New cellar"
-      ],
+      "setup": ["tap New cellar"],
       "owner": "E1"
     },
     {
@@ -653,9 +620,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Arrange:"
-      ],
+      "setup": ["tap ~Arrange:"],
       "owner": "E1"
     },
     {
@@ -664,10 +629,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Arrange:",
-        "tap By maker"
-      ],
+      "setup": ["tap ~Arrange:", "tap By maker"],
       "owner": "E1"
     },
     {
@@ -676,10 +638,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Arrange:",
-        "tap Finished"
-      ],
+      "setup": ["tap ~Arrange:", "tap Finished"],
       "owner": "E1"
     },
     {
@@ -688,9 +647,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "fill Search this cellar = zzzzq"
-      ],
+      "setup": ["fill Search this cellar = zzzzq"],
       "owner": "E1"
     },
     {
@@ -707,9 +664,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "fill Search this cellar = Pliny"
-      ],
+      "setup": ["fill Search this cellar = Pliny"],
       "owner": "E1"
     },
     {
@@ -727,9 +682,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "tap ~Ridge Vineyards"
-      ]
+      "setup": ["tap ~Ridge Vineyards"]
     },
     {
       "board": "Cellars-Shelves",
@@ -762,9 +715,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "tap ~Wrong brand"
-      ]
+      "setup": ["tap ~Wrong brand"]
     },
     {
       "board": "Cellars-Shelves",
@@ -773,9 +724,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "tap ~Wrong brand"
-      ]
+      "setup": ["tap ~Wrong brand"]
     },
     {
       "board": "Cellars-Shelves",
@@ -784,9 +733,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": [
-        "down ~Home Cellar"
-      ]
+      "setup": ["down ~Home Cellar"]
     },
     {
       "board": "Cellars-Shelves",
@@ -893,9 +840,7 @@
       "props": {
         "view": "rows"
       },
-      "setup": [
-        "down ~Cascina Tessaro Vigna Alta"
-      ]
+      "setup": ["down ~Cascina Tessaro Vigna Alta"]
     },
     {
       "board": "Cellars-Bottles",
@@ -912,9 +857,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": [
-        "scroll ~Your log"
-      ]
+      "setup": ["scroll ~Your log"]
     },
     {
       "board": "Cellars-Bottles",
@@ -922,10 +865,7 @@
       "route": "/cellars/{cellar:me/Lake House Fridge}/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap More actions",
-        "tap ~Add another"
-      ],
+      "setup": ["tap More actions", "tap ~Add another"],
       "frame": "full",
       "owner": "E1"
     },
@@ -936,10 +876,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "tap More actions",
-        "tap ~Add another"
-      ]
+      "setup": ["tap More actions", "tap ~Add another"]
     },
     {
       "board": "Cellars-Bottles",
@@ -947,11 +884,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap More actions",
-        "tap ~Add another",
-        "tap Add bottle"
-      ],
+      "setup": ["tap More actions", "tap ~Add another", "tap Add bottle"],
       "owner": "E1",
       "writes": true
     },
@@ -978,11 +911,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "camera denied",
-        "tap More actions",
-        "tap Add photo"
-      ]
+      "setup": ["camera denied", "tap More actions", "tap Add photo"]
     },
     {
       "board": "Cellars-Bottles",
@@ -998,10 +927,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Sealed, Home Cellar",
-        "tap Mark as opened"
-      ],
+      "setup": ["tap ~Sealed, Home Cellar", "tap Mark as opened"],
       "owner": "E1",
       "writes": true
     },
@@ -1011,11 +937,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Pour from",
-        "tap The rest",
-        "tap ~the last of it"
-      ],
+      "setup": ["tap ~Pour from", "tap The rest", "tap ~the last of it"],
       "owner": "E1",
       "writes": true
     },
@@ -1041,9 +963,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap More actions"
-      ],
+      "setup": ["tap More actions"],
       "owner": "E1"
     },
     {
@@ -1065,10 +985,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap More actions",
-        "tap Share"
-      ],
+      "setup": ["tap More actions", "tap Share"],
       "owner": "E1"
     },
     {
@@ -1078,11 +995,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "tap More actions",
-        "tap Share",
-        "tap Show code"
-      ]
+      "setup": ["tap More actions", "tap Share", "tap Show code"]
     },
     {
       "board": "Cellars-Bottles",
@@ -1155,9 +1068,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": [
-        "down ~Sealed"
-      ]
+      "setup": ["down ~Sealed"]
     },
     {
       "board": "Cellars-Bottles",
@@ -1196,9 +1107,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": [
-        "scroll ~Your log"
-      ]
+      "setup": ["scroll ~Your log"]
     },
     {
       "board": "Cellars-Pour",
@@ -1206,9 +1115,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Pour from"
-      ],
+      "setup": ["tap ~Pour from"],
       "owner": "E1"
     },
     {
@@ -1225,11 +1132,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Pour from",
-        "tap The rest",
-        "tap ~the last of it"
-      ],
+      "setup": ["tap ~Pour from", "tap The rest", "tap ~the last of it"],
       "owner": "E1",
       "writes": true
     },
@@ -1263,9 +1166,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": [
-        "tap ~Your rank"
-      ]
+      "setup": ["tap ~Your rank"]
     },
     {
       "board": "Cellars-Pour",
@@ -1273,9 +1174,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap Log a drink"
-      ],
+      "setup": ["tap Log a drink"],
       "owner": "E1"
     },
     {
@@ -1284,9 +1183,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "scroll Your log"
-      ],
+      "setup": ["scroll Your log"],
       "owner": "E1"
     },
     {
@@ -1295,10 +1192,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Sealed, Home Cellar",
-        "scroll Drinking window"
-      ],
+      "setup": ["tap ~Sealed, Home Cellar", "scroll Drinking window"],
       "owner": "E1"
     },
     {
@@ -1324,10 +1218,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "scroll ~Friends",
-        "tap ~Friends"
-      ],
+      "setup": ["scroll ~Friends", "tap ~Friends"],
       "owner": "E1"
     },
     {
@@ -1361,9 +1252,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": [
-        "hold ~Sealed, Home Cellar"
-      ]
+      "setup": ["hold ~Sealed, Home Cellar"]
     },
     {
       "board": "Cellars-Pour",
@@ -1476,9 +1365,7 @@
       "viewport": "phone",
       "fixture": "friends-quiet",
       "owner": "home",
-      "setup": [
-        "tap Friends"
-      ]
+      "setup": ["tap Friends"]
     },
     {
       "board": "Shell-Home",
@@ -1535,9 +1422,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "home",
-      "setup": [
-        "scroll Settings"
-      ]
+      "setup": ["scroll Settings"]
     },
     {
       "board": "Shell-Home",
@@ -1602,9 +1487,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "home",
-      "setup": [
-        "scroll ~Recipes"
-      ]
+      "setup": ["scroll ~Recipes"]
     },
     {
       "board": "Landing",
@@ -1754,9 +1637,7 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "press ArrowRight"
-      ],
+      "setup": ["press ArrowRight"],
       "owner": "E3"
     },
     {
@@ -1794,9 +1675,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights"
-      ]
+      "setup": ["tap Insights"]
     },
     {
       "board": "Tier-list",
@@ -1815,9 +1694,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap ~Arrange"
-      ]
+      "setup": ["tap ~Arrange"]
     },
     {
       "board": "Tier-list",
@@ -1836,10 +1713,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights",
-        "scroll Palate profile"
-      ]
+      "setup": ["tap Insights", "scroll Palate profile"]
     },
     {
       "board": "Tier-list",
@@ -1849,10 +1723,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights",
-        "scroll Palate profile"
-      ]
+      "setup": ["tap Insights", "scroll Palate profile"]
     },
     {
       "board": "Tier-list",
@@ -1862,10 +1733,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights",
-        "scroll Palate profile"
-      ]
+      "setup": ["tap Insights", "scroll Palate profile"]
     },
     {
       "board": "Tier-list",
@@ -1875,9 +1743,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights"
-      ]
+      "setup": ["tap Insights"]
     },
     {
       "board": "Tier-list",
@@ -1896,9 +1762,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "fill Search this list = bar"
-      ]
+      "setup": ["fill Search this list = bar"]
     },
     {
       "board": "Tier-list",
@@ -1908,9 +1772,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "scroll Add a place"
-      ]
+      "setup": ["scroll Add a place"]
     },
     {
       "board": "Tier-list",
@@ -1929,9 +1791,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Edit order"
-      ]
+      "setup": ["tap Edit order"]
     },
     {
       "board": "Tier-list",
@@ -1941,10 +1801,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Edit order",
-        "tap ~Move"
-      ]
+      "setup": ["tap Edit order", "tap ~Move"]
     },
     {
       "board": "Tier-list",
@@ -1954,10 +1811,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Edit order",
-        "tap ~Move up"
-      ],
+      "setup": ["tap Edit order", "tap ~Move up"],
       "writes": true
     },
     {
@@ -1993,9 +1847,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap ~Show more"
-      ]
+      "setup": ["tap ~Show more"]
     },
     {
       "board": "Social-Lists",
@@ -2094,9 +1946,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "fill Name = Weeknight bars"
-      ]
+      "setup": ["fill Name = Weeknight bars"]
     },
     {
       "board": "Social-Lists",
@@ -2121,9 +1971,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Want to try"
-      ],
+      "setup": ["tap Want to try"],
       "writes": true
     },
     {
@@ -2140,9 +1988,7 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap Add a place"
-      ],
+      "setup": ["tap Add a place"],
       "owner": "E3"
     },
     {
@@ -2160,9 +2006,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E3",
-      "setup": [
-        "tap Add a beer"
-      ]
+      "setup": ["tap Add a beer"]
     },
     {
       "board": "Social-Placing",
@@ -2187,10 +2031,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E3",
-      "setup": [
-        "ai off",
-        "tap Insights"
-      ]
+      "setup": ["ai off", "tap Insights"]
     },
     {
       "board": "Social-Placing",
@@ -2215,9 +2056,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights"
-      ]
+      "setup": ["tap Insights"]
     },
     {
       "board": "Social-Placing",
@@ -2226,9 +2065,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Insights"
-      ]
+      "setup": ["tap Insights"]
     },
     {
       "board": "Social-Placing",
@@ -2253,9 +2090,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": [
-        "tap Add a place"
-      ]
+      "setup": ["tap Add a place"]
     },
     {
       "board": "Social-Placing",
@@ -2312,9 +2147,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "tap Show the list"
-      ]
+      "setup": ["tap Show the list"]
     },
     {
       "board": "Map",
@@ -2331,10 +2164,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "tap Show the list",
-        "tap ~Badger Lantern Pub"
-      ]
+      "setup": ["tap Show the list", "tap ~Badger Lantern Pub"]
     },
     {
       "board": "Map",
@@ -2343,10 +2173,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "fill Search places = bar",
-        "wait 800"
-      ]
+      "setup": ["fill Search places = bar", "wait 800"]
     },
     {
       "board": "Map",
@@ -2363,10 +2190,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "fill Search places = ramen",
-        "wait 800"
-      ]
+      "setup": ["fill Search places = ramen", "wait 800"]
     },
     {
       "board": "Map",
@@ -2468,9 +2292,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "tap More"
-      ],
+      "setup": ["tap More"],
       "writes": true
     },
     {
@@ -2521,9 +2343,7 @@
       "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap ~Map"
-      ],
+      "setup": ["tap ~Map"],
       "owner": "E2",
       "writes": true
     },
@@ -2625,9 +2445,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "scroll ~All 11 lines"
-      ]
+      "setup": ["scroll ~All 11 lines"]
     },
     {
       "board": "Places-Place",
@@ -2636,9 +2454,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "scroll Load more"
-      ]
+      "setup": ["scroll Load more"]
     },
     {
       "board": "Capture-Place",
@@ -2647,10 +2463,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2",
-      "setup": [
-        "camera fake",
-        "tap Menu"
-      ]
+      "setup": ["camera fake", "tap Menu"]
     },
     {
       "board": "Capture-Place",
@@ -2690,9 +2503,7 @@
       "route": "/map/create-place",
       "viewport": "phone",
       "fixture": "full",
-      "setup": [
-        "tap Add a place"
-      ],
+      "setup": ["tap Add a place"],
       "owner": "E2"
     },
     {
@@ -2765,9 +2576,7 @@
       "route": "/needs-details",
       "viewport": "phone",
       "fixture": "drafts-waiting",
-      "setup": [
-        "tap ~Ridgeline Old Vine Carignan"
-      ],
+      "setup": ["tap ~Ridgeline Old Vine Carignan"],
       "owner": "E2"
     },
     {
@@ -2825,10 +2634,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home",
-      "setup": [
-        "tap button:Keys",
-        "until Close what is on top"
-      ]
+      "setup": ["tap button:Keys", "until Close what is on top"]
     },
     {
       "board": "Home-desktop",
@@ -2933,9 +2739,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home",
-      "setup": [
-        "press /"
-      ]
+      "setup": ["press /"]
     },
     {
       "board": "Home-desktop",
@@ -3040,10 +2844,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": [
-        "tap ~Badger Lantern Pub",
-        "wait 800"
-      ]
+      "setup": ["tap ~Badger Lantern Pub", "wait 800"]
     },
     {
       "board": "Map-desktop",
@@ -3140,10 +2941,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": [
-        "tap button:Keys",
-        "until Close what is on top"
-      ]
+      "setup": ["tap button:Keys", "until Close what is on top"]
     },
     {
       "board": "Map-desktop",
@@ -3161,9 +2959,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": [
-        "scroll Menu"
-      ],
+      "setup": ["scroll Menu"],
       "writes": true
     },
     {
@@ -3181,10 +2977,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": [
-        "fill Name = Copper Still",
-        "until Already on the map?"
-      ]
+      "setup": ["fill Name = Copper Still", "until Already on the map?"]
     },
     {
       "board": "Map-desktop",
@@ -3247,10 +3040,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": [
-        "tap button:New list",
-        "wait 400"
-      ]
+      "setup": ["tap button:New list", "wait 400"]
     },
     {
       "board": "Lists-desktop",
@@ -3305,9 +3095,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": [
-        "tap ~Arrange"
-      ]
+      "setup": ["tap ~Arrange"]
     },
     {
       "board": "Lists-desktop",
@@ -3353,9 +3141,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": [
-        "tap Edit order"
-      ]
+      "setup": ["tap Edit order"]
     },
     {
       "board": "Lists-desktop",
@@ -3392,10 +3178,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": [
-        "tap Edit order",
-        "tap Add entry"
-      ]
+      "setup": ["tap Edit order", "tap Add entry"]
     },
     {
       "board": "Lists-desktop",
@@ -3414,10 +3197,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": [
-        "tap button:Keys",
-        "until Close what is on top"
-      ]
+      "setup": ["tap button:Keys", "until Close what is on top"]
     },
     {
       "board": "Add-desktop",
@@ -3554,10 +3334,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add",
-      "setup": [
-        "tap button:Keys",
-        "until Close what is on top"
-      ]
+      "setup": ["tap button:Keys", "until Close what is on top"]
     },
     {
       "board": "Add-desktop",
@@ -3662,9 +3439,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "tap A–Z"
-      ]
+      "setup": ["tap A–Z"]
     },
     {
       "board": "Cellars-desktop",
@@ -3673,11 +3448,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "press j",
-        "press Enter",
-        "wait 600"
-      ]
+      "setup": ["press j", "press Enter", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3710,10 +3481,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "tap button:Keys",
-        "until Close what is on top"
-      ]
+      "setup": ["tap button:Keys", "until Close what is on top"]
     },
     {
       "board": "Cellars-desktop",
@@ -3770,10 +3538,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "tap Check in",
-        "wait 600"
-      ],
+      "setup": ["tap Check in", "wait 600"],
       "writes": true
     },
     {
@@ -3791,10 +3556,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "tap ~+ Add",
-        "wait 600"
-      ]
+      "setup": ["tap ~+ Add", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3803,10 +3565,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "tap ~Pour from",
-        "wait 600"
-      ]
+      "setup": ["tap ~Pour from", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3815,9 +3574,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": [
-        "tap button:~More"
-      ]
+      "setup": ["tap button:~More"]
     },
     {
       "board": "Cellars-desktop",
