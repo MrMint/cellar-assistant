@@ -46,10 +46,10 @@ import type {
 } from "@cellar-assistant/contracts";
 import {
   BRAND_TYPES,
-  ValidationError,
   BrandsCollectionActorDescriptor,
   brandsCollectionActorId,
   mapPage,
+  ValidationError,
 } from "@cellar-assistant/contracts";
 import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { KeysetCursor, PageScope } from "../lib/collection-actor-base.ts";
