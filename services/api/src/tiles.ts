@@ -124,23 +124,64 @@ export const servePlacesTile = async (
   }
 };
 
-/** The node `http` bridge `createApiServer` mounts. */
+/**
+ * The origin every tile request is parsed against. Never the client's `Host`
+ * header: a `Host` such as `x:99999` or `a b` makes `new Request` throw, and
+ * nothing in this route reads the host anyway (F-9, C-2).
+ */
+const TILE_REQUEST_BASE = "http://api.internal";
+
+const send = async (res: ServerResponse, response: Response): Promise<void> => {
+  res.writeHead(response.status, Object.fromEntries(response.headers));
+  const body =
+    response.body === null ? null : Buffer.from(await response.arrayBuffer());
+  res.end(body);
+};
+
+/**
+ * The node `http` bridge `createApiServer` mounts. Never rejects: whatever
+ * throws becomes a 400 (a request that cannot be read) or a 500, so a request
+ * cannot leave a rejection unhandled and take the process down.
+ */
 export const placesTileListener =
   (deps: TilesDeps) =>
   async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(req.headers)) {
-      if (typeof value === "string") headers.set(name, value);
-      else if (Array.isArray(value)) headers.set(name, value.join(", "));
+    let request: Request;
+    try {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (typeof value === "string") headers.set(name, value);
+        else if (Array.isArray(value)) headers.set(name, value.join(", "));
+      }
+      request = new Request(new URL(req.url ?? "/", TILE_REQUEST_BASE), {
+        method: req.method ?? "GET",
+        headers,
+      });
+    } catch {
+      await sendSafely(res, plain(400, "bad request"));
+      return;
     }
-    const host = headers.get("host") ?? "localhost";
-    const request = new Request(`http://${host}${req.url ?? "/"}`, {
-      method: req.method ?? "GET",
-      headers,
-    });
-    const response = await servePlacesTile(request, deps);
-    res.writeHead(response.status, Object.fromEntries(response.headers));
-    const body =
-      response.body === null ? null : Buffer.from(await response.arrayBuffer());
-    res.end(body);
+    try {
+      await send(res, await servePlacesTile(request, deps));
+    } catch (error) {
+      reportMasked({
+        requestId: requestIdFor(request),
+        operationName: "placesTile",
+        error,
+      });
+      await sendSafely(res, plain(500, "unexpected error"));
+    }
   };
+
+/** `send`, for the error paths: a response already started is just ended. */
+const sendSafely = async (
+  res: ServerResponse,
+  response: Response,
+): Promise<void> => {
+  try {
+    if (res.headersSent) res.end();
+    else await send(res, response);
+  } catch {
+    res.destroy();
+  }
+};

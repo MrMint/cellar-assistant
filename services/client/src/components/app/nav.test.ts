@@ -7,6 +7,7 @@ import { describe, test } from "node:test";
 import {
   activeTab,
   BAR_TABS,
+  barTabFor,
   isTabRoot,
   LEADING_TABS,
   litTab,
@@ -72,5 +73,13 @@ describe("the Me badge (kit-rules me-avatar)", () => {
     assert.equal(badgeCount(140), "9+");
     assert.equal(meLabel(0), "Me");
     assert.equal(meLabel(1), "Me, 1 friend request");
+  });
+});
+
+describe("the phone bar's lit tab (FI-3)", () => {
+  test("Me opened cold lights Home on the bar; any other tab is itself", () => {
+    assert.equal(barTabFor("me"), "home");
+    assert.equal(barTabFor("lists"), "lists");
+    assert.equal(barTabFor(undefined), undefined);
   });
 });

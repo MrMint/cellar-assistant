@@ -6,6 +6,7 @@ import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { Link, type LinkProps } from "./Link";
 import {
+  barTabFor,
   CAPTURE_HREF,
   CaptureIcon,
   LEADING_TABS,
@@ -97,15 +98,16 @@ function TabLink({
       className={cn(
         "t-micro relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
         PRESS_CLASS,
-        active ? "font-semibold text-ink" : "text-ink-3",
+        active ? "font-bold text-ink" : "text-ink-3",
       )}
     >
-      {/* The current tab sits in a `sel` pill (kit-rules tab-bar). */}
+      {/* The current tab sits in a `sel` pill with a 1 px inset `ink` ring,
+          the selection standard (kit-rules tab-bar, Q-16). */}
       <span
         data-slot="tab-pill"
         className={cn(
           "flex h-8 w-14 shrink-0 items-center justify-center rounded-full",
-          active && "bg-sel",
+          active && "bg-sel ring-1 ring-ink ring-inset",
         )}
       >
         <Icon
@@ -288,16 +290,17 @@ export function useTabTap(): {
  */
 export function TabBar({ className }: { className?: string }) {
   const { active, onTap } = useTabTap();
+  const lit = barTabFor(active);
 
   const tab = (t: Tab) => (
-    <TabLink key={t.key} tab={t} active={t.key === active} onTap={onTap} />
+    <TabLink key={t.key} tab={t} active={t.key === lit} onTap={onTap} />
   );
   return (
     <nav
       aria-label="Main"
       data-slot="tab-bar"
       className={cn(
-        "touch-none-select relative z-40 shrink-0 border-hair border-t bg-background/90 backdrop-blur-xl",
+        "touch-none-select relative z-40 shrink-0 border-hair border-t bg-card/90 backdrop-blur-xl",
         // Under the home indicator: AppShell reclaims the safe area the root
         // layout pads, and the bar pads its own content instead.
         "pb-[env(safe-area-inset-bottom)]",

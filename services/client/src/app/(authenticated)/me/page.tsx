@@ -14,6 +14,7 @@ import {
 } from "@/components/user/me-hub-data";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser } from "@/utilities/auth-server";
+import { MeBack } from "./MeBack";
 
 export const metadata: Metadata = { title: "Me" };
 /**
@@ -50,5 +51,10 @@ export default async function MePage() {
         return EMPTY_ME_EXTRAS;
       }),
   ]);
-  return <MeHub user={user} data={{ ...hub, counts }} extras={extras} />;
+  return (
+    <>
+      <MeBack />
+      <MeHub user={user} data={{ ...hub, counts }} extras={extras} />
+    </>
+  );
 }

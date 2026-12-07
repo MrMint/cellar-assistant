@@ -7,14 +7,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import * as contracts from "@cellar-assistant/contracts";
 import {
   CLUSTER_MAX_ZOOM,
   PLACES_TILE_PATH,
   parsePlacesTileRequest,
 } from "@cellar-assistant/contracts";
 import {
-  API_TILE_PATH,
+  BROWSER_TILE_CACHE_CONTROL,
   proxyTileRequest,
   TILE_PROXY_PREFIX,
   upstreamTileUrl,
@@ -23,7 +22,11 @@ import { authOrigin, graphqlApiUrl } from "@/lib/api/config";
 import { AUTH_BASE_PATH } from "@/lib/api/endpoints";
 import type { FetchLike } from "@/lib/api/proxy";
 import {
-  CLUSTER_MAX_ZOOM as CLIENT_CLUSTER_MAX_ZOOM,
+  API_TOKEN_COOKIE,
+  apiTokenCookieValue,
+  parseCookieHeader,
+} from "@/lib/api/session-cookie";
+import {
   PLACES_TILE_LAYERS,
   PLACES_TILE_URL_TEMPLATE,
   placesTileQuery,
@@ -40,15 +43,6 @@ const TOKEN = `eyJhbGciOiJFZERTQSJ9.${Buffer.from(
 ).toString("base64url")}.sig`;
 
 describe("the places tile source", () => {
-  test("mirrors the contract's path, zoom and layer names", () => {
-    assert.equal(API_TILE_PATH, contracts.PLACES_TILE_PATH);
-    assert.equal(CLIENT_CLUSTER_MAX_ZOOM, contracts.CLUSTER_MAX_ZOOM);
-    assert.deepEqual(PLACES_TILE_LAYERS, {
-      places: contracts.PLACES_LAYER,
-      clusters: contracts.CLUSTERS_LAYER,
-    });
-  });
-
   test("is a vector source on the Next route, with ids promoted on both layers", () => {
     const source = placesTileSource(`${APP_ORIGIN}/`);
     assert.deepEqual(source, {
@@ -69,13 +63,16 @@ describe("the places tile source", () => {
     const filters = {
       categories: ["wine_bar", "brewery"],
       minRating: 3.5,
-      tierListIds: ["b", "a"],
+      tierListIds: [
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      ],
       visitStatus: "unvisited" as const,
     };
     const query = placesTileQuery(filters);
     assert.equal(
       query,
-      "?categories=brewery%2Cwine_bar&minRating=3.5&tierListIds=a%2Cb&visitStatus=unvisited",
+      "?categories=brewery%2Cwine_bar&minRating=3.5&tierListIds=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa%2Cbbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb&visitStatus=unvisited",
     );
     assert.equal(placesTileQuery({ categories: [], minRating: null }), "");
     // What the browser sends is what the api reads.
@@ -87,7 +84,10 @@ describe("the places tile source", () => {
         y: 1,
         categories: ["brewery", "wine_bar"],
         minRating: 3.5,
-        tierListIds: ["a", "b"],
+        tierListIds: [
+          "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        ],
         visitStatus: "unvisited",
       },
     );
@@ -155,6 +155,40 @@ describe("the tile route (cookie → bearer)", () => {
     );
     assert.equal(toApi?.headers.get("authorization"), `Bearer ${TOKEN}`);
     assert.equal(toApi?.headers.get("cookie"), null);
+  });
+
+  test("tells the browser to keep no tile, whoever's session it was (F-10)", async () => {
+    const tokenCookie = await apiTokenCookieValue(
+      parseCookieHeader(SESSION),
+      TOKEN,
+    );
+    assert.ok(tokenCookie !== null);
+    // A cached token: no exchange, no Set-Cookie, the api's headers as sent.
+    const upstream = stub(
+      new Response(new Uint8Array([0x1a, 0x00]), {
+        status: 200,
+        headers: {
+          "content-type": "application/vnd.mapbox-vector-tile",
+          "cache-control": "private, max-age=60",
+          vary: "authorization",
+        },
+      }),
+    );
+    const response = await proxyTileRequest(
+      tileRequest(
+        "10/113/600.mvt",
+        `${SESSION}; ${API_TOKEN_COOKIE}=${tokenCookie}`,
+      ),
+      upstream.fetchImpl,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(
+      upstream.calls.some((call) => call.url === TOKEN_URL),
+      false,
+    );
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal(BROWSER_TILE_CACHE_CONTROL, "private, no-store");
+    assert.equal(response.headers.get("vary"), null);
   });
 
   test("a signed-out request is a 401 and never reaches the api", async () => {

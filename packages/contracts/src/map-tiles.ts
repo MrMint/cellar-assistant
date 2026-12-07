@@ -146,16 +146,33 @@ export const parsePlacesTileRequest = (
     }
     visitStatus = lower;
   }
+  const tierListIds = list(query.get("tierListIds"));
+  if (malformedTierListId(tierListIds) !== null) {
+    return { error: "tierListIds must be uuids" };
+  }
   return {
     z,
     x,
     y,
     categories: list(query.get("categories")),
     minRating,
-    tierListIds: list(query.get("tierListIds")),
+    tierListIds,
     visitStatus,
   };
 };
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The first `tierListIds` entry that is not a uuid, or null. The gate puts the
+ * ids straight into `inArray(tier_lists.id, …)`, where a malformed one is a
+ * Postgres 22P02 and an unexpected 502, so the tile route and `mapInView` /
+ * `mapBrowse` refuse it at the edge instead (F-11, C-4).
+ */
+export const malformedTierListId = (
+  ids: readonly string[] | null | undefined,
+): string | null => ids?.find((id) => !UUID_PATTERN.test(id)) ?? null;
 
 export const isTileRequestError = (
   value: PlacesTileArgs | TileRequestError,

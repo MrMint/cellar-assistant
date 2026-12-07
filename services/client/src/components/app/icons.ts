@@ -125,10 +125,22 @@ export {
   Users as People,
   Utensils as Restaurant,
   Wand as AutoFill,
-  Warehouse as Cellar,
   WifiOff as Offline,
   X as Close,
 } from "lucide-react";
 
+import { createLucideIcon } from "lucide-react";
+
 /** The stroke every app icon is drawn at (design §3.4). */
 export const ICON_STROKE = 1.75;
+
+/**
+ * A cellar: shelves with bottles standing on them, the kit's glyph (kit-rules
+ * tab-bar, FI-8) on the tab bar, the rail and everywhere a cellar is drawn.
+ * Lucide has no shelves, so it is drawn here from the kit's path.
+ */
+export const Cellar = createLucideIcon("cellar-shelves", [
+  ["path", { d: "M4 3v18M20 3v18", key: "sides" }],
+  ["path", { d: "M4 9h16M4 15h16M4 21h16", key: "shelves" }],
+  ["path", { d: "M8 9V6M11 9V5M14 15v-3M9 15v-2", key: "bottles" }],
+]);

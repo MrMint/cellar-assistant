@@ -3,7 +3,7 @@
  * `/graphql` uses, the actor addressed by the viewer alone, the query string
  * parsed into the actor's filters, `private` caching, 204 for an empty tile.
  */
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import {
   PLACES_TILE_PATH,
   TILE_CACHE_CONTROL,
@@ -66,7 +66,7 @@ describe("the places tile route", () => {
     await servePlacesTile(
       request(
         "12/1050/1500.mvt?categories=wine_bar,brewery&minRating=3.5" +
-          "&tierListIds=a,b&visitStatus=VISITED",
+          "&tierListIds=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb&visitStatus=VISITED",
       ),
       deps,
     );
@@ -76,7 +76,10 @@ describe("the places tile route", () => {
       y: 1500,
       categories: ["wine_bar", "brewery"],
       minRating: 3.5,
-      tierListIds: ["a", "b"],
+      tierListIds: [
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      ],
       visitStatus: "visited",
     });
   });
@@ -138,6 +141,16 @@ describe("the places tile route", () => {
     expect(await masked.text()).not.toContain("secret");
   });
 
+  it("refuses a tierListIds that is not a uuid before the actor (F-11)", async () => {
+    const { deps, calls } = withTile({ bytes: "", empty: true });
+    const response = await servePlacesTile(
+      request("3/1/2.mvt?tierListIds=abc"),
+      deps,
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
   it("refuses anything but GET and HEAD", async () => {
     const { deps } = withTile({ bytes: "", empty: true });
     const response = await servePlacesTile(
@@ -170,5 +183,48 @@ describe("the route is mounted on the api server", () => {
     expect(response.headers.get("cache-control")).toBe(TILE_CACHE_CONTROL);
     expect(Buffer.from(await response.arrayBuffer())).toEqual(BYTES);
     expect(calls[0]?.args[1]).toMatchObject({ minRating: 4 });
+  });
+
+  it("answers a request with a malformed Host and stays up (F-9)", async () => {
+    const { deps } = withTile({
+      bytes: BYTES.toString("base64"),
+      empty: false,
+    });
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on("unhandledRejection", onRejection);
+    const yoga = createApiYoga({ context: deps.context, plugins: [] });
+    const server = createApiServer(yoga, deps);
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    close = () => {
+      process.off("unhandledRejection", onRejection);
+      server.close();
+    };
+    const { port } = server.address() as AddressInfo;
+    for (const host of ["x:99999", "a b", "[::1"]) {
+      const head = await new Promise<string>((resolve, reject) => {
+        const socket = connect(port, "127.0.0.1", () => {
+          socket.write(
+            `GET ${PLACES_TILE_PATH}/1/0/0.mvt HTTP/1.1\r\nHost: ${host}\r\n` +
+              "Authorization: Bearer anything\r\nConnection: close\r\n\r\n",
+          );
+        });
+        let text = "";
+        socket.on("data", (chunk) => {
+          text += chunk.toString("latin1");
+        });
+        socket.on("end", () => resolve(text));
+        socket.on("error", reject);
+      });
+      // Answered, from a fixed base: the Host never reaches `new Request`.
+      expect(head).toMatch(/^HTTP\/1\.1 (200|400) /);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(rejections).toEqual([]);
+    const after = await fetch(
+      `http://127.0.0.1:${port}${PLACES_TILE_PATH}/10/113/600.mvt`,
+      { headers: { authorization: "Bearer anything" } },
+    );
+    expect(after.status).toBe(200);
   });
 });
