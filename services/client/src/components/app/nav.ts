@@ -1,78 +1,62 @@
 /**
- * The app's top-level destinations (KIT § 2 Tab bar, § 3 Desktop) and the
- * rule that decides which one is lit. Shared by `TabBar` (phones) and
- * `SideRail` (from `md` up) so the two can never disagree.
+ * The app's top-level destinations (RA-18 (1), RA-20) and the rule that
+ * decides which one is lit. Shared by `TabBar` (phones) and `SideRail` (from
+ * `md` up) so the two can never disagree.
  *
- * The kit draws Cellars, Search, Map, Add, Lists, More and Me. Search is the
- * landing (`/`): the Home tab *is* Search in the settled shell
- * (Shell-Home ruling 2). More is not a route: it opens a sheet (a popover at
- * the rail on desktop) with the destinations that have no tab of their own.
- * Me is the viewer's avatar.
+ * Five slots: Home · Cellars · ＋ · Lists · Map. Home is the landing (`/`);
+ * Search left the bar (Home's field and `/search` stay, and light Home). Me is
+ * not a slot: it is the viewer's avatar at the top right of every tab root
+ * (`MeAvatar`), opening `/me` as a pushed page, and on the rail it sits at the
+ * foot. More is gone (RA-18 (2)): its rows live on their own areas.
  *
  * No `"use client"`: plain data and pure functions, importable from either
  * side of the boundary.
  */
-import {
-  Add,
-  type AppIcon,
-  Cellar,
-  Lists,
-  MapIcon,
-  Me,
-  More,
-  Search,
-} from "./icons";
+import { Add, type AppIcon, Cellar, Home, Lists, MapIcon, Me } from "./icons";
 
-export type TabKey = "cellars" | "search" | "map" | "lists" | "me";
+export type TabKey = "home" | "cellars" | "lists" | "map" | "me";
 
 export type Tab = {
   key: TabKey;
   label: string;
   href: string;
   icon: AppIcon;
-  /** The desktop rail's key, shown in its tooltip ("G C", "/"). */
+  /** The desktop key, shown in the rail's tooltip ("G C"; RA-20). */
   keys: string;
   /**
-   * Path prefixes that light this tab, beyond `href` itself: recipes and
-   * brands light Cellars, places light Map, rankings light Lists, and the Me
-   * hub's own pages (loved, want to try, friends, taste profile) light Me.
+   * Path prefixes that belong to this tab, beyond `href` itself: the search
+   * page and the queues light Home, recipes and makers light Cellars, the
+   * pinned lists light Lists, places light Map, and Me's own pages light Me.
+   * A page pushed from another tab keeps that tab lit instead (`nav-history`).
    */
   also: readonly string[];
   /**
    * Where a tap goes when this tab is already showing its root, scrolled to
-   * the top — the one tap that would otherwise do nothing. Search at the
-   * landing focuses the full search (X10).
+   * the top — the one tap that would otherwise do nothing. Home at the
+   * landing opens the full search (X10).
    */
   rootTap?: string;
 };
 
-/** The five route tabs, in bar order. Add sits after Map; More after Lists. */
-export const TABS: readonly Tab[] = [
+/** The four bar tabs, in bar order; ＋ sits between Cellars and Lists. */
+export const BAR_TABS: readonly Tab[] = [
+  {
+    key: "home",
+    label: "Home",
+    href: "/",
+    icon: Home,
+    keys: "G H",
+    also: ["/search", "/to-finish", "/needs-details", "/activity"],
+    rootTap: "/search",
+  },
   {
     key: "cellars",
     label: "Cellars",
     href: "/cellars",
     icon: Cellar,
     keys: "G C",
-    also: ["/recipes", "/brands"],
-  },
-  {
-    key: "search",
-    label: "Search",
-    href: "/",
-    icon: Search,
-    keys: "/",
-    also: ["/search"],
-    rootTap: "/search",
-  },
-  {
-    key: "map",
-    label: "Map",
-    href: "/map",
-    icon: MapIcon,
-    keys: "M",
-    // `/discoveries` went to the landing (X10) and redirects there.
-    also: ["/places"],
+    // Recipes is a Cellars segment (RA-18 (3)); makers are reached from it.
+    also: ["/recipes", "/makers", "/brands"],
   },
   {
     key: "lists",
@@ -80,43 +64,36 @@ export const TABS: readonly Tab[] = [
     href: "/tier-lists",
     icon: Lists,
     keys: "G L",
-    also: ["/rankings"],
+    // Top rated, Favorites and Want to try are pinned in Lists (RA-18 (3)).
+    also: ["/rankings", "/top-rated", "/favorites", "/want-to-try"],
   },
   {
-    key: "me",
-    label: "Me",
-    href: "/me",
-    icon: Me,
+    key: "map",
+    label: "Map",
+    href: "/map",
+    icon: MapIcon,
     keys: "G M",
-    also: [
-      "/favorites",
-      "/want-to-try",
-      "/friends",
-      "/users",
-      "/taste-profile",
-    ],
+    // `/discoveries` went to the landing (X10) and redirects there.
+    also: ["/places"],
   },
 ];
 
-/** The tabs before Add (Cellars, Search, Map) and after it (Lists). Me is apart. */
-export const LEADING_TABS = TABS.slice(0, 3);
-export const TRAILING_TABS = TABS.slice(3, 4);
-export const ME_TAB = TABS[4] as Tab;
+/** Me: the avatar, not a bar slot (RA-18 (1)); "G P" on desktop (RA-20). */
+export const ME_TAB: Tab = {
+  key: "me",
+  label: "Me",
+  href: "/me",
+  icon: Me,
+  keys: "G P",
+  also: ["/friends", "/users", "/taste-profile", "/recap"],
+};
 
-/** More: a sheet, not a route (KIT § 2). Its key on desktop is "G O". */
-export const MORE = { label: "More", icon: More, keys: "G O" } as const;
+/** Every destination with a key: the bar's four, then Me. */
+export const TABS: readonly Tab[] = [...BAR_TABS, ME_TAB];
 
-/**
- * The destinations with no tab of their own, listed in More. H1 takes the
- * More menu over after wave 1 (L42).
- */
-export const MORE_LINKS: readonly { label: string; href: string }[] = [
-  { label: "Recipes", href: "/recipes" },
-  { label: "Rankings", href: "/rankings" },
-  { label: "Friends", href: "/friends" },
-  { label: "Taste profile", href: "/taste-profile" },
-  { label: "Your recap", href: "/recap" },
-];
+/** The bar tabs before ＋ (Home, Cellars) and after it (Lists, Map). */
+export const LEADING_TABS = BAR_TABS.slice(0, 2);
+export const TRAILING_TABS = BAR_TABS.slice(2);
 
 /** Add's key on desktop. */
 export const ADD_KEYS = "N";
@@ -137,12 +114,20 @@ export function activeTab(pathname: string): TabKey | undefined {
 }
 
 /**
- * The tab the tab bar and the rail draw as current. Recipes sit under
- * Cellars for the trail (`activeTab`, breadcrumbs), but the Recipes boards
- * light only More there (F-171, W3-5), so no tab is drawn current on them.
+ * Whether `pathname` is one of the bar tabs' own roots (`/`, `/cellars`,
+ * `/tier-lists`, `/map`). `/me` is not: Me is a pushed page (RA-18 (1)).
+ */
+export const isTabRoot = (pathname: string): boolean =>
+  BAR_TABS.some((tab) => tab.href === pathname);
+
+/**
+ * The tab drawn current for `pathname` from the route alone: a tab's root
+ * lights that tab, anything else the tab it belongs to (`activeTab`). A page
+ * pushed from another tab keeps that one lit instead (WALK-2, RA-19 (8)):
+ * `litTabFor` in `nav-history.ts` adds the origin.
  */
 export function litTab(pathname: string): TabKey | undefined {
-  return isUnder(pathname, "/recipes") ? undefined : activeTab(pathname);
+  return activeTab(pathname);
 }
 
 /**

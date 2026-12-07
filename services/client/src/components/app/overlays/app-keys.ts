@@ -10,8 +10,8 @@ import { closeTopOnEscape } from "./layers";
  * dialog never reaches them.
  *
  * The shell owns the global ones: Esc (close what is on top), `/` (search),
- * `?` (the keys), N (Add), M (Map) and the `G` chords (G C Cellars, G L
- * Lists, G O More, G M Me). A screen adds its own (J/K, Enter, 1–5, ⌫, T, F,
+ * `?` (the keys), N (Add), M (Map) and the `G` chords (RA-20: G H Home,
+ * G C Cellars, G L Lists, G M Map, G P Me). A screen adds its own (J/K, Enter, 1–5, ⌫, T, F,
  * O on the cellar grid) with `useAppKey`, live while it is mounted; a
  * screen's key wins over the shell's. A handler that returns `false` declines
  * the key (a desktop key on a phone, say), and it goes on to the shell's keys
@@ -77,17 +77,18 @@ const inDialog = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   target.closest('[role="dialog"], [role="alertdialog"]') !== null;
 
-/** Asks the More menu that is showing (rail or tab bar) to open: `G O`. */
-export const OPEN_MORE_EVENT = "ca:open-more";
-
 export type ShellKeyActions = {
   navigate: (href: string) => void;
   openKeys: () => void;
-  openMore: () => void;
+  /**
+   * Unused: More is gone (RA-18 (1)) and `G O` with it. Kept optional so the
+   * screens' key tests that still pass one compile; drop it with them.
+   */
+  openMore?: () => void;
   focusSearch: () => boolean;
 };
 
-/** The second key of a `G` chord → where it goes (or More). */
+/** The second key of a `G` chord → where it goes. */
 const CHORDS: Record<string, string> = Object.fromEntries(
   TABS.filter((t) => t.keys.startsWith("G ")).map((t) => [
     t.keys.slice(2).toLowerCase(),
@@ -116,10 +117,6 @@ export function handleAppKey(
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (chord.armed) {
     chord.armed = false;
-    if (key === "o") {
-      actions.openMore();
-      return true;
-    }
     const href = CHORDS[key];
     if (href !== undefined) {
       actions.navigate(href);

@@ -1,16 +1,15 @@
 "use client";
 
 import { type KeyboardEvent, useCallback, useRef, useState } from "react";
-import { MORE, TABS } from "../nav";
+import { TABS } from "../nav";
 import { ResponsiveDialog } from "../ResponsiveDialog";
 import { useNavigate } from "../useNavigate";
-import { handleAppKey, KEY_ROWS, OPEN_MORE_EVENT } from "./app-keys";
+import { handleAppKey, KEY_ROWS } from "./app-keys";
 import { Kbd } from "./Kbd";
 
-/** The tabs' own keys, then More, then the rest (kit-desktop-09-keys). */
+/** The tabs' own keys, then the rest (kit-desktop-09-keys). */
 export const KEYS_DIALOG_ROWS: readonly { keys: string; does: string }[] = [
   ...TABS.map((tab) => ({ keys: tab.keys, does: tab.label })),
-  { keys: MORE.keys, does: MORE.label },
   ...KEY_ROWS.filter((row) => !TABS.some((tab) => tab.keys === row.keys)),
 ];
 
@@ -71,7 +70,6 @@ export function useShellKeys(): {
         {
           navigate: (href) => navigate.push(href),
           openKeys: () => setKeysOpen(true),
-          openMore: () => window.dispatchEvent(new Event(OPEN_MORE_EVENT)),
           focusSearch: () => {
             const field =
               document.querySelector<HTMLInputElement>(SEARCH_SELECTOR);

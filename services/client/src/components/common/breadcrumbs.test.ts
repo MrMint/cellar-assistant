@@ -6,10 +6,12 @@ const C = "0b9a1c52-6a0e-4d33-9a43-7f1e2c3d4e5f";
 const I = "4f7e2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6";
 
 describe("generateBreadcrumbs — the first crumb is the rail item", () => {
-  test("Home (/) is Search's own page: one crumb, no link", () => {
-    assert.deepEqual(generateBreadcrumbs("/"), [{ label: "Search" }]);
+  test("Home (/) is Home's own page: one crumb, no link", () => {
+    assert.deepEqual(generateBreadcrumbs("/"), [{ label: "Home" }]);
+    // Search left the bar (RA-18 (7)): its page sits under Home.
     assert.deepEqual(generateBreadcrumbs("/search"), [
-      { label: "Search", href: "/" },
+      { label: "Home", href: "/" },
+      { label: "Search", href: undefined },
     ]);
   });
 
@@ -38,9 +40,9 @@ describe("generateBreadcrumbs — the first crumb is the rail item", () => {
     );
   });
 
-  test("a page under no rail item starts at Search (D7: the type is a label)", () => {
+  test("a page under no rail item starts at Home (D7: the type is a label)", () => {
     assert.deepEqual(generateBreadcrumbs(`/beers/${I}`, undefined, "Pils"), [
-      { label: "Search", href: "/" },
+      { label: "Home", href: "/" },
       { label: "Beers" },
       { label: "Pils", href: undefined },
     ]);
@@ -48,12 +50,12 @@ describe("generateBreadcrumbs — the first crumb is the rail item", () => {
 
   test("sake and tea get the item crumb the old four-type list dropped", () => {
     assert.deepEqual(generateBreadcrumbs(`/sakes/${I}`, undefined, "Dassai"), [
-      { label: "Search", href: "/" },
+      { label: "Home", href: "/" },
       { label: "Sakes" },
       { label: "Dassai", href: undefined },
     ]);
     assert.deepEqual(generateBreadcrumbs(`/teas/${I}/edit`), [
-      { label: "Search", href: "/" },
+      { label: "Home", href: "/" },
       { label: "Teas" },
       { label: "Item", href: `/teas/${I}` },
       { label: "Edit" },
@@ -107,14 +109,14 @@ describe("generateBreadcrumbs — the first crumb is the rail item", () => {
   test("unknown segments are title-cased; unknown uuids are dropped", () => {
     assert.deepEqual(
       generateBreadcrumbs(`/discoveries/${I}`).map((b) => b.label),
-      ["Search", "Discoveries"],
+      ["Home", "Discoveries"],
     );
   });
 
   test("a leading (authenticated) group segment is skipped", () => {
     assert.deepEqual(
       generateBreadcrumbs("/(authenticated)/favorites").map((b) => b.label),
-      ["Me", "Loved"],
+      ["Lists", "Loved"],
     );
   });
 });
@@ -127,7 +129,8 @@ describe("pageHeader — the phone's Back and title", () => {
 
   test("a tab root has a title and no Back", () => {
     assert.deepEqual(header("/cellars"), { title: "Cellars", tabRoot: true });
-    assert.equal(header("/me").tabRoot, true);
+    // Me is a pushed page now (RA-18 (1)): it keeps a Back.
+    assert.equal(header("/me").tabRoot, false);
     assert.equal(header("/map").tabRoot, true);
   });
 
@@ -166,11 +169,11 @@ describe("pageHeader — the phone's Back and title", () => {
     );
   });
 
-  test("the Me hub's lists go back to /me; rankings to Lists, not Home", () => {
-    // Lists is a tab of its own in the kit's bar (KIT § 2), so /tier-lists
-    // is a tab root and rankings sit under it.
+  test("the pinned lists and rankings go back to Lists, not Home (RA-18 (3))", () => {
+    // Lists is a tab of its own (RA-18 (1)), so /tier-lists is a tab root,
+    // and Favorites, Want to try and Top rated are pinned under it.
     assert.equal(header("/tier-lists").tabRoot, true);
-    assert.equal(header("/favorites").parent, "/me");
+    assert.equal(header("/favorites").parent, "/tier-lists");
     assert.equal(header("/rankings").parent, "/tier-lists");
   });
 

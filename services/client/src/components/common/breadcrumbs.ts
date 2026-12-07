@@ -5,7 +5,7 @@
  * `client-boundary.test.ts` forbids). Logic unchanged except `ITEM_SEGMENTS`.
  */
 
-import { activeTab, TABS } from "@/components/app/nav";
+import { activeTab, isTabRoot, TABS } from "@/components/app/nav";
 
 export interface BreadcrumbSegment {
   label: string;
@@ -160,15 +160,15 @@ const TAB_SEGMENT: Readonly<Record<string, string>> = {
 
 /**
  * The trail's first crumb names the rail item the page sits under (CROSS-LOT
- * "Breadcrumbs"): "Cellars" for a cellar's bottle, "Search" for Home (`/`)
- * and for any page under no rail item.
+ * "Breadcrumbs"): "Cellars" for a cellar's bottle, "Home" for Home (`/`),
+ * the search page, and any page under no rail item.
  */
 const rootCrumb = (pathname: string): BreadcrumbSegment => {
   const path = pathname.replace(/^\/\(authenticated\)(?=\/|$)/, "") || "/";
-  const key = activeTab(path) ?? "search";
+  const key = activeTab(path) ?? "home";
   const tab = TABS.find((t) => t.key === key);
   const href = tab?.href ?? "/";
-  const label = tab?.label ?? "Search";
+  const label = tab?.label ?? "Home";
   // On the rail item's own page the crumb is that page: no link.
   return path === href ? { label } : { label, href };
 };
@@ -187,7 +187,7 @@ export interface PageHeader {
   title: string;
   /** Where Back goes on a cold open; undefined on a tab root. */
   parent?: string;
-  /** One of the five tabs' own pages (`/`, `/cellars`, `/map`, `/me`): no Back. */
+  /** One of the bar tabs' own pages (`/`, `/cellars`, `/map`): no Back. */
   tabRoot: boolean;
 }
 
@@ -215,8 +215,8 @@ export function pageHeader(
     title = title === "Items" ? before.label : `${title} ${before.label}`;
   }
 
-  const tabRoot =
-    TAB_ROOTS.has(pathname) || TABS.some((t) => t.href === pathname);
+  // `/me` is a pushed page now (RA-18 (1)), so it keeps its Back.
+  const tabRoot = TAB_ROOTS.has(pathname) || isTabRoot(pathname);
   if (tabRoot) return { title, tabRoot };
 
   let parent = crumbs

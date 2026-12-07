@@ -87,7 +87,7 @@ describe("onRouterTransitionStart", () => {
     withApi();
     window.sessionStorage.setItem(
       "ca:nav-stack",
-      JSON.stringify(["/cellars", "/me"]),
+      JSON.stringify(["/cellars", "/map"]),
     );
     assert.deepEqual(traverse("/cellars"), ["nav-tab"]);
   });
