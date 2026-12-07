@@ -108,7 +108,7 @@ export function WhatCanIMake({ data }: { data: WhatCanIMakeData }) {
         <BarAppBar />
         <EmptyState
           illustration={<Cocktail />}
-          title="Your bar is empty"
+          title="Nothing to make yet"
           action={
             <Button asChild>
               <Link href="/recipes/bar/pantry" underline="none">

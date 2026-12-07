@@ -44,7 +44,7 @@ describe("AddItemClient (restored)", () => {
     const html = render(
       <AddItemClient cellarId="c1" cellarName="Basement" canAdd />,
     );
-    assert.match(html, /<h2[^>]*>Add an item to Basement<\/h2>/);
+    assert.match(html, /<h2[^>]*>Add a bottle to Basement<\/h2>/);
     assert.deepEqual(cards(html), [
       "Wine",
       "Beer",
@@ -80,7 +80,7 @@ describe("AddItemClient (restored)", () => {
 
   test("off a cellar it is /add's chooser", () => {
     const html = render(<AddItemClient />);
-    assert.match(html, /<h2[^>]*>Add an item<\/h2>/);
+    assert.match(html, /<h2[^>]*>Add a bottle<\/h2>/);
     assert.match(html, /href="\/add\/sakes"/);
   });
 });

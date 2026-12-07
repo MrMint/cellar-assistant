@@ -75,7 +75,24 @@ const stableText = (date: Date, precision: TimestampPrecision): string => {
  * never compares this against server output.
  */
 const localText = (date: Date, precision: TimestampPrecision): string =>
-  date.toLocaleString(undefined, PRECISION_OPTIONS[precision]);
+  date.toLocaleString(
+    undefined,
+    precision === "date"
+      ? dateFactOptions(date, new Date())
+      : PRECISION_OPTIONS[precision],
+  );
+
+/**
+ * The kit's `dateFact` (ITM-11, ITM-95): "Nov 8" this year, "Nov 8, 2025"
+ * any other, in the viewer's zone.
+ */
+export const dateFactOptions = (
+  date: Date,
+  now: Date,
+): Intl.DateTimeFormatOptions =>
+  date.getFullYear() === now.getFullYear()
+    ? { month: "short", day: "numeric" }
+    : { month: "short", day: "numeric", year: "numeric" };
 
 export function Timestamp({
   iso,

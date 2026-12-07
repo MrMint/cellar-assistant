@@ -7,7 +7,7 @@ import { Gql } from "../../fixtures/test.ts";
  *
  *  1. An empty list's "Add from what you've tasted" opens Add entry on its
  *     sections (In your cellars first, for an account whose cellars hold
- *     wines); two rows ticked are **one** "Add 2 entries", and the toast's
+ *     wines); two rows ticked are **one** "Add 2 wines", and the toast's
  *     single Undo takes both back.
  *  2. A list started from your ratings: the form names an unnamed list
  *     ("My wines"), offers "Start with your ratings" on, and the list lands
@@ -136,7 +136,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
     await rows.nth(0).tap();
     await rows.nth(1).tap();
     await expect(rows.nth(0)).toHaveAttribute("aria-checked", "true");
-    await expect(add).toHaveText("Add 2 entries");
+    await expect(add).toHaveText("Add 2 wines");
     await add.tap();
 
     const toast = page

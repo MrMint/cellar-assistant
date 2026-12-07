@@ -114,10 +114,16 @@ const parts = (date: string): [number, number, number] | null => {
 export const localDay = (now: Date): string =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
-/** "12 Mar 2023". */
-export const formatDay = (date: string): string => {
+/**
+ * The kit's `dateFact` (ITM-11): "Mar 12" this year, "Mar 12, 2023" any
+ * other; with no `today`, always the year.
+ */
+export const formatDay = (date: string, today?: string): string => {
   const p = parts(date);
-  return p === null ? date : `${p[2]} ${MONTHS[p[1] - 1]} ${p[0]}`;
+  if (p === null) return date;
+  const day = `${MONTHS[p[1] - 1]} ${p[2]}`;
+  const year = today === undefined ? null : parts(today)?.[0];
+  return year === p[0] ? day : `${day}, ${p[0]}`;
 };
 
 /** "Mar 2023". */
@@ -229,13 +235,15 @@ export const freshnessModel = (
     {
       field: "acquiredOn",
       label: "Bought",
-      value: bottle.acquiredOn === null ? null : formatDay(bottle.acquiredOn),
+      value:
+        bottle.acquiredOn === null ? null : formatDay(bottle.acquiredOn, today),
       source: bottle.acquiredOn === null ? null : "user",
     },
     {
       field: "packagedOn",
       label: words.packaged,
-      value: bottle.packagedOn === null ? null : formatDay(bottle.packagedOn),
+      value:
+        bottle.packagedOn === null ? null : formatDay(bottle.packagedOn, today),
       source: bottle.packagedOn === null ? null : "user",
     },
     windowRow(
@@ -282,7 +290,7 @@ export const freshnessModel = (
     const best = window.until ?? window.from ?? today;
     return {
       window,
-      heading: `Best by ${formatDay(best)}`,
+      heading: `Best by ${formatDay(best, today)}`,
       status: openedStatusOf(window, today),
       bar: barOf(window, today, basisOf(bottle, item, entry)),
       sourceLine: `Typical for ${entry.label} once open: ${entry.fromDays}–${entry.untilDays} days.`,

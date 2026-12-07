@@ -255,7 +255,7 @@ describe("the selected bottle's freshness (L02)", () => {
     assert.match(card.textContent ?? "", /2022 – 2030/);
     assert.match(card.textContent ?? "", /typical for red wine/);
     const rows = document.querySelector('[data-slot="this-bottle"]');
-    assert.match(rows?.textContent ?? "", /Bought10 Jan 2026/);
+    assert.match(rows?.textContent ?? "", /BoughtJan 10(, 2026)?Bottled/);
     assert.ok(document.querySelector('button[aria-label="Add price"]'));
     assert.match(rows?.textContent ?? "", /stay private/);
   });

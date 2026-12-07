@@ -137,7 +137,7 @@ const NOUNS: Record<keyof MeCounts, readonly [string, string]> = {
   bottles: ["bottle", "bottles"],
   logs: ["log", "logs"],
   places: ["place", "places"],
-  tierLists: ["tier list", "tier lists"],
+  tierLists: ["list", "lists"],
 };
 
 /**

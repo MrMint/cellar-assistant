@@ -749,7 +749,7 @@ function DesktopActions({
 
       <Button variant="outline" className="w-full" onClick={onAddToTierList}>
         <Ranked aria-hidden />
-        Add to Tier List
+        Add to a list
       </Button>
     </div>
   );
@@ -826,7 +826,7 @@ function MobileActions({
           />
 
           <TipIconButton
-            label="Love"
+            label="Favorite"
             aria-pressed={loved}
             variant={loved ? "secondary" : "outline"}
             onClick={onToggleFavorite}
@@ -853,7 +853,7 @@ function MobileActions({
           </TipIconButton>
 
           <TipIconButton
-            label="Add to Tier List"
+            label="Add to a list"
             variant="outline"
             onClick={onAddToTierList}
           >

@@ -61,9 +61,9 @@ describe("MeHub", () => {
     assert.deepEqual(links, [
       "Pat -> /users/edit",
       "Settings -> /me/settings",
-      "Loved -> /favorites",
+      "Favorites -> /favorites",
       "Want to try -> /want-to-try",
-      "Tier lists -> /tier-lists",
+      "Lists -> /tier-lists",
       "Top rated -> /rankings",
       "Taste profile -> /taste-profile",
       "Friends -> /friends",
@@ -113,7 +113,7 @@ describe("MeHub", () => {
     assert.deepEqual(rows.slice(4, 8), [
       "Reds, ranked -> /tier-lists/t1",
       "Whisky wishlist -> /tier-lists/t2",
-      "All tier lists -> /tier-lists",
+      "All lists -> /tier-lists",
       "Top rated -> /rankings",
     ]);
     const strips = [...pinned.matchAll(/data-slot="band-strip"/g)];
@@ -162,11 +162,11 @@ describe("MeHub", () => {
         /data-slot="stat-tile"[^>]*><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)<\/span>/g,
       ),
     ].map(([, value, label]) => `${value} ${label}`);
-    assert.deepEqual(tiles, ["53 Bottles", "1 Log", "4 Tier lists"]);
+    assert.deepEqual(tiles, ["53 Bottles", "1 Log", "4 Lists"]);
     const counts = linksOf(counted).filter((link) => /^\d/.test(link));
     assert.deepEqual(counts, [
       "53 Bottles -> /cellars",
-      "4 Tier lists -> /tier-lists",
+      "4 Lists -> /tier-lists",
     ]);
     assert.ok(counted.indexOf("me-counts") < counted.indexOf(">Lists<"));
   });

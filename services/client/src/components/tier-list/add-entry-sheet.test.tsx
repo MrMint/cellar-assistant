@@ -210,7 +210,9 @@ const click = async (el: HTMLElement) => {
 };
 const footer = () => {
   const found = [...document.querySelectorAll("button")].find((el) =>
-    /^(Add \d+ entr|Pick what to add)/.test(el.textContent?.trim() ?? ""),
+    /^(Add \d+ (wine|place)|Pick what to add)/.test(
+      el.textContent?.trim() ?? "",
+    ),
   );
   if (found === undefined) throw new Error("no footer action");
   return found;
@@ -239,7 +241,7 @@ describe("Add entry without typing (X16)", () => {
     await click(named("Chianti"));
     await click(named("Barolo"));
     assert.equal(named("Barolo").getAttribute("aria-checked"), "true");
-    assert.equal(footer().textContent?.trim(), "Add 2 entries");
+    assert.equal(footer().textContent?.trim(), "Add 2 wines");
     await click(named("Chianti"));
     await click(named("Chianti"));
     await click(footer());

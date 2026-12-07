@@ -78,12 +78,13 @@ const TABS = [
     path: "/map",
     content: '[data-slot="map-canvas"]',
   },
-  { from: "/cellars", tab: "Me", path: "/me", content: "h1" },
+  // Me is an avatar, not a tab (RA-18 (1)); Lists takes its slot.
+  { from: "/cellars", tab: "Lists", path: "/tier-lists", content: "h1" },
   {
-    // X10: Home is `/` ("Today"), and its search field is a link into the
-    // search sheet — the shell draws it as plain text, so the link is the page.
+    // X10: Home is `/`, and its search field is a link into the search
+    // sheet — the shell draws it as plain text, so the link is the page.
     from: "/cellars",
-    tab: "Search",
+    tab: "Home",
     path: "/",
     content: 'a[aria-label="Search bottles, places and recipes"]',
   },
@@ -176,7 +177,7 @@ test.describe("a place", () => {
 
   test("Love flips on the tap, before the write answers", async ({ page }) => {
     await page.goto(`/places/${place.id}`);
-    const love = page.getByRole("button", { name: /^Love / }).first();
+    const love = page.getByRole("button", { name: /^Favorite / }).first();
     await expect(love).toBeVisible({ timeout: 20_000 });
     await expect(love).toHaveAttribute("aria-pressed", "false");
 

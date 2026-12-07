@@ -116,7 +116,7 @@ describe("generateBreadcrumbs — the first crumb is the rail item", () => {
   test("a leading (authenticated) group segment is skipped", () => {
     assert.deepEqual(
       generateBreadcrumbs("/(authenticated)/favorites").map((b) => b.label),
-      ["Lists", "Loved"],
+      ["Lists", "Favorites"],
     );
   });
 });

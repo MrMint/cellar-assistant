@@ -587,7 +587,7 @@ const ItemOnboardingRun = ({
       onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
       leaveWarning={
         state.matches("form")
-          ? "What you've typed isn't saved. Finish later keeps it in Needs details."
+          ? "What you've typed isn't saved. Finish later keeps it in To finish."
           : undefined
       }
     />

@@ -64,7 +64,7 @@ export async function generateMetadata({
     (await loadFirstPage(tierListId)).tierList,
     "TierList",
   );
-  return { title: result.ok ? result.data.name : "Tier list" };
+  return { title: result.ok ? result.data.name : "List" };
 }
 
 export default async function TierListPage({

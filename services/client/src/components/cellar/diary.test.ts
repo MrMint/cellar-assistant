@@ -46,14 +46,14 @@ describe("the Finished diary (X04)", () => {
         },
         "UTC",
       ),
-      "Finished 22 Sep · lasted 3 weeks",
+      "Finished Sep 22 · lasted 3 weeks",
     );
     assert.equal(
       finishedLine(
         { id: "a", openAt: null, emptyAt: "2026-09-22T12:00:00Z" },
         "UTC",
       ),
-      "Finished 22 Sep",
+      "Finished Sep 22",
     );
   });
 

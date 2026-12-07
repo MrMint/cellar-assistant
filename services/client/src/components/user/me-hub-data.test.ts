@@ -60,7 +60,7 @@ describe("countTiles", () => {
       countTiles({ bottles: 53, logs: 1, places: 14, tierLists: 2 }).map(
         (tile) => `${tile.value} ${tile.noun}`,
       ),
-      ["53 bottles", "1 log", "14 places", "2 tier lists"],
+      ["53 bottles", "1 log", "14 places", "2 lists"],
     );
   });
 

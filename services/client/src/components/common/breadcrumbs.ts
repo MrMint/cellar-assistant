@@ -99,7 +99,7 @@ export function generateBreadcrumbs(
       breadcrumbs.push({ label: "Add" });
     } else if (segment === "favorites") {
       // D1/D27: favourites are "Loved" everywhere a person reads them.
-      breadcrumbs.push({ label: "Loved", href: isLast ? undefined : href });
+      breadcrumbs.push({ label: "Favorites", href: isLast ? undefined : href });
     } else if (segment === "want-to-try") {
       breadcrumbs.push({
         label: "Want to try",
@@ -108,11 +108,11 @@ export function generateBreadcrumbs(
     } else if (segment === "friends") {
       breadcrumbs.push({ label: "Friends", href: isLast ? undefined : href });
     } else if (segment === "rankings") {
-      breadcrumbs.push({ label: "Rankings", href: isLast ? undefined : href });
+      breadcrumbs.push({ label: "Top rated", href: isLast ? undefined : href });
     } else if (segment === "tier-lists") {
       // Title-cased by the fallback below this read "Tier-lists".
       breadcrumbs.push({
-        label: "Tier lists",
+        label: "Lists",
         href: isLast ? undefined : href,
       });
     } else if (segment === "search") {
@@ -153,7 +153,7 @@ export function generateBreadcrumbs(
 /** The crumb a rail item's own route segment would push. */
 const TAB_SEGMENT: Readonly<Record<string, string>> = {
   "/cellars": "Cellars",
-  "/tier-lists": "Tier lists",
+  "/tier-lists": "Lists",
   "/map": "Map",
   "/me": "Me",
 };

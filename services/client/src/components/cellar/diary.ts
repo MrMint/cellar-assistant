@@ -123,13 +123,13 @@ export const diaryMonths = <T extends DiaryEntryInput>(
   return months;
 };
 
-/** "Finished 3 Oct · lasted 3 weeks" — or as much of it as is known. */
+/** "Finished Oct 3 · lasted 3 weeks" (CEL-33: the kit's month-first date) — or as much of it as is known. */
 export const finishedLine = (entry: DiaryEntryInput, zone: string): string => {
   const parts = entry.emptyAt === null ? null : zonedParts(entry.emptyAt, zone);
   const finished =
     parts === null
       ? "Finished"
-      : `Finished ${parts.day} ${MONTHS_SHORT[parts.month - 1] ?? ""}`;
+      : `Finished ${MONTHS_SHORT[parts.month - 1] ?? ""} ${parts.day}`;
   if (entry.openAt === null || entry.emptyAt === null) return finished;
   const lasted = bottleAge(entry.openAt, Date.parse(entry.emptyAt));
   return lasted === null ? finished : `${finished} · lasted ${lasted.long}`;

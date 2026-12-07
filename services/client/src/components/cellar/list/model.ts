@@ -440,9 +440,9 @@ export const bottlesLabel = (count: number, capped = false): string => {
 export const openBadge = (bottle: ListBottle): string | null =>
   bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
 
-/** The Needs-details link's words (CROSS-LOT: drafts are "Needs details"). */
+/** The To finish link's count (IA §3: drafts are "To finish"). */
 export const needsDetailsLabel = (count: number): string =>
-  `${COUNT.format(count)} ${count === 1 ? "needs" : "need"} details`;
+  `${COUNT.format(count)} to finish`;
 
 /** The empty search's title, in the kit's words. */
 export const noMatchTitle = (search: string): string =>

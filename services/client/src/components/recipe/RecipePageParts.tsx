@@ -137,7 +137,7 @@ export function MakeabilityCard({
       detail={makeabilityDetail(makeability)}
       action={
         <Link href="/recipes/bar" underline="none" className={QUIET_ACTION}>
-          Your bar
+          Make now
         </Link>
       }
     />

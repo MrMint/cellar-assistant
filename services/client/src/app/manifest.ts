@@ -84,10 +84,10 @@ export default function manifest(): MetadataRoute.Manifest {
         ],
       },
       {
-        name: "Tier Lists",
-        short_name: "Tier Lists",
+        name: "Lists",
+        short_name: "Lists",
         url: "/tier-lists",
-        description: "View your tier lists",
+        description: "View your lists",
         icons: [
           {
             src: "/icons/android/android-launchericon-96-96.png",

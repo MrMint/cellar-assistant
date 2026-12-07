@@ -448,7 +448,7 @@ function InboxRow({
           leading={<Tile icon={Schedule} />}
           title={
             <PressLink href={item.href} overlay className="text-ink">
-              Needs details · {bottlesWord(item.count)}
+              To finish · {bottlesWord(item.count)}
             </PressLink>
           }
           detail="Saved to finish later"

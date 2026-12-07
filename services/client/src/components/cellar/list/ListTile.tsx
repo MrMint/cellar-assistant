@@ -142,7 +142,7 @@ export function ListTile({
           <Heart
             on={favourite.on}
             onToggle={favourite.set}
-            label={`Favourite ${bottle.name}`}
+            label={`Favorite ${bottle.name}`}
           />
         }
         wide={

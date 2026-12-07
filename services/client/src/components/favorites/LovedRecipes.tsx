@@ -74,15 +74,17 @@ export function LovedRecipes({
     // gap-4, as the drinks half spaces its bar and segment: the segment sits
     // at the same height in both halves.
     <Page className="gap-4">
-      <AppBar title="Loved" parent="/me" />
+      <AppBar title="Favorites" parent="/me" />
       <LovedSubtitle counts={counts} />
       <LovedSegment value="recipes" />
-      {list.failure !== null && <ApiError error={list.failure} title="Loved" />}
+      {list.failure !== null && (
+        <ApiError error={list.failure} title="Favorites" />
+      )}
       {list.rows.length === 0 && list.failure === null ? (
         <EmptyState
           illustration={<Love aria-hidden strokeWidth={1.5} />}
           title="No recipes loved yet."
-          description="Love a recipe in the Bar, and it waits here."
+          description="Favorite a recipe, and it waits here."
           action={
             <Button asChild variant="secondary">
               <Link href="/recipes">Open the Bar</Link>

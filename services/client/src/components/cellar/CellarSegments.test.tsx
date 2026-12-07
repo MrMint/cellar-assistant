@@ -15,14 +15,14 @@ mock.module("next/navigation", () => ({
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { CELLAR_SEGMENTS, CellarSegments } = await import("./CellarSegments");
 
-describe("Cellars · Your bar (F-139)", () => {
-  test("the board's words, and Your bar is recipes", () => {
+describe("Cellars · Recipes (F-139)", () => {
+  test("the board's words: Cellars · Recipes", () => {
     assert.deepEqual(
       CELLAR_SEGMENTS.map((s) => `${s.label} -> ${s.href}`),
-      ["Cellars -> /cellars", "Your bar -> /recipes"],
+      ["Cellars -> /cellars", "Recipes -> /recipes"],
     );
     const out = renderToStaticMarkup(<CellarSegments current="cellars" />);
-    assert.match(out, /<a[^>]*href="\/recipes"[^>]*>Your bar</);
+    assert.match(out, /<a[^>]*href="\/recipes"[^>]*>Recipes</);
   });
 
   test("each segment is 44 px tall (CA-8, F-140)", () => {

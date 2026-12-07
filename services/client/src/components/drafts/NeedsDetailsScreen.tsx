@@ -372,7 +372,7 @@ export function NeedsDetailsScreen({
 
       {failed ? (
         <ErrorState
-          title="Couldn't load what needs details"
+          title="Couldn't load To finish"
           reason="Check your connection."
           action={
             <Button variant="ghost" onClick={() => router.refresh()}>
@@ -383,7 +383,7 @@ export function NeedsDetailsScreen({
       ) : rows.length === 0 ? (
         <EmptyState
           illustration={<Success aria-hidden />}
-          title="Nothing needs details"
+          title="Nothing to finish"
           action={
             <Button variant="outline" asChild>
               <Link

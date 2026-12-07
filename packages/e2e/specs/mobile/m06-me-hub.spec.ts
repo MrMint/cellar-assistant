@@ -160,7 +160,7 @@ test("Me: numbers, Lists, People and Settings fit the phone", async ({
   await expect(row).toContainText(/tier lists?/i);
 
   await expect(page.getByRole("heading", { name: "Lists" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Loved/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Favorites/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
   await noSidewaysScroll(page);
 
@@ -179,12 +179,12 @@ test("Me: numbers, Lists, People and Settings fit the phone", async ({
   expect(noise.pageErrors).toEqual([]);
 });
 
-test("Loved has a Recipes half, and the segment is the URL", async ({
+test("Favorites has a Recipes half, and the segment is the URL", async ({
   page,
   noise,
 }) => {
   await page.goto("/me");
-  await page.getByRole("link", { name: /^Loved/ }).click();
+  await page.getByRole("link", { name: /^Favorites/ }).click();
   await expect(page).toHaveURL(/\/favorites$/);
   const show = page.getByRole("radiogroup", { name: "Show" });
   await show.getByRole("radio", { name: "Recipes" }).click();

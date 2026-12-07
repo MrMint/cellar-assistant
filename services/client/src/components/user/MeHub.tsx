@@ -70,7 +70,7 @@ export const ME_SECTIONS: readonly {
     label: "Lists",
     links: [
       {
-        label: "Loved",
+        label: "Favorites",
         href: "/favorites",
         icon: Love,
         description: "Drinks and recipes",
@@ -300,7 +300,7 @@ function TierListRows({
         />
       ))}
       <LinkRow
-        label={pinned.length === 0 ? "Tier lists" : "All tier lists"}
+        label={pinned.length === 0 ? "Lists" : "All lists"}
         href="/tier-lists"
         icon={Ranked}
         count={total !== null && total > pinned.length ? total : undefined}

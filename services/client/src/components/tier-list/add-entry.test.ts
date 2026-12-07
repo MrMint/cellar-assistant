@@ -181,10 +181,10 @@ describe("picking several", () => {
     );
   });
 
-  test("the footer says how many", () => {
-    assert.equal(addButtonLabel(0), "Pick what to add");
-    assert.equal(addButtonLabel(1), "Add 1 entry");
-    assert.equal(addButtonLabel(4), "Add 4 entries");
+  test("the footer says how many, in the kind's noun (WALK-21)", () => {
+    assert.equal(addButtonLabel(0, "place"), "Pick what to add");
+    assert.equal(addButtonLabel(1, "place"), "Add 1 place");
+    assert.equal(addButtonLabel(4, "wine"), "Add 4 wines");
   });
 
   test("the toast names one, counts several, and says what was passed over", () => {
@@ -192,10 +192,10 @@ describe("picking several", () => {
       addedMessage([row("a", 4.5)], 1, 0),
       "Added Wine a to Outstanding",
     );
-    assert.equal(addedMessage([row("a"), row("b")], 2, 0), "Added 2 entries");
+    assert.equal(addedMessage([row("a"), row("b")], 2, 0), "Added 2 wines");
     assert.equal(
       addedMessage([row("a"), row("b")], 1, 1),
-      "Added 1 entry · 1 was already on it",
+      "Added 1 wine · 1 was already on it",
     );
     assert.equal(addedMessage([row("a")], 0, 1), "Already on this list");
   });

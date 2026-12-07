@@ -157,7 +157,7 @@ describe("RecipeDetails (Recipes-Page)", () => {
     assert.doesNotMatch(html, /data-availability/);
   });
 
-  test("Love, Want to try, and the bar's verdict with Make it · n missing", () => {
+  test("Favorite, Want to try, and the bar's verdict with Make it · n missing", () => {
     const signedIn = render(
       <RecipeDetails
         recipe={{
@@ -173,12 +173,12 @@ describe("RecipeDetails (Recipes-Page)", () => {
         viewerId="me"
       />,
     );
-    assert.match(signedIn, /aria-label="Negroni: loved — tap to remove"/);
+    assert.match(signedIn, /aria-label="Negroni: favorite — tap to remove"/);
     assert.match(signedIn, /data-slot="heart"[^>]*data-state="on"/);
     assert.match(stripTags(signedIn), /Want to try/);
     assert.match(signedIn, /data-makeability="one_away"/);
     assert.match(stripTags(signedIn), /One bottle away/);
-    assert.match(signedIn, /href="\/recipes\/bar"[^>]*>Your bar</);
+    assert.match(signedIn, /href="\/recipes\/bar"[^>]*>Make now</);
     assert.match(stripTags(signedIn), /Make it· 1 missing/);
   });
 

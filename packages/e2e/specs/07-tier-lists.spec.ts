@@ -154,7 +154,7 @@ test("adds entries to it", async ({ api, primary }) => {
     // The whole row is the control (X23), a checkbox since X16; "On this
     // list" rows are disabled. Ticking it arms the sheet's one action.
     await row.first().getByRole("checkbox").click();
-    await dialog.getByRole("button", { name: "Add 1 entry" }).click();
+    await dialog.getByRole("button", { name: "Add 1 wine" }).click();
     // F-175: nothing lands in Unrated unasked — an unrated pick is asked its
     // band (an empty band needs no further questions).
     // An empty band has nothing to compare with ("Place it" lands it); a

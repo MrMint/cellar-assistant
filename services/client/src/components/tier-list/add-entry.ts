@@ -242,16 +242,27 @@ export function togglePick(picks: Picks, candidate: AddEntryCandidate): Picks {
   return next;
 }
 
-/** The footer's action: "Add 1 entry", "Add 3 entries". */
-export function addButtonLabel(count: number): string {
+/** The kind's noun for a count (WALK-21): "1 place", "3 wines". */
+export function entryNoun(
+  entityType: TierListEntityType,
+  count: number,
+): string {
+  return `${count} ${entityType}${count === 1 ? "" : "s"}`;
+}
+
+/** The footer's action: "Add 1 place", "Add 3 wines". */
+export function addButtonLabel(
+  count: number,
+  entityType: TierListEntityType,
+): string {
   if (count <= 0) return "Pick what to add";
-  return `Add ${count} ${count === 1 ? "entry" : "entries"}`;
+  return `Add ${entryNoun(entityType, count)}`;
 }
 
 /**
  * The toast after a multi-add. When everything picked went on, one entry is
  * named with its band ("Added Barolo to Outstanding") and several are
- * counted ("Added 3 entries"); when the server passed some over (already on
+ * counted ("Added 3 wines"); when the server passed some over (already on
  * the list by then, say), it is counted and said.
  */
 export function addedMessage(
@@ -264,11 +275,15 @@ export function addedMessage(
     if (added === 1 && only !== undefined) {
       return `Added ${only.name} to ${BAND_LABELS[bandForScore(only.myScore)]}`;
     }
-    return `Added ${added} entries`;
+    return only === undefined
+      ? `Added ${added}`
+      : `Added ${entryNoun(only.entityType, added)}`;
   }
   if (added === 0) return "Already on this list";
   const tail = ` · ${skipped} ${skipped === 1 ? "was" : "were"} already on it`;
-  return `Added ${added} ${added === 1 ? "entry" : "entries"}${tail}`;
+  return only === undefined
+    ? `Added ${added}${tail}`
+    : `Added ${entryNoun(only.entityType, added)}${tail}`;
 }
 
 /* -------------------------------------------------------------------------- */

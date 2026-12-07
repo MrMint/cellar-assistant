@@ -167,7 +167,7 @@ describe("the list's key writes (polish § 3)", () => {
     await settle();
     assert.equal(shown?.favorite, true, "nothing flickers back");
     assert.equal(refreshes, 1, "the page re-reads in the background");
-    assert.equal(toasts.at(-1)?.message, "Favourited · Demo Ale");
+    assert.equal(toasts.at(-1)?.message, "Favorited · Demo Ale");
   });
 
   test("a refused favourite puts the heart back and says so", async () => {
