@@ -174,19 +174,28 @@ export type SealedSoon = {
   /** The photo's stored placeholder, blurred while it loads. */
   readonly placeholder: string | null;
   readonly past: boolean;
-  /** "Sealed · ended Jun 2026", or "Sealed · your date: drink by …". */
+  /** "Sealed · ended Jun", or "Sealed · your date: drink by …". */
   readonly line: string;
   /** "Typical for IPA", or null for a date the owner set. */
   readonly typical: string | null;
 };
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-const monthYear = (date: string): string =>
-  `${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
+/**
+ * F-26 (W-15), the kit's `dateFact`: "Jan" this year, "Jan 2027" any other;
+ * with no `today` (a "YYYY-MM-DD"), always the year.
+ */
+const monthYear = (date: string, today?: string): string => {
+  const month = MONTHS[Number(date.slice(5, 7)) - 1];
+  return today?.slice(0, 4) === date.slice(0, 4)
+    ? `${month}`
+    : `${month} ${date.slice(0, 4)}`;
+};
 
 /** The server's sealed rows; opened ones are Home's own (drink-soon.ts). */
 export const sealedSoonFromNodes = (
   nodes: readonly DrinkSoonNode[],
+  today?: string,
 ): SealedSoon[] =>
   nodes.flatMap((node): SealedSoon[] => {
     const item = node.bottle.item;
@@ -209,8 +218,8 @@ export const sealedSoonFromNodes = (
     const ends = node.urgency === "PAST" ? "ended" : "ends";
     const own = node.window?.untilSource === "USER";
     const line = own
-      ? `Sealed · your date: drink by ${monthYear(until)}`
-      : `Sealed · ${ends} ${monthYear(until)}`;
+      ? `Sealed · your date: drink by ${monthYear(until, today)}`
+      : `Sealed · ${ends} ${monthYear(until, today)}`;
     const typical =
       own || node.typicalFor === null ? null : `Typical for ${node.typicalFor}`;
     return [
