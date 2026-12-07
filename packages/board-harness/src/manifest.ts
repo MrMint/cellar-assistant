@@ -133,6 +133,7 @@ export const PLACEHOLDER_KINDS = [
   "recipe",
   "user",
   "scan",
+  "brand",
 ] as const;
 export type PlaceholderKind = (typeof PLACEHOLDER_KINDS)[number];
 

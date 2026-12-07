@@ -15,6 +15,10 @@ vi.mock("./lib/api.ts", async (importOriginal) => {
     call: async (email: string, query: string) => {
       const field = /\{\s*(\w+)/.exec(query.replace(/^query[^{]*/, ""))?.[1];
       const data = answers.byUser.get(email) ?? {};
+      if (field === "me" && query.includes("favorites("))
+        return { me: { favorites: data.favorites } };
+      if (field === "me" && query.includes("wantToTry("))
+        return { me: { wantToTry: data.wantToTry } };
       if (field === "me") return data.ME;
       return { [field ?? ""]: data[field ?? ""] };
     },
@@ -49,6 +53,10 @@ function script(
     interactions?: unknown[];
     tierEntries?: unknown[];
     scans?: unknown[];
+    rated?: unknown[];
+    favorites?: unknown[];
+    wantToTry?: unknown[];
+    brands?: unknown[];
   },
 ) {
   answers.byUser.set(email, {
@@ -76,6 +84,13 @@ function script(
     ),
     myRecipes: conn("RecipeConnection", []),
     myMenuScans: conn("MenuScanConnection", opts.scans ?? []),
+    rankings: conn(
+      "RankingsConnection",
+      (opts.rated ?? []).map((item) => ({ item })),
+    ),
+    favorites: conn("ItemConnection", opts.favorites ?? []),
+    wantToTry: conn("WantToTryConnection", opts.wantToTry ?? []),
+    brands: conn("BrandConnection", opts.brands ?? []),
   });
 }
 
@@ -87,6 +102,75 @@ const users = [
 beforeEach(() => answers.byUser.clear());
 
 describe("exportCast", () => {
+  it("exports rated items outside cellars and lists, favourites and want-to-try (H-27)", async () => {
+    const tea = {
+      id: "i-tea",
+      type: "TEA",
+      name: "Green",
+      brands: null,
+      myReview: { score: 4 },
+    };
+    const sake = {
+      id: "i-sake",
+      type: "SAKE",
+      name: "Junmai",
+      brands: null,
+      myReview: { score: 4.5 },
+    };
+    const fav = { id: "i-fav", type: "BEER", name: "Saison", brands: null };
+    script("me@x.test", {
+      id: "u-me",
+      rated: [tea, sake],
+      favorites: [fav, tea],
+      wantToTry: [
+        { kind: "SAKE", item: sake, place: null, recipe: null },
+        { kind: "PLACE", item: null, place: { id: "p-1", name: "Bar" } },
+        { kind: "RECIPE", item: null, recipe: { id: "r-1", name: "Sour" } },
+      ],
+    });
+    script("test@x.test", { id: "u-test" });
+    const cast = await exportCast("f", "2026-11-20", users);
+    expect(cast.ratings).toEqual([
+      { user: "me", item: "i-sake", score: 4.5 },
+      { user: "me", item: "i-tea", score: 4 },
+    ]);
+    expect(cast.items.map((i) => i.type).sort()).toEqual([
+      "beer",
+      "sake",
+      "tea",
+    ]);
+    expect(cast.favorites).toEqual([
+      { user: "me", item: "i-fav" },
+      { user: "me", item: "i-tea" },
+    ]);
+    expect(cast.wantToTry).toEqual([
+      { user: "me", kind: "place", id: "p-1" },
+      { user: "me", kind: "recipe", id: "r-1" },
+      { user: "me", kind: "sake", id: "i-sake" },
+    ]);
+    expect(cast.places).toEqual([{ id: "p-1", name: "Bar" }]);
+    expect(cast.recipes).toEqual([{ id: "r-1", name: "Sour" }]);
+    expect(cast.counts.favorites).toBe(2);
+    expect(cast.counts.wantToTry).toBe(3);
+  });
+
+  it("exports the makers index by name, an empty maker included (FI-14 brand-empty)", async () => {
+    script("me@x.test", {
+      id: "u-me",
+      brands: [
+        { id: "b-2", name: "Zeta Cellars" },
+        { id: "b-1", name: "Alder Distilling" },
+      ],
+    });
+    script("test@x.test", { id: "u-test" });
+    const cast = await exportCast("f", "2026-11-20", users);
+    expect(cast.brands).toEqual([
+      { id: "b-1", name: "Alder Distilling" },
+      { id: "b-2", name: "Zeta Cellars" },
+    ]);
+    expect(cast.counts.brands).toBe(2);
+  });
+
   it("lists tier-listed places, not only place interactions, once each (C-2)", async () => {
     script("me@x.test", {
       id: "u-me",

@@ -317,12 +317,16 @@ const run = async (
   );
 };
 
-/** Poll until `check` passes — for rows the outbox writes a moment later. */
+/**
+ * Poll until `check` passes — for rows the outbox writes a moment later. 60 s, not 20: on a loaded
+ * machine (load average ~50, measured 2026-12-06) an item's create took longer than 20 s to
+ * deliver, and the stage died with "timed out waiting for item …" (fx-seed, FI-15).
+ */
 const eventually = async (
   check: () => Promise<boolean>,
   what: string,
 ): Promise<void> => {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (await check()) return;
     await new Promise((r) => setTimeout(r, 400));
