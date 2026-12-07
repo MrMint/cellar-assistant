@@ -861,10 +861,8 @@ describe("AppShell", () => {
     assert.ok(input);
     await press(input, "n");
     assert.deepEqual(pushes, ["/tier-lists"], "typing is not a key");
-    // A key on the document, outside the app element, is not ours.
+    // L42: with nothing focused a key lands on <body>, and it is ours.
     await press(document.body, "?");
-    assert.equal(document.querySelector('[role="dialog"]'), null);
-    await press(main, "?");
     await flush(10);
     const dialog = document.querySelector('[role="dialog"]');
     assert.ok(dialog);
