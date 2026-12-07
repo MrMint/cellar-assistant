@@ -174,8 +174,8 @@ test("a place: Want to try on its page, a visit takes it off the list", async ({
   await expect(want).toHaveAttribute("aria-pressed", "false");
   await want.click();
   await expect(want).toHaveAttribute("aria-pressed", "true");
-  // The heart is Love now, not Save.
-  await expect(primary.getByRole("button", { name: "Love" })).toBeVisible();
+  // The heart is Favorite now, not Save (WALK-14).
+  await expect(primary.getByRole("button", { name: "Favorite" })).toBeVisible();
 
   await expect
     .poll(async () =>

@@ -164,13 +164,14 @@ test("a retried Love stays loved, and the recipe page agrees", async ({
   expect(retry).toMatchObject({ loved: true, changed: false });
 
   await page.goto(`/recipes/${recipeId}`);
-  const loved = page.getByRole("button", { name: /: loved — tap to remove$/ });
+  const loved = page.getByRole("button", {
+    name: /: favorite — tap to remove$/,
+  });
   await expect(loved).toHaveAttribute("aria-pressed", "true");
   await loved.tap();
-  await expect(page.getByRole("button", { name: /^Love / })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  await expect(
+    page.getByRole("button", { name: /^Favorite / }),
+  ).toHaveAttribute("aria-pressed", "false");
   await expect
     .poll(async () => {
       const data = await api.query(

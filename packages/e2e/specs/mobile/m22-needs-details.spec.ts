@@ -3,7 +3,7 @@ import { edgesOf, expect, test } from "../../fixtures/mobile.ts";
 import { Gql } from "../../fixtures/test.ts";
 
 /**
- * K2 · Needs details on a phone (390x844, Capture-Place 08 to 15): a saved
+ * K2 · To finish on a phone (H-13: /needs-details redirects to /to-finish) (390x844, Capture-Place 08 to 15): a saved
  * draft is listed with what it still needs, the chips filter by that, the
  * finish-one sheet says how many are left, a Save that completes the draft
  * takes it off the list with an Undo, and Undo puts it back.
@@ -63,14 +63,14 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-test("Needs details lists the draft, filters it, and finishes it with an Undo", async ({
+test("To finish lists the draft, filters it, and finishes it with an Undo", async ({
   page,
   noise,
 }) => {
+  // The old route still lands: it redirects to /to-finish (H-13).
   await page.goto("/needs-details");
-  await expect(
-    page.getByRole("heading", { name: "Needs details" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/to-finish(\?|$)/);
+  await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
 
   const row = page.locator('[data-slot="draft-row"]', { hasText: name });
   await expect(row).toBeVisible();

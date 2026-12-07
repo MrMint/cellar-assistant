@@ -447,8 +447,8 @@ export function MenuLineDraftSheet({
       setSavingLater(false);
     }
     onOpenChange(false);
-    notify("Saved · Needs details", {
-      description: "Finish it from Needs details.",
+    notify("Kept in To finish", {
+      description: "Finish it from To finish.",
       actionLabel: "Open",
       undo: () => navigate.push("/to-finish"),
     });

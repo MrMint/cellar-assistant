@@ -485,7 +485,7 @@ describe("NeedsDetailsScreen", () => {
         failed={false}
       />,
     );
-    assert.match(document.body.textContent ?? "", /Nothing needs details/);
+    assert.match(document.body.textContent ?? "", /Nothing to finish/);
   });
   test("Show more asks for the page after the cursor once, and lists each draft once", async () => {
     await render(

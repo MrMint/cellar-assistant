@@ -478,7 +478,7 @@ export function CellarList({
               data-slot="cellar-needs-details"
               className="t-head flex min-h-11 items-center justify-between rounded-md border border-edge bg-card px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
             >
-              <span>Needs details</span>
+              <span>To finish</span>
               <span className="t-cap tabular text-ink-2">
                 {needsDetailsLabel(needsDetails)}
               </span>

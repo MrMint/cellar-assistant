@@ -185,7 +185,7 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
     await expect(row, "the rated tea is not offered").toBeVisible();
     await expect(row).toContainText("Very Good");
     await row.tap();
-    await sheet.getByRole("button", { name: "Add 1 entry", exact: true }).tap();
+    await sheet.getByRole("button", { name: "Add 1 tea", exact: true }).tap();
 
     const placing = page.getByRole("dialog", { name: /^Place / });
     await expect(
