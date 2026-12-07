@@ -34,7 +34,7 @@ export function BarEntryRow({ summary }: { summary: string }) {
           underline="none"
           className="t-head text-ink"
         >
-          Your bar
+          Make now
         </Link>
         <span className="truncate t-cap text-ink-2">{summary}</span>
       </div>

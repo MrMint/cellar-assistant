@@ -29,7 +29,7 @@ const subjectOf = (job: AiJob): string => {
     case "RECIPE_PHOTO":
       return job.recipeName ?? "recipe photo";
     case "TIER_LIST_INSIGHTS":
-      return job.tierListName ?? "your tier list";
+      return job.tierListName ?? "your list";
   }
 };
 

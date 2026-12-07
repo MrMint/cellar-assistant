@@ -160,7 +160,7 @@ export const ItemCard = ({ item, href, onClick, type }: ItemCardProps) => {
     value: wasFavorite,
     commit: commitFavorite,
     onError: (message) =>
-      notify("Couldn't update your favourites", {
+      notify("Couldn't update your favorites", {
         tone: "error",
         description: message,
       }),

@@ -225,7 +225,7 @@ export const RankingsClient = () => {
       <AppBar
         title="Top rated"
         parent="/me"
-        actions={[{ label: "Tier lists", icon: Lists, href: "/tier-lists" }]}
+        actions={[{ label: "Lists", icon: Lists, href: "/tier-lists" }]}
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <SegmentedControl

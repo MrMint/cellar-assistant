@@ -113,7 +113,7 @@ export function LoveToggleButton({
           className={on ? "fill-brand text-brand" : undefined}
         />
       </TogglePop>
-      {on ? "Loved" : "Love"}
+      Favorite
     </Button>
   );
 }

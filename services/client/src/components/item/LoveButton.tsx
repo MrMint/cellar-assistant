@@ -57,7 +57,7 @@ export function LoveButton({
     value: isFavorite,
     commit,
     onError: (message) =>
-      notify("Couldn’t update Loved", { tone: "error", description: message }),
+      notify("Couldn’t update Favorites", { tone: "error", description: message }),
   });
 
   return (
@@ -76,7 +76,7 @@ export function LoveButton({
         size="page"
         on={love.on}
         onToggle={() => love.toggle()}
-        label={`Love ${name}`}
+        label={`Favorite ${name}`}
       />
     </span>
   );

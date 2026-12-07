@@ -100,7 +100,7 @@ function LovedTile({
         <Heart
           on={favourite.on}
           onToggle={favourite.set}
-          label={`Love ${item.name}`}
+          label={`Favorite ${item.name}`}
         />
       }
     />
@@ -278,7 +278,7 @@ export function FavoritesClient({
   const grid = (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       {/* Reached from the Me hub (D1): Back goes there on a cold open. */}
-      <AppBar title="Loved" parent="/me" />
+      <AppBar title="Favorites" parent="/me" />
       <LovedSubtitle counts={counts} />
       {/* X18: Loved holds recipes too (D9); this is the drinks half. Straight
           under the bar, where the recipes half draws it, so the segment does
@@ -291,7 +291,7 @@ export function FavoritesClient({
           onTypesChange={setTypes}
         />
       </div>
-      {list.failure !== null && <ApiError error={list.failure} title="Loved" />}
+      {list.failure !== null && <ApiError error={list.failure} title="Favorites" />}
       <VirtualGrid
         items={items}
         totalCount={virtualTotal(list)}

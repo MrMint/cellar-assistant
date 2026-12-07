@@ -235,7 +235,7 @@ describe("What can I make", () => {
         }}
       />,
     );
-    assert.match(text(html), /Your bar is empty/);
+    assert.match(text(html), /Nothing to make yet/);
     assert.match(text(html), /Stock pantry/);
     assert.match(html, /href="\/recipes\/bar\/pantry"/);
   });

@@ -33,7 +33,7 @@ export function Heart({
   on,
   onToggle,
   size = "tile",
-  label = "Favourite",
+  label = "Favorite",
   disabled = false,
   className,
 }: HeartProps) {

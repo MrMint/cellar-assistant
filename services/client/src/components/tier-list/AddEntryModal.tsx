@@ -382,7 +382,7 @@ export function AddEntryModal({
               }}
             >
               {busy && <Spinner aria-hidden />}
-              {addButtonLabel(picked.length)}
+              {addButtonLabel(picked.length, entityType)}
             </Button>
           </div>
         )

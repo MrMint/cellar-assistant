@@ -55,7 +55,7 @@ function BrandTileView({
           <Heart
             on={favourite.on}
             onToggle={favourite.set}
-            label={`Favourite ${tile.name}`}
+            label={`Favorite ${tile.name}`}
           />
         }
       />

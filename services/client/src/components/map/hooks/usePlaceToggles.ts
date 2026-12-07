@@ -71,7 +71,7 @@ export function usePlaceToggles({
     value: loved,
     commit: commitLove,
     onError: (message) =>
-      notify("Couldn't update Love", { tone: "error", description: message }),
+      notify("Couldn't update Favorite", { tone: "error", description: message }),
   });
   const visit = useOptimisticToggle({
     value: visited,

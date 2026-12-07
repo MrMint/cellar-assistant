@@ -17,7 +17,7 @@ export function BarAppBar({ line }: { line?: string }) {
       title={
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <h1 className="t-title m-0 truncate text-ink">Your bar</h1>
+            <h1 className="t-title m-0 truncate text-ink">Make now</h1>
             {line !== undefined && (
               <p
                 data-testid="bar-readiness"

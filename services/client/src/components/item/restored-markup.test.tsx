@@ -173,7 +173,7 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.equal(html.match(/<h1\b/g)?.length, 1);
     assert.match(html, /href="\/brands\/b"[^>]*>West Lake</);
     assert.match(html, /Green · Loose Leaf · China/);
-    assert.match(html, /aria-label="Love Dragonwell"/);
+    assert.match(html, /aria-label="Favorite Dragonwell"/);
   });
 
   test("taste header: You · Friends · Everyone, words where there is no number", () => {
@@ -247,7 +247,7 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, /No reviews yet! Want to add one\?/);
     assert.match(html, /id="your-review"/);
     assert.match(html, /aria-label="Rate it"/);
-    assert.match(html, />Add note</);
+    assert.match(html, />Add a note</);
     assert.match(html, /id="your-log"/);
     // The creator's one-tap brand change (D8).
     assert.match(html, />Wrong brand\? Change it</);

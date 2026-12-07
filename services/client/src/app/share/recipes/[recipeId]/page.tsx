@@ -48,7 +48,7 @@ export default async function SharedRecipePage({ params }: Props) {
   return (
     <ShareFrame
       canonicalPath={canonical}
-      pitch="See what your bar can make."
+      pitch="See what your bottles can make."
       cta="Join"
     >
       <SharedRecipeView

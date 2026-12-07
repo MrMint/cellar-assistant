@@ -488,7 +488,7 @@ export const RecipeDetails = ({
           description={
             isDraft
               ? "What the AI read goes."
-              : "Its reviews, votes and Loves go with it."
+              : "Its reviews, votes and favorites go with it."
           }
           confirmLabel={isDraft ? "Discard" : "Delete"}
           cancelLabel="Keep it"

@@ -7,7 +7,7 @@ import { BarLoadError } from "@/components/bar/your-bar/BarLoadError";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 
-export const metadata: Metadata = { title: "Your bar" };
+export const metadata: Metadata = { title: "Make now" };
 
 /**
  * `/recipes/bar` — **Your bar** (Recipes-Make board; G29, D18): Make now ·
@@ -41,7 +41,7 @@ export default async function BarPage() {
       ) : (
         <>
           <BarAppBar />
-          <BarLoadError title="Couldn't load your bar" />
+          <BarLoadError title="Couldn't load Make now" />
         </>
       )}
     </Page>

@@ -216,7 +216,7 @@ export function useBottleKeyWrites(
             : unwrapResult(response.data?.setFavorite, "SetFavoritePayload");
         if (!result.ok) {
           drop(bottle.itemId, "favorite", token);
-          notify("Couldn't update your favourites", {
+          notify("Couldn't update your favorites", {
             tone: "error",
             description: result.error.message,
           });
@@ -225,8 +225,8 @@ export function useBottleKeyWrites(
         settle(bottle.itemId, "favorite", token);
         notify(
           next
-            ? `Favourited · ${bottle.name}`
-            : `Unfavourited · ${bottle.name}`,
+            ? `Favorited · ${bottle.name}`
+            : `Unfavorited · ${bottle.name}`,
         );
         refresh();
       });
