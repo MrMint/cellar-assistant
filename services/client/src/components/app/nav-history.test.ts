@@ -148,6 +148,46 @@ describe("a cold load", () => {
     assert.equal(isColdLoad("/me", ["/tier-lists", "/me"], "/me"), false);
     assert.equal(isColdLoad("/to-finish", ["/tier-lists"], null), false);
     assert.equal(isColdLoad("/to-finish", ["/tier-lists"], "/"), false);
+    // Loaded from the stack's top: a full-document push, not a cold load.
+    assert.equal(
+      isColdLoad("/nope", ["/", "/cellars"], "/nope", "/cellars"),
+      false,
+    );
+    // From anywhere else (another page, another site) it is still cold.
+    assert.equal(isColdLoad("/nope", ["/", "/cellars"], "/nope", "/"), true);
+  });
+
+  test("CEL-50: a dead link opened from Cellars, which Next loads as a new document, keeps Cellars lit", async () => {
+    const {
+      litTabFor,
+      readNavStack,
+      recordNavigation,
+      setDocumentRecordedForTests,
+    } = await import("./nav-history");
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/", "/cellars"]));
+    sessionStorage.setItem(
+      "ca:nav-origins",
+      JSON.stringify({ "/": "home", "/cellars": "cellars" }),
+    );
+    const referrer = Object.getOwnPropertyDescriptor(document, "referrer");
+    Object.defineProperty(document, "referrer", {
+      configurable: true,
+      get: () => `${window.location.origin}/cellars`,
+    });
+    try {
+      setDocumentRecordedForTests(false);
+      land("/nope-nothing");
+      assert.equal(litTabFor("/nope-nothing"), "cellars");
+      recordNavigation("/nope-nothing");
+      assert.deepEqual(readNavStack(), ["/", "/cellars", "/nope-nothing"]);
+      assert.equal(litTabFor("/nope-nothing"), "cellars");
+    } finally {
+      if (referrer) Object.defineProperty(document, "referrer", referrer);
+      else Reflect.deleteProperty(document, "referrer");
+      sessionStorage.clear();
+      land("/");
+    }
   });
 
   test("/tier-lists, then type /to-finish: Home is lit and the stack starts over", async () => {
