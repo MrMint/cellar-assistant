@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Barcode, Camera, ICON_STROKE, Search } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { MeAvatar } from "@/components/app/TabBar";
 import { greetingText } from "@/components/search/Greeting";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { feedback } from "@/lib/feedback";
@@ -12,7 +13,8 @@ import { SEARCH_PLACEHOLDER } from "./search-placeholder";
 /**
  * Home's top (Landing, Shell-Home): the greeting as the page's one heading
  * with the count line beside it on a phone and under it from `md`, then the
- * search field. On a phone the field carries Scan and Photo; from `md` it
+ * search field. On a phone the Me avatar closes the greeting's row and the
+ * field carries Scan and Photo; from `md` it
  * moves to the top right with its "/" key, as Shell-Home-desktop draws it.
  *
  * The greeting is the browser's (X01): the time of day is the viewer's, so
@@ -41,8 +43,13 @@ export function TodayHeader({
             <span className="sr-only">Today</span>
           )}
         </h1>
-        <div className="flex min-h-6 shrink-0 items-center md:min-h-5">
-          {collectionLine}
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-h-6 shrink-0 items-center md:min-h-5">
+            {collectionLine}
+          </div>
+          {/* Me on a phone (RA-18 (1), L41): the header's right end. The
+              desktop rail carries it from `md` up. */}
+          <MeAvatar className="-mr-1.5 md:hidden" />
         </div>
       </div>
       <SearchPill className="md:w-80 md:shrink-0" />
