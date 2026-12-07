@@ -248,6 +248,9 @@ export const config = {
      * - api/auth, api/graphql (the proxies to Loki)
      * - api/edge-timing (S1's timing probe: it checks the session itself
      *   and answers 401, which a redirect would turn into HTML)
+     * - api/tiles (MC-tiles, L29: the vector-tile proxy turns the session
+     *   cookie into a bearer itself, like api/graphql, and a map library
+     *   fetching a tile needs a 401, not a 302 to an HTML page)
      *
      * The two `api/` exclusions are load-bearing and guarded by
      * `src/lib/api/proxy-matcher.test.ts`. `/api/auth/*` is how a viewer
@@ -255,6 +258,6 @@ export const config = {
      * and `/api/graphql` must answer 401 to its caller rather than 302 to an
      * HTML page, which is not something a GraphQL client can parse.
      */
-    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/graphql|api/edge-timing|sign-in|sign-up|~offline).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/graphql|api/tiles|api/edge-timing|sign-in|sign-up|~offline).*)",
   ],
 };
