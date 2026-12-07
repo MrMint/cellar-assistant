@@ -10,6 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  DesktopHeader,
+  DesktopHeaderProvider,
+} from "@/components/shell/DesktopHeader";
 import { cn } from "@/lib/utils";
 import { mainContentProps } from "./main-content";
 import { isCaptureRoute } from "./nav";
@@ -63,6 +67,13 @@ export function contentLayout(pathname: string): {
 }
 
 /**
+ * Whether the desktop header (DSA-5) sits over the route: on every routed
+ * page the rail is, but the capture surface, whose camera has the column.
+ */
+export const hasDesktopHeader = (pathname: string): boolean =>
+  !isCaptureRoute(pathname) && !isFullScreenRoute(pathname);
+
+/**
  * The signed-in chrome: `SideRail` from `md` (900, L8) up, `TabBar` below it, and
  * between them the **inner scroller** (D26) — the one element that scrolls,
  * which is what tab re-tap and (later) pull-to-refresh act on.
@@ -106,46 +117,57 @@ export function AppShell({ children }: { children: ReactNode }) {
   const scrollerRef = useRef<HTMLElement | null>(null);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the app element hears the keys bubbling from inside it (KIT § 3); it is not a control.
-    <div
-      data-slot="app-shell"
-      onKeyDown={onKeyDown}
-      className={cn(
-        "group/shell relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row",
-        // Phones: reclaim the bottom safe area the root layout pads, so the
-        // tab bar's glass runs under the home indicator. It has to be this
-        // element: the shell clips (overflow-hidden), so a negative margin
-        // on the tab bar itself was cut off at the shell's edge. Nothing
-        // between the root layout and here may clip either. Without a tab
-        // bar (the search sheet, X10; capture, X06) there is no glass to run
-        // under it, so the root layout's padding keeps the content clear.
-        "max-md:has-[[data-shell-tabbar]]:mb-[calc(-1*env(safe-area-inset-bottom))]",
-      )}
-    >
-      <Suspense fallback={<RailFrame />}>
-        <RoutedRail />
-      </Suspense>
-      <RouteTransition>
-        <main
-          {...mainContentProps}
-          ref={scrollerRef}
-          data-app-scroller=""
-          className={cn(
-            "min-h-0 min-w-0 flex-1 overflow-x-hidden outline-none",
-            "p-4 group-has-[[data-shell-unpadded]]/shell:p-0",
-            "overflow-y-auto overscroll-y-contain",
-            "group-has-[[data-shell-clip]]/shell:flex group-has-[[data-shell-clip]]/shell:flex-col group-has-[[data-shell-clip]]/shell:overflow-y-hidden",
-          )}
+    <DesktopHeaderProvider>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the app element hears the keys bubbling from inside it (KIT § 3); it is not a control. */}
+      <div
+        data-slot="app-shell"
+        onKeyDown={onKeyDown}
+        className={cn(
+          "group/shell relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:flex-row",
+          // Phones: reclaim the bottom safe area the root layout pads, so the
+          // tab bar's glass runs under the home indicator. It has to be this
+          // element: the shell clips (overflow-hidden), so a negative margin
+          // on the tab bar itself was cut off at the shell's edge. Nothing
+          // between the root layout and here may clip either. Without a tab
+          // bar (the search sheet, X10; capture, X06) there is no glass to run
+          // under it, so the root layout's padding keeps the content clear.
+          "max-md:has-[[data-shell-tabbar]]:mb-[calc(-1*env(safe-area-inset-bottom))]",
+        )}
+      >
+        <Suspense fallback={<RailFrame />}>
+          <RoutedRail />
+        </Suspense>
+        {/* The content column: the desktop header over the scroller. */}
+        <div
+          data-slot="content-column"
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
         >
-          <OfflineStrip />
-          {children}
-        </main>
-      </RouteTransition>
-      <Suspense fallback={<TabBarFrame />}>
-        <RoutedChrome scrollerRef={scrollerRef} />
-      </Suspense>
-      <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
-    </div>
+          <Suspense fallback={<HeaderFrame />}>
+            <RoutedHeader scrollerRef={scrollerRef} />
+          </Suspense>
+          <RouteTransition>
+            <main
+              {...mainContentProps}
+              ref={scrollerRef}
+              data-app-scroller=""
+              className={cn(
+                "min-h-0 min-w-0 flex-1 overflow-x-hidden outline-none",
+                "p-4 group-has-[[data-shell-unpadded]]/shell:p-0",
+                "overflow-y-auto overscroll-y-contain",
+                "group-has-[[data-shell-clip]]/shell:flex group-has-[[data-shell-clip]]/shell:flex-col group-has-[[data-shell-clip]]/shell:overflow-y-hidden",
+              )}
+            >
+              <OfflineStrip />
+              {children}
+            </main>
+          </RouteTransition>
+        </div>
+        <Suspense fallback={<TabBarFrame />}>
+          <RoutedChrome scrollerRef={scrollerRef} />
+        </Suspense>
+        <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+      </div>
+    </DesktopHeaderProvider>
   );
 }
 
@@ -156,6 +178,26 @@ function RailFrame() {
       aria-hidden
       className="hidden w-22 shrink-0 border-hair border-r bg-surface-1 md:flex"
     />
+  );
+}
+
+/** The desktop header's height, while the route is unknown. Decorative. */
+function HeaderFrame() {
+  return <div aria-hidden className="hidden h-19 shrink-0 md:block" />;
+}
+
+/**
+ * The desktop header (DSA-5): from `md` up on every routed page but the
+ * full-screen ones and the capture surface, which have the screen.
+ */
+function RoutedHeader({
+  scrollerRef,
+}: {
+  scrollerRef: RefObject<HTMLElement | null>;
+}) {
+  const pathname = usePathname() ?? "/";
+  return !hasDesktopHeader(pathname) ? null : (
+    <DesktopHeader scrollerRef={scrollerRef} className="hidden md:flex" />
   );
 }
 

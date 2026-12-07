@@ -41,7 +41,9 @@ const { encode } = await import("uqr");
 const { QrCode, qrMatrix, qrPath } = await import("./QrCode");
 const { closeTopOnEscape, openLayers, resetLayers, useOverlayLayer } =
   await import("./layers");
-const { handleAppKey, KEY_ROWS } = await import("./app-keys");
+const { handleAppKey, ANYWHERE_KEYS, CHORD_WINDOW_MS, addPageKeys, useAppKey } =
+  await import("./app-keys");
+const { KeysList } = await import("./KeysDialog");
 const { ShareSheetBody } = await import("./ShareSheet");
 const { notify, pauseToasts, dismissNotification } = await import("../notify");
 const { tallSheetOpen } = await import("../Toaster");
@@ -224,10 +226,45 @@ describe("app keys", () => {
     ]);
   });
 
-  test("single keys: / search, ? keys, N add, M map", () => {
+  test("single keys: / search, ? keys, N add; M is not Map (DSA-3)", () => {
     const chord = { armed: false };
-    for (const k of ["/", "?", "n", "M"]) handleAppKey(key(k), actions, chord);
-    assert.deepEqual(calls, ["go /search", "keys", "go /add", "go /map"]);
+    for (const k of ["/", "?", "n"]) handleAppKey(key(k), actions, chord);
+    assert.equal(handleAppKey(key("M"), actions, chord), false);
+    assert.deepEqual(calls, ["go /search", "keys", "go /add"]);
+  });
+
+  test("a G chord's second key counts within a second, and not after", () => {
+    const chord = { armed: false };
+    handleAppKey(key("g"), actions, chord, 1000);
+    assert.equal(
+      handleAppKey(key("c"), actions, chord, 1000 + CHORD_WINDOW_MS),
+      true,
+    );
+    handleAppKey(key("g"), actions, chord, 5000);
+    // Too late: N is Add again, not a chord's miss.
+    handleAppKey(key("n"), actions, chord, 5001 + CHORD_WINDOW_MS);
+    assert.deepEqual(calls, ["go /cellars", "go /add"]);
+  });
+
+  test("Q-39: G H goes Home over a screen's H, which H alone still reaches", async () => {
+    const pressed: string[] = [];
+    function Screen() {
+      useAppKey("h", () => pressed.push("favorite"));
+      useAppKey("g", () => pressed.push("screen g"));
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await React.act(async () => root.render(<Screen />));
+    const chord = { armed: false };
+    handleAppKey(key("h"), actions, chord, 0);
+    handleAppKey(key("g"), actions, chord, 10);
+    handleAppKey(key("h"), actions, chord, 20);
+    handleAppKey(key("g"), actions, chord, 30);
+    handleAppKey(key("h"), actions, chord, 31 + CHORD_WINDOW_MS);
+    await React.act(async () => root.unmount());
+    assert.deepEqual(pressed, ["favorite", "favorite"]);
+    assert.deepEqual(calls, ["go /"]);
   });
 
   test("keys typed into a field or a dialog are left alone", () => {
@@ -312,9 +349,45 @@ describe("fix-b23 rows", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  test("F-169: the ⌫ row says what Backspace does on the cellar list", () => {
-    const row = KEY_ROWS.find((r) => r.keys === "⌫");
-    assert.equal(row?.does, "Clear the selection");
+  test("WALK-33: Anywhere is the RA-20 keys, in the boards' order", () => {
+    assert.deepEqual(
+      ANYWHERE_KEYS.rows.map((r) => `${r.keys} ${r.does}`),
+      [
+        "G H Home",
+        "G C Cellars",
+        "G L Lists",
+        "G M Map",
+        "G P Me",
+        "/ Search",
+        "N Add",
+        "? Keys",
+        "Esc Close what is on top",
+      ],
+    );
+  });
+
+  test("DSA-3: the keys dialog adds the screen's groups beside Anywhere", () => {
+    const alone = renderToStaticMarkup(<KeysList />);
+    assert.match(alone, /Anywhere/);
+    assert.doesNotMatch(alone, /On this page/);
+    const off = addPageKeys({
+      title: "",
+      rows: [{ keys: "⌫", does: "Clear the selection" }],
+    });
+    const listed = renderToStaticMarkup(
+      <KeysList
+        groups={[
+          {
+            title: "On Home",
+            rows: [{ keys: "J K", does: "Next, previous row" }],
+          },
+          { title: "", rows: [{ keys: "⌫", does: "Clear the selection" }] },
+        ]}
+      />,
+    );
+    off();
+    assert.match(listed, /On Home.*Next, previous row/);
+    assert.match(listed, /On this page.*Clear the selection/);
   });
 
   test("F-8: a sheet open but not yet measured sends the toast to the top", () => {
