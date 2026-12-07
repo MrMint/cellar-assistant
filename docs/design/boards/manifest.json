@@ -99,7 +99,7 @@
     {
       "board": "Capture-Camera",
       "step": "first-ask",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4"
@@ -115,26 +115,35 @@
     {
       "board": "Capture-Camera",
       "step": "blocked",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Turn on the camera"
+      ]
     },
     {
       "board": "Capture-Camera",
       "step": "no-camera",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Turn on the camera"
+      ]
     },
     {
       "board": "Capture-Camera",
       "step": "busy",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Turn on the camera"
+      ]
     },
     {
       "board": "Capture-Camera",
@@ -174,15 +183,18 @@
     {
       "board": "Capture-Camera",
       "step": "menu-location-off",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Menu"
+      ]
     },
     {
       "board": "Capture-Camera",
       "step": "menu-not-sent",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4"
@@ -190,7 +202,7 @@
     {
       "board": "Capture-Camera",
       "step": "menu-no-reading",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4"
@@ -198,10 +210,13 @@
     {
       "board": "Capture-Camera",
       "step": "recipe-no-reading",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Recipe"
+      ]
     },
     {
       "board": "Capture-Camera",
@@ -214,7 +229,7 @@
     {
       "board": "Capture-Camera",
       "step": "sure",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -222,7 +237,7 @@
     {
       "board": "Capture-Camera",
       "step": "add-new",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -230,7 +245,7 @@
     {
       "board": "Capture-Camera",
       "step": "needs-you",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -238,7 +253,7 @@
     {
       "board": "Capture-Camera",
       "step": "ask-kind",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -246,7 +261,7 @@
     {
       "board": "Capture-Camera",
       "step": "bad-photo",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -254,7 +269,7 @@
     {
       "board": "Capture-Camera",
       "step": "barcode",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -262,7 +277,7 @@
     {
       "board": "Capture-Camera",
       "step": "barcode-replaced",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -270,7 +285,7 @@
     {
       "board": "Capture-Camera",
       "step": "queue",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -278,7 +293,7 @@
     {
       "board": "Capture-Camera",
       "step": "queue-sheet",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -286,7 +301,7 @@
     {
       "board": "Capture-Camera",
       "step": "queue-done",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -294,7 +309,7 @@
     {
       "board": "Capture-Camera",
       "step": "queue-offline",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -302,7 +317,7 @@
     {
       "board": "Capture-Camera",
       "step": "blocked-help",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -310,7 +325,7 @@
     {
       "board": "Capture-Camera",
       "step": "queue-sheet-pressed",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -318,7 +333,7 @@
     {
       "board": "Capture-Camera",
       "step": "add-new-busy",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -326,10 +341,13 @@
     {
       "board": "Capture-Camera",
       "step": "pick-cellar",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": [
+        "tap ~Add to"
+      ]
     },
     {
       "board": "Add-bottle",
@@ -344,19 +362,25 @@
       "board": "Add-bottle",
       "step": "off",
       "prop": "ai",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Turn on the camera"
+      ]
     },
     {
       "board": "Add-bottle",
       "step": "no-camera",
       "prop": "ai",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E4"
+      "owner": "E4",
+      "setup": [
+        "tap Turn on the camera"
+      ]
     },
     {
       "board": "Add-bottle",
@@ -385,7 +409,7 @@
       "board": "Add-bottle",
       "step": "cellar",
       "prop": "start",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -394,7 +418,7 @@
       "board": "Add-bottle",
       "step": "landed",
       "prop": "start",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -403,7 +427,7 @@
       "board": "Add-bottle",
       "step": "check-details",
       "prop": "start",
-      "route": null,
+      "route": "/add/wines",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -412,7 +436,7 @@
       "board": "Add-bottle",
       "step": "unsure",
       "prop": "start",
-      "route": null,
+      "route": "/add/wines",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -421,7 +445,7 @@
       "board": "Add-bottle",
       "step": "drafts",
       "prop": "start",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -430,18 +454,18 @@
       "board": "Add-bottle",
       "step": "to-finish",
       "prop": "start",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
-      "fixture": "full",
+      "fixture": "drafts-waiting",
       "owner": "add"
     },
     {
       "board": "Add-bottle",
       "step": "to-finish-empty",
       "prop": "start",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
-      "fixture": "full",
+      "fixture": "first-run",
       "owner": "add"
     },
     {
@@ -466,16 +490,19 @@
       "board": "Add-bottle",
       "step": "resume",
       "prop": "start",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
-      "fixture": "full",
-      "owner": "add"
+      "fixture": "drafts-waiting",
+      "owner": "add",
+      "setup": [
+        "tap ~Ridgeline Old Vine Carignan"
+      ]
     },
     {
       "board": "Add-bottle",
       "step": "back-label",
       "prop": "start",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -484,7 +511,7 @@
       "board": "Add-bottle",
       "step": "cellar-scrolled",
       "prop": "start",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -493,7 +520,7 @@
       "board": "Add-bottle",
       "step": "check-details-scrolled",
       "prop": "start",
-      "route": null,
+      "route": "/add/wines",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -502,10 +529,13 @@
       "board": "Add-bottle",
       "step": "to-finish-pressed",
       "prop": "start",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
-      "fixture": "full",
-      "owner": "add"
+      "fixture": "drafts-waiting",
+      "owner": "add",
+      "setup": [
+        "hold ~Ridgeline Old Vine Carignan"
+      ]
     },
     {
       "board": "Add-bottle",
@@ -538,7 +568,7 @@
       "board": "Add-bottle",
       "step": "shelf-none",
       "prop": "start",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -570,7 +600,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "empty",
-      "route": null,
+      "route": "/cellars",
       "viewport": "phone",
       "fixture": "first-run",
       "owner": "E1"
@@ -597,7 +627,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "edit-refused",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/edit",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -686,10 +716,13 @@
     {
       "board": "Cellars-Shelves",
       "step": "brand",
-      "route": null,
+      "route": "/search?in=brands&q=Ridge",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E1"
+      "owner": "E1",
+      "setup": [
+        "tap ~Ridge Vineyards"
+      ]
     },
     {
       "board": "Cellars-Shelves",
@@ -718,26 +751,35 @@
     {
       "board": "Cellars-Shelves",
       "step": "maker",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E1"
+      "owner": "E1",
+      "setup": [
+        "tap ~Wrong brand"
+      ]
     },
     {
       "board": "Cellars-Shelves",
       "step": "maker-new",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E1"
+      "owner": "E1",
+      "setup": [
+        "tap ~Wrong brand"
+      ]
     },
     {
       "board": "Cellars-Shelves",
       "step": "index-pressed",
-      "route": null,
+      "route": "/cellars",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "cellars"
+      "owner": "cellars",
+      "setup": [
+        "hold ~Home Cellar"
+      ]
     },
     {
       "board": "Cellars-Shelves",
@@ -758,7 +800,7 @@
     {
       "board": "Cellars-Shelves",
       "step": "brands-pressed",
-      "route": null,
+      "route": "/brands",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
@@ -821,7 +863,7 @@
     {
       "board": "Cellar-flow",
       "step": "item-more",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
@@ -829,7 +871,7 @@
     {
       "board": "Cellar-flow",
       "step": "described",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
@@ -837,13 +879,16 @@
     {
       "board": "Cellar-flow",
       "step": "list-pressed",
-      "route": null,
+      "route": "/cellars",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
       "props": {
         "view": "rows"
-      }
+      },
+      "setup": [
+        "hold ~Home Cellar"
+      ]
     },
     {
       "board": "Cellars-Bottles",
@@ -856,10 +901,13 @@
     {
       "board": "Cellars-Bottles",
       "step": "page-more",
-      "route": null,
+      "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "cellars"
+      "owner": "cellars",
+      "setup": [
+        "scroll ~Your log"
+      ]
     },
     {
       "board": "Cellars-Bottles",
@@ -965,7 +1013,7 @@
     {
       "board": "Cellars-Bottles",
       "step": "many",
-      "route": null,
+      "route": "/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -1009,10 +1057,14 @@
     {
       "board": "Cellars-Bottles",
       "step": "share-code",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E1"
+      "owner": "E1",
+      "setup": [
+        "tap More actions",
+        "tap Share"
+      ]
     },
     {
       "board": "Cellars-Bottles",
@@ -1025,7 +1077,7 @@
     {
       "board": "Cellars-Bottles",
       "step": "nocellar",
-      "route": null,
+      "route": "/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "first-run",
       "owner": "E1"
@@ -1065,7 +1117,7 @@
     {
       "board": "Cellars-Bottles",
       "step": "recipe-draft",
-      "route": null,
+      "route": "/recipes/{recipe:}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -1073,7 +1125,7 @@
     {
       "board": "Cellars-Bottles",
       "step": "recipe-private",
-      "route": null,
+      "route": "/recipes/{recipe:}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -1081,10 +1133,13 @@
     {
       "board": "Cellars-Bottles",
       "step": "page-pressed",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "cellars"
+      "owner": "cellars",
+      "setup": [
+        "hold ~Sealed, Home Cellar"
+      ]
     },
     {
       "board": "Cellars-Bottles",
@@ -1097,7 +1152,7 @@
     {
       "board": "Cellars-Bottles",
       "step": "photo-denied-help",
-      "route": null,
+      "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
@@ -1113,10 +1168,13 @@
     {
       "board": "Cellars-Pour",
       "step": "page-more",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "cellars"
+      "owner": "cellars",
+      "setup": [
+        "scroll ~Your log"
+      ]
     },
     {
       "board": "Cellars-Pour",
@@ -1253,7 +1311,7 @@
     {
       "board": "Cellars-Pour",
       "step": "edit-check",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}/edit",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1"
@@ -1269,15 +1327,18 @@
     {
       "board": "Cellars-Pour",
       "step": "page-pressed",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "cellars"
+      "owner": "cellars",
+      "setup": [
+        "hold ~Sealed, Home Cellar"
+      ]
     },
     {
       "board": "Cellars-Pour",
       "step": "band-removed",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
@@ -1301,7 +1362,7 @@
     {
       "board": "Cellars-Pour",
       "step": "log-draft",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars"
@@ -1325,7 +1386,7 @@
     {
       "board": "Shell-Home",
       "step": "AI busy",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4"
@@ -1365,7 +1426,7 @@
     {
       "board": "Shell-Home",
       "step": "Feed",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1373,7 +1434,7 @@
     {
       "board": "Shell-Home",
       "step": "Feed, scrolled",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1381,7 +1442,7 @@
     {
       "board": "Shell-Home",
       "step": "Feed, empty",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1389,7 +1450,7 @@
     {
       "board": "Shell-Home",
       "step": "Search",
-      "route": null,
+      "route": "/search",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1397,7 +1458,7 @@
     {
       "board": "Shell-Home",
       "step": "Feed-pressed",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1437,15 +1498,18 @@
     {
       "board": "Shell-Home",
       "step": "Me, scrolled",
-      "route": null,
+      "route": "/me",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "scroll Settings"
+      ]
     },
     {
       "board": "Shell-Home",
       "step": "Search results",
-      "route": null,
+      "route": "/search?q=whiskey",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1453,7 +1517,7 @@
     {
       "board": "Shell-Home",
       "step": "Search results, Places",
-      "route": null,
+      "route": "/search?q=whiskey&in=places",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1461,7 +1525,7 @@
     {
       "board": "Shell-Home",
       "step": "Search, nothing found",
-      "route": null,
+      "route": "/search?q=cognac",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1485,7 +1549,7 @@
     {
       "board": "Shell-Home",
       "step": "Plus",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1493,7 +1557,7 @@
     {
       "board": "Shell-Home",
       "step": "Plus, at a place",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1501,10 +1565,13 @@
     {
       "board": "Shell-Home",
       "step": "Search results, scrolled",
-      "route": null,
+      "route": "/search?q=whiskey",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "scroll ~Places"
+      ]
     },
     {
       "board": "Landing",
@@ -1517,7 +1584,7 @@
     {
       "board": "Landing",
       "step": "bar",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -1541,7 +1608,7 @@
     {
       "board": "Landing",
       "step": "off",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -1557,7 +1624,7 @@
     {
       "board": "Landing",
       "step": "near",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -1565,7 +1632,7 @@
     {
       "board": "Landing",
       "step": "end",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -1573,7 +1640,7 @@
     {
       "board": "Landing",
       "step": "end-pressed",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1597,7 +1664,7 @@
     {
       "board": "Landing",
       "step": "where-sheet",
-      "route": null,
+      "route": "/",
       "viewport": "phone",
       "fixture": "full",
       "owner": "home"
@@ -1663,7 +1730,7 @@
       "board": "Tier-list",
       "step": "filter",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1672,7 +1739,7 @@
       "board": "Tier-list",
       "step": "filtered",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1681,7 +1748,7 @@
       "board": "Tier-list",
       "step": "filter-none",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1690,10 +1757,13 @@
       "board": "Tier-list",
       "step": "insights",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights"
+      ]
     },
     {
       "board": "Tier-list",
@@ -1708,16 +1778,19 @@
       "board": "Tier-list",
       "step": "arrange",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap ~Arrange"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "filter-off",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1726,37 +1799,52 @@
       "board": "Tier-list",
       "step": "insights-2",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights",
+        "scroll Palate profile"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "insights-3",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights",
+        "scroll Palate profile"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "insights-4",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights",
+        "scroll Palate profile"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "empty-insights",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Empty list}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights"
+      ]
     },
     {
       "board": "Tier-list",
@@ -1771,25 +1859,31 @@
       "board": "Tier-list",
       "step": "search",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "fill Search this list = bar"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "scrolled",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "scroll Add a place"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "list-menu",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1798,34 +1892,46 @@
       "board": "Tier-list",
       "step": "edit-order",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Edit order"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "edit-moving",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Edit order",
+        "tap ~Move"
+      ]
     },
     {
       "board": "Tier-list",
       "step": "moved",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Edit order",
+        "tap ~Move up"
+      ],
+      "writes": true
     },
     {
       "board": "Tier-list",
       "step": "quick-look",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1850,10 +1956,13 @@
     {
       "board": "Social-Lists",
       "step": "lists-more",
-      "route": null,
+      "route": "/tier-lists",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap ~Show more"
+      ]
     },
     {
       "board": "Social-Lists",
@@ -1910,7 +2019,7 @@
     {
       "board": "Social-Lists",
       "step": "recipe-share",
-      "route": null,
+      "route": "/share/recipes/{recipe:Negroni}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E3"
@@ -1950,10 +2059,13 @@
     {
       "board": "Social-Lists",
       "step": "new-typing",
-      "route": null,
+      "route": "/tier-lists/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "fill Name = Weeknight bars"
+      ]
     },
     {
       "board": "Social-Lists",
@@ -1966,7 +2078,7 @@
     {
       "board": "Social-Lists",
       "step": "new-draft",
-      "route": null,
+      "route": "/tier-lists/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -1974,10 +2086,14 @@
     {
       "board": "Social-Lists",
       "step": "add-place-saved",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Add to Tier List"
+      ],
+      "writes": true
     },
     {
       "board": "Social-Placing",
@@ -2017,7 +2133,7 @@
     {
       "board": "Social-Placing",
       "step": "drink-filter",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -2033,7 +2149,7 @@
     {
       "board": "Social-Placing",
       "step": "insights-off",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E3"
@@ -2057,18 +2173,24 @@
     {
       "board": "Social-Placing",
       "step": "insights",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights"
+      ]
     },
     {
       "board": "Social-Placing",
       "step": "insights-few",
-      "route": null,
+      "route": "/tier-lists/{tierList:Empty list}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Insights"
+      ]
     },
     {
       "board": "Social-Placing",
@@ -2089,15 +2211,18 @@
     {
       "board": "Social-Placing",
       "step": "add-search",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "lists"
+      "owner": "lists",
+      "setup": [
+        "tap Add a place"
+      ]
     },
     {
       "board": "Social-Placing",
       "step": "list-menu",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists"
@@ -2113,7 +2238,7 @@
     {
       "board": "Map",
       "step": "busy",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2145,10 +2270,13 @@
     {
       "board": "Map",
       "step": "list",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": [
+        "tap Show the list"
+      ]
     },
     {
       "board": "Map",
@@ -2161,23 +2289,31 @@
     {
       "board": "Map",
       "step": "place",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": [
+        "tap Show the list",
+        "tap ~Copper Still Cocktail Room"
+      ]
     },
     {
       "board": "Map",
       "step": "search",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": [
+        "fill Search places = bar",
+        "wait 800"
+      ]
     },
     {
       "board": "Map",
       "step": "search-map",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2185,15 +2321,19 @@
     {
       "board": "Map",
       "step": "search-none",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": [
+        "fill Search places = ramen",
+        "wait 800"
+      ]
     },
     {
       "board": "Map",
       "step": "list-map",
-      "route": null,
+      "route": "/map?list={tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2201,7 +2341,7 @@
     {
       "board": "Map",
       "step": "list-map-all",
-      "route": null,
+      "route": "/map?list={tierList:Every place}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2217,7 +2357,7 @@
     {
       "board": "Map",
       "step": "list-map-empty",
-      "route": null,
+      "route": "/map?list={tierList:Empty list}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2225,7 +2365,7 @@
     {
       "board": "Map",
       "step": "photo-pins",
-      "route": null,
+      "route": "/map",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2242,7 +2382,7 @@
     {
       "board": "Places-Place",
       "step": "ranked",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2258,7 +2398,7 @@
     {
       "board": "Places-Place",
       "step": "sample",
-      "route": null,
+      "route": "/places/{place:Lakeside Tap House}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2284,7 +2424,7 @@
     {
       "board": "Places-Place",
       "step": "mine-menu",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2346,7 +2486,7 @@
     {
       "board": "Places-Place",
       "step": "link",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2403,7 +2543,7 @@
     {
       "board": "Places-Place",
       "step": "create-draft",
-      "route": null,
+      "route": "/map/create-place",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2411,7 +2551,7 @@
     {
       "board": "Places-Place",
       "step": "details",
-      "route": null,
+      "route": "/map/create-place",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2428,7 +2568,7 @@
     {
       "board": "Places-Place",
       "step": "photo",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2436,18 +2576,24 @@
     {
       "board": "Places-Place",
       "step": "sample-more",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": [
+        "scroll Load more"
+      ]
     },
     {
       "board": "Places-Place",
       "step": "mine-more",
-      "route": null,
+      "route": "/places/{place:Copper Still Cocktail Room}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": [
+        "scroll Load more"
+      ]
     },
     {
       "board": "Capture-Place",
@@ -2519,7 +2665,7 @@
     {
       "board": "Capture-Place",
       "step": "new-place-draft",
-      "route": null,
+      "route": "/map/create-place",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2543,7 +2689,7 @@
     {
       "board": "Capture-Place",
       "step": "quick-add",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2551,7 +2697,7 @@
     {
       "board": "Capture-Place",
       "step": "quick-add-looks",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2559,7 +2705,7 @@
     {
       "board": "Capture-Place",
       "step": "background",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2578,7 +2724,7 @@
     {
       "board": "Capture-Place",
       "step": "resume-expired",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
       "fixture": "drafts-waiting",
       "owner": "E2"
@@ -2586,7 +2732,7 @@
     {
       "board": "Capture-Place",
       "step": "resume-failed",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2626,10 +2772,14 @@
     {
       "board": "Home-desktop",
       "step": "keys",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "tap button:Keys",
+        "until Show the keys"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2650,7 +2800,7 @@
     {
       "board": "Home-desktop",
       "step": "home-select",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2658,7 +2808,7 @@
     {
       "board": "Home-desktop",
       "step": "home-where",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2666,7 +2816,7 @@
     {
       "board": "Home-desktop",
       "step": "home-more",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2674,7 +2824,7 @@
     {
       "board": "Home-desktop",
       "step": "home-bar",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2682,7 +2832,7 @@
     {
       "board": "Home-desktop",
       "step": "home-drop",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2690,7 +2840,7 @@
     {
       "board": "Home-desktop",
       "step": "home-empty",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "first-run",
       "owner": "home"
@@ -2722,7 +2872,7 @@
     {
       "board": "Home-desktop",
       "step": "me-signout",
-      "route": null,
+      "route": "/me/settings",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2730,7 +2880,7 @@
     {
       "board": "Home-desktop",
       "step": "search-pop",
-      "route": null,
+      "route": "/search",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2746,7 +2896,7 @@
     {
       "board": "Home-desktop",
       "step": "search-none",
-      "route": null,
+      "route": "/search?q=zzqx",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -2834,15 +2984,19 @@
     {
       "board": "Map-desktop",
       "step": "place",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "tap ~Badger Lantern Pub",
+        "wait 800"
+      ]
     },
     {
       "board": "Map-desktop",
       "step": "sort-open",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2850,7 +3004,7 @@
     {
       "board": "Map-desktop",
       "step": "search",
-      "route": null,
+      "route": "/map?search=bar",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2858,7 +3012,7 @@
     {
       "board": "Map-desktop",
       "step": "search-none",
-      "route": null,
+      "route": "/map?search=ramen",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2890,7 +3044,7 @@
     {
       "board": "Map-desktop",
       "step": "list-map",
-      "route": null,
+      "route": "/map?list={tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2898,7 +3052,7 @@
     {
       "board": "Map-desktop",
       "step": "list-map-empty",
-      "route": null,
+      "route": "/map?list={tierList:Empty list}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2906,7 +3060,7 @@
     {
       "board": "Map-desktop",
       "step": "table",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2914,7 +3068,7 @@
     {
       "board": "Map-desktop",
       "step": "plan-select",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2922,7 +3076,7 @@
     {
       "board": "Map-desktop",
       "step": "plan",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2930,10 +3084,14 @@
     {
       "board": "Map-desktop",
       "step": "keys",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "tap button:Keys",
+        "until Show the keys"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -2947,15 +3105,19 @@
     {
       "board": "Map-desktop",
       "step": "page-more",
-      "route": null,
+      "route": "/places/{place:Lakeside Tap House}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "scroll Menu"
+      ],
+      "writes": true
     },
     {
       "board": "Map-desktop",
       "step": "add",
-      "route": null,
+      "route": "/map?add=1",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -2963,10 +3125,14 @@
     {
       "board": "Map-desktop",
       "step": "add-found",
-      "route": null,
+      "route": "/map?add=1",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "fill Name = Copper Still",
+        "until Already on the map?"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -3025,10 +3191,14 @@
       "board": "Lists-desktop",
       "step": "new-list",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "tap button:New list",
+        "wait 400"
+      ]
     },
     {
       "board": "Lists-desktop",
@@ -3079,16 +3249,19 @@
       "board": "Lists-desktop",
       "step": "arrange",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "tap ~Arrange"
+      ]
     },
     {
       "board": "Lists-desktop",
       "step": "list-menu",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop"
@@ -3097,7 +3270,7 @@
       "board": "Lists-desktop",
       "step": "filter",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop"
@@ -3106,7 +3279,7 @@
       "board": "Lists-desktop",
       "step": "filter-none",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop"
@@ -3115,7 +3288,7 @@
       "board": "Lists-desktop",
       "step": "pane",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop"
@@ -3124,10 +3297,13 @@
       "board": "Lists-desktop",
       "step": "edit-order",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "tap Edit order"
+      ]
     },
     {
       "board": "Lists-desktop",
@@ -3151,7 +3327,7 @@
       "board": "Lists-desktop",
       "step": "compare",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop"
@@ -3160,16 +3336,20 @@
       "board": "Lists-desktop",
       "step": "add-place",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "tap Edit order",
+        "tap Add entry"
+      ]
     },
     {
       "board": "Lists-desktop",
       "step": "add-pair",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop"
@@ -3178,15 +3358,19 @@
       "board": "Lists-desktop",
       "step": "keys",
       "prop": "show",
-      "route": null,
+      "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "tap button:Keys",
+        "until Show the keys"
+      ]
     },
     {
       "board": "Add-desktop",
       "step": "add",
-      "route": null,
+      "route": "/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3194,7 +3378,7 @@
     {
       "board": "Add-desktop",
       "step": "add-drag",
-      "route": null,
+      "route": "/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3202,7 +3386,7 @@
     {
       "board": "Add-desktop",
       "step": "add-run",
-      "route": null,
+      "route": "/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3210,7 +3394,7 @@
     {
       "board": "Add-desktop",
       "step": "add-which",
-      "route": null,
+      "route": "/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3218,7 +3402,7 @@
     {
       "board": "Add-desktop",
       "step": "add-webcam",
-      "route": null,
+      "route": "/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3226,7 +3410,7 @@
     {
       "board": "Add-desktop",
       "step": "add-menu",
-      "route": null,
+      "route": "/add?mode=menu",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3234,7 +3418,7 @@
     {
       "board": "Add-desktop",
       "step": "add-recipe",
-      "route": null,
+      "route": "/add?mode=recipe",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3250,7 +3434,7 @@
     {
       "board": "Add-desktop",
       "step": "landed",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3258,7 +3442,7 @@
     {
       "board": "Add-desktop",
       "step": "kept",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3266,7 +3450,7 @@
     {
       "board": "Add-desktop",
       "step": "to-finish",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3274,7 +3458,7 @@
     {
       "board": "Add-desktop",
       "step": "to-finish-draft",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3282,7 +3466,7 @@
     {
       "board": "Add-desktop",
       "step": "to-finish-kind",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3290,9 +3474,9 @@
     {
       "board": "Add-desktop",
       "step": "to-finish-empty",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "desktop",
-      "fixture": "full",
+      "fixture": "first-run",
       "owner": "add"
     },
     {
@@ -3314,15 +3498,19 @@
     {
       "board": "Add-desktop",
       "step": "keys",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": [
+        "tap button:Keys",
+        "until Show the keys"
+      ]
     },
     {
       "board": "Add-desktop",
       "step": "bulk-drop",
-      "route": null,
+      "route": "/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3330,7 +3518,7 @@
     {
       "board": "Add-desktop",
       "step": "bulk-queue",
-      "route": null,
+      "route": "/needs-details",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3394,7 +3582,7 @@
     {
       "board": "Cellars-desktop",
       "step": "index-new",
-      "route": null,
+      "route": "/cellars/add",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3418,18 +3606,26 @@
     {
       "board": "Cellars-desktop",
       "step": "shelf-arrange",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "tap Arrange"
+      ]
     },
     {
       "board": "Cellars-desktop",
       "step": "shelf-pane",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "press j",
+        "press Enter",
+        "wait 600"
+      ]
     },
     {
       "board": "Cellars-desktop",
@@ -3458,15 +3654,19 @@
     {
       "board": "Cellars-desktop",
       "step": "keys",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "tap button:Keys",
+        "until Show the keys"
+      ]
     },
     {
       "board": "Cellars-desktop",
       "step": "select",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3474,7 +3674,7 @@
     {
       "board": "Cellars-desktop",
       "step": "select-move",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3482,7 +3682,7 @@
     {
       "board": "Cellars-desktop",
       "step": "select-moved",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3490,7 +3690,7 @@
     {
       "board": "Cellars-desktop",
       "step": "table",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3498,7 +3698,7 @@
     {
       "board": "Cellars-desktop",
       "step": "table-edit",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3514,15 +3714,19 @@
     {
       "board": "Cellars-desktop",
       "step": "item-checkin",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "tap Check in",
+        "wait 600"
+      ]
     },
     {
       "board": "Cellars-desktop",
       "step": "item-bottle",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
@@ -3530,31 +3734,42 @@
     {
       "board": "Cellars-desktop",
       "step": "item-add",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "tap Add to cellar",
+        "wait 600"
+      ]
     },
     {
       "board": "Cellars-desktop",
       "step": "item-pour",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "tap ~Pour from",
+        "wait 600"
+      ]
     },
     {
       "board": "Cellars-desktop",
       "step": "item-menu",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "tap button:~More"
+      ]
     },
     {
       "board": "Cellars-desktop",
       "step": "item-band",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop"
