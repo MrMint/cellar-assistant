@@ -396,3 +396,25 @@ export function wantToGoFilter(
 ): ExpressionSpecification {
   return ["in", ["get", "id"], ["literal", Array.from(ids).sort()]];
 }
+
+/**
+ * Our sprites the style holds now, parsed. Empty while the style is still
+ * loading: maplibre's `listImages` throws "Style is not done loading" then,
+ * and no sprite of ours can exist before the style has asked for one.
+ */
+export function stylePinImages(map: {
+  listImages(): string[];
+}): { id: string; image: PinImage }[] {
+  let ids: string[];
+  try {
+    ids = map.listImages();
+  } catch {
+    return [];
+  }
+  const out: { id: string; image: PinImage }[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const image = parsePinImage(ids[i] ?? "");
+    if (image) out.push({ id: ids[i] ?? "", image });
+  }
+  return out;
+}

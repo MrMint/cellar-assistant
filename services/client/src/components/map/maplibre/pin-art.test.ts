@@ -11,6 +11,7 @@ import {
   parsePinImage,
   pinGlyphOf,
   pinImageName,
+  stylePinImages,
 } from "./pin-art";
 
 describe("pin image names", () => {
@@ -58,5 +59,23 @@ describe("glyphs and kinds", () => {
     assert.equal(kindOfCategory("thai_restaurant"), "food");
     assert.equal(kindOfCategory("hotel"), "other");
     assert.equal(new Set(KNOWN_CATEGORIES).size, KNOWN_CATEGORIES.length);
+  });
+});
+
+describe("stylePinImages", () => {
+  test("is empty while the style is still loading, rather than throwing", () => {
+    const loading = {
+      listImages(): string[] {
+        throw new Error("Style is not done loading.");
+      },
+    };
+    assert.deepEqual(stylePinImages(loading), []);
+  });
+
+  test("keeps only our sprites, parsed", () => {
+    const ready = { listImages: () => ["basemap-icon", "ca-place:wine"] };
+    assert.deepEqual(stylePinImages(ready), [
+      { id: "ca-place:wine", image: { kind: "place", glyph: "wine" } },
+    ]);
   });
 });

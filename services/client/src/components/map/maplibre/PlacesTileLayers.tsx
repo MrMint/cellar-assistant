@@ -6,7 +6,7 @@ import { Layer, Source, useMap } from "react-map-gl/maplibre";
 import type { FilterKind } from "../core/map-places";
 import type { MapBounds } from "../types";
 import type { MapPalette } from "./palette";
-import { type PinImage, parsePinImage } from "./pin-art";
+import { type PinImage, parsePinImage, stylePinImages } from "./pin-art";
 import { drawPin, PIN_PIXEL_RATIO } from "./pin-draw";
 import { placesLayers } from "./places-layers";
 import { type TileView, tileFeatureOf, tileViewIn } from "./tile-view";
@@ -126,19 +126,16 @@ export function PlacesTileLayers({
   // A photo URL that arrives after its pin was drawn.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the list's photo URLs change (read through a ref).
   useEffect(() => {
-    if (!map?.style) return;
-    for (const id of map.listImages()) {
-      const image = parsePinImage(id);
-      if (image?.kind === "photo") drawPhoto(map, id, image);
+    if (!map) return;
+    for (const { id, image } of stylePinImages(map)) {
+      if (image.kind === "photo") drawPhoto(map, id, image);
     }
   }, [map, photoUrls, drawPhoto]);
 
   // A theme change redraws every sprite of ours the style still holds.
   useEffect(() => {
-    if (!map?.style) return;
-    for (const id of map.listImages()) {
-      const image = parsePinImage(id);
-      if (!image) continue;
+    if (!map) return;
+    for (const { id, image } of stylePinImages(map)) {
       const photo =
         image.kind === "photo"
           ? (loaded.current.get(image.placeId) ?? null)
