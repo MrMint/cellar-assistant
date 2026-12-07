@@ -95,7 +95,7 @@ This is **the one item page** (RA-14). Cellar-flow `item`, Cellars-Bottles `page
 - **Log rows (L1-15).** The whole row opens that check-in's sheet; the dots are only its cue.
 - **Check in sheet (L2-06, L1-19).** `log-keyboard`: the sheet rises above the keyboard, Return reads Done. `log-busy`: Save becomes a spinner. `log-draft`: reopened with the draft and a Clear.
 - **Compact bar (L2-07).** `your-log` and `page-more` show the 44 px bar with the inline title.
-- **Pressed.** `page-pressed`: the cellar row in `raised`, its hairlines hidden.
+- **Pressed.** `page-pressed`: the first bottle row (in view) in `raised`, its hairlines hidden (A10).
 - Frame (R8 §1): 54 px status bar (white over the camera), home indicator, tab bar 64 + 34, sheets keep their primary above the inset. Toasts sit 12 px above the tab bar, say Undo or View only, and pause while focused or hovered.
 
 ### Doors
