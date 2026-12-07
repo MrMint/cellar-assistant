@@ -57,6 +57,8 @@ import type {
   Page,
   PlaceBrandDto,
   PlaceBrandRelationship,
+  PlaceCardDto,
+  PlaceCardRank,
   PlaceDto,
   PlaceEnrichmentDto,
   PlaceMenuDto,
@@ -90,7 +92,7 @@ import {
 import type { ApiContext } from "../context.ts";
 import { Brand } from "./brand.ts";
 import { builder } from "./builder.ts";
-import { FileType } from "./file.ts";
+import { FileType, readFile } from "./file.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
 import { PlaceStubType } from "./tier-list.ts";
@@ -1013,6 +1015,89 @@ builder.queryField("place", (t) =>
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>
       context.actor(PlaceActorDescriptor, String(args.id)).get(),
+  }),
+);
+
+/* MC-placecard: the map's quick card in one call ------------------------- */
+
+const PlaceCardRankType = builder
+  .objectRef<PlaceCardRank>("PlaceCardRank")
+  .implement({
+    description:
+      "The viewer's rank for a place on one of their own place lists (O-2): " +
+      "`rank` of `of` entries, with the list named.",
+    fields: (t) => ({
+      rank: t.exposeInt("rank"),
+      of: t.exposeInt("of"),
+      listId: t.exposeID("listId"),
+      listName: t.exposeString("listName"),
+    }),
+  });
+
+const PlaceCardType = builder.objectRef<PlaceCardDto>("PlaceCard").implement({
+  description:
+    "The map's quick card for one place, in one call (PlaceActor.card): the " +
+    "place's own facts and the viewer's band, rank and favourite.",
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    name: t.exposeString("name"),
+    primaryCategory: t.exposeString("primaryCategory", { nullable: true }),
+    categories: t.exposeStringList("categories"),
+    photoUrl: t.field({
+      type: "String",
+      nullable: true,
+      description:
+        "A presigned GET URL for the place's first mirrored photo, valid for " +
+        "30 minutes; null when it has none, or the file will not sign.",
+      resolve: async (card, _args, context) => {
+        if (card.photoFileId === null) return null;
+        try {
+          return (await readFile(context, card.photoFileId)).url;
+        } catch {
+          return null;
+        }
+      },
+    }),
+    address: t.exposeString("address", { nullable: true }),
+    rating: t.exposeFloat("rating", { nullable: true }),
+    ratingCount: t.exposeInt("ratingCount"),
+    isFavorite: t.exposeBoolean("isFavorite"),
+    myBand: t.exposeInt("myBand", {
+      nullable: true,
+      description:
+        "The band on `fromListId` when it is one of the viewer's lists " +
+        "holding the place, else the best band across their place lists.",
+    }),
+    yourRank: t.field({
+      type: PlaceCardRankType,
+      nullable: true,
+      description:
+        "The list the viewer came from (`fromListId`), else their biggest " +
+        "place list holding this place (most entries, then most recently " +
+        "updated). Null when no list of theirs holds it.",
+      resolve: (card) => card.yourRank,
+    }),
+    onListsCount: t.exposeInt("onListsCount"),
+    location: t.field({ type: LngLatType, resolve: (card) => card.location }),
+  }),
+});
+
+builder.queryField("placeCard", (t) =>
+  t.field({
+    type: PlaceCardType,
+    description:
+      "The map's quick card for one place in one call (PlaceActor.card). " +
+      "NotFound where `place` is; `fromListId` counts only when it is one of " +
+      "the viewer's own place lists holding the place.",
+    errors: {},
+    args: {
+      id: t.arg.id({ required: true }),
+      fromListId: t.arg.id(),
+    },
+    resolve: (_root, args, context) =>
+      context.actor(PlaceActorDescriptor, String(args.id)).card({
+        fromListId: present(args.fromListId) ? String(args.fromListId) : null,
+      }),
   }),
 );
 

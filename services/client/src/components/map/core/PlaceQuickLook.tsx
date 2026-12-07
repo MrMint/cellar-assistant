@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useQuery } from "urql";
 import { Directions, ICON_STROKE } from "@/components/app/icons";
 import {
   QuickLook,
@@ -8,6 +9,7 @@ import {
 } from "@/components/app/overlays/QuickLook";
 import { PublicRating } from "@/components/app/parts/Stars";
 import { Button } from "@/components/ui/button";
+import { PlaceCardQuery } from "../queries";
 import type { PlaceResult, UserLocation } from "../types";
 import {
   categoryWords,
@@ -51,6 +53,30 @@ function PlaceLookExtra({
   );
 }
 
+type PlaceCardData = {
+  readonly id: string;
+  readonly name: string;
+  readonly primaryCategory: string | null;
+  readonly address: string | null;
+  readonly rating: number | null;
+};
+
+/**
+ * MC-placecard: the card's own read over the list row it was opened from.
+ * Same fields as the row, so nothing on screen changes (5B restyles); the
+ * row stands until the card answers, and wherever it does not.
+ */
+function withCard(place: PlaceResult, card: PlaceCardData | null): PlaceResult {
+  if (card === null || card.id !== place.id) return place;
+  return {
+    ...place,
+    name: card.name,
+    primary_category: card.primaryCategory ?? place.primary_category,
+    street_address: card.address ?? place.street_address,
+    rating: card.rating ?? place.rating,
+  };
+}
+
 /**
  * The map's quick look (Map board 04–06; KIT § 2 "Quick look"): F2a's card
  * over the places in view, in the list's order, with the counter, swipe for
@@ -66,6 +92,7 @@ export function PlaceQuickLook({
   onOpenChange,
   onIndexChange,
   hrefFor,
+  fromListId = null,
 }: {
   places: readonly PlaceResult[];
   origin: UserLocation | null;
@@ -74,10 +101,22 @@ export function PlaceQuickLook({
   onOpenChange: (open: boolean) => void;
   onIndexChange: (index: number) => void;
   hrefFor: (place: PlaceResult) => string;
+  /** The list the map was opened from, for the card's rank (O-2). */
+  fromListId?: string | null;
 }) {
+  const shown = Math.min(index, Math.max(0, places.length - 1));
+  const currentId = places[shown]?.id ?? null;
+  const [{ data }] = useQuery({
+    query: PlaceCardQuery,
+    variables: { id: currentId ?? "", fromListId },
+    pause: !open || currentId === null,
+    requestPolicy: "cache-and-network",
+  });
+  const card =
+    data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
   const items: QuickLookItem[] = useMemo(
     () =>
-      places.map((place) => ({
+      places.map((row) => withCard(row, card)).map((place) => ({
         id: place.id,
         title: place.name,
         meta: [categoryWords(place.primary_category), place.street_address]
@@ -86,14 +125,14 @@ export function PlaceQuickLook({
         extra: <PlaceLookExtra place={place} origin={origin} />,
         href: hrefFor(place),
       })),
-    [places, origin, hrefFor],
+    [places, card, origin, hrefFor],
   );
   return (
     <QuickLook
       open={open && items.length > 0}
       onOpenChange={onOpenChange}
       items={items}
-      index={Math.min(index, Math.max(0, items.length - 1))}
+      index={shown}
       onIndexChange={onIndexChange}
     />
   );

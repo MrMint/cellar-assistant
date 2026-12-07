@@ -4,6 +4,7 @@
  * resolvers marshal arguments and results correctly, not that `PlaceActor` is
  * correct (that is `place-actor.test.ts`, against real Postgres).
  */
+import { ConflictError, NotFoundError } from "@cellar-assistant/contracts";
 import {
   execute,
   isInputObjectType,
@@ -737,6 +738,107 @@ describe("the other place mutations", () => {
       __typename: "RecordedPlaceAccess",
       accessCount: 4,
       place: { id: PLACE_ID },
+    });
+  });
+});
+
+describe("Query.placeCard (MC-placecard)", () => {
+  const FILE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const LIST_ID = "33333333-3333-4333-8333-333333333333";
+  const cardDto = {
+    id: PLACE_ID,
+    name: "Bar Part Time",
+    primaryCategory: "wine_bar",
+    categories: ["wine_bar", "bar"],
+    photoFileId: FILE_ID,
+    address: "496 14th St",
+    rating: 4.5,
+    ratingCount: 120,
+    isFavorite: true,
+    myBand: 4,
+    yourRank: { rank: 2, of: 9, listId: LIST_ID, listName: "Wine bars" },
+    onListsCount: 2,
+    location: { lat: 37.7749, lng: -122.4194 },
+  };
+  const QUERY = (args: string) => `{ placeCard(${args}) {
+    __typename
+    ... on PlaceCard {
+      id name primaryCategory categories photoUrl address rating ratingCount
+      isFavorite myBand onListsCount
+      yourRank { rank of listId listName }
+      location { lat lng }
+    }
+    ... on NotFoundError { message }
+  } }`;
+
+  it("answers the whole card in one PlaceActor.card call, passing fromListId through", async () => {
+    const { invoke, calls } = stubSidecar({
+      "PlaceActor.card": () => cardDto,
+      "FileActor.read": () => ({
+        file: { id: FILE_ID },
+        url: `http://minio:9000/cellar-files/place-photo/${FILE_ID}?sig`,
+        expiresAt: "2026-09-09T00:30:00.000Z",
+      }),
+    });
+    const result = await run(
+      QUERY(`id: "${PLACE_ID}", fromListId: "${LIST_ID}"`),
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.placeCard).toEqual({
+      __typename: "PlaceCard",
+      id: PLACE_ID,
+      name: "Bar Part Time",
+      primaryCategory: "wine_bar",
+      categories: ["wine_bar", "bar"],
+      photoUrl: `http://minio:9000/cellar-files/place-photo/${FILE_ID}?sig`,
+      address: "496 14th St",
+      rating: 4.5,
+      ratingCount: 120,
+      isFavorite: true,
+      myBand: 4,
+      onListsCount: 2,
+      yourRank: { rank: 2, of: 9, listId: LIST_ID, listName: "Wine bars" },
+      location: { lat: 37.7749, lng: -122.4194 },
+    });
+    const placeCalls = calls.filter((c) => c.actorType === "PlaceActor");
+    expect(placeCalls).toHaveLength(1);
+    expect(placeCalls[0]).toMatchObject({
+      actorId: PLACE_ID,
+      method: "card",
+      args: [expect.anything(), { fromListId: LIST_ID }],
+    });
+  });
+
+  it("no fromListId reaches the actor as null; a photo that will not sign is null, not an error", async () => {
+    const { invoke, calls } = stubSidecar({
+      "PlaceActor.card": () => cardDto,
+      "FileActor.read": () => {
+        throw new ConflictError("not verified");
+      },
+    });
+    const result = await run(
+      QUERY(`id: "${PLACE_ID}"`),
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.placeCard).toMatchObject({ photoUrl: null });
+    expect(calls[0]).toMatchObject({ args: [expect.anything(), { fromListId: null }] });
+  });
+
+  it("an unshared place of another user answers NotFoundError in the result union", async () => {
+    const { invoke } = stubSidecar({
+      "PlaceActor.card": () => {
+        throw new NotFoundError(`PlaceActor(${PLACE_ID}) has no row`);
+      },
+    });
+    const result = await run(
+      QUERY(`id: "${PLACE_ID}"`),
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.placeCard).toMatchObject({
+      __typename: "NotFoundError",
     });
   });
 });

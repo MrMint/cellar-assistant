@@ -58,6 +58,7 @@ import type { ItemType } from "./items.ts";
 import type { ScannedItemType } from "./menu-scans.ts";
 import { SCANNED_ITEM_TYPES } from "./menu-scans.ts";
 import type { Page, PageArgs } from "./page.ts";
+import type { PlaceCardArgs, PlaceCardDto } from "./place-card.ts";
 import type { PlaceReviewStatus } from "./place-review-status.ts";
 
 /* -------------------------------------------------------------------------- */
@@ -553,6 +554,11 @@ export type PlaceActorInterface = {
   brands(ctx: Ctx): Promise<readonly PlaceBrandDto[]>;
   /** Paged: a scanned menu can be hundreds of lines (§1.5, no unbounded read). */
   menuItems(ctx: Ctx, page: PageArgs): Promise<Page<PlaceMenuItemDto>>;
+  /**
+   * MC-placecard: the map's quick card in one call, the viewer's rank
+   * included (O-2, L32). Read only; NotFound where `get` is.
+   */
+  card(ctx: Ctx, args: PlaceCardArgs): Promise<PlaceCardDto>;
 
   /** Called only by `PlaceCreationActor` (§2.1) — never from a resolver. */
   create(
@@ -739,6 +745,7 @@ export const PlaceActorDescriptor: ActorDescriptor<
     menus: {},
     brands: {},
     menuItems: {},
+    card: {},
     // Called by `PlaceCreationActor.createPlace` inside its own 30s budget.
     create: { timeoutMs: 30_000 },
     // The system half is the same Google path as `refreshFromSource` (up to
