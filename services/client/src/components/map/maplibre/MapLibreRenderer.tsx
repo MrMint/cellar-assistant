@@ -108,6 +108,17 @@ function useHeightOf(element: HTMLElement | null): number {
 const FALLBACK_MAP_HEIGHT = 700;
 
 /**
+ * N20/N22: the attribution is a licensing obligation. On a phone the dock
+ * covers the map's foot and Me's avatar holds the top right (F-1), so it
+ * sits at the top left, clear of both and of the tab bar (F-34); from md it
+ * sits at the foot, beside the zoom discs.
+ */
+export const ATTRIBUTION_POSITION = {
+  phone: "top-left",
+  desktop: "bottom-right",
+} as const satisfies Record<"phone" | "desktop", string>;
+
+/**
  * The Map (Map board; desktop/Places 13). On a phone, the map fills the
  * content area under the dock (search, kind chips, the list in view); a pin
  * or a row opens the quick look, and Open page the place's sheet (the
@@ -793,12 +804,9 @@ export function MapLibreRenderer({
             <UserLocationLayer location={userLocation} palette={palette} />
           )}
 
-          {/* N20/N22: the attribution is a licensing obligation. On a phone
-              the dock covers the map's foot, so it sits at the top corner,
-              clear of the dock and the tab bar; from md at the foot. */}
           <AttributionControl
             compact
-            position={isDesktop ? "bottom-right" : "top-right"}
+            position={ATTRIBUTION_POSITION[isDesktop ? "desktop" : "phone"]}
           />
         </MapGL>
 

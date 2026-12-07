@@ -1,12 +1,22 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { type MouseEvent, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { Keyboard } from "./icons";
 import { Link } from "./Link";
-import { ADD_KEYS, LEADING_TABS, ME_TAB, type Tab, TRAILING_TABS } from "./nav";
+import {
+  ADD_KEYS,
+  activeTab,
+  LEADING_TABS,
+  ME_TAB,
+  type Tab,
+  type TabKey,
+  TRAILING_TABS,
+} from "./nav";
+import { useLitTab } from "./nav-history";
 import { KeyTooltip } from "./overlays/Kbd";
 import { KeysDialog } from "./overlays/KeysDialog";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
@@ -87,6 +97,22 @@ function KeysButton() {
 }
 
 /**
+ * The rail's lit item (F-29, FI-3). The rail carries Me, so /me and its
+ * children light Me, even when pushed from a tab: the phone bar keeps the
+ * origin lit only because it has no Me. A tab tapped on the way out
+ * (`tapped` differs from the route's `lit`) still lights at once.
+ */
+export function railTab(
+  pathname: string,
+  tapped: TabKey | undefined,
+  lit: TabKey | undefined,
+): TabKey | undefined {
+  return activeTab(pathname) === ME_TAB.key && tapped === lit
+    ? ME_TAB.key
+    : tapped;
+}
+
+/**
  * From `md` up (KIT § 3 Desktop): the 88 rail that replaces the tab bar —
  * Home, Cellars, Add (neutral, 48 × 44), Lists, Map, and Me at the foot
  * (RA-20; its redesign is `desk`'s).
@@ -94,7 +120,9 @@ function KeysButton() {
  * tooltip after 400 ms. It never moves.
  */
 export function SideRail({ className }: { className?: string }) {
-  const { active, onTap } = useTabTap();
+  const { active: tapped, onTap } = useTabTap();
+  const pathname = usePathname() ?? "/";
+  const active = railTab(pathname, tapped, useLitTab(pathname));
   const item = (tab: Tab) => (
     <RailLink
       key={tab.key}

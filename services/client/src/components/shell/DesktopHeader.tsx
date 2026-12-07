@@ -21,6 +21,7 @@ import { notify } from "@/components/app/notify";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { useNavigate } from "@/components/app/useNavigate";
 import { textSearchHref } from "@/components/search/search-navigation";
+import type { SearchSection } from "@/components/search/universal-search";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -102,16 +103,20 @@ export function DesktopHeaderProvider({ children }: { children: ReactNode }) {
 export const HEADER_SEARCH_LABEL = "Search items, places, lists";
 
 /**
- * The search popover's scopes, as `/search?in=` values (null is All). The
- * boards also draw Lists, which /search has no section for yet.
+ * The search popover's kinds in A96's order (F-28), as `/search?in=` values
+ * (null is All). A96 also sets Lists, between Places and Recipes; /search
+ * has no Lists section yet, so the chip waits for one rather than offering
+ * a scope that searches everything.
  */
 export const HEADER_SEARCH_SCOPES: readonly {
   label: string;
-  scope: string | null;
+  scope: SearchSection | null;
 }[] = [
   { label: "All", scope: null },
   { label: "Items", scope: "items" },
   { label: "Places", scope: "places" },
+  { label: "Recipes", scope: "recipes" },
+  { label: "Makers", scope: "brands" },
   { label: "Cellars", scope: "bottles" },
 ];
 
@@ -158,7 +163,7 @@ function HeaderSearch() {
   const urlQuery = pathname === "/search" ? (params?.get("q") ?? "") : "";
   const [value, setValue] = useState(urlQuery);
   const [open, setOpen] = useState(false);
-  const [scope, setScope] = useState<string | null>(null);
+  const [scope, setScope] = useState<SearchSection | null>(null);
   const [recents, setRecents] = useState<string[]>([]);
   const wrap = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
