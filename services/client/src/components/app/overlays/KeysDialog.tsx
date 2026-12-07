@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { IconButton } from "../IconButton";
@@ -154,19 +148,6 @@ export function useShellKeys(): {
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
     const handled = handleAppKey(event, actionsRef.current, chord.current);
     if (handled) event.preventDefault();
-  }, []);
-
-  // With nothing focused (a page just loaded, a click on bare content) the
-  // key lands on <body>, outside the app element; that one is ours too.
-  // Any other target bubbles through the app element or is not ours.
-  useEffect(() => {
-    const onBodyKey = (event: globalThis.KeyboardEvent) => {
-      if (event.target !== document.body) return;
-      const handled = handleAppKey(event, actionsRef.current, chord.current);
-      if (handled) event.preventDefault();
-    };
-    document.addEventListener("keydown", onBodyKey);
-    return () => document.removeEventListener("keydown", onBodyKey);
   }, []);
 
   return { onKeyDown, keysOpen, setKeysOpen };

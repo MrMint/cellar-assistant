@@ -52,7 +52,6 @@ export function contentLayout(pathname: string): {
   padded: boolean;
   scrolls: boolean;
   tabBar: boolean;
-  header: boolean;
 } {
   const isMap = pathname === "/map" || pathname.startsWith("/map/");
   const fullScreen = isFullScreenRoute(pathname);
@@ -64,11 +63,15 @@ export function contentLayout(pathname: string): {
     // way out) and the full-screen routes, and shows on /search, as the
     // Search boards draw it (FR-2, H-65). The rail stays from `md` up.
     tabBar: !isCaptureRoute(pathname) && !fullScreen,
-    // The desktop header (DSA-5) is on every routed page the rail is, but
-    // the capture surface, whose camera has the column.
-    header: !isCaptureRoute(pathname) && !fullScreen,
   };
 }
+
+/**
+ * Whether the desktop header (DSA-5) sits over the route: on every routed
+ * page the rail is, but the capture surface, whose camera has the column.
+ */
+export const hasDesktopHeader = (pathname: string): boolean =>
+  !isCaptureRoute(pathname) && !isFullScreenRoute(pathname);
 
 /**
  * The signed-in chrome: `SideRail` from `md` (900, L8) up, `TabBar` below it, and
@@ -193,7 +196,7 @@ function RoutedHeader({
   scrollerRef: RefObject<HTMLElement | null>;
 }) {
   const pathname = usePathname() ?? "/";
-  return !contentLayout(pathname).header ? null : (
+  return !hasDesktopHeader(pathname) ? null : (
     <DesktopHeader scrollerRef={scrollerRef} className="hidden md:flex" />
   );
 }

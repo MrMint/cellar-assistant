@@ -9,7 +9,7 @@ import {
   HEADER_SEARCH_SCOPES,
   withRecent,
 } from "@/components/shell/DesktopHeader";
-import { contentLayout } from "./AppShell";
+import { contentLayout, hasDesktopHeader } from "./AppShell";
 
 describe("the tab bar", () => {
   test("shows on /search (the board wins)", () => {
@@ -33,12 +33,12 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
       "/search",
       "/me",
     ]) {
-      assert.equal(contentLayout(path).header, true, path);
+      assert.equal(hasDesktopHeader(path), true, path);
     }
   });
   test("steps aside for capture and full-screen routes", () => {
     for (const path of ["/add", "/recap", "/recipes/r1/make"]) {
-      assert.equal(contentLayout(path).header, false, path);
+      assert.equal(hasDesktopHeader(path), false, path);
     }
   });
   test("its scopes are /search sections, All first", () => {

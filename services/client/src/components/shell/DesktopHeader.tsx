@@ -160,7 +160,7 @@ function HeaderSearch() {
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<string | null>(null);
   const [recents, setRecents] = useState<string[]>([]);
-  const wrap = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const popoverId = useId();
 
@@ -208,9 +208,9 @@ function HeaderSearch() {
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Esc from the field or its popover closes the popover, then blurs the field (Home-desktop § Doors); not a control.
-    <div
+    <search
       ref={wrap}
+      aria-label={HEADER_SEARCH_LABEL}
       data-app-search=""
       data-slot="header-search"
       onKeyDown={(event) => {
@@ -330,7 +330,7 @@ function HeaderSearch() {
           </div>
         </div>
       )}
-    </div>
+    </search>
   );
 }
 
