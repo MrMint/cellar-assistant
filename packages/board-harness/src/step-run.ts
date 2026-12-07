@@ -23,6 +23,13 @@ import {
 } from "./lib.ts";
 import { parseAction } from "./manifest.ts";
 import {
+  CAMERA_MODES,
+  type CameraMode,
+  stubAiOff,
+  stubCamera,
+  stubGeolocationDeny,
+} from "./stubs.ts";
+import {
   bringToTap,
   fieldLocator,
   namedOn,
@@ -210,9 +217,27 @@ export async function act(
       ctx.offline?.(handle);
       return;
     }
+    case "camera": {
+      const mode = rest.trim();
+      if (!(CAMERA_MODES as readonly string[]).includes(mode))
+        return failWith(`names no camera mode (${CAMERA_MODES.join(", ")})`);
+      await stubCamera(page, mode as CameraMode);
+      return ctx.visit(pathOf(page));
+    }
+    case "geolocation": {
+      if (rest.trim() !== "deny")
+        return failWith("names no geolocation (deny)");
+      await stubGeolocationDeny(page);
+      return ctx.visit(pathOf(page));
+    }
+    case "ai": {
+      if (rest.trim() !== "off") return failWith("names no ai setting (off)");
+      await stubAiOff(page);
+      return ctx.visit(pathOf(page));
+    }
     default:
       return failWith(
-        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline)",
+        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai)",
       );
   }
 }

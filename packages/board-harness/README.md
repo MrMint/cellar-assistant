@@ -40,15 +40,41 @@ of steps:
 | `props` | other board props to set. Unset props stay at their defaults, and `props.width` overrides the frame width |
 | `fixture` | a name from `bun run dev:fixture --list`, required on every step |
 | `user` | who signs in. The default is `me`, or `test` on a fixture without `me` |
+| `signedOut` | `true` to shoot with no session (a shared link a stranger opens). Takes no `user` |
 | `setup` | actions run on the route before the shot (below) |
 | `writes` | `true` when the setup is meant to write. An unmarked write fails the run |
 | `frame` | `"full"` to grow a phone frame to an open sheet's height |
 | `owner` | a stream id, for `--owner` |
 
 Setup verbs: `tap <name>`, `hold <name>`, `fill <label> = <text>`, `select <label> = <option>`,
-`press <key>`, `scroll <text>`, `wait <ms>`, `until <text>`, `goto <path>`, `motion reduce` and
-`offline`. `offline` drops the next GraphQL mutation. A name is exact, `~contains`, `/regex/`, or
-any of those with a `role:` prefix. A miss names the closest name on the page.
+`press <key>`, `scroll <text>`, `wait <ms>`, `until <text>`, `goto <path>`, `motion reduce`,
+`offline`, `camera <mode>`, `geolocation deny` and `ai off`. `offline` drops the next GraphQL
+mutation. A name is exact, `~contains`, `/regex/`, or any of those with a `role:` prefix. A miss
+names the closest name on the page.
+
+The stub verbs (`src/stubs.ts`) install before the page's own scripts and reload the page, since
+the app reads them at mount. Put them first in a setup, before the tap that opens the camera:
+
+| verb | what the page sees |
+| --- | --- |
+| `camera denied` | `getUserMedia` rejects `NotAllowedError`; `permissions.query({name: "camera"})` is `denied` |
+| `camera notfound` | `getUserMedia` rejects `NotFoundError`; `enumerateDevices` lists no camera |
+| `camera notreadable` | `getUserMedia` rejects `NotReadableError` (another app holds the camera) |
+| `camera fake` | `getUserMedia` resolves a canvas stream (a grey frame with a bottle's outline) |
+| `geolocation deny` | `getCurrentPosition` / `watchPosition` fail `PERMISSION_DENIED`; the permission reads `denied` |
+| `ai off` | every `/api/graphql` answer carrying `aiCapabilities` has each flag false: the app's AI-off state (`lib/ai/capabilities.ts`). A server-rendered page that reads capabilities on the server is not reached |
+
+```json
+{ "board": "Capture-Camera", "step": "busy", "route": "/add", "viewport": "phone",
+  "fixture": "full", "setup": ["camera notreadable", "tap Turn on the camera"] }
+```
+
+**The fixture clock (MC-clock).** Beside `steps`, `fixtureClock` is a local ISO date-time; it
+defaults to `2026-12-02T18:00:00`, the boards' day. `routes` sets the `ca-fixture-now` cookie on
+every context (the client's `src/lib/clock.ts` reads it outside production) and freezes the
+browser's `Date` at that instant with Playwright's `clock.setFixedTime` (timers still run). The
+fixture side is `bun run dev:fixture`, which seeds with `CELLAR_FIXTURE_TODAY` set to the boards'
+day by default, so the database and the browser agree on "today".
 
 ## Commands
 
