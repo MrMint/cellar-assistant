@@ -621,7 +621,8 @@ describe("SegmentedControl", () => {
 });
 
 describe("TabBar", () => {
-  test("the kit's seven: Cellars, Search, Map, Add, Lists, More, Me", async () => {
+  test("five slots: Home, Cellars, Add, Lists, Map (RA-18 (1))", async () => {
+    sessionStorage.clear();
     pathname = "/cellars/abc";
     await render(<TabBar />);
     const nav = container.querySelector('nav[aria-label="Main"]');
@@ -629,27 +630,60 @@ describe("TabBar", () => {
     const names = [...nav.querySelectorAll("a, button")].map(
       (el) => el.getAttribute("aria-label") ?? el.textContent,
     );
-    assert.deepEqual(names, [
-      "Cellars",
-      "Search",
-      "Map",
-      "Add",
-      "Lists",
-      "More",
-      "Me",
-    ]);
+    assert.deepEqual(names, ["Home", "Cellars", "Add", "Lists", "Map"]);
     assert.deepEqual(
       [...nav.querySelectorAll("[aria-current=page]")].map(
         (a) => a.textContent,
       ),
       ["Cellars"],
     );
+    assert.equal(nav.querySelector('[data-slot="more-button"]'), null);
+    assert.equal(nav.querySelector('[data-slot="me-tab"]'), null);
+  });
+
+  test("Home is `/` and lights there (WALK-2, A11Y-8)", async () => {
+    sessionStorage.clear();
+    pathname = "/";
+    await render(<TabBar />);
+    const lit = [...container.querySelectorAll("[aria-current=page]")];
+    assert.deepEqual(
+      lit.map((a) => a.textContent),
+      ["Home"],
+    );
+    assert.equal(lit[0]?.getAttribute("href"), "/");
+  });
+
+  test("a page pushed from Home keeps Home lit (WALK-2, RA-19 (8))", async () => {
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/"]));
+    pathname = "/cellars/abc/items";
+    await render(<TabBar />);
+    assert.deepEqual(
+      [...container.querySelectorAll("[aria-current=page]")].map(
+        (a) => a.textContent,
+      ),
+      ["Home"],
+    );
+    sessionStorage.clear();
+  });
+
+  test("＋ is neutral: raised fill, ink-3 ring, ink glyph, sel pressed (RA-19 (1))", async () => {
+    pathname = "/cellars";
+    await render(<TabBar />);
+    const add = container.querySelector('[data-slot="capture-button"]');
+    const cls = add?.getAttribute("class") ?? "";
+    for (const c of ["bg-raised", "ring-ink-3", "text-ink", "active:bg-sel"]) {
+      assert.ok(cls.split(" ").includes(c), c);
+    }
+    assert.doesNotMatch(cls, /\bbg-act\b|text-on-act/);
+    assert.match(cls, /\bh-11\b/, "a 44 target");
   });
 
   test("Me is the avatar, named with its friend-request badge", async () => {
     const { ShellViewerContext, pendingRequests } = await import(
       "./overlays/ShellViewer"
     );
+    const { MeAvatar } = await import("./TabBar");
     const requests = pendingRequests({
       myFriendRequests: {
         __typename: "FriendRequestConnection",
@@ -664,10 +698,10 @@ describe("TabBar", () => {
       <ShellViewerContext.Provider
         value={{ displayName: "Test User", requests }}
       >
-        <TabBar />
+        <MeAvatar />
       </ShellViewerContext.Provider>,
     );
-    const me = container.querySelector('[data-slot="me-tab"]');
+    const me = container.querySelector('[data-slot="me-avatar"]');
     assert.equal(me?.getAttribute("aria-label"), "Me, 2 friend requests");
     assert.equal(me?.getAttribute("href"), "/me");
     assert.equal(
@@ -678,17 +712,6 @@ describe("TabBar", () => {
       container.querySelector('[data-slot="user-avatar"]')?.textContent,
       "TU",
     );
-  });
-
-  test("More opens a sheet of the places with no tab", async () => {
-    await render(<TabBar />);
-    const more = container.querySelector('[data-slot="more-button"]');
-    await click(more);
-    await flush();
-    assert.equal(more?.getAttribute("aria-expanded"), "true");
-    const dialog = document.querySelector('[role="dialog"]');
-    assert.ok(dialog, "More's sheet");
-    assert.ok(byText("Recipes", dialog as ParentNode));
   });
 
   test("a tapped tab lights at once, before the route changes", async () => {
@@ -799,8 +822,8 @@ describe("TabBar", () => {
     );
   });
 
-  test("X10: Search at the landing and the top opens the search sheet", () => {
-    const home = TABS.find((t) => t.key === "search");
+  test("X10: Home at the landing and the top opens the search sheet", () => {
+    const home = TABS.find((t) => t.key === "home");
     assert.ok(home);
     assert.equal(home.href, "/");
     const scroller = { scrollTop: 0, scrollTo: () => {} } as unknown as Element;
@@ -848,17 +871,23 @@ describe("AppShell", () => {
     assert.ok(byText("Keys", dialog));
   });
 
-  test("G O opens the More that is showing", async () => {
+  test("RA-20 chords: G H Home, G M Map, G P Me; G O does nothing", async () => {
     pathname = "/cellars";
     await render(<AppShell>page</AppShell>);
     const main = container.querySelector("main");
     assert.ok(main);
-    await press(main, "g");
-    await press(main, "o");
+    for (const [first, second] of [
+      ["g", "h"],
+      ["g", "m"],
+      ["g", "p"],
+      ["g", "o"],
+    ] as const) {
+      await press(main, first);
+      await press(main, second);
+    }
     await flush(10);
-    const dialog = document.querySelector('[role="dialog"]');
-    assert.ok(dialog);
-    assert.ok(byText("Recipes", dialog));
+    assert.deepEqual(pushes, ["/", "/map", "/me"]);
+    assert.equal(document.querySelector('[role="dialog"]'), null);
   });
 
   test("rail, scroller and tab bar; the scroller is the one main", async () => {

@@ -1,6 +1,5 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { type MouseEvent, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HapticOverlay } from "@/lib/feedback";
@@ -10,7 +9,6 @@ import { Link } from "./Link";
 import { ADD_KEYS, LEADING_TABS, ME_TAB, type Tab, TRAILING_TABS } from "./nav";
 import { KeyTooltip } from "./overlays/Kbd";
 import { KeysDialog } from "./overlays/KeysDialog";
-import { isMoreRoute, MoreMenu } from "./overlays/MoreMenu";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
 import { CaptureButton, MeTab, useTabTap } from "./TabBar";
 
@@ -88,12 +86,12 @@ function KeysButton() {
 
 /**
  * From `md` up (KIT § 3 Desktop): the 88 rail that replaces the tab bar —
- * Cellars, Search, Map, Add (teal, 48 × 40), Lists, More, and Me at the foot.
+ * Home, Cellars, Add (neutral, 48 × 44), Lists, Map, and Me at the foot
+ * (RA-20; its redesign is `desk`'s).
  * Each item is 64 wide with its label always shown, and names its key in a
  * tooltip after 400 ms. It never moves.
  */
 export function SideRail({ className }: { className?: string }) {
-  const pathname = usePathname() ?? "/";
   const { active, onTap } = useTabTap();
   const item = (tab: Tab) => (
     <RailLink
@@ -124,10 +122,9 @@ export function SideRail({ className }: { className?: string }) {
           </span>
         </span>
         {TRAILING_TABS.map(item)}
-        <MoreMenu variant="rail" active={isMoreRoute(pathname)} />
         <div className="mt-auto flex flex-col items-center gap-3">
           <KeysButton />
-          <MeTab variant="rail" active={active === ME_TAB.key} onTap={onTap} />
+          <MeTab active={active === ME_TAB.key} onTap={onTap} />
         </div>
       </nav>
     </TooltipProvider>

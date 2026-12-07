@@ -68,3 +68,67 @@ describe("useNavHistoryTracker", () => {
     window.sessionStorage.removeItem("ca:nav-stack");
   });
 });
+
+/**
+ * WALK-2, RA-19 (8): a page pushed from a tab keeps that tab lit. The origin
+ * is recorded on push, kept on Back and reload, and dropped with its page.
+ */
+describe("the tab a pushed page was opened from", () => {
+  test("a bar tab's root lights itself, whatever came before", async () => {
+    const { originTab } = await import("./nav-history");
+    assert.equal(originTab("/cellars", ["/"], { "/": "home" }), "cellars");
+    assert.equal(originTab("/", ["/cellars"], {}), "home");
+  });
+
+  test("a push keeps the lit tab of the page it came from", async () => {
+    const { originTab } = await import("./nav-history");
+    // Home's Open rail → a cellar's bottles: Home stays lit, not Cellars.
+    assert.equal(originTab("/cellars/c1/items", ["/"], {}), "home");
+    // The avatar on Lists → Me → Friends: Lists stays lit throughout.
+    assert.equal(originTab("/me", ["/tier-lists"], {}), "lists");
+    assert.equal(
+      originTab("/friends", ["/tier-lists", "/me"], { "/me": "lists" }),
+      "lists",
+    );
+  });
+
+  test("a cold open lights the route's own tab; Back keeps the record", async () => {
+    const { originTab } = await import("./nav-history");
+    assert.equal(originTab("/cellars/c1/items", [], {}), "cellars");
+    assert.equal(originTab("/me", [], {}), "me");
+    const stack = ["/", "/wines/1", "/cellars/c1/items"];
+    const origins = {
+      "/wines/1": "home",
+      "/cellars/c1/items": "home",
+    } as const;
+    assert.equal(originTab("/wines/1", stack, origins), "home", "Back");
+    assert.equal(originTab("/cellars/c1/items", stack, origins), "home");
+  });
+
+  test("a page popped off the stack takes its origin with it", async () => {
+    const { nextNavOrigins } = await import("./nav-history");
+    const next = nextNavOrigins(
+      ["/", "/wines/1"],
+      { "/": "home", "/wines/1": "home" },
+      "/",
+    );
+    assert.deepEqual(next, { "/": "home" });
+  });
+
+  test("a stored origin that is not a tab is never read back", async () => {
+    const { litTabFor, recordNavigation } = await import("./nav-history");
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/", "/wines/1"]));
+    sessionStorage.setItem(
+      "ca:nav-origins",
+      JSON.stringify({ "/wines/1": "search", "/": 7 }),
+    );
+    // A retired key ("search") falls back to the route, and recording the
+    // next page writes back only real tabs.
+    assert.equal(litTabFor("/wines/1"), undefined);
+    recordNavigation("/wines/2");
+    const stored = JSON.parse(sessionStorage.getItem("ca:nav-origins") ?? "{}");
+    assert.deepEqual(stored, {});
+    sessionStorage.clear();
+  });
+});

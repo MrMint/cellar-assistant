@@ -203,15 +203,25 @@ describe("app keys", () => {
     resetLayers();
   });
 
-  test("G chords go to their tab, G O opens More", () => {
+  test("G chords go to their tab (RA-20); G O, More's, is gone", () => {
     const chord = { armed: false };
     assert.equal(handleAppKey(key("g"), actions, chord), true);
     assert.equal(handleAppKey(key("l"), actions, chord), true);
     handleAppKey(key("G"), actions, chord);
     handleAppKey(key("c"), actions, chord);
     handleAppKey(key("g"), actions, chord);
-    handleAppKey(key("o"), actions, chord);
-    assert.deepEqual(calls, ["go /tier-lists", "go /cellars", "more"]);
+    assert.equal(handleAppKey(key("o"), actions, chord), false);
+    for (const k of ["h", "m", "p"]) {
+      handleAppKey(key("g"), actions, chord);
+      handleAppKey(key(k), actions, chord);
+    }
+    assert.deepEqual(calls, [
+      "go /tier-lists",
+      "go /cellars",
+      "go /",
+      "go /map",
+      "go /me",
+    ]);
   });
 
   test("single keys: / search, ? keys, N add, M map", () => {
