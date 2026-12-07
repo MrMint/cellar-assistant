@@ -28,6 +28,7 @@ import {
   AUTHORS_OF_CHIP,
   type AuthorChip,
   FEED_FILTERS,
+  FEED_RESET,
   type FeedAuthors,
   type FeedBurst,
   type FeedFilter,
@@ -73,7 +74,7 @@ type FeedArgs = {
 
 /**
  * The feed's paged read: `me.friendsFeed` for `args`, a page at a time; a
- * chip that changes `args` resets it (`feed.reset(next, { clear: true })`).
+ * chip that changes `args` resets it (`feed.reset(next, FEED_RESET)`).
  */
 const useFeed = ({
   initialNodes,
@@ -187,10 +188,7 @@ export function FriendsFeed({
 
   const changeAuthor = (next: AuthorChip) => {
     setAuthor(next);
-    void feed.reset(
-      { authors: AUTHORS_OF_CHIP[next], kinds: [] },
-      { clear: true },
-    );
+    void feed.reset({ authors: AUTHORS_OF_CHIP[next], kinds: [] }, FEED_RESET);
   };
 
   return (
@@ -284,10 +282,7 @@ export function ActivityFeed({
   const changeChip = (next: ActivityChip) => {
     if (next === chip) return;
     setChip(next);
-    void feed.reset(
-      { authors: "ALL", kinds: KINDS_OF_CHIP[next] },
-      { clear: true },
-    );
+    void feed.reset({ authors: "ALL", kinds: KINDS_OF_CHIP[next] }, FEED_RESET);
   };
 
   return (

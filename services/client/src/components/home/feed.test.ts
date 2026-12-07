@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   BURST_WINDOW_MS,
+  FEED_RESET,
   type FeedNode,
   feedEntriesFromNodes,
   filterBursts,
@@ -304,6 +305,60 @@ describe("bursts", () => {
     assert.equal(joined.length, 1);
     assert.equal(joined[0]?.entries.length, 3);
     assert.equal(joined[0]?.id, bursts(page1)[0]?.id);
+  });
+});
+
+describe("one thing more than once (W-11)", () => {
+  test("two pours of one bottle read 'had X twice', not 'X and X'", () => {
+    const [burst, ...rest] = bursts([
+      drank(SAM, 1, "Lagavulin"),
+      drank(SAM, 20, "Lagavulin"),
+    ]);
+    assert.equal(rest.length, 0);
+    assert.equal(
+      sentenceText(burst?.sentence ?? []),
+      "Sam Lee had Lagavulin twice",
+    );
+    assert.equal(burst?.detail, null);
+  });
+
+  test("three pours read '3 times'", () => {
+    const [burst] = bursts([
+      drank(SAM, 1, "Negroni"),
+      drank(SAM, 2, "Negroni"),
+      drank(SAM, 3, "Negroni"),
+    ]);
+    assert.equal(
+      sentenceText(burst?.sentence ?? []),
+      "Sam Lee had Negroni 3 times",
+    );
+  });
+
+  test("a burst with a repeat names each thing once", () => {
+    const [burst] = bursts([
+      drank(SAM, 1, "Lagavulin"),
+      drank(SAM, 2, "Negroni"),
+      drank(SAM, 3, "Lagavulin"),
+    ]);
+    assert.equal(sentenceText(burst?.sentence ?? []), "Sam Lee had 3 drinks");
+    assert.equal(burst?.detail, "Lagavulin ×2 and Negroni");
+  });
+});
+
+describe("a chip and back (W-10)", () => {
+  test("a chip reset clears what is held and reads past the cache", () => {
+    assert.deepEqual(FEED_RESET, { clear: true, fresh: true });
+  });
+
+  test("an event two pages both hold is one row", () => {
+    const newest = added(SAM, 1, "Barolo");
+    const older = reviewed(ANA, 400, "Pliny", 4);
+    const entries = feedEntriesFromNodes([newest, older, newest], VIEWER);
+    assert.equal(entries.length, 2);
+    assert.deepEqual(
+      bursts([newest, older, newest]).map((b) => b.entries.length),
+      [1, 1],
+    );
   });
 });
 

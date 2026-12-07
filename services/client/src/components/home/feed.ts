@@ -90,11 +90,29 @@ const drinkContext = (node: FeedNode, viewerId: string | null): string => {
 };
 
 /** The feed's nodes as entries, skipping any whose edge the server nulled. */
+/**
+ * How a chip resets the feed (W-10): drop the rows held and read the first
+ * page from the network. A page graphcache kept from an earlier visit with
+ * the same arguments is stale by every event since, so "back to All" used to
+ * show a list missing its newest rows.
+ */
+export const FEED_RESET = { clear: true, fresh: true } as const;
+
+/**
+ * Each event once, in the order given: pages are merged by id, so an event a
+ * page boundary or a re-read hands back twice is one row, never two.
+ */
 export const feedEntriesFromNodes = (
   nodes: readonly FeedNode[],
   viewerId: string | null,
-): FeedEntry[] =>
-  nodes.flatMap((node): FeedEntry[] => {
+): FeedEntry[] => {
+  const seen = new Set<string>();
+  const unique = nodes.filter((node) => {
+    if (seen.has(node.id)) return false;
+    seen.add(node.id);
+    return true;
+  });
+  return unique.flatMap((node): FeedEntry[] => {
     const entry = activityEntryFromNode(node, viewerId);
     if (entry === null) return [];
     const list = node.tierListItem?.tierList ?? null;
@@ -118,6 +136,7 @@ export const feedEntriesFromNodes = (
       },
     ];
   });
+};
 
 /** One piece of a sentence: plain words, or a name that links somewhere. */
 export type Token = {
@@ -157,13 +176,38 @@ const score = (value: number | null): string | null =>
 const countOf = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-/** "Barolo, Pliny the Elder and 2 more". */
+/**
+ * Each thing once, newest first, with how many times it appears: a burst of
+ * two pours of one bottle names it once (W-11), "Barolo ×2".
+ */
+const distinctNames = (
+  entries: readonly ActivityEntry[],
+): { name: string; times: number }[] => {
+  const seen = new Map<string, { name: string; times: number }>();
+  for (const entry of entries) {
+    const hit = seen.get(entry.itemName);
+    if (hit === undefined) {
+      seen.set(entry.itemName, { name: entry.itemName, times: 1 });
+    } else {
+      hit.times += 1;
+    }
+  }
+  return Array.from(seen.values());
+};
+
+/** "Barolo, Pliny the Elder ×2 and 2 more" — each thing named once. */
 const namesLine = (entries: readonly ActivityEntry[]): string => {
-  const names = entries.slice(0, BURST_NAMES).map((entry) => entry.itemName);
-  const more = entries.length - names.length;
+  const distinct = distinctNames(entries);
+  const names = distinct
+    .slice(0, BURST_NAMES)
+    .map(({ name, times }) => (times > 1 ? `${name} ×${times}` : name));
+  const more = distinct.length - names.length;
   if (more > 0) return `${names.join(", ")} and ${more} more`;
   return joinNames(names, names.length);
 };
+
+/** "twice", "3 times". */
+const timesWord = (n: number): string => (n === 2 ? "twice" : `${n} times`);
 
 const sentenceOf = (burst: {
   entries: readonly FeedEntry[];
@@ -240,6 +284,18 @@ const sentenceOf = (burst: {
       };
     }
     case "drank": {
+      if (many && distinctNames(all).length === 1) {
+        return {
+          sentence: [
+            who,
+            { text: first.made ? " made " : " had " },
+            thing,
+            { text: ` ${timesWord(n)}` },
+          ],
+          detail: null,
+          href: entry.itemHref,
+        };
+      }
       if (many) {
         return {
           sentence: [who, { text: ` had ${countOf(n, "drink", "drinks")}` }],
