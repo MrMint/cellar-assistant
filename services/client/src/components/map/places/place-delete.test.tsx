@@ -47,7 +47,9 @@ const { Client, Provider, fetchExchange } = await import("urql");
 const { AppRouterContext } = await import(
   "next/dist/shared/lib/app-router-context.shared-runtime"
 );
-const { resetLayers } = await import("@/components/app/overlays/layers");
+const { onOverlayEntry, resetLayers } = await import(
+  "@/components/app/overlays/layers"
+);
 const { PlaceReviewPanel } = await import("./PlaceReviewPanel");
 
 const answer: typeof fetch = async () =>
@@ -73,6 +75,27 @@ const router = {
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Wait for `found` to return something, polling, rather than for a fixed
+ * time: a fixed wait failed under the full suite's load (F-37). The limit
+ * is only how long to give up after.
+ */
+const waitFor = async <T,>(
+  found: () => T | null | undefined | false,
+  what: string,
+  limitMs = 10_000,
+): Promise<T> => {
+  const deadline = Date.now() + limitMs;
+  for (;;) {
+    const value = found();
+    if (value !== null && value !== undefined && value !== false) return value;
+    if (Date.now() > deadline) {
+      assert.fail(`${what} within ${limitMs} ms: ${log.join(", ")}`);
+    }
+    await wait(10);
+  }
+};
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -119,12 +142,26 @@ test("Delete lands on /map after the confirm sheet has taken its entry off", asy
       </Provider>
     </AppRouterContext.Provider>,
   );
-  await wait(20);
-  click(buttonNamed(container, "Delete"), "the panel's Delete");
-  await wait(50);
-  const sheet = document.querySelector('[role="alertdialog"]');
-  click(sheet && buttonNamed(sheet, "Delete"), "the sheet's Delete");
-  await wait(200);
+  click(
+    await waitFor(() => buttonNamed(container, "Delete"), "the panel's Delete"),
+    "the panel's Delete",
+  );
+  const sheet = await waitFor(
+    () => document.querySelector('[role="alertdialog"]'),
+    "the confirm sheet",
+  );
+  // The sheet has pushed its history entry: what the old 50 ms stood for.
+  await waitFor(() => onOverlayEntry(), "the sheet's history entry");
+  click(
+    await waitFor(() => buttonNamed(sheet, "Delete"), "the sheet's Delete"),
+    "the sheet's Delete",
+  );
+  await waitFor(
+    () =>
+      log.includes("replace:/map") &&
+      log.includes("notify:Deleted Corner Wine Room"),
+    "the toast and the move to /map",
+  );
 
   assert.ok(
     log.includes("notify:Deleted Corner Wine Room"),
