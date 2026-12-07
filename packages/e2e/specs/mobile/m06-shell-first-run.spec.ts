@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "../../fixtures/mobile.ts";
+import { visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * Wave A "shell" at 390x844: the IA mapping (D1), re-tap to root (X01),
@@ -126,7 +127,10 @@ test("a brand-new account: lands Home, has My Cellar, and every empty screen off
     ).toBeVisible();
 
     await page.goto("/tier-lists");
-    await expect(page.getByText(/Nothing ranked yet/)).toBeVisible();
+    // F-24: the streamed hidden twin holds the same copy for a moment.
+    await expect(
+      visibleOnly(page.getByText(/Nothing ranked yet/)).first(),
+    ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Yours" }).getByRole("button", {
         name: "New list",

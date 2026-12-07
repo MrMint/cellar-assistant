@@ -1,6 +1,6 @@
 import { unique } from "../../fixtures/data.ts";
 import { edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * K2 · To finish on a phone (H-13: /needs-details redirects to /to-finish) (390x844, Capture-Place 08 to 15): a saved
@@ -72,7 +72,11 @@ test("To finish lists the draft, filters it, and finishes it with an Undo", asyn
   await expect(page).toHaveURL(/\/to-finish(\?|$)/);
   await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
 
-  const row = page.locator('[data-slot="draft-row"]', { hasText: name });
+  // F-24: a hidden streamed twin of the list is in the DOM for a moment;
+  // count only the row a person can see.
+  const row = visibleOnly(
+    page.locator('[data-slot="draft-row"]', { hasText: name }),
+  );
   await expect(row).toBeVisible();
   await expect(row).toContainText(/Needs winery/);
 
@@ -94,7 +98,9 @@ test("To finish lists the draft, filters it, and finishes it with an Undo", asyn
   await expect(sheet.getByRole("button", { name: "Not now" })).toBeVisible();
 
   // Every need filled, so the Save completes the draft.
-  await sheet.getByRole("combobox", { name: "Brand" }).fill("M22 Cellars");
+  // F-23 (fx-fin): the maker field says the kind's own word, Winery for a
+  // wine, never Brand.
+  await sheet.getByRole("combobox", { name: "Winery" }).fill("M22 Cellars");
   await sheet.getByLabel("Style").selectOption({ index: 1 });
   await sheet.getByLabel("Strength").fill("13.5");
   await sheet.getByRole("button", { name: "No vintage" }).click();
