@@ -89,7 +89,7 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   await expect(dialog.getByText("Set a new display image")).toBeVisible();
   // The file input stays as the fallback beside the viewfinder.
   await expect(
-    dialog.getByRole("button", { name: "Choose a photo" }),
+    dialog.getByRole("button", { name: "Choose from your photos" }),
   ).toBeVisible();
 
   // Wait for the stream so `getScreenshot` has a frame (as 04b does).

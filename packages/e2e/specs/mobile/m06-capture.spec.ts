@@ -103,7 +103,11 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   );
   // N04 holds: a refused camera still offers the library.
   await expect(
-    page.getByRole("button", { name: /choose a photo|library/i }).first(),
+    page
+      .getByRole("button", {
+        name: /choose a photo|use a photo|choose from your photos|library/i,
+      })
+      .first(),
   ).toBeVisible({ timeout: 10_000 });
 
   await page.getByRole("button", { name: "Type it" }).tap();

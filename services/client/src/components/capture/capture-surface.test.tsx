@@ -296,7 +296,7 @@ describe("CaptureSurface (X06): the mode row", () => {
     );
     await render(<CaptureSurface type="WINE" mode="bottle" />);
     await settle();
-    assert.equal(checkedMode(), "Bottle");
+    assert.equal(checkedMode(), "Label");
     assert.equal(heading(), "Add a bottle");
   });
 

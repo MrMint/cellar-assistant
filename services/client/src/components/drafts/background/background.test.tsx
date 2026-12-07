@@ -106,6 +106,19 @@ describe("backgroundJobs", () => {
     assert.equal(pillLine(backgroundJobs(null, new Set(), NOW)), null);
   });
 
+  test("ADD-20: a camera counts only what started since it opened", () => {
+    // Opened at 11:59:15: r1 (11:59:00) and the settled reads are earlier.
+    const since = Date.parse("2026-11-27T11:59:15Z");
+    assert.deepEqual(
+      backgroundJobs(JOBS, new Set(), NOW, since).map((r) => r.id),
+      ["r2"],
+    );
+    assert.equal(
+      pillLine(backgroundJobs(JOBS, new Set(), NOW, since)),
+      "1 reading",
+    );
+  });
+
   test("the board's words", () => {
     assert.equal(jobTitle(job({})), "Reading a label");
     assert.equal(
