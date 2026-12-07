@@ -8,6 +8,7 @@ import {
   BRAND_PICKER_LIMIT,
   BrandPickerSearchQuery,
 } from "@/components/common/OnboardingWizard/queries";
+import { PRODUCER_TITLE } from "@/components/item/item-page-model";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   InputGroup,
@@ -36,6 +37,28 @@ interface BrandPickerProps {
   disabled?: boolean;
   /** H-134: the field's label; "Brand" unless it names something else. */
   label?: string;
+}
+
+/**
+ * The words the picker uses for what it holds, from its label (F-36, L19):
+ * a wine's "Winery" gets "Search or type a winery…", a listbox named
+ * "Wineries" and "will be added as a new winery". A label with no known
+ * plural takes an "s".
+ */
+export function pickerWords(label: string): {
+  placeholder: string;
+  listLabel: string;
+  newNote: (name: string) => string;
+} {
+  const noun = label.toLowerCase();
+  const many =
+    Object.values(PRODUCER_TITLE).find((title) => title.one === label)?.many ??
+    `${label}s`;
+  return {
+    placeholder: `Search or type a ${noun}…`,
+    listLabel: many,
+    newNote: (name) => `“${name}” will be added as a new ${noun}.`,
+  };
 }
 
 /**
@@ -68,6 +91,7 @@ export function BrandPicker({
   const inputId = `${id}-input`;
   const listId = `${id}-list`;
   const noteId = `${id}-note`;
+  const words = pickerWords(label);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [inputValue, setInputValue] = useState(value);
   const [term, setTerm] = useState("");
@@ -191,7 +215,7 @@ export function BrandPicker({
                   : undefined
               }
               autoComplete="off"
-              placeholder="Search or type a brand…"
+              placeholder={words.placeholder}
               disabled={disabled}
               value={inputValue}
               onChange={(event) => {
@@ -257,7 +281,7 @@ export function BrandPicker({
             <div
               id={listId}
               role="listbox"
-              aria-label="Brands"
+              aria-label={words.listLabel}
               className="flex max-h-75 flex-col overflow-y-auto"
             >
               {options.map((option, index) => (
@@ -284,7 +308,7 @@ export function BrandPicker({
       </Popover>
       {showNewBrandNote && (
         <FieldDescription id={noteId} className="break-words">
-          “{trimmedInput}” will be added as a new brand.
+          {words.newNote(trimmedInput)}
         </FieldDescription>
       )}
       {showNewBrandNote && options.length === 0 && !disabled && (

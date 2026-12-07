@@ -46,6 +46,7 @@ import {
   wineVariety,
 } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
+import { STAGE_CONNECT_TIMEOUT_MS } from "./fixtures/lib/db.ts";
 import { pinId, waitForStarterCellars } from "./seed-accounts.ts";
 
 const DATABASE_URL =
@@ -140,8 +141,23 @@ const insertReferenceRows = (
   }
 };
 
+/**
+ * The seed's Postgres handle. It waits as long for a connection as the
+ * fixture stages do (F-38, FI-15): `createDb`'s 5 s is the service pool's,
+ * and `db:seed` runs right after the stack restarts, when a connect under
+ * load took longer and the seed gave up.
+ */
+export const seedDb = (
+  url: string = DATABASE_URL,
+): ReturnType<typeof createDb> => {
+  const db = createDb(url);
+  // pg's Pool reads this at each connect; set before the first query.
+  db.$client.options.connectionTimeoutMillis = STAGE_CONNECT_TIMEOUT_MS;
+  return db;
+};
+
 const seedReferenceData = async (): Promise<void> => {
-  const db = createDb(DATABASE_URL);
+  const db = seedDb();
   try {
     const data = loadReferenceData();
     console.log("[seed] reference data:");
@@ -249,7 +265,7 @@ const pinName = async (
 const seedTestAccounts = async (): Promise<void> => {
   await waitForAuth();
   console.log("[seed] test accounts:");
-  const db = createDb(DATABASE_URL);
+  const db = seedDb();
   try {
     const moved: string[] = [];
     for (const account of TEST_ACCOUNTS) {
@@ -293,4 +309,5 @@ const main = async (): Promise<void> => {
   console.log("[seed] done");
 };
 
-await main();
+// Run as a script (`node scripts/seed.ts`), not when a test imports it.
+if (import.meta.main) await main();
