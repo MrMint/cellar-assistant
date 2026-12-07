@@ -104,7 +104,7 @@ export function ItemHero({
           <p data-slot="item-subtitle" className="t-body text-ink-2">
             {producer !== null && (
               <Link
-                href={`/brands/${producer.brandId}`}
+                href={`/makers/${producer.brandId}`}
                 underline="hover"
                 className="text-ink-2"
               >

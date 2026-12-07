@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { MapDataItem, PlaceResult } from "../types";
 import {
   categoryWords,
+  clusteredInView,
   directionsOf,
   distanceWords,
   kindCounts,
@@ -45,6 +46,41 @@ describe("placeKind", () => {
         }),
       ),
     ).toBe("bar");
+  });
+});
+
+describe("In view agrees with the pins (F-12, FR-6)", () => {
+  // FI-5's viewport: two places drawn as pins, clusters of 26 and 37 in
+  // view, and one cluster outside it. The map shows 65 places in view.
+  const bounds = { north: 43.1, south: 43.0, east: -89.3, west: -89.5 };
+  const cluster = (
+    id: number,
+    count: number,
+    coordinates: [number, number],
+  ): MapDataItem => ({
+    is_cluster: true,
+    cluster_id: id,
+    cluster_count: count,
+    cluster_center: { coordinates },
+  });
+  const items: MapDataItem[] = [
+    place("a", "cafe", [-89.4, 43.05]),
+    place("b", "wine_bar", [-89.41, 43.06]),
+    cluster(1, 26, [-89.45, 43.02]),
+    cluster(2, 37, [-89.35, 43.08]),
+    cluster(3, 50, [-88, 43.05]),
+  ];
+
+  it("counts the places folded into clusters in view, not those outside", () => {
+    expect(clusteredInView(items, bounds)).toBe(63);
+    expect(
+      placesInView(items, bounds).length + clusteredInView(items, bounds),
+    ).toBe(65);
+  });
+
+  it("counts every cluster while the bounds are unknown, and none without clusters", () => {
+    expect(clusteredInView(items, null)).toBe(113);
+    expect(clusteredInView(items.slice(0, 2), bounds)).toBe(0);
   });
 });
 

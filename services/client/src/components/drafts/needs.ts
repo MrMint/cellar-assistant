@@ -257,7 +257,12 @@ export const rowOf = (draft: Draft): DraftRow => {
   };
 };
 
-/** Each need's count over the rows, most first, zeros left out. */
+/**
+ * Each need's count over the rows, zeros left out, in the chips' own fixed
+ * order (Name, Maker, Style, Strength, Origin, Vintage). F-22 (W-8): never by
+ * count — a save changes the counts, and the chips must not move under the
+ * thumb.
+ */
 export const needCounts = (
   rows: readonly DraftRow[],
 ): { need: Need; count: number }[] => {
@@ -268,8 +273,7 @@ export const needCounts = (
   const order = Object.keys(NEED_CHIP) as Need[];
   return order
     .map((need) => ({ need, count: counts.get(need) ?? 0 }))
-    .filter((entry) => entry.count > 0)
-    .sort((a, b) => b.count - a.count);
+    .filter((entry) => entry.count > 0);
 };
 
 /** "50 bottles", "1 bottle". */

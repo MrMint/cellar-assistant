@@ -42,7 +42,7 @@ const items: Model = {
 };
 const brands: Model = {
   section: "brands",
-  label: "Brands",
+  label: "Makers",
   rows: rows("Brand", 2),
   total: 2,
   totalIsLowerBound: false,
@@ -60,7 +60,7 @@ describe("SearchSections", () => {
     );
     const text = textOf(html);
     assert.match(text, /Drinks\s*200\+/);
-    assert.match(text, /Brands\s*2/);
+    assert.match(text, /Makers\s*2/);
     assert.match(text, /Item 2/);
     // The fourth to sixth rows are there from md only; the seventh never.
     assert.match(

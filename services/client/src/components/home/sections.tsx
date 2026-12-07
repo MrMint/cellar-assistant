@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { cache, type ReactNode } from "react";
 import { ICON_STROKE, Ranked } from "@/components/app/icons";
 import { PersonRow } from "@/components/app/parts/PersonRow";
+import { localDay } from "@/components/item/freshness";
 import {
   type NearbyPlace,
   nearbyPlacesFromNodes,
@@ -245,8 +246,11 @@ export async function ContinueSectionServer() {
   const bottles = openBottlesFromNodes(
     data?.me?.openBottles.edges.map((edge) => edge.node) ?? [],
   );
+  // After the reads, which waited for the request (F-25): the clock is safe.
+  const now = Date.now();
   const sealed = sealedSoonFromNodes(
     soonData?.me?.drinkSoon.edges.map((edge) => edge.node) ?? [],
+    localDay(new Date(now)),
   );
   if (bottles.length === 0 && sealed.length === 0) return null;
   return (
@@ -254,7 +258,7 @@ export async function ContinueSectionServer() {
       bottles={bottles}
       total={data?.me?.openBottles.totalCount ?? bottles.length}
       sealed={sealed}
-      serverNow={Date.now()}
+      serverNow={now}
     />
   );
 }

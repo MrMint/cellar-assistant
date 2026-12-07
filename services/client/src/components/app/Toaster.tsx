@@ -48,6 +48,18 @@ export const DESKTOP_TOAST_OFFSET =
 export const TOAST_ACTION_CLASS =
   "t-head !h-11 !min-w-11 !rounded-sm !border !border-toast-act !bg-transparent !px-3 !text-toast-act";
 
+/**
+ * Desktop: 460 wide, and shifted right by half the 88 rail (`w-22`), so it
+ * centres on the content column as `ui/dialog` does (W-17). Inline, because
+ * sonner's own unlayered `[data-sonner-toaster] { margin: 0 }` beats any
+ * Tailwind utility (`md:ml-11` lost to it, and the toast centred on the
+ * viewport).
+ */
+export const DESKTOP_TOASTER_STYLE = {
+  "--width": "460px",
+  marginLeft: "2.75rem",
+} as CSSProperties;
+
 /** A sheet taller than this share of the screen sends the toast to the top. */
 export const TALL_SHEET = 0.7;
 
@@ -107,14 +119,14 @@ export function Toaster() {
       // ui/sonner's own classes, plus the one that lets a toast be tapped
       // while a modal holds `body` at `pointer-events: none`. From `md` the
       // toaster is shifted by half the rail, so it centres on the content.
-      className={`toaster group ${TOASTER_CLASS} md:ml-11`}
+      className={`toaster group ${TOASTER_CLASS}`}
       position={position}
       offset={offset}
       mobileOffset={offset}
       visibleToasts={1}
       gap={8}
       toastOptions={{ classNames: { actionButton: TOAST_ACTION_CLASS } }}
-      style={desktop ? ({ "--width": "460px" } as CSSProperties) : undefined}
+      style={desktop ? DESKTOP_TOASTER_STYLE : undefined}
     />
   );
 }

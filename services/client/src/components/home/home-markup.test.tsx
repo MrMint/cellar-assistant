@@ -445,3 +445,77 @@ describe("NearbySection (D14)", () => {
     assert.equal(render(<NearbySection />), "");
   });
 });
+
+/**
+ * L41, W-1, FI-2: Me is reachable on a phone. Every tab root closes its
+ * header with the avatar, a link to /me hidden from `md` (the rail has Me).
+ */
+describe("Me on every phone tab root", () => {
+  const meLinks = (html: string) =>
+    [...html.matchAll(/<a\b[^>]*href="\/me"[^>]*>/g)].map((m) => m[0]);
+  const emptySeed = {
+    page: { rows: [], endCursor: null, hasNextPage: false, totalCount: 0 },
+    failure: null,
+  };
+  const sections = { MINE: emptySeed, FRIENDS: emptySeed, DISCOVER: emptySeed };
+
+  test("Home, Cellars, Lists and the map each draw one avatar link to /me", async () => {
+    const { Cellars } = await import("../cellar/Cellars");
+    const { TierListsPage } = await import("../tier-list/TierListsPage");
+    const { MapMeAvatar } = await import(
+      "@/app/(authenticated)/map/(canvas)/MapMeAvatar"
+    );
+    const roots = {
+      home: render(<TodayHeader displayName="Riley Park" />),
+      cellars: render(<Cellars userId="me" sections={sections as never} />),
+      lists: render(<TierListsPage sections={sections as never} />),
+      map: render(<MapMeAvatar />),
+    };
+    for (const [root, html] of Object.entries(roots)) {
+      const links = meLinks(html);
+      assert.equal(links.length, 1, root);
+      assert.match(links[0] ?? "", /data-slot="me-avatar"/, root);
+      assert.match(links[0] ?? "", /aria-label="Me"/, root);
+      assert.match(links[0] ?? "", /\bmd:hidden\b/, root);
+    }
+  });
+});
+
+/** W-2, FI-3: /me is a pushed page on a phone, with Back to Home cold. */
+describe("/me on a phone", () => {
+  test("draws Back, phone only", async () => {
+    const { MeBack } = await import("@/app/(authenticated)/me/MeBack");
+    const html = render(<MeBack />);
+    assert.match(html, /aria-label="Back"/);
+    assert.match(html, /data-slot="app-bar"[^>]*class="[^"]*\bmd:hidden\b/);
+  });
+});
+
+/** FI-7, FI-8: the tab bar as kit-rules draws it (Q-16). */
+describe("the phone tab bar", () => {
+  test("the lit tab's sel pill has an inset ink ring and a bold label", async () => {
+    const { TabBar } = await import("../app/TabBar");
+    const html = render(<TabBar />);
+    const lit = html.match(/<a\b[^>]*aria-current="page"[^>]*>[\s\S]*?<\/a>/);
+    assert.ok(lit, "a lit tab");
+    assert.match(lit[0], /href="\/"/, "Home on /");
+    assert.match(lit[0], /class="[^"]*\bfont-bold\b/);
+    const pill = lit[0].match(/data-slot="tab-pill"[^>]*class="([^"]*)"/);
+    for (const c of ["bg-sel", "ring-1", "ring-ink", "ring-inset"]) {
+      assert.ok(pill?.[1]?.split(" ").includes(c), c);
+    }
+    const pills = [
+      ...html.matchAll(/data-slot="tab-pill"[^>]*class="([^"]*)"/g),
+    ];
+    assert.equal(pills.length, 4);
+    assert.equal(pills.filter((m) => m[1]?.includes("ring-ink")).length, 1);
+  });
+
+  test("Cellars draws the kit's shelves glyph", async () => {
+    const { TabBar } = await import("../app/TabBar");
+    const html = render(<TabBar />);
+    const cellars = html.match(/<a\b[^>]*href="\/cellars"[^>]*>[\s\S]*?<\/a>/);
+    assert.match(cellars?.[0] ?? "", /M4 9h16M4 15h16M4 21h16/);
+    assert.doesNotMatch(cellars?.[0] ?? "", /lucide-warehouse/);
+  });
+});

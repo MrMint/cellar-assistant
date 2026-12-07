@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Cellar } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ShowMore } from "@/components/app/ShowMore";
+import { MeAvatar } from "@/components/app/TabBar";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { sectionPageSize } from "@/components/cellar-api/pagination";
 import {
@@ -165,9 +166,13 @@ export function Cellars({ userId, sections }: CellarsProps) {
     <div className="flex flex-col gap-6">
       <header className="flex min-h-11 items-center justify-between gap-3">
         <h1 className="t-title m-0 text-ink">Cellars</h1>
-        <Button asChild variant="outline">
-          <NewCellarLink>New cellar</NewCellarLink>
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button asChild variant="outline">
+            <NewCellarLink>New cellar</NewCellarLink>
+          </Button>
+          {/* Me on a phone (RA-18 (1), L41); the rail has it from `md`. */}
+          <MeAvatar className="-mr-1.5 md:hidden" />
+        </div>
       </header>
       <CellarSegments current="cellars" />
       {(["MINE", "FRIENDS", "DISCOVER"] as const).map((section) => (

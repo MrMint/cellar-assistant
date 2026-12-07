@@ -4,6 +4,7 @@ import { MapShell } from "@/components/map/core/MapShell";
 import { MapWrapper } from "@/components/map/core/MapWrapper";
 import { getGeolocationFromCookie } from "@/lib/geo-cookie/server";
 import { getServerUser } from "@/utilities/auth-server";
+import { MapMeAvatar } from "./MapMeAvatar";
 
 export const metadata: Metadata = { title: "Map" };
 
@@ -27,6 +28,7 @@ export default async function MapPage() {
       <Suspense fallback={<MapShell />}>
         <MapWrapper userId={user.id} cachedLocation={cachedLocation} />
       </Suspense>
+      <MapMeAvatar />
     </div>
   );
 }

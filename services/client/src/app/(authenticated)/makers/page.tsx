@@ -10,7 +10,7 @@ import { toPage } from "@/lib/paging/paged-connection";
 export const metadata: Metadata = { title: "Makers" };
 
 /**
- * `/makers` (L19, CEL-51, PAR-3): the makers index, A→Z. The first page is
+ * `/makers` (L19, CEL-51, PAR-3): the makers index, most items first (L39). The first page is
  * read here; the client pages on. `/brands` with no term redirects here.
  * A typed error from `brands` renders its message.
  */

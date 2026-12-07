@@ -173,6 +173,33 @@ const inside = (place: PlaceResult, bounds: MapBounds): boolean => {
 };
 
 /**
+ * How many places the map draws folded into clusters inside `bounds`: the sum
+ * of the in-view clusters' counts (F-12, FR-6). The list cannot name them (a
+ * cluster carries a count, not its places), but "In view" counts them, so the
+ * count agrees with the pins until 5B moves the renderer onto tiles (J-35).
+ */
+export function clusteredInView(
+  items: readonly MapDataItem[],
+  bounds: MapBounds | null | undefined,
+): number {
+  let count = 0;
+  for (const item of items) {
+    if (!("is_cluster" in item)) continue;
+    const [lng, lat] = item.cluster_center.coordinates;
+    if (
+      !bounds ||
+      (lat <= bounds.north &&
+        lat >= bounds.south &&
+        lng <= bounds.east &&
+        lng >= bounds.west)
+    ) {
+      count += item.cluster_count;
+    }
+  }
+  return count;
+}
+
+/**
  * The places the map shows inside `bounds` (clusters are counts, not
  * places), nearest the origin first when there is one.
  */
