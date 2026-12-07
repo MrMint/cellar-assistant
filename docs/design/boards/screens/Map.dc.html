@@ -769,6 +769,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .th .lbl,.dph .lbl,.hit-ph .lbl,.fth .lbl,.tray .lbl{width:100%;height:100%;background:none;border:0}
 /* controls drawn on the map follow the map look: an outline at 3:1 on the map's paper */
 .m-town,.m-stat{border-color:var(--mp-ctl-edge)}
+/* town chips hold 3:1 at their edge over any paint: a 2 px paper rim outside the ring, as the locate disc (A74); the row is 3 px taller each way so the rim is not clipped */
+.m-towns{height:50px;padding-top:3px;padding-bottom:3px;margin-top:-3px}
+.m-town{box-shadow:0 0 0 2px var(--mp-rim),var(--sh-map)}
 .m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),0 0 0 3px var(--mp-rim),var(--sh-map)}
 /* the one control standard (r6/CONTROLS-STANDARD.md): selected words are ink; pressed fills raised,
    a selected control stays sel while pressed, a switched-off tile stays unfilled */
@@ -2832,7 +2835,7 @@ hasFind: !isL, searching: !isL && !!s.q, meShow: !isL && !s.q,
 hasSum: !!sum, sumHead: sum ? sum.head : '', sumN: sum ? sum.n : '', hasAct: !!sum, actText: sum ? sum.actText : '', act: sum ? sum.act : this.noop, actGlyph: sum && sum.actText === 'Show list' ? PATH.list : PATH.pin,
 hasKinds: !isL && !q, hasBands: isL && ready,
 isListLoad: isL && s.phase === 'loading', isListEmpty: isL && s.phase === 'ready' && !!s.listEmpty,
-addPlace: this.addHere
+addPlace: this.door('Opens this list’s add sheet: search your places and the map, then place it · Tier-list')
 },
 isLoading: s.phase === 'loading', isError: s.phase === 'error',
 skel: [0, 1, 2, 3].map((i) => ({ key: 'k' + i, cls: '', delay: i * this.M.skeletonGap + 'ms' }))
@@ -2910,13 +2913,13 @@ qMeta: facts([p.cat, p.a || p.t, near ? p.dTxt : '', closed ? 'Closed' : '']),
 pMeta: facts([p.cat, p.town, closed ? 'Closed' : '']),
 hasKinds: !!(more.length || price), kinds: facts(more.concat(price ? [price] : [])),
 hasPhoto: !!ph, noPhoto: !ph, photo: ph, photoAlt: 'Photo of ' + p.n,
-// One solid button at most: "Rank it" on a place not ranked yet, else Directions, unless you are at the door.
+// One solid button at most (D10): "Add to a list" on a place not ranked yet, else Directions, unless you are at the door.
 closed: closed, canGo: !closed, dirCls: ranked && !atDoor ? 'solid' : 'ghost',
 ranked: ranked, unranked: !ranked,
 kCls: r ? 'k' + r.b : '', chip: r ? '#' + r.rank : '', band: r ? BAND[r.b] : '',
 rank: r ? '#' + r.rank : '', rtCls: r && r.rank >= 100 ? 'd3' : '',
 bandAria: r ? this.bandTxt(r) + ' in ' + LIST + '. Change band' : '',
-ofN: 'of ' + count(rk.total, PLACE),
+ofN: facts(['of ' + rk.total, LIST]),
 listHead: LIST,
 listSub: r ? facts([BAND[r.b], since]) : '',
 hasAvg: p.r != null, avgTxt: p.r != null ? p.r.toFixed(1) : '', avgSub: p.v ? '(' + p.v.toLocaleString('en-US') + ')' : '',

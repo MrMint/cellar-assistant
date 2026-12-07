@@ -136,3 +136,35 @@ R8-STANDARD applied. The camera dock is copied from Capture-Camera (L2-12, L3-18
 - **Lit tab.** The camera states draw no tab bar. The bar shows only on the cellar page behind the camera (`new-place-draft`, `to-finish`, `to-finish-empty`): Cellars is lit. ＋ is named "Add, into Home Cellar".
 - **More and Me.** The More and Me slots are gone; Me is the avatar on a tab root. The cellar page is pushed, so it has no avatar.
 - **Failure toast.** `photo-not-saved` says `Added, photo not saved · Try again`. Try again retries the upload in place and ends in `Photo saved` (lead ruling, R8 §4 amended). This replaces round 8's View.
+
+## Phase 5 (c) round (2026-12-06)
+
+This section overrides anything above that disagrees. It replaces these older lines: "`quick-add*`: the `+1 bottle`
+button", the `quick-add` and `quick-add-looks` rows (`+1 bottle`, `+1`), the `Cocktail bar · Here` example, the dedupe
+radius, `Back label` in the draft's controls, the in-flight sheet's row titles, the `to-finish` and `to-finish-empty`
+rows, and "Full form".
+
+- **One add-a-place form (Q-102).** `new-place*` and Places-Place `create` share their parts in one order: title and its
+  control, a pin line with the pin glyph, the name field ("Name of the place", no separate label), "Already on the
+  map?", the six kinds, "More kinds", the address row with "More details", the hint (centred), the primary at full
+  width. They differ only where the truth does: here the control is a back chevron (the form is a step inside the
+  picker sheet), the pin line says "Pinned · ±12 m" (no map to drag), and the primary is "Add and send" (adding also
+  sends the menu). "Full form" is gone: "More details" opens the same details form. The address is the nearest cast
+  address within 180 m of the pin, as Places-Place's lookup: 350 E Johnson St (The Gilded Lily is 35 m away).
+- **Disabled "Add and send"** is the raised fill with ink-3 words (D15, A68), never 40 % opacity.
+- **"Already on the map?" rows have no chevron (D9):** a tap picks that place and closes the sheet. The nearby check
+  counts your own pending place (D8), within 2 km, three at most.
+- **Which one? (quick-add, quick-add-looks).** The verb is "Add one more"; "+1" and "+1 bottle" are gone (L1-13).
+- **Distances.** No place in the cast is under 25 m from where you stand, so no row reads `Here`; The Gilded Lily reads
+  35 m.
+- **Back label** lives in the details form (Cellars-Bottles), not in the reopened draft.
+- **In-flight rows** are titled "Reading the label" and "Reading the menu".
+- **To finish (D7).** `to-finish` draws the cellar's To finish row only ("2 to finish", what waits, chevron); the To
+  finish page is Add-bottle's `to-finish` (RA-1: one place). The manifest pairs this step with `/to-finish`, as
+  Add-bottle's. `to-finish-empty` draws the cellar header with no row; the empty cellar is Cellars-Shelves'.
+- **Needs details folds into To finish and the bottle page (Q-103).** There is no Needs details list. What blocks a
+  bottle from landing (Which one?, an unknown kind, a failed photo) is a To finish row; a missing optional field (style,
+  strength, vintage) is asked on that bottle's page, in its check card. RA-1 and RA-11 make To finish the one place for
+  anything in flight; a second backlog beside it would split that. Job moved: working through many bottles' missing
+  fields in one pass (flagged for the lead).
+- **No map pins on this board,** so A65's rank-tag rule has nothing to change here.

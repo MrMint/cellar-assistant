@@ -84,6 +84,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .circ{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--on-glass);transition:transform var(--d-micro) var(--e-std)}
 .circ::before{content:'';position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:var(--glass)}
 .circ .ic{position:relative}
+.circ.wd{width:auto;padding:0 16px 0 8px;gap:2px}.circ.wd .t-head{position:relative}
 .pill{position:absolute;left:16px;top:64px;z-index:2;padding:3px 7px;border-radius:6px;background:var(--glass);color:var(--on-glass)}
 .pbody{display:flex;flex-direction:column;gap:16px;padding:0 16px 32px}
 .ttl{position:relative;z-index:1;display:flex;align-items:flex-start;gap:4px;margin-top:-52px}
@@ -113,6 +114,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .crow{width:100%;display:flex;align-items:center;gap:12px;min-height:52px;border-radius:8px}
 .crow>.ic{color:var(--glyph)}
 .crow>.ic.go{margin-left:auto}
+.mfrom{margin-top:-8px}.crow.mall{gap:8px;min-height:48px;margin-bottom:-8px;color:var(--ink);text-decoration:none}
 .wslot{width:40px;height:26px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--sel);color:var(--ink)}
 .mline{width:100%;display:flex;align-items:flex-start;gap:12px;min-height:56px;padding:8px 0;border-top:1px solid var(--hair)}
 .mline .pr{flex:none;padding-top:1px}
@@ -205,6 +207,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .ah .ibtn{margin-right:-10px}
 .akinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .akinds .kchip{padding:0 8px}
+.pinl{display:flex;align-items:center;gap:6px;color:var(--ink-2);margin:0}.pinl .ic{color:var(--glyph)}
+.amore{align-self:flex-start;margin:-6px 0 -6px -10px}
 .aaddr{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink-2)}
 .aaddr .tbtn{margin-left:auto;margin-right:-10px}
 
@@ -513,6 +517,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .th .lbl,.dph .lbl,.hit-ph .lbl,.fth .lbl,.tray .lbl{width:100%;height:100%;background:none;border:0}
 /* controls drawn on the map follow the map look: an outline at 3:1 on the map's paper */
 .m-town,.m-stat{border-color:var(--mp-ctl-edge)}
+/* town chips hold 3:1 at their edge over any paint: a 2 px paper rim outside the ring, as the locate disc (A74); the row is 3 px taller each way so the rim is not clipped */
+.m-towns{height:50px;padding-top:3px;padding-bottom:3px;margin-top:-3px}
+.m-town{box-shadow:0 0 0 2px var(--mp-rim),var(--sh-map)}
 .m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),0 0 0 3px var(--mp-rim),var(--sh-map)}
 /* the one control standard (r6/CONTROLS-STANDARD.md): selected words are ink; pressed fills raised,
    a selected control stays sel while pressed, a switched-off tile stays unfilled */
@@ -632,7 +639,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .hpin .hdisc{position:absolute;left:4px;top:4px;width:36px;height:36px;border-radius:18px;color:var(--mp-ink);box-shadow:0 0 0 3px var(--mp-ink),var(--sh-pin-on)}
 .dock.kbup .dbody.aform{overflow-y:auto;padding-bottom:0}
 .dock.kbup .aform>.btn.solid{position:sticky;bottom:0;box-shadow:0 12px 0 var(--card)}
-.dock.kbup .aform .aaddr,.dock.kbup .aform .hint{display:none}
+.dock.kbup .aform .aaddr,.dock.kbup .aform .hint,.dock.kbup .aform .amore{display:none}
 .field.foc{border-color:var(--act-ink);box-shadow:inset 0 0 0 1px var(--act-ink)}
 .field .caret{width:2px;height:22px;margin-left:-6px;background:var(--act-ink);flex:none}
 .btn[aria-busy="true"]{gap:8px}
@@ -774,7 +781,7 @@ a.r8row{text-decoration:none}
 <sc-if value="{{mp.isAdd}}" hint-placeholder-val="{{false}}">
 <div class="dbody aform">
 <div class="ah"><h2 class="t-title">Add a place</h2><button class="ibtn" aria-label="Cancel" onClick="{{ad.cancel}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
-<span class="t-cap sub">Drag the map to set the spot</span>
+<p class="pinl t-cap"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg>Drag the map to set the spot</p>
 <div class="field {{ad.nameCls}}"><input class="t-body" type="text" enterKeyHint="done" placeholder="Name of the place" aria-label="Name of the place" autoComplete="off" maxLength="200" value="{{ad.name}}" onChange="{{ad.onName}}"><sc-if value="{{ad.caret}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></div>
 <sc-if value="{{ad.nameBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if>
 <sc-if value="{{ad.checking}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8"></path></svg>Looking nearby</span></sc-if>
@@ -783,6 +790,7 @@ a.r8row{text-decoration:none}
 <button class="btn ghost t-head" onClick="{{ad.settle}}">It’s a new place</button></div></sc-if>
 <sc-if value="{{ad.clear}}" hint-placeholder-val="{{false}}"><span class="from t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{ad.clearTxt}}</span></sc-if>
 <div class="akinds" role="group" aria-label="Kind"><sc-for list="{{ad.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></button></sc-for></div>
+<button class="tbtn t-head amore" onClick="{{ad.moreKinds}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>More kinds</button>
 <sc-if value="{{ad.kindBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Pick a kind</span></sc-if>
 <div class="aaddr"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-cap line1">{{ad.addr}}</span><button class="tbtn t-head" onClick="{{ad.details}}">More details</button></div>
 <sc-if value="{{ad.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub hint" id="pp-ad-why">{{ad.hint}}</span></sc-if>
@@ -798,7 +806,7 @@ a.r8row{text-decoration:none}
 <main class="scr {{pg.sheetCls}} {{pg.atCls}}" ref="{{setScroller}}" aria-label="{{pg.name}}">
 <div class="pbar r8pbar">
 <sc-if value="{{pg.inSheet}}" hint-placeholder-val="{{false}}"><span class="hgrab" aria-hidden="true"></span></sc-if>
-<button class="circ" aria-label="{{pg.backAria}}" onClick="{{pg.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.backGlyph}}"></path></svg></button>
+<button class="circ {{pg.backCls}}" aria-label="{{pg.backAria}}" onClick="{{pg.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.backGlyph}}"></path></svg><sc-if value="{{pg.backWord}}" hint-placeholder-val="{{false}}"><span class="t-head">Map</span></sc-if></button>
 <span class="pbar-t" aria-hidden="true">{{pg.name}}</span>
 <button class="circ" aria-label="More for this place" onClick="{{pg.more}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
 </div>
@@ -822,7 +830,7 @@ a.r8row{text-decoration:none}
 <sc-if value="{{pg.hasAvg}}" hint-placeholder-val="{{true}}"><span class="avgm" aria-label="{{pg.avgAria}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{pg.avg}}</span><span class="t-cap num">{{pg.avgN}}</span></span></sc-if>
 </div>
 <sc-if value="{{pg.ranked}}" hint-placeholder-val="{{true}}"><button class="vrow" aria-haspopup="dialog" aria-label="{{pg.bandAria}}" onClick="{{pg.openBand}}"><span class="rk8 {{pg.bandCls}} {{pg.rtCls}}" aria-hidden="true">{{pg.rank}}</span><span class="vrow-t"><span class="t-head">{{pg.band}}</span><span class="t-cap sub num line1">{{pg.ofN}}</span></span></button></sc-if>
-<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><sc-if value="{{pg.canRank}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head nf" onClick="{{pg.rankIt}}">Add to a list</button></sc-if></div></sc-if>
+<sc-if value="{{pg.unranked}}" hint-placeholder-val="{{false}}"><div class="unr"><span class="t-body sub">Not ranked</span><sc-if value="{{pg.canRank}}" hint-placeholder-val="{{true}}"><button class="btn {{pg.rankCls}} t-head nf" onClick="{{pg.rankIt}}">Add to a list</button></sc-if></div></sc-if>
 </section>
 
 <section class="card adrc" aria-label="Address"><div class="adrw">
@@ -868,9 +876,9 @@ a.r8row{text-decoration:none}
 </sc-if>
 <sc-if value="{{pg.mFailed}}" hint-placeholder-val="{{false}}"><div class="mrow"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Couldn’t read that menu</span><button class="btn ghost t-head nf" onClick="{{pg.scanOpen}}">Try again</button></div></sc-if>
 <sc-if value="{{pg.mHasLines}}" hint-placeholder-val="{{false}}">
-<button class="crow" onClick="{{pg.viewPast}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="grow"><span class="t-cap sub">{{pg.mFrom}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<span class="t-cap sub mfrom">{{pg.mFrom}}</span>
 <div><sc-for list="{{pg.mTop}}" as="l" hint-placeholder-count="3"><button class="mline" onClick="{{l.tap}}"><span class="grow"><span class="t-head line1">{{l.name}}</span><sc-if value="{{l.hasWhy}}" hint-placeholder-val="{{true}}"><span class="why t-cap"><svg class="ic s14 {{l.whyCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{l.whyGlyph}}"></path></svg>{{l.why}}</span></sc-if></span><span class="t-head num pr">{{l.price}}</span></button></sc-for></div>
-<div class="acts"><button class="btn ghost t-head" onClick="{{pg.openMenu}}">{{pg.mAll}}</button></div>
+<a href="#" class="crow mall" onClick="{{pg.openMenu}}"><span class="t-head">{{pg.mAll}}</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
 </sc-if>
 </section></sc-if>
 <p class="t-micro muted foot {{pg.footCls}}">{{pg.foot}}</p>
@@ -881,10 +889,8 @@ a.r8row{text-decoration:none}
 <!-- ================================ MENU PAGE ================================ -->
 <sc-if value="{{is.menu}}" hint-placeholder-val="{{false}}">
 <main class="scr" ref="{{setScroller}}" aria-label="Menu">
-<header class="bar"><button class="ibtn" aria-label="{{mn.backAria}}" onClick="{{mn.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="grow"><h1 class="t-head">Menu</h1><span class="t-cap sub line1">{{mn.place}}</span></span></header>
+<header class="bar"><button class="ibtn" aria-label="{{mn.backAria}}" onClick="{{mn.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="grow"><h1 class="t-head">Menu</h1><span class="t-cap sub line1">{{mn.sub}}</span></span></header>
 <div class="pbody" style="gap: 0; padding-top: 4px">
-<button class="crow" onClick="{{mn.viewPast}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg><span class="grow"><span class="t-body">{{mn.from}}</span></span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
-<sc-if value="{{mn.sample}}" hint-placeholder-val="{{false}}"><p class="foot bnote t-cap">Board note · sample place and menu</p></sc-if>
 <sc-for list="{{mn.groups}}" as="g" hint-placeholder-count="2">
 <div class="ghead"><h2 class="t-micro">{{g.title}}</h2><span class="t-cap num">{{g.count}}</span></div>
 <sc-for list="{{g.lines}}" as="l" hint-placeholder-count="4"><button class="mline" onClick="{{l.tap}}"><span class="grow"><span class="t-head">{{l.name}}</span><span class="t-cap sub">{{l.note}}</span><sc-if value="{{l.hasWhy}}" hint-placeholder-val="{{true}}"><span class="why t-cap"><svg class="ic s14 {{l.whyCls}}" viewBox="0 0 24 24" aria-hidden="true"><path d="{{l.whyGlyph}}"></path></svg>{{l.why}}</span></sc-if></span><span class="t-head num pr">{{l.price}}</span></button></sc-for>
@@ -1005,7 +1011,7 @@ a.r8row{text-decoration:none}
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","ranked","ranked-pressed","sample","closed","mine","mine-menu","rejected","offline","noscan","noscan-more","scan-slow","scan-slow-more","scan-failed","scan-failed-more","map","link","drawer-load","drawer-error","gone","create","create-keys","create-busy","create-draft","details","details-noaddr","photo","sample-more","mine-more"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["page","ranked","ranked-pressed","sample","closed","mine","mine-menu","rejected","offline","noscan","noscan-more","scan-slow","scan-slow-more","scan-failed","scan-failed-more","map","link","card","drawer-load","drawer-error","gone","create","create-keys","create-busy","create-draft","details","details-noaddr","photo","sample-more","mine-more"],"default":"page"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Places · Place. The place page and what hangs off it: its menu, a menu scan started from it, the
 // map's quick look on one place, a map search that finds nothing, a link that opens one place on
 // the map, and adding or fixing a place of your own. The map, its markers and its Add a place sheet
@@ -1069,7 +1075,7 @@ if (/gastropub|bistro|grill/.test(c)) return GLYPH.food;
 return GLYPH[k];
 };
 
-const DOCK = { peek: 136, half: 334, list: 436, add: 468, addTall: 610, vh: 746 };
+const DOCK = { peek: 136, half: 334, list: 436, add: 500, addTall: 642, vh: 746 };
 const STRIP = { w: 358, h: 180 };
 // Nothing drawn on the map sits under the status bar: a mark's 44 px target starts below the 54 px safe area (A70).
 const SAFE_TOP = 76;
@@ -1278,7 +1284,10 @@ class Component extends DCLogic {
     if (start === 'noscan') s.noScan = true;
     if (start === 'scan-slow') { s.pid = SCAN.slow; s.scan = { pid: SCAN.slow, step: 1, slow: true }; }
     if (start === 'scan-failed') { s.pid = SCAN.failed; s.scan = { pid: SCAN.failed, failed: true }; }
-    if (start === 'map' || start === 'gone' || start === 'link') s.scr = 'map';
+    // Q-101: a shared link lands on the page (from 'link': no history, so back goes to the map at the place);
+    // `card` is the quick card the link used to land on, kept as the unranked card (D10).
+    if (start === 'link') s.from = 'link';
+    if (start === 'map' || start === 'gone' || start === 'card') s.scr = 'map';
     if (start === 'drawer-load' || start === 'drawer-error') {
       const cam = this.camFor(this.byId[VEN], DOCK.half);
       Object.assign(s, { scr: 'map', sel: VEN, order: this.orderAt(cam), cam });
@@ -1300,7 +1309,7 @@ class Component extends DCLogic {
     if (/-more$|-pressed$/.test(start)) [0, 80, 300].forEach((ms) => this.later(() => { if (this.scroller) this.scroller.scrollTop = this.scroller.scrollHeight; }, ms));
     start = start.replace(/-more$/, '');
     if (start === 'gone') this.later(() => this.toast('That place isn’t on the map anymore'), 300);
-    if (start === 'link') this.later(() => this.toMap(VEN), 500);
+    if (start === 'card') this.later(() => this.toMap(VEN), 500);
   }
 
   // ---- the map, as screens/Map draws it (RA-10) -------------------------------------------------
@@ -1922,7 +1931,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       love: () => { const on = !s.loved[p.i]; this.buzz(on ? 'success' : 'tick'); this.setState({ loved: Object.assign({}, s.loved, { [p.i]: on }) }); },
       hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) : '', avgN: p.rv ? '(' + p.rv.toLocaleString('en-US') + ')' : '',
       avgAria: p.ra ? 'Public rating ' + p.ra.toFixed(1) + ' from ' + (p.rv || 0) + ' reviews' : '',
-      ranked, unranked: !ranked, chip: '#' + rank, bandCls: 'k' + k, band, ofN: 'of ' + count(TOTAL, PLACE),
+      ranked, unranked: !ranked, chip: '#' + rank, bandCls: 'k' + k, band, ofN: facts(['of ' + TOTAL, LIST]),
       rank: '#' + rank, rtCls: rank >= 100 ? 'd3' : '', listCls: s.press === 'list' ? 'prs' : '', noPhoto: !(!!s.shot || !!p.p),
       pinCls: ranked ? 'k' + k : '', heroAt: 'translate(' + Math.round(195 - (p.x ?? MAPG.you[0])) + 'px, ' + Math.round(173 - (p.y ?? MAPG.you[1])) + 'px)',
       hasOff: isMine && !rej, offWhy: 'Share opens once it’s checked', atCls: /-more$|-pressed$/.test(this.props.start ?? '') ? 'at-foot' : '',
@@ -1937,7 +1946,8 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       share: () => { this.buzz('tick'); this.toast('Link copied'); },
       want: !!s.want[p.i], onAny: ranked || !!s.want[p.i], toWant: this.door('Opens Want to try · Shell-Me'),
       addPhoto: this.door('Opens the camera for a place photo · Capture-Place'),
-      backAria: inSheet ? 'Back to the map' : s.from === 'details' ? 'Back to the details' : 'Back', backGlyph: inSheet ? GL.down : GL.back,
+      backWord: s.from === 'link', backCls: s.from === 'link' ? 'wd' : '',
+      backAria: inSheet || s.from === 'link' ? 'Back to the map' : s.from === 'details' ? 'Back to the details' : 'Back', backGlyph: inSheet ? GL.down : GL.back,
       back: () => {
         this.buzz('tick');
         if (s.from === 'details') { this.setState({ scr: 'details' }); return; }
@@ -1971,12 +1981,11 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       }),
       scanStop: () => { this.buzz('tick'); this.scanSeq = 0; this.setState({ scan: null }); this.toast('Scan stopped'); },
       checkAgain: () => { this.buzz('tick'); const k2 = ++this.seq; this.scanSeq = k2; this.setState({ scan: { pid: p.i, step: 2 } }); this.later(() => { if (this.scanSeq === k2) { this.buzz('success'); this.setState({ scan: { pid: p.i, done: true } }); } }, TIME.match); },
-      viewScan: this.door('Opens the scan result · Places-Menus'),
+      viewScan: () => { this.buzz('tick'); this.setState({ scr: 'menu' }); },
       mHasLines: lines.length > 0 && !sc, mCount: String(lines.length), mFrom: lines.length ? facts(['From your scan', scanDate(p)]) : '',
-      viewPast: this.door('Opens the scan result · Places-Menus'),
       mTop: lines.filter((l) => l.why).slice(0, 3).map((l) => this.lineVals(l)),
-      mAll: 'All ' + lines.length + ' lines', openMenu: () => { this.buzz('tick'); this.setState({ scr: 'menu' }); },
-      footCls: p.sample ? 'bnote t-cap' : '', foot: p.sample ? 'Board note · sample place and menu' : isMine ? 'Added by you' : 'Place details from Google'
+      mAll: 'See the whole menu', openMenu: () => { this.buzz('tick'); this.setState({ scr: 'menu' }); },
+      footCls: '', foot: isMine ? 'Added by you' : 'Place details from Google'
     };
   }
   editMine() {
@@ -1997,8 +2006,8 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       const ls = p.lines.filter((l) => l.t === t);
       return { title, count: String(ls.length), lines: ls.map((l) => this.lineVals(l)) };
     }).filter((g) => g.lines.length);
-    return { place: p.n, sample: !!p.sample, from: facts(['From your scan', scanDate(p)]), groups, backAria: 'Back to ' + p.n,
-      back: () => { this.buzz('tick'); this.setState({ scr: 'page' }); }, viewPast: this.door('Opens the scan result · Places-Menus'),
+    return { place: p.n, sub: facts([p.n, 'Your scan ' + scanDate(p)]), groups, backAria: 'Back to ' + p.n,
+      back: () => { this.buzz('tick'); this.setState({ scr: 'page' }); },
       scan: () => { this.setState({ scr: 'page' }); this.openSheet('scan'); } };
   }
   rowVals(p, i, tap) {
@@ -2081,7 +2090,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
         name: p.n, photo: p.p || '', hasPhoto: !!p.p, noPhoto: !p.p, glyph: GL[kindOf(p)], closed: p.st === 'CLOSED_PERMANENTLY', open: p.st !== 'CLOSED_PERMANENTLY',
         meta: facts([label('place_type', p.c[0]), p.a, shortDist(p.d), p.st === 'CLOSED_PERMANENTLY' ? 'Closed' : '']), acts: this.actsOf(p, s), heartCls: s.loved[p.i] ? 'on' : '', loved: !!s.loved[p.i],
         love: () => { const on = !s.loved[p.i]; this.buzz(on ? 'success' : 'tick'); this.setState({ loved: Object.assign({}, s.loved, { [p.i]: on }) }); },
-        isMine: p.i === 'mine', ranked: k > 0, unranked: !k, chip: '#' + rank, bandCls: 'k' + k, band, rank: '#' + rank, rtCls: rank >= 100 ? 'd3' : '', ofN: 'of ' + count(TOTAL, PLACE),
+        isMine: p.i === 'mine', ranked: k > 0, unranked: !k, chip: '#' + rank, bandCls: 'k' + k, band, rank: '#' + rank, rtCls: rank >= 100 ? 'd3' : '', ofN: facts(['of ' + TOTAL, LIST]),
         bandAria: k ? 'Rank ' + rank + ', ' + band + '. Change the band' : '', openBand: () => this.openSheet('band'), addList: this.door('Opens Add to a list · Social-Lists'),
         hasAvg: !!(p.ra && p.rv), avg: p.ra ? p.ra.toFixed(1) : '', avgN: p.rv ? '(' + p.rv.toLocaleString('en-US') + ')' : '', avgAria: p.ra ? 'Public rating ' + p.ra.toFixed(1) : '',
         directions: this.door(p.a ? 'Opens directions in Maps · outside the app' : 'Opens Maps at the pin · outside the app'), dirWord: p.a ? 'Directions' : 'Directions to the pin', addPhoto: this.door('Opens the camera for a place photo · Capture-Place'),
@@ -2140,7 +2149,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
     return Object.assign(c, {
       cancel: () => { this.buzz('tick'); clearTimeout(this.checkT1); clearTimeout(this.checkT2); this.setState({ adding: false, f: null }); },
       addr: f.noAddr ? 'No address here' : [f.street, f.city].filter(Boolean).join(', '),
-      details: () => { this.buzz('tick'); this.setState({ scr: 'details' }); },
+      details: () => { this.buzz('tick'); this.setState({ scr: 'details' }); }, moreKinds: () => this.openSheet('kinds'),
       submit: () => { if (c.blocked || f.busy) { this.buzz('refuse'); return; } this.addPlace(); },
       busy: f.busy ? 'true' : 'false', isBusy: !!f.busy, caret: !!s.kb, nameCls: (c.nameCls || '') + (s.kb ? ' foc' : '')
     });

@@ -182,7 +182,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 /* ---- buttons (kit): solid teal is the page's one primary; ghost keeps an edge-2 outline; text buttons are act-ink */
 .btn{height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:6px;white-space:nowrap}
 .btn.solid{background:var(--act);color:var(--on-act)}
-.btn.solid.off{opacity:.4;cursor:default}
+.btn.solid.off{opacity:1;background:var(--raised);border-color:var(--edge);color:var(--ink-3);cursor:default} /* D15: raised fill, ink-3 words, never an opacity */
 .btn.ghost{border:1px solid var(--edge-2);color:var(--ink)}
 .btn.ghost.on{background:var(--sel);border-color:var(--ink)}
 .btn.wide{width:100%}
@@ -303,6 +303,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .m-towns{position:absolute;left:12px;right:12px;top:12px;z-index:3;height:44px;display:flex;gap:8px}
 .m-town{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 10px;border-radius:6px;background:var(--mp-glass);border:1px solid var(--mp-ctl-edge);box-shadow:var(--sh-map);color:var(--mp-ink);white-space:nowrap}
 .m-town .ic,.m-town .num{color:var(--mp-sub)}
+/* town chips: a 2 px paper rim outside the ring holds 3:1 over any paint (A74) */
+.m-town{box-shadow:0 0 0 2px var(--mp-rim),var(--sh-map)}
 .m-stat{position:absolute;left:50%;top:12px;z-index:3;height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;transform:translateX(-50%);white-space:nowrap;border-radius:6px;background:var(--mp-glass);border:1px solid var(--mp-ctl-edge);box-shadow:var(--sh-map);color:var(--mp-ink)}
 .m-wait{width:8px;height:8px;flex:none;border-radius:4px;background:var(--mp-sub)}
 .m-ctl{position:absolute;right:16px;bottom:24px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -660,7 +662,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 </div>
 <sc-if value="{{add.found}}" hint-placeholder-val="{{false}}">
 <div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span>
-<a href="#" class="lrow" aria-label="{{add.foundAria}}" onClick="{{door.found}}"><span class="lead well" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{add.foundGlyph}}"></path></svg></span><span class="ptx"><span class="t-row">{{add.foundName}}</span><span class="t-cap line1 num">{{add.foundMeta}}</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+<a href="#" class="lrow" aria-label="{{add.foundAria}}" onClick="{{door.found}}"><span class="lead well" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{add.foundGlyph}}"></path></svg></span><span class="ptx"><span class="t-row">{{add.foundName}}</span><span class="t-cap line1 num">{{add.foundMeta}}</span></span></a>
 <button class="btn ghost t-head" style="align-self: flex-start" onClick="{{door.isNew}}">It’s a new place</button>
 </div>
 </sc-if>
@@ -1834,7 +1836,7 @@ const sortWord = (SORTS.find((x) => x[0] === s.sort) || SORTS[0])[1];
 const list = isL ? (s.listEmpty ? EMPTY_LIST.name : LIST) : '';
 const pn = {
 aria: isL ? list + ', map' : 'Places',
-hasBack: isL || s.planOn, backAria: isL ? 'Back to ' + list : 'Back to the places', back: this.noop,
+hasBack: isL || s.planOn, backAria: isL ? 'Back to ' + list : 'Back to the picks', back: this.noop, // Q-37: back keeps the picks; only Clear drops them
 plainTitle: !isL, listTitle: isL, title: isL ? list : s.planOn ? 'Plan' : 'Map',
 sub: isL ? (s.listEmpty ? label('privacy', EMPTY_LIST.vis) : facts([label('privacy', LIST_VIS), count(rk.total, PLACE)])) : '',
 hasView: !isL && !s.planOn,
@@ -1965,7 +1967,7 @@ foundName: fp.n, foundMeta: facts([fp.cat, fp.a, '40 m from the pin']), foundGly
 kinds: ADD_KINDS.map((k) => ({ key: k, word: PKIND[k].word, glyph: GLYPH[k], on: k === kind ? 'true' : 'false', cls: k === kind ? 'on' : '' })),
 hasExtra: busy, noExtra: !busy, full: busy, short: !busy,
 street: f.street, city: f.city, region: f.region, postal: f.postal,
-addr: found ? '118 King St, Madison, WI' : '350 E Johnson St, Madison, WI',
+addr: '350 E Johnson St, Madison, WI', // Q-40: the address follows the pin; a match is offered above, never written in
 hint: !name ? 'Name it to add it' : !kind ? 'Pick a kind to add it' : '',
 off: !name || !kind ? 'true' : 'false', offCls: !name || !kind ? 'off' : '', busy: busy, submitWord: busy ? 'Adding' : 'Add here'
 };

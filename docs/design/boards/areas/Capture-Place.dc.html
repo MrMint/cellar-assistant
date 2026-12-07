@@ -891,6 +891,15 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;margin:0 6px;border-radius:8px;background:var(--raised);border:1.5px solid var(--ink-3);color:var(--ink)}
 .plus:active{background:var(--sel)}
+/* phase 5 (c) round: one add-a-place form with Places-Place (Q-102): the address row; a disabled primary is raised with ink-3 words (D15, A68) */
+.aaddr{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink-2)}
+.aaddr>.ic{color:var(--glyph);flex:none}
+.aaddr .t-cap{flex:1;min-width:0}
+.aaddr .tbtn{flex:none;margin-right:-10px}
+.npwhy{text-align:center}
+.scrim.kbup .sheet .more,.scrim.kbup .sheet .aaddr,.scrim.kbup .sheet .npwhy{display:none} /* keys up: as Places-Place create-keys, the name, the kinds and the primary */
+.btn.is-off{opacity:1;border-color:var(--edge);color:var(--ink-3)}
+.btn.solid.is-off{background:var(--raised)}
 </style>
 </helmet>
 
@@ -1038,13 +1047,14 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="sheet-in">
 <div class="sheet-h nh"><button class="ibtn" aria-label="Back to nearby places" onClick="{{np.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h2 class="t-title">Add a place</h2></div>
 <p class="pinl t-cap"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{np.pinGlyph}}"></path></svg>{{np.pin}}</p>
-<div class="df"><div class="df-h"><label class="t-micro df-l" for="cp-name">Name</label></div><div class="field {{np.nameCls}}"><input id="cp-name" class="t-body" type="text" enterKeyHint="done" autoComplete="off" value="{{np.name}}" onChange="{{np.onName}}"><sc-if value="{{np.caret}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></div><sc-if value="{{np.nameErr}}" hint-placeholder-val="{{false}}"><p class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</p></sc-if><sc-if value="{{np.checking}}" hint-placeholder-val="{{false}}"><p class="from t-cap"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8"></path></svg>Looking nearby</p></sc-if><sc-if value="{{np.clear}}" hint-placeholder-val="{{false}}"><p class="from t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{np.clearTxt}}</p></sc-if></div>
-<sc-if value="{{np.hasDup}}" hint-placeholder-val="{{false}}"><div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span><sc-for list="{{np.dups}}" as="r" hint-placeholder-count="1"><button class="nb" onClick="{{r.tap}}"><span class="th"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.glyph}}"></path></svg></span><span class="grow"><span class="t-head line1">{{r.name}}</span><span class="t-cap sub line1">{{r.meta}}</span></span><svg class="ic s20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-for><button class="btn ghost t-head" onClick="{{np.settle}}">It’s a new place</button></div></sc-if>
+<div class="df"><div class="field {{np.nameCls}}"><input id="cp-name" class="t-body" type="text" enterKeyHint="done" placeholder="Name of the place" aria-label="Name of the place" autoComplete="off" maxLength="200" value="{{np.name}}" onChange="{{np.onName}}"><sc-if value="{{np.caret}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></div><sc-if value="{{np.nameErr}}" hint-placeholder-val="{{false}}"><p class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</p></sc-if><sc-if value="{{np.checking}}" hint-placeholder-val="{{false}}"><p class="from t-cap"><svg class="ic s16 spin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 8 8"></path></svg>Looking nearby</p></sc-if><sc-if value="{{np.clear}}" hint-placeholder-val="{{false}}"><p class="from t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{np.clearTxt}}</p></sc-if></div>
+<sc-if value="{{np.hasDup}}" hint-placeholder-val="{{false}}"><div class="mbox" role="group" aria-label="Places like it nearby"><span class="t-head">Already on the map?</span><sc-for list="{{np.dups}}" as="r" hint-placeholder-count="1"><button class="nb" onClick="{{r.tap}}"><span class="th"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.glyph}}"></path></svg></span><span class="grow"><span class="t-head line1">{{r.name}}</span><span class="t-cap sub line1">{{r.meta}}</span></span></button></sc-for><button class="btn ghost t-head" onClick="{{np.settle}}">It’s a new place</button></div></sc-if>
 <div class="df"><div class="akinds" role="group" aria-label="Kind of place"><sc-for list="{{np.kinds}}" as="c" hint-placeholder-count="6"><button class="kchip {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg><span class="t-cap">{{c.word}}</span></button></sc-for></div><button class="tbtn t-head more" onClick="{{np.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>More kinds</button><sc-if value="{{np.kindErr}}" hint-placeholder-val="{{false}}"><p class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Pick a kind</p></sc-if></div>
-<p class="t-cap muted" id="cp-np-why">{{np.why}}</p>
+<sc-if value="{{np.hasFull}}" hint-placeholder-val="{{true}}"><div class="aaddr"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-cap line1">{{np.addr}}</span><button class="tbtn t-head" onClick="{{np.full}}">More details</button></div></sc-if>
+<p class="t-cap muted npwhy" id="cp-np-why">{{np.why}}</p>
 <sc-if value="{{np.failed}}" hint-placeholder-val="{{false}}"><p class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Not added</p></sc-if>
 </div>
-<div class="sheet-f"><sc-if value="{{np.hasFull}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" onClick="{{np.full}}">Full form</button></sc-if><button class="btn solid t-head {{np.offCls}}" aria-disabled="{{np.off}}" aria-describedby="cp-np-why" aria-busy="{{np.busyA}}" onClick="{{np.add}}"><sc-if value="{{np.busy}}" hint-placeholder-val="{{false}}"><svg class="bsy" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8a6 6 0 1 1-6-6"></path></svg></sc-if>{{np.addText}}</button></div>
+<div class="sheet-f"><button class="btn solid t-head {{np.offCls}}" aria-disabled="{{np.off}}" aria-describedby="cp-np-why" aria-busy="{{np.busyA}}" onClick="{{np.add}}"><sc-if value="{{np.busy}}" hint-placeholder-val="{{false}}"><svg class="bsy" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8a6 6 0 1 1-6-6"></path></svg></sc-if>{{np.addText}}</button></div>
 </section>
 </div>
 </sc-if>
@@ -1914,7 +1924,7 @@ class Component extends DCLogic {
       dups: dups.map((p) => ({ tap: () => this.pickPlace(p), glyph: glyphFor(p.k, p.w), name: p.n, meta: facts([p.w, p.d < 25 ? distWord(p.d) : distWord(p.d) + ' from the pin']) })),
       kinds: KINDS6.map(([k, w]) => ({ cls: npS.kind === k ? 'on' : '', on: npS.kind === k, glyph: glyphOf(k), word: w, pick: () => { this.buzz('detent'); this.setNp({ kind: k }); if (npS.match === 'idle') this.npQueue(npS.name); } })),
       kindErr: npS.tried && !npS.kind, failed: npS.failed,
-      hasFull: !s.noLoc, full: () => this.door('Opens Create place · Places-Place'), more: () => this.door('More kinds · Places-Place board'),
+      hasFull: !s.noLoc, full: () => this.door('Opens the details form · Places-Place'), addr: NEAR[0] && NEAR[0].d <= 180 && NEAR[0].a ? NEAR[0].a : 'No address here', more: () => this.door('More kinds · Places-Place board'),
       busy: npS.busy, nameCls: s.kb ? 'foc' : '',
       add: blocked && nm && npS.kind ? () => this.buzz('refuse') : s.noLoc ? () => { if (!nm || !npS.kind) { this.buzz('refuse'); this.setNp({ tried: true }); } else this.door('Opens Create place, to pin · Places-Place'); } : () => this.addPlace(),
       addText: s.noLoc ? 'Place the pin' : (npS.busy ? 'Adding' : (npS.failed ? 'Try again' : (s.pages > 0 ? 'Add and send' : 'Add place')))
