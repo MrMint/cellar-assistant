@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Add, ICON_STROKE, Offline } from "@/components/app/icons";
+import { MeAvatar } from "@/components/app/TabBar";
 import {
   SECTION_TITLES,
   type SectionKey,
@@ -186,12 +187,16 @@ export function TierListsPage({
     <div className="flex flex-col gap-6">
       <header className="flex min-h-11 items-center justify-between gap-3">
         <h1 className="t-title m-0 text-ink">Lists</h1>
-        {!mineEmpty && (
-          <Button variant="outline" onClick={openNew}>
-            <Add aria-hidden strokeWidth={ICON_STROKE} />
-            New list
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {!mineEmpty && (
+            <Button variant="outline" onClick={openNew}>
+              <Add aria-hidden strokeWidth={ICON_STROKE} />
+              New list
+            </Button>
+          )}
+          {/* Me on a phone (RA-18 (1), L41); the rail has it from `md`. */}
+          <MeAvatar className="-mr-1.5 md:hidden" />
+        </div>
       </header>
       {(["MINE", "FRIENDS", "DISCOVER"] as const).map((section) => (
         <ListsSection

@@ -132,3 +132,86 @@ describe("the tab a pushed page was opened from", () => {
     sessionStorage.clear();
   });
 });
+
+/**
+ * W-3: `sessionStorage` outlives a page load, so a typed URL or a deep link
+ * used to find the last visit's stack and light the tab that page was opened
+ * from then. A cold load lights the route's own tab and starts a fresh stack;
+ * a reload keeps its record.
+ */
+describe("a cold load", () => {
+  const land = (path: string) => window.history.replaceState(null, "", path);
+
+  test("only the landing page, and never the stack's top, is cold", async () => {
+    const { isColdLoad } = await import("./nav-history");
+    assert.equal(isColdLoad("/to-finish", ["/tier-lists"], "/to-finish"), true);
+    assert.equal(isColdLoad("/me", ["/tier-lists", "/me"], "/me"), false);
+    assert.equal(isColdLoad("/to-finish", ["/tier-lists"], null), false);
+    assert.equal(isColdLoad("/to-finish", ["/tier-lists"], "/"), false);
+  });
+
+  test("/tier-lists, then type /to-finish: Home is lit and the stack starts over", async () => {
+    const {
+      litTabFor,
+      readNavStack,
+      recordNavigation,
+      setDocumentRecordedForTests,
+    } = await import("./nav-history");
+    sessionStorage.clear();
+    sessionStorage.setItem(
+      "ca:nav-stack",
+      JSON.stringify(["/", "/tier-lists"]),
+    );
+    sessionStorage.setItem(
+      "ca:nav-origins",
+      JSON.stringify({ "/": "home", "/tier-lists": "lists" }),
+    );
+    setDocumentRecordedForTests(false);
+    land("/to-finish");
+    assert.equal(litTabFor("/to-finish"), "home", "lit before the record");
+    recordNavigation("/to-finish");
+    assert.deepEqual(readNavStack(), ["/to-finish"]);
+    assert.equal(litTabFor("/to-finish"), "home", "lit after the record");
+    assert.deepEqual(
+      JSON.parse(sessionStorage.getItem("ca:nav-origins") ?? "{}"),
+      { "/to-finish": "home" },
+    );
+    // A push inside the same document keeps the origin (WALK-2).
+    land("/wines/1");
+    assert.equal(litTabFor("/wines/1"), "home");
+    sessionStorage.clear();
+    land("/");
+  });
+
+  test("a cold /me lights Me (the phone bar shows Home for it); a reload keeps its origin", async () => {
+    const {
+      litTabFor,
+      readNavStack,
+      recordNavigation,
+      setDocumentRecordedForTests,
+    } = await import("./nav-history");
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/tier-lists"]));
+    sessionStorage.setItem(
+      "ca:nav-origins",
+      JSON.stringify({ "/tier-lists": "lists" }),
+    );
+    setDocumentRecordedForTests(false);
+    land("/me");
+    assert.equal(litTabFor("/me"), "me");
+
+    sessionStorage.setItem(
+      "ca:nav-stack",
+      JSON.stringify(["/tier-lists", "/me"]),
+    );
+    sessionStorage.setItem(
+      "ca:nav-origins",
+      JSON.stringify({ "/tier-lists": "lists", "/me": "lists" }),
+    );
+    assert.equal(litTabFor("/me"), "lists", "a reload keeps Lists lit");
+    recordNavigation("/me");
+    assert.deepEqual(readNavStack(), ["/tier-lists", "/me"]);
+    sessionStorage.clear();
+    land("/");
+  });
+});
