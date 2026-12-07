@@ -22,15 +22,15 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 /* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
    `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -1532,7 +1532,10 @@ const STEP_ITEM = {"page":["1260b1f4-aa99-5cbe-9e4f-93dfbae626f3","9e5ff5e7-ec51
 const FACTS = {"1260b1f4-aa99-5cbe-9e4f-93dfbae626f3":["","INDIA_PALE_ALE"],"92b7e41c-3858-5d7c-b11d-c9809c0fd2fe":["","WITBIER"],"79a67bbf-2ddd-54c4-9798-c66a70380d66":["2019","RED","ZINFANDEL"],"14765870-9c1d-5bc2-880c-93be3bc47515":["2019","RED","MALBEC"]};
 // FRIEND_AVG · A20 (ITM-31): friends' average per item id as the full cast gives it (the app reads Friends 4.0 on Catena).
 // The CAST rows above carry no friends' average; only Catena's is known.
-const FRIEND_AVG = {"14765870-9c1d-5bc2-880c-93be3bc47515":"4.0"};
+const FRIEND_AVG = {"14765870-9c1d-5bc2-880c-93be3bc47515":"4.0","92b7e41c-3858-5d7c-b11d-c9809c0fd2fe":"3.5"};
+// FRIENDS_ONLY · c-cellars Q-61 (ITM-39): items whose every rating is a friend's (Allagash: Test Two's 3.5, item_reviews in
+// casts/full.rows.json). The compare button then shows Friends alone: everyone's average would repeat the same number.
+const FRIENDS_ONLY = {"92b7e41c-3858-5d7c-b11d-c9809c0fd2fe":1};
 // CELLAR_KINDS · round A: per cellar id, the item types it holds now, from casts/full.rows.json. The count's noun
 // comes from them (kit §2: bottles, bags, beers, else items). The recast generator should carry them in CAST.
 const CELLAR_KINDS = {"0597de70-fcf4-563e-867f-e60561f4f892":[],"6cfd05aa-bfd3-4595-930a-9df1cd9ae2a8":["beer","wine","spirit","tea"],"a0ded672-df16-4106-b5dc-0754632b614c":["spirit","coffee","tea","sake"],"9e5ff5e7-ec51-4da5-ae56-2e4737590400":["beer","sake"],"1a67dcec-7a7e-456e-a082-f0af244f9a98":["wine"],"a45b4d76-0a95-4a40-9dd3-969f0ff416db":["beer","sake"],"ceac74ee-8b28-45de-96d5-7a26123d233d":["spirit"],"df00050e-3865-4728-b0ac-1382d3794c06":["coffee","tea"]};
@@ -1936,8 +1939,8 @@ class Component extends DCLogic {
       },
       editNote: this.door('Your note · Cellars-Pour'),
       // one compare button, as on Cellars-Pour; friends' average from FRIEND_AVG (A20, ITM-31), else not drawn
-      showCmp: !!it.avg || !!FRIEND_AVG[id], hasFr: !!FRIEND_AVG[id], frAvg: FRIEND_AVG[id] || '', hasAll: !!it.avg, allAvg: it.avg || '', allN: '(' + it.reviews + ')',
-      cmpAria: (FRIEND_AVG[id] ? 'Friends ' + FRIEND_AVG[id] + '. ' : '') + 'Everyone ' + (it.avg || '') + ', from ' + count(it.reviews || 0, ['rating', 'ratings']) + '. See them', openCmp: this.door('Everyone’s ratings · Cellars-Pour'),
+      showCmp: !!it.avg || !!FRIEND_AVG[id], hasFr: !!FRIEND_AVG[id], frAvg: FRIEND_AVG[id] || '', hasAll: !!it.avg && !FRIENDS_ONLY[id], allAvg: it.avg || '', allN: '(' + it.reviews + ')',
+      cmpAria: (FRIEND_AVG[id] ? 'Friends ' + FRIEND_AVG[id] + '. ' : '') + (FRIENDS_ONLY[id] ? 'from ' + count(it.reviews || 0, ['friend', 'friends']) : 'Everyone ' + (it.avg || '') + ', from ' + count(it.reviews || 0, ['rating', 'ratings'])) + '. See them', openCmp: this.door('Everyone’s ratings · Cellars-Pour'),
       hasEveryone: !!it.avg, evText: count(it.reviews || 0, ['rating', 'ratings']), scanMenu: this.door('Scan a menu · Capture-Camera'),
       addList: this.door('Add to a list · Social-Lists'),
       // Your rank: where the item stands on your list (band, then position), as the tier list numbers it.

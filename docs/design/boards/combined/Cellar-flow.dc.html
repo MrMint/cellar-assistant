@@ -19,15 +19,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 /* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -323,7 +323,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .opt.on{color:var(--ink)}
 .step{display:flex;align-items:center;justify-content:center;gap:20px}
 .sq{width:48px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
-.sq[aria-disabled="true"],.seg[aria-disabled="true"],.vbtn[aria-disabled="true"]{opacity:.4;cursor:default}
+.sq[aria-disabled="true"],.seg[aria-disabled="true"],.vbtn[aria-disabled="true"],.tbtn[aria-disabled="true"]{opacity:.4;cursor:default}
 
 .toast{position:absolute;left:16px;right:16px;bottom:76px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);transition:opacity var(--d-toast-out,160ms) linear,transform var(--d-toast-out,160ms) var(--e-in,ease-in)}
 .toast .tbtn{color:var(--toast-act)}
@@ -820,11 +820,8 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <header class="hdr">
 <button class="back" aria-label="Back to Cellars" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
 <h1 class="ttl"><button class="ttl-b" onClick="{{go.cellar}}"><span class="t-title clamp2">{{cel.name}}</span><sc-if value="{{total.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{total.text}}</span></sc-if><sc-if value="{{isLoading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 72px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
-<button class="tbtn t-head" aria-label="{{cel.editAria}}" onClick="{{cel.edit}}">Edit</button>
-<sc-if value="{{hasView}}" hint-placeholder-val="{{true}}"><div class="view" role="group" aria-label="Tile">
-<button class="vbtn {{view.cardCls}}" aria-label="Photo cards" aria-pressed="{{view.cardOn}}" onClick="{{view.card}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button>
-<button class="vbtn {{view.rowCls}}" aria-label="Rows" aria-pressed="{{view.rowOn}}" onClick="{{view.row}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button>
-</div></sc-if>
+<button class="tbtn t-head" aria-label="{{cel.editAria}}" aria-disabled="{{editOff}}" onClick="{{cel.edit}}">Edit</button>
+
 </header>
 
 <sc-if value="{{hasBar}}" hint-placeholder-val="{{true}}">
@@ -835,7 +832,10 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <input class="t-body" type="text" placeholder="{{cel.search}}" aria-label="{{cel.searchAria}}" autoComplete="off" value="{{q}}" onChange="{{onQ}}">
 <sc-if value="{{hasQ}}" hint-placeholder-val="{{false}}"><button class="clr" aria-label="Clear search" onClick="{{clearQ}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
 </div>
-<button class="sortb" aria-label="{{sort.aria}}" onClick="{{openSort}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">{{sort.short}}</span></button>
+<button class="sortb" aria-label="{{sort.aria}}" onClick="{{openSort}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5"></path></svg><span class="t-head">{{sort.short}}</span></button><sc-if value="{{hasView}}" hint-placeholder-val="{{true}}"><div class="view" role="group" aria-label="Tiles or rows">
+<button class="vbtn {{view.cardCls}}" aria-label="Photo cards" aria-pressed="{{view.cardOn}}" onClick="{{view.card}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button>
+<button class="vbtn {{view.rowCls}}" aria-label="Rows" aria-pressed="{{view.rowOn}}" onClick="{{view.row}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button>
+</div></sc-if>
 </div>
 <sc-if value="{{hasFilt}}" hint-placeholder-val="{{true}}">
 <div class="filt">
@@ -1485,6 +1485,8 @@ const NEEDS_SEED_PHOTO = { '39e52ff2': 'x_w034', '237cb088': 'x_w048', '14765870
 // FACTS · round A: per item id, [year, stored style fields] from casts/full.rows.json (wines: style, variety; beer style;
 // spirit type; roast; tea and sake category). The kit's yearOf() and styleFact() read these; the CAST rows above
 // hold only a humanised style. Written by scratch/cellars-facts.mjs (26 items); the recast generator should carry them.
+// REGION · c-cellars (Q-66): a wine's region, from casts/full.rows.json (wines.region).
+const REGION = {"79a67bbf-2ddd-54c4-9798-c66a70380d66":"Dry Creek Valley"};
 const FACTS = {"8d7e510e-8b4f-5cf8-87cc-2ee19db8100d":["","PILSENER_PILSNER_PILS"],"feb8993d-874d-5d96-b727-90efb80910ec":["","OUD_BRUIN"],"b799be91-c0c7-56c8-850f-e1332fa06276":["","WITBIER"],"79a67bbf-2ddd-54c4-9798-c66a70380d66":["2019","RED","ZINFANDEL"],"24765b04-ffb8-5b29-b484-4cac7287845d":["2018","RED","MOURVEDRE_MONASTRELL"],"c72519bb-23d0-5b59-bad7-42ba2e0f3969":["2017","RED","NEBBIOLO"],"d0a6bf5c-3fbe-52b1-8849-c5e043701b1e":["2023","WHITE","SAUVIGNON_BLANC"],"bbdec5e7-3808-5687-8b87-fd1ea291b209":["2021","WHITE","RIESLING"],"14765870-9c1d-5bc2-880c-93be3bc47515":["2019","RED","MALBEC"],"39e52ff2-b60f-5f18-8b4f-b2032398ac79":["","SPARKLING","CHAMPAGNE"],"2fff1fce-4b9c-5e0e-873e-5715255de8cb":["2019","RED","TEMPRANILLO"],"b041c462-0ff5-5f7c-ba3b-cc9c48c54fa7":["2015","DESSERT","SEMILLON"],"e7a4a17f-676a-555c-a244-e04bfe2d2e75":["2016","RED","RED_BLEND"],"3c83c821-05f0-5a98-ad02-6a746ac1642b":["2021","RED","BARBERA"],"db8e0045-1ee4-5bc4-b356-c19f08d9e559":["2011","WHITE","BLEND"],"096ce359-a2d0-55d6-9bee-d900f5c1d818":["2006","RED","MALBEC"],"237cb088-53c8-5683-9121-c065dcf82ca4":["2016","RED","BARBERA"],"dee9f9bc-32f2-5845-a167-8b937a804734":["2019","RED","MOURVEDRE_MONASTRELL"],"54ef5112-f838-5230-b70c-9392f0e72732":["2023","WHITE","RIESLING"],"6d29ef7d-cadb-56ef-9c52-c563a6b80ffe":["1996","WHITE","BLEND"],"5b8b51a9-86cb-599e-b18e-d20c46337b0a":["2017","DESSERT","SEMILLON"],"9f8fd2dd-b30f-5fbc-8854-a6452c60ba76":["2015","RED","RED_BLEND"],"ba61be24-e174-5490-8682-ea416d638f37":["2022","WHITE","RIESLING"],"02caef13-1a29-5dcd-b413-9899ccbda855":["","TEQUILA"],"963bc134-24ec-5021-aa70-1509a1809231":["","BOURBON"],"c2fd7fb6-8188-593d-9845-8900deb4147b":["2023","black"]};
 // NEEDS_SEED · round A: a description for the item the "item" step opens; the fixture gives it none (16 of 238 items have one).
 const NEEDS_SEED = { '79a67bbf-2ddd-54c4-9798-c66a70380d66': 'A Zinfandel-led red from Dry Creek Valley. Ripe dark fruit, pepper and firm structure; built to age a decade or more.' };
@@ -1509,10 +1511,11 @@ const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;        
 function unitOf(kinds) {                                                  // kinds: the item types present
   return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
 }
-function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 bottles · 5 open" (L7, D18: a cellar counts bottles)
   const present = KINDS.filter((k) => kinds[k]);
   const n = present.reduce((s, k) => s + kinds[k], 0);
-  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+  const u = unitOf(present);
+  return n ? facts([count(n, u === MIXED ? ['bottle', 'bottles'] : u), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
 }
 function kindsLine(kinds) {                                               // → "3 beers · 21 wines · 2 spirits · 1 tea" · "Wine"
   const present = KINDS.filter((k) => kinds[k]);
@@ -2364,7 +2367,7 @@ const secs = big.map((k) => {
 const r = this.record(isM ? 'm' : 's', k, all);
 return sec({ key: mode + '|' + k, title: label(k), head: true, list: map[k].sort(byName), hide: mode, rec: r ? r.text : null, jump: true });
 });
-if (rest.length) secs.push(sec({ key: mode + '|', title: big.length ? (isM ? 'Other makers' : 'Other styles') : 'All drinks', head: true, list: rest, jump: big.length > 0, plain: big.length === 0 }));
+if (rest.length) secs.push(sec({ key: mode + '|', title: big.length ? (isM ? 'Other makers' : 'Other styles') : 'All items', head: true, list: rest, jump: big.length > 0, plain: big.length === 0 }));
 return {
 secs: secs,
 flat: secs.reduce((a, g) => a.concat(g.list), []),
@@ -2379,7 +2382,7 @@ const list = this.shelfList(sh, shown);
 if (!list.length || list.length === shown.length) return;
 secs.push(sec({ key: 'shelf|' + sh.id, title: sh.title, head: true, list: list.slice(0, 8), n: list.length, rail: true, pre: sh.id + ':', ctx: { t: 'shelf', id: sh.id }, link: sh }));
 });
-secs.push(sec({ title: 'All drinks', head: secs.length > 0, plain: true, list: flat }));
+secs.push(sec({ title: 'All items', head: secs.length > 0, plain: true, list: flat }));
 return { secs: secs, flat: flat, jump: [] };
 }
 if (mode === 'late') {
@@ -2442,7 +2445,7 @@ return {
 idx: idx, n: n,
 prev: idx > 0 ? c.list[idx - 1] : null,
 next: idx >= 0 ? (c.list[idx + 1] || null) : null,
-text: idx >= 0 ? ((idx + 1) + ' of ' + n + (n === 1 ? ' drink · ' : ' drinks · ') + c.word) : ''
+text: idx >= 0 ? ((idx + 1) + ' of ' + n + (n === 1 ? ' item · ' : ' items · ') + c.word) : ''
 };
 }
 
@@ -2728,7 +2731,7 @@ const kv = s.peek ? all.filter((v) => v.id === s.peek)[0] : null;
 const sheet = pv ? s.sheet : (['sort', 'add', 'jump'].indexOf(s.sheet) >= 0 ? s.sheet : null);
 
 return {
-cel: { edit: this.door('Edit ' + this.CELLAR + ' · Cellars-Shelves'), editAria: 'Edit ' + this.CELLAR, name: this.CELLAR, search: 'Search ' + this.CELLAR, searchAria: 'Search ' + this.CELLAR + ' by name, maker or style', loading: 'Loading ' + this.CELLAR, error: 'Couldn’t load ' + this.CELLAR, bare: 'Nothing in ' + this.CELLAR + ' yet', more: 'More from ' + this.CELLAR, to: 'to ' + this.CELLAR, addTo: 'Add to ' + this.CELLAR },
+cel: { edit: this.door('Edit ' + this.CELLAR + ' · Cellars-Shelves'), editAria: 'Edit ' + this.CELLAR, name: this.CELLAR, search: 'Search', /* A34: narrower beside the toggle; the label keeps the name */ searchAria: 'Search ' + this.CELLAR + ' by name, maker or style', loading: 'Loading ' + this.CELLAR, error: 'Couldn’t load ' + this.CELLAR, bare: 'Nothing in ' + this.CELLAR + ' yet', more: 'More from ' + this.CELLAR, to: 'to ' + this.CELLAR, addTo: 'Add to ' + this.CELLAR },
 themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
 setApp: this.setApp,
 setScroller: this.setScroller,
@@ -2757,7 +2760,7 @@ closeSheet: this.closeSheet,
 closePage: this.closePage,
 tabCellars: this.tabCellars,
 scrimCls: (s.sheetOut ? 'out' : '') + (s.sheetSwap ? ' swap' : ''),
-total: { known: ready && !isBare, text: cellarLine(cntKit, 0) },
+total: { known: ready && !isBare, text: cellarLine(cntKit, openN) },   /* D18: "27 bottles · 5 open" */
 allSeg: { n: total, on: !anyKind, cls: anyKind ? '' : 'on', aria: 'All, ' + total, pick: () => { this.settleNext = true; this.setState({ kinds: {} }); } },
 view: {
 cardCls: tile === 'card' ? 'on' : '', cardOn: tile === 'card', card: this.pickCard,
@@ -2778,7 +2781,7 @@ aria: count(cnt[k], KIND_WORD[KIND_T[k]]),
 toggle: () => { this.settleNext = true; this.setState({ kinds: this.put('kinds', k, !s.kinds[k]) }); }
 })),
 isLoading: mode === 'loading',
-isError: mode === 'error',
+isError: mode === 'error', editOff: mode === 'error',   /* Q-25: nothing to edit until the shelf loads; the toggle goes with the bar */
 isBare: isBare,
 hasView: !isBare,
 hasBar: mode === 'loading' || (ready && !isBare),
@@ -3020,9 +3023,12 @@ else avgSub = 'you and ' + v.othPeople + (v.othPeople === 1 ? ' other' : ' other
 
 const desc = String(b.desc || '');
 const descLong = desc.length > 130;
+// c-cellars Q-66 (as Cellars-Pour, RA-14): no Type cell (the meta line says it); a wine's Style is its stored style
+// ("Red"), its grape is the variety row below, and Region shows when the record has one.
+const fw = b.kind === 'w' ? (FACTS[b.id] || []) : [];
 const factRows = [
-{ k: 'Type', v: this.WORD[b.kind] },
-{ k: 'Style', v: b.sfact },
+{ k: 'Style', v: fw[1] ? label('wine_style', fw[1]).replace(/ wine$/, '') : b.sfact },
+{ k: 'Region', v: REGION[b.id] || '' },
 { k: b.kind === 'w' ? 'Vintage' : 'Year', v: b.year },
 { k: 'Strength', v: b.abv ? b.abv + '%' : '' },
 { k: 'Country', v: b.country }

@@ -12,7 +12,7 @@ Answers N-01 to N-06, W-11 and W-12. The shared rules are `round-a/kit-rules.md`
 **Cellar card (N-01, N-02).**
 1. The four-up picture strip stays on top, untouched (N-01 is a keep).
 2. Name in `t-head`, with `Edit` as the line's one end mark.
-3. Line 1, `t-cap sub`: the count and what is open. `27 items · 5 open`.
+3. Line 1, `t-cap sub`: the count and what is open. `27 bottles · 5 open` (L7, D18: a cellar counts bottles; one kind keeps its noun, `20 bags`).
 4. Line 2, `t-cap muted`: the types. `3 beers · 21 wines · 2 spirits · 1 tea`. One type reads `Wine`.
 5. Every card has both lines, so every card is the same height. An empty cellar reads `Empty` with a blank second line.
 6. Shared by you: `With Maya Chen · 13 items`. A friend's cellar: one 32 px avatar spanning both lines, then `Maya Chen · 6 bottles · 1 open`.
@@ -21,7 +21,7 @@ Answers N-01 to N-06, W-11 and W-12. The shared rules are `round-a/kit-rules.md`
 1. The bar stays sticky (N-03 is a keep).
 2. A segment is the count over the label. No glyph.
 3. Order: the `Open` chip, `All`, then the types in KIT order (beer, wine, spirit, coffee, tea, sake). Only types the cellar holds appear.
-4. The header above it carries the cellar's name and its total (`27 items`); `All` carries the live count.
+4. The header above it carries the cellar's name and its total (`27 bottles · 5 open`); `All` carries the live count.
 
 **Item tile (N-05, N-06).**
 1. Picture, or the no-photo plate.
@@ -65,14 +65,14 @@ All 21 keep their names and still render: index, index-loading, index-error, emp
 ## Revision (round A, after the critic) · this section wins where it differs from the text above
 
 - **Tile plate:** a no-photo tile shows the kind glyph alone; the name is below it once (S4). Named plates stay only where no name follows (the cellar card's mosaic). This departs from the KIT's "75 px and up: the name" plate rule.
-- **Shelf header** is the same on Cellar-flow: back, name over count, "Edit" (owner only), view toggle. The cellar card on the index has no "Edit".
+- **Shelf header** is the same on Cellar-flow: back, name over count, "Edit" (owner only). The view toggle sits in the toolbar row, after the sort (A34). The cellar card on the index has no "Edit".
 - **Empty states, one form:** 28 px glyph, `t-head` title, one action. Creating is solid ("Add an item", "New cellar"); clearing a search or filter is ghost. An empty cellar draws no count, no search row, no strip and no view toggle.
 - **Loading:** skeleton only; the words are for screen readers.
 - **Maker groups:** inside a maker's group a name starts after the maker ("Alte Reben", not "Weingut Lindenhof Alte Reben").
 - **Finished:** while the shelf shows finished bottles, a pressed "Finished" chip with a cross sits where "Open" was; tapping it goes back.
 - **Makers:** the Cellars tab is current on the list and on a maker. The second segment reads "In your cellars" and counts every cellar of yours. The list says its order ("most items first").
 - **Index:** empty cellars sort last.
-- **`edit` vs `edit-refused`:** both draw Home Cellar. `edit` shows "Delete cellar" live; `edit-refused` is after the tap: the row dims and says "Holds 27 items. Empty it first."
+- **`edit` (A30):** Delete cellar is disabled from the start (40%), its reason "Holds 27 items. Empty it first." beside it. `edit-refused` draws the same frame; the lead drops the step.
 - **`elsewhere`:** a match in another cellar leads; the "No item matches" block shows only when nothing matches anywhere.
 - **"Make cellar"** is dimmed until the cellar has a name (`aria-disabled`, RA-4).
 - **Photos on the lead shelf (S20):** see `NEEDS_SEED_PHOTO` after `CAST:end`; stand-ins until the seed has photos.
@@ -155,3 +155,17 @@ The index becomes a grid of cellar cards with Drink soon as a three-row panel at
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
 | Me avatar | link | "Me, 1 friend request" ("Me" with none) | pushes the Me page |
+
+## c-cellars designer round (2026-12-06) · this section wins where it differs
+
+- **Toolbar (A34).** The Tiles/Rows toggle moves from the header to the toolbar row: search, sort, toggle. A long cellar name gets the header's width less Edit (about 270 px, two lines). The field's placeholder is "Search"; its label still names the cellar.
+- **Count line (D18, L7).** "27 bottles · 5 open" on the shelf, as on the index card.
+- **Finished rows (Q-20).** One meta line: "5.0 ★ · Finished Nov 30". No "lasted N days": the span is two dates already in This bottle, and a second line would break the row rule.
+- **Search keeps the sort (Q-21).** Typing filters; the order stays the shelf's. "Best match" is offered in the sort sheet while a search is on, never switched to by itself (no surprise moves under the thumb).
+- **Empty cellar (Q-22).** No search row, as drawn: there is nothing in it to find. `elsewhere` now searches Home Cellar (fixture `full`, "Pliny"): nothing here, "In Lake House Fridge 1" leads. Finding a bottle across all cellars is Home's search (RA-18 (7)).
+- **Similar (D16, A139).** New state `similar`: "Zapata" on Home Cellar finds Catena Zapata (and its maker row), then the app's "Similar" group (Norton Reserva Malbec). The board stands in style for the app's match by meaning.
+- **A friend's shelf (Q-23).** Tiles show the friend's own rating, the shelf owner's verdict, in `ink-2` stars, never gold (gold is only yours). The tile's name reads "Test Two's rating 4 stars". Your own rating is on the item page.
+- **Saving a cellar (Q-24).** Cancel is disabled while the save runs (the request cannot be taken back halfway); the primary shows the spinner and the word "Saving".
+
+### States
+`similar` is new (manifest step from the lead); `elsewhere` changes fixture and cellar.
