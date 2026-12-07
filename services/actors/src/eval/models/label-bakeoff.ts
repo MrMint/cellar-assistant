@@ -4,7 +4,10 @@
  * labels a person read off each photo (`scripts/fixtures/corpus/labelled.ts`).
  *
  *   bun src/eval/models/label-bakeoff.ts --variants <name,...> [--limit N]
- *     [--max-usd 10] [--out <file.jsonl>]
+ *     [--max-usd 10] [--out <file.jsonl>] [--repeats N]
+ *
+ * `--repeats N` reads every photo N times per variant, as rows named
+ * `<variant>@1` … `<variant>@N`; `consensus.ts` scores agreement across them.
  *
  * Variants are named in VARIANTS below. Every call is appended to the JSONL
  * output so a run that stops part-way keeps what it paid for; `--resume`
@@ -123,11 +126,15 @@ const main = async () => {
     file: string;
     type: ItemType;
   }[] = [];
-  for (const name of names) {
-    const variant = VARIANTS[name];
-    if (variant === undefined) throw new Error(`unknown variant ${name}`);
-    for (const p of photos().slice(0, limit)) {
-      if (!done.has(`${name}|${p.key}`)) jobs.push({ name, variant, ...p });
+  const repeats = Number(arg("repeats") ?? "1");
+  for (const base of names) {
+    const variant = VARIANTS[base];
+    if (variant === undefined) throw new Error(`unknown variant ${base}`);
+    for (let n = 1; n <= repeats; n++) {
+      const name = repeats === 1 ? base : `${base}@${n}`;
+      for (const p of photos().slice(0, limit)) {
+        if (!done.has(`${name}|${p.key}`)) jobs.push({ name, variant, ...p });
+      }
     }
   }
   console.error(

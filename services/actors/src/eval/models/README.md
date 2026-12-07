@@ -8,6 +8,7 @@ tests and nothing runs them in CI.
 | `label-bakeoff.ts` | label read (`providerItemDefaults`) | the 64 photos in `scripts/fixtures/photos`, read by a person into `scripts/fixtures/corpus/labelled.ts` |
 | `suggestions-bakeoff.ts` | detail suggestions (`providerItemSuggestions`) | the same labels' name and brand in, their country and attributes out |
 | `score.ts` | either | names right / exact / ALL CAPS, fields right / wrong / omitted, cost and latency per variant |
+| `consensus.ts` | label read, `--repeats N` | fields right or wrong, flagged "check" or not, when N reads are combined (and `voteLabelReads` itself at N=3) |
 
 Both bake-offs send production's own prompt and schema; a variant changes only
 the model, thinking level or media resolution (`VARIANTS` in each script). To
@@ -55,3 +56,25 @@ now carries `maxOutputTokens` (`GEMINI_MAX_OUTPUT_TOKENS`).
 
 Not measured: menu extraction and recipe photos (still "high"), and the new
 label prompt on a local gemma model.
+
+## 2026-12-07: three reads per label
+
+`label-bakeoff.ts --variants prod --repeats 5` ($0.57), scored by
+`consensus.ts` on the 49 legible labels (193 fields). "Wrong, sure" is a wrong
+value the form pre-fills without asking the person to look.
+
+| Reads, policy | Right | Wrong, sure | Right, "check" | Wrong, "check" | Omitted |
+|---|---|---|---|---|---|
+| 1 (the model's own fieldConfidence) | 85.5% | 5.7% | 0% | 0% | 8.8% |
+| 3, majority value, "check" unless unanimous (shipped) | 82.9% | 3.6% | 4.7% | 2.1% | 6.7% |
+| 5, the same | 82.4% | 3.1% | 4.7% | 3.1% | 6.7% |
+
+The vote fixes one-off slips (a brand typo, a white wine read as red once,
+an ABV only one read found) and flags what the model is torn on (red or white,
+saison or wild ale, a one-kanji sake brand). The model's own confidence marked
+those same wrong values "sure". The seven fields still wrong at three reads are
+wrong the same way in every read: one real misread (blackletter "Les
+Arromans"), five debatable against the answer key ("BLEND" against
+"RED_BLEND", a brand against the legal producer name), and one answer-key
+error (`x_s025` prints 52.7%, the key says 55).
+
