@@ -8,6 +8,14 @@ dialog** (`keys`).
 - **Phone sources:** `screens/Landing`, `areas/Shell-Home`, `areas/kit-rules`.
 - **Cast:** fixture `full`, viewed as test@test.com; `home-empty` uses `first-run`.
 
+## Round (c) (2026-12-06)
+
+- The offline strip spans the whole content column; each column keeps its own failed row (Near's "Couldn't load places").
+- Me's recap is November: on 2026-12-06 the latest recap is the last finished month. The app's "December" is the side to fix.
+- Search: no chips in the popover before a query; Items 5 (Old Bourbon Whiskey, rated and not owned, is a match); no "Lists 0" tab (D5); loading keeps the All chip; nothing found has no second line.
+- Activity rows: eyebrow is who and the verb; place, cellar or list after the day on the meta line.
+- Open tiles with no photo: one 64 px kind glyph, no name (KIT, A142). Spinners are an arc on a faint track ring.
+
 ## Which state draws what
 
 | State | Draws |
@@ -23,7 +31,7 @@ dialog** (`keys`).
 | home-drop | A label photo dragged over Home: the content is a drop zone, "Drop to read the label", "Into Home Cellar" |
 | home-empty | First run: "Start with one item" and Add an item; "Where are you?" with At Home Cellar and Pick a place; Invite a friend |
 | home-loading | Skeletons in both columns |
-| home-offline | The offline strip. To finish waits for a connection; Activity and Open come from cache; Near failed, with Try again |
+| home-offline | The offline strip across the content column (both columns). To finish waits for a connection; Activity and Open come from cache; Near failed, with Try again |
 | me | The Me hub: profile and 4 counts, then 3 columns. Friends: Lena's request with Accept, 3 friends, Theo's "Request sent", Invite a friend. Your taste. Account, with Sign out. Me is current in the rail |
 | me-signout | The sign-out confirm (440) |
 | search-pop | Home with the header field focused and the search popover (440): Search in chips, Recent with Clear, Photo and Scan, the Return and Esc hints |
