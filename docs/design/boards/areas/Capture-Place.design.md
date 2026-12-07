@@ -45,7 +45,7 @@ It keeps the doors to it and the sheets a To finish row opens.
 | `quick-add` | `In Home Cellar already`, one hit, year chip | `+1 bottle`; Not this → the draft |
 | `quick-add-looks` | `Which Tequila Corralejo bottle?`, two hits | `+1`; None, it’s new → the draft |
 | `background` | The in-flight sheet over the camera | Try again; dismiss; menu row → Places-Menus; All to finish → Add-bottle |
-| `resume` | A draft reopened from To finish | Add a bottle; Finish later; Edit details → Cellars-Bottles |
+| `resume` | A draft reopened from To finish | Add a bottle; Finish later; Edit details › (ink text with a chevron, O-4) → Cellars-Bottles |
 | `resume-expired` | `This read expired` | Snap it again → the camera |
 | `resume-failed` | `Couldn’t read this label` | Try again; Type it → Capture-Camera |
 | `to-finish` | The cellar with its `To finish 2` row, and a board note | row → To finish · Add-bottle |

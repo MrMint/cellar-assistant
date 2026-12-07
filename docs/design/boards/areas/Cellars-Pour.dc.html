@@ -1034,6 +1034,20 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 .tabs .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .plus:active{background:var(--sel)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+[aria-disabled="true"],[aria-disabled="true"]:active{opacity:1;color:var(--ink-3)}
+.btn[aria-disabled="true"],.ghost:disabled,.ghost[aria-disabled="true"],.tbtn[aria-disabled="true"],.btn[aria-disabled="true"]:active,.ghost:disabled:active,.ghost[aria-disabled="true"]:active,.tbtn[aria-disabled="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* D20: a busy primary keeps its fill and its word in -ing ("Saving"), a 16 px arc before it, in the button's ink; its siblings go disabled (D15) */
+.btn[aria-busy="true"]{position:relative;gap:10px;color:var(--on-act) !important;opacity:1 !important}
+.btn.ghost[aria-busy="true"]{color:var(--ink) !important}
+.btn[aria-busy="true"]::after{content:none}
+.btn[aria-busy="true"]::before{content:'';width:16px;height:16px;flex:none;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 800ms linear infinite}
+@media (prefers-reduced-motion: reduce){.btn[aria-busy="true"]::before{animation-duration:2400ms}}
+.nvt{width:44px;align-self:stretch;flex:none;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--edge);border-radius:0 7px 7px 0;color:var(--ink-3)}
+.nvt.on{background:var(--sel);color:var(--ink)}
 </style>
 </helmet>
 <div class="app {{themeCls}} {{kbCls}}" ref="{{setApp}}" style="width: 390px; height: 844px">
@@ -1204,7 +1218,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <div class="df"><div class="df-h"><span class="t-head">Description</span></div><textarea class="ta grow t-body" aria-label="Description" value="{{ed.desc}}" onChange="{{ed.onDesc}}">{{ed.desc}}</textarea></div>
 
 <div class="brow">
-<div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Vintage</span></div><div class="field"><input class="t-body num" type="text" inputMode="numeric" placeholder="Year" aria-label="Vintage" autoComplete="off" value="{{ed.vintage}}" onChange="{{ed.onVintage}}"></div></div>
+<div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Vintage</span></div><div class="field"><input class="t-body num" type="text" inputMode="numeric" placeholder="Year" aria-label="Vintage" autoComplete="off" value="{{ed.vintage}}" onChange="{{ed.onVintage}}"><sc-if value="{{ed.isWine}}" hint-placeholder-val="{{false}}"><button class="nvt {{ed.nvCls}}" type="button" aria-pressed="{{ed.nv}}" aria-label="NV, non-vintage" onClick="{{ed.onNv}}"><span class="t-head">NV</span></button></sc-if></div></div>
 <div class="df" style="flex: 1; min-width: 0"><div class="df-h"><span class="t-head">Strength</span></div><div class="field"><input class="t-body num" type="text" inputMode="decimal" aria-label="Strength, percent alcohol" autoComplete="off" value="{{ed.abv}}" onChange="{{ed.onAbv}}"><span class="suf t-body">% ABV</span></div></div>
 </div>
 <sc-if value="{{ed.abvChip}}" hint-placeholder-val="{{false}}"><button class="kchip guess use" aria-label="{{ed.abvAria}}" onClick="{{ed.useAbv}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-cap">Label says {{ed.abvSug}}%</span><span class="t-head">Use</span></button></sc-if>
@@ -1369,7 +1383,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <sc-if value="{{ls.photoOpen}}" hint-placeholder-val="{{false}}">
 <div class="panel"><div class="prow3"><span class="thumb"><sc-if value="{{ls.hasShot}}" hint-placeholder-val="{{true}}"><img src="{{ls.photo}}" alt="Your photo of the glass"></sc-if></span><span class="t-cap muted" style="flex: 1">Your photo</span><button class="tbtn t-head" style="margin-right: -10px" onClick="{{ls.dropPhoto}}">Remove</button></div></div>
 </sc-if>
-<div class="acts stick sf"><button class="btn ghost t-head" onClick="{{ls.cancel}}">Cancel</button><button class="btn solid t-head" aria-busy="{{ls.busy}}" onClick="{{ls.save}}">{{ls.saveText}}</button></div>
+<div class="acts stick sf"><button class="btn ghost t-head" aria-disabled="{{ls.busy}}" onClick="{{ls.cancel}}">Cancel</button><button class="btn solid t-head" aria-busy="{{ls.busy}}" onClick="{{ls.save}}">{{ls.saveText}}</button></div>
 </div>
 </sc-if>
 
@@ -2110,7 +2124,7 @@ class Component extends DCLogic {
     const panel = (k) => () => { this.buzz('tick'); setD({ panel: d.panel === k ? null : k, photo: k === 'photo' && !d.photo ? true : d.photo }); };
     const addIt = () => { const t = d.addVal.trim().toLowerCase(); if (!t) { setD({ adding: false }); return; } this.buzz('tick'); setD({ tags: d.tags.indexOf(t) < 0 ? d.tags.concat([t]) : d.tags, addVal: '', adding: false }); };
     const ls = {
-      on: s.sheet === 'log' && !s.dp, title: d.id ? 'Edit check-in' : 'Check in', saveText: d.id ? 'Save' : 'Check in',
+      on: s.sheet === 'log' && !s.dp, title: d.id ? 'Edit check-in' : 'Check in', saveText: s.busy ? (d.id ? 'Saving' : 'Checking in') : d.id ? 'Save' : 'Check in',
       busy: !!s.busy, kept: !!s.kept, taCls: s.kb ? 'focus' : '', valText: d.stars ? d.stars + ' stars' : 'Not rated',
       clear: () => { this.buzz('tick'); this.setState({ draft: this.blankDraft(), kept: false }); },
       big: this.bigStars(d.stars), num: d.stars ? d.stars.toFixed(1) : '', val: d.stars || 0,
@@ -2243,7 +2257,7 @@ class Component extends DCLogic {
     // ---- item edit, and its country sheet ----
     const e0 = s.edit;
     const ed = { backAria: 'Back to ' + it.name, back: n, busy: false, working: false, workText: '', hasMsg: false, msg: '', msgCls: '', msgGlyph: '', name: '', nameCls: '', nameBad: false, onName: n,
-      styleText: '', styleAria: '', openStyle: n, isWine: false, variety: '', onVariety: n, region: '', onRegion: n, desc: '', onDesc: n, vintage: '', onVintage: n, abv: '', onAbv: n, abvChip: false, abvSug: '', abvAria: '', useAbv: n, style: '', onStyle: n, styleCheck: false, styleOk: n, goCheck: n,
+      styleText: '', styleAria: '', openStyle: n, isWine: false, variety: '', onVariety: n, region: '', onRegion: n, desc: '', onDesc: n, vintage: '', onVintage: n, nv: false, nvCls: '', onNv: n, abv: '', onAbv: n, abvChip: false, abvSug: '', abvAria: '', useAbv: n, style: '', onStyle: n, styleCheck: false, styleOk: n, goCheck: n,
       countryText: '', countryAria: '', openCountry: n, countryChip: false, countrySug: '', countryAria2: '', useCountry: n, maker: '', makerAria: '', changeMaker: n, save: n, reread: n, suggest: n };
     if (e0) {
       const setE = (o) => this.setState({ edit: Object.assign({}, this.state.edit, o) });
@@ -2265,7 +2279,8 @@ class Component extends DCLogic {
         isWine: e0.kind === 'wine', variety: e0.variety, onVariety: (ev) => setE({ variety: ev.target.value }),
         region: e0.region, onRegion: (ev) => setE({ region: ev.target.value }),
         desc: e0.desc, onDesc: (ev) => setE({ desc: ev.target.value }),
-        vintage: e0.vintage, onVintage: (ev) => setE({ vintage: ev.target.value.replace(/[^0-9]/g, '').slice(0, 4) }),
+        vintage: e0.vintage === 'NV' ? '' : e0.vintage, onVintage: (ev) => setE({ vintage: ev.target.value.replace(/[^0-9]/g, '').slice(0, 4) }),
+        nv: e0.vintage === 'NV', nvCls: e0.vintage === 'NV' ? 'on' : '', onNv: () => setE({ vintage: e0.vintage === 'NV' ? '' : 'NV' }),
         abv: e0.abv, onAbv: (ev) => setE({ abv: ev.target.value.replace(/[^0-9.]/g, ''), abvSug: '' }),
         abvChip: !!e0.abvSug, abvSug: e0.abvSug ? parseFloat(e0.abvSug) : '', abvAria: 'Use ' + (e0.abvSug ? parseFloat(e0.abvSug) : '') + '% from the label',
         useAbv: () => { this.buzz('tick'); setE({ abv: e0.abvSug, abvSug: '' }); },

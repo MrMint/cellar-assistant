@@ -21,15 +21,15 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 /* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
    `.keep-dark` subtree keeps the dark values in either theme. -------------------------------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 4 · Today, refined: today's palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -793,6 +793,12 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .rph{width:40px;min-height:40px;height:40px;align-self:center;margin-left:var(--s3);border-radius:var(--r-s)}
 .rowt.cmp .rph,.erow .rph{width:40px;min-height:40px}
 .rtx{padding:var(--s2) var(--s3)}
+/* The owner's #1 wears the crown on its rank chip (Q-108), as on Tier-list's tile: a gold crown on a pill of the row's own fill, centred on the chip's top edge. Never on the meta line or beside the chip. */
+.rk{position:relative}
+.rk>.rcrown{position:absolute;top:-11px;left:50%;width:26px;height:16px;margin-left:-13px;border-radius:8px;background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center}
+.rk>.rcrown .ic{width:16px;height:16px}
+.rowt:has(.rcrown){overflow:visible}
+.rowt.pressed .rcrown,.rowt:has(>.rmain:active) .rcrown{background:var(--raised)}
 .rl>.t-head.line1{font-weight:var(--w-reg);font-size:17px;line-height:22px}
 .rk{font-weight:var(--w-reg)}
 /* a picked or arrived-at row is ringed inside its panel, so the panel's edge never clips the ring */
@@ -1003,6 +1009,12 @@ a.lmain{color:inherit;text-decoration:none}
    20/24 300 ink section heads; "Not ranked" is body text; page-row chevrons are 16 px ink-3 with no trailing inset */
 .s8-body.pl .s8-rkh>.s8-lab,.s8-body.pl .s8-card>.s8-lab:first-child,.s8-body.pl .pp-cardh .t-micro{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
 .s8-body.pl .s8-row>.chev{width:16px;height:16px;margin:0 0 0 12px;stroke-width:1.75}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.seg:disabled,.vbtn:disabled,[data-off="true"],.seg:disabled:active,.vbtn:disabled:active,[data-off="true"]:active{opacity:1;color:var(--ink-3)}
+.solid:disabled,.ghost:disabled,.btn[data-off="true"],.btn[aria-disabled="true"],.tbtn[aria-disabled="true"],.solid:disabled:active,.ghost:disabled:active,.btn[data-off="true"]:active,.btn[aria-disabled="true"]:active,.tbtn[aria-disabled="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
 </style>
 </helmet>
 <div class="app {{themeCls}} {{appCls}}" style="width: 390px; height: 844px" ref="{{setApp}}" tabIndex="-1" onKeyDown="{{onKey}}">
@@ -1133,7 +1145,7 @@ a.lmain{color:inherit;text-decoration:none}
 <article class="rowt"><button class="rmain" aria-label="{{b.aria}}" onClick="{{b.go}}">
 <span class="rph"><span class="noph {{b.phCls}}" aria-hidden="true"><span class="lbl"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg></span></span><sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false"></sc-if></span>
 <span class="rtx">
-<span class="rl"><span class="t-head line1">{{b.name}}</span><sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rkt" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></span></sc-if><span class="rk {{b.rk.kCls}} t-head num">{{b.rk.text}}</span></span>
+<span class="rl"><span class="t-head line1">{{b.name}}</span><span class="rk {{b.rk.kCls}} t-head num">{{b.rk.text}}<sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rcrown" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></span></sc-if></span></span>
 <span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.crowd}}</span><span class="t-cap num">{{b.reviews}}</span></span></sc-if></span>
 </span>
 </button></article>
@@ -1322,7 +1334,7 @@ a.lmain{color:inherit;text-decoration:none}
 <div class="df"><div class="df-h"><span class="t-head">Description</span></div><label class="field"><input class="t-body" type="text" aria-label="Description, optional" autoComplete="off" value="{{nf.about}}" onChange="{{nf.onAbout}}"></label></div>
 <div class="df"><div class="df-h"><span class="t-head">Who can see it</span></div><div class="strip" role="group" aria-label="Who can see it"><sc-for list="{{nf.who}}" as="k" hint-placeholder-count="3"><button class="seg {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><span class="t-head">{{k.label}}</span></button></sc-for></div></div>
 <sc-if value="{{nf.canRate}}" hint-placeholder-val="{{false}}"><div class="set"><label class="lbx"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="t-body">From my ratings</span><span class="t-cap sub num">{{nf.rateSub}}</span></span><sc-if value="{{nf.fromRatings}}" hint-placeholder-val="{{true}}"><input class="swt" type="checkbox" role="switch" aria-label="Start from my ratings" checked onChange="{{nf.toggle}}"></sc-if><sc-if value="{{nf.notRatings}}" hint-placeholder-val="{{false}}"><input class="swt" type="checkbox" role="switch" aria-label="Start from my ratings" onChange="{{nf.toggle}}"></sc-if></label></div></sc-if>
-<div class="acts ft"><button class="tbtn q t-head" onClick="{{closeSheet}}">Cancel</button><button class="btn solid t-head" aria-busy="{{nf.busy}}" onClick="{{nf.create}}"><sc-if value="{{nf.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{nf.createText}}</button></div>
+<div class="acts ft"><button class="tbtn q t-head" aria-disabled="{{nf.busy}}" onClick="{{closeSheet}}">Cancel</button><button class="btn solid t-head" aria-busy="{{nf.busy}}" onClick="{{nf.create}}"><sc-if value="{{nf.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{nf.createText}}</button></div>
 </sc-if>
 
 <sc-if value="{{sDetails}}" hint-placeholder-val="{{false}}">

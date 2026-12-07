@@ -810,6 +810,28 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 .tabs .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .plus:active{background:var(--sel)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.seg[aria-disabled="true"],.vbtn[aria-disabled="true"],.seg[aria-disabled="true"]:active,.vbtn[aria-disabled="true"]:active{opacity:1;color:var(--ink-3)}
+.solid[aria-disabled="true"],.btn[aria-disabled="true"],.ghost:disabled,.ghost[aria-disabled="true"],.sq[aria-disabled="true"],.tbtn[aria-disabled="true"],.solid[aria-disabled="true"]:active,.btn[aria-disabled="true"]:active,.ghost:disabled:active,.ghost[aria-disabled="true"]:active,.sq[aria-disabled="true"]:active,.tbtn[aria-disabled="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* D20: a busy primary keeps its fill and its word in -ing ("Saving"), a 16 px arc before it, in the button's ink; its siblings go disabled (D15) */
+.btn[aria-busy="true"]{position:relative;gap:10px;color:var(--on-act) !important;opacity:1 !important}
+.btn.ghost[aria-busy="true"]{color:var(--ink) !important}
+.btn[aria-busy="true"]::after{content:none}
+.btn[aria-busy="true"]::before{content:'';width:16px;height:16px;flex:none;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 800ms linear infinite}
+@media (prefers-reduced-motion: reduce){.btn[aria-busy="true"]::before{animation-duration:2400ms}}
+/* O-4 (sweep1): a link that only opens a page or a sheet is ink text with a chevron, never teal */
+.tbtn.nav{color:var(--ink);gap:4px}
+.tbtn.nav .ic{color:var(--ink-3)}
+.sheet .pickb{width:100%;height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:var(--card);border:1px solid var(--edge-2);color:var(--ink)}
+.sheet .pickb .t-body{flex:1;text-align:left}
+.sheet .pickb .ic{color:var(--ink-3)}
+.yrow{display:flex;height:48px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px}
+.yrow .inp{flex:1;min-width:0;height:46px;border:0;background:transparent}
+.nvt{width:44px;align-self:stretch;flex:none;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--edge);border-radius:0 7px 7px 0;color:var(--ink-3)}
+.nvt.on{background:var(--sel);color:var(--ink)}
 </style>
 </helmet>
 
@@ -1092,7 +1114,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 
 <sc-if value="{{pg.hasMore}}" hint-placeholder-val="{{true}}">
 <section class="psec" aria-label="{{pg.moreHead}}">
-<div class="chead"><h2 class="t-head num">{{pg.moreHead}}</h2><sc-if value="{{pg.moreAll}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{pg.moreAria}}" onClick="{{pg.moreGo}}">See all</button></sc-if></div>
+<div class="chead"><h2 class="t-head num">{{pg.moreHead}}</h2><sc-if value="{{pg.moreAll}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head nav" aria-label="{{pg.moreAria}}" onClick="{{pg.moreGo}}">See all<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if></div>
 <sc-if value="{{pg.moreRail}}" hint-placeholder-val="{{true}}">
 <div class="rail">
 <sc-for list="{{pg.more}}" as="b" hint-placeholder-count="3">
@@ -1245,14 +1267,16 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <div class="sheet-h"><h2 class="t-title">Edit item</h2></div>
 <label class="lab"><span class="t-micro muted">Name</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.name}}" onChange="{{edit.onName}}"></label>
 <label class="lab"><span class="t-micro muted">Maker</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.maker}}" onChange="{{edit.onMaker}}"></label>
+<div class="lab"><span class="t-micro muted">Style</span><button class="pickb" type="button" aria-haspopup="dialog" aria-label="{{edit.styleAria}}" onClick="{{edit.openStyle}}"><span class="t-body line1">{{edit.styleText}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+<sc-if value="{{edit.isWine}}" hint-placeholder-val="{{false}}"><div class="acts">
+<label class="lab" style="flex: 1"><span class="t-micro muted">Variety</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.variety}}" onChange="{{edit.onVariety}}"></label>
+<label class="lab" style="flex: 1"><span class="t-micro muted">Region</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.region}}" onChange="{{edit.onRegion}}"></label>
+</div></sc-if>
 <div class="acts">
-<label class="lab" style="flex: 1"><span class="t-micro muted">Style</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.style}}" onChange="{{edit.onStyle}}"></label>
 <label class="lab" style="width: 96px"><span class="t-micro muted">Strength %</span><input class="inp t-body num" type="text" inputMode="decimal" autoComplete="off" value="{{edit.abv}}" onChange="{{edit.onAbv}}"></label>
+<div class="lab" style="width: 140px"><span class="t-micro muted">Year</span><div class="yrow"><input class="inp t-body num" type="text" inputMode="numeric" autoComplete="off" aria-label="Year" value="{{edit.year}}" onChange="{{edit.onYear}}"><sc-if value="{{edit.isWine}}" hint-placeholder-val="{{false}}"><button class="nvt {{edit.nvCls}}" type="button" aria-pressed="{{edit.nv}}" aria-label="NV, non-vintage" onClick="{{edit.onNv}}"><span class="t-head">NV</span></button></sc-if></div></div>
 </div>
-<div class="acts">
-<label class="lab" style="width: 96px"><span class="t-micro muted">Year</span><input class="inp t-body num" type="text" inputMode="numeric" autoComplete="off" value="{{edit.year}}" onChange="{{edit.onYear}}"></label>
-<label class="lab" style="flex: 1"><span class="t-micro muted">Country</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.country}}" onChange="{{edit.onCountry}}"></label>
-</div>
+<label class="lab"><span class="t-micro muted">Country</span><input class="inp t-body" type="text" autoComplete="off" value="{{edit.country}}" onChange="{{edit.onCountry}}"></label>
 <div class="acts"><button class="btn solid t-head" aria-disabled="{{edit.off}}" onClick="{{edit.save}}">Save</button></div>
 </div>
 </section>
@@ -3245,7 +3269,10 @@ this.say('Started a ' + kindWord + ' tier list with it');
 }
 },
 edit: {
-name: d.name, maker: d.maker, style: d.style, abv: d.abv, year: d.year, country: d.country,
+name: d.name, maker: d.maker, style: d.style, abv: d.abv, year: d.year === 'NV' ? '' : d.year, country: d.country,
+isWine: b.kind === 'w', styleText: fw[1] ? label('wine_style', fw[1]).replace(/ wine$/, '') : (b.sfact || d.style), styleAria: 'Style: ' + (fw[1] ? label('wine_style', fw[1]).replace(/ wine$/, '') : (b.sfact || d.style)) + '. Change it', openStyle: this.noop,
+variety: d.variety != null ? d.variety : (fw[2] ? label('wine_variety', fw[2]) : ''), region: d.region != null ? d.region : (REGION[b.id] || ''), onVariety: setDraft('variety'), onRegion: setDraft('region'),
+nv: d.year === 'NV', nvCls: d.year === 'NV' ? 'on' : '', onNv: () => setDraft('year')({ target: { value: d.year === 'NV' ? '' : 'NV' } }),
 onName: setDraft('name'), onMaker: setDraft('maker'), onStyle: setDraft('style'), onAbv: setDraft('abv'),
 onYear: setDraft('year'), onCountry: setDraft('country'),
 off: d.name.trim().length === 0,
@@ -3280,7 +3307,7 @@ hasMore: false, moreHead: '', moreAll: false, moreRail: false, moreRows: false, 
 tierTitle: '', tierSub: '', openTier: n, rankNo: '', rkCls: '', openBand: n, rankAria: '', segs: [],
 hasNav: false, posText: '', nav: [], showOthers: false, othersText: '', barCls: '', openMenu: n, menu: [],
 tier: { lists: [], hasStart: false, startText: '', start: n },
-edit: { name: '', maker: '', style: '', abv: '', year: '', country: '', onName: n, onMaker: n, onStyle: n, onAbv: n, onYear: n, onCountry: n, off: true, save: n },
+edit: { name: '', maker: '', style: '', abv: '', year: '', country: '', isWine: false, styleText: '', styleAria: '', openStyle: n, variety: '', region: '', onVariety: n, onRegion: n, nv: false, nvCls: '', onNv: n, onName: n, onMaker: n, onStyle: n, onAbv: n, onYear: n, onCountry: n, off: true, save: n },
 bulk: { n: 2, less: n, more: n, text: '', go: n }
 };
 }

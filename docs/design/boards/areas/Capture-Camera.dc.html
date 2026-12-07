@@ -876,6 +876,13 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;margin:0 6px;border-radius:8px;background:var(--raised);border:1.5px solid var(--ink-3);color:var(--ink)}
 .plus:active{background:var(--sel)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D20: the busy button keeps its word, in -ing ("Adding"), with the arc before it */
+.btn.busy{gap:10px}
+.btn.busy .bl{visibility:visible}
+.btn.busy .spin{position:static;margin:0;order:-1}
 </style>
 </helmet>
 
@@ -1222,7 +1229,7 @@ const MENU = { menu1: [{ head: 'Draft', lines: [{ name: 'Pliny the Elder', price
 const RECIPE = { name: 'Negroni', desc: 'Equal parts gin, sweet vermouth and Campari.', ings: ['1 oz Gin', '1 oz Sweet vermouth', '1 oz Campari', '1 twist Orange peel'], steps: ['Stir everything with ice.', 'Strain over a large cube.', 'Garnish with orange.'] };
 const HQ = { name: 'Home Cellar', kinds: { beer: 3, wine: 21, spirit: 2, tea: 1 }, open: 5 };
 const OTHER = { name: 'Maya\'s Wine Rack', owner: 'Maya' };
-const YEARS = ['2023', '2022', '2019', '2016', '2015', 'No vintage'];
+const YEARS = ['2023', '2022', '2019', '2016', '2015', 'NV'];
 const ME = { ini: 'T' };
 // Round A · what the photos show. Every name, maker, year, style and photo is a cast row's (the stored values, so
 // label() writes them). have: bottles of it already in Home Cellar. fresh: the catalog does not hold it yet (needs
@@ -2036,7 +2043,7 @@ class Component extends DCLogic {
     const q = {
       show: qShow, cls: lw && lw.bad ? 'bad' : (lw && lw.solid ? 'ask' : ''), going: !!(lw && lw.going),
       glyph: lastR ? (lastR.st === 'needs' && lastR.why === 'new' ? G.plus : LEAD[lastR.st]) : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
-      hasAct: !!lineText && !(lw && lw.solid), hasBtn: !!lineText && !!(lw && lw.solid), actText: lineText, actAria: lw ? (lastR.st === 'failed' ? lineText : lw.actAria || '') : '',
+      hasAct: !!lineText && !(lw && lw.solid), hasBtn: !!lineText && !!(lw && lw.solid), actText: lastR && s.busy === lastR.id && /^Add/.test(lineText) ? 'Adding' : lineText, actAria: lw ? (lastR.st === 'failed' ? lineText : lw.actAria || '') : '',
       act: lw ? (lastR.st === 'failed' ? lw.lineAct : lw.act || n) : n,
       busy: !!(lastR && s.busy === lastR.id), busyCls: lastR && s.busy === lastR.id ? 'busy' : '',
       aria: 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', open: () => this.openSheet('queue'),

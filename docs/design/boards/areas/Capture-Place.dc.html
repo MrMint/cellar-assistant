@@ -22,15 +22,15 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 /* ---- tokens: LIGHT.md section 4. Dark is the default; `.light` on .app swaps in the light block; the
    `.keep-dark` subtree (the camera) keeps the dark values in either theme. ---------------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 6 · Today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -900,6 +900,14 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .scrim.kbup .sheet .more,.scrim.kbup .sheet .aaddr,.scrim.kbup .sheet .npwhy{display:none} /* keys up: as Places-Place create-keys, the name, the kinds and the primary */
 .btn.is-off{opacity:1;border-color:var(--edge);color:var(--ink-3)}
 .btn.solid.is-off{background:var(--raised)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.btn.is-off,.shut.is-off,.btn.is-off:active,.shut.is-off:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* O-4 (sweep1): a link that only opens a page is ink text with a chevron, never teal */
+.tbtn.nav{color:var(--ink)}
+.tbtn.nav .ic{color:var(--ink-3)}
 </style>
 </helmet>
 
@@ -1010,7 +1018,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <sc-if value="{{pk.skel}}" hint-placeholder-val="{{false}}"><div class="sk" aria-hidden="true"><sc-for list="{{pk.skRows}}" as="k" hint-placeholder-count="4"><div class="skrow"><span class="skth"></span><span class="sktx"><span class="skb" style="width: {{k.w}}"></span><span class="skb" style="width: 40%"></span></span></div></sc-for></div></sc-if>
 <sc-if value="{{pk.none}}" hint-placeholder-val="{{false}}"><div class="empty emp"><span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg></span><p class="t-head">{{pk.noneText}}</p><button class="btn solid t-head" onClick="{{pk.addQ}}">Add a place</button></div></sc-if>
 <sc-if value="{{pk.err}}" hint-placeholder-val="{{false}}"><div class="empty emp"><span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="t-head">Search needs a connection</p></div></sc-if>
-<sc-if value="{{pk.noLoc}}" hint-placeholder-val="{{false}}"><div class="emp"><span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11c0-1.3.3-2.5 1-3.5M8.6 4A7 7 0 0 1 19 10c0 1.7-.8 3.6-1.9 5.4M14.8 18.3C13.3 20 12 21 12 21M3 3l18 18"></path></svg></span><p class="t-head">Location is off</p><button class="btn solid t-head" onClick="{{pk.byName}}">Search by name</button><button class="tbtn t-head" onClick="{{pk.help}}">How to turn it on</button></div></sc-if>
+<sc-if value="{{pk.noLoc}}" hint-placeholder-val="{{false}}"><div class="emp"><span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11c0-1.3.3-2.5 1-3.5M8.6 4A7 7 0 0 1 19 10c0 1.7-.8 3.6-1.9 5.4M14.8 18.3C13.3 20 12 21 12 21M3 3l18 18"></path></svg></span><p class="t-head">Location is off</p><button class="btn solid t-head" onClick="{{pk.byName}}">Search by name</button><button class="tbtn t-head nav" onClick="{{pk.help}}">How to turn it on<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div></sc-if>
 <sc-if value="{{pk.hasHead}}" hint-placeholder-val="{{true}}"><p class="sec t-micro">{{pk.head}}</p></sc-if>
 <sc-if value="{{pk.hasRows}}" hint-placeholder-val="{{true}}"><div class="pkl r8rows" role="listbox" aria-label="{{pk.listAria}}"><sc-for list="{{pk.rows}}" as="r" hint-placeholder-count="8"><div class="r8row {{r.cls}}" role="option" aria-selected="{{r.sel}}" aria-label="{{r.aria}}" tabIndex="0" onClick="{{r.tap}}"><span class="r8th" aria-hidden="true"><sc-if value="{{r.hasPhoto}}" hint-placeholder-val="{{false}}"><img src="{{r.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{r.noPhoto}}" hint-placeholder-val="{{true}}"><svg class="ic" viewBox="0 0 24 24"><path d="{{r.glyph}}"></path></svg></sc-if></span><span class="r8tx"><span class="r8nm">{{r.name}}</span><span class="r8mt"><span class="t-cap sub num line1">{{r.meta}}</span><sc-if value="{{r.hasPub}}" hint-placeholder-val="{{false}}"><span class="pub"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-cap num">{{r.pub}}</span></span></sc-if></span></span><span class="rad" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></div></sc-for></div></sc-if>
 </div>
@@ -1092,7 +1100,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <sc-for list="{{bg.rows}}" as="j" hint-placeholder-count="3"><div class="jobw"><div class="job"><button class="jmain" aria-label="{{j.aria}}" onClick="{{j.open}}"><span class="th"><sc-if value="{{j.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="{{j.imgCls}}" src="{{j.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{j.isMenu}}" hint-placeholder-val="{{false}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"></path></svg></sc-if></span><span class="grow"><span class="t-head line1 jt {{j.tCls}}">{{j.title}}</span><span class="t-cap sub line1">{{j.sub}}</span><sc-if value="{{j.going}}" hint-placeholder-val="{{true}}"><span class="jshim" aria-hidden="true"><i></i></span></sc-if></span><sc-if value="{{j.canOpen}}" hint-placeholder-val="{{true}}"><svg class="ic s20 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></sc-if></button><sc-if value="{{j.canX}}" hint-placeholder-val="{{false}}"><button class="ibtn" aria-label="{{j.xAria}}" onClick="{{j.dismiss}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if></div><sc-if value="{{j.bad}}" hint-placeholder-val="{{false}}"><div class="jacts"><button class="btn ghost t-head" onClick="{{j.retry}}">Try again</button></div></sc-if></div></sc-for>
 </div>
 </div>
-<div class="sheet-f mid"><button class="tbtn t-head" onClick="{{bg.all}}">All to finish</button></div>
+<div class="sheet-f mid"><button class="tbtn t-head nav" onClick="{{bg.all}}">All to finish<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div>
 </section>
 </div>
 </sc-if>
@@ -1114,7 +1122,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 </div>
 <div class="dline"><span class="from t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>{{d.fromText}}</span></div>
 <div class="df"><div class="df-h"><span class="t-micro df-l">Kind</span></div><div class="crail" role="group" aria-label="Kind"><sc-for list="{{d.kinds}}" as="c" hint-placeholder-count="6"><button class="kchip t-head {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.word}}</button></sc-for></div></div>
-<button class="tbtn t-head" style="align-self: flex-start" onClick="{{d.edit}}">Edit details</button>
+<button class="tbtn t-head nav" style="align-self: flex-start" onClick="{{d.edit}}">Edit details<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
 </div>
 <div class="sheet-f"><button class="tbtn t-head q" onClick="{{d.later}}">Finish later</button><button class="btn solid t-head" onClick="{{d.add}}">{{d.addText}}</button></div>
 </sc-if>

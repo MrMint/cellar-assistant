@@ -31,7 +31,7 @@ bottle`, always live once the item has a name and a kind.
 1. Photo, title, maker, and how it was read (sparkle, `Read from the label`).
 2. Only the fields the read is unsure of, or that are missing. Each has a tag: `Check this` or
    `Pick one`.
-3. `Back label` and `More fields`.
+3. `Back label` and `More fields`, outlined buttons (O-4: an act is an outline, never teal text; sweep1).
 4. Footer: `Finish later` and `Add a bottle`.
 
 ## The rule for a read (RA-2, N-26)

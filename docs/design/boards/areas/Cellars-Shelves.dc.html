@@ -939,6 +939,21 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 .meb{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;margin:-4px -8px 0 0;text-decoration:none}
 .meb .ava{width:32px;height:32px;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
 .meb .badge{position:absolute;top:1px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.way.off,.way.dis,.way.off:active,.way.dis:active{opacity:1;color:var(--ink-3)}
+.btn[aria-disabled="true"],.ghost:disabled,.ghost[aria-disabled="true"],.btn[aria-disabled="true"]:active,.ghost:disabled:active,.ghost[aria-disabled="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* D20: a busy primary keeps its fill and its word in -ing ("Saving"), a 16 px arc before it, in the button's ink; its siblings go disabled (D15) */
+.btn[aria-busy="true"]{position:relative;gap:10px;color:var(--on-act) !important;opacity:1 !important}
+.btn.ghost[aria-busy="true"]{color:var(--ink) !important}
+.btn[aria-busy="true"]::after{content:none}
+.btn[aria-busy="true"]::before{content:'';width:16px;height:16px;flex:none;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 800ms linear infinite}
+@media (prefers-reduced-motion: reduce){.btn[aria-busy="true"]::before{animation-duration:2400ms}}
+/* O-4 (sweep1): a link that only opens a page or a sheet is ink text with a chevron, never teal */
+.tbtn.nav{color:var(--ink);gap:4px}
+.tbtn.nav .ic{color:var(--ink-3)}
 </style>
 </helmet>
 
@@ -955,7 +970,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <!-- Drink soon (RA-18, moved from Home): three rows at most, then See all; drawn only when something is due. Each row opens the bottle page -->
 <sc-if value="{{idx.hasSoon}}" hint-placeholder-val="{{true}}">
 <section class="soon" aria-label="Drink soon">
-<div class="sec-h"><h2 class="t-head">Drink soon</h2><span class="t-cap muted num">{{idx.soonN}}</span><button class="tbtn t-head" aria-label="{{idx.soonAllAria}}" onClick="{{idx.soonAll}}">See all</button></div>
+<div class="sec-h"><h2 class="t-head">Drink soon</h2><span class="t-cap muted num">{{idx.soonN}}</span><button class="tbtn t-head nav" aria-label="{{idx.soonAllAria}}" onClick="{{idx.soonAll}}">See all<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div>
 <div class="srows">
 <sc-for list="{{idx.soon}}" as="d" hint-placeholder-count="3"><a href="#" class="srow {{d.cls}}" aria-label="{{d.aria}}" onClick="{{d.go}}"><span class="sph" aria-hidden="true"><sc-if value="{{d.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{d.photo}}" alt="" draggable="false" loading="lazy"></sc-if><sc-if value="{{d.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{d.glyph}}"></path></svg></sc-if></span><span class="stx"><span class="t-head sname">{{d.title}}</span><span class="t-cap sub num line1">{{d.meta}}</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></sc-for>
 </div>

@@ -20,15 +20,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 /* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 6 · Today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -701,6 +701,12 @@ a.r8row{text-decoration:none}
 .scr:has(~ .abar){bottom:166px}
 .scr:has(~ .abar .sub){bottom:188px}
 .scr:has(~ .abar) .fpg{padding-bottom:24px}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.solid:disabled,.btn.off,.sq:disabled,.qa.off,.qc-a.off,.tbtn[aria-disabled="true"],.solid:disabled:active,.btn.off:active,.sq:disabled:active,.qa.off:active,.qc-a.off:active,.tbtn[aria-disabled="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+.qa.off .ic{opacity:1;color:var(--ink-3)}
 </style>
 </helmet>
 <div class="app {{themeCls}} {{appCls}}" style="width: 390px; height: 844px">
@@ -792,9 +798,9 @@ a.r8row{text-decoration:none}
 <div class="akinds" role="group" aria-label="Kind"><sc-for list="{{ad.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg><span class="t-cap">{{k.word}}</span></button></sc-for></div>
 <button class="tbtn t-head amore" onClick="{{ad.moreKinds}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>More kinds</button>
 <sc-if value="{{ad.kindBad}}" hint-placeholder-val="{{false}}"><span class="err t-cap"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Pick a kind</span></sc-if>
-<div class="aaddr"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-cap line1">{{ad.addr}}</span><button class="tbtn t-head" onClick="{{ad.details}}">More details</button></div>
+<div class="aaddr"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="t-cap line1">{{ad.addr}}</span><button class="tbtn t-head" aria-disabled="{{ad.busy}}" onClick="{{ad.details}}">More details</button></div>
 <sc-if value="{{ad.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub hint" id="pp-ad-why">{{ad.hint}}</span></sc-if>
-<button class="btn solid t-head {{ad.offCls}}" aria-disabled="{{ad.off}}" aria-describedby="pp-ad-why" aria-busy="{{ad.busy}}" onClick="{{ad.submit}}"><sc-if value="{{ad.isBusy}}" hint-placeholder-val="{{false}}"><svg class="bsy" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8a6 6 0 1 1-6-6"></path></svg></sc-if>Add here</button>
+<button class="btn solid t-head {{ad.offCls}}" aria-disabled="{{ad.off}}" aria-describedby="pp-ad-why" aria-busy="{{ad.busy}}" onClick="{{ad.submit}}"><sc-if value="{{ad.isBusy}}" hint-placeholder-val="{{false}}"><svg class="bsy" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8a6 6 0 1 1-6-6"></path></svg></sc-if>{{ad.addWord}}</button>
 </div>
 </sc-if>
 </section>
@@ -2151,7 +2157,7 @@ return this.labAt(m, this.dimsOf(form, chip, !!r));
       addr: f.noAddr ? 'No address here' : [f.street, f.city].filter(Boolean).join(', '),
       details: () => { this.buzz('tick'); this.setState({ scr: 'details' }); }, moreKinds: () => this.openSheet('kinds'),
       submit: () => { if (c.blocked || f.busy) { this.buzz('refuse'); return; } this.addPlace(); },
-      busy: f.busy ? 'true' : 'false', isBusy: !!f.busy, caret: !!s.kb, nameCls: (c.nameCls || '') + (s.kb ? ' foc' : '')
+      busy: f.busy ? 'true' : 'false', isBusy: !!f.busy, addWord: f.busy ? 'Adding' : 'Add here', caret: !!s.kb, nameCls: (c.nameCls || '') + (s.kb ? ' foc' : '')
     });
   }
   formVals(s) {

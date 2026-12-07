@@ -184,6 +184,7 @@ The picker becomes a dialog from `md` up; the list keeps Tier-list's two panes.
   #9's position, as a scrolled Tier-list's is.
 - **Errors (Q-91).** One drawing for the add flow: the glyph in the 96 px disc (`add-error`,
   `place-failed`), a 20/24 light head, and outline actions.
-- **Crown (Q-108).** On the rank tile of the list's #1, as Tier-list. The placing result cards still
-  draw it on their tag line (flagged to the lead).
+- **Crown (Q-108).** On the rank tile of the list's #1, as Tier-list: the placing cards, the landed
+  header and the neighbour rows draw it as the gold pill over the `#1` chip, never on the meta line
+  (sweep1).
 - **Insights segment (Q-113).** Fixed width; the sort is not drawn on Insights (`insights-off`).

@@ -841,6 +841,15 @@ a.finrow{text-decoration:none}
 .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;margin:0 6px;border-radius:8px;background:var(--raised);border:1.5px solid var(--ink-3);color:var(--ink)}
 .plus:active{background:var(--sel)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.seg[disabled],.vbtn[disabled],.seg[disabled]:active,.vbtn[disabled]:active{opacity:1;color:var(--ink-3)}
+.sq[disabled],.sq[disabled]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* O-4 (sweep1): the draft sheet's Back label, More fields and Suggest details act, so they are outlined buttons, as on Add-desktop; teal is the one solid only */
+.acts.lks{flex-wrap:wrap}
+.acts.lks .btn{flex:none;height:44px;padding:0 14px}
 </style>
 </helmet>
 
@@ -1264,10 +1273,10 @@ a.finrow{text-decoration:none}
 </div>
 </sc-for>
 <sc-if value="{{d.hasLinks}}" hint-placeholder-val="{{false}}">
-<div class="acts">
-<sc-if value="{{d.canBack}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head pull" onClick="{{d.back}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="margin-right: 6px"><path d="{{d.backGlyph}}"></path></svg>Back label</button></sc-if>
-<sc-if value="{{d.canMore}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head pull" onClick="{{d.moreT}}">More fields</button></sc-if>
-<sc-if value="{{d.canSuggest}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head pull" onClick="{{d.suggest}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="margin-right: 6px"><path d="{{spk}}"></path></svg>Suggest details</button></sc-if>
+<div class="acts lks">
+<sc-if value="{{d.canBack}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{d.back}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{d.backGlyph}}"></path></svg>Back label</button></sc-if>
+<sc-if value="{{d.canMore}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{d.moreT}}">More fields</button></sc-if>
+<sc-if value="{{d.canSuggest}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head" onClick="{{d.suggest}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Suggest details</button></sc-if>
 </div>
 </sc-if>
 </div>
@@ -1718,7 +1727,7 @@ return o.name;   // kit rule 1.8: the year is a fact on the meta line, never wri
 
 show(f, v, k) {
 if (f === 'abv') return v === 'np' ? 'Not printed' : (v ? v + '%' : '');
-if (f === 'year') return v === 'nv' ? 'No vintage' : (v || '');
+if (f === 'year') return v === 'nv' ? 'NV' : (v || '');
 if (f === 'kind') return this.WORD[v] || '';
 if (f === 'style' && k && v) return this.styleWord(k, v);
 return v || '';
@@ -2066,7 +2075,7 @@ this.setState({ fin: 'page', page: null, ask: null, toast: null });
 }
 
 yr(o) {
-return o.year && o.year !== 'nv' ? String(o.year) : '';
+return o.year === 'nv' ? 'NV' : o.year ? String(o.year) : '';
 }
 
 // the one style fact, written by the kit's label() from the stored value
@@ -2750,7 +2759,7 @@ r.chips.push(this.chip('Not printed', v === 'np', () => { set('np'); }));
 if (f === 'year') {
 const years = this.uniq((g && v ? [v] : []).concat(this.YEARS));
 r.chips = years.map((x) => this.chip(x, x === v && !d.other, () => { set(x); }, g))
-.concat([this.chip('No vintage', v === 'nv', () => { set('nv'); }), this.chip('Other', d.other, () => { this.patchDraft((x) => { x.other = true; x.v.year = ''; x.conf.year = ''; }); })]);
+.concat([this.chip('NV', v === 'nv', () => { set('nv'); }), this.chip('Other', d.other, () => { this.patchDraft((x) => { x.other = true; x.v.year = ''; x.conf.year = ''; }); })]);
 r.hasChips = true;
 if (d.other || (v && v !== 'nv' && years.indexOf(v) < 0)) { r.hasInput = true; r.val = v; r.ph = 'Year'; r.im = 'numeric'; r.onIn = typeIn; }
 }
@@ -2897,7 +2906,7 @@ r.hasInput = true; r.hasSuf = true; r.ph = 'As printed'; r.im = 'decimal'; r.onI
 }
 if (f === 'maker') { r.chips = lead((H.m || []).slice(0, 6)).map((x) => this.chip(x, on(x), () => { pick(x); }, isG)); r.hasInput = true; r.ph = lab; r.onIn = typed; }
 if (f === 'style') r.chips = lead(((this.READS[id] && this.READS[id].alt) || []).concat(H.s || [])).slice(0, 8).map((x) => this.chip(this.styleWord(k, x), on(x), () => { pick(x); }, isG));
-if (f === 'year') r.chips = lead(this.YEARS).map((x) => this.chip(x, on(x), () => { pick(x); }, isG)).concat([this.chip('No vintage', false, () => { pick('nv'); })]);
+if (f === 'year') r.chips = lead(this.YEARS).map((x) => this.chip(x, on(x), () => { pick(x); }, isG)).concat([this.chip('NV', false, () => { pick('nv'); })]);
 if (f === 'country') r.chips = lead(H.c).map((x) => this.chip(x, on(x), () => { pick(x); }, isG));
 const v = String(s.ask.val || '').trim();
 r.hasSave = r.hasInput && v.length > 0;
@@ -3047,7 +3056,7 @@ const row = {
 label: 'Vintage on yours', tag: 'Check this', hasTag: !nr.year || pending, hasChips: true, railCls: '', hasInput: nr.typing, val: nr.typing ? nr.year : '', ph: 'Year', im: 'numeric', aria: 'Vintage on your bottle',
 onIn: (e) => { this.setNear({ year: /^(19|20)\d\d$/.test(e.target.value) ? e.target.value : '', ok: true }); },
 chips: years.map((x) => this.chip(x, nr.year === x && !nr.typing, () => { this.setNear({ year: x, ok: true, typing: false }); }, pending))
-.concat([this.chip('Other', nr.typing, () => { this.setNear({ typing: true, year: '', ok: true }); }), this.chip('No vintage', nr.year === 'nv', () => { this.setNear({ year: 'nv', ok: true, typing: false }); })])
+.concat([this.chip('Other', nr.typing, () => { this.setNear({ typing: true, year: '', ok: true }); }), this.chip('NV', nr.year === 'nv', () => { this.setNear({ year: 'nv', ok: true, typing: false }); })])
 };
 const nm = th.name;
 return {
@@ -3056,7 +3065,7 @@ theirs: th.photo, theirTitle: this.title(th), theirSub: [this.yr(th), '×' + thi
 rows: [row],
 hasRead: ai, readText: 'Read from the label',
 off: !nr.year, offCls: !nr.year ? 'off' : '',
-goText: !nr.year ? 'Pick the vintage' : (hit ? 'Add one more of the ' + nr.year : 'Add the ' + (nr.year === 'nv' ? 'no-vintage ' + nm : nr.year + ' ' + nm)),
+goText: !nr.year ? 'Pick the vintage' : (hit ? 'Add one more of the ' + nr.year : 'Add the ' + (nr.year === 'nv' ? 'NV ' + nm : nr.year + ' ' + nm)),
 go: () => { this.whichGo(); },
 notText: 'Not ' + nm,
 notIt: () => { const nd = ai ? this.fromRead(nr.id, true) : this.typedDraft(mine.photo, ''); nd.key = nr.key || null; this.setState({ draft: nd, sheet: 'draft', near: null }); },
