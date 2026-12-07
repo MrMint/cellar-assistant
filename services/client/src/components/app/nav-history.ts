@@ -144,10 +144,50 @@ export function readNavStack(): string[] {
   return read();
 }
 
-/** Record one navigation (used by the tracker; exported for tests). */
+/**
+ * Whether this document has recorded a navigation yet. The stack lives in
+ * `sessionStorage`, which outlives a full page load, so the first page of a
+ * document — a typed URL, a deep link, a reload — finds the last document's
+ * stack and origins still there. Only a reload (the path is the stack's top)
+ * may keep them; anything else is a cold load (W-3).
+ */
+let documentRecorded = false;
+
+/**
+ * Whether recording `path` is a cold load (pure). `landing` is the path the
+ * document was loaded at while nothing has been recorded in it yet, `null`
+ * after: a cold load is the landing page itself — typed, a deep link, a
+ * cold-opened PWA — unless it is the stack's top, which is a reload and keeps
+ * its record. Every later page was pushed (or popped) inside this document.
+ */
+export function isColdLoad(
+  path: string,
+  stack: readonly string[],
+  landing: string | null,
+): boolean {
+  return landing === path && stack.at(-1) !== path;
+}
+
+/** The landing path while this document has recorded nothing, else `null`. */
+const landingPath = (): string | null =>
+  documentRecorded ? null : window.location.pathname;
+
+/** Set whether this document has recorded a page (tests only). */
+export function setDocumentRecordedForTests(recorded: boolean): void {
+  documentRecorded = recorded;
+}
+
+/**
+ * Record one navigation (used by the tracker; exported for tests). A cold
+ * load starts a fresh stack at `path`, lit as the route's own tab, so a stale
+ * origin from an earlier visit never lights the wrong tab (W-3).
+ */
 export function recordNavigation(path: string): void {
-  const stack = read();
-  writeOrigins(nextNavOrigins(stack, readOrigins(), path));
+  const stored = read();
+  const cold = isColdLoad(path, stored, landingPath());
+  documentRecorded = true;
+  const stack = cold ? [] : stored;
+  writeOrigins(nextNavOrigins(stack, cold ? {} : readOrigins(), path));
   write(nextNavStack(stack, path));
 }
 
@@ -157,7 +197,9 @@ export function recordNavigation(path: string): void {
  */
 export function litTabFor(path: string): TabKey | undefined {
   if (typeof window === "undefined") return litTab(path);
-  return originTab(path, read(), readOrigins());
+  const stack = read();
+  if (isColdLoad(path, stack, landingPath())) return litTab(path);
+  return originTab(path, stack, readOrigins());
 }
 
 const noSubscribe = () => () => {};

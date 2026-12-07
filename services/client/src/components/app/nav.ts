@@ -131,6 +131,15 @@ export function litTab(pathname: string): TabKey | undefined {
 }
 
 /**
+ * The phone bar's lit tab for a lit `key` (FI-3): the bar has no Me, so a
+ * `/me` opened cold lights Home, where its Back goes. Pushed from a tab, Me
+ * keeps that tab (`originTab`), and the desktop rail lights Me itself.
+ */
+export function barTabFor(key: TabKey | undefined): TabKey | undefined {
+  return key === "me" ? "home" : key;
+}
+
+/**
  * Where ＋ goes (X06): the full-screen capture surface — the camera, with the
  * mode row Bottle · Menu · Recipe opening on the last mode used. It replaced
  * X01's chooser sheet; a place is added from the map.
