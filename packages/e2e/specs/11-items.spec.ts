@@ -125,7 +125,8 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   ).toBeVisible();
 
   // The fact sheet, for every type now: labelled rows.
-  const facts = primary.getByTestId("item-facts");
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  const facts = visibleOnly(primary.getByTestId("item-facts")).first();
   await expect(facts.getByText("Organic", { exact: true })).toBeVisible();
   await expect(facts.getByText("80°C", { exact: true })).toBeVisible();
   await expect(facts.getByText("Toasted chestnut")).toBeVisible();
@@ -177,7 +178,8 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
     primary.getByRole("button", { name: `Want to try ${teaName}` }),
   ).toBeVisible();
   await expect(
-    primary.getByRole("button", { name: `Love ${teaName}` }),
+    // Favorite, not Love (RA-9).
+    primary.getByRole("button", { name: `Favorite ${teaName}` }),
   ).toBeVisible();
   await primary
     .getByRole("button", { name: "More actions", exact: true })
@@ -251,9 +253,10 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
   await expect(
     primary.getByRole("heading", { name: "Located in", exact: true }),
   ).toBeVisible();
-  await expect(primary.getByTestId("selected-bottle")).toContainText(
-    cellarName,
-  );
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  await expect(
+    visibleOnly(primary.getByTestId("selected-bottle")).first(),
+  ).toContainText(cellarName);
   const bottles = primary.locator("section", {
     has: primary.getByRole("heading", { name: "Your tins" }),
   });

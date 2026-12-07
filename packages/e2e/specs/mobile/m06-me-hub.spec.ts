@@ -157,7 +157,8 @@ test("Me: numbers, Lists, People and Settings fit the phone", async ({
   const edges = await edgesOf(row);
   expect(edges.left).toBeGreaterThanOrEqual(0);
   expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
-  await expect(row).toContainText(/tier lists?/i);
+  // Lists, not tier lists (phase 5A copy: "lists").
+  await expect(row).toContainText(/\d\s*Lists?\b/);
 
   await expect(page.getByRole("heading", { name: "Lists" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Favorites/ })).toBeVisible();
