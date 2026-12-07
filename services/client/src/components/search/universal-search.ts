@@ -1,6 +1,6 @@
 /**
  * Universal search (X12, decisions D9 and D10): one results page of
- * sections — Your bottles · Items · Places · Recipes · People · Brands —
+ * sections — Your bottles · Items · Places · Recipes · People · Makers —
  * three rows each, then "See all".
  *
  * Documents and the pure model: which sections a search has, the rows each
@@ -28,6 +28,7 @@ import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { type FragmentOf, graphql, type ResultOf } from "@/lib/api/graphql";
 import { formatPlaceCategory } from "@/utilities/formatters";
 import { formatBrandType } from "../brand/brand-type-display";
+import { kindCount } from "../brand/shelf";
 import { searchResultFromCard } from "./adapter";
 
 /* -------------------------------------------------------------------------- */
@@ -51,7 +52,7 @@ export const SECTION_LABELS: Readonly<Record<SearchSection, string>> = {
   places: "Places",
   recipes: "Recipes",
   people: "People",
-  brands: "Brands",
+  brands: "Makers",
 };
 
 /** How many rows a section shows before "See all" (D10). */
@@ -279,6 +280,7 @@ export const SearchBrandsSectionQuery = graphql(
               id
               name
               brandType
+              firstItemType
               itemCount
             }
           }
@@ -420,9 +422,6 @@ const joinLine = (parts: readonly (string | null | undefined)[]) => {
   const line = parts.filter((part) => part != null && part !== "").join(" · ");
   return line === "" ? undefined : line;
 };
-
-const counted = (count: number, one: string, many: string) =>
-  count <= 0 ? null : `${count} ${count === 1 ? one : many}`;
 
 type ItemCardNode = FragmentOf<typeof ItemCardFragment>;
 
@@ -753,7 +752,11 @@ export const brandRows = (
       title: brand.name,
       description: joinLine([
         brand.brandType === null ? null : formatBrandType(brand.brandType),
-        counted(brand.itemCount, "drink", "drinks"),
+        // In the kind's word, like /makers (W-12); a maker with none shows
+        // its kind alone.
+        (brand.itemCount ?? 0) <= 0
+          ? null
+          : kindCount(brand.itemCount ?? 0, brand.firstItemType ?? null),
       ]),
       href: `/makers/${brand.id}`,
       thumb: { kind: "icon", icon: "brand" },

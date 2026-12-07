@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Business, ChevronRight, ICON_STROKE } from "@/components/app/icons";
@@ -7,19 +9,31 @@ import { Link } from "@/components/app/Link";
 import { ListRow, Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
+import { SearchField } from "@/components/shell/SearchField";
 import { unwrapResult } from "@/lib/api/result";
 import type { Page as ListPage } from "@/lib/paging/paged-connection";
 import { toPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
-import { BrandPlate } from "./BrandCard";
-import { type MakerRow, makerRowFromCard } from "./makers";
-import { BRANDS_PAGE_SIZE, BrandsListQuery } from "./queries";
+import {
+  byMostItems,
+  type MakerRow,
+  makerRowFromCard,
+  makersCountLine,
+} from "./makers";
+import {
+  BRAND_SEARCH_PAGE_SIZE,
+  BRANDS_PAGE_SIZE,
+  BrandsListQuery,
+  BrandsSearchQuery,
+} from "./queries";
 
 /**
- * `/makers` (CEL-51, PAR-3, L19): every maker A→Z from `Query.brands`, a
- * page at a time ("Show more" reads the next keyset page). Each row is the
- * maker's monogram, name, kind and count, and opens its page. 5B's J-9 gives
- * it the board's look.
+ * `/makers` (CEL-51, PAR-3, L19): every maker from `Query.brands`, the most
+ * items first and ties A to Z (L39), a page at a time ("Show more" reads the
+ * next keyset page). "Search makers" narrows it through `brandSearch`, its
+ * matches in the same order. Each row is the maker's two-letter monogram,
+ * name, kind and count, and opens its page. 5B's J-9 gives it the board's
+ * look.
  */
 export function MakersList({
   initialPage,
@@ -41,26 +55,70 @@ export function MakersList({
     initial: initialPage,
     initialArgs: null,
   });
-  const rows = list.rows;
-  const total = list.totalCount;
+  const [term, setTerm] = useState("");
+  const searching = term !== "";
+  const [search] = useQuery({
+    query: BrandsSearchQuery,
+    variables: {
+      term,
+      limit: BRAND_SEARCH_PAGE_SIZE,
+      first: BRAND_SEARCH_PAGE_SIZE,
+      after: null,
+    },
+    pause: !searching,
+  });
+  const found = unwrapResult(search.data?.brandSearch, "BrandSearchConnection");
+  const matches =
+    searching && found.ok
+      ? byMostItems(
+          found.data.edges.map(({ node }) => makerRowFromCard(node.brand)),
+        )
+      : [];
+  const searchFailure =
+    searching && !found.ok && search.data !== undefined ? found.error : null;
+  const rows = searching ? matches : list.rows;
+  const countLine = searching
+    ? search.fetching
+      ? null
+      : makersCountLine(matches.length, true)
+    : makersCountLine(list.totalCount ?? null, false);
 
   return (
     <Page>
       <AppBar title="Makers" parent="/cellars" />
-      {typeof total === "number" && total > 0 && (
-        <p className="t-cap tabular m-0 text-ink-2">
-          {total === 1 ? "1 maker" : `${total} makers`} · A to Z
-        </p>
+      <SearchField
+        placeholder="Search makers"
+        aria-label="Search makers"
+        debounceTimeout={300}
+        onDebounced={(value: string) => setTerm(value.trim())}
+        searching={searching && search.fetching}
+      />
+      {countLine !== null && (
+        <p className="t-cap tabular m-0 text-ink-2">{countLine}</p>
       )}
-      {list.failure !== null && (
+      {!searching && list.failure !== null && (
         <ApiError error={list.failure} title="Makers" />
       )}
-      {rows.length === 0 && list.failure === null ? (
-        <EmptyState
-          illustration={<Business aria-hidden strokeWidth={ICON_STROKE} />}
-          title="No makers yet"
-          description="A maker shows here once something of theirs is added"
-        />
+      {searchFailure !== null && (
+        <ApiError error={searchFailure} title="Makers" />
+      )}
+      {rows.length === 0 ? (
+        searching ? (
+          !search.fetching &&
+          searchFailure === null && (
+            <p className="t-body m-0 py-4 text-center text-ink-2">
+              No maker matches “{term}”
+            </p>
+          )
+        ) : (
+          list.failure === null && (
+            <EmptyState
+              illustration={<Business aria-hidden strokeWidth={ICON_STROKE} />}
+              title="No makers yet"
+              description="A maker shows here once something of theirs is added"
+            />
+          )
+        )
       ) : (
         <div className="flex flex-col divide-y divide-line overflow-hidden rounded-lg bg-card">
           {rows.map((row) => (
@@ -68,8 +126,12 @@ export function MakersList({
               key={row.id}
               data-maker-row={row.id}
               leading={
-                <span className="relative block size-10 overflow-hidden rounded-sm">
-                  <BrandPlate name={row.name} />
+                <span
+                  aria-hidden
+                  data-slot="maker-mark"
+                  className="t-head flex size-10 shrink-0 select-none items-center justify-center rounded-full bg-sel text-ink"
+                >
+                  {row.mark}
                 </span>
               }
               title={
@@ -95,7 +157,7 @@ export function MakersList({
           ))}
         </div>
       )}
-      {list.hasNextPage && (
+      {!searching && list.hasNextPage && (
         <ShowMore
           pending={list.status === "loadingMore"}
           disabled={!list.canLoadMore}
