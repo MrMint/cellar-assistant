@@ -117,22 +117,38 @@ test("forward, back and tab switches each carry their kind", async ({
   await expect(page).toHaveURL(new RegExp(`${href}$`));
   await expect.poll(() => takeNavTypes(page)).toEqual(["nav-forward"]);
 
-  // Browser Back: no type from Next; RouteTransition reads the stack.
+  // Browser Back: no type from Next; `traverse-transition.ts` reads the
+  // stack, and `PopstateYield` keeps the commit off React's eager (sync,
+  // untyped) popstate path (F-40).
+  await page.goBack();
+  await expect(page).toHaveURL(/\/cellars$/);
+  await expect.poll(() => takeNavTypes(page)).toEqual(["nav-back"]);
+  // Let the slide finish and the index settle before the next tap.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cellars" }),
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((a) => a.finished));
+  });
+
+  // Me is a pushed page with no tab (RA-18 (1)): the viewer's avatar at the
+  // top of a tab root. It slides in like any push, and Back slides it out.
+  await page
+    .locator('[data-slot="me-avatar"]')
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/me$/);
+  await expect.poll(() => takeNavTypes(page)).toEqual(["nav-forward"]);
+
   await page.goBack();
   await expect(page).toHaveURL(/\/cellars$/);
   await expect.poll(() => takeNavTypes(page)).toEqual(["nav-back"]);
 
-  await (await bottomNav(page))
-    // The Me tab is the avatar, named "Me" or "Me, 2 friend requests" (f2a).
-    .getByRole("link", { name: /^Me(,|$)/ })
-    .click();
+  // Browser Forward: the stack cannot see forward entries, so it slides on.
+  await page.goForward();
   await expect(page).toHaveURL(/\/me$/);
-  await expect.poll(() => takeNavTypes(page)).toEqual(["nav-tab"]);
-
-  // Back between two tabs' roots is a tab switch, not a slide.
-  await page.goBack();
-  await expect(page).toHaveURL(/\/cellars$/);
-  await expect.poll(() => takeNavTypes(page)).toEqual(["nav-tab"]);
+  await expect.poll(() => takeNavTypes(page)).toEqual(["nav-forward"]);
 
   // The bars are anchored by name, outside the sliding page.
   const anchored = await page.evaluate(() =>

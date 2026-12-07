@@ -278,3 +278,34 @@ describe("title morph: the tapped card pairs with the page heading (W-8)", () =>
     unmount();
   });
 });
+
+describe("PopstateYield (F-40)", () => {
+  test("each popstate first commits a transition of its own, through the listener added at load", async () => {
+    const { PopstateYield } = await import("./RouteTransition");
+    let commits = 0;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const yieldRoot = createRoot(host);
+    try {
+      yieldRoot.render(
+        <React.Profiler id="yield" onRender={() => (commits += 1)}>
+          <PopstateYield />
+        </React.Profiler>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const before = commits;
+      // No listener added by this render: the one `traverse-transition.ts`
+      // added when it loaded (before Next's own) runs the yield.
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.ok(commits > before, "the popstate schedules a commit of its own");
+    } finally {
+      yieldRoot.unmount();
+      host.remove();
+    }
+    const after = commits;
+    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(commits, after, "unmounted, the listener does nothing");
+  });
+});
