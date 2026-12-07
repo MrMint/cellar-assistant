@@ -15,6 +15,7 @@ const { stripStyleBlocks } = await import("@/test-support/markup");
 const { BoundaryError } = await import("./BoundaryError");
 const { NotFoundMessage } = await import("./NotFoundMessage");
 const { LoadingShell } = await import("@/components/app/LoadingShell");
+const { OfflineStrip } = await import("@/components/app/overlays/OfflineStrip");
 const { describeLoadFailure, LoadError, LoadErrorRow, StalledLoad } =
   await import("./ShellMessage");
 const { describeBoundaryError, errorReference, NOT_FOUND_COPY } = await import(
@@ -227,6 +228,30 @@ describe("StalledLoad (STATES-9)", () => {
       assert.ok(frame.textContent?.includes("You're offline"));
       // The chrome stays; the frame hides the placeholders (CSS :has).
       assert.ok(host.textContent?.includes("Cellars"));
+      await unmount();
+    } finally {
+      setOnline(true);
+    }
+  });
+});
+
+describe("one offline signal (STATES-1)", () => {
+  test("offline, the strip and a failed load say the same thing", async () => {
+    // happy-dom's Web Animations reject on cancel; the strip's motion is
+    // beside the point here.
+    const { MotionGlobalConfig } = await import("motion/react");
+    MotionGlobalConfig.skipAnimations = true;
+    setOnline(false);
+    try {
+      const { host, unmount } = await mount(
+        <>
+          <OfflineStrip />
+          <LoadError what="your lists" onRetry={() => {}} />
+        </>,
+      );
+      assert.ok(host.querySelector('[data-slot="offline-strip"]'));
+      assert.ok(host.textContent?.includes("Offline · changes wait"));
+      assert.ok(host.textContent?.includes("You're offline"));
       await unmount();
     } finally {
       setOnline(true);
