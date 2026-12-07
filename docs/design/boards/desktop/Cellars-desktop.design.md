@@ -10,11 +10,11 @@ boards' casts. Static stills, one per state, written by the generator (`rd-cella
 
 | Step | What it shows |
 |---|---|
-| index | Cellars index: title, Cellars · Recipes segment, New cellar, search. Drink soon (79) as one panel of three, Yours (8) in four columns, From friends (2) below the fold |
+| index | Cellars index: title, Cellars · Recipes segment, New cellar, search. Drink soon (79) as one panel of three with See all as ink text and a chevron (O-4), Yours (8) in four columns in last-activity order, From friends (2) below the fold |
 | index-hover | Pointer on Home Cellar: card fill `raised`, photos at 1.03 |
 | index-loading | Skeletons for Drink soon and eight cards |
 | index-error | "Couldn’t load your cellars", outline Try again |
-| index-empty | first-run: "No cellar yet", solid New cellar; the header drops its own New cellar so there is one way forward |
+| index-empty | first-run: the starter My Cellar (made at sign-up) as one "Empty" card under Yours 1, then "Nothing in My Cellar yet" and a solid Add an item; New cellar stays outlined in the header (Q-32) |
 | index-new | New cellar dialog (560): Name focused, Who sees it (Friends), Co-owners None; Make cellar disabled with its reason |
 | shelf | Home Cellar as tiles, six columns (D-STANDARD formula), filter bar: Open, kind strip with counts, Select, Arrange (A–Z), Tiles / Table |
 | shelf-hover | Pointer on the first tile: photo at 1.03 |
@@ -23,10 +23,10 @@ boards' casts. Static stills, one per state, written by the generator (`rd-cella
 | shelf-loading | Skeleton filter bar and tiles |
 | shelf-empty | empty-cellar, Gift Closet: "Nothing in Gift Closet yet", solid Add an item |
 | shelf-error | "Couldn’t load Home Cellar", outline Try again |
-| keys | Keys dialog: Anywhere (Home's list) and On this page (the shelf's keys) |
+| keys | Keys dialog: Anywhere (Home's list) and On this page (the shelf's keys, H Favorite last) |
 | select | Multi-select: the bulk bar replaces the filter bar; four tiles ticked (ink ring); every tile shows its checkbox |
 | select-move | Move to… menu: the other seven cellars with counts, New cellar… |
-| select-moved | Four moved: 23 items, Wine 17, toast "Moved 4 to Basement Racks · Undo" |
+| select-moved | Four moved: 23 bottles, Wine 17, toast "Moved 4 to Basement Racks · Undo" |
 | table | Table view, sorted by Added (newest first, `aria-sort`); columns Name, Kind, Vintage, Maker, Rating, Left, Added; row hover |
 | table-edit | Inline rating on Vietti (unrated): five-star editor in the cell at 3.5, focus ring `act-ink` |
 | item | Ridge Lytton Springs in two columns: left 400 (photo plate, title, maker, your rating and heart, note, bottle card with Check in, Open one, the cellar row); right 720 (description, facts, Your rank, Your log, Friends and everyone) |
@@ -130,7 +130,7 @@ makers, no-match, the finish ask, photo errors (listed above).
 | Element | Role | Name | Notes |
 |---|---|---|---|
 | Cellars · Recipes | tablist / tab | "Cellars", "Recipes" | aria-selected |
-| Cellar card | link | "Home Cellar, 27 items · 5 open" | mosaic aria-hidden |
+| Cellar card | link | "Home Cellar, 27 bottles · 5 open" | mosaic aria-hidden |
 | Drink soon row | link in list | "<name>, Sealed · ended Jan 2011" | |
 | Kind strip | radiogroup / radio | "Wine, 21" | count over label |
 | Open | button, aria-pressed | "Open only, 5" | |
@@ -152,7 +152,7 @@ makers, no-match, the finish ask, photo errors (listed above).
 
 ## Keys
 
-Global keys are Home-desktop's: G H, G C, G L, G M, G P, /, N (Add), ?, Esc. No single M, F or 1–5 (L5-22).
+Global keys are Home-desktop's: G H, G C, G L, G M, G P, /, N (Add), ?, Esc. No single M, F or 1–5 (L5-22). A G chord wins: H within 1 s of G is Home; H alone is Favorite (Q-39).
 
 | Page | Key | Does |
 |---|---|---|
@@ -197,3 +197,19 @@ Global keys are Home-desktop's: G H, G C, G L, G M, G P, /, N (Add), ?, Esc. No 
 
 - Drink windows: only three Drink soon rows exist in the casts, so See all's list is not drawn.
 - The Ridge description is placeholder copy (NEEDS_SEED in Cellars-Pour).
+
+## Phase 5 (c) round (c-add)
+
+- **Q-31 order:** Yours is most recent activity first (the app's rule: newest of created, item change, check-in).
+  The cards are redrawn in the fixture's activity order: Garage Beer Fridge, Coffee & Tea Drawer, Home Cellar, Bar Cart
+  & Pantry, Lake House Fridge, Basement Racks, Whisky & Amaro Shelf, My Cellar. The co-owner line "With Maya Chen"
+  stays; the app is the one missing it.
+- **Q-32 index-empty:** sign-up makes a private My Cellar, so first-run is one empty card plus a solid Add an item.
+  "No cellar yet" could never show.
+- **Q-33 photos:** the board had invented photos on Home Cellar items. They are no-photo plates now (D19: glyph only).
+  The five real ones stay: Corralejo Blanco, Draught Pils, Norton, Petrus, Viña Don Francisco.
+- **Q-35 pour:** it stays a popover anchored on the bottle row. It is a small choice with Undo, the bottle stays in
+  view, and the phone's sheet becomes the desktop's popover by the overlay rule. The step needs an opened Ridge bottle
+  in `full`.
+- **D18:** every count line reads bottles. **D15:** a disabled button is `raised` with an `ink-3` label (Make cellar
+  in index-new). **Rail:** Add box 48×44, hover `raised` plus a dash ring, pressed `sel` (D6).

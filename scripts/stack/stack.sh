@@ -2903,6 +2903,8 @@ cmd_fixture() {
   export_passthrough
   local actors="$REPO_ROOT/services/actors"
   local cli="$actors/scripts/fixtures/run.ts"
+  # The boards' day (L13): the default "today" a fixture is seeded for.
+  local FIXTURE_BOARD_DAY="2026-12-02"
   fx_cli() {
     ( cd "$actors" && PATH="$(node_path_prefix)" \
         DATABASE_URL="$DATABASE_URL" \
@@ -2925,6 +2927,9 @@ cmd_fixture() {
     || die "fixture: this is the shared \`cellar-stack\` project; a fixture drops its database. Run it from a worktree's own stack."
   fx_cli plan "$name" >/dev/null || die "fixture: no fixture \"$name\" (bun run dev:fixture --list)"
 
+  # MC-clock (phase 5A, L20/L33): seed on the boards' day unless the caller names another, so the
+  # fixture's dates and board-shot's frozen browser clock (fixtureClock) agree.
+  CELLAR_FIXTURE_TODAY="${CELLAR_FIXTURE_TODAY:-$FIXTURE_BOARD_DAY}"
   CELLAR_FIXTURE_TODAY="$(fx_cli today)" || die "fixture: CELLAR_FIXTURE_TODAY refused (above)"
   export CELLAR_FIXTURE_TODAY
   local key
@@ -3172,7 +3177,7 @@ Commands
                             (services/actors/scripts/fixtures/registry.ts): apps stop,
                             baseline + migrate, seed, stages, outbox settles; later
                             applies clone a snapshot. --list [--json], --rebuild,
-                            --export-cast PATH. CELLAR_FIXTURE_TODAY=YYYY-MM-DD,
+                            --export-cast PATH. CELLAR_FIXTURE_TODAY=YYYY-MM-DD (default 2026-12-02, the boards' day),
                             CELLAR_FIXTURE_SNAPSHOTS=0 disables snapshots
   client [--down|--no-build]  the client image (next build in a container) on THIS
                             worktree's WEB_PORT against its api/actors; no host next.

@@ -10,7 +10,8 @@ import { LoveButton } from "./LoveButton";
  * at 300 on a phone, under the bar's glass discs, and fades into the page;
  * the name sits *below* it (never on the photo, so it reads at 4.5:1 on any
  * label), with Want to try and the heart at its right and the subtitle line under it:
- * "maker · style · strength", the maker a link to its brand page (D1).
+ * "maker · style · strength", the maker a link to its brand page (D1), and
+ * the item's description under that (CEL-68, ITM-6).
  *
  * From `md` (and in the desktop pane) the picture is a rounded square beside
  * the words.
@@ -25,6 +26,7 @@ export function ItemHero({
   subtitle,
   picture,
   stateLine,
+  description,
   bleed = true,
   pane = false,
 }: {
@@ -40,6 +42,8 @@ export function ItemHero({
   picture: ReactNode;
   /** The selected bottle's state, on a bottle's URL ("In Garage · Open"). */
   stateLine?: ReactNode;
+  /** The item's description, under the meta line; nothing when it has none. */
+  description?: string | null;
   /** Runs edge to edge under the bar on a phone; off in the desktop pane. */
   bleed?: boolean;
   /** In the desktop pane, whose own photo is the picture: words only (F-5). */
@@ -109,6 +113,11 @@ export function ItemHero({
             )}
             {producer !== null && phrases.length > 0 && " · "}
             {phrases.join(" · ")}
+          </p>
+        )}
+        {description != null && description.trim() !== "" && (
+          <p data-slot="item-description" className="t-body text-ink-2">
+            {description}
           </p>
         )}
         {stateLine}

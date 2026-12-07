@@ -3,6 +3,23 @@
 Date 2026-11-23. Shas: main `d3a5b1e9`, branch `987681bc` (the inventory's label), worktree HEAD `a68fb8bb`.
 Inputs: `docs/design/2026-11/JOBS.md` (main M-001..M-321, branch B-001..B-643), plus a source check of the branch in `services/client/src` and main at `/Users/jaredprather/workspace/cellar-assistant/services/client/src`. Both inventories are source-read, not run, so every `reach` value is an estimate.
 
+## Status at `4521bf48` (phase 4 parity lens; A138, A140)
+
+This doc was written at `a68fb8bb`. The phase 4 parity lens (`.builds/phase4-reconcile/lens-parity.md`)
+re-checked every Gone and Harder row against the app at `4521bf48`. Read the rows below through this
+table; phase 7 should not re-open a job marked closed or cut here.
+
+| main id | verdict below | status now | where |
+|---|---|---|---|
+| M-068, M-082 | Gone: "no QR component" | **Closed in the app.** The share sheet draws a QR code and a copy-link row. | `components/app/overlays/ShareSheet.tsx:10,101`, `overlays/QrCode.tsx`, opened from `item/parts/ItemMenu.tsx`; boards: Cellars-Bottles `share`, `share-code` |
+| M-111 | Harder: no tap to focus | **Closed in the app.** Tap to focus with a focus ring. | `components/capture/CaptureCamera.tsx` (`focusAt`); a gesture, so no board draws it |
+| M-028 | Gone: no kind filter | **Closed in the app** (`FEED_FILTERS` All, Rated, Ranked, Added). By owner call O-5 the kind chips live on the full Activity page; Home's feed chips are All, You, Friends. | `components/home/feed.ts:301`, `home/FriendsFeed.tsx`; boards: Shell-Home |
+| M-046 | Moved | **Closed in the app.** Matches by meaning sit under a "Similar" heading. No board draws it yet (A139). | `cellar/list/CellarList.tsx:94-106` |
+| M-249 | Gone | **Cut by design.** The padlock is retired; Edit order (Arrange) replaces it. No board has a lock. | `tier-list/fragments.ts:12`, `actions.ts`; boards: Social-Lists, Social-Placing, Lists-desktop; recorded as A140 |
+| M-093..M-095 | Gone | **Cut by design.** No per-type index pages; the type filter lives on Favorites (`?types=`, M-096/097) and on a cellar's type strip. | `app/(authenticated)/favorites/page.tsx:62`; kit-rules `meta-bar`; recorded as A140 |
+| M-117 | Harder | **Cut by design.** No automatic retry of a failed label read: a failed read is a To finish row with a manual Try again or Retake. | Capture-Camera, Shell-Home, RA-19 (6); recorded as A140 |
+| M-049, M-050 | Harder | **Cut by design for the count.** A cellar tile carries the owner's heart (toggle) but no favourite count; the count stays on Favorites, search and ranking grids. | `cellar/BottleCard.tsx:65`; kit-rules `meta-bar`, Cellars-Shelves; recorded as A140 |
+
 ## Counts per verdict (main's 321 jobs)
 
 | verdict | jobs |

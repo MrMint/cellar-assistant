@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import { after, before, describe, it } from "node:test";
 import { type Browser, chromium } from "playwright";
 import { act, reachStep, StepError, untilPattern } from "./step-run.ts";
+import { aiOffBody, setFixtureClock } from "./stubs.ts";
 
 const PAGE = `<!doctype html><html><head><title>t</title></head><body>
 <h1>Bench</h1>
@@ -18,6 +19,16 @@ const PAGE = `<!doctype html><html><head><title>t</title></head><body>
 <script>/* stands in for React's hydration mark, which a tap waits for */for(const el of document.querySelectorAll('*'))el.__reactProps$t={}</script>
 </body></html>`;
 
+const PROBE = `<!doctype html><html><body><p id="cam">cam ?</p><p id="geo">geo ?</p><p id="ai">ai ?</p><p id="now"></p>
+<script>
+const put = (id, t) => { document.getElementById(id).textContent = t; };
+put('now', new Date(Date.now()).toISOString() + ' ' + document.cookie);
+navigator.mediaDevices.getUserMedia({ video: true }).then((s) => put('cam', 'cam stream ' + s.getVideoTracks().length), (e) => put('cam', 'cam ' + e.name));
+if (location.search.includes('geo')) navigator.geolocation.getCurrentPosition(() => put('geo', 'geo here'), (e) => put('geo', 'geo ' + e.code));
+fetch('/api/graphql', { method: 'POST', body: JSON.stringify({ query: 'query AiCapabilities { me { aiCapabilities { recipePhoto menuScan } } }' }) })
+  .then((r) => r.json()).then((j) => put('ai', 'ai ' + j.data.me.aiCapabilities.recipePhoto + ' ' + j.data.me.aiCapabilities.menuScan));
+</script></body></html>`;
+
 let server: Server;
 let base = "";
 let browser: Browser;
@@ -25,6 +36,31 @@ let mutations = 0;
 
 before(async () => {
   server = createServer((req, res) => {
+    if (req.url === "/api/graphql" && req.headers["x-probe"] === undefined) {
+      let body = "";
+      req.on("data", (c) => {
+        body += c;
+      });
+      req.on("end", () => {
+        if (body.includes("aiCapabilities")) {
+          res
+            .writeHead(200, { "content-type": "application/json" })
+            .end(
+              '{"data":{"me":{"aiCapabilities":{"recipePhoto":true,"menuScan":true}}}}',
+            );
+          return;
+        }
+        mutations++;
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end('{"data":{}}');
+      });
+      return;
+    }
+    if (req.url?.startsWith("/probe")) {
+      res.writeHead(200, { "content-type": "text/html" }).end(PROBE);
+      return;
+    }
     if (req.url === "/api/graphql") {
       mutations++;
       res
@@ -159,6 +195,120 @@ describe("reachStep", () => {
       act(page, "swipe left", { step: { label: "S" }, visit: async () => {} }),
       /is not a setup action/,
     );
+    await context.close();
+  });
+});
+
+describe("camera, geolocation and ai stubs (phase 5A)", () => {
+  it("fails the camera as busy, denies a position and turns the AI off, each over a reload", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step([
+        "camera notreadable",
+        "geolocation deny",
+        "ai off",
+        "until ~ai false",
+      ]),
+      { base, route: "/probe?geo" },
+    );
+    assert.equal(
+      await at.page.locator("#cam").textContent(),
+      "cam NotReadableError",
+    );
+    assert.equal(await at.page.locator("#geo").textContent(), "geo 1");
+    assert.equal(await at.page.locator("#ai").textContent(), "ai false false");
+    assert.equal(at.writes(), 0);
+    await context.close();
+  });
+
+  it("denies the camera, finds none, or gives a fake stream", async () => {
+    for (const [mode, want] of [
+      ["denied", "cam NotAllowedError"],
+      ["notfound", "cam NotFoundError"],
+      ["fake", "cam stream 1"],
+    ] as const) {
+      const context = await browser.newContext();
+      const at = await reachStep(
+        context,
+        step([`camera ${mode}`, "until ~cam "]),
+        {
+          base,
+          route: "/probe",
+        },
+      );
+      await at.page.waitForFunction(
+        () => !document.getElementById("cam")?.textContent?.includes("?"),
+      );
+      assert.equal(await at.page.locator("#cam").textContent(), want, mode);
+      await context.close();
+    }
+  });
+
+  it("refuses a camera mode it does not know", async () => {
+    const context = await browser.newContext();
+    await assert.rejects(
+      reachStep(context, step(["camera broken"]), { base, route: "/probe" }),
+      (e: Error) =>
+        e instanceof StepError && /names no camera mode/.test(e.message),
+    );
+    await context.close();
+  });
+
+  it("aiOffBody turns only aiCapabilities' flags false", () => {
+    assert.deepEqual(
+      aiOffBody({
+        data: {
+          me: {
+            id: "u",
+            admin: true,
+            aiCapabilities: { a: true, b: false, __typename: "X" },
+          },
+        },
+      }),
+      {
+        data: {
+          me: {
+            id: "u",
+            admin: true,
+            aiCapabilities: { a: false, b: false, __typename: "X" },
+          },
+        },
+      },
+    );
+  });
+});
+
+describe("down (press without release)", () => {
+  it("presses past the hold threshold and never releases", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["down Hold me"]), {
+      base,
+      route: "/",
+    });
+    // The button flips to "Held" only on pointerup: still "Hold me" while the press is held.
+    assert.equal(await at.page.locator("#held").textContent(), "Hold me");
+    assert.ok(
+      Number(await at.page.locator("#held").getAttribute("data-t")) > 0,
+    );
+    await at.page.mouse.up();
+    assert.equal(await at.page.locator("#held").textContent(), "Held");
+    await context.close();
+  });
+});
+
+describe("fixture clock (MC-clock)", () => {
+  it("sets the ca-fixture-now cookie and freezes Date at the fixture day", async () => {
+    const context = await browser.newContext();
+    await setFixtureClock(context, base, "2026-12-02T18:00:00");
+    const page = await context.newPage();
+    await page.goto(`${base}/probe`);
+    const text = (await page.locator("#now").textContent()) ?? "";
+    assert.ok(
+      text.startsWith(new Date("2026-12-02T18:00:00").toISOString()),
+      text,
+    );
+    assert.match(text, /ca-fixture-now=2026-12-02T18%3A00%3A00/);
     await context.close();
   });
 });

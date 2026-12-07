@@ -19,15 +19,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 /* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 6 · Today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -412,7 +412,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .m-pin>.m-disc{box-shadow:0 0 0 1px var(--mp-edge),0 0 0 3px var(--mp-rim),var(--sh-pin)}
 .m-pin.own>.m-disc{box-shadow:0 0 0 3px currentColor,0 0 0 5px var(--mp-rim),var(--sh-pin)}
 .m-pin .m-tag{position:absolute;left:9px;top:9px;height:26px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:13px;color:var(--on-k);white-space:nowrap;transform-origin:13px 50%;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
-.m-pin .m-tag.lft{left:auto;right:9px;flex-direction:row-reverse;padding:0 2px 0 8px;transform-origin:calc(100% - 13px) 50%}
+.m-pin .m-tag.lft{left:auto;right:9px;transform-origin:calc(100% - 13px) 50%}
 .m-tag .m-disc{width:22px;height:22px;border-radius:11px}
 .m-pin .m-pt{width:12px;height:12px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
 .m-pin .m-pt.k0{width:10px;height:10px;border-radius:5px;background:var(--mp-sub)}
@@ -769,7 +769,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .th .lbl,.dph .lbl,.hit-ph .lbl,.fth .lbl,.tray .lbl{width:100%;height:100%;background:none;border:0}
 /* controls drawn on the map follow the map look: an outline at 3:1 on the map's paper */
 .m-town,.m-stat{border-color:var(--mp-ctl-edge)}
-.m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),var(--sh-map)}
+/* town chips hold 3:1 at their edge over any paint: a 2 px paper rim outside the ring, as the locate disc (A74); the row is 3 px taller each way so the rim is not clipped */
+.m-towns{height:50px;padding-top:3px;padding-bottom:3px;margin-top:-3px}
+.m-town{box-shadow:0 0 0 2px var(--mp-rim),var(--sh-map)}
+.m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),0 0 0 3px var(--mp-rim),var(--sh-map)}
 /* the one control standard (r6/CONTROLS-STANDARD.md): selected words are ink; pressed fills raised,
    a selected control stays sel while pressed, a switched-off tile stays unfilled */
 .kchip.on,.fc.on .fc-in,.qa.on,.ghost.on,.btn.ghost.on{color:var(--ink)}
@@ -910,6 +913,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .meb{position:relative;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;text-decoration:none}
 .meb .ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
 .meb .badge{position:absolute;top:1px;left:26px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.seg[disabled],.vbtn[disabled],.seg[disabled]:active,.vbtn[disabled]:active{opacity:1;color:var(--ink-3)}
+.solid[disabled],.btn.off,.qa.off,.qc-a.off,.sq[disabled],.solid[disabled]:active,.btn.off:active,.qa.off:active,.qc-a.off:active,.sq[disabled]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+.qa.off .ic{opacity:1;color:var(--ink-3)}
+/* O-4 (sweep1): a link that only opens a page or a sheet is ink text with a chevron, never teal */
+.tbtn.nav{color:var(--ink);gap:4px}
+.tbtn.nav .ic{color:var(--ink-3)}
 </style>
 </helmet>
 
@@ -974,7 +987,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button class="back" aria-label="Map options" onClick="{{openMapOpts}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
 </header>
 </sc-if>
-<sc-if value="{{note.show}}" hint-placeholder-val="{{false}}"><p class="bnote t-cap">{{note.text}}</p></sc-if>
 
 <div class="m-ctl {{ctl.cls}}" style="transform: {{ctl.at}}" ref="{{setCtlEl}}">
 <button class="circ" aria-label="Go to my location" onClick="{{locate}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"></path></svg></button>
@@ -1050,7 +1062,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <span class="emp-d" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg></span>
 <p class="t-head">No place called “{{qShow}}”</p>
 <button class="btn solid t-head" onClick="{{addFromQ}}">Add a place</button>
-<button class="tbtn t-head" onClick="{{searchAll}}">Search Google Maps</button>
+<button class="tbtn t-head nav" onClick="{{searchAll}}">Search Google Maps<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
 </div>
 </sc-if>
 
@@ -2433,8 +2445,8 @@ const form = forms[forms.length - 1];
 const d = this.dimsOf(form, chip, !!r);
 const at = clear(u.x, u.y, d);
 return {
-ps: ps, lead: lead, n: n, r: r, chip: chip, forms: forms, form: form, town: town, name: town || lead.n,
-sub: n > 1 ? (town ? (r ? 'Best #' + r.rank : '') : facts([chip, '+' + (n - 1) + ' more'])) : (lead.st ? 'Closed' : ''),
+ps: ps, lead: lead, n: n, r: r, chip: chip, forms: forms, form: form, town: town, name: lead.n,
+sub: n > 1 ? facts([chip, '+' + (n - 1) + ' more']) : (lead.st ? 'Closed' : ''),
 px: u.x, py: u.y, x: at[0], y: at[1], d: d, side: 'r', dx: 0, hasLab: false, lw: 0, lh: 0, one: true
 };
 });
@@ -2564,11 +2576,11 @@ const m = this.labAt({
 key: c.key, x: c.x, y: c.y, own: false, on: false,
 cls: 'grp' + (c.town ? ' big' : '') + (r ? ' bd' + r.b : ''),
 at: this.at(c.x, c.y),
-aria: c.town ? count(n, PLACE) + ' in ' + c.town : count(n, PLACE) + ' here: ' + lab + (n > 3 ? ' and ' + (n - 3) + ' more' : ''),
+aria: c.town ? c.lead.n + ' and ' + (n - 1) + ' more, zoom in' : count(n, PLACE) + ' here: ' + lab + (n > 3 ? ' and ' + (n - 3) + ' more' : ''),
 tap: (ev) => {
 if (ev) ev.stopPropagation();
 if (this.justPanned || this.state.mode === 'add') return;
-if (c.town) { this.say('Moves the map to ' + c.town); return; }
+if (c.town) { this.say('Zooms in on ' + c.town); return; }
 this.openGroup(c);
 },
 isShot: false, ph: '', isTag: false, tagCls: '', isDisc: false, isCount: true, isDot: false, cnt: String(n), glyph: '',
@@ -2703,8 +2715,7 @@ return {
 top: top,
 tw: { show: chips.length > 0, chips: chips, cls: isL ? 'low' : s.offline ? 'off' : '' },
 off: { show: !!s.offline && s.level !== 'full' },
-stat: { isLoad: s.phase === 'loading' && !isL && s.level === 'peek', isErr: s.phase === 'error' && !isL && s.level === 'peek' },
-note: { show: !!s.shots && s.mode === 'list', text: 'Board note · stand-in photos. No place in the seed has one.' }
+stat: { isLoad: s.phase === 'loading' && !isL && s.level === 'peek', isErr: s.phase === 'error' && !isL && s.level === 'peek' }
 };
 }
 
@@ -2834,7 +2845,7 @@ hasFind: !isL, searching: !isL && !!s.q, meShow: !isL && !s.q,
 hasSum: !!sum, sumHead: sum ? sum.head : '', sumN: sum ? sum.n : '', hasAct: !!sum, actText: sum ? sum.actText : '', act: sum ? sum.act : this.noop, actGlyph: sum && sum.actText === 'Show list' ? PATH.list : PATH.pin,
 hasKinds: !isL && !q, hasBands: isL && ready,
 isListLoad: isL && s.phase === 'loading', isListEmpty: isL && s.phase === 'ready' && !!s.listEmpty,
-addPlace: this.addHere
+addPlace: this.door('Opens this list’s add sheet: search your places and the map, then place it · Tier-list')
 },
 isLoading: s.phase === 'loading', isError: s.phase === 'error',
 skel: [0, 1, 2, 3].map((i) => ({ key: 'k' + i, cls: '', delay: i * this.M.skeletonGap + 'ms' }))
@@ -2912,13 +2923,13 @@ qMeta: facts([p.cat, p.a || p.t, near ? p.dTxt : '', closed ? 'Closed' : '']),
 pMeta: facts([p.cat, p.town, closed ? 'Closed' : '']),
 hasKinds: !!(more.length || price), kinds: facts(more.concat(price ? [price] : [])),
 hasPhoto: !!ph, noPhoto: !ph, photo: ph, photoAlt: 'Photo of ' + p.n,
-// One solid button at most: "Rank it" on a place not ranked yet, else Directions, unless you are at the door.
+// One solid button at most (D10): "Add to a list" on a place not ranked yet, else Directions, unless you are at the door.
 closed: closed, canGo: !closed, dirCls: ranked && !atDoor ? 'solid' : 'ghost',
 ranked: ranked, unranked: !ranked,
 kCls: r ? 'k' + r.b : '', chip: r ? '#' + r.rank : '', band: r ? BAND[r.b] : '',
 rank: r ? '#' + r.rank : '', rtCls: r && r.rank >= 100 ? 'd3' : '',
 bandAria: r ? this.bandTxt(r) + ' in ' + LIST + '. Change band' : '',
-ofN: 'of ' + count(rk.total, PLACE),
+ofN: facts(['of ' + rk.total, LIST]),
 listHead: LIST,
 listSub: r ? facts([BAND[r.b], since]) : '',
 hasAvg: p.r != null, avgTxt: p.r != null ? p.r.toFixed(1) : '', avgSub: p.v ? '(' + p.v.toLocaleString('en-US') + ')' : '',
@@ -3163,7 +3174,7 @@ camCls: s.glide ? 'glide' : '',
 camAt: this.camAt(s.cam),
 mapW: G.w + 'px', mapH: G.h + 'px', youAt: this.at(G.you[0], G.you[1]),
 marks: map.marks, lines: map.lines, dots: map.dots,
-top: over.top, tw: over.tw, off: over.off, stat: over.stat, note: over.note, bm: this.SC[s.scene].base,
+top: over.top, tw: over.tw, off: over.off, stat: over.stat, bm: this.SC[s.scene].base,
 edge: edge || { show: false, cls: '', at: '', rot: '', lab: '' },
 newAt: this.at(G.vw / 2, (G.vh - SHEET.half) / 2 + 20),
 ctl: { at: 'translateY(' + (-H) + 'px)', cls: s.level === 'full' ? 'gone' : '' },

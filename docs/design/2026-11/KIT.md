@@ -15,7 +15,8 @@ raised `#332f3e` / `#ebe9f0` (`--ca-surface-2`; also the no-photo well); sel `#4
 `#dedbe7` (`--ca-surface-3`, pressed and selected).
 
 Lines: edge `#433f4d` / `#d6d3de` (`--ca-line`: fields, tiles, chips, buttons); edge-2 `#71678a`
-/ `#978fa9` (new: switch track, avatar ring, selected chip, toast edge; 3:1 on card); hair
+/ `#867f99` (new: switch track, avatar ring, control outlines, toast edge; 3:1 on bg and card,
+light 3.48 / 3.81: the app's value, L10, A137); hair
 `#2c2936` / `#e4e2ea` (new: row dividers); rule `#3c3847` / `#e1dee7` (new: section rules); dash
 `#5d5870` / `#a39db3` (new: dashed add outlines, desktop hover edge).
 
@@ -27,14 +28,16 @@ Add, switch on; replaces brass in `--ca-accent`; `--on-act` → `--ca-on-accent`
 `#8cc0c6` / `#2d6a71` (action text, links, focus ring, Undo; takes `--ca-ai`'s place). The AI is
 marked by the sparkle glyph and its words, never by colour.
 
-Gold `#d59d24` / `#b07a10`: the owner's own verdict (see rulings). Heart `#fe0000` / `#e0001b`:
+Gold `#d59d24` / `#a2700c`: the owner's own verdict (see rulings); light holds 3:1 on every light
+surface, 3.17 on sel (the app's value, L10, A136). Heart `#fe0000` / `#e0001b`:
 hearts only. Danger `#f0c5c8` / `#b3261e`: text and outline only, never solid.
 
 Bands (both themes): k5 `#4fb469`, k4 `#9cc25a`, k3 `#e5c84a`, k2 `#ec8f3e`, k1 `#e8615a`, ink
 on band `#111015` (`--ca-band-5..1`). Map "you are here" `#3d7ef0` (new).
 
 No-photo face: the raised well; a drink shows a drawn label plate (card fill, 1 px edge, r8,
-52 % × 58 %, the name inside); a place shows its flat kind glyph in glyph colour. Never a stock
+52 % × 58 %, the name inside), except on a tile, whose caption already names it: there the well holds
+one 64 px kind glyph, with no name and no "No photo" words (D19: the glyph is not a control, and the caption names the item; A142); a place shows its flat kind glyph in glyph colour. Never a stock
 image.
 
 Overlays (new): scrim `rgba(8,7,12,.62)` / `rgba(23,21,28,.42)`; quick-look scrim
@@ -110,8 +113,9 @@ asus-kbd-medium, toggle and success asus-kbd-space; volume 0.3, pitch ±0.05.
 - **Heart**: 44 target, outline in glyph, filled in heart; celebrate spring and success.
 - **Buttons** (→ ActionBar, buttons): 44, r8, t-head. Primary act fill (one per screen);
   secondary edge outline; quiet act-ink text; destructive only inside a confirm, outlined in
-  danger with a trash glyph beside "Keep it". Press .97; disabled 40 %.
-- **Chips** (→ FilterChip): 44, r8, edge; on = sel fill, edge-2, ink.
+  danger with a trash glyph beside "Keep it". Press .97; disabled as in §4 (A68).
+- **Chips** (→ FilterChip): 44, r8, edge-2 outline; on = sel fill, 1 px ink outline, ink text, never
+  inverted (RA-16(1)); see the boundary table below.
 - **Toast with Undo** (→ notify): 48 minimum, r8, one line (ellipsis), Undo in act; 16 from the
   sides, 76 from the bottom or 12 above an open sheet; pauses while a quick look is open; one at
   a time; undo haptic.
@@ -132,6 +136,8 @@ asus-kbd-medium, toggle and success asus-kbd-space; volume 0.3, pitch ±0.05.
   iPhone's silent switch") and Haptics On / Off as segments (a switch would tick on iPhone even
   with haptics off); Use my location (switch); Who sees your cellars (value row); Sign out.
   Switch 52 × 32, r16, off = sel with edge-2, on = act; toggle sound and tick. Rows 44 minimum.
+  The switch sits inside its row, and the whole row (44 or more) is the one target and the label:
+  no separate label box, no 32-high hit area (A148, A11Y-10).
 - **Form:** text field 44 r8; picker opening a sheet; number with unit (accepts a comma); field
   in error with danger text below, keeping its value; a read-from-the-label field with the
   sparkle and "From the label" (→ AIDraftField).
@@ -149,8 +155,9 @@ asus-kbd-medium, toggle and success asus-kbd-space; volume 0.3, pitch ±0.05.
 - **Permission request:** ask in our words first, then the phone asks; denied shows the way to
   Settings; never a dead end (the map works without location).
 - **Offline:** a 40 strip "Offline · changes wait"; changes queue; clears to "Back online".
-- **Desktop** (Kit-desktop): 88 rail replacing the tab bar (64 items, Add a teal 48 × 40,
-  tooltip with its key after 400 ms); 76 header with title, 320 search ("/") and sort; grid
+- **Desktop** (Kit-desktop): 88 rail replacing the tab bar (64 items; Add a neutral 48 × 44 box:
+  `raised` fill, 1.5 px `ink-3` ring, `ink` glyph, `sel` on hover and pressed (RA-19, RA-20); other
+  items hover `raised` with a `dash` ring and press `sel` (D6); tooltip with its key after 400 ms); 76 header with title, 320 search ("/") and sort; grid
   columns `max(2, ⌊(width+16)/200⌋)`, gap 16; hover brightens the edge to dash and scales the
   photo 1.03; selected = 2 px ring (act-ink when moved by keyboard); 440 pane replacing the quick
   look; 280 popover at its control replacing a sheet; 440 dialog replacing a confirm sheet; toast
@@ -237,7 +244,7 @@ quiet ink-2 variant for "Finish later", "Not this" and unlink; every rank is a f
 the owner's #1 alone wears the gold crown (trophies retired); a toast over a sheet sits 12 above it,
 or 12 from the top when the sheet is taller than 70 % of the screen; the band sheet's header names
 the rank, band and list; unrated tiles show empty stars only; a disabled control is the same control
-at 40 % opacity; board notes are a dashed "Board note · …" box.
+at 40 % opacity (superseded by A68: see the boundary table and §4); board notes are a dashed "Board note · …" box.
 Desktop kit: text buttons 44×44 (toast Undo included); keys on the app element; tile foot always
 draws stars, the score only when rated; a crumbs row of 44-tall text buttons; dialogs centre on the
 content column; rating hit areas 44×44.
@@ -249,8 +256,9 @@ Recipe face: a label plate with a tumbler glyph and the recipe's name (same size
 drink plate).
 Small plates (under 75 px): the kind glyph is 50 % of the plate.
 Board scaffold and small parts adopted from the area boards: the dashed "Board note · …" box (board
-mechanics only, never product UI); a "Sample" tag on sample people's rows; the Me badge (act dot with
-a count on the tab or rail avatar, aria "Me, n friend requests").
+mechanics only, never product UI); a "Sample" tag on sample people's rows; the Me badge (an `ink` count
+with `bg` digits, never a colour, at the avatar's top right and clear of its letter; the avatar's
+target is 44 × 44 though the disc is 32; aria "Me, n friend requests"; A145).
 
 ## Kit amendment: "today, refined" (lead, 2026-12-05)
 
@@ -293,7 +301,7 @@ Row names stay at 400 so long lists scan.
 **No photo.**
 - In a mosaic and on a rail, an item with no photo is a tonal well with its name between two short
   rules, like a label plate.
-- A no-photo shelf tile is a well with one 64 px glyph, with the caption at its foot.
+- A no-photo shelf tile is a well with one 64 px glyph and no words (D19), with the caption at its foot.
 - The item page's empty slot is a 72×96 portrait plate, with "Add photo" in act-ink.
 
 **Outlines come off containers only.** Cards, tiles, rows, panels, bars, sheets and plates are told
@@ -308,7 +316,7 @@ Every tappable control has a fill or an outline at 3:1 or more against what it s
 | Primary | solid `act`, unchanged |
 | Ghost, sort, chip, stepper, dock button | no fill, 1 px `edge-2`, radius 6 |
 | Segmented strip, view switch | `edge-2` around the group (r6); segments r4 |
-| Selected chip | `sel` fill, 1 px ink outline, ink text |
+| Selected chip | `sel` fill, 1 px ink outline, ink text; never inverted (RA-16(1)), and the same on every board in both themes (A38) |
 | Selected segment | `sel` fill, 1 px inset ink ring, ink text; a count inside uses ink-2 |
 | Field | `card` fill, 1 px `edge-2` |
 | AI guess | dashed `dash` |
@@ -316,7 +324,7 @@ Every tappable control has a fill or an outline at 3:1 or more against what it s
 | Map controls (town chips, status pill, locate) | `--mp-ctl-edge`, which follows the map's look, not the theme |
 | Text action | `act-ink`; anything tappable that isn't a control is set in act-ink |
 | Pressed | fill `raised`; a selected control stays `sel` |
-| Disabled | the same control at 40% opacity (unchanged) |
+| Disabled | opacity stays 1: the edge (`edge` token) and the glyph dim to 40%, the words are `ink-3` (7.1 / 5.7 on card / raised dark, 6.9 / 5.8 light); a disabled solid button takes the `raised` fill (A68) |
 
 **Shape.** Radius 4 for plates, badges, rank chips and segments; 6 for controls; 8 for cards, tiles
 and panels; 16 for sheet tops. The 44 px discs stay round. No pills for controls, no rims, no glow.
@@ -379,8 +387,9 @@ Every area designer in round 8 uses these exact values, so that 15 boards stay o
   - The chevron goes at the end.
   - Wherever rows from several bands mix, the band word joins the meta line (L4-04).
   - The rank tile or chip is a label, never a separate target (L1-03).
-- **Long names wrap to two lines before they truncate** (L4-03). The row grows.
-- **One trailing control at most per row** (L1-03). The bookmark stays; the rank or stars move to the left of the meta line.
+- **Long names wrap to two lines before they truncate** (L4-03). The row grows. A feed row, which
+  already carries a verb line above the name, keeps the name to one line with an ellipsis (A147).
+- **One trailing control at most per row** (L1-03). The bookmark stays; the rank or stars move to the left of the meta line. Everywhere else the owner's stars sit at the end of the meta line, the one mark at a line's end (A144).
 
 ### 3. States every list or form board adds where it applies
 - `*-pressed` (§2).
@@ -398,7 +407,7 @@ Every area designer in round 8 uses these exact values, so that 15 boards stay o
   - Head 20/24 300, one line of body at most.
   - One action. A way forward is solid primary; a retry is an outline (L3-17, L3-19).
 - **Error:** the same frame. "Try again" is an outline.
-- **Disabled:** 40% opacity. Every disabled control carries a reason, as visible caption text or as an `aria-describedby` line in the notes (L1-18, L4-17).
+- **Disabled:** the control keeps opacity 1; its edge (`edge` token) and glyph dim to 40%, its words are set in `ink-3` (4.5:1 or more on card and raised, both themes), and a disabled solid button takes the `raised` fill (A68). Every disabled control carries a reason, as visible caption text or as an `aria-describedby` line in the notes (L1-18, L4-17).
 - **Toast words:** Undo or View, plus "Try again" on a failure toast, where retrying is the expected action. A toast that navigates says View (L1-04, L1-17).
 - **Toast behaviour (notes):** it pauses while focused or hovered. A move toast's Undo stays available from the item's menu for a while (L4-07).
 
@@ -421,4 +430,4 @@ Every area designer in round 8 uses these exact values, so that 15 boards stay o
 - High-contrast modes (RA-17 §6).
 - Desktop layouts (later round).
 - The tab bar and Home were settled after this standard was written: RA-18 and RA-19, drawn on kit-rules.
-- Token changes to light gold, the danger ink, or `edge-2`: the lead takes these to the KIT and phase 4.
+- Token changes to light gold, the danger ink, or `edge-2`: taken. Light gold and light `edge-2` are the app's values above (L10, A136, A137); the dark danger ink becomes `#ff8a80` and the light act fill darkens to hold 3:1 on sel when the app's token job lands them (O-9), and boards take it from `board-tokens`, never by hand.

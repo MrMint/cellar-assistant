@@ -198,3 +198,56 @@ R8-STANDARD applied. This page is the one place page: Social-Lists `add-place` c
 - **Me avatar.** The `map` states draw the Map tab root, so the avatar sits at the end of the search row after Map options, as on the Map board; hidden while a query is typed. The place page is pushed, so it has none.
 - **More.** The More slot is gone; its rows live under Me (RA-18 (2)). The page's `…` (More for {name}) is unchanged.
 - **Rank tiles** read "#12" in the Your-rank block, the map's quick card and the rows (R8 §2).
+
+## Phase 5 (c) round (2026-12-06)
+
+This section overrides anything above that disagrees. Older lines it replaces: "What is primary" (Rank it), rule 1 of
+"Rules sibling boards keep", the `link` and `noscan` rows of the first States table, and `All 11 lines`.
+
+**One solid button (D10).** Page and quick card follow one table:
+
+| The place | The one solid |
+|---|---|
+| Not ranked | "Add to a list" (page and card alike) |
+| Ranked, 50 m or more away | Directions |
+| Ranked, under 50 m | none |
+| Closed | none; "Add to a list" if it is not ranked |
+| Yours, under review | Directions ("Add to a list" is a ghost door to the list) |
+| Yours, not approved | Fix it |
+
+**The quick card carries the verdict (Q-97).** Ranked: the rank row (tile, band, "of 113 · Every place I've been, ranked"),
+which opens the band sheet. Not ranked: "Not ranked" and a solid "Add to a list". The rank line names the list it
+reports (O-2), on the card and the page.
+
+**A shared link lands on the page (Q-101).** `link` is now the page opened from a link: there is no history, so the back
+control is a "‹ Map" pill that opens the map at the place. The page already carries the map in its hero, and a link's
+reader wants the whole place, not a third of the screen. The quick card the link used to open is kept as `card`
+(Copper Still, not ranked, solid "Add to a list").
+
+**A menu scan is a section of the page (Q-99, O-7).** The Menu card shows the scan's top lines, "From your scan · Nov 24"
+as plain meta, and one door: "See the whole menu", a page row with a chevron. That page is the scan's own page (the
+app's `/map/scans/{id}`): title "Menu", sub "Lakeside Tap House · Your scan Nov 24", every line by group, "Scan another".
+Reading, slow and failed scans show in the section (`scan-slow`, `scan-failed`); "Menu read · View" opens the whole
+menu. The old "From your scan" door (to a scan result page) is gone: the whole menu is that page.
+
+**`noscan` draws no Menu card.** With no menu and no way to scan, a "No menu yet" card would be a dead end with nothing
+to press. The Menu card shows only when there is a menu or a scan to offer.
+
+**One add-a-place form (Q-102).** `create` and Capture-Place `new-place` share their parts in one order: title and its
+control, a pin line with the pin glyph, the name, "Already on the map?", the six kinds, "More kinds", the address row
+with "More details", the hint, the primary. They differ only where the truth does: here the control is × (the sheet's
+root) and the pin line says "Drag the map to set the spot"; the primary is "Add here". The sheet is 32 px taller
+(DOCK.add 500, 642 with a match). With the keyboard up, "More kinds" hides with the address row.
+
+**Town chips** take the locate disc's 2 px paper rim outside their ring, so the ring holds 3:1 over any paint. The row
+is 3 px taller each way so the rim is not clipped.
+
+**Board notes cut.** The "Board note · sample place and menu" lines are gone: Lakeside Tap House and its scan are cast.
+
+**New step:** `card` (board-only).
+
+**Doors (changed)**
+- "Add to a list": the list picker sheet; on an unranked place it is the solid button.
+- "See the whole menu", "Menu read · View": the whole-menu page.
+- "‹ Map" (from a link): the map at this place.
+- "More kinds": the kinds sheet. "More details": the details form.
