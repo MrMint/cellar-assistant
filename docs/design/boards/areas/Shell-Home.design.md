@@ -41,8 +41,8 @@ section is round 7's and stays as history; where it disagrees, this section rule
 Tab → that tab's root (Home stays put; a second tap scrolls it to the top). ＋ → Capture, label
 mode, with its context chip; the chip's × clears the context. Avatar → Me. Me: Lena → her profile;
 Accept → accepts in place (a toast with View); Friends → Friends page; Invite a friend → share
-sheet; Taste profile, Your recap, Stamps, Settings, Edit profile → their pages; Sign out → confirm
-sheet. Search: a recent → its page; Clear → clears with Undo; Cancel → back to Home; a result →
+sheet; Taste profile, Your recap, Stamps, Settings, Edit profile → their pages; Sign out → signs out at once,
+no confirm (lead ruling D1, after RA-20). Search: a recent → its page; Clear → clears with Undo; Cancel → back to Home; a result →
 its page; See all → that kind's list; Add it → Capture with the typed name. Activity: a row → item
 or place; bookmark → Want to try with Undo.
 
