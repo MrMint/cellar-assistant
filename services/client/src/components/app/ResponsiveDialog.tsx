@@ -95,14 +95,14 @@ export function ResponsiveDialog({
         className={cn(
           // Capped and scrolling, as Joy's ModalDialog was: ui/dialog has no
           // height limit, so a long body ran off the viewport from md up.
-          // KIT § 3 Desktop: a 440 dialog, centred on the content column
-          // (beside the 88 rail, `ui/dialog`), r16, sh-dlg.
-          "max-h-[85dvh] gap-4 overflow-y-auto p-6",
+          // KIT § 3 Desktop: centred on the content column (beside the 88
+          // rail, `ui/dialog`), r16, sh-dlg; 460 wide, as the toasts are (L5).
+          "max-h-[85dvh] gap-4 overflow-y-auto p-6 sm:max-w-[460px]",
           className,
         )}
       >
         <DialogHeader className={cn(hideTitle && "sr-only")}>
-          <DialogTitle className="t-title wrap-break-word text-ink">
+          <DialogTitle className="t-large wrap-break-word text-ink">
             {title}
           </DialogTitle>
           {description !== undefined ? (
