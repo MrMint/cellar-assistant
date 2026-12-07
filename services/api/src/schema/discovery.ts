@@ -33,6 +33,7 @@ import {
   ACTIVITY_DEFAULT_LIMIT,
   ACTIVITY_KINDS,
   ACTIVITY_MAX_LIMIT,
+  FEED_AUTHORS,
   FriendsCollectionActorDescriptor,
   isMapCluster,
   itemActorId,
@@ -61,6 +62,13 @@ const ActivityKindEnum = builder.enumType("ActivityKind", {
     "What happened: a bottle ADDED to a cellar, an item REVIEWED, an entry " +
     "TIER_LISTED, a drink CHECKED_IN (logged — one entry per occasion).",
   values: ACTIVITY_KINDS,
+});
+
+const FeedAuthorsEnum = builder.enumType("FeedAuthors", {
+  description:
+    "Whose rows a feed reads: ALL (yours and your friends', one page), " +
+    "VIEWER (yours alone) or FRIENDS (your friends' alone).",
+  values: FEED_AUTHORS,
 });
 
 export const ActivityEntryType = builder
@@ -190,15 +198,23 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
   t.field({
     type: ActivityEntryConnection,
     description:
-      "Home's Friends section (X10): what your friends did — never your own " +
-      "rows — newest first, each kind under `recentActivity`'s rule, and " +
-      "paged for real: `after` takes an `edge.cursor` from the page before.",
+      "The activity feed (X10, MC-feed): what `authors` did — your friends " +
+      "by default, yourself, or both — newest first, each kind under " +
+      "`recentActivity`'s rule, and paged for real: `after` takes an " +
+      "`edge.cursor` from the page before. A friend's private rows never " +
+      "appear.",
     args: {
       ...t.arg.connectionArgs(),
       kinds: t.arg({
         type: [ActivityKindEnum],
         required: false,
         description: "Only these kinds; omitted or empty means all of them.",
+      }),
+      authors: t.arg({
+        type: FeedAuthorsEnum,
+        required: true,
+        defaultValue: "FRIENDS",
+        description: "Whose rows: FRIENDS (the default), VIEWER or ALL.",
       }),
     },
     resolve: async (viewer, args, context) =>
@@ -208,7 +224,14 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
             FriendsCollectionActorDescriptor,
             viewerCollectionActorId(viewer.id),
           )
-          .friendsFeed({ kinds: args.kinds ?? [] }, toPageArgs(args)),
+          .friendsFeed(
+            // FRIENDS is the actor's own default: the filter (and the
+            // actor's batch key) stays `{ kinds }` for it, as before L28.
+            args.authors === "FRIENDS"
+              ? { kinds: args.kinds ?? [] }
+              : { kinds: args.kinds ?? [], authors: args.authors },
+            toPageArgs(args),
+          ),
       ),
   }),
 );

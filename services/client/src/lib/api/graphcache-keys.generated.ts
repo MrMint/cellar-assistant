@@ -127,6 +127,8 @@ export const KEYLESS_TYPES = [
   "MapCluster",
   "MapEntryConnection",
   "MapEntryEdge",
+  "MapInViewConnection",
+  "MapInViewEdge",
   "MatchSuggestionActionPayload",
   "MatchSuggestionConnection",
   "MatchSuggestionEdge",

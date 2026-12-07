@@ -121,7 +121,7 @@ export const ItemBrands = ({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Link
-                  href={`/brands/${primaryBrand.brand.id}`}
+                  href={`/makers/${primaryBrand.brand.id}`}
                   underline="always"
                   className="t-body font-medium text-ink-1"
                 >
@@ -143,7 +143,7 @@ export const ItemBrands = ({
             <BrandLogo brand={brandRelation.brand} primary={false} />
             <div className="min-w-0 flex-1">
               <Link
-                href={`/brands/${brandRelation.brand.id}`}
+                href={`/makers/${brandRelation.brand.id}`}
                 underline="always"
                 className="t-cap text-ink-1"
               >

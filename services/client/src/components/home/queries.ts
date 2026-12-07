@@ -290,13 +290,19 @@ export const HomeFriendsRankedQuery = graphql(
 );
 
 /**
- * The Friends section: one page of `me.friendsFeed`. The node selection is
+ * The activity feed (Home and `/activity`): one page of `me.friendsFeed`
+ * for `$authors` (default ALL, RA-19(2)) and `$kinds`. The node selection is
  * `/search`'s `SearchRecentActivity` one, so `activityEntryFromNode` reads
  * both — plus the ids a burst groups by (the cellar, the list).
  */
 export const HomeFriendsFeedQuery = graphql(
   `
-  query HomeFriendsFeed($first: Int!, $after: String) {
+  query HomeFriendsFeed(
+    $first: Int!
+    $after: String
+    $authors: FeedAuthors! = ALL
+    $kinds: [ActivityKind!]
+  ) {
     myFriends(first: 1) {
       __typename
       ... on FriendConnection {
@@ -307,7 +313,12 @@ export const HomeFriendsFeedQuery = graphql(
     me {
       __typename
       id
-      friendsFeed(first: $first, after: $after) {
+      friendsFeed(
+        first: $first
+        after: $after
+        authors: $authors
+        kinds: $kinds
+      ) {
         pageInfo {
           hasNextPage
           endCursor

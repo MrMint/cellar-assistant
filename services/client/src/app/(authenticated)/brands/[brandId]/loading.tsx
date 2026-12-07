@@ -1,6 +1,6 @@
 import { BrandShell } from "@/components/app/RouteShells";
 
-/** A brand: its About card and its drinks. */
+/** The instant before `/brands/[id]` redirects to the maker page. */
 export default function Loading() {
   return <BrandShell />;
 }

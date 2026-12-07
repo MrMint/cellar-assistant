@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { ICON_STROKE, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { BrandPlate } from "./BrandCard";
-import { BrandTypeChip } from "./brand-type-display";
+import { BrandTypeChip, sentenceCase } from "./brand-type-display";
 
 export type BrandItem = {
   id: string;
@@ -78,9 +78,7 @@ export type BrandDetailsProps = {
   placesFooter?: ReactNode;
 };
 
-const formatRelationshipType = (type: string) => {
-  return type.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
-};
+const formatRelationshipType = (type: string) => sentenceCase(type);
 
 export const BrandDetails = ({
   brand,
@@ -137,7 +135,7 @@ export const BrandDetails = ({
             <p className="t-body m-0 text-ink-2">
               Part of{" "}
               <Link
-                href={`/brands/${brand.parent_brand.id}`}
+                href={`/makers/${brand.parent_brand.id}`}
                 underline="always"
                 className="text-ink"
               >
@@ -153,7 +151,7 @@ export const BrandDetails = ({
                 {brand.child_brands.map((child) => (
                   <Link
                     key={child.id}
-                    href={`/brands/${child.id}`}
+                    href={`/makers/${child.id}`}
                     underline="none"
                     className="t-body relative inline-flex min-h-11 items-center rounded-full border border-line px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
                   >

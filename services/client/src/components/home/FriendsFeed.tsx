@@ -7,10 +7,12 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
 import { ICON_STROKE, People, Place, Recipe } from "@/components/app/icons";
 import { ActivityItem } from "@/components/app/parts/ActivityItem";
+import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { InviteFriendButton } from "@/components/friend/InviteFriendButton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
 import type { ApiFailure, ApiResult } from "@/lib/api/result";
 import { formatDistance } from "@/lib/items/distance";
@@ -20,15 +22,23 @@ import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import {
+  ACTIVITY_CHIPS,
+  type ActivityChip,
+  AUTHOR_CHIPS,
+  AUTHORS_OF_CHIP,
+  type AuthorChip,
   FEED_FILTERS,
+  type FeedAuthors,
   type FeedBurst,
   type FeedFilter,
+  type FeedKind,
   type FeedNode,
   feedEntriesFromNodes,
   filterBursts,
   groupBursts,
+  KINDS_OF_CHIP,
 } from "./feed";
-import { SectionHead } from "./HomeLayout";
+import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
 import { PressLink } from "./PressLink";
 import { FEED_PAGE_SIZE, HomeFriendsFeedQuery } from "./queries";
 
@@ -55,33 +65,35 @@ const useAgo = () => {
   };
 };
 
+/** What one read of `me.friendsFeed` asks for (MC-feed). */
+type FeedArgs = {
+  readonly authors: FeedAuthors;
+  readonly kinds: readonly FeedKind[];
+};
+
 /**
- * Home's Friends section (X10, Shell-Home "Friends"): what friends did, as
- * kit activity cards, bursts folded into one (`feed.ts`), a page at a time —
- * "Show more" reads the next page of `me.friendsFeed` and the bursts regroup
- * over everything loaded, so a burst a page cut in two joins up. The chips
- * (All, Rated, Ranked, Added) narrow what is loaded.
- *
- * With no friends at all it is the kit's empty state: glyph, one line,
- * Invite.
+ * The feed's paged read: `me.friendsFeed` for `args`, a page at a time; a
+ * chip that changes `args` resets it (`feed.reset(next, { clear: true })`).
  */
-export function FriendsFeed({
+const useFeed = ({
   initialNodes,
   initialCursor,
   initialHasMore,
-  friendCount,
-  viewerId,
+  initialArgs,
 }: {
   initialNodes: readonly FeedNode[];
   initialCursor: string | null;
   initialHasMore: boolean;
-  /** Null when the count could not be read: then no empty state is claimed. */
-  friendCount: number | null;
-  viewerId: string;
-}) {
-  const feed = usePagedConnection({
+  initialArgs: FeedArgs;
+}) =>
+  usePagedConnection({
     query: HomeFriendsFeedQuery,
-    variables: (_args: null, after) => ({ first: FEED_PAGE_SIZE, after }),
+    variables: (args: FeedArgs, after) => ({
+      first: FEED_PAGE_SIZE,
+      after,
+      authors: args.authors,
+      kinds: [...args.kinds],
+    }),
     select: (data): ApiResult<Page<FeedNode>> => {
       const connection = data?.me?.friendsFeed;
       if (connection === undefined) return { ok: false, error: NO_FEED };
@@ -99,11 +111,47 @@ export function FriendsFeed({
       endCursor: initialCursor,
       hasNextPage: initialHasMore,
     },
-    initialArgs: null,
+    initialArgs,
   });
-  const loading = feed.status === "loadingMore";
-  const ago = useAgo();
-  const reduced = useReducedMotion();
+
+const AUTHOR_OPTIONS = AUTHOR_CHIPS.map((label) => ({
+  value: label,
+  label,
+}));
+
+/**
+ * Home's feed (X10, RA-19(2): Home's feed is Activity's All): the viewer's
+ * and their friends' activity (`authors: ALL`) as kit activity cards, bursts
+ * folded into one (`feed.ts`), a page at a time — "Show more" reads the next
+ * page and the bursts regroup over everything loaded, so a burst a page cut
+ * in two joins up. All / You / Friends (O-5) re-read the feed for those
+ * authors; the kind chips (All, Rated, Ranked, Added) narrow what is loaded.
+ * "See all" opens `/activity`.
+ *
+ * With no friends and nothing of the viewer's it is the kit's empty state:
+ * glyph, one line, Invite.
+ */
+export function FriendsFeed({
+  initialNodes,
+  initialCursor,
+  initialHasMore,
+  friendCount,
+  viewerId,
+}: {
+  initialNodes: readonly FeedNode[];
+  initialCursor: string | null;
+  initialHasMore: boolean;
+  /** Null when the count could not be read: then no empty state is claimed. */
+  friendCount: number | null;
+  viewerId: string;
+}) {
+  const feed = useFeed({
+    initialNodes,
+    initialCursor,
+    initialHasMore,
+    initialArgs: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
+  });
+  const [author, setAuthor] = useState<AuthorChip>("All");
   const [filter, setFilter] = useState<FeedFilter>("All");
 
   const bursts = useMemo(
@@ -111,31 +159,58 @@ export function FriendsFeed({
     [feed.rows, viewerId],
   );
   const shown = filterBursts(bursts, filter);
+  const resetting = feed.status === "resetting";
+  const invite = (
+    <div className="rounded-md border border-edge bg-card">
+      <EmptyState
+        illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
+        title="Taste is better compared"
+        description="Friends see what you rate and rank, and you see theirs"
+        action={<InviteFriendButton />}
+        className="px-2 py-6"
+      />
+    </div>
+  );
 
-  if (bursts.length === 0) {
+  if (bursts.length === 0 && author === "All" && !resetting) {
     if (friendCount !== 0) return null;
     return (
       <section
         aria-labelledby="friends-heading"
         className="flex flex-col gap-2"
       >
-        <SectionHead id="friends-heading" title="Friends" />
-        <div className="rounded-md border border-edge bg-card">
-          <EmptyState
-            illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
-            title="Taste is better compared"
-            description="Friends see what you rate and rank, and you see theirs"
-            action={<InviteFriendButton />}
-            className="px-2 py-6"
-          />
-        </div>
+        <SectionHead id="friends-heading" title="Activity" />
+        {invite}
       </section>
     );
   }
 
+  const changeAuthor = (next: AuthorChip) => {
+    setAuthor(next);
+    void feed.reset(
+      { authors: AUTHORS_OF_CHIP[next], kinds: [] },
+      { clear: true },
+    );
+  };
+
   return (
     <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
-      <SectionHead id="friends-heading" title="Friends" />
+      <SectionHead
+        id="friends-heading"
+        title="Activity"
+        action={
+          <PressLink href="/activity" className={SEE_ALL_CLASS}>
+            See all
+          </PressLink>
+        }
+      />
+      <SegmentedControl
+        aria-label="Whose"
+        size="sm"
+        value={author}
+        onValueChange={changeAuthor}
+        options={AUTHOR_OPTIONS}
+      />
       <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 border-0 py-0 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
         <legend className="sr-only">Show</legend>
         {FEED_FILTERS.map((name) => (
@@ -148,26 +223,157 @@ export function FriendsFeed({
           </FilterChip>
         ))}
       </fieldset>
-      {shown.length === 0 ? (
-        <p className="t-cap m-0 py-4 text-center text-ink-3">
-          Nothing like that from friends yet
-        </p>
+      {author === "Friends" && friendCount === 0 && bursts.length === 0 ? (
+        invite
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          <AnimatePresence initial={false}>
-            {shown.map((burst) => (
-              <motion.li
-                key={burst.id}
-                initial={reduced ? false : { opacity: 0, y: distance.list }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={tween("short", "enter")}
-              >
-                <BurstItem burst={burst} ago={ago(burst.timestamp)} />
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
+        <BurstList
+          bursts={shown}
+          busy={resetting}
+          empty={
+            author === "You"
+              ? "Nothing like that from you yet"
+              : "Nothing like that yet"
+          }
+        />
       )}
+      <FeedFooter feed={feed} />
+      {friendCount === 0 && bursts.length > 0 && author !== "Friends" && (
+        // HOM-19: no friends yet, under the viewer's own rows. 5B's J-7
+        // gives the row its look.
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <p className="t-cap m-0 text-ink-2">
+            See what your friends drink and rank
+          </p>
+          <InviteFriendButton />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * `/activity` (J-7 back end, HOM-19, PAR-1): the mixed feed (`authors: ALL`),
+ * paged, under the kind chips (O-5 over HOM-21: All, Rated, Ranked, Had,
+ * Added), each a server-side `kinds` filter so it pages with the feed. The
+ * cards are Home's (`BurstItem`); 5B's J-7 gives the page its look.
+ */
+export function ActivityFeed({
+  initialNodes,
+  initialCursor,
+  initialHasMore,
+  viewerId,
+}: {
+  initialNodes: readonly FeedNode[];
+  initialCursor: string | null;
+  initialHasMore: boolean;
+  viewerId: string;
+}) {
+  const feed = useFeed({
+    initialNodes,
+    initialCursor,
+    initialHasMore,
+    initialArgs: { authors: "ALL", kinds: [] },
+  });
+  const [chip, setChip] = useState<ActivityChip>("All");
+  const bursts = useMemo(
+    () => groupBursts(feedEntriesFromNodes(feed.rows, viewerId)),
+    [feed.rows, viewerId],
+  );
+  const resetting = feed.status === "resetting";
+
+  const changeChip = (next: ActivityChip) => {
+    if (next === chip) return;
+    setChip(next);
+    void feed.reset(
+      { authors: "ALL", kinds: KINDS_OF_CHIP[next] },
+      { clear: true },
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 border-0 py-0 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
+        <legend className="sr-only">Show</legend>
+        {ACTIVITY_CHIPS.map((name) => (
+          <FilterChip
+            key={name}
+            selected={chip === name}
+            onClick={() => changeChip(name)}
+          >
+            {name}
+          </FilterChip>
+        ))}
+      </fieldset>
+      {bursts.length === 0 && !resetting && feed.failure === null ? (
+        <EmptyState
+          illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
+          title={chip === "All" ? "Nothing here yet" : "Nothing like that yet"}
+          description="What you and your friends rate, rank, have and add shows here"
+          action={<InviteFriendButton />}
+        />
+      ) : (
+        <BurstList bursts={bursts} busy={resetting} empty="" />
+      )}
+      <FeedFooter feed={feed} />
+    </div>
+  );
+}
+
+/** The cards, newest first; `empty` when a chip leaves none. */
+function BurstList({
+  bursts,
+  busy,
+  empty,
+}: {
+  bursts: readonly FeedBurst[];
+  busy: boolean;
+  empty: string;
+}) {
+  const ago = useAgo();
+  const reduced = useReducedMotion();
+  if (bursts.length === 0) {
+    if (busy) {
+      return (
+        <div
+          role="status"
+          aria-label="Loading activity"
+          className="flex flex-col gap-2"
+        >
+          {[0, 1, 2].map((n) => (
+            <Skeleton key={n} className="h-20 w-full rounded-md" />
+          ))}
+        </div>
+      );
+    }
+    return empty === "" ? null : (
+      <p className="t-cap m-0 py-4 text-center text-ink-3">{empty}</p>
+    );
+  }
+  return (
+    <ul
+      aria-busy={busy || undefined}
+      className="m-0 flex list-none flex-col gap-2 p-0"
+    >
+      <AnimatePresence initial={false}>
+        {bursts.map((burst) => (
+          <motion.li
+            key={burst.id}
+            initial={reduced ? false : { opacity: 0, y: distance.list }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={tween("short", "enter")}
+          >
+            <BurstItem burst={burst} ago={ago(burst.timestamp)} />
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  );
+}
+
+/** The load-more failure line and "Show more". */
+function FeedFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
+  return (
+    <>
       {feed.failure !== null && (
         <p role="alert" className="t-cap m-0 text-danger">
           More couldn't be loaded. Try again.
@@ -175,12 +381,12 @@ export function FriendsFeed({
       )}
       {feed.hasNextPage && (
         <ShowMore
-          pending={loading}
+          pending={feed.status === "loadingMore"}
           disabled={!feed.canLoadMore}
           onClick={() => void feed.loadMore()}
         />
       )}
-    </section>
+    </>
   );
 }
 

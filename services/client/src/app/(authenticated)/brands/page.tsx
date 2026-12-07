@@ -4,11 +4,11 @@ import { Suspense } from "react";
 import { brandsRedirectHref } from "@/components/brand/redirect";
 
 /**
- * `/brands` — there is no brand index any more (L37, 40f): makers are found
- * through search, so this opens `/search` with the Brands section, carrying
- * the old `?q=` term. A brand's own page stays at `/brands/[brandId]`.
+ * `/brands` (L19, CEL-51): the index is `/makers` now, so a bare `/brands`
+ * goes there; an old `?q=` keeps its search redirect (`/search` with the
+ * Brands section). `/brands/[brandId]` redirects to `/makers/[brandId]`.
  */
-export const metadata: Metadata = { title: "Brands" };
+export const metadata: Metadata = { title: "Makers" };
 
 async function BrandsPageContent({
   searchParams,

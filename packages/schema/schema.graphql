@@ -2473,6 +2473,15 @@ interface Error {
 }
 
 """
+Whose rows a feed reads: ALL (yours and your friends', one page), VIEWER (yours alone) or FRIENDS (your friends' alone).
+"""
+enum FeedAuthors {
+  ALL
+  FRIENDS
+  VIEWER
+}
+
+"""
 One `files` row: an uploaded object's metadata. Readable by its uploader, and by anyone when something public references it (a public `item_image`, a place photo).
 """
 type File {
@@ -3917,6 +3926,19 @@ type MapEntryConnection {
 type MapEntryEdge {
   cursor: String!
   node: MapEntry!
+}
+
+type MapInViewConnection {
+  edges: [MapInViewEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type MapInViewEdge {
+  cursor: String!
+  node: MapPlace!
 }
 
 """
@@ -5754,6 +5776,36 @@ type Query {
     visitStatus: VisitStatusFilter
   ): QueryMapBrowseResult!
 
+  """
+  The map's "In view" rows and count for a box (MapActor.inView), from the same predicate the `/tiles/places` vector tiles are drawn from: `totalCount` equals the sum of the tiles' cluster counts and points over that box. Best first (rating, then rating count). Signed-in only; a `tierListIds` filter is reduced to the lists the viewer may see and returns nothing if none of them are.
+  """
+  mapInView(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+    bounds: MapBoundsInput!
+
+    """`places.categories` values, already mapped from types."""
+    categories: [String!]
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+    minRating: Float
+    tierListIds: [ID!]
+    visitStatus: VisitStatusFilter
+  ): QueryMapInViewResult!
+
   """The signed-in viewer, or null for an anonymous request."""
   me: Viewer
 
@@ -6393,6 +6445,8 @@ type QueryItemSuccess {
 union QueryLovedRecipesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipeConnection | ValidationError
 
 union QueryMapBrowseResult = BudgetExceededError | ConflictError | ForbiddenError | MapEntryConnection | NotFoundError | ValidationError
+
+union QueryMapInViewResult = BudgetExceededError | ConflictError | ForbiddenError | MapInViewConnection | NotFoundError | ValidationError
 
 union QueryMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 
@@ -9918,13 +9972,16 @@ type Viewer {
   friendInvite: FriendInvite
 
   """
-  Home's Friends section (X10): what your friends did — never your own rows — newest first, each kind under `recentActivity`'s rule, and paged for real: `after` takes an `edge.cursor` from the page before.
+  The activity feed (X10, MC-feed): what `authors` did — your friends by default, yourself, or both — newest first, each kind under `recentActivity`'s rule, and paged for real: `after` takes an `edge.cursor` from the page before. A friend's private rows never appear.
   """
   friendsFeed(
     """
     An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
     """
     after: String
+
+    """Whose rows: FRIENDS (the default), VIEWER or ALL."""
+    authors: FeedAuthors! = FRIENDS
 
     """**Not supported.** See `last`. Paging is forward-only."""
     before: String

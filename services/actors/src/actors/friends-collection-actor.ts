@@ -72,6 +72,7 @@ import {
   emptyPage,
   FriendsCollectionActorDescriptor,
   isActivityKind,
+  isFeedAuthors,
   isFriendRequestFilter,
   isItemType,
   isLatestActivityFilter,
@@ -235,7 +236,7 @@ const requireLatestActivityFilter = (filter: LatestActivityFilter): void => {
   }
 };
 
-/** Refuses anything but `{ kinds: ActivityKind[] }`. */
+/** Refuses anything but `{ kinds: ActivityKind[], authors?: FeedAuthors }`. */
 const requireFeedFilter = (input: unknown): FriendsFeedFilter => {
   const candidate = input as Partial<FriendsFeedFilter> | null;
   if (
@@ -244,11 +245,14 @@ const requireFeedFilter = (input: unknown): FriendsFeedFilter => {
     !Array.isArray(candidate.kinds) ||
     !candidate.kinds.every(
       (kind) => typeof kind === "string" && isActivityKind(kind),
-    )
+    ) ||
+    (candidate.authors !== undefined && !isFeedAuthors(candidate.authors))
   ) {
     throw new ValidationError(`unknown feed filter ${JSON.stringify(input)}`);
   }
-  return { kinds: candidate.kinds };
+  return candidate.authors === undefined
+    ? { kinds: candidate.kinds }
+    : { kinds: candidate.kinds, authors: candidate.authors };
 };
 
 /**
@@ -431,9 +435,13 @@ export class FriendsCollectionActor
   }
 
   /**
-   * Home's Friends section (X10): `recentActivity`'s four reads, with two
-   * differences — the authors are the viewer's **friends** only (Home's own
-   * sections already show the viewer's), and the list pages for real.
+   * The activity feed (X10, MC-feed): `recentActivity`'s four reads, paged
+   * for real, over the authors `filter.authors` names — the viewer's
+   * **friends** (`FRIENDS`, the default), the viewer alone (`VIEWER`), or
+   * both in one page (`ALL`, Home's and `/activity`'s feed). Visibility is
+   * the same scope whoever the authors are: a friend's PRIVATE rows never
+   * appear, the viewer's own always may. Only `FRIENDS` short-circuits on
+   * a viewer with no friends.
    *
    * Each kind reads `first + 1` rows strictly after the cursor
    * (`afterFeedCursor`), the merge sorts them into the feed's order and keeps
@@ -455,15 +463,22 @@ export class FriendsCollectionActor
       async () => {
         const viewer = ctx.viewerId;
         if (viewer === null) return emptyPage();
+        const who = filter.authors ?? "FRIENDS";
         const friendIds = friendIdsOf(
           viewer,
           await friendshipsOf(this.db, viewer),
         );
-        if (friendIds.length === 0) return emptyPage();
+        if (who === "FRIENDS" && friendIds.length === 0) return emptyPage();
         const scope: VisibilityScope = bypassesPolicy(ctx)
           ? { kind: "everything" }
           : { kind: "viewer", viewer, friendIds };
-        const authors = uuidArray(friendIds, "author id");
+        const authorIds =
+          who === "FRIENDS"
+            ? friendIds
+            : who === "VIEWER"
+              ? [viewer]
+              : [viewer, ...friendIds.filter((id) => id !== viewer)];
+        const authors = uuidArray(authorIds, "author id");
         const kinds: readonly ActivityKind[] =
           filter.kinds.length === 0 ? ACTIVITY_KINDS : filter.kinds;
         const limit = page.first + 1;
