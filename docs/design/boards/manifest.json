@@ -704,9 +704,9 @@
     {
       "board": "Cellars-Shelves",
       "step": "elsewhere",
-      "route": "/cellars/{cellar:me/Gift Closet}",
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
-      "fixture": "empty-cellar",
+      "fixture": "full",
       "setup": [
         "fill Search this cellar = Pliny"
       ],
@@ -1230,7 +1230,8 @@
         "tap The rest",
         "tap ~the last of it"
       ],
-      "owner": "E1"
+      "owner": "E1",
+      "writes": true
     },
     {
       "board": "Cellars-Pour",
@@ -2034,7 +2035,8 @@
       "route": "/places/{place:Night Heron Mezcaleria}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E3"
+      "owner": "E3",
+      "writes": true
     },
     {
       "board": "Social-Lists",
@@ -2468,7 +2470,8 @@
       "owner": "places",
       "setup": [
         "tap More"
-      ]
+      ],
+      "writes": true
     },
     {
       "board": "Places-Place",
@@ -2499,7 +2502,7 @@
     {
       "board": "Places-Place",
       "step": "scan-slow",
-      "route": "/map/scans/47737bee-8815-5db0-8212-5860e9f3be20",
+      "route": "/places/{place:Lakeside Tap House}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2507,7 +2510,7 @@
     {
       "board": "Places-Place",
       "step": "scan-failed",
-      "route": "/map/scans/b9def335-04c4-5fbb-bf0e-0824ae44f0d6",
+      "route": "/places/{place:Lakeside Tap House}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2"
@@ -2824,7 +2827,7 @@
       "owner": "home",
       "setup": [
         "tap button:Keys",
-        "until Show the keys"
+        "until Close what is on top"
       ]
     },
     {
@@ -2926,10 +2929,13 @@
     {
       "board": "Home-desktop",
       "step": "search-pop",
-      "route": "/search",
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "press /"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -3136,7 +3142,7 @@
       "owner": "map-desktop",
       "setup": [
         "tap button:Keys",
-        "until Show the keys"
+        "until Close what is on top"
       ]
     },
     {
@@ -3410,7 +3416,7 @@
       "owner": "lists-desktop",
       "setup": [
         "tap button:Keys",
-        "until Show the keys"
+        "until Close what is on top"
       ]
     },
     {
@@ -3550,7 +3556,7 @@
       "owner": "add",
       "setup": [
         "tap button:Keys",
-        "until Show the keys"
+        "until Close what is on top"
       ]
     },
     {
@@ -3706,7 +3712,7 @@
       "owner": "cellars-desktop",
       "setup": [
         "tap button:Keys",
-        "until Show the keys"
+        "until Close what is on top"
       ]
     },
     {
