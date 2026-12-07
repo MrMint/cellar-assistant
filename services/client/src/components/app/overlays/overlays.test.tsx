@@ -475,3 +475,18 @@ describe("fix-b29: desktop pane and kit parts", () => {
     assert.equal(markup.match(/<svg/g)?.length, 1);
   });
 });
+
+describe("F-34: the map's attribution on a phone", () => {
+  test("sits at the top left, clear of Me's avatar (top right) and the dock (foot)", async () => {
+    const { ATTRIBUTION_POSITION } = await import(
+      "@/components/map/maplibre/MapLibreRenderer"
+    );
+    const { MapMeAvatar } = await import(
+      "@/app/(authenticated)/map/(canvas)/MapMeAvatar"
+    );
+    // The avatar holds the canvas's top right on a phone (F-1).
+    assert.match(renderToStaticMarkup(<MapMeAvatar />), /top-2 right-2/);
+    assert.equal(ATTRIBUTION_POSITION.phone, "top-left");
+    assert.equal(ATTRIBUTION_POSITION.desktop, "bottom-right");
+  });
+});
