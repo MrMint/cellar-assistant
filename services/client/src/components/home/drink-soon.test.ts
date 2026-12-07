@@ -243,6 +243,18 @@ describe("sealedSoonFromNodes (L02)", () => {
     assert.match(rows[0]?.line ?? "", /ended Jan 2027/);
   });
 
+  test("F-26: this year's date drops the year; another year's keeps it", () => {
+    const [ended, ends] = sealedSoonFromNodes(
+      [
+        soon({ urgency: "PAST", window: { until: "2026-01-31" } }),
+        soon({ window: { until: "2027-02-14" } }),
+      ],
+      "2026-12-06",
+    );
+    assert.equal(ended?.line, "Sealed · ended Jan");
+    assert.equal(ends?.line, "Sealed · ends Feb 2027");
+  });
+
   test("Open sends only a row the viewer's own Drink soon holds", () => {
     const rows = sealedSoonFromNodes([soon({})]);
     assert.deepEqual(openVariables("s1", rows), {
