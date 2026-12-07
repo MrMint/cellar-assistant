@@ -22,12 +22,86 @@ export type NeedsDetailsArgs = {
   readonly cellarId?: string | null;
 };
 
+/**
+ * MC-tofinish (L17, L25, L26): why a row blocks landing, one reason each,
+ * first match wins:
+ * - `FAILED_PHOTO`: a `FAILED` onboarding with a front-label photo and no
+ *   later row of the viewer's for the same image (L26). A failed row with no
+ *   photo is an abandoned capture and never lists.
+ * - `UNKNOWN_KIND`: a read happened (`defaults` is a non-empty object) and it
+ *   named no kind (`detectedItemType` is null).
+ * - `WHICH_ONE`: more than one stored candidate match. No candidate store
+ *   exists yet, so this is in the enum and never produced (5B's J-24).
+ * - `UNFINISHED`: any other saved draft (`NEEDS_DETAILS`): "Finish later" is
+ *   the person's own choice not to land it yet (L25).
+ *
+ * A missing optional field never adds a row of its own (RA-11): the bottle
+ * page's check card asks for it once the draft lands.
+ */
+export const TO_FINISH_REASONS = [
+  "FAILED_PHOTO",
+  "UNKNOWN_KIND",
+  "WHICH_ONE",
+  "UNFINISHED",
+] as const;
+export type ToFinishReason = (typeof TO_FINISH_REASONS)[number];
+
+/** A To finish row: the viewer's onboarding, and why it blocks landing. */
+export type ToFinishRowDto = ItemOnboardingDto & {
+  readonly reason: ToFinishReason;
+};
+
+/** True when a read left something in `defaults` (a non-empty object). */
+const hasRead = (defaults: string | null): boolean => {
+  if (defaults === null) return false;
+  try {
+    const value: unknown = JSON.parse(defaults);
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Object.keys(value).length > 0
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The reason a row is To finish, or `null` when it is not one. `failedListed`
+ * says whether a `FAILED` row passes L26's test (a photo, and no later row of
+ * the viewer's for the same image), which needs the other rows to answer.
+ */
+export const toFinishReasonOf = (
+  row: Pick<ItemOnboardingDto, "status" | "defaults" | "detectedItemType">,
+  failedListed: boolean,
+): ToFinishReason | null => {
+  if (row.status === "FAILED") return failedListed ? "FAILED_PHOTO" : null;
+  if (row.status !== "NEEDS_DETAILS") return null;
+  if (hasRead(row.defaults) && row.detectedItemType === null) {
+    return "UNKNOWN_KIND";
+  }
+  return "UNFINISHED";
+};
+
 export type DraftsCollectionActorInterface = {
-  /** Newest first. Whole rows: a draft list is short and owner-only. */
+  /**
+   * MC-tofinish: the viewer's To finish rows, newest first — every
+   * `NEEDS_DETAILS` row, and each `FAILED` row L26 lists — each with its
+   * reason. One cellar's (rows aimed at it), or all of them.
+   */
+  toFinish(
+    ctx: Ctx,
+    args: NeedsDetailsArgs,
+  ): Promise<readonly ToFinishRowDto[]>;
+  /** How many rows `toFinish` lists. Never `unconfirmedBottleCount` (L2). */
+  toFinishCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number>;
+  /** Deprecated alias of `toFinish` (L27): the same rows. */
   needsDetails(
     ctx: Ctx,
     args: NeedsDetailsArgs,
   ): Promise<readonly ItemOnboardingDto[]>;
+  /** Deprecated alias of `toFinishCount` (L27): the same count. */
   needsDetailsCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number>;
   /**
    * Aligned to `items`: for each, the fields the label read guessed
@@ -52,6 +126,8 @@ export const DraftsCollectionActorDescriptor: ActorDescriptor<DraftsCollectionAc
     actorType: "DraftsCollectionActor",
     category: "collection",
     methods: {
+      toFinish: {},
+      toFinishCount: {},
       needsDetails: {},
       needsDetailsCount: {},
       unconfirmedFields: {},
