@@ -72,6 +72,7 @@ function Rows({
         onOpen={onOpen}
         onAddPlace={onAddPlace}
         onSearchEverywhere={() => list.setGlobalSearch(true)}
+        clustered={list.clustered}
       />
     </>
   );
@@ -149,7 +150,7 @@ export function MapPlacesColumn(props: MapPlacesProps) {
             {origin !== null ? "Near you" : "Places"}
           </h2>
           <span className="t-cap tabular text-ink-2">
-            {list.query !== "" ? "Results" : "In view"} {list.total}
+            {list.query !== "" ? "Results" : "In view"} {list.inView}
           </span>
         </div>
         <SearchRow {...props} variant="desktop" />

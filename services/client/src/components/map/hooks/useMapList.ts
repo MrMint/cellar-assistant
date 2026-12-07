@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import {
+  clusteredInView,
   type FilterKind,
   kindCounts,
   matchesKinds,
@@ -19,7 +20,14 @@ export type MapList = {
   /** What the list shows, filtered, nearest first. */
   places: PlaceResult[];
   counts: Record<PlaceKind, number>;
-  /** Every place before the kind chips. */
+  /**
+   * Places the map draws folded into clusters in view (0 while searching):
+   * counted, not listed (F-12, FR-6).
+   */
+  clustered: number;
+  /** What "In view" says: the listed places plus the clustered ones. */
+  inView: number;
+  /** Every place before the kind chips, clustered ones included. */
   total: number;
   title: string;
   /** The search as typed, trimmed, while a search is on; else "". */
@@ -48,7 +56,9 @@ export type MapList = {
 /**
  * The map's list (Map board "In view" and search results; desktop/Places):
  * what the dock, the desktop column, the quick look and the pins agree on.
- * In view: the places inside the map's bounds, nearest the viewer first.
+ * In view: the places inside the map's bounds, nearest the viewer first,
+ * counted with the places the map folds into clusters there, so the count
+ * agrees with the pins (FR-6).
  * Searching: the search's results, in their own order. The kind chips filter
  * both on the client and live in the URL (`kinds`); "Mine" is the owner's
  * place lists (`tierLists`, or a list's `/map?list=<id>` link, L40).
@@ -101,6 +111,11 @@ export function useMapList({
     [base, kinds],
   );
   const counts = useMemo(() => kindCounts(base), [base]);
+  // Clusters are drawn whatever the kind chips say, so they count either way.
+  const clustered = useMemo(
+    () => (query !== "" ? 0 : clusteredInView(mapItems, bounds)),
+    [query, mapItems, bounds],
+  );
 
   const { setSearch: setSearchParam, setTierLists } = params;
   const clearSearch = useCallback(() => {
@@ -111,7 +126,9 @@ export function useMapList({
   return {
     places,
     counts,
-    total: base.length,
+    clustered,
+    inView: places.length + clustered,
+    total: base.length + clustered,
     title: query !== "" ? "Results" : "In view",
     query,
     loading: isLoading || (query !== "" && !answered),
