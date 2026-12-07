@@ -1,6 +1,12 @@
 "use client";
 
-import { type KeyboardEvent, useCallback, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { IconButton } from "../IconButton";
@@ -13,6 +19,7 @@ import {
   handleAppKey,
   type KeyGroup,
   type KeyRow,
+  type ShellKeyActions,
   usePageKeyGroups,
 } from "./app-keys";
 import { Kbd } from "./Kbd";
@@ -127,30 +134,40 @@ export function useShellKeys(): {
   const [keysOpen, setKeysOpen] = useState(false);
   const chord = useRef<ChordState>({ armed: false });
 
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLElement>) => {
-      const handled = handleAppKey(
-        event,
-        {
-          navigate: (href) => navigate.push(href),
-          openKeys: () => setKeysOpen(true),
-          focusSearch: () => {
-            // The header field comes first in the document; a hidden one
-            // (the header below md) is skipped for the next on show.
-            const field = Array.from(
-              document.querySelectorAll<HTMLInputElement>(SEARCH_SELECTOR),
-            ).find((el) => el.getClientRects().length > 0);
-            if (field === undefined) return false;
-            field.focus();
-            return true;
-          },
-        },
-        chord.current,
-      );
-      if (handled) event.preventDefault();
+  const actions: ShellKeyActions = {
+    navigate: (href) => navigate.push(href),
+    openKeys: () => setKeysOpen(true),
+    focusSearch: () => {
+      // The header field comes first in the document; a hidden one (the
+      // header below md) is skipped for the next on show.
+      const field = Array.from(
+        document.querySelectorAll<HTMLInputElement>(SEARCH_SELECTOR),
+      ).find((el) => el.getClientRects().length > 0);
+      if (field === undefined) return false;
+      field.focus();
+      return true;
     },
-    [navigate],
-  );
+  };
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
+    const handled = handleAppKey(event, actionsRef.current, chord.current);
+    if (handled) event.preventDefault();
+  }, []);
+
+  // With nothing focused (a page just loaded, a click on bare content) the
+  // key lands on <body>, outside the app element; that one is ours too.
+  // Any other target bubbles through the app element or is not ours.
+  useEffect(() => {
+    const onBodyKey = (event: globalThis.KeyboardEvent) => {
+      if (event.target !== document.body) return;
+      const handled = handleAppKey(event, actionsRef.current, chord.current);
+      if (handled) event.preventDefault();
+    };
+    document.addEventListener("keydown", onBodyKey);
+    return () => document.removeEventListener("keydown", onBodyKey);
+  }, []);
 
   return { onKeyDown, keysOpen, setKeysOpen };
 }

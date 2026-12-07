@@ -139,10 +139,15 @@ export function handleAppKey(
   }
   chord.armed = false;
 
-  // G is the chord's before it is any screen's.
+  // G is the chord's before it is any screen's, and / is the header
+  // search's (WALK-33): a screen's own field is reached by clicking it.
   if (key === "g") {
     chord.armed = true;
     chord.at = now;
+    return true;
+  }
+  if (key === "/") {
+    if (!actions.focusSearch()) actions.navigate("/search");
     return true;
   }
 
@@ -152,9 +157,6 @@ export function handleAppKey(
   }
 
   switch (key) {
-    case "/":
-      if (!actions.focusSearch()) actions.navigate("/search");
-      return true;
     case "?":
       actions.openKeys();
       return true;
@@ -230,3 +232,19 @@ export function usePageKeyGroups(): readonly KeyGroup[] {
 }
 
 const EMPTY_GROUPS: readonly KeyGroup[] = [];
+
+/**
+ * The cellar list's own keys (KIT § 3 Desktop, `kit-desktop-09-keys`), kept
+ * here until that screen lists them itself with `usePageKeys` (5B; its
+ * `keys.test.ts` reads them). The keys dialog no longer draws this list:
+ * it draws Anywhere and the mounted screens' groups.
+ */
+export const KEY_ROWS: readonly KeyRow[] = [
+  { keys: "J K", does: "Next, previous" },
+  { keys: "Enter", does: "Open in the pane" },
+  { keys: "1 5", does: "Rate, 1 to 5" },
+  { keys: "⌫", does: "Clear the selection" },
+  { keys: "T", does: "Tiles or rows" },
+  { keys: "F", does: "Favorite" },
+  { keys: "O", does: "Open the page" },
+];
