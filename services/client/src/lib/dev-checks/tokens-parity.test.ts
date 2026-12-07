@@ -225,6 +225,9 @@ describe("type: the t-* scale and its type-* aliases (KIT § 1, L26)", () => {
   const scale: Record<string, [string, string, string, string?]> = {
     "t-score": ["40px", "44px", "700", "-0.02em"],
     "t-title": ["24px", "28px", "700", "-0.01em"],
+    // The light titles (ADD-73, L34): beside t-title, which stays 700.
+    "t-large": ["34px", "38px", "300", "-0.022em"],
+    "t-screen": ["28px", "32px", "300", "-0.015em"],
     "t-quote": ["20px", "28px", "400"],
     "t-head": ["16px", "20px", "600"],
     "t-body": ["16px", "22px", "400"],

@@ -20,8 +20,10 @@ export type FilterChipProps = Omit<ComponentProps<"button">, "children"> & {
 
 /**
  * KIT § 2 "Chips": a toggle button (`aria-pressed`), 44 tall, r8, edge, the
- * label in t-head and its count in t-cap; on is a sel fill with edge-2 and
- * ink (a filter is state, not action: never act, never gold). Press .97 and
+ * label in t-head and its count in t-cap. Off is a 1 px edge-2 outline (3:1;
+ * ink-3 on raised, globals.css), on is a sel fill with a 1 px ink outline and
+ * ink text, so on is clearly not off (RA-16(1)); a filter is state, not
+ * action: never act, never gold. Press .97 and
  * the press sound, down and up.
  */
 export function FilterChip({
@@ -53,8 +55,8 @@ export function FilterChip({
       className={cn(
         "relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 outline-none transition-[color,background-color,border-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-4",
         selected
-          ? "border-edge-2 bg-sel text-ink"
-          : "border-edge text-ink-2 active:bg-raised [@media(hover:hover)]:hover:bg-raised",
+          ? "border-ink bg-sel text-ink"
+          : "border-edge-2 text-ink-2 active:bg-raised [@media(hover:hover)]:hover:bg-raised",
         guess && "border-dash border-dashed",
         className,
       )}

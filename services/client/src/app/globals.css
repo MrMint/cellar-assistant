@@ -49,7 +49,7 @@
   --ca-ai: #8cc0c6;
   --ca-gold: #d59d24;
   --ca-heart: #fe0000;
-  --ca-danger: #f0c5c8;
+  --ca-danger: #ff8a80;
   /* Not in the kit; kept so existing screens keep their colour. */
   --ca-brand: #7b2233;
   --ca-brand-ink: #d98796;
@@ -129,7 +129,7 @@
   --ca-ink-3: #5c576b;
   --ca-glyph: #7d7791;
   /* act: action fills, teal. Never white on act: the ink is --ca-on-accent. */
-  --ca-accent: #5f949b;
+  --ca-accent: #55848a;
   --ca-on-accent: #0e0d12;
   --ca-act-ink: #2d6a71;
   --ca-act-on-glass: #8cc0c6;
@@ -154,7 +154,7 @@
   --ca-toast-edge: #2a2733;
   --ca-toast-ink: #ffffff;
   --ca-toast-act: #8cc0c6;
-  --ca-skel: #e2dfe8;
+  --ca-skel: #cfcad9;
   --ca-note: rgba(255, 255, 255, 0.96);
   --ca-ring: #17151c;
   /* Elevation: containers are tonal; only these cast a shadow. */
@@ -303,6 +303,24 @@
   --ease-exit: var(--ca-ease-exit);
 }
 
+/* Control outlines on raised surfaces (KIT l.315, A11Y-20): edge-2 is 3:1 on
+   bg and card but not on raised or sel (dark 2.48 / 1.93, light sel 2.79), so
+   inside every surface-2 / surface-3 class a control's outline and the AI
+   guess's dash are ink-3 (3:1 or more there, both themes). `border-edge-2`
+   and `border-dash` follow on their own; control-outlines.test.ts fails if a
+   class that paints surface-2 or surface-3 is missing here. */
+.bg-popover,
+.bg-secondary,
+.bg-accent,
+.bg-input,
+.bg-surface-2,
+.bg-surface-3,
+.bg-raised,
+.bg-sel {
+  --ca-edge-2: var(--ca-ink-3);
+  --ca-dash: var(--ca-ink-3);
+}
+
 /* Breakpoints (600/900/1200/1536), shared with the JS `useMediaQuery` helpers
    so CSS and JS flip together. */
 @theme {
@@ -328,6 +346,24 @@
   line-height: 28px;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+/* The light titles (KIT type table, ADD-73), beside t-title rather than in
+   it (L34): t-large for a tab root's page title and a sheet's title, 34/38
+   300; t-screen for a screen title (a cellar, a list, a place), 28/32 300.
+   Weight 300 is for 18 px and up only. */
+@utility t-large {
+  font-family: var(--font-sans);
+  font-size: 34px;
+  line-height: 38px;
+  font-weight: 300;
+  letter-spacing: -0.022em;
+}
+@utility t-screen {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 300;
+  letter-spacing: -0.015em;
 }
 @utility t-quote {
   font-family: var(--font-sans);

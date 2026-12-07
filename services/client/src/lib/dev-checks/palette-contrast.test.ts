@@ -298,12 +298,7 @@ describe("control boundaries (A11Y-1, A11Y-2, A11Y-20)", () => {
     });
 
     test(`${theme}: a skeleton reads as a skeleton on bg and card (STATES-15)`, () => {
-      assertMin(
-        `${theme} skel`,
-        p.skel,
-        { bg: p.bg, card: p.surface1 },
-        1.4,
-      );
+      assertMin(`${theme} skel`, p.skel, { bg: p.bg, card: p.surface1 }, 1.4);
     });
   }
 });
