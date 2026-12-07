@@ -578,9 +578,25 @@ export type ActivityFeedCursor = {
   readonly id: string;
 };
 
-/** What `friendsFeed` reads: the kinds (empty = all four). */
+/**
+ * Whose rows `friendsFeed` reads (MC-feed, L28): `FRIENDS` the viewer's
+ * friends (the default, and the feed's first behaviour), `VIEWER` the
+ * viewer's own, `ALL` both merged into one keyset page.
+ */
+export const FEED_AUTHORS = ["ALL", "VIEWER", "FRIENDS"] as const;
+export type FeedAuthors = (typeof FEED_AUTHORS)[number];
+
+export const isFeedAuthors = (value: unknown): value is FeedAuthors =>
+  typeof value === "string" &&
+  (FEED_AUTHORS as readonly string[]).includes(value);
+
+/**
+ * What `friendsFeed` reads: the kinds (empty = all four) and whose rows
+ * (absent = `FRIENDS`).
+ */
 export type FriendsFeedFilter = {
   readonly kinds: readonly ActivityKind[];
+  readonly authors?: FeedAuthors;
 };
 
 const FEED_CURSOR_PREFIX = "feed:";

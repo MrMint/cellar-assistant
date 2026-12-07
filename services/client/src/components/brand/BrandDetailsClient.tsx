@@ -60,7 +60,7 @@ function ShowMore<TRow>({
 }
 
 /**
- * The client half of `/brands/[brandId]`: the restored `BrandDetails` over
+ * The client half of `/makers/[makerId]`: the restored `BrandDetails` over
  * three lists. The old page read every sub-brand, item link and place at
  * once. Here the server has already read **every** item link (the groups by
  * type are only true over all of them; "Show more" appears under the items
@@ -160,7 +160,7 @@ export function BrandDetailsClient({
       footer={
         <ShowMore
           list={items}
-          title="Drinks"
+          title="Items"
           loadMore={() => void items.loadMore()}
         />
       }
@@ -171,7 +171,7 @@ export function BrandDetailsClient({
         childrenFooter={
           <ShowMore
             list={children}
-            title="Brands"
+            title="Makers"
             loadMore={() => void children.loadMore()}
           />
         }

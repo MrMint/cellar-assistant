@@ -1,5 +1,5 @@
 /**
- * `/brands` and `/brands/[brandId]`' documents — the successor of
+ * `/makers` and `/makers/[makerId]`' documents — the successor of
  * `82450ad1:src/components/brand/queries.ts`, carrying over what
  * `lib/api/brands.ts` (D4, A7g) established about the new API.
  *
@@ -158,7 +158,7 @@ export const BrandPlaceLinkFragment = graphql(`
   }
 `);
 
-/** `/brands` — the alphabetical index, paged. */
+/** `/makers` — the alphabetical index, paged. */
 export const BrandsListQuery = graphql(
   `
   query BrandsList($first: Int!, $after: String) {
@@ -220,7 +220,7 @@ export const BrandsSearchQuery = graphql(
 );
 
 /**
- * `/brands/[brandId]` — the brand and all four reverse edges in one read.
+ * `/makers/[makerId]` — the brand and all four reverse edges in one read.
  * The page sizes are variables so the constants above are the only place
  * they are written, and the cap test has one number each to check.
  */
