@@ -279,6 +279,22 @@ describe("camera, geolocation and ai stubs (phase 5A)", () => {
   });
 });
 
+describe("down (press without release)", () => {
+  it("presses past the hold threshold and never releases", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["down Hold me"]), {
+      base,
+      route: "/",
+    });
+    // The button flips to "Held" only on pointerup: still "Hold me" while the press is held.
+    assert.equal(await at.page.locator("#held").textContent(), "Hold me");
+    assert.ok(Number(await at.page.locator("#held").getAttribute("data-t")) > 0);
+    await at.page.mouse.up();
+    assert.equal(await at.page.locator("#held").textContent(), "Held");
+    await context.close();
+  });
+});
+
 describe("fixture clock (MC-clock)", () => {
   it("sets the ca-fixture-now cookie and freezes Date at the fixture day", async () => {
     const context = await browser.newContext();

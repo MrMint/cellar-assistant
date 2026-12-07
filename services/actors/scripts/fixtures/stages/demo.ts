@@ -14,6 +14,7 @@
  */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { env } from "../lib/api.ts";
 import { db, runStage, sql } from "../lib/db.ts";
 import type { StageInfo } from "../types.ts";
 
@@ -35,11 +36,15 @@ export const MAIN_EMAIL = "test@test.com";
 export const MAIN_SPAN_DAYS = 365;
 export const FRIEND_SPAN_DAYS = 60;
 
+/** The day `settleDates` counts back from: the fixture's today, but never later than now. */
+export const settleAnchor = (today: Date, now: number = Date.now()): Date =>
+  today.getTime() > now ? new Date(now) : today;
+
 type Sql = ReturnType<typeof sql>;
 
-/** A row's day: 1..span days before today (UTC), at 11:00–19:59, hashed from its id. */
-const dayFor = (id: Sql, owner: Sql): Sql => sql`(
-  date_trunc('day', now())
+/** A row's day: 1..span days before `today` (UTC), at 11:00–19:59, hashed from its id. */
+const dayFor = (id: Sql, owner: Sql, today: string): Sql => sql`(
+  date_trunc('day', ${today}::timestamptz at time zone 'UTC') at time zone 'UTC'
     - make_interval(days => 1 + abs(hashtext(${id}::text)) % (case when ${owner} = (select id from "user" where email = ${MAIN_EMAIL}) then ${MAIN_SPAN_DAYS - 1}::int else ${FRIEND_SPAN_DAYS - 1}::int end))
     + make_interval(hours => 11 + abs(hashtext(${id}::text || ':h')) % 9, mins => abs(hashtext(${id}::text || ':m')) % 60)
 )`;
@@ -50,15 +55,20 @@ const dayFor = (id: Sql, owner: Sql): Sql => sql`(
  * a friend, never today or later (L21). The day is hashed from the row id, so two applies give the
  * same dates. A rating the stage backdated itself keeps its day, and gets its `updated_at` (which
  * the trigger reset) back. A list's `content_updated_at`, which the Lists card shows, becomes its
- * newest entry's day, and its history rows sit on that day, in order.
+ * newest entry's day, and its history rows sit on that day, in order. "Today" is the fixture's
+ * day (`CELLAR_FIXTURE_TODAY`, L33), so a board-day apply settles around the boards' date.
  */
-export async function settleDates(since: Date): Promise<void> {
+export async function settleDates(
+  since: Date,
+  today: Date = env().today,
+): Promise<void> {
   const at = since.toISOString();
+  const day = settleAnchor(today).toISOString();
   await db().transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
     await tx.execute(sql`
       update item_reviews r set created_at = d.at, updated_at = d.at
-        from (select id, ${dayFor(sql`id`, sql`user_id`)} at
+        from (select id, ${dayFor(sql`id`, sql`user_id`, day)} at
                 from item_reviews where created_at >= ${at}::timestamptz) d
        where r.id = d.id
     `);
@@ -68,7 +78,7 @@ export async function settleDates(since: Date): Promise<void> {
     `);
     await tx.execute(sql`
       update tier_list_items i set created_at = d.at, updated_at = d.at
-        from (select i.id, ${dayFor(sql`i.id`, sql`t.created_by_id`)} at
+        from (select i.id, ${dayFor(sql`i.id`, sql`t.created_by_id`, day)} at
                 from tier_list_items i join tier_lists t on t.id = i.tier_list_id
                where i.created_at >= ${at}::timestamptz) d
        where i.id = d.id
@@ -83,10 +93,10 @@ export async function settleDates(since: Date): Promise<void> {
       )
       update tier_lists t
          set created_at = case when t.created_at >= ${at}::timestamptz
-                               then coalesce(x.oldest - interval '1 day', ${dayFor(sql`t.id`, sql`t.created_by_id`)})
+                               then coalesce(x.oldest - interval '1 day', ${dayFor(sql`t.id`, sql`t.created_by_id`, day)})
                                else t.created_at end,
-             content_updated_at = coalesce(x.newest, ${dayFor(sql`t.id`, sql`t.created_by_id`)}),
-             updated_at = coalesce(x.newest, ${dayFor(sql`t.id`, sql`t.created_by_id`)})
+             content_updated_at = coalesce(x.newest, ${dayFor(sql`t.id`, sql`t.created_by_id`, day)}),
+             updated_at = coalesce(x.newest, ${dayFor(sql`t.id`, sql`t.created_by_id`, day)})
         from touched x
        where t.id = x.id
     `);

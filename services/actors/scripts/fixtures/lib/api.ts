@@ -81,6 +81,21 @@ export function env(): FixtureEnv {
   return cached;
 }
 
+/**
+ * The seed's "now": the fixture's day (`CELLAR_FIXTURE_TODAY`, noon UTC, L33) when one is set,
+ * and never later than the wall clock, since logDrink refuses a future drankAt.
+ */
+export const seedNow = (
+  today: string | undefined,
+  wall: number = Date.now(),
+): number => {
+  if (today === undefined || today === "") return wall;
+  const at = Date.parse(`${today}T12:00:00Z`);
+  if (Number.isNaN(at))
+    throw new Error(`CELLAR_FIXTURE_TODAY is not an ISO date: ${today}`);
+  return Math.min(at, wall);
+};
+
 export const PASSWORD = "123456789";
 const DAY = 86_400_000;
 

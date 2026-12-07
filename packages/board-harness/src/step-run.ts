@@ -156,7 +156,8 @@ export async function act(
         throw error;
       }
     }
-    case "hold": {
+    case "hold":
+    case "down": {
       const target = await holdTarget(page, rest);
       if ("missed" in target)
         return failWith("no element named that", target.closest);
@@ -167,7 +168,8 @@ export async function act(
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.waitForTimeout(HOLD_MS);
-      await page.mouse.up();
+      // `down` keeps the pointer pressed for the shot (CEL-56, CEL-79: a hold never commits a tap).
+      if (verb === "hold") await page.mouse.up();
       return;
     }
     case "fill":
@@ -237,7 +239,7 @@ export async function act(
     }
     default:
       return failWith(
-        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai)",
+        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, down)",
       );
   }
 }

@@ -84,6 +84,7 @@ import {
   USERS,
   WANT_TO_TRY,
 } from "./demo-seed-data.ts";
+import { seedNow } from "./fixtures/lib/api.ts";
 
 /* -------------------------------------------------------------------------- */
 /* Configuration                                                               */
@@ -108,7 +109,7 @@ const ORIGIN =
   flag("origin") ?? process.env.AUTH_TRUSTED_ORIGIN ?? "http://localhost:3000";
 
 const DAY = 86_400_000;
-const NOW = Date.now();
+const NOW = seedNow(process.env.CELLAR_FIXTURE_TODAY);
 const daysAgo = (d: number, hourUtc = 1): Date => {
   const at = new Date(NOW - d * DAY);
   at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);

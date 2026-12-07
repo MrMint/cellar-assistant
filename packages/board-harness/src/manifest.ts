@@ -28,6 +28,7 @@
 //   tap /<regex>/<flags>   the first such name the regex matches
 //   tap <role>:<form>      any of the three, only on a control of that role, no text fallback
 //   hold <name>            a long press (700 ms) on what `tap <name>` would press
+//   down <name>            the same press, never released: the shot shows the pressed state
 //   fill <label> = <text>  the field of that label, the label read as a tap reads a name
 //   select <label> = <option>
 //   press <key>            `Escape`, `Enter`, `Meta+k`, a letter
@@ -99,6 +100,7 @@ export class ManifestError extends Error {
 export const SETUP_VERBS = [
   "tap",
   "hold",
+  "down",
   "fill",
   "select",
   "press",
@@ -191,6 +193,7 @@ export function setupProblem(action: unknown): string | null {
   switch (verb) {
     case "tap":
     case "hold":
+    case "down":
     case "scroll":
     case "until":
     case "press":
