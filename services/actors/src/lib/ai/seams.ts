@@ -103,6 +103,7 @@ import {
   requireStr,
   str,
 } from "./json.ts";
+import { voteLabelReads } from "./label-vote.ts";
 import {
   buildFlavourTagsPrompt,
   buildInsightsPrompt,
@@ -353,6 +354,66 @@ const proposesValue = (
   );
 };
 
+/** How many times `providerItemDefaults` reads each label (`./label-vote.ts`). */
+export const LABEL_READS = 3;
+
+const isLabelRefusal = (error: unknown): boolean =>
+  error instanceof ValidationError &&
+  (error.reason === "NOTHING_READ" || error.reason === "LOOKS_LIKE_MENU");
+
+/**
+ * The reads' verdict, then their values. Each read either read the label,
+ * found another kind's label, refused it as illegible, or failed (transport,
+ * budget, a malformed answer). The verdict most reads reached wins, the first
+ * read's on a tie, so a lone dissent can neither invent a bottle from a photo
+ * the others refused nor refuse one the others read. A failed read has no
+ * vote; only when every read failed does the first failure propagate, so an
+ * outage still surfaces as one rather than as an empty answer.
+ */
+export const combineLabelReads = (
+  type: ItemType,
+  settled: readonly PromiseSettledResult<ItemDefaultsResult>[],
+): ItemDefaultsResult => {
+  const verdictOf = (s: PromiseSettledResult<ItemDefaultsResult>) => {
+    if (s.status === "rejected")
+      return isLabelRefusal(s.reason) ? "refused" : null;
+    const other = s.value.detectedItemType;
+    return other !== null && other !== type ? `other:${other}` : "read";
+  };
+  const counts = new Map<string, number>();
+  for (const s of settled) {
+    const verdict = verdictOf(s);
+    if (verdict !== null) counts.set(verdict, (counts.get(verdict) ?? 0) + 1);
+  }
+  let winner: string | null = null;
+  for (const [verdict, n] of counts) {
+    if (winner === null || n > (counts.get(winner) ?? 0)) winner = verdict;
+  }
+  if (winner === null) {
+    const first = settled[0];
+    throw first?.status === "rejected"
+      ? first.reason
+      : new Error("combineLabelReads: no reads");
+  }
+  const chosen = settled.filter((s) => verdictOf(s) === winner);
+  const [first] = chosen;
+  if (first === undefined) throw new Error("combineLabelReads: no reads");
+  if (first.status === "rejected") throw first.reason;
+  if (winner !== "read") return first.value;
+  const reads = chosen.flatMap((s) =>
+    s.status === "fulfilled" ? [s.value] : [],
+  );
+  const defaults = voteLabelReads(
+    type,
+    reads.map((r) => r.defaults),
+  );
+  return {
+    ...first.value,
+    defaults,
+    brandName: str(defaults.brandName),
+  };
+};
+
 /**
  * Four things happen here that did not before E2c/E2g, in this order and for
  * these reasons:
@@ -395,95 +456,113 @@ export const providerItemDefaults =
       ctx,
       presentIds(request.frontLabelImageId, request.backLabelImageId),
     );
-    const { content, metadata } = await provider(ctx).generateContent(
-      {
-        prompt: buildItemDefaultsPrompt({
-          itemType: request.itemType,
-          hasFront: request.frontLabelImageId !== null,
-          hasBack: request.backLabelImageId !== null,
-          barcode: request.barcode,
-          barcodeType: request.barcodeType,
-        }),
-        images,
-        schema: itemDefaultsSchema(request.itemType, vocabulary),
-      },
-      // "high" for a label: the whole onboarding hangs off reading it right,
-      // and §8.5 already sanctions this actor holding a slow call.
-      "high",
-    );
-    const answer = parseModelJson(content, "item defaults");
-    const detectedItemType = detectedItemTypeOf(answer.labelItemType);
-    if (detectedItemType !== null && detectedItemType !== request.itemType) {
-      // F-77: another kind's label. Its values were read against this kind's
-      // schema and vocabulary, so none is kept; the kind is the answer.
+    // Three reads of the same label, in parallel, combined by majority
+    // (`./label-vote.ts` has the measurement). Each read goes through every
+    // check a single read did; the vote only ever sees answers that passed.
+    const readOnce = async (): Promise<ItemDefaultsResult> => {
+      const { content, metadata } = await provider(ctx).generateContent(
+        {
+          prompt: buildItemDefaultsPrompt({
+            itemType: request.itemType,
+            hasFront: request.frontLabelImageId !== null,
+            hasBack: request.backLabelImageId !== null,
+            barcode: request.barcode,
+            barcodeType: request.barcodeType,
+          }),
+          images,
+          schema: itemDefaultsSchema(request.itemType, vocabulary),
+          thinkingLevel: "low",
+        },
+        // "medium", not "high", since 2026-12-06. The whole onboarding hangs off
+        // reading the label right, so this was "high" (`gemini-3.5-flash`).
+        // Measured on the fixture corpus's 64 hand-read labels
+        // (`src/eval/models/`): with this prompt, `gemini-3.5-flash-lite` at
+        // thinking LOW got 92–94% of names and 87% of fields right against
+        // 85% for `gemini-3.5-flash` on the same prompt, at a fifth of the cost
+        // (0.17 cents a read against 0.9; three reads a label since
+        // 2026-12-07, so 0.53). Menus and recipe photos stay on "high"; they
+        // were not measured.
+        "medium",
+      );
+      const answer = parseModelJson(content, "item defaults");
+      const detectedItemType = detectedItemTypeOf(answer.labelItemType);
+      if (detectedItemType !== null && detectedItemType !== request.itemType) {
+        // F-77: another kind's label. Its values were read against this kind's
+        // schema and vocabulary, so none is kept; the kind is the answer.
+        const result: ItemDefaultsResult = {
+          defaults: {},
+          raw: content,
+          model: metadata.model,
+          confidence: 0,
+          brandName: null,
+          detectedItemType,
+        };
+        return result;
+      }
+      requireLegibleLabel({
+        itemType: request.itemType,
+        // The model is asked the *positive* question, because a negatively-named
+        // verdict was measured inverting on the menu seam (see
+        // `MENU_EXTRACTION_SCHEMA` §3). Nothing inverts it back here: unlike
+        // `MenuExtractionResult`, `ItemDefaultsResult` has no negative field to
+        // keep in step, so the one polarity is the only one.
+        labelIsLegible: bool(answer.labelIsLegible),
+        imageDescription: str(answer.imageDescription),
+        surfaceKind: str(answer.surfaceKind),
+      });
+
+      /*
+       * The two grounding fields are stripped before storage, and are not simply
+       * left in.
+       *
+       * `defaults` goes verbatim into `item_onboardings.defaults` and the wizard
+       * pre-fills its form from it, so every key in it is read as a proposed
+       * *value for the item*. `imageDescription` is not one — it is the model's
+       * account of the photograph, which is why it earns its place in the schema
+       * (`itemDefaultsSchema`: it grounds the verdict that follows it) and not
+       * in the column. `labelIsLegible` is already spent by the time it gets
+       * here. `raw` keeps the whole completion, both fields included, which is
+       * exactly what `item_onboardings.raw_defaults` is for.
+       */
+      // Vocabularies too large for an `enum` went out as text; map them back
+      // here, before anything is stored, so nothing outside the vocabulary can
+      // reach `item_onboardings.defaults` (`normaliseUnconstrainedAttributes`).
+      const defaults = normaliseUnconstrainedAttributes(
+        request.itemType,
+        Object.fromEntries(
+          Object.entries(answer).filter(([key]) => !ANSWER_GROUNDING.has(key)),
+        ),
+        vocabulary,
+      );
+      requireInVocabulary(request.itemType, defaults, vocabulary);
+      // X05: the per-field confidences are kept to their three words, and only
+      // for fields the answer actually filled — a judgement about a value that
+      // is not there is noise the form would have to explain.
+      if (FIELD_CONFIDENCE_KEY in defaults) {
+        const judged = sanitiseFieldConfidence(defaults[FIELD_CONFIDENCE_KEY]);
+        const kept = Object.fromEntries(
+          Object.entries(judged).filter(([field]) =>
+            proposesValue(request.itemType, defaults, field),
+          ),
+        );
+        if (Object.keys(kept).length === 0)
+          delete defaults[FIELD_CONFIDENCE_KEY];
+        else defaults[FIELD_CONFIDENCE_KEY] = kept;
+      }
       const result: ItemDefaultsResult = {
-        defaults: {},
+        defaults,
         raw: content,
         model: metadata.model,
-        confidence: 0,
-        brandName: null,
+        confidence: confidence(defaults.confidence, 0.5),
+        brandName: str(defaults.brandName),
         detectedItemType,
       };
       return result;
-    }
-    requireLegibleLabel({
-      itemType: request.itemType,
-      // The model is asked the *positive* question, because a negatively-named
-      // verdict was measured inverting on the menu seam (see
-      // `MENU_EXTRACTION_SCHEMA` §3). Nothing inverts it back here: unlike
-      // `MenuExtractionResult`, `ItemDefaultsResult` has no negative field to
-      // keep in step, so the one polarity is the only one.
-      labelIsLegible: bool(answer.labelIsLegible),
-      imageDescription: str(answer.imageDescription),
-      surfaceKind: str(answer.surfaceKind),
-    });
-
-    /*
-     * The two grounding fields are stripped before storage, and are not simply
-     * left in.
-     *
-     * `defaults` goes verbatim into `item_onboardings.defaults` and the wizard
-     * pre-fills its form from it, so every key in it is read as a proposed
-     * *value for the item*. `imageDescription` is not one — it is the model's
-     * account of the photograph, which is why it earns its place in the schema
-     * (`itemDefaultsSchema`: it grounds the verdict that follows it) and not
-     * in the column. `labelIsLegible` is already spent by the time it gets
-     * here. `raw` keeps the whole completion, both fields included, which is
-     * exactly what `item_onboardings.raw_defaults` is for.
-     */
-    // Vocabularies too large for an `enum` went out as text; map them back
-    // here, before anything is stored, so nothing outside the vocabulary can
-    // reach `item_onboardings.defaults` (`normaliseUnconstrainedAttributes`).
-    const defaults = normaliseUnconstrainedAttributes(
-      request.itemType,
-      Object.fromEntries(
-        Object.entries(answer).filter(([key]) => !ANSWER_GROUNDING.has(key)),
-      ),
-      vocabulary,
-    );
-    requireInVocabulary(request.itemType, defaults, vocabulary);
-    // X05: the per-field confidences are kept to their three words, and only
-    // for fields the answer actually filled — a judgement about a value that
-    // is not there is noise the form would have to explain.
-    if (FIELD_CONFIDENCE_KEY in defaults) {
-      const judged = sanitiseFieldConfidence(defaults[FIELD_CONFIDENCE_KEY]);
-      const kept = Object.fromEntries(
-        Object.entries(judged).filter(([field]) =>
-          proposesValue(request.itemType, defaults, field),
-        ),
-      );
-      if (Object.keys(kept).length === 0) delete defaults[FIELD_CONFIDENCE_KEY];
-      else defaults[FIELD_CONFIDENCE_KEY] = kept;
-    }
-    const result: ItemDefaultsResult = {
-      defaults,
-      raw: content,
-      model: metadata.model,
-      confidence: confidence(defaults.confidence, 0.5),
-      brandName: str(defaults.brandName),
-      detectedItemType,
     };
-    return result;
+    const settled = await Promise.allSettled(
+      Array.from({ length: LABEL_READS }, readOnce),
+    );
+    return combineLabelReads(request.itemType, settled);
   };
 
 /* -------------------------------------------------------------------------- */
@@ -533,6 +612,9 @@ export const providerItemSuggestions =
           vocabulary,
           request.wanted,
         ),
+        // Measured 2026-12-06 (`src/eval/models/`): fields right went from
+        // 56% to 69% on `gemini-3.5-flash-lite`, wrong ones 4% to 6%.
+        thinkingLevel: "low",
       },
       "medium",
     );
