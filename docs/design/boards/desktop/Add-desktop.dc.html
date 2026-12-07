@@ -16,15 +16,15 @@ body{margin:0;background:#111015}
 /* ---- tokens: copied verbatim from onboarding/Add-bottle (LIGHT.md § 4 + round 6 refined). Dark is the default;
    `.light` on .app swaps in the light block; a `.keep-dark` subtree (the webcam) keeps the dark values. ---------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
@@ -160,7 +160,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .btn.ghost .ic{color:var(--ink-2)}
 .btn.wide{width:200px}
 .btn.hov{background:var(--raised)}
-.btn.off{opacity:.4}
+.btn.off{background:var(--raised);border-color:transparent;box-shadow:none;color:var(--ink-3);cursor:default} /* D15: raised fill, ink-3 words, never an opacity */
+.cnt .into{gap:4px;padding-right:8px} /* Q-30: the import target is a picker, defaulting to the cellar behind the dialog */
 .tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 10px;border-radius:6px;color:var(--act-ink);font-weight:600;white-space:nowrap}
 .tbtn.plain{color:var(--ink-2);font-weight:500}
 .tbtn.nav{color:var(--ink)}
@@ -523,7 +524,7 @@ kbd{font:inherit}
 <!-- Import a spreadsheet: map its columns once, check the preview, add -->
 <sc-if value="{{dl.isImport}}" hint-placeholder-val="{{false}}">
 <div class="file"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"></path></svg><span class="rtx"><span class="t-head line1">cellar-export.csv</span><span class="t-cap sub num">42 rows</span></span><button class="btn ghost sm" onClick="{{go.door}}">Change file</button></div>
-<div class="cnt t-cap num"><span>34 match · 5 new · 3 to check</span><span>Into Basement Racks</span></div>
+<div class="cnt t-cap num"><span>34 match · 5 new · 3 to check</span><button class="btn ghost sm into" aria-haspopup="listbox" aria-label="Into Home Cellar, change cellar" onClick="{{go.door}}">Into Home Cellar<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
 <div class="imwrap">
 <div class="tbl im">
 <sc-for list="{{im.maps}}" as="m" hint-placeholder-count="5"><button class="map {{m.cls}}" aria-haspopup="listbox" aria-expanded="{{m.open}}" aria-label="{{m.aria}}">{{m.word}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-for><span class="mh">Status</span>
@@ -748,7 +749,7 @@ class Component extends DCLogic {
     // ---- the shelf ----
     const azRows = HQITEMS;
     const sh = {
-      sub: (s.added ? '28' : '27') + ' items · 5 open',
+      sub: (s.added ? '28' : '27') + ' bottles · 5 open', // D18
       openN: '5',
       kinds: [['All', s.added ? '28' : '27'], ['Beer', s.added ? '4' : '3'], ['Wine', '21'], ['Spirit', '2'], ['Tea', '1']].map(([word, c]) => ({ word, n: c, aria: word + ', ' + c, cls: word === 'All' ? 'on' : '', on: word === 'All' ? 'true' : 'false' })),
       hasTF: s.tfRow, tfText: '5 to finish',
@@ -817,7 +818,7 @@ class Component extends DCLogic {
       hasLater: v === 'which', hasNone: v === 'which', hasHint: v === 'table',
       hasNote: v === 'import', note: '8 go to To finish',
       hasGo: isRun || v === 'menu' || v === 'table' || v === 'import',
-      goCls: 'solid', goWord: v === 'menu' ? 'Send 2 pages' : (v === 'table' ? 'Add 5 to ' + HQ : (v === 'import' ? 'Add 34 to Basement Racks' : 'Done')),
+      goCls: 'solid', goWord: v === 'menu' ? 'Send 2 pages' : (v === 'table' ? 'Add 5 to ' + HQ : (v === 'import' ? 'Add 34 to ' + HQ : 'Done')),
       go: isRun ? () => this.applyStart('kept') : () => this.door('Adds them; a toast says how many · Undo'),
       close: () => this.setState({ dlg: null, drag: false })
     };

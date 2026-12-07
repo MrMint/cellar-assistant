@@ -19,15 +19,15 @@ h1,h2,h3,p{margin:0;font:inherit}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px}
 /* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 4 · Today, refined: today's palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -59,8 +59,12 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .ri .lb{font-size:11px;line-height:14px;font-weight:500}
 .ri.on{color:var(--ink)} .ri.on .tg{background:var(--sel)} .ri.on .lb{font-weight:700}
 .ri.on .ic{stroke-width:2.25}
-.ri.add .ab{width:48px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--ink)}
+.ri.add .ab{width:48px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--ink)}
 .ri.add{gap:2px}
+.ri.hv{color:var(--ink)}
+.ri.hv .tg{background:var(--raised);box-shadow:inset 0 0 0 1px var(--dash)}
+.ri.pr{color:var(--ink)}
+.ri.pr .tg,.ri.add.hv .ab,.ri.add.pr .ab{background:var(--sel)} /* D6 */
 .rfoot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:4px}
 .ava{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
 .ava.sm{width:24px;height:24px;border-radius:12px;font-size:10px;line-height:12px}
@@ -95,11 +99,13 @@ kbd.kc{font-family:inherit}
 .sp{flex:1}
 .btn{height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:var(--r-m);white-space:nowrap}
 .btn.sq{width:44px;padding:0}
+.btn.wide{width:100%}
 .btn.sm{height:36px;padding:0 12px}
 .ghost{border:1px solid var(--edge-2);color:var(--ink)}
 .solid{background:var(--act);color:var(--on-act)}
 .ghost.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);border-color:var(--ink)}
-.off{opacity:.4;cursor:default}
+.off{background:var(--raised);border-color:transparent;color:var(--ink-3);cursor:default} /* D15 */
+.off .ic{color:var(--ink-3)}
 .dng{color:var(--dng)}
 .ghost .ic{color:var(--ink-2)}
 .cnt{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:20px;font-weight:600;text-align:center}
@@ -146,7 +152,7 @@ kbd.kc{font-family:inherit}
 .be.cur{background:var(--sel)}
 .be.cur .t-head{font-weight:700}
 .be.tgt{background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink)}
-.be.nil{opacity:.4}
+.be.nil{color:var(--ink-3)}
 .lcol{position:relative;width:720px;flex:none;min-width:0;display:flex;flex-direction:column}
 .lb.narrow{padding-right:0}
 .lb.narrow .lcol{width:672px}
@@ -167,6 +173,11 @@ kbd.kc{font-family:inherit}
 .row{position:relative;height:60px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;color:var(--ink)}
 .row+.row::before{content:"";position:absolute;left:62px;right:0;top:0;height:1px;background:var(--edge)}
 .rtile{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.rtile{position:relative}
+.rtile .rcrown{position:absolute;top:-9px;left:50%;width:26px;height:16px;margin-left:-13px;border-radius:8px;background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center}
+.rtile .rcrown .ic{width:16px;height:16px}
+.fillc{fill:currentColor;stroke:none}
+.row.hov .rcrown,.row.sel .rcrown{background:var(--raised)}
 .rtile.d3{font-size:13px;line-height:16px}
 .rtx{flex:1;min-width:0;display:flex;flex-direction:column}
 .rn{font-size:17px;line-height:22px;font-weight:400}
@@ -224,7 +235,7 @@ kbd.kc{font-family:inherit}
 .chip.on{background:var(--sel);border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .chip.on .n{color:var(--ink)}
 .chip .dot{width:8px;height:8px;border-radius:4px;flex:none}
-.chip.nil{opacity:.4}
+.chip.nil{color:var(--ink-3)}
 /* place pane */
 .pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card)}
 .paneh{height:68px;flex:none;display:flex;align-items:center;gap:4px;padding:0 14px 0 24px;border-bottom:1px solid var(--edge)}
@@ -363,7 +374,7 @@ kbd.kc{font-family:inherit}
 <button class="btn ghost t-head {{tb.offCls}}" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg>Near me</button>
 <span class="sp"></span>
 <button class="btn ghost t-head {{tb.editCls}}" aria-disabled="{{tb.editOff}}" aria-describedby="rd-why" aria-keyshortcuts="E">Edit order</button><sc-if value="{{tb.whyVh}}" hint-placeholder-val="{{true}}"><span class="vh" id="rd-why">{{tb.why}}</span></sc-if>
-<button class="btn solid t-head {{tb.offCls}}" aria-keyshortcuts="A"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button>
+<button class="btn {{tb.addCls}} t-head {{tb.offCls}}" aria-keyshortcuts="A"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button>
 </div></sc-if>
 <sc-if value="{{tb.select}}" hint-placeholder-val="{{false}}"><div class="tbar" role="toolbar" aria-label="Selection">
 <span class="t-head num sel-n">2 selected</span><button class="btn ghost t-head sm">Clear</button>
@@ -393,7 +404,7 @@ kbd.kc{font-family:inherit}
 <div class="lscroll">
 <sc-if value="{{lv.rows}}" hint-placeholder-val="{{true}}"><div class="lin" style="margin-top: {{lv.pre}}" role="{{lv.role}}">
 <sc-for list="{{lv.secs}}" as="s" hint-placeholder-count="5"><section class="bsec" aria-label="{{s.word}}"><div class="bh"><span class="bm {{s.k}}"></span><h2>{{s.word}}</h2><span class="t-cap sub num">{{s.cap}}</span></div>
-<div class="panel"><sc-for list="{{s.rows}}" as="r" hint-placeholder-count="4"><sc-if value="{{r.link}}" hint-placeholder-val="{{true}}"><a class="row {{r.cls}}" href="#" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}</span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1"><sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path></svg></sc-if>{{r.meta}}</span></span><sc-if value="{{r.chk}}" hint-placeholder-val="{{false}}"><span class="chkb on" aria-hidden="true"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{r.edit}}" hint-placeholder-val="{{false}}"><div class="row {{r.cls}}" role="listitem" aria-roledescription="sortable" tabindex="0" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}</span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><span class="grip" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if></sc-for></div></section></sc-for>
+<div class="panel"><sc-for list="{{s.rows}}" as="r" hint-placeholder-count="4"><sc-if value="{{r.link}}" hint-placeholder-val="{{true}}"><a class="row {{r.cls}}" href="#" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}<sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><sc-if value="{{r.chk}}" hint-placeholder-val="{{false}}"><span class="chkb on" aria-hidden="true"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{r.edit}}" hint-placeholder-val="{{false}}"><div class="row {{r.cls}}" role="listitem" aria-roledescription="sortable" tabindex="0" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}<sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><span class="grip" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if></sc-for></div></section></sc-for>
 </div></sc-if>
 <sc-if value="{{lv.skel}}" hint-placeholder-val="{{false}}"><div class="lin" role="status" aria-label="Loading the list"><section class="bsec"><div class="bh"><span class="sk" style="width: 160px; height: 18px"></span></div><div class="panel"><sc-for list="{{lv.sk}}" as="k" hint-placeholder-count="10"><div class="row"><span class="sk" style="width: 40px; height: 40px"></span><span class="rtx" style="gap: 6px"><span class="sk" style="width: {{k.w}}; height: 14px"></span><span class="sk" style="width: 120px; height: 10px"></span></span></div></sc-for></div></section></div></sc-if>
 <sc-if value="{{lv.error}}" hint-placeholder-val="{{false}}"><div class="empty" role="alert"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="eh">Couldn’t load this list</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head">Try again</button></div></sc-if>
@@ -433,12 +444,12 @@ kbd.kc{font-family:inherit}
 <a class="btn ghost t-head" href="#" aria-keyshortcuts="Enter">Open page</a>
 <button class="btn sq" aria-label="Close the place pane" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
 <div class="paneb">
-<div class="hero"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h9v12H6zM15 11h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M6 8a2.5 2.5 0 0 1 4.5-1.5A2.5 2.5 0 0 1 15 8"></path></svg><button class="btn ghost t-head"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Add a photo</button></div>
 <div style="display: flex; flex-direction: column; gap: 4px"><h2 class="pname">{{pn.name}}</h2><span class="t-cap sub">{{pn.where}}</span></div>
 <div class="rankrow"><span class="rtile k5">#5</span><span class="rtx"><span class="t-head">Outstanding</span><span class="t-cap sub">Every place I’ve been, ranked</span></span></div>
+<a class="btn solid t-head wide" href="#" aria-keyshortcuts="D"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9 13v-2.5a1.5 1.5 0 0 1 1.5-1.5H15M13 7l2 2-2 2"></path></svg>Directions</a>
 <p class="t-body sub">{{pn.about}}</p>
-<div class="tiles4"><button class="tile4 t-micro" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>Want to try</button><button class="tile4 on t-micro" aria-pressed="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Visited</button><button class="tile4 t-micro" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"></path></svg>Favorite</button><button class="tile4 t-micro" aria-haspopup="dialog"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
-<div class="addr"><span class="t-body">{{pn.addr}}</span><a class="btn ghost t-head sm" href="#"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9.5 14v-3h5M12.5 8.5l2 2.5-2 2.5"></path></svg>Directions</a></div>
+<div class="tiles4"><button class="tile4 t-micro"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path></svg>Add photo</button><button class="tile4 on t-micro" aria-pressed="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Visited</button><button class="tile4 t-micro" aria-pressed="false"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"></path></svg>Favorite</button><button class="tile4 t-micro" aria-haspopup="dialog"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
+<div class="addr"><span class="t-body">{{pn.addr}}</span></div>
 <span class="t-cap sub num">{{pn.added}}</span>
 </div></section></sc-if><sc-if value="{{sd.cmp}}" hint-placeholder-val="{{false}}"><section class="pane" aria-label="Compare 2 places">
 <div class="paneh"><span class="pos t-head">Compare</span><button class="btn ghost t-head sm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"></path></svg>Swap them</button><button class="btn sq" aria-label="Close compare" aria-keyshortcuts="Escape" style="color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
@@ -587,7 +598,7 @@ class Component extends DCLogic {
       const pinN = none ? ['0', '0', '0'] : ['190', '8', '10'];
       v.ix = {
         loading, error, none,
-        pins: [['Top rated', PIN_GL.top], ['Favorites', PIN_GL.heart], ['Want to try', PIN_GL.bookmark]].map(([name, g], i) => ({ name, g, n: pinN[i], known: !loading && !error, wait: loading || error, aria: name + (loading || error ? '' : ', ' + pinN[i]) })),
+        pins: [['Top rated', PIN_GL.top], ['Favorites', PIN_GL.heart], ['Want to try', PIN_GL.bookmark]].map(([name, g], i) => ({ name, g, n: pinN[i], known: !loading && !error, wait: loading, aria: name + (loading || error ? '' : ', ' + pinN[i]) })),
         skSecs: [{ cards: ['70%', '56%', '64%', '48%', '60%'].map((w) => ({ w })) }, { cards: ['52%', '66%', '58%'].map((w) => ({ w })) }],
         secs: !ready ? [] : [['Yours', LISTS.mine], ['From friends', LISTS.friends], ['Discover', LISTS.disc]].map(([name, cards]) => ({
           name, n: String(cards.length),
@@ -642,6 +653,7 @@ class Component extends DCLogic {
       select: s === 'compare', edit, fstrip: filterOn,
       sortCls: s === 'arrange' ? 'on' : '', sortOpen: s === 'arrange' ? 'true' : 'false',
       fCls: filterOn ? 'on' : '', fOn: filterOn ? 'true' : 'false', fHasN: filterOn, fN: s === 'filter' ? '1' : '2',
+      addCls: s === 'pane' ? 'ghost' : 'solid', /* Q-44: the pane's Directions is the one solid while it is open */
       offCls: loading ? 'off' : '', editOff: (loading || filterOn) ? 'true' : 'false', editCls: (loading || filterOn) ? 'off' : '',
       redoCls: 'off', redoOff: 'true', whyVh: !filterOn, why: loading ? 'Waits for the list to load' : 'Drag rows or use Alt and the arrow keys',
       fCount: s === 'filter' ? '12 of 113' : '0 of 113',

@@ -37,7 +37,7 @@ on band `#111015` (`--ca-band-5..1`). Map "you are here" `#3d7ef0` (new).
 
 No-photo face: the raised well; a drink shows a drawn label plate (card fill, 1 px edge, r8,
 52 % × 58 %, the name inside), except on a tile, whose caption already names it: there the well holds
-one 64 px kind glyph and no name ("No photo" below, A142); a place shows its flat kind glyph in glyph colour. Never a stock
+one 64 px kind glyph, with no name and no "No photo" words (D19: the glyph is not a control, and the caption names the item; A142); a place shows its flat kind glyph in glyph colour. Never a stock
 image.
 
 Overlays (new): scrim `rgba(8,7,12,.62)` / `rgba(23,21,28,.42)`; quick-look scrim
@@ -301,7 +301,7 @@ Row names stay at 400 so long lists scan.
 **No photo.**
 - In a mosaic and on a rail, an item with no photo is a tonal well with its name between two short
   rules, like a label plate.
-- A no-photo shelf tile is a well with one 64 px glyph, with the caption at its foot.
+- A no-photo shelf tile is a well with one 64 px glyph and no words (D19), with the caption at its foot.
 - The item page's empty slot is a 72×96 portrait plate, with "Add photo" in act-ink.
 
 **Outlines come off containers only.** Cards, tiles, rows, panels, bars, sheets and plates are told

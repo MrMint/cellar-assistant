@@ -23,7 +23,7 @@ Menu and Recipe are tabs. The run and the To finish rules are the phone's, uncha
 | add-which | Which one? inline in the dialog (back arrow): the read, Corralejo Reposado "Add", Corralejo Blanco "1 bottle in Home Cellar" "Add one more"; Finish later · None of these |
 | add-webcam | The webcam, kept dark: the Zacapa read as a barcode card with Add, "Drop photos instead" and the shutter |
 | add-menu | Menu tab, "Scan a menu": At Lakeside Tap House (Change), "Drop pages, photos or a PDF", two page thumbnails, "Send 2 pages" |
-| add-recipe | Recipe tab, "Snap a recipe": "Drop a recipe photo", Choose a photo · Paste it |
+| add-recipe | Recipe tab, "Add a recipe": "Drop a recipe photo", Choose a photo · Paste it |
 | add-offline | The run offline: "Offline · 4 waiting", rows "Waiting to send" |
 | landed | The shelf after Add: "Added today 1" with Boon (New), the A to Z grid of 27 in six columns, the hover on tile 3 with the cursor drawn, and the toast "Added Boon Oude Geuze Mariage Parfait · Undo" |
 | kept | The shelf after Done with two unsettled: the "5 to finish ›" row under the filters, and the toast "2 kept in To finish · View" |
@@ -37,13 +37,15 @@ Menu and Recipe are tabs. The run and the To finish rules are the phone's, uncha
 | bulk-drop | Advanced: twenty photos dropped. "20 photos · 4 to finish · 7 reading · 9 added"; the list scrolls inside the dialog; footer "4 to finish ›" · Done |
 | bulk-queue | Advanced: To finish after the bulk drop (7, plus 7 reading); House Red is selected; the pane asks "What is it?" with the kinds on keys 1–6 and a J K hint |
 | type-table | Advanced: Type it as an 880 table (Name, Kind, Year, Bottles). Five rows are matched, each with its match line; row 6 "Lindenhof" is open with its matches and "Add "Lindenhof" as new"; footer Tab / Return hints and "Add 5 to Home Cellar" |
-| import-map | Advanced: Import a spreadsheet, 880. cellar-export.csv · 42 rows; "34 match · 5 new · 3 to check"; "Into Basement Racks"; a column map with the Kind menu open; eight preview rows; "8 go to To finish" and "Add 34 to Basement Racks" |
+| import-map | Advanced: Import a spreadsheet, 880. cellar-export.csv · 42 rows; "34 match · 5 new · 3 to check"; "Into Home Cellar ▾" (a picker, Q-30); a column map with the Kind menu open; eight preview rows; "8 go to To finish" and "Add 34 to Basement Racks" |
 
 ## Rail, header, overlays
 
 - **Rail:** copied from Home-desktop. The current item is Cellars on the shelf and Home on To finish.
   To finish is reached from Home, and IA §9 puts its count beside Home.
-- **Home count badge:** the To finish count sits on Home's glyph. It reads 3 before a run, 5 during
+- **Home count badge: removed (A87, RA-20).** The rail carries no count; To finish is reached from
+  Home's row and the shelf's "n to finish" row. The lines below are history.
+  Before: the To finish count sat on Home's glyph. It reads 3 before a run, 5 during
   one, 7 after the bulk drop and 2 on landed. It is hidden when the count is zero, and on the error
   and loading states. The accessible name is "Home, 5 to finish".
 - **Header:** 76 tall. Back, the title 28/32 300 and the meta line, then the page's controls, then the
@@ -92,11 +94,11 @@ To finish (the order is time, and nobody asked).
 | Offline: shots wait | add-offline, "Waiting to send" |
 | Toast "Added … · Undo" / "n kept in To finish · View" | landed / kept, 460 centred |
 | Landing: Added today, the New tile | landed |
-| To finish row → its verb (Finish, Add new, Retake) | The same verbs on the rows; selecting a row opens it in the pane |
+| To finish row → its verb (Finish, Add new, Retake; "Replace photo" on desktop, A89) | The same verbs on the rows; selecting a row opens it in the pane |
 | Draft sheet: fields, Check this, Back label, More fields | The pane (to-finish-draft). The full form stays on the item page through More fields |
 | "Add a bottle" / "Add an item" blocked until the kind is known | Same, with the reason "Pick a kind first" (to-finish-kind) |
 | Finish later | In the dialog's Which one?. In the pane it isn't needed, because moving to another row keeps this one. **Moved** |
-| Retake | Opens the file picker on desktop. The word needs the owner (Questions) |
+| Retake | "Replace photo" on desktop (A89): it opens the file picker |
 | Per-row ×, Undo, More on To finish | Kept on the To finish page as on the phone; not drawn here (Home-desktop says the same) |
 
 No job was silently dropped. Torch is gone for want of hardware. Finish later in the pane and
@@ -111,7 +113,7 @@ Retake's meaning are flagged.
 - **Type it:** type-table. **Use the webcam:** add-webcam. **Import a spreadsheet:** import-map.
 - **Run rows:**
   - Finish opens add-which.
-  - Retake opens the file picker.
+  - Replace photo opens the file picker.
   - Undo removes the add and the row says "Undone".
   - "3 earlier to finish ›" goes to to-finish.
   - Done closes the dialog and lands on the shelf: landed if everything was settled, kept if not.
@@ -142,21 +144,21 @@ Retake's meaning are flagged.
 - **Import:**
   - Change file opens the picker.
   - A column button opens its menu.
-  - "Add 34 to Basement Racks" adds the matches; the 8 others go to To finish.
+  - "Into Home Cellar ▾" picks the cellar (it defaults to the cellar behind the dialog); "Add 34 to Home Cellar" adds the matches; the 8 others go to To finish.
 
 ## Accessibility
 
 | Control | Role | Name | Announces |
 |---|---|---|---|
 | Rail Add | button, aria-haspopup=dialog, aria-keyshortcuts=N | "Add, into Home Cellar" | opens the dialog |
-| Rail Home with count | link | "Home, 5 to finish" | — |
+| Rail Home | link | "Home" (no count, A87) | — |
 | Dialog | dialog, aria-modal | "Add to Home Cellar" / "Which one?" / "Type it" / "Import a spreadsheet" / "Keys" | focus to the zone |
 | Title ▾ | button, aria-haspopup=listbox | "Add to Home Cellar, change cellar" | — |
 | Tabs | tablist, tab aria-selected | "Label", "Menu", "Recipe" | — |
 | Drop zone | button (opens the picker), and a drop target | "Drop label photos, or choose photos" | on drag-enter, a live region says "Drop 6 photos" once |
 | Paste | handled on the dialog | — | "6 photos pasted" (live) |
 | Run list | list, with a polite live region for the count | each row: name, status | "Added Ron Zacapa Centenario XO", "Too blurry to read" |
-| Row verb | button | "Finish Tequila Corralejo", "Retake, too blurry to read", "Undo adding Norton Reserva Malbec" | — |
+| Row verb | button | "Finish Tequila Corralejo", "Replace photo, too blurry to read", "Undo adding Norton Reserva Malbec" | — |
 | Blocked primary | button, aria-disabled (class off) | "Add an item", described by "Pick a kind first" | — |
 | To finish list | list; the selected row aria-current | row name and status | the pane is a labelled region, "Which one? Tequila Corralejo" |
 | Kind chips | radiogroup "Kind"; radio with aria-keyshortcuts 1–6 | "Beer" … "Sake" | — |
@@ -197,7 +199,7 @@ and To finish's 1–6 never share a page.
   Bottles leaves about 220 for names like "Ayinger Celebrator Doppelbock".
 - **The cellar picker is in the dialog title.** On the phone it is a chip; a title button keeps the
   context visible without another row.
-- **"Use the webcam" and "Import a spreadsheet" are quiet teal links under the zone.** They are
+- **"Use the webcam" and "Import a spreadsheet" are ink navigation text with a chevron under the zone** (A88, O-4: they open another view). They are
   actions, but the zone and its two buttons are the job.
 
 ## Audits (2026-12-06, every state, both themes, 1440×900)
@@ -220,7 +222,6 @@ and To finish's 1–6 never share a page.
   - `TypeTable`: a grid of inputs plus a combobox per name.
   - `ColumnMap`: header menus.
   - `WebcamCapture`: getUserMedia plus barcode.
-  - A rail count badge on Home.
 - **Keys:** N, ⌘ V, ⌘ O and T in the dialog; J, K, Enter, 1–6 and ⌘ Enter on To finish. Add them to
   the keys map in `nav.ts`.
 - **Endpoints:**
@@ -251,3 +252,22 @@ and To finish's 1–6 never share a page.
    This board uses 3.
 5. Should the rail's **To finish count** on Home exist at all (IA §9 implies it), or only the row on
    Home?
+
+## Phase 5 (c) round (2026-12-06)
+
+This section rules over the questions above; 1, 2 and 5 were settled by A89, A84 and A87.
+
+- **Kinds on 1–6 in the queue (Q-29), kept.** A digit picks the nth choice in view: the nth star
+  on an item page, the nth band on a list, the nth kind or match in To finish's pane. Each chip
+  draws its digit, so the key is never hidden, and no page holds two digit scales at once. Letters
+  were worse: Spirit and Sake share S, and K is already "previous".
+- **Import goes into the cellar behind it (Q-30).** "Into Home Cellar ▾" is an outlined picker
+  button (aria-haspopup listbox), defaulting to the cellar the dialog sits over, the same rule as
+  the dialog title "Add to Home Cellar ▾". The primary follows it: "Add 34 to Home Cellar". One
+  cellar per file; per-row cellars stay out (question 3).
+- **Disabled primary (D15):** `raised` fill and `ink-3` words, never an opacity.
+- **Count line (D18):** "27 bottles · 5 open".
+- **Typed match on desktop.** `to-finish-kind` draws Hay Loft Pils asking its kind. By the phone's
+  Q-19 rule, a typed name the catalog holds once leads with the match; this pane is the state after
+  "It’s a different drink" (or a name with no match). Not redrawn; see the c-add notes.
+

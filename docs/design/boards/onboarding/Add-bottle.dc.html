@@ -16,15 +16,15 @@ body{margin:0;background:#111015}
 /* ---- tokens: LIGHT.md § 4. Dark is the default; `.light` on .app swaps in the light block; a
    `.keep-dark` subtree keeps the dark values in either theme. --------------------------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 6 · today, refined (2026-12-05): the palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -304,7 +304,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 .btn{flex:1;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border-radius:8px;text-align:center;transition:transform var(--d-press,130ms) var(--e-out,ease-out),opacity var(--d-press,130ms) linear}
 .solid{background:var(--act);color:var(--on-act)}
-.solid[disabled],.solid.off{opacity:.4;cursor:default}
+.solid[disabled],.solid.off{background:var(--raised);color:var(--ink-3);cursor:default} /* D15: a disabled primary is the raised fill with an ink-3 label, never an opacity */
 .ghost{border:1px solid var(--edge);color:var(--ink)}
 .ci{flex:none;width:148px}
 .tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;padding:0 10px;border-radius:8px;color:var(--act-ink);transition:opacity var(--d-press,130ms) linear}
@@ -342,7 +342,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .chip.on:active,.seg.on:active,.vbtn.on:active,.kchip.on:active{background:var(--sel)}
 .solid:active,.plus:active,.circ:active,.sq:active,.gplus:active{transform:scale(.95)}
 .solid:active{opacity:.85}
-.solid[disabled]:active,.solid.off:active{transform:none;opacity:.4}
+.solid[disabled]:active,.solid.off:active{transform:none}
 .sq[disabled]:active,.seg[disabled]:active,.vbtn[disabled]:active{transform:none;opacity:.4;background:none}
 .tbtn:active,.tab:active,.crow:active,.tease:active,.quote:active,.sec-b:active{opacity:.6}
 .hrt .ic,.pfav .ic,.fav .ic{transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
@@ -415,7 +415,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .done{justify-self:center;width:64px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
 .shut{justify-self:center;width:76px;height:76px;display:flex;align-items:center;justify-content:center;border-radius:38px;border:3px solid var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
 .shut i{display:block;width:60px;height:60px;border-radius:30px;background:var(--act)}
-.shut.off{opacity:.4;cursor:default}
+.shut.off{cursor:default;padding:0;min-height:0;gap:0;border-radius:38px;background:none;border-color:var(--ink-3)}
+.shut.off i{background:var(--raised)} /* D15: a disabled shutter is the raised disc in an ink-3 ring, never an opacity; padding reset so the shared .off pill rule cannot squash the disc into an oval */
 /* the strip: the one confirmation in the camera, from the first photo on (as drawn on Capture-Camera) */
 .qbar{position:absolute;left:12px;bottom:12px;width:calc(100% - 24px);display:flex;flex-direction:column;gap:4px;padding:6px 4px 8px 12px;border-radius:8px;background:var(--card);box-shadow:var(--sh-pop);color:var(--ink);overflow:hidden}
 .qlast{display:flex;align-items:center;gap:4px;min-height:44px}
@@ -716,9 +717,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .edisc{width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
 .ic.s48{width:48px;height:48px;stroke-width:1.5}
 /* §3 the busy button: the label gives way to a 16 px spinner in the button's ink; the control keeps full strength */
-.btn.busy{position:relative}
-.btn.busy .bl{visibility:hidden}
-.btn.busy .spin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 700ms linear infinite}
+/* D20: a busy primary keeps its fill and width, reads its verb in -ing with a 16 px arc before it */
+.btn.busy{position:relative;gap:10px}
+.btn.busy .spin{order:-1;width:16px;height:16px;flex:none;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:r8spin 700ms linear infinite}
+/* D20: while the primary is busy its sibling is disabled in the D15 look */
+.sheet-f .tbtn.off{background:var(--raised);color:var(--ink-3);border-radius:var(--r-m);padding:0 16px;align-self:stretch;cursor:default}
 .btn .spin{display:none}.btn.busy .spin{display:block}
 @keyframes r8spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.btn.busy .spin{animation-duration:2000ms}}
@@ -1078,7 +1081,7 @@ a.finrow{text-decoration:none}
 <section class="card bot" aria-label="In your cellar">
 <div class="lv">
 <span class="t-title num">{{pg.leftText}}</span>
-<button class="btn solid ci t-head" onClick="{{pg.check}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.actGlyph}}"></path></svg>Check in</button>
+<button class="btn {{pg.ciCls}} ci t-head" onClick="{{pg.check}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pg.actGlyph}}"></path></svg>Check in</button>
 </div>
 <div class="botrs"><div class="botr"><button class="brow {{pg.rowCls}}" aria-haspopup="dialog" aria-label="{{pg.rowAria}}" onClick="{{pg.openRow}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="{{pg.glyph}}"></path></svg></span><span class="crow-t"><span class="t-head line1">{{pg.thing}}</span><span class="t-cap muted num line1">{{pg.since}}</span></span></button><sc-if value="{{pg.hasAct}}" hint-placeholder-val="{{true}}"><button class="btn ghost t-head bact" onClick="{{pg.act}}">{{pg.actText}}</button></sc-if></div></div>
 <span class="rule" aria-hidden="true"></span>
@@ -1268,7 +1271,7 @@ a.finrow{text-decoration:none}
 </div>
 </sc-if>
 </div>
-<div class="sheet-f {{d.footCls}}"><sc-if value="{{d.hasAlt}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head {{d.altCls}}" onClick="{{d.alt}}">{{d.altText}}</button></sc-if><button class="btn solid t-head {{d.addCls}}" aria-disabled="{{d.blocked}}" aria-busy="{{d.busy}}" onClick="{{d.add}}"><span class="bl">{{d.addText}}</span><span class="spin" aria-hidden="true"></span></button></div>
+<div class="sheet-f {{d.footCls}}"><sc-if value="{{d.hasAlt}}" hint-placeholder-val="{{false}}"><button class="tbtn t-head {{d.altCls}}" aria-disabled="{{d.altOff}}" onClick="{{d.alt}}">{{d.altText}}</button></sc-if><button class="btn solid t-head {{d.addCls}}" aria-disabled="{{d.blocked}}" aria-busy="{{d.busy}}" onClick="{{d.add}}"><span class="bl">{{d.addText}}</span><span class="spin" aria-hidden="true"></span></button></div>
 </section>
 </div>
 </sc-if>
@@ -1290,7 +1293,7 @@ a.finrow{text-decoration:none}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"ai":{"editor":"enum","options":["reads","off","no-camera"],"default":"reads"},"floor":{"editor":"enum","options":["before","later"],"default":"before"},"start":{"editor":"enum","options":["cellar","landed","check-details","unsure","drafts","to-finish","to-finish-empty","to-finish-loading","to-finish-error","resume","back-label","cellar-scrolled","check-details-scrolled","to-finish-pressed","unsure-keyboard","unsure-busy","resume-typed","shelf-none"],"default":"cellar"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"ai":{"editor":"enum","options":["reads","off","no-camera"],"default":"reads"},"floor":{"editor":"enum","options":["before","later"],"default":"before"},"start":{"editor":"enum","options":["cellar","landed","check-details","unsure","drafts","to-finish","to-finish-empty","to-finish-loading","to-finish-error","resume","back-label","cellar-scrolled","check-details-scrolled","to-finish-pressed","unsure-keyboard","unsure-busy","resume-typed","resume-typed-new","shelf-none"],"default":"cellar"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement on this board is timed here, in milliseconds; `slow` multiplies all of them.
 // Only transform and opacity are animated, and with "reduce motion" on nothing moves. Two of the
 // waits are not motion but simulated work (finding a barcode, reading a label): they stay.
@@ -1337,10 +1340,11 @@ const article = (word) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;        
 function unitOf(kinds) {                                                  // kinds: the item types present
   return new Set(kinds.map((k) => UNIT[k][1])).size === 1 ? UNIT[kinds[0]] : MIXED;
 }
-function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 items · 5 open"
+function cellarLine(kinds, open) {                                        // kinds: { beer: 3, wine: 21 } → "27 bottles · 5 open"
+  // D18 (L7): a cellar counts bottles, whatever the kinds in it
   const present = KINDS.filter((k) => kinds[k]);
   const n = present.reduce((s, k) => s + kinds[k], 0);
-  return n ? facts([count(n, unitOf(present)), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
+  return n ? facts([count(n, ['bottle', 'bottles']), open ? open.toLocaleString('en-US') + ' open' : '']) : 'Empty';
 }
 
 // ==== kit rule 3 · labels from data ==============================================================
@@ -1521,10 +1525,13 @@ d.key = 'p0';
 Object.assign(S, { screen: 'cam', aim: 2, strip: [{ key: 'p0', item: c.id, photo: this.items[c.id].photo, st: 'check' }], last: 'p0', draft: d, sheet: 'draft',
 kb: st === 'unsure-keyboard', busy: st === 'unsure-busy' });
 }
-if (st === 'resume-typed') {
+// resume-typed-new          the same, after "It's a different drink": the kind ask, the primary waiting on it (Q-19)
+if (st === 'resume-typed' || st === 'resume-typed-new') {
 const fl = flight();
 const k = fl.drafts[2];
-Object.assign(S, fl, { fin: 'page', resumed: k.id, draft: this.reopen(Object.assign({}, k.d, { kid: k.id })), sheet: 'draft' });
+const d = this.reopen(Object.assign({}, k.d, { kid: k.id }));
+if (st === 'resume-typed-new') { d.notIt = this.typedMatch(d); d.differ = true; }
+Object.assign(S, fl, { fin: 'page', resumed: k.id, draft: d, sheet: 'draft' });
 }
 if (st === 'shelf-none') S.q = 'Ridge Geyserville';
 this.setState(S);
@@ -2404,6 +2411,20 @@ blockers(d) {
 return this.checks(d).filter((f) => !this.isGuess(d, f));
 }
 
+// Q-19: a typed name the catalog holds exactly once is the likely answer. It leads the sheet as the match
+// (the dup box and its footer), and the kind ask waits until "It's a different drink" says it is not.
+typedMatch(d) {
+if (!d || !d.typed || d.v.kind || d.differ) return null;
+const n = this.fold(d.v.name).trim();
+if (n.length < 2) return null;
+const ids = Object.keys(this.items).filter((id) => {
+if (this.FRESH[id] && !this.state.made[id]) return false;
+const b = this.it(id);
+return !!b.name && (this.fold(b.name) === n || this.fold(b.maker + ' ' + b.name) === n);
+});
+return ids.length === 1 ? ids[0] : null;
+}
+
 dupOf(v, self) {
 const n = this.fold(v.name).trim();
 const m = this.fold(v.maker).trim();
@@ -2745,10 +2766,11 @@ hitsFor(q, d) {
 const n = this.fold(q).trim();
 if (n.length < 2) return [];
 const s = this.state;
-const dup = d ? this.dupOf(d.v, d.id) : null;
+const dup = d ? (this.dupOf(d.v, d.id) || this.typedMatch(d)) : null;
 const ids = Object.keys(this.items).filter((id) => {
 if (this.FRESH[id] && !s.made[id]) return false;
 if (dup && id === dup) return false;
+if (d && d.notIt && id === d.notIt) return false;
 const b = this.it(id);
 return !!b.name && (this.fold(b.name).indexOf(n) >= 0 || this.fold(b.maker + ' ' + b.name).indexOf(n) >= 0);
 });
@@ -2774,7 +2796,8 @@ const ai = this.ai();
 // what the back label added, said once
 const added = (d.backFields || []).filter((f) => d.rows.indexOf(f) < 0).map((f) => ({ l: this.label(f, k), v: this.show(f, d.v[f], k) }));
 const stop = this.blockers(d);
-const dup = this.dupOf(d.v, d.id);
+const tm = this.typedMatch(d);
+const dup = this.dupOf(d.v, d.id) || tm;
 const db = dup ? this.it(dup) : null;
 const dq = dup ? this.qtyOf(dup) : 0;
 const drated = !!db && db.stars !== null && db.stars !== undefined;
@@ -2791,7 +2814,8 @@ const canBack = ai && !d.typed && !!d.photo && !d.back;
 const foot = { footCls: dup && !differs ? 'stack' : '', blocked: false, addText: '', add: this.noop, hasAlt: false, altText: '', altCls: '', alt: this.noop };
 if (dup && !differs) {
 if (!d.differ) {
-Object.assign(foot, { addText: instead, add: toKnown, hasAlt: true, altText: 'It’s a different drink', alt: () => { this.patchDraft((x) => { x.differ = true; }); } });
+// O-4 / RA-16: the way out of a match is quiet ink-2 text, like "Not this"
+Object.assign(foot, { addText: instead, add: toKnown, hasAlt: true, altText: 'It’s a different drink', altCls: 'q', alt: () => { this.patchDraft((x) => { x.differ = true; x.notIt = tm; }); } });
 } else {
 Object.assign(foot, { blocked: true, hasAlt: true, altText: 'Use that one', alt: toKnown,
 addText: k === 'w' ? 'Change vintage or style' : (this.applies('abv', k) ? 'Change style or strength' : 'Change the style') });
@@ -2804,6 +2828,9 @@ hasAlt: true, altText: 'Finish later', altCls: 'q', alt: () => { this.finishLate
 }
 // a class, not the disabled attribute (ruling RA-4)
 foot.addCls = (foot.blocked ? 'off' : '') + (this.state.busy ? ' busy' : '');
+// D20: busy reads the verb in -ing ("Adding"), and the sibling goes disabled
+foot.altOff = this.state.busy ? 'true' : 'false';
+if (this.state.busy) { foot.addText = 'Adding'; foot.altCls = (foot.altCls || '') + ' off'; }
 return Object.assign(foot, {
 photo: d.photo, hasPhoto: !!d.photo, phGlyph: d.photo ? (this.GLYPH[k] || this.ICON.bottle) : this.ICON.cam,
 phAria: d.photo ? 'Retake the photo' : 'Add a photo',
@@ -2818,7 +2845,7 @@ hasFrom: !d.typed,
 from: 'Read from the ' + d.from,
 hasFacts: added.length > 0,
 facts: added,
-rows: d.rows.map((f) => this.rowVm(d, f, !!dup && d.differ && !differs)),
+rows: d.rows.filter((f) => !(tm && f === 'kind')).map((f) => this.rowVm(d, f, !!dup && d.differ && !differs)),
 hasDup: !!dup,
 dupTitle: db ? this.title(db) : '',
 dupSub: db ? (dq > 0 ? 'Already in ' + this.HQ + ' · ×' + dq : (drated ? 'You gave it ' + Number(db.stars).toFixed(1) + ' · none in ' + this.HQ : 'Already in the catalog')) : '',
@@ -2907,6 +2934,8 @@ glyph: this.GLYPH[k], photoUrl: b.photo, hasPhoto: !!b.photo, noPhoto: !b.photo,
 photo: () => { this.say('The camera opens for its photo'); },
 fav: fav, favCls: fav ? 'on' : '', toggleFav: () => { this.toggleFav(id); },
 hasAsk: !!f,
+// Q-18: while the check card asks, its answer is the page's one solid; Check in waits as an outline
+ciCls: f ? 'ghost' : 'solid',
 // a guess is the AI's: the sparkle and its words head the card. A missing field is plain "One more thing".
 askRead: isG,
 askHead: f ? (isG ? 'Read from the label' : 'One more thing') + (a.total > 1 ? ' · ' + (a.total - q.length + 1) + ' of ' + a.total : '') : '',
@@ -3106,7 +3135,7 @@ hasFin: s.fin === 'page' && !cam,
 fp: fp,
 hasPage: !!pg,
 pg: pg || { title: '', meta: '', glyph: '', photoUrl: '', hasPhoto: false, noPhoto: false, barCls: '', camGlyph: '', photo: n, fav: false, favCls: '', toggleFav: n,
-hasAsk: false, askRead: false, askHead: '', canSkip: false, ask: [], skip: n, rateHead: '', showAvg: false, avgText: '', big: [], rated: false, starsText: '', rateVal: 0, onRate: n,
+hasAsk: false, ciCls: 'solid', askRead: false, askHead: '', canSkip: false, ask: [], skip: n, rateHead: '', showAvg: false, avgText: '', big: [], rated: false, starsText: '', rateVal: 0, onRate: n,
 leftText: '', actText: '', actGlyph: '', act: n, since: '', facts: [], hasRead: false, close: n, menu: n,
 hasAct: false, check: n, scrollCls: '', thing: '', rowCls: '', rowAria: '', openRow: n, cellarFact: '', cellarAria: '', goCellar: n, addList: n, editNote: n, favAria: '', rateText: '' },
 hasCam: cam,
@@ -3168,7 +3197,7 @@ w: w,
 hasDraft: sheet === 'draft' && !!d,
 d: d || { aria: '', addCls: '', photo: '', hasPhoto: false, phGlyph: '', phAria: '', photoTap: n, title: '', titleCls: '', sub: '', hasSub: false, hasFrom: false, from: '',
 hasFacts: false, facts: [], rows: [], hasDup: false, dupTitle: '', dupSub: '', dupAria: '', dupPhoto: '', dupHasPhoto: false, dupGlyph: '', hasLinks: false, canMore: false,
-moreT: n, canSuggest: false, canBack: false, backGlyph: '', back: n, suggest: n, footCls: '', blocked: true, addText: '', add: n, hasAlt: false, altText: '', altCls: '', alt: n, close: n, busy: 'false' },
+moreT: n, canSuggest: false, canBack: false, backGlyph: '', back: n, suggest: n, footCls: '', blocked: true, addText: '', add: n, hasAlt: false, altText: '', altCls: '', altOff: 'false', alt: n, close: n, busy: 'false' },
 hasToast: !!s.toast && !sheet,
 toast: Object.assign({ cls: (s.toastOut ? 'out ' : '') + (cam ? 'up' + (qb.show ? ' q' : '') : '') }, s.toast || { text: '', actText: '', act: n, hasAct: false })
 };
