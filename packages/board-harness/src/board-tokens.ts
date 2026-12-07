@@ -58,15 +58,24 @@ export const DEFAULT_CLIENT = resolve(
 /** The repo root: Biome's config and binary are here. */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
+/** This package's root: its own Biome is here under a filtered install. */
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
 /**
  * `text` as Biome formats a file at `path`, so the generated module lands
  * formatted and `bun run format:check` stays clean without a hand step (F-14).
  */
 export function formatModule(text: string, path: string): string {
-  const biome = join(REPO_ROOT, "node_modules", ".bin", "biome");
-  if (!existsSync(biome))
+  // This package's own Biome first: CI installs it with `--filter`, which
+  // leaves the root's devDependencies out. The root's serves a full install.
+  const candidates = [
+    join(PACKAGE_ROOT, "node_modules", ".bin", "biome"),
+    join(REPO_ROOT, "node_modules", ".bin", "biome"),
+  ];
+  const biome = candidates.find((c) => existsSync(c));
+  if (biome === undefined)
     throw new Error(
-      `board-tokens: no Biome at ${biome}; run bun install at the repo root`,
+      `board-tokens: no Biome at ${candidates.join(" or ")}; run bun install`,
     );
   const run = spawnSync(biome, ["format", `--stdin-file-path=${path}`], {
     cwd: REPO_ROOT,

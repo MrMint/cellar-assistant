@@ -21,10 +21,17 @@
     "packages/board-harness": {
       "name": "@cellar-assistant/board-harness",
       "version": "0.0.0",
+      "bin": {
+        "board-shot": "./src/board-shot.ts",
+        "cast-check": "./src/cast-check.ts",
+        "outline-gate": "./src/outline-gate.ts",
+        "board-tokens": "./src/board-tokens.ts",
+      },
       "dependencies": {
         "playwright": "1.65.1",
       },
       "devDependencies": {
+        "@biomejs/biome": "2.6.9",
         "@types/node": "catalog:",
         "typescript": "catalog:",
       },
