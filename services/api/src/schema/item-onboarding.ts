@@ -168,6 +168,11 @@ const OnboardingCandidateType = builder
     }),
   });
 
+const OnboardingCandidateConnection = builder.connectionObject(
+  { type: OnboardingCandidateType, name: "OnboardingCandidateConnection" },
+  { name: "OnboardingCandidateEdge" },
+);
+
 /**
  * The stored candidates the viewer can load, in order: one `Item` loader
  * batch, so the `item` field after it reads the same cards. A candidate whose
@@ -228,7 +233,8 @@ export const ItemOnboardingType = builder
         },
       }),
       candidates: t.field({
-        type: [OnboardingCandidateType],
+        type: OnboardingCandidateConnection,
+        args: { ...t.arg.connectionArgs() },
         description:
           "MC-whichone (H-44): the catalogue items the label read looked " +
           "like, best first, at most four, each one you can see. Computed by " +
@@ -236,9 +242,15 @@ export const ItemOnboardingType = builder
           "by the quick-add's rule (NV is never a dated bottle). Two or more " +
           "make the session `WHICH_ONE`; pick one, or none, with " +
           "`resolveItemOnboardingCandidate`. Empty once you answered None of " +
-          "these, and for a read with no name.",
-        resolve: (onboarding, _args, context) =>
-          visibleCandidates(onboarding, context),
+          "these, and for a read with no name. A connection like every " +
+          "list (§1.5); never more than four, so one page of `first: 4`.",
+        resolve: async (onboarding, args, context) =>
+          connectionFromPage(
+            offsetPage(
+              await visibleCandidates(onboarding, context),
+              toPageArgs(args),
+            ),
+          ),
       }),
       detectedItemType: t.field({
         type: ItemTypeEnum,
@@ -639,8 +651,11 @@ const resolveCandidate = async (
   onboardingId: string,
   itemId: string | null,
 ): Promise<ResolveOnboardingResultDto> => {
-  const actor = context.actor(ItemOnboardingActorDescriptor, onboardingId);
-  const onboarding = await actor.get();
+  // Each call names its method on `context.actor(...)` itself: the
+  // model-backed-fields pass reads the method off the call site.
+  const onboarding = await context
+    .actor(ItemOnboardingActorDescriptor, onboardingId)
+    .get();
   if (onboarding.status === "DISCARDED") {
     throw new ConflictError(`draft ${onboardingId} was deleted`);
   }
@@ -651,12 +666,14 @@ const resolveCandidate = async (
     );
   }
   if (itemId === null) {
-    const saved = await actor.saveDraft({
-      cellarId: onboarding.cellarId,
-      fields: draftFieldsFor(onboarding),
-      confirmedFields: onboarding.confirmedFields,
-      vintageAnswer: onboarding.vintageAnswer,
-    });
+    const saved = await context
+      .actor(ItemOnboardingActorDescriptor, onboardingId)
+      .saveDraft({
+        cellarId: onboarding.cellarId,
+        fields: draftFieldsFor(onboarding),
+        confirmedFields: onboarding.confirmedFields,
+        vintageAnswer: onboarding.vintageAnswer,
+      });
     return { onboarding: saved, item: null };
   }
   const wanted = itemId.trim().toLowerCase();
@@ -666,7 +683,9 @@ const resolveCandidate = async (
       `item ${itemId} is not one of this onboarding's candidates`,
     );
   }
-  const closed = await actor.closeAsMatched();
+  const closed = await context
+    .actor(ItemOnboardingActorDescriptor, onboardingId)
+    .closeAsMatched();
   if (closed.status !== "MATCHED") {
     throw new ConflictError(
       `onboarding ${onboardingId} is closed (${closed.status})`,

@@ -619,7 +619,7 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     }) {
       __typename
       ... on ItemOnboardingCandidateResolution {
-        onboarding { id status toFinishReason candidates { item { id } } }
+        onboarding { id status toFinishReason candidates(first: 4) { totalCount edges { node { item { id } } } } }
         item { id name }
       }
     }
@@ -634,7 +634,7 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
       `{ itemOnboarding(id: "${ONBOARDING_ID}") {
            ... on ItemOnboarding {
              defaults toFinishReason
-             candidates { confidence item { id name } }
+             candidates(first: 4) { edges { node { confidence item { id name } } } }
            }
          } }`,
       testContext(invoke, viewer),
@@ -643,11 +643,13 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     const data = result.data?.itemOnboarding as {
       defaults: unknown;
       toFinishReason: string;
-      candidates: { confidence: number; item: { id: string } }[];
+      candidates: {
+        edges: { node: { confidence: number; item: { id: string } } }[];
+      };
     };
     expect(data.defaults).toEqual({ name: "Demo Rioja", vintage: "2019" });
     expect(data.toFinishReason).toBe("WHICH_ONE");
-    expect(data.candidates).toEqual([
+    expect(data.candidates.edges.map((edge) => edge.node)).toEqual([
       { confidence: 0.92, item: { id: A, name: "Wine a" } },
       { confidence: 0.81, item: { id: B, name: "Wine b" } },
     ]);
@@ -711,7 +713,7 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
         status: "NEEDS_DETAILS",
         // This read named no kind: the draft goes on as UNKNOWN_KIND's.
         toFinishReason: "UNKNOWN_KIND",
-        candidates: [],
+        candidates: { totalCount: 0, edges: [] },
       },
       item: null,
     });

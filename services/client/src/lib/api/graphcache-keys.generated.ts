@@ -146,6 +146,8 @@ export const KEYLESS_TYPES = [
   "NearbyPlaceEdge",
   "NotFoundError",
   "OnboardingCandidate",
+  "OnboardingCandidateConnection",
+  "OnboardingCandidateEdge",
   "PageInfo",
   "PlaceBrandConnection",
   "PlaceBrandEdge",
