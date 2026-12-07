@@ -10,6 +10,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type ActivityFilter,
+  type FeedAuthors,
   ForbiddenError,
   type FriendsFeedFilter,
   pageArgs,
@@ -783,6 +784,146 @@ describe.skipIf(skip)("FriendsCollectionActor", () => {
         );
         const page = await feedPage(actor, viewer, 5, null, ["CHECKED_IN"]);
         expect(page.entries.map((e) => e.node.kind)).toEqual(["CHECKED_IN"]);
+      });
+    });
+
+    /*
+     * MC-feed (L28): `authors` picks whose rows. `ALL` is the viewer's and
+     * their friends' in one keyset page, `VIEWER` the viewer's alone; a
+     * friend's PRIVATE rows and a stranger's rows stay out of every one.
+     */
+    const authoredPage = async (
+      actor: FriendsCollectionActor,
+      viewer: string,
+      authors: FeedAuthors,
+      first = 20,
+      after: string | null = null,
+    ) =>
+      await actor.friendsFeed(
+        userCtx(viewer, "r"),
+        { kinds: [], authors },
+        pageArgs({ first, after }),
+      );
+
+    const seedMixed = async (db: DbOrTx) => {
+      const viewer = await seedUser(db);
+      const friend = await seedUser(db);
+      const stranger = await seedUser(db);
+      await seedFriendship(db, viewer, friend);
+      const wine = await seedWine(db, viewer, "Mixed feed wine");
+      await seedItemReview(db, viewer, wine, 3);
+      await seedItemReview(db, friend, wine, 4);
+      await seedItemReview(db, stranger, wine, 2);
+      const friendPrivate = await seedCellar(db, {
+        createdById: friend,
+        privacy: "PRIVATE",
+      });
+      await seedCellarItem(db, friendPrivate, friend, wine);
+      const strangerPublic = await seedCellar(db, {
+        createdById: stranger,
+        privacy: "PUBLIC",
+      });
+      await seedCellarItem(db, strangerPublic, stranger, wine);
+      const actor = await activate(
+        createActor(FriendsCollectionActor, viewer, db),
+      );
+      return { viewer, friend, stranger, friendPrivate, actor };
+    };
+
+    it("ALL merges the viewer's rows with their friends', never a stranger's or a friend's PRIVATE row", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, friend, stranger, friendPrivate, actor } =
+          await seedMixed(db);
+        const { entries } = await authoredPage(actor, viewer, "ALL");
+        const authors = new Set(entries.map((e) => e.node.userId));
+        expect(authors).toEqual(new Set([viewer, friend]));
+        expect(authors.has(stranger)).toBe(false);
+        expect(entries.map((e) => e.node.cellarId)).not.toContain(
+          friendPrivate,
+        );
+      });
+    });
+
+    it("VIEWER is the viewer's rows alone; FRIENDS (and no authors) never the viewer's", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, friend, actor } = await seedMixed(db);
+        const mine = await authoredPage(actor, viewer, "VIEWER");
+        expect(mine.entries.map((e) => e.node.userId)).toEqual([viewer]);
+        const theirs = await authoredPage(actor, viewer, "FRIENDS");
+        expect(theirs.entries.map((e) => e.node.userId)).toEqual([friend]);
+        const byDefault = await feedPage(actor, viewer, 20);
+        expect(byDefault.entries.map((e) => e.node.userId)).toEqual([friend]);
+      });
+    });
+
+    it("keeps the viewer's own rows with no friends: the empty short-circuit is FRIENDS only", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const wine = await seedWine(db, viewer, "Alone wine");
+        await seedItemReview(db, viewer, wine, 5);
+        const actor = await activate(
+          createActor(FriendsCollectionActor, viewer, db),
+        );
+        for (const authors of ["ALL", "VIEWER"] as const) {
+          const page = await authoredPage(actor, viewer, authors);
+          expect(
+            page.entries.map((e) => e.node.userId),
+            authors,
+          ).toEqual([viewer]);
+        }
+        expect((await authoredPage(actor, viewer, "FRIENDS")).entries).toEqual(
+          [],
+        );
+      });
+    });
+
+    it("ALL walks both authors' rows exactly once across pages", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const friend = await seedUser(db);
+        await seedFriendship(db, viewer, friend);
+        const tied = "2026-10-01T12:00:00.000Z";
+        for (let i = 0; i < 3; i += 1) {
+          const wine = await seedWine(db, viewer, `Walk ${i}`);
+          for (const who of [viewer, friend]) {
+            await seedCheckIn(db, {
+              userId: who,
+              item: wine,
+              createdAt: i === 0 ? tied : `2026-10-0${2 + i}T09:00:00.000Z`,
+            });
+          }
+        }
+        const actor = await activate(
+          createActor(FriendsCollectionActor, viewer, db),
+        );
+        const everything = await authoredPage(actor, viewer, "ALL", 50);
+        const all = everything.entries.map((e) => e.node.id);
+        expect(all).toHaveLength(6);
+        const walked: string[] = [];
+        let after: string | null = null;
+        for (let pages = 0; pages < 20; pages += 1) {
+          const page = await authoredPage(actor, viewer, "ALL", 2, after);
+          walked.push(...page.entries.map((e) => e.node.id));
+          if (!page.hasNextPage) break;
+          after = page.entries.at(-1)?.cursor ?? null;
+        }
+        expect(walked).toEqual(all);
+      });
+    });
+
+    it("refuses an authors value it does not know", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const actor = await activate(
+          createActor(FriendsCollectionActor, viewer, db),
+        );
+        await expect(
+          actor.friendsFeed(
+            userCtx(viewer, "r"),
+            { kinds: [], authors: "EVERYONE" } as unknown as FriendsFeedFilter,
+            pageArgs({ first: 5 }),
+          ),
+        ).rejects.toBeInstanceOf(ValidationError);
       });
     });
   });
