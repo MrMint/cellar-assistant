@@ -412,7 +412,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .m-pin>.m-disc{box-shadow:0 0 0 1px var(--mp-edge),0 0 0 3px var(--mp-rim),var(--sh-pin)}
 .m-pin.own>.m-disc{box-shadow:0 0 0 3px currentColor,0 0 0 5px var(--mp-rim),var(--sh-pin)}
 .m-pin .m-tag{position:absolute;left:9px;top:9px;height:26px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:13px;color:var(--on-k);white-space:nowrap;transform-origin:13px 50%;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
-.m-pin .m-tag.lft{left:auto;right:9px;flex-direction:row-reverse;padding:0 2px 0 8px;transform-origin:calc(100% - 13px) 50%}
+.m-pin .m-tag.lft{left:auto;right:9px;transform-origin:calc(100% - 13px) 50%}
 .m-tag .m-disc{width:22px;height:22px;border-radius:11px}
 .m-pin .m-pt{width:12px;height:12px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--k-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
 .m-pin .m-pt.k0{width:10px;height:10px;border-radius:5px;background:var(--mp-sub)}
@@ -769,7 +769,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .th .lbl,.dph .lbl,.hit-ph .lbl,.fth .lbl,.tray .lbl{width:100%;height:100%;background:none;border:0}
 /* controls drawn on the map follow the map look: an outline at 3:1 on the map's paper */
 .m-town,.m-stat{border-color:var(--mp-ctl-edge)}
-.m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),var(--sh-map)}
+.m-ctl .circ::before,.m-loc::before{box-shadow:0 0 0 1px var(--mp-ctl-edge),0 0 0 3px var(--mp-rim),var(--sh-map)}
 /* the one control standard (r6/CONTROLS-STANDARD.md): selected words are ink; pressed fills raised,
    a selected control stays sel while pressed, a switched-off tile stays unfilled */
 .kchip.on,.fc.on .fc-in,.qa.on,.ghost.on,.btn.ghost.on{color:var(--ink)}
@@ -974,7 +974,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button class="back" aria-label="Map options" onClick="{{openMapOpts}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
 </header>
 </sc-if>
-<sc-if value="{{note.show}}" hint-placeholder-val="{{false}}"><p class="bnote t-cap">{{note.text}}</p></sc-if>
 
 <div class="m-ctl {{ctl.cls}}" style="transform: {{ctl.at}}" ref="{{setCtlEl}}">
 <button class="circ" aria-label="Go to my location" onClick="{{locate}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"></path></svg></button>
@@ -2433,8 +2432,8 @@ const form = forms[forms.length - 1];
 const d = this.dimsOf(form, chip, !!r);
 const at = clear(u.x, u.y, d);
 return {
-ps: ps, lead: lead, n: n, r: r, chip: chip, forms: forms, form: form, town: town, name: town || lead.n,
-sub: n > 1 ? (town ? (r ? 'Best #' + r.rank : '') : facts([chip, '+' + (n - 1) + ' more'])) : (lead.st ? 'Closed' : ''),
+ps: ps, lead: lead, n: n, r: r, chip: chip, forms: forms, form: form, town: town, name: lead.n,
+sub: n > 1 ? facts([chip, '+' + (n - 1) + ' more']) : (lead.st ? 'Closed' : ''),
 px: u.x, py: u.y, x: at[0], y: at[1], d: d, side: 'r', dx: 0, hasLab: false, lw: 0, lh: 0, one: true
 };
 });
@@ -2564,11 +2563,11 @@ const m = this.labAt({
 key: c.key, x: c.x, y: c.y, own: false, on: false,
 cls: 'grp' + (c.town ? ' big' : '') + (r ? ' bd' + r.b : ''),
 at: this.at(c.x, c.y),
-aria: c.town ? count(n, PLACE) + ' in ' + c.town : count(n, PLACE) + ' here: ' + lab + (n > 3 ? ' and ' + (n - 3) + ' more' : ''),
+aria: c.town ? c.lead.n + ' and ' + (n - 1) + ' more, zoom in' : count(n, PLACE) + ' here: ' + lab + (n > 3 ? ' and ' + (n - 3) + ' more' : ''),
 tap: (ev) => {
 if (ev) ev.stopPropagation();
 if (this.justPanned || this.state.mode === 'add') return;
-if (c.town) { this.say('Moves the map to ' + c.town); return; }
+if (c.town) { this.say('Zooms in on ' + c.town); return; }
 this.openGroup(c);
 },
 isShot: false, ph: '', isTag: false, tagCls: '', isDisc: false, isCount: true, isDot: false, cnt: String(n), glyph: '',
@@ -2703,8 +2702,7 @@ return {
 top: top,
 tw: { show: chips.length > 0, chips: chips, cls: isL ? 'low' : s.offline ? 'off' : '' },
 off: { show: !!s.offline && s.level !== 'full' },
-stat: { isLoad: s.phase === 'loading' && !isL && s.level === 'peek', isErr: s.phase === 'error' && !isL && s.level === 'peek' },
-note: { show: !!s.shots && s.mode === 'list', text: 'Board note · stand-in photos. No place in the seed has one.' }
+stat: { isLoad: s.phase === 'loading' && !isL && s.level === 'peek', isErr: s.phase === 'error' && !isL && s.level === 'peek' }
 };
 }
 
@@ -3163,7 +3161,7 @@ camCls: s.glide ? 'glide' : '',
 camAt: this.camAt(s.cam),
 mapW: G.w + 'px', mapH: G.h + 'px', youAt: this.at(G.you[0], G.you[1]),
 marks: map.marks, lines: map.lines, dots: map.dots,
-top: over.top, tw: over.tw, off: over.off, stat: over.stat, note: over.note, bm: this.SC[s.scene].base,
+top: over.top, tw: over.tw, off: over.off, stat: over.stat, bm: this.SC[s.scene].base,
 edge: edge || { show: false, cls: '', at: '', rot: '', lab: '' },
 newAt: this.at(G.vw / 2, (G.vh - SHEET.half) / 2 + 20),
 ctl: { at: 'translateY(' + (-H) + 'px)', cls: s.level === 'full' ? 'gone' : '' },
