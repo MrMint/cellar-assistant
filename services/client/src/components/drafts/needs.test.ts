@@ -168,25 +168,25 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
   test("the count line, and when", () => {
     assert.equal(countLine(5, 1), "5 to finish · 1 reading");
     assert.equal(countLine(1, 0), "1 to finish");
-    const now = new Date(2026, 11, 7, 15).getTime();
+    const now = new Date(Date.UTC(2026, 11, 7, 15)).getTime();
     assert.equal(
-      whenLabel(new Date(2026, 11, 7, 1).toISOString(), now),
+      whenLabel(new Date(Date.UTC(2026, 11, 7, 1)).toISOString(), now),
       "Today",
     );
     assert.equal(
-      whenLabel(new Date(2026, 11, 6, 23).toISOString(), now),
+      whenLabel(new Date(Date.UTC(2026, 11, 6, 23)).toISOString(), now),
       "Yesterday",
     );
     assert.equal(
-      whenLabel(new Date(2026, 11, 5, 9).toISOString(), now),
+      whenLabel(new Date(Date.UTC(2026, 11, 5, 9)).toISOString(), now),
       "2 days ago",
     );
     assert.equal(
-      whenLabel(new Date(2026, 10, 24).toISOString(), now),
+      whenLabel(new Date(Date.UTC(2026, 10, 24)).toISOString(), now),
       "Nov 24",
     );
     assert.equal(
-      whenLabel(new Date(2025, 10, 24).toISOString(), now),
+      whenLabel(new Date(Date.UTC(2025, 10, 24)).toISOString(), now),
       "Nov 24, 2025",
     );
     assert.equal(whenLabel(null, now), "Today");

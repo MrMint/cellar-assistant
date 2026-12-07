@@ -229,10 +229,26 @@ export const orderRows = <R extends { readonly kind: RowKind }>(
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
 /**
  * A status line's "when": `Today`, `Yesterday`, `n days ago` up to six, then
  * a date (`Nov 24`, with the year when it is not this one). Calendar days in
- * the viewer's zone; `now` comes from the page, so server and client agree.
+ * UTC and no `toLocale*`, so the server's render and the browser's agree
+ * (`hydration-safety.test.ts`); `now` comes from the page for the same reason.
  */
 export const whenLabel = (
   iso: string | null | undefined,
@@ -242,17 +258,16 @@ export const whenLabel = (
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return "Today";
   const today = new Date(now);
-  const startOf = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOf(today) - startOf(then)) / DAY_MS);
+  const dayOf = (d: Date) =>
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const days = Math.round((dayOf(today) - dayOf(then)) / DAY_MS);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
-  return then.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(then.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
-  });
+  const date = `${MONTHS[then.getUTCMonth()]} ${then.getUTCDate()}`;
+  return then.getUTCFullYear() === today.getUTCFullYear()
+    ? date
+    : `${date}, ${then.getUTCFullYear()}`;
 };
 
 /** `5 to finish`, and `· 1 reading` while a label is still being read. */
