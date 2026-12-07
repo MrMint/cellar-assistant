@@ -61,6 +61,27 @@ describe("the shared route shells", () => {
   });
 });
 
+describe("the Lists shells (STATES-6, Tier-list loading)", () => {
+  test("the Lists index draws its three pinned pages, named, before Yours", () => {
+    const out = html(<TierListsShell />);
+    assert.match(out, /data-slot="shell-pins"/);
+    const at = (text: string) => out.indexOf(text);
+    for (const pin of ["Top rated", "Favorites", "Want to try"]) {
+      assert.ok(at(pin) > 0, pin);
+      assert.ok(at(pin) < at(">Yours<"), `${pin} sits above Yours`);
+    }
+    assert.match(out, /Loading your lists…/);
+  });
+
+  test("a list page shows its tabs and tools dimmed, rows beside a rail, and no dock", () => {
+    const out = html(<TierListShell />);
+    assert.match(out, /data-slot="shell-list-tabs"[^>]*text-ink-3/);
+    assert.ok(out.includes(">Rankings<") && out.includes(">Insights<"));
+    assert.match(out, /data-slot="shell-rail"/);
+    assert.doesNotMatch(out, /Add a place|Near me/);
+  });
+});
+
 describe("loading boundaries", () => {
   const app = fileURLToPath(
     new URL("../../app/(authenticated)", import.meta.url),
