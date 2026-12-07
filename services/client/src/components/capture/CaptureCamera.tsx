@@ -702,7 +702,7 @@ export function CaptureCamera({
         {libraryError !== null && (
           <p
             role="alert"
-            className="absolute inset-x-3 bottom-3 rounded-md bg-glass p-2 text-center t-cap text-on-glass"
+            className="absolute inset-x-3 bottom-3 z-30 rounded-md bg-glass p-2 text-center t-cap text-on-glass"
           >
             {libraryError}
           </p>
