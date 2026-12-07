@@ -471,8 +471,12 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .gjmp:active,.gnm:active{background:var(--raised)}
 .oh{display:block;padding:10px 0 2px;color:var(--ink-3)}
 .way.off{opacity:.4;cursor:default}
+/* A30: Delete cellar off from the start: the same row at 40% (RA-4); not `.off`, which is the raised notice box */
+.way.dis{opacity:.4;cursor:default}
 .offr{display:block;margin-top:-6px;color:var(--ink-2)}
 .sbar.sf{align-items:center;gap:8px}.sbar.sf .tbtn{flex:none}.sbar.sf .btn{flex:1}
+/* O-4: Cancel in a sheet is an outlined verb, sized to its word beside the primary */
+.sbar.sf .btn.cnl{flex:none;padding:0 16px}
 button.ghead{width:100%;border-radius:8px;color:var(--ink)}
 button.ghead:active{background:var(--raised)}
 button.ghead .ic{color:var(--glyph)}
@@ -767,6 +771,8 @@ button.ghead .ic{color:var(--glyph)}
 .srow.is-pressed,.srow:active,.mkrow.is-pressed,.mkrow:active{background:var(--raised)}
 .srow.is-pressed::before,.srow.is-pressed + .srow::before,.mkrow.is-pressed::before,.mkrow.is-pressed + .mkrow::before{display:none}
 .sph{position:relative;width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s,4px);overflow:hidden;background:var(--raised);color:var(--glyph)}
+.srow.sk .sph{background:var(--skel)}
+.srow.sk .stx{gap:8px}
 .sph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 .stx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .stx .sname{font-weight:400;font-size:17px;line-height:22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -840,8 +846,9 @@ button.ghead .ic{color:var(--glyph)}
 .pbar.stuck .circ{width:44px;height:44px}
 .pbar.stuck .pbar-t{text-align:left;font-size:17px;line-height:22px;font-weight:500}
 /* §3 keyboard up: the sheet rises above the keyboard; the field and the primary stay in view */
-.app.kb-up .scrim{bottom:380px}
-.app.kb-up .scrim-x{height:calc(100% + 380px)}
+/* A31 (CEL-57): one Done, on Return; no accessory bar, so the keyboard is 336 px */
+.app.kb-up .scrim{bottom:336px}
+.app.kb-up .scrim-x{height:calc(100% + 336px)}
 .app.kb-up .sheet{padding-bottom:0;max-height:410px}
 .app.kb-up .hind{z-index:71}
 .app.kb-up .ta.focus{border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
@@ -893,7 +900,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 .cbar{position:absolute;left:0;right:0;top:0;z-index:8;height:44px;display:flex;align-items:center;gap:4px;padding:0 8px 0 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .cbar-b{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .cbar-t{flex:1;min-width:0;font-size:17px;line-height:22px;font-weight:500;color:var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-/* §3 keyboard up: iOS keyboard 336 px plus a 44 px accessory bar */
+/* §3 keyboard up: iOS keyboard 336 px; Return reads Done (A31: the accessory bar is gone) */
 .kb{position:absolute;left:0;right:0;bottom:0;z-index:65;display:flex;flex-direction:column;background:var(--kb-bg);color:var(--ink)}
 .kb-acc{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;background:var(--kb-acc);box-shadow:inset 0 1px 0 var(--edge)}
 .kb-acc .ic{color:var(--ink-3)}
@@ -957,6 +964,8 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 </sc-if>
 
 <sc-if value="{{idx.loading}}" hint-placeholder-val="{{false}}">
+<!-- A29 (CEL-9): the Drink soon band stands in above the cards, three rows as loaded -->
+<section class="soon" aria-hidden="true"><div class="sec-h"><span class="skb" style="width: 84px"></span></div><div class="srows"><span class="srow sk"><span class="sph"></span><span class="stx"><span class="skb" style="width: 64%"></span><span class="skb" style="width: 40%; height: 10px"></span></span></span><span class="srow sk"><span class="sph"></span><span class="stx"><span class="skb" style="width: 52%"></span><span class="skb" style="width: 46%; height: 10px"></span></span></span><span class="srow sk"><span class="sph"></span><span class="stx"><span class="skb" style="width: 70%"></span><span class="skb" style="width: 34%; height: 10px"></span></span></span></div></section>
 <div class="sec-h"><span class="skb" style="width: 64px"></span></div>
 <div class="ccard sk" aria-hidden="true"><span class="cmos"><span class="cm"></span><span class="cm"></span><span class="cm"></span><span class="cm"></span></span><span class="cbody"><span class="skb" style="width: 46%"></span><span class="skb" style="width: 62%; height: 10px"></span><span class="skb" style="width: 70%; height: 10px"></span></span></div>
 <div class="ccard sk" aria-hidden="true"><span class="cmos"><span class="cm"></span><span class="cm"></span><span class="cm"></span><span class="cm"></span></span><span class="cbody"><span class="skb" style="width: 58%"></span><span class="skb" style="width: 40%; height: 10px"></span><span class="skb" style="width: 54%; height: 10px"></span></span></div>
@@ -980,7 +989,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <div class="top {{sh.topCls}}">
 <header class="hdr">
 <button class="back" aria-label="Back to Cellars" onClick="{{back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<div class="ttl"><span class="t-title line1">{{sh.name}}</span><span class="t-cap muted num line1">{{sh.count}}</span></div>
+<div class="ttl"><span class="t-title clamp2">{{sh.name}}</span><span class="t-cap muted num line1">{{sh.count}}</span></div>
 <sc-if value="{{sh.own}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{sh.editAria}}" onClick="{{sh.edit}}">Edit</button></sc-if>
 <sc-if value="{{sh.hasView}}" hint-placeholder-val="{{true}}"><div class="view" role="group" aria-label="Tiles or rows"><button class="vbtn {{view.gridCls}}" aria-label="Photo tiles" aria-pressed="{{view.grid}}" onClick="{{view.toGrid}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button><button class="vbtn {{view.rowsCls}}" aria-label="Rows" aria-pressed="{{view.rows}}" onClick="{{view.toRows}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button></div></sc-if>
 </header>
@@ -1099,11 +1108,11 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <div class="df"><div class="df-h"><span class="t-head">Name</span></div><div class="field {{form.nameCls}}"><input class="t-body" type="text" aria-label="Name" autoComplete="off" enterKeyHint="done" value="{{form.name}}" onChange="{{form.onName}}"></div><sc-if value="{{form.bad}}" hint-placeholder-val="{{false}}"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Needs a name</span></sc-if></div>
 <div class="df"><div class="df-h"><span class="t-head">Who sees it</span></div><div class="strip" role="group" aria-label="Who sees it"><sc-for list="{{form.whos}}" as="o" hint-placeholder-count="3"><button class="seg row t-head {{o.cls}}" aria-pressed="{{o.on}}" onClick="{{o.pick}}">{{o.label}}</button></sc-for></div><span class="t-cap sub hint">{{form.whoHint}}</span></div>
 <div class="df"><div class="df-h"><span class="t-head">Co-owners</span></div><button class="pickb" aria-label="{{form.coAria}}" onClick="{{form.toCo}}"><span class="t-body line1">{{form.coTxt}}</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></button></div>
-<div class="sbar sf"><button class="tbtn t-head" onClick="{{form.cancel}}">Cancel</button><button class="btn solid t-head" aria-disabled="{{form.goOff}}" aria-describedby="{{form.whyId}}" aria-busy="{{form.busy}}" onClick="{{form.go}}">{{form.goWord}}</button></div>
+<div class="sbar sf"><button class="btn ghost t-head cnl" onClick="{{form.cancel}}">Cancel</button><button class="btn solid t-head" aria-disabled="{{form.goOff}}" aria-describedby="{{form.whyId}}" aria-busy="{{form.busy}}" onClick="{{form.go}}">{{form.goWord}}</button></div>
 <sc-if value="{{form.goOff}}" hint-placeholder-val="{{false}}"><span class="t-cap offr why" id="r8-cellars-why">Add a name first</span></sc-if>
 <sc-if value="{{form.isEdit}}" hint-placeholder-val="{{false}}"><span class="rule"></span>
-<button class="way dng {{form.delCls}}" aria-disabled="{{form.delOff}}" onClick="{{form.del}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Delete cellar</span></button>
-<sc-if value="{{form.delOff}}" hint-placeholder-val="{{false}}"><span class="t-cap offr">{{form.refuseTxt}}</span></sc-if>
+<button class="way dng {{form.delCls}}" aria-disabled="{{form.delOff}}" aria-describedby="r8-cellars-delwhy" onClick="{{form.del}}"><svg class="ic s20 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"></path></svg><span class="t-body">Delete cellar</span></button>
+<sc-if value="{{form.delOff}}" hint-placeholder-val="{{false}}"><span class="t-cap offr" id="r8-cellars-delwhy">{{form.refuseTxt}}</span></sc-if>
 </sc-if>
 </sc-if>
 <sc-if value="{{form.isCo}}" hint-placeholder-val="{{false}}">
@@ -1139,7 +1148,6 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 </sc-if>
 
 <!-- R8-KB --><sc-if value="{{kb.on}}" hint-placeholder-val="{{false}}"><div class="kb" aria-hidden="true">
-<div class="kb-acc"><span class="kb-nav"><svg class="ic s24" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"></path></svg><svg class="ic s24" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="kb-done t-head">Done</span></div>
 <sc-if value="{{kb.letters}}" hint-placeholder-val="{{true}}"><div class="kb-keys">
 <div class="kb-r"><span class="kb-k">q</span><span class="kb-k">w</span><span class="kb-k">e</span><span class="kb-k">r</span><span class="kb-k">t</span><span class="kb-k">y</span><span class="kb-k">u</span><span class="kb-k">i</span><span class="kb-k">o</span><span class="kb-k">p</span></div>
 <div class="kb-r"><span class="kb-k">a</span><span class="kb-k">s</span><span class="kb-k">d</span><span class="kb-k">f</span><span class="kb-k">g</span><span class="kb-k">h</span><span class="kb-k">j</span><span class="kb-k">k</span><span class="kb-k">l</span></div>
@@ -1788,7 +1796,7 @@ class Component extends DCLogic {
       case 'add-busy': return Object.assign(st, { busy: true, sheet: 'cellar', form: { mode: 'add', id: '', was: '', name: 'Garage rack', who: 'friends', co: [], bad: false, refused: false, step: 'form' } });
       case 'index-pressed': return Object.assign(st, { pressSoon: 1 });
       case 'edit': return Object.assign(st, edit(false));
-      case 'edit-refused': return Object.assign(st, edit(true));
+      case 'edit-refused': return Object.assign(st, edit(false));   // A30: merged into `edit` (same frame); the lead drops the step
       case 'shelf': case 'shelf-empty': case 'friend': return Object.assign(st, shelf);
       case 'arrange': return Object.assign(st, shelf, { sheet: 'arr' });
       case 'by-maker': return Object.assign(st, shelf, { sort: 'maker' });
@@ -2294,7 +2302,8 @@ class Component extends DCLogic {
         coTxt: names.length ? names.join(', ') : 'None', coAria: 'Co-owners: ' + (names.length ? names.join(', ') : 'none'),
         toCo: () => { this.buzz('tick'); this.setForm({ step: 'co' }); }, toForm: () => { this.buzz('tick'); this.setForm({ step: 'form' }); },
         go: () => this.submitForm(), goWord: isEdit ? 'Save' : 'Make cellar', goOff: !f.name.trim(), whyId: f.name.trim() ? '' : 'r8-cellars-why', busy: !!s.busy, cancel: () => this.closeSheet(),
-        del: () => this.deleteCellar(), delOff: !!f.refused, delCls: f.refused ? 'off' : '', refused: f.refused, refuseTxt: 'Holds ' + nbWord + '. Empty it first.',
+        // A30 (CEL-16): a cellar that holds anything shows Delete off, with its reason, from the start (no dead tap)
+        del: () => this.deleteCellar(), delOff: nb > 0, delCls: nb > 0 ? 'dis' : '', refused: nb > 0, refuseTxt: 'Holds ' + nbWord + '. Empty it first.',
         people: PEOPLE.map(([id, ini, name]) => {
           const on = f.co.indexOf(id) >= 0;
           return { ini, name, on, cls: on ? 'on' : '', tap: () => { this.buzz('tick'); const co = on ? f.co.filter((x) => x !== id) : f.co.concat([id]); this.setForm({ co }); } };

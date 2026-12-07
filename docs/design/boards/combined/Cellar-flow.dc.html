@@ -274,6 +274,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pnav{display:flex;flex-direction:column;gap:8px;padding-top:8px}
 .nb{min-width:0;height:66px;display:flex;align-items:center;gap:10px;padding-right:8px;background:var(--card);border:1px solid var(--edge);border-radius:8px;overflow:hidden}
 .nb-ph{position:relative;display:block;width:64px;height:64px;flex:none;background:var(--raised);overflow:hidden}
+/* A33: an empty thumb holds the type glyph, centred, in --glyph */
+.nb-ph{display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.nb-ph .ic{width:28px;height:28px}
 .nb-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 
 .scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
@@ -659,8 +662,11 @@ span.pplate{border-style:solid}
 /* RA-14: "Your rank" is a section head here too, as on Cellars-Pour */
 .psec[aria-label="Your rank"] .rhead .t-micro{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
 .psec .crow-t .t-head{font-weight:var(--w-reg);font-size:16.5px}
-/* the sticky bar is 111 px now (the header and the outlined strip grew); group heads stick under it */
-.sec-h{top:111px}
+/* A16 (CEL-62): one shelf header, Cellars-Shelves' measures. Header 54 (6 + a 48 px title block: 32 title over a
+   16 count, no inner padding), bar 114 (4 + 98 + 12, no rule). Group heads stick under the 114 px bar. */
+.hdr .ttl-b{padding-top:0;gap:0;min-height:48px}
+.bar{padding:var(--s1) var(--s4) var(--s3);border-bottom-width:0}
+.sec-h{top:114px}
 /* R8-FLOW-BEGIN · the list rows (round 8): a page row with a chevron; your rating leads the meta */
 .rows:has(.rowt) .rowt+.rowt{box-shadow:none}
 .rows:has(.rowt) .rowt+.rowt::before{content:'';position:absolute;left:64px;right:0;top:0;height:1px;background:var(--edge);z-index:1}
@@ -813,7 +819,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 
 <header class="hdr">
 <button class="back" aria-label="Back to Cellars" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<h1 class="ttl"><button class="ttl-b" onClick="{{go.cellar}}"><span class="t-title line1">{{cel.name}}</span><sc-if value="{{total.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{total.text}}</span></sc-if><sc-if value="{{isLoading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 72px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
+<h1 class="ttl"><button class="ttl-b" onClick="{{go.cellar}}"><span class="t-title clamp2">{{cel.name}}</span><sc-if value="{{total.known}}" hint-placeholder-val="{{true}}"><span class="t-cap muted num line1">{{total.text}}</span></sc-if><sc-if value="{{isLoading}}" hint-placeholder-val="{{false}}"><span class="skb sk" style="width: 72px; height: 10px; margin: 4px 0 3px" aria-hidden="true"></span></sc-if></button></h1>
 <button class="tbtn t-head" aria-label="{{cel.editAria}}" onClick="{{cel.edit}}">Edit</button>
 <sc-if value="{{hasView}}" hint-placeholder-val="{{true}}"><div class="view" role="group" aria-label="Tile">
 <button class="vbtn {{view.cardCls}}" aria-label="Photo cards" aria-pressed="{{view.cardOn}}" onClick="{{view.card}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button>
@@ -1139,7 +1145,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <span class="t-micro muted num">{{pg.posText}}</span>
 <div class="grid2">
 <sc-for list="{{pg.nav}}" as="n" hint-placeholder-count="2">
-<sc-if value="{{n.on}}" hint-placeholder-val="{{true}}"><button class="nb" aria-label="{{n.aria}}" onClick="{{n.go}}"><span class="nb-ph"><sc-if value="{{n.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{n.photo}}" alt="" loading="lazy" draggable="false"></sc-if></span><span class="nb-t"><span class="t-micro muted">{{n.word}}</span><span class="t-cap clamp2">{{n.title}}</span></span></button></sc-if>
+<sc-if value="{{n.on}}" hint-placeholder-val="{{true}}"><button class="nb" aria-label="{{n.aria}}" onClick="{{n.go}}"><span class="nb-ph"><sc-if value="{{n.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{n.photo}}" alt="" loading="lazy" draggable="false"></sc-if><sc-if value="{{n.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{n.glyph}}"></path></svg></sc-if></span><span class="nb-t"><span class="t-micro muted">{{n.word}}</span><span class="t-cap clamp2">{{n.title}}</span></span></button></sc-if>
 <sc-if value="{{n.off}}" hint-placeholder-val="{{false}}"><span aria-hidden="true"></span></sc-if>
 </sc-for>
 </div>
@@ -3064,9 +3070,10 @@ const nb = [pl.prev, pl.next].filter(Boolean).map((x) => x.id);
 const notNb = mates.filter((x) => nb.indexOf(x.id) < 0);
 const railMates = notNb.length >= 3 ? notNb : mates;
 const navOne = (x, word, dir) => {
-if (!x) return { on: false, off: true, word: word, title: '', photo: '', hasPhoto: false, aria: '', go: this.noop };
+if (!x) return { on: false, off: true, word: word, title: '', photo: '', hasPhoto: false, noPhoto: false, glyph: '', aria: '', go: this.noop };
 return {
 on: true, off: false, word: word, title: x.b.title, photo: x.b.photo, hasPhoto: !!x.b.photo,
+noPhoto: !x.b.photo, glyph: this.GLYPH[x.b.kind],   // A33 (RSH-11): no photo draws the type glyph, as every other thumb does
 aria: word + ': ' + x.b.title, go: () => { this.enter = { kind: 'step', dir: dir }; this.openPage(x.id); }
 };
 };

@@ -691,6 +691,8 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .bsk i{display:block;width:20px;height:38px;flex:none;border-radius:6px;background:var(--skel)}
 .bsk>span{flex:1;display:flex;flex-direction:column;gap:8px}
 .berr{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px;padding:6px 4px 6px 14px}
+/* O-4: Try again is a verb that acts, so it is the outlined ghost, sized like the row's trailing ghost */
+.berr .btn{flex:none;height:44px;padding:0 14px}
 .rank{display:flex;flex-direction:column;gap:6px}
 .rank .btn{flex:none;padding:0 16px}
 /* the ranked row, as the sibling Cellars-Pour draws it */
@@ -1006,6 +1008,8 @@ section.bot{gap:8px}
 .bot .botr{margin:0 -16px;padding:0 16px 0 0;min-height:60px;gap:0}
 .bot .brow{flex:1;min-width:0;min-height:60px;display:flex;align-items:center;gap:12px;padding:8px 12px 8px 16px;text-align:left;color:var(--ink);border-radius:0}
 .bot .brow:active,.bot .brow.is-pressed{background:var(--raised)}
+/* A25 (ITM-48, RA-17): the pressed fill covers the whole row, under its trailing ghost too */
+.bot .botr:has(> .brow:active),.bot .botr:has(> .brow.is-pressed){background:var(--raised)}
 .bot .bact{flex:none;height:44px;padding:0 14px}
 .bot .crow{margin:0 -16px;width:auto;min-height:60px;padding:8px 16px;gap:12px;border-radius:0}
 .bot .crow.is-pressed,.bot .crow:active{background:var(--raised)}
@@ -1178,7 +1182,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 </div>
 </sc-if>
 <sc-if value="{{bs.error}}" hint-placeholder-val="{{false}}">
-<div class="card bots"><div class="berr"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>{{bs.errText}}</span><button class="tbtn t-head" onClick="{{bs.retry}}">Try again</button></div></div>
+<div class="card bots"><div class="berr"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>{{bs.errText}}</span><button class="btn ghost t-head" onClick="{{bs.retry}}">Try again</button></div></div>
 </sc-if>
 <sc-if value="{{bs.ready}}" hint-placeholder-val="{{true}}">
 <section class="card bot" aria-label="In your cellar">
@@ -1259,7 +1263,6 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <p class="t-body sub">{{rp.about}}</p>
 <div class="acts"><button class="btn ghost t-head" onClick="{{rp.share}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button></div>
 </div>
-<p class="bnote t-cap">Board note · this recipe is a sample</p>
 </div>
 </div>
 <div class="pbar">
@@ -1293,7 +1296,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 </div>
 </sc-if>
 <sc-if value="{{ad.error}}" hint-placeholder-val="{{false}}">
-<div class="berr" style="padding-left: 0"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Couldn’t load your cellars</span><button class="tbtn t-head" onClick="{{ad.retry}}">Try again</button></div>
+<div class="berr" style="padding-left: 0"><span class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>Couldn’t load your cellars</span><button class="btn ghost t-head" onClick="{{ad.retry}}">Try again</button></div>
 </sc-if>
 <sc-if value="{{ad.none}}" hint-placeholder-val="{{false}}">
 <div class="blk2"><span class="big"><svg class="ic s28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-title">No cellar yet</span><span class="t-body sub">Make one, then add this.</span><button class="btn solid t-head" onClick="{{ad.makeCellar}}">Make a cellar</button></div>
@@ -1527,6 +1530,9 @@ const STEP_ITEM = {"page":["1260b1f4-aa99-5cbe-9e4f-93dfbae626f3","9e5ff5e7-ec51
 // spirit type; roast; tea and sake category). The kit's yearOf() and styleFact() read these; the CAST rows above
 // hold only a humanised style. Written by scratch/cellars-facts.mjs (4 items); the recast generator should carry them.
 const FACTS = {"1260b1f4-aa99-5cbe-9e4f-93dfbae626f3":["","INDIA_PALE_ALE"],"92b7e41c-3858-5d7c-b11d-c9809c0fd2fe":["","WITBIER"],"79a67bbf-2ddd-54c4-9798-c66a70380d66":["2019","RED","ZINFANDEL"],"14765870-9c1d-5bc2-880c-93be3bc47515":["2019","RED","MALBEC"]};
+// FRIEND_AVG · A20 (ITM-31): friends' average per item id as the full cast gives it (the app reads Friends 4.0 on Catena).
+// The CAST rows above carry no friends' average; only Catena's is known.
+const FRIEND_AVG = {"14765870-9c1d-5bc2-880c-93be3bc47515":"4.0"};
 // CELLAR_KINDS · round A: per cellar id, the item types it holds now, from casts/full.rows.json. The count's noun
 // comes from them (kit §2: bottles, bags, beers, else items). The recast generator should carry them in CAST.
 const CELLAR_KINDS = {"0597de70-fcf4-563e-867f-e60561f4f892":[],"6cfd05aa-bfd3-4595-930a-9df1cd9ae2a8":["beer","wine","spirit","tea"],"a0ded672-df16-4106-b5dc-0754632b614c":["spirit","coffee","tea","sake"],"9e5ff5e7-ec51-4da5-ae56-2e4737590400":["beer","sake"],"1a67dcec-7a7e-456e-a082-f0af244f9a98":["wine"],"a45b4d76-0a95-4a40-9dd3-969f0ff416db":["beer","sake"],"ceac74ee-8b28-45de-96d5-7a26123d233d":["spirit"],"df00050e-3865-4728-b0ac-1382d3794c06":["coffee","tea"]};
@@ -1708,7 +1714,7 @@ class Component extends DCLogic {
 
   boot(start) {
     const st = start || 'page';
-    const pick = useCast(st === 'add' || st === 'add-busy' || st === 'page-pressed' ? 'page' : st === 'photo-denied-help' ? 'photo-denied' : st), main = pick[0];      // `add` opens on the beer, `wine` on the wine (P17)
+    const pick = useCast(st === 'add' || st === 'add-busy' || st === 'page-pressed' || st === 'cellars-loading' || st === 'cellars-error' ? 'page' : st === 'photo-denied-help' ? 'photo-denied' : st), main = pick[0];      // `add` opens on the beer, `wine` on the wine (P17)
     const item = (st === 'recipe-draft' || st === 'recipe-private') ? 'recipe' : main;
     this.mainId = main;
     const bots = { [main]: (SEED[pick[1] + '|' + main] || []).map((r) => this.seedBot(r)) };
@@ -1929,9 +1935,9 @@ class Component extends DCLogic {
         this.setState({ stars: Object.assign({}, s.stars, { [id]: v }), ratedOn: Object.assign({}, s.ratedOn, { [id]: TODAY }) });
       },
       editNote: this.door('Your note · Cellars-Pour'),
-      // one compare button, as on Cellars-Pour; friends' average is not in this cast (needs seed)
-      showCmp: !!it.avg, hasFr: false, frAvg: '', hasAll: !!it.avg, allAvg: it.avg || '', allN: '(' + it.reviews + ')',
-      cmpAria: 'Everyone ' + (it.avg || '') + ', from ' + count(it.reviews || 0, ['rating', 'ratings']) + '. See them', openCmp: this.door('Everyone’s ratings · Cellars-Pour'),
+      // one compare button, as on Cellars-Pour; friends' average from FRIEND_AVG (A20, ITM-31), else not drawn
+      showCmp: !!it.avg || !!FRIEND_AVG[id], hasFr: !!FRIEND_AVG[id], frAvg: FRIEND_AVG[id] || '', hasAll: !!it.avg, allAvg: it.avg || '', allN: '(' + it.reviews + ')',
+      cmpAria: (FRIEND_AVG[id] ? 'Friends ' + FRIEND_AVG[id] + '. ' : '') + 'Everyone ' + (it.avg || '') + ', from ' + count(it.reviews || 0, ['rating', 'ratings']) + '. See them', openCmp: this.door('Everyone’s ratings · Cellars-Pour'),
       hasEveryone: !!it.avg, evText: count(it.reviews || 0, ['rating', 'ratings']), scanMenu: this.door('Scan a menu · Capture-Camera'),
       addList: this.door('Add to a list · Social-Lists'),
       // Your rank: where the item stands on your list (band, then position), as the tier list numbers it.
@@ -1998,7 +2004,7 @@ class Component extends DCLogic {
       n: a.n, minOff: a.n <= 1, maxOff: a.n >= MAX_AT_ONCE,
       less: () => { if (a.n > 1) { this.buzz('detent'); this.setState({ add: Object.assign({}, a, { n: a.n - 1 }) }); } },
       more: () => { if (a.n < MAX_AT_ONCE) { this.buzz('detent'); this.setState({ add: Object.assign({}, a, { n: a.n + 1 }) }); } else this.buzz('refuse'); },
-      openWord: a.n > 1 ? 'One already open' : 'Already open', open: a.open, shut: !a.open,
+      openWord: 'Already open', open: a.open, shut: !a.open,   // A26 (ITM-49): one label at any count
       toggleOpen: () => { this.buzz('tick'); this.setState({ add: Object.assign({}, a, { open: !a.open }) }); },
       isWine: !!it.vintage, otherVintage: this.door('Other vintage · Capture-Camera'),
       addWord: it.vintage ? (a.n === 1 ? 'Add the ' + it.vintage : 'Add ' + a.n + ' of ' + it.vintage) : (a.n === 1 ? 'Add ' + article(unit[0]) : 'Add ' + count(a.n, unit)),
