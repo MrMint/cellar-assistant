@@ -2,8 +2,9 @@ import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 
 /**
- * K2 · "Needs details" (MC-drafts): the viewer's saved drafts and the writes
- * that finish one. Every draft is owner-only on the server (§2.1): the list,
+ * K2 · "To finish" (MC-tofinish, RA-1): what blocks landing — the viewer's
+ * saved drafts and un-retried failed reads, each with its `toFinishReason` —
+ * and the writes that finish one. Every draft is owner-only on the server (§2.1): the list,
  * the count, `saveDraft` and `confirmItemOnboarding` all answer someone
  * else's onboarding as not found, so nothing here can reach another person's
  * bottle by naming its id.
@@ -25,6 +26,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     imageId
     imageUrl
     updatedAt
+    toFinishReason
   }
 `);
 
@@ -36,10 +38,10 @@ export const NeedsDetailsDraftFragment = graphql(`
 export const NeedsDetailsQuery = graphql(
   `
   query NeedsDetails($cellarId: ID, $first: Int!, $after: String) {
-    needsDetailsCount(cellarId: $cellarId)
-    needsDetails(cellarId: $cellarId, first: $first, after: $after) {
+    toFinishCount(cellarId: $cellarId)
+    toFinish(cellarId: $cellarId, first: $first, after: $after) {
       __typename
-      ... on ItemOnboardingConnection {
+      ... on ToFinishConnection {
         pageInfo {
           hasNextPage
           endCursor

@@ -450,7 +450,7 @@ export function MenuLineDraftSheet({
     notify("Saved · Needs details", {
       description: "Finish it from Needs details.",
       actionLabel: "Open",
-      undo: () => navigate.push("/needs-details"),
+      undo: () => navigate.push("/to-finish"),
     });
   };
 

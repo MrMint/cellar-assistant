@@ -202,21 +202,17 @@ export const differsFrom = (
   );
 
 /**
- * F-62: the toast after "Finish later" (board add-bottle-later-02: "1
- * bottle added to Tosa HQ · Undo"). Undo reopens the draft where the person
- * left it (`/add?draft=`, which reads back its fields and cellar): the save
- * is kept, so nothing typed is lost either way.
+ * ADD-63: the toast after "Finish later" — "Kept in To finish · View", per
+ * the board. Nothing was added to a cellar (it is a draft), so the toast
+ * never says so, and its one action is View, which opens To finish, rather
+ * than an Undo that only reopened the draft (no surprise actions). The
+ * draft's cellar and resume link stay in the arguments for the caller.
  */
-export const finishLaterToast = ({
-  cellarName,
-  resumeHref,
-}: {
+export const finishLaterToast = (_draft: {
   cellarName: string | undefined;
   resumeHref: string;
-}): { message: string; undoHref: string } => ({
-  message:
-    cellarName === undefined
-      ? "Saved to Needs details"
-      : `1 bottle added to ${cellarName}`,
-  undoHref: resumeHref,
+}): { message: string; actionLabel: string; undoHref: string } => ({
+  message: "Kept in To finish",
+  actionLabel: "View",
+  undoHref: "/to-finish",
 });

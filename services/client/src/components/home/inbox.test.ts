@@ -169,5 +169,6 @@ describe("buildInbox: drafts sit after matches, before requests", () => {
     assert.ok(first?.kind === "needs-details");
     assert.equal(first.count, 50);
     assert.equal(first.href, NEEDS_DETAILS_HREF);
+    assert.equal(NEEDS_DETAILS_HREF, "/to-finish");
   });
 });

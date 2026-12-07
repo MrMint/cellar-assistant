@@ -474,7 +474,7 @@ export function CellarList({
 
           {needsDetails > 0 && (
             <Link
-              href={`/needs-details?cellar=${cellarId}`}
+              href={`/to-finish?cellar=${cellarId}`}
               data-slot="cellar-needs-details"
               className="t-head flex min-h-11 items-center justify-between rounded-md border border-edge bg-card px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
             >

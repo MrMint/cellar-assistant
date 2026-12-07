@@ -127,18 +127,73 @@ describe("saveDraft (SV-B)", () => {
   });
 });
 
-describe("needsDetails / needsDetailsCount (SV-B)", () => {
-  it("asks the viewer's DraftsCollectionActor, with or without a cellar", async () => {
+const STRANGER_ID = "33333333-3333-4333-8333-333333333333";
+
+describe("toFinish / toFinishCount (MC-tofinish)", () => {
+  it("asks the viewer's own DraftsCollectionActor and carries each row's reason", async () => {
     const { invoke, calls } = stubSidecar({
-      "DraftsCollectionActor.needsDetails": () => [draft],
-      "DraftsCollectionActor.needsDetailsCount": () => 1,
+      "DraftsCollectionActor.toFinish": () => [
+        { ...draft, reason: "UNFINISHED" },
+        {
+          ...draft,
+          id: STRANGER_ID,
+          status: "FAILED",
+          frontLabelImageId: CELLAR_ID,
+          reason: "FAILED_PHOTO",
+        },
+      ],
+      "DraftsCollectionActor.toFinishCount": () => 2,
+    });
+    const result = await run(
+      `{
+         one: toFinish(cellarId: "${CELLAR_ID}", first: 1) {
+           ... on ToFinishConnection {
+             totalCount
+             edges { node { id status toFinishReason } }
+             pageInfo { hasNextPage }
+           }
+         }
+         all: toFinishCount
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      one: {
+        totalCount: 2,
+        edges: [
+          {
+            node: {
+              id: ONBOARDING_ID,
+              status: "NEEDS_DETAILS",
+              toFinishReason: "UNFINISHED",
+            },
+          },
+        ],
+        pageInfo: { hasNextPage: true },
+      },
+      all: 2,
+    });
+    // Only ever the signed-in viewer's own actor, whatever the arguments.
+    expect(calls.map((c) => [c.actorId, c.method, c.args[1]])).toEqual([
+      [viewer.id, "toFinish", { cellarId: CELLAR_ID }],
+      [viewer.id, "toFinishCount", {}],
+    ]);
+  });
+
+  it("needsDetails / needsDetailsCount are aliases: the same rows and count (L27)", async () => {
+    const { invoke, calls } = stubSidecar({
+      "DraftsCollectionActor.toFinish": () => [
+        { ...draft, reason: "UNFINISHED" },
+      ],
+      "DraftsCollectionActor.toFinishCount": () => 1,
     });
     const result = await run(
       `{
          one: needsDetails(cellarId: "${CELLAR_ID}", first: 1) {
            ... on ItemOnboardingConnection {
              totalCount
-             edges { node { id displayName } }
+             edges { node { id displayName toFinishReason } }
              pageInfo { hasNextPage }
            }
          }
@@ -150,28 +205,38 @@ describe("needsDetails / needsDetailsCount (SV-B)", () => {
     expect(result.data).toEqual({
       one: {
         totalCount: 1,
-        edges: [{ node: { id: ONBOARDING_ID, displayName: "Demo Rioja" } }],
+        edges: [
+          {
+            node: {
+              id: ONBOARDING_ID,
+              displayName: "Demo Rioja",
+              toFinishReason: "UNFINISHED",
+            },
+          },
+        ],
         pageInfo: { hasNextPage: false },
       },
       all: 1,
     });
     expect(calls.map((c) => [c.actorId, c.method, c.args[1]])).toEqual([
-      [viewer.id, "needsDetails", { cellarId: CELLAR_ID }],
-      [viewer.id, "needsDetailsCount", {}],
+      [viewer.id, "toFinish", { cellarId: CELLAR_ID }],
+      [viewer.id, "toFinishCount", {}],
     ]);
   });
 
   it("a malformed cellarId is the list's ValidationError, not a blank response (F-74)", async () => {
     const { invoke } = stubSidecar({
-      "DraftsCollectionActor.needsDetails": () => {
+      "DraftsCollectionActor.toFinish": () => {
         throw new ValidationError('cellarId must be a UUID, got "x"');
       },
-      "DraftsCollectionActor.needsDetailsCount": () => {
+      "DraftsCollectionActor.toFinishCount": () => {
         throw new ValidationError('cellarId must be a UUID, got "x"');
       },
     });
     const result = await run(
       `{
+         toFinish(cellarId: "x") { __typename }
+         toFinishCount(cellarId: "x")
          needsDetails(cellarId: "x") { __typename }
          needsDetailsCount(cellarId: "x")
        }`,
@@ -179,6 +244,8 @@ describe("needsDetails / needsDetailsCount (SV-B)", () => {
     );
     expect(result.errors).toBeUndefined();
     expect(result.data).toEqual({
+      toFinish: { __typename: "ValidationError" },
+      toFinishCount: 0,
       needsDetails: { __typename: "ValidationError" },
       needsDetailsCount: 0,
     });
@@ -187,15 +254,84 @@ describe("needsDetails / needsDetailsCount (SV-B)", () => {
   it("is empty for an anonymous viewer, with no actor call", async () => {
     const { invoke, calls } = stubSidecar({});
     const result = await run(
-      "{ needsDetails { ... on ItemOnboardingConnection { totalCount edges { node { id } } } } needsDetailsCount }",
+      `{
+         toFinish { ... on ToFinishConnection { totalCount edges { node { id } } } }
+         toFinishCount
+         needsDetails { ... on ItemOnboardingConnection { totalCount edges { node { id } } } }
+         needsDetailsCount
+       }`,
       testContext(invoke),
     );
     expect(result.errors).toBeUndefined();
     expect(result.data).toEqual({
+      toFinish: { totalCount: 0, edges: [] },
+      toFinishCount: 0,
       needsDetails: { totalCount: 0, edges: [] },
       needsDetailsCount: 0,
     });
     expect(calls).toEqual([]);
+  });
+});
+
+describe("ItemOnboarding.toFinishReason (MC-tofinish)", () => {
+  const read = JSON.stringify({ name: "Demo Rioja" });
+  const reasonOf = async (
+    row: Record<string, unknown>,
+    listed: readonly Record<string, unknown>[] = [],
+  ) => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.get": () => ({ ...draft, ...row }),
+      "DraftsCollectionActor.toFinish": () => listed,
+    });
+    const result = await run(
+      `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+           ... on ItemOnboarding { toFinishReason } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    return {
+      reason: (
+        result.data?.itemOnboarding as { toFinishReason: unknown } | undefined
+      )?.toFinishReason,
+      methods: calls.map((c) => c.method),
+    };
+  };
+
+  it("reads a draft's reason from the row alone, and null off the list", async () => {
+    expect(await reasonOf({})).toEqual({
+      reason: "UNFINISHED",
+      methods: ["get"],
+    });
+    expect(await reasonOf({ defaults: read })).toEqual({
+      reason: "UNKNOWN_KIND",
+      methods: ["get"],
+    });
+    expect(
+      await reasonOf({ defaults: read, detectedItemType: "WINE" }),
+    ).toEqual({ reason: "UNFINISHED", methods: ["get"] });
+    for (const status of ["START", "CONFIRMED", "DISCARDED"]) {
+      expect(await reasonOf({ status })).toEqual({
+        reason: null,
+        methods: ["get"],
+      });
+    }
+    // An abandoned capture (no photo) never lists, with no list call.
+    expect(await reasonOf({ status: "FAILED" })).toEqual({
+      reason: null,
+      methods: ["get"],
+    });
+  });
+
+  it("asks the viewer's list for a failed photo (L26)", async () => {
+    const failed = { status: "FAILED", frontLabelImageId: CELLAR_ID };
+    expect(
+      await reasonOf(failed, [{ ...draft, ...failed, reason: "FAILED_PHOTO" }]),
+    ).toEqual({ reason: "FAILED_PHOTO", methods: ["get", "toFinish"] });
+    // Retried since: not on the list, so not To finish.
+    expect(await reasonOf(failed, [])).toEqual({
+      reason: null,
+      methods: ["get", "toFinish"],
+    });
   });
 });
 
@@ -394,7 +530,7 @@ describe("ItemOnboarding.imageUrl (H-133, F-71)", () => {
     const B = "66666666-6666-4666-8666-00000000000b";
     const C = "66666666-6666-4666-8666-00000000000c";
     const { invoke, calls } = stubSidecar({
-      "DraftsCollectionActor.needsDetails": () => [
+      "DraftsCollectionActor.toFinish": () => [
         withImage(A, "77777777-7777-4777-8777-00000000000a"),
         withImage(B, null),
         withImage(C, "77777777-7777-4777-8777-00000000000c"),
