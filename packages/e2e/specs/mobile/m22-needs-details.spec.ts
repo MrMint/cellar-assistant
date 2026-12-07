@@ -13,8 +13,9 @@ import { Gql, visibleOnly } from "../../fixtures/test.ts";
  * it as Needs details — but only while it is below the server's floor
  * (`draftMeetsFloor`): a name alone meets a beer's, so a named beer keeps
  * its open status and is never listed. The draft is a wine with no style,
- * which the floor refuses. There is no draft delete, so the draft outlives the
- * run; its name is unique, and the spec only ever looks for its own row.
+ * which the floor refuses. The spec finishes the draft rather than deleting it
+ * (the sheet's Delete draft is not exercised here), so it outlives the run;
+ * its name is unique, and the spec only ever looks for its own row.
  */
 
 let api: Gql;
