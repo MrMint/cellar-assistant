@@ -5,8 +5,11 @@ import { NeedsDetailsScreen } from "@/components/drafts/NeedsDetailsScreen";
 export const metadata: Metadata = { title: "To finish" };
 
 /**
- * Lead stub (phase 5A, L24): `/to-finish` serves today's Needs details list
- * until stream `fin` lands the To finish list (MC-tofinish) here.
+ * `/to-finish` (MC-tofinish, RA-1, L1): what blocks landing — every saved
+ * draft and each un-retried failed label read, newest first, each with its
+ * reason; `?cellar=<id>` narrows the list and its count to that cellar. Home's
+ * row and a cellar's count link here; `/needs-details` redirects here. The
+ * rows are today's `NeedsDetailsScreen` until 5B's J-8 gives them their kinds.
  */
 export default async function ToFinishPage({
   searchParams,

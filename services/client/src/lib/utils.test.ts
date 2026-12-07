@@ -54,8 +54,8 @@ describe("cn", () => {
     assert.equal(cn("rounded-md", "rounded-segment"), "rounded-segment");
   });
 
-  test("the kit ramp lists its eight styles", () => {
-    assert.equal(T_RAMP.length, 8);
+  test("the kit ramp lists its ten styles (L34 adds t-large, t-screen)", () => {
+    assert.equal(T_RAMP.length, 10);
   });
 
   test("the ramp lists the nine design styles", () => {

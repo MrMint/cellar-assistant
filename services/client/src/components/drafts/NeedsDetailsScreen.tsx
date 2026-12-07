@@ -59,7 +59,7 @@ const rowWith = (draft: Draft, imageUrl?: string | null): Row => ({
 });
 
 /**
- * `/needs-details` (Capture-Place 25 to 28; CROSS-LOT "Drafts needing
+ * `/to-finish` (RA-1; was `/needs-details`; Capture-Place 25 to 28; CROSS-LOT "Drafts needing
  * details"): every saved draft of every kind, newest first, or one cellar's
  * with `?cellar=`. Chips filter by what is missing; a row opens the
  * finish-one sheet with "n left"; Save moves on to the next bottle with
@@ -316,10 +316,7 @@ export function NeedsDetailsScreen({
     if (after === null || morePage.fetching) return;
     if (morePage.data === undefined && morePage.error === undefined) return;
     setAfter(null);
-    const page = unwrapResult(
-      morePage.data?.needsDetails,
-      "ItemOnboardingConnection",
-    );
+    const page = unwrapResult(morePage.data?.toFinish, "ToFinishConnection");
     if (!page.ok) {
       notify("Couldn't load more", { tone: "error" });
       return;
@@ -336,6 +333,7 @@ export function NeedsDetailsScreen({
           confirmedFields: node.confirmedFields,
           vintageAnswer: node.vintageAnswer,
           imageId: node.imageId ?? null,
+          reason: node.toFinishReason ?? null,
         },
         node.imageUrl ?? null,
       ),
@@ -366,7 +364,7 @@ export function NeedsDetailsScreen({
   return (
     <Page data-slot="needs-details">
       <div className="flex flex-col gap-1">
-        <AppBar title="Needs details" parent={parent} />
+        <AppBar title="To finish" parent={parent} />
         {!failed && count > 0 && (
           <p className="t-cap tabular m-0 text-ink-2">{subtitle}</p>
         )}
@@ -425,7 +423,7 @@ export function NeedsDetailsScreen({
           </div>
 
           <ul
-            aria-label="Needs details"
+            aria-label="To finish"
             className="m-0 flex list-none flex-col p-0"
           >
             {visible.map((row) => (

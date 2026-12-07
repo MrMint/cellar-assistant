@@ -121,7 +121,7 @@ describe("palette contrast: light (LIGHT § 1)", () => {
     ["danger", [6.0, 6.5, 5.4, 4.8]],
     ["edge2", [3.48, 3.81, 3.17]],
     ["dash", [3.06, 3.35]],
-    ["accent", [3.1, 3.39]],
+    ["accent", [3.79, 4.16, 3.45, 3.05]],
   ];
 
   test("every figure LIGHT § 1 quotes, on bg / card / raised / sel", () => {
@@ -157,10 +157,12 @@ describe("palette contrast: light (LIGHT § 1)", () => {
     assertMin("light edge-2", light.edge2, surfaces(light), NON_TEXT);
     // Gold is accepted at 3:1 on raised and below on sel (ruling 2).
     assertMin("light gold", light.gold, surfaces(light), NON_TEXT);
+    // O-9 / A11Y-7: the act fill holds 3:1 on all four surfaces, sel too
+    // (the item page's action bar sits on sel).
     assertMin(
       "light act fill",
       light.accent,
-      { bg: light.bg, card: light.surface1 },
+      { ...surfaces(light), sel: light.surface3 },
       NON_TEXT,
     );
     assertMin(
@@ -172,8 +174,10 @@ describe("palette contrast: light (LIGHT § 1)", () => {
   });
 
   test("on-act on act, and the action ink on its fill", () => {
+    // CEL-74: the label on a primary ("Check in") reads at AA.
     const ratio = contrast(light.onAccent, light.accent);
-    assert.ok(Math.abs(ratio - 5.71) <= 0.006, `on-act on act ${ratio}`);
+    assert.ok(Math.abs(ratio - 4.66) <= 0.006, `on-act on act ${ratio}`);
+    assertMin("light on-act", light.onAccent, { act: light.accent });
   });
 
   test("the toast stays dark: its ink and action read on its fill", () => {
@@ -245,4 +249,56 @@ describe("palette contrast: dark", () => {
     assertMin("bg on solid danger", color.bg, { danger: color.danger });
     typeChips(color, itemTypeColor, "dark");
   });
+});
+
+const themes = [
+  ["dark", color],
+  ["light", light],
+] as const;
+
+describe("control boundaries (A11Y-1, A11Y-2, A11Y-20)", () => {
+  // KIT R8 control table: a control's outline is edge-2 on bg and card, and
+  // ink-3 on raised and sel (KIT l.315, done in globals.css by redefining
+  // --ca-edge-2 and --ca-dash inside those surfaces: control-outlines.test.ts).
+  for (const [theme, p] of themes) {
+    test(`${theme}: every control outline holds 3:1 on bg, card, raised and sel`, () => {
+      assertMin(
+        `${theme} edge-2`,
+        p.edge2,
+        { bg: p.bg, card: p.surface1 },
+        NON_TEXT,
+      );
+      assertMin(
+        `${theme} ink-3 (edge-2 on raised)`,
+        p.ink3,
+        { raised: p.surface2, sel: p.surface3 },
+        NON_TEXT,
+      );
+    });
+
+    test(`${theme}: a selected control is clearly distinct (ink outline on sel)`, () => {
+      // RA-16(1): sel fill with a 1 px ink outline. The ring is what tells it
+      // apart, so it holds 3:1 against the fill and the surfaces around it.
+      assertMin(
+        `${theme} selected ring`,
+        p.ink1,
+        { sel: p.surface3, ...surfaces(p) },
+        NON_TEXT,
+      );
+    });
+
+    test(`${theme}: on-act on act reads at AA (CEL-74)`, () => {
+      assertMin(`${theme} on-act`, p.onAccent, { act: p.accent });
+    });
+
+    test(`${theme}: danger reads as danger, not body text (A11Y-9, O-9)`, () => {
+      assertMin(`${theme} danger`, p.danger, surfaces(p));
+      // 1.55:1 against ink-1 read as plain text; #ff8a80 is 2.28.
+      assertMin(`${theme} danger against ink-1`, p.danger, { ink: p.ink1 }, 2);
+    });
+
+    test(`${theme}: a skeleton reads as a skeleton on bg and card (STATES-15)`, () => {
+      assertMin(`${theme} skel`, p.skel, { bg: p.bg, card: p.surface1 }, 1.4);
+    });
+  }
 });

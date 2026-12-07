@@ -3603,6 +3603,11 @@ type ItemOnboarding {
   imageUrl: String
   itemType: ItemType!
   status: OnboardingStatus!
+
+  """
+  MC-tofinish: why this session is on your To finish list, or null when it is not on it.
+  """
+  toFinishReason: ToFinishReason
   updatedAt: DateTime!
   userId: ID!
   vintageAnswer: VintageAnswer!
@@ -6022,7 +6027,7 @@ type Query {
   ): QueryMyTierListsResult!
 
   """
-  SV-B: your saved “Needs details” drafts, newest first — one cellar's, or all of yours without `cellarId`. Empty when signed out. Pages over every draft `needsDetailsCount` counts.
+  Deprecated alias of `toFinish` (L27): the same rows, so every surface still reading it agrees with `/to-finish`.
   """
   needsDetails(
     """
@@ -6043,12 +6048,12 @@ type Query {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
-  ): QueryNeedsDetailsResult!
+  ): QueryNeedsDetailsResult! @deprecated(reason: "Use `toFinish`: the same rows (L27).")
 
   """
-  SV-B: how many of your drafts need details — on one cellar, or in all of yours without `cellarId`. A draft is not a cellar item, so this is not in the cellar's item counts. 0 when signed out, and for a `cellarId` that is not a UUID (`needsDetails` reports that one).
+  Deprecated alias of `toFinishCount` (L27): the same count, so Home and the shelf agree with `/to-finish`.
   """
-  needsDetailsCount(cellarId: ID): Int!
+  needsDetailsCount(cellarId: ID): Int! @deprecated(reason: "Use `toFinishCount`: the same count (L27).")
 
   """
   Invokes PingActor through the sidecar. Proves api -> sidecar -> placement -> actor host.
@@ -6314,6 +6319,35 @@ type Query {
   tierList(id: ID!): QueryTierListResult!
 
   """
+  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. `totalCount` is `toFinishCount`.
+  """
+  toFinish(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+    cellarId: ID
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): QueryToFinishResult!
+
+  """
+  MC-tofinish: how many rows `toFinish` lists — on one cellar, or in all of yours without `cellarId`. To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
+  """
+  toFinishCount(cellarId: ID): Int!
+
+  """
   One user's public profile. Any signed-in viewer may read it; `email` comes back null unless the viewer is the owner. An id that names nobody, a malformed id and a profile the viewer may not see all get the same `NotFoundError`, so the answer never says whether an account exists.
   """
   user(id: ID!): QueryUserResult!
@@ -6470,6 +6504,8 @@ union QueryTasteCompareResult = BudgetExceededError | ConflictError | ForbiddenE
 union QueryTasteProfileResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TasteProfile | ValidationError
 
 union QueryTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
+
+union QueryToFinishResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishConnection | ValidationError
 
 union QueryUserResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | UserProfile | ValidationError
 
@@ -9481,6 +9517,29 @@ enum TierListTryNextReason {
   FRIEND_RANKED
   LIKE_LOVED
   LIKE_TOP
+}
+
+type ToFinishConnection {
+  edges: [ToFinishEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ToFinishEdge {
+  cursor: String!
+  node: ItemOnboarding!
+}
+
+"""
+MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `UNKNOWN_KIND`: the read named no kind of drink. `WHICH_ONE`: more than one catalogue match to choose from (not produced yet). `UNFINISHED`: a draft you set aside with Finish later.
+"""
+enum ToFinishReason {
+  FAILED_PHOTO
+  UNFINISHED
+  UNKNOWN_KIND
+  WHICH_ONE
 }
 
 union UndoTierListEditResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierListHistoryStep | ValidationError

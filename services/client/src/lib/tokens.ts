@@ -66,7 +66,7 @@ export const color = {
   /** Hearts only. */
   heart: "#fe0000",
   /** dng: text and outline only, never solid. */
-  danger: "#f0c5c8",
+  danger: "#ff8a80",
   /** Not in the kit; kept so existing screens keep their colour. */
   brand: "#7b2233",
   brandInk: "#d98796",
@@ -124,7 +124,7 @@ export const light: Palette = {
   ink2: "#4a4656",
   ink3: "#5c576b",
   glyph: "#7d7791",
-  accent: "#5f949b",
+  accent: "#55848a",
   onAccent: "#0e0d12",
   actInk: "#2d6a71",
   actOnGlass: "#8cc0c6",
@@ -148,7 +148,7 @@ export const light: Palette = {
   toastEdge: "#2a2733",
   toastInk: "#ffffff",
   toastAct: "#8cc0c6",
-  skel: "#e2dfe8",
+  skel: "#cfcad9",
   note: "rgba(255,255,255,.96)",
   ring: "#17151c",
   shBar: "0 10px 12px -10px rgba(40,36,52,.22)",

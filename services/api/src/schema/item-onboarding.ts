@@ -21,6 +21,7 @@ import type {
   ItemOnboardingDto,
   ItemRef,
   SaveDraftInput as SaveDraftInputType,
+  ToFinishReason,
 } from "@cellar-assistant/contracts";
 import {
   DRAFT_IMAGE_BATCH_MAX_IDS,
@@ -32,6 +33,8 @@ import {
   offsetPage,
   parseItemActorId,
   REVERSE_EDGE_MAX_PARENTS,
+  TO_FINISH_REASONS,
+  toFinishReasonOf,
   VINTAGE_ANSWERS,
   viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
@@ -55,6 +58,38 @@ const OnboardingStatusEnum = builder.enumType("OnboardingStatus", {
     "draft its owner deleted (`discardDraft`), listed and counted nowhere.",
   values: ONBOARDING_STATUSES,
 });
+
+const ToFinishReasonEnum = builder.enumType("ToFinishReason", {
+  description:
+    "MC-tofinish: why a To finish row blocks landing — one reason, first " +
+    "match wins. `FAILED_PHOTO`: the label read failed on a photo you never " +
+    "retried. `UNKNOWN_KIND`: the read named no kind of drink. `WHICH_ONE`: " +
+    "more than one catalogue match to choose from (not produced yet). " +
+    "`UNFINISHED`: a draft you set aside with Finish later.",
+  values: TO_FINISH_REASONS,
+});
+
+/**
+ * `ItemOnboarding.toFinishReason`. A row from `toFinish` carries its reason.
+ * Any other `NEEDS_DETAILS` row's follows from the row alone; a `FAILED` one
+ * with a photo needs the viewer's other rows (L26), so it asks the viewer's
+ * `DraftsCollectionActor` — rare: only a failed session read on its own.
+ */
+const toFinishReasonField = async (
+  onboarding: ItemOnboardingDto & { readonly reason?: ToFinishReason },
+  context: ApiContext,
+): Promise<ToFinishReason | null> => {
+  if (onboarding.reason !== undefined) return onboarding.reason;
+  if (onboarding.status !== "FAILED") {
+    return toFinishReasonOf(onboarding, false);
+  }
+  const viewerId = context.ctx.viewerId;
+  if (onboarding.frontLabelImageId === null || viewerId === null) return null;
+  const rows = await context
+    .actor(DraftsCollectionActorDescriptor, viewerCollectionActorId(viewerId))
+    .toFinish(needsDetailsArgs(onboarding.cellarId));
+  return rows.find((row) => row.id === onboarding.id)?.reason ?? null;
+};
 
 /**
  * H-133 (F-71): one `draftImageUrls` call per request for every draft
@@ -140,6 +175,15 @@ export const ItemOnboardingType = builder
           "is empty and the client can read the label again as this kind — " +
           "the kind follows the shot.",
         resolve: (onboarding) => onboarding.detectedItemType,
+      }),
+      toFinishReason: t.field({
+        type: ToFinishReasonEnum,
+        nullable: true,
+        description:
+          "MC-tofinish: why this session is on your To finish list, or null " +
+          "when it is not on it.",
+        resolve: (onboarding, _args, context) =>
+          toFinishReasonField(onboarding, context),
       }),
       aiModel: t.exposeString("aiModel", { nullable: true }),
       confidence: t.exposeFloat("confidence", {
@@ -526,68 +570,120 @@ const ItemOnboardingConnection = builder.connectionObject(
   { name: "ItemOnboardingEdge" },
 );
 
-builder.queryField("needsDetails", (t) =>
+const ToFinishConnection = builder.connectionObject(
+  { type: ItemOnboardingType, name: "ToFinishConnection" },
+  { name: "ToFinishEdge" },
+);
+
+/** The viewer's To finish rows, or none when signed out. */
+const toFinishRows = async (
+  cellarId: string | number | null | undefined,
+  context: ApiContext,
+) => {
+  const viewerId = context.ctx.viewerId;
+  return viewerId === null
+    ? []
+    : await context
+        .actor(
+          DraftsCollectionActorDescriptor,
+          viewerCollectionActorId(viewerId),
+        )
+        .toFinish(needsDetailsArgs(cellarId));
+};
+
+builder.queryField("toFinish", (t) =>
   t.field({
-    type: ItemOnboardingConnection,
+    type: ToFinishConnection,
     description:
-      "SV-B: your saved “Needs details” drafts, newest first — one cellar's, " +
-      "or all of yours without `cellarId`. Empty when signed out. Pages over " +
-      "every draft `needsDetailsCount` counts.",
+      "MC-tofinish: what blocks landing — your saved drafts and your " +
+      "un-retried failed label reads, newest first, each with its " +
+      "`toFinishReason`. One cellar's, or all of yours without `cellarId`. " +
+      "Empty when signed out. `totalCount` is `toFinishCount`.",
     errors: {},
     args: {
       ...t.arg.connectionArgs(),
       cellarId: t.arg.id({ required: false }),
     },
-    resolve: async (_root, args, context) => {
-      const viewerId = context.ctx.viewerId;
-      const drafts =
-        viewerId === null
-          ? []
-          : await context
-              .actor(
-                DraftsCollectionActorDescriptor,
-                viewerCollectionActorId(viewerId),
-              )
-              .needsDetails(needsDetailsArgs(args.cellarId));
-      return connectionFromPage(offsetPage(drafts, toPageArgs(args)));
+    resolve: async (_root, args, context) =>
+      connectionFromPage(
+        offsetPage(
+          await toFinishRows(args.cellarId, context),
+          toPageArgs(args),
+        ),
+      ),
+  }),
+);
+
+builder.queryField("needsDetails", (t) =>
+  t.field({
+    type: ItemOnboardingConnection,
+    deprecationReason: "Use `toFinish`: the same rows (L27).",
+    description:
+      "Deprecated alias of `toFinish` (L27): the same rows, so every " +
+      "surface still reading it agrees with `/to-finish`.",
+    errors: {},
+    args: {
+      ...t.arg.connectionArgs(),
+      cellarId: t.arg.id({ required: false }),
     },
+    resolve: async (_root, args, context) =>
+      connectionFromPage(
+        offsetPage(
+          await toFinishRows(args.cellarId, context),
+          toPageArgs(args),
+        ),
+      ),
   }),
 );
 
 /**
- * F-74: `needsDetailsCount` is a non-null root `Int`, so a `ValidationError`
- * from the actor would null the whole response and hide `needsDetails`' own
- * error value. A `cellarId` that is no UUID names no cellar: none of the
- * viewer's drafts is aimed at it, so its count is 0, without a call.
+ * F-74: the counts are non-null root `Int`s, so a `ValidationError` from the
+ * actor would null the whole response and hide the list's own error value. A
+ * `cellarId` that is no UUID names no cellar: none of the viewer's rows is
+ * aimed at it, so its count is 0, without a call.
  */
 const UUID_SHAPE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-builder.queryField("needsDetailsCount", (t) =>
+const toFinishCount = async (
+  cellarId: string | number | null | undefined,
+  context: ApiContext,
+): Promise<number> => {
+  const viewerId = context.ctx.viewerId;
+  if (viewerId === null) return 0;
+  if (
+    cellarId !== undefined &&
+    cellarId !== null &&
+    !UUID_SHAPE.test(String(cellarId))
+  ) {
+    return 0;
+  }
+  return await context
+    .actor(DraftsCollectionActorDescriptor, viewerCollectionActorId(viewerId))
+    .toFinishCount(needsDetailsArgs(cellarId));
+};
+
+builder.queryField("toFinishCount", (t) =>
   t.int({
     description:
-      "SV-B: how many of your drafts need details — on one cellar, or in all " +
-      "of yours without `cellarId`. A draft is not a cellar item, so this is " +
-      "not in the cellar's item counts. 0 when signed out, and for a " +
-      "`cellarId` that is not a UUID (`needsDetails` reports that one).",
+      "MC-tofinish: how many rows `toFinish` lists — on one cellar, or in " +
+      "all of yours without `cellarId`. To finish rows only: bottles to " +
+      "check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when " +
+      "signed out, and for a `cellarId` that is not a UUID (`toFinish` " +
+      "reports that one).",
     args: { cellarId: t.arg.id({ required: false }) },
-    resolve: async (_root, args, context) => {
-      const viewerId = context.ctx.viewerId;
-      if (viewerId === null) return 0;
-      if (
-        args.cellarId !== undefined &&
-        args.cellarId !== null &&
-        !UUID_SHAPE.test(String(args.cellarId))
-      ) {
-        return 0;
-      }
-      return await context
-        .actor(
-          DraftsCollectionActorDescriptor,
-          viewerCollectionActorId(viewerId),
-        )
-        .needsDetailsCount(needsDetailsArgs(args.cellarId));
-    },
+    resolve: (_root, args, context) => toFinishCount(args.cellarId, context),
+  }),
+);
+
+builder.queryField("needsDetailsCount", (t) =>
+  t.int({
+    deprecationReason: "Use `toFinishCount`: the same count (L27).",
+    description:
+      "Deprecated alias of `toFinishCount` (L27): the same count, so Home " +
+      "and the shelf agree with `/to-finish`.",
+    args: { cellarId: t.arg.id({ required: false }) },
+    resolve: (_root, args, context) => toFinishCount(args.cellarId, context),
   }),
 );
 
