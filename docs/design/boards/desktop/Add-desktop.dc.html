@@ -61,10 +61,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .ri{position:relative;width:72px;height:64px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;color:var(--ink-3);text-align:center}
 .ri .tg{position:relative;width:56px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:6px}
 .ri .lb{font-size:11px;line-height:14px;font-weight:500}
-.ri.hv{color:var(--ink)} .ri.hv .tg{background:var(--raised)}
+.ri.hv{color:var(--ink)} .ri.hv .tg{background:var(--raised);box-shadow:inset 0 0 0 1px var(--dash)}
 .ri.on{color:var(--ink)} .ri.on .tg{background:var(--sel)} .ri.on .lb{font-weight:700}
 .ri.on .ic{stroke-width:2.25}
-.ri.add .ab{width:48px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--ink)}
+.ri.add .ab{width:48px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--ink)}
 .ri.add{height:64px;gap:2px;color:var(--ink-3)}
 .ri.add.hv .ab{background:var(--sel)}
 .ri.me .ava{width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
@@ -100,13 +100,26 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .seg .n{color:var(--ink-3)}
 .seg.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
 .seg.on .n{color:var(--ink-2)}
-.prow{width:720px;height:56px;margin-top:16px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--card);border-radius:8px}
+.prow{width:720px;height:56px;margin:12px 0 16px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--card);border-radius:8px}
 .prow .t-head{flex:1}
 .prow .ic.chev{color:var(--ink-3)}
 .sech{display:flex;align-items:baseline;gap:8px;margin:24px 0 12px}
 .sech h2{font-size:22px;line-height:26px;font-weight:300;letter-spacing:-.01em}
 /* tile: copied from desktop/Cellars-desktop so the landing matches the shelf it lands on */
 .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+/* the shelf toolbar, as desktop/Cellars-desktop `shelf` draws it */
+.hdr .btn.hb,.fbar .btn.hb{padding:0 14px;gap:6px}
+.fbar{height:64px;display:flex;align-items:center;gap:8px}
+.fchip{height:50px;min-width:60px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--edge-2);border-radius:var(--r-m);color:var(--ink-2)}
+.fchip .n{font-size:17px;line-height:20px;color:var(--ink)}
+.fstrip{display:inline-flex;flex:none;gap:2px;padding:1px;border:1px solid var(--edge-2);border-radius:var(--r-m)}
+.fseg{height:36px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border-radius:var(--r-s);color:var(--ink-2);font-size:15px;line-height:20px;font-weight:var(--w-med);white-space:nowrap}
+.fseg.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.fseg.cl{flex-direction:column;gap:0;height:46px;min-width:58px;padding:0 10px}
+.fseg.cl .n{font-size:17px;line-height:20px;font-weight:var(--w-reg)}
+.vt2 .fseg{width:38px;padding:0}
+.fbar+.grid{margin-top:4px}
+.fbar+.sech{margin-top:8px}
 .tile{position:relative;aspect-ratio:3/5;display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate;border-radius:8px;overflow:hidden;background:var(--card);color:var(--ink)}
 .tile .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1;overflow:hidden}
 .tile .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 160ms}
@@ -150,6 +163,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .btn.off{opacity:.4}
 .tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 10px;border-radius:6px;color:var(--act-ink);font-weight:600;white-space:nowrap}
 .tbtn.plain{color:var(--ink-2);font-weight:500}
+.tbtn.nav{color:var(--ink)}
+.tbtn.nav .ic{color:var(--ink-3)}
 .xb{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--ink-2)}
 
 /* ---- rows (R8 §2): one card panel, inset hairlines in `edge`, selection ring per D-STANDARD ---------------- */
@@ -159,6 +174,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .row.sm{min-height:68px;padding:10px 8px 10px 12px}
 .row.sm+.row.sm::before{left:72px}
 .row.hov{background:var(--raised)}
+/* kit: on raised or sel, an outline is ink-3 (edge-2 is 2.48:1 there) */
+.row.hov .btn.ghost,.row.sel .btn.ghost,.row.kb .btn.ghost,.plc .btn.ghost,.file .btn.ghost{border-color:var(--ink-3)}
 .row.sel{background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink)}
 .row.kb{background:var(--sel);box-shadow:inset 0 0 0 2px var(--act-ink)}
 .row.hov::before,.row.hov+.row::before,.row.sel::before,.row.sel+.row::before,.row.kb::before,.row.kb+.row::before{display:none}
@@ -261,8 +278,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .dragg .dn{position:absolute;left:62px;top:0;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:13px;line-height:24px;font-weight:600;text-align:center}
 
 /* webcam (dark in both themes, as the phone's viewfinder) */
-.vf{position:relative;height:300px;flex:none;border-radius:8px;overflow:hidden;background:var(--bg)}
-.vf img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;opacity:.9}
+.cam{display:flex;flex-direction:column;gap:8px;padding:12px 12px 8px;border-radius:8px;background:var(--bg);color:var(--ink)}
+.vf{position:relative;height:300px;flex:none;border-radius:6px;overflow:hidden;background:var(--bg)}
+.vf img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;opacity:.72}
 .bcard{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:8px;background:var(--card);color:var(--ink)}
 .bcard .rtx{gap:0}
 .shoot{display:flex;align-items:center;justify-content:space-between;height:64px}
@@ -302,7 +320,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-vis
 .opt.sm{min-height:40px}
 .file{display:flex;align-items:center;gap:12px;padding:10px 8px 10px 14px;border-radius:8px;background:var(--raised)}
 .file .ic{color:var(--ink-2)}
-.tbl.im{grid-template-columns:minmax(0,2.4fr) minmax(0,1.6fr) 72px minmax(0,1fr) 56px 112px;row-gap:0;column-gap:12px}
+.tbl.im{grid-template-columns:minmax(0,2.4fr) minmax(0,1.4fr) 72px minmax(0,1fr) 96px 104px;row-gap:0;column-gap:12px}
+.mh{height:40px;display:flex;align-items:center;padding:0 2px 0 10px;color:var(--ink-2);font-size:15px;font-weight:500}
 .map{height:40px;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px 0 10px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink);font-weight:600;font-size:15px}
 .map .ic{color:var(--ink-3)}
 .map.open{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
@@ -353,18 +372,18 @@ kbd{font:inherit}
 <a href="#" class="back" aria-label="Back to Cellars" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
 <div class="htt"><h1 class="h1">Home Cellar</h1><span class="t-cap sub num">{{sh.sub}}</span></div>
 <span class="hsp"></span>
-<button class="ctl" aria-haspopup="dialog" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"></path></svg>A to Z</button>
-<div class="vt" role="group" aria-label="View"><button class="on" aria-pressed="true" aria-label="Tiles"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button><button aria-pressed="false" aria-label="Rows"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h3M10 6h10M4 12h3M10 12h10M4 18h3M10 18h10"></path></svg></button></div>
+<button class="btn ghost hb" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button>
+<button class="btn ghost hb" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg>Edit</button>
 <div class="dfield" role="search"><span class="fq" role="searchbox" aria-label="Search Home Cellar" aria-keyshortcuts="/"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"></path></svg><span class="fp">Search Home Cellar</span><span class="kcs"><kbd class="kc">/</kbd></span></span></div>
 </header>
 <div class="body">
-<div class="segs" role="group" aria-label="Show"><sc-for list="{{sh.segs}}" as="g" hint-placeholder-count="6"><button class="seg {{g.cls}}" aria-pressed="{{g.on}}">{{g.word}}<span class="n num">{{g.n}}</span></button></sc-for></div>
+<div class="fbar"><button class="fchip" aria-pressed="false" aria-label="Open only, {{sh.openN}}"><span class="n num">{{sh.openN}}</span><span class="t-cap">Open</span></button><div class="fstrip" role="radiogroup" aria-label="Kind"><sc-for list="{{sh.kinds}}" as="g" hint-placeholder-count="5"><button class="fseg cl {{g.cls}}" role="radio" aria-checked="{{g.on}}" aria-label="{{g.aria}}"><span class="n num">{{g.n}}</span><span class="t-cap">{{g.word}}</span></button></sc-for></div><span class="hsp"></span><button class="btn ghost hb" onClick="{{go.door}}">Select</button><button class="btn ghost hb" aria-haspopup="dialog" aria-label="Arrange, A to Z" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6"></path></svg>A–Z</button><div class="fstrip vt2" role="radiogroup" aria-label="View"><button class="fseg on" role="radio" aria-checked="true" aria-label="Tiles"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button><button class="fseg" role="radio" aria-checked="false" aria-label="Table"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button></div></div>
 <sc-if value="{{sh.hasTF}}" hint-placeholder-val="{{false}}"><a href="#" class="prow" onClick="{{go.tf}}"><span class="t-head num">{{sh.tfText}}</span><svg class="ic s16 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if>
 <sc-if value="{{sh.hasAdded}}" hint-placeholder-val="{{false}}">
 <div class="sech"><h2>Added today</h2><span class="t-cap muted num">1</span></div>
 <div class="grid"><sc-for list="{{sh.added}}" as="t" hint-placeholder-count="1"><div class="tile {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><span class="ph"><img src="{{t.photo}}" alt="" draggable="false"></span></sc-if><sc-if value="{{t.noPhoto}}" hint-placeholder-val="{{false}}"><span class="plate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.glyph}}"></path></svg></span></sc-if><a href="#" class="cover" aria-label="{{t.aria}}" onClick="{{go.door}}"></a><sc-if value="{{t.hasPill}}" hint-placeholder-val="{{false}}"><span class="tpill">{{t.pill}}</span></sc-if><span class="tx"><span class="nm">{{t.name}}</span><span class="meta line1">{{t.meta}}</span></span><span class="foot"><sc-if value="{{t.hasStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path class="so" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="son" style="width: {{t.starW}}px"><svg viewBox="0 2.1 95 19"><path class="sf" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><button class="hrt {{t.hcls}}" aria-label="{{t.hAria}}" aria-pressed="{{t.hOn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></span></div></sc-for></div>
 </sc-if>
-<div class="sech"><h2>A to Z</h2><span class="t-cap muted num">{{sh.azN}}</span></div>
+<sc-if value="{{sh.hasAdded}}" hint-placeholder-val="{{false}}"><div class="sech"><h2>A to Z</h2><span class="t-cap muted num">{{sh.azN}}</span></div></sc-if>
 <div class="grid"><sc-for list="{{sh.az}}" as="t" hint-placeholder-count="12"><div class="tile {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><span class="ph"><img src="{{t.photo}}" alt="" draggable="false"></span></sc-if><sc-if value="{{t.noPhoto}}" hint-placeholder-val="{{false}}"><span class="plate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.glyph}}"></path></svg></span></sc-if><a href="#" class="cover" aria-label="{{t.aria}}" onClick="{{go.door}}"></a><sc-if value="{{t.hasPill}}" hint-placeholder-val="{{false}}"><span class="tpill">{{t.pill}}</span></sc-if><span class="tx"><span class="nm">{{t.name}}</span><span class="meta line1">{{t.meta}}</span></span><span class="foot"><sc-if value="{{t.hasStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path class="so" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="son" style="width: {{t.starW}}px"><svg viewBox="0 2.1 95 19"><path class="sf" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><button class="hrt {{t.hcls}}" aria-label="{{t.hAria}}" aria-pressed="{{t.hOn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></span></div></sc-for></div>
 </div>
 </sc-if>
@@ -383,7 +402,7 @@ kbd{font:inherit}
 <div class="tfl">
 <sc-if value="{{tf.hasRows}}" hint-placeholder-val="{{true}}">
 <div class="rows" role="list" aria-label="To finish">
-<sc-for list="{{tf.rows}}" as="w" hint-placeholder-count="5"><div class="row {{w.cls}}" role="listitem"><button class="rth" tabindex="-1" aria-hidden="true" onClick="{{w.pick}}"><sc-if value="{{w.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="{{w.imgCls}}" src="{{w.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{w.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{w.glyph}}"></path></svg></sc-if></button><button class="rtx" aria-label="{{w.aria}}" aria-haspopup="{{w.pop}}" onClick="{{w.pick}}"><span class="rname q2">{{w.name}}</span><sc-if value="{{w.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1">{{w.meta}}</span></sc-if><span class="rst {{w.stCls}}"><sc-if value="{{w.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></sc-if>{{w.status}}</span></button><sc-if value="{{w.hasVerb}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{w.verbAria}}" onClick="{{w.act}}">{{w.verb}}</button></sc-if></div></sc-for>
+<sc-for list="{{tf.rows}}" as="w" hint-placeholder-count="5"><div class="row {{w.cls}}" role="listitem"><button class="rth" tabindex="-1" aria-hidden="true" onClick="{{w.pick}}"><sc-if value="{{w.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="{{w.imgCls}}" src="{{w.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{w.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{w.glyph}}"></path></svg></sc-if></button><button class="rtx" aria-label="{{w.aria}}" aria-haspopup="{{w.pop}}" onClick="{{w.pick}}"><span class="rname q2">{{w.name}}</span><sc-if value="{{w.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1">{{w.meta}}</span></sc-if><span class="rst {{w.stCls}}"><sc-if value="{{w.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></sc-if>{{w.status}}</span></button><sc-if value="{{w.hasVerb}}" hint-placeholder-val="{{true}}"><button class="btn ghost sm" aria-label="{{w.verbAria}}" onClick="{{w.act}}">{{w.verb}}</button></sc-if></div></sc-for>
 </div>
 <sc-if value="{{tf.hasReading}}" hint-placeholder-val="{{true}}">
 <p class="grp">Reading<span class="num">{{tf.readN}}</span></p>
@@ -409,7 +428,7 @@ kbd{font:inherit}
 <sc-if value="{{pn.isWhich}}" hint-placeholder-val="{{true}}">
 <div class="pin">
 <div class="phd"><span class="rth"><img src="{{pn.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">Which one?</h2><span class="t-cap sub">{{pn.meta}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Read from the label</span></div></div>
-<div class="hits" role="list"><sc-for list="{{pn.hits}}" as="h" hint-placeholder-count="2"><div class="row sm {{h.cls}}" role="listitem"><span class="rth"><img src="{{h.photo}}" alt="" draggable="false"></span><a href="#" class="rtx" onClick="{{go.door}}"><span class="rname">{{h.name}}</span><span class="t-cap sub line1">{{h.meta}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{h.have}}</span></sc-if></a><sc-if value="{{h.hasKey}}" hint-placeholder-val="{{false}}"><span class="kc">{{h.key}}</span></sc-if><button class="tbtn t-head" aria-label="{{h.aria}}" onClick="{{go.door}}">{{h.go}}</button></div></sc-for></div>
+<div class="hits" role="list"><sc-for list="{{pn.hits}}" as="h" hint-placeholder-count="2"><div class="row sm {{h.cls}}" role="listitem"><span class="rth"><img src="{{h.photo}}" alt="" draggable="false"></span><a href="#" class="rtx" onClick="{{go.door}}"><span class="rname">{{h.name}}</span><span class="t-cap sub line1">{{h.meta}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{h.have}}</span></sc-if></a><sc-if value="{{h.hasKey}}" hint-placeholder-val="{{false}}"><span class="kc">{{h.key}}</span></sc-if><button class="btn sm {{h.btn}}" aria-label="{{h.aria}}" onClick="{{go.door}}">{{h.go}}</button></div></sc-for></div>
 </div>
 <div class="pf"><button class="tbtn plain t-head" onClick="{{go.door}}">None of these</button></div>
 </sc-if>
@@ -463,31 +482,31 @@ kbd{font:inherit}
 <!-- the drop zone: it takes a drop or a paste; Choose photos and Type it are equal -->
 <sc-if value="{{dl.hasZone}}" hint-placeholder-val="{{true}}">
 <div class="dz {{dz.cls}}" role="group" aria-label="{{dz.aria}}"><span class="edisc"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dz.glyph}}"></path></svg></span><p class="ehead">{{dz.head}}</p><sc-if value="{{dz.hasLine}}" hint-placeholder-val="{{true}}"><p class="t-cap sub">or paste {{dz.pasteWhat}} <span class="kcs"><span class="kc">⌘</span><span class="kc">V</span></span></p></sc-if><sc-if value="{{dz.hasBtns}}" hint-placeholder-val="{{true}}"><div class="dzb"><button class="btn ghost wide" onClick="{{dz.choose}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5L20 17M15.5 9.5h.01"></path></svg>{{dz.chooseWord}}</button><button class="btn ghost wide" onClick="{{dz.type}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dz.typeGlyph}}"></path></svg>{{dz.typeWord}}</button></div></sc-if></div>
-<sc-if value="{{dz.hasQuiet}}" hint-placeholder-val="{{true}}"><div class="qr"><button class="tbtn t-head" onClick="{{dz.webcam}}">Use the webcam</button><button class="tbtn t-head" onClick="{{dz.sheet}}">Import a spreadsheet</button></div></sc-if>
+<sc-if value="{{dz.hasQuiet}}" hint-placeholder-val="{{true}}"><div class="qr"><button class="tbtn nav t-head" onClick="{{dz.webcam}}">Use the webcam<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button><button class="tbtn nav t-head" onClick="{{dz.sheet}}">Import a spreadsheet<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div></sc-if>
 </sc-if>
 
 <!-- once photos are in: the zone shrinks to a strip, and the Photos list sits inline (no sheet) -->
 <sc-if value="{{dl.hasStrip}}" hint-placeholder-val="{{false}}">
 <div class="dzs" role="group" aria-label="Drop more photos here, or paste"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v5h16v-5"></path></svg><span class="fl1 t-cap">Drop more, or paste</span><button class="btn ghost sm" onClick="{{dz.choose}}">Choose photos</button><button class="btn ghost sm" onClick="{{dz.type}}">Type it</button></div>
 <div class="cnt t-cap num"><span>{{dl.count}}</span></div>
-<div class="dlist {{dl.listCls}}"><div class="rows" role="list" aria-label="Photos"><sc-for list="{{dl.rows}}" as="w" hint-placeholder-count="6"><div class="row sm {{w.cls}}" role="listitem"><span class="rth"><img class="{{w.imgCls}}" src="{{w.photo}}" alt="" draggable="false"></span><button class="rtx" aria-label="{{w.aria}}" onClick="{{w.pick}}"><span class="rname line1">{{w.name}}</span><sc-if value="{{w.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1">{{w.meta}}</span></sc-if><sc-if value="{{w.hasStatus}}" hint-placeholder-val="{{true}}"><span class="rst {{w.stCls}}"><sc-if value="{{w.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></sc-if>{{w.status}}</span></sc-if></button><sc-if value="{{w.hasVerb}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{w.verbAria}}" onClick="{{w.act}}">{{w.verb}}</button></sc-if><sc-if value="{{w.reading}}" hint-placeholder-val="{{false}}"><span class="prog" aria-hidden="true"><i></i></span></sc-if></div></sc-for></div><sc-if value="{{dl.hasSbar}}" hint-placeholder-val="{{false}}"><span class="sbar" aria-hidden="true"></span></sc-if></div>
+<div class="dlist {{dl.listCls}}"><div class="rows" role="list" aria-label="Photos"><sc-for list="{{dl.rows}}" as="w" hint-placeholder-count="6"><div class="row sm {{w.cls}}" role="listitem"><span class="rth"><img class="{{w.imgCls}}" src="{{w.photo}}" alt="" draggable="false"></span><button class="rtx" aria-label="{{w.aria}}" onClick="{{w.pick}}"><span class="rname line1">{{w.name}}</span><sc-if value="{{w.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1">{{w.meta}}</span></sc-if><sc-if value="{{w.hasStatus}}" hint-placeholder-val="{{true}}"><span class="rst {{w.stCls}}"><sc-if value="{{w.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></sc-if>{{w.status}}</span></sc-if></button><sc-if value="{{w.hasVerb}}" hint-placeholder-val="{{true}}"><button class="btn ghost sm" aria-label="{{w.verbAria}}" onClick="{{w.act}}">{{w.verb}}</button></sc-if><sc-if value="{{w.reading}}" hint-placeholder-val="{{false}}"><span class="prog" aria-hidden="true"><i></i></span></sc-if></div></sc-for></div><sc-if value="{{dl.hasSbar}}" hint-placeholder-val="{{false}}"><span class="sbar" aria-hidden="true"></span></sc-if></div>
 </sc-if>
 
 <!-- Which one? inside the dialog (the phone's ask sheet) -->
 <sc-if value="{{dl.isWhich}}" hint-placeholder-val="{{false}}">
 <div class="phd"><span class="rth"><img src="{{pn.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><span class="t-cap sub">{{pn.meta}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Read from the label</span></div></div>
-<div class="hits" role="list"><sc-for list="{{pn.hits}}" as="h" hint-placeholder-count="2"><div class="row sm {{h.cls}}" role="listitem"><span class="rth"><img src="{{h.photo}}" alt="" draggable="false"></span><a href="#" class="rtx" onClick="{{go.door}}"><span class="rname">{{h.name}}</span><span class="t-cap sub line1">{{h.meta}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{h.have}}</span></sc-if></a><button class="tbtn t-head" aria-label="{{h.aria}}" onClick="{{dl.back}}">{{h.go}}</button></div></sc-for></div>
+<div class="hits" role="list"><sc-for list="{{pn.hits}}" as="h" hint-placeholder-count="2"><div class="row sm {{h.cls}}" role="listitem"><span class="rth"><img src="{{h.photo}}" alt="" draggable="false"></span><a href="#" class="rtx" onClick="{{go.door}}"><span class="rname">{{h.name}}</span><span class="t-cap sub line1">{{h.meta}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{h.have}}</span></sc-if></a><button class="btn sm {{h.btn}}" aria-label="{{h.aria}}" onClick="{{dl.back}}">{{h.go}}</button></div></sc-for></div>
 </sc-if>
 
 <!-- the webcam: only where one is granted; a barcode it reads waits as a card -->
 <sc-if value="{{dl.isCam}}" hint-placeholder-val="{{false}}">
-<div class="vf keep-dark"><img src="../photos/x_s003.jpg" alt="Webcam: a bottle of Ron Zacapa Centenario XO" draggable="false"><div class="bcard" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="rtx"><span class="t-head line1">Ron Zacapa Centenario XO</span><span class="t-cap sub line1">Rum · Ron Zacapa</span></span><button class="tbtn t-head" aria-label="Add: Ron Zacapa Centenario XO" onClick="{{go.door}}">Add</button></div></div>
-<div class="shoot"><button class="tbtn t-head slot" onClick="{{dl.back}}">Drop photos instead</button><button class="shut" aria-label="Take the photo" onClick="{{go.door}}"><i></i></button><span class="slot" aria-hidden="true"></span></div>
+<div class="cam keep-dark" role="region" aria-label="Webcam"><div class="vf"><img src="../photos/x_s003.jpg" alt="Webcam: a bottle of Ron Zacapa Centenario XO" draggable="false"><div class="bcard" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="rtx"><span class="t-head line1">Ron Zacapa Centenario XO</span><span class="t-cap sub line1">Rum · Ron Zacapa</span></span><button class="btn ghost sm" aria-label="Add: Ron Zacapa Centenario XO" onClick="{{go.door}}">Add</button></div></div>
+<div class="shoot"><button class="tbtn nav t-head slot" onClick="{{dl.back}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Drop photos instead</button><button class="shut" aria-label="Take the photo" onClick="{{go.door}}"><i></i></button><span class="slot" aria-hidden="true"></span></div></div>
 </sc-if>
 
 <!-- Menu: the place, the pages, Send -->
 <sc-if value="{{dl.isMenu}}" hint-placeholder-val="{{false}}">
-<div class="plc"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="rtx"><span class="t-head line1">At Lakeside Tap House</span><span class="t-cap sub line1">Beer bar · 402 W Gorman St</span></span><button class="tbtn t-head" onClick="{{go.door}}">Change</button></div>
+<div class="plc"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="rtx"><span class="t-head line1">At Lakeside Tap House</span><span class="t-cap sub line1">Beer bar · 402 W Gorman St</span></span><button class="btn ghost sm" onClick="{{go.door}}">Change</button></div>
 <div class="dzs" role="group" aria-label="Drop more pages here, or paste"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v5h16v-5"></path></svg><span class="fl1 t-cap">Drop pages, photos or a PDF</span><button class="btn ghost sm" onClick="{{go.door}}">Choose files</button></div>
 <div class="pages" style="margin-bottom: 28px"><sc-for list="{{dl.pages}}" as="p" hint-placeholder-count="2"><div class="pg" role="img" aria-label="{{p.aria}}"><i></i><i class="s"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i><button class="xs" aria-label="{{p.rm}}" onClick="{{go.door}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><span class="pgl t-cap">{{p.label}}</span></div></sc-for></div>
 </sc-if>
@@ -503,15 +522,15 @@ kbd{font:inherit}
 
 <!-- Import a spreadsheet: map its columns once, check the preview, add -->
 <sc-if value="{{dl.isImport}}" hint-placeholder-val="{{false}}">
-<div class="file"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"></path></svg><span class="rtx"><span class="t-head line1">cellar-export.csv</span><span class="t-cap sub num">42 rows</span></span><button class="tbtn t-head" onClick="{{go.door}}">Change file</button></div>
+<div class="file"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"></path></svg><span class="rtx"><span class="t-head line1">cellar-export.csv</span><span class="t-cap sub num">42 rows</span></span><button class="btn ghost sm" onClick="{{go.door}}">Change file</button></div>
 <div class="cnt t-cap num"><span>34 match · 5 new · 3 to check</span><span>Into Basement Racks</span></div>
 <div class="imwrap">
 <div class="tbl im">
-<sc-for list="{{im.maps}}" as="m" hint-placeholder-count="6"><button class="map {{m.cls}}" aria-haspopup="listbox" aria-expanded="{{m.open}}" aria-label="{{m.aria}}">{{m.word}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-for>
-<sc-for list="{{im.heads}}" as="h" hint-placeholder-count="6"><span class="fh">{{h}}</span></sc-for>
+<sc-for list="{{im.maps}}" as="m" hint-placeholder-count="5"><button class="map {{m.cls}}" aria-haspopup="listbox" aria-expanded="{{m.open}}" aria-label="{{m.aria}}">{{m.word}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-for><span class="mh">Status</span>
+<sc-for list="{{im.heads}}" as="h" hint-placeholder-count="5"><span class="fh">{{h}}</span></sc-for><span class="fh" aria-hidden="true"></span>
 <sc-for list="{{im.cells}}" as="c" hint-placeholder-count="48"><span class="td {{c.cls}}"><sc-if value="{{c.ok}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><span class="line1">{{c.t}}</span></span></sc-for>
 </div>
-<div class="pop k280" role="listbox" aria-label="Column 4 is" style="left: 0; top: 44px; margin-left: 52%"><sc-for list="{{im.opts}}" as="o" hint-placeholder-count="6"><div class="opt sm {{o.cls}}" role="option" aria-selected="{{o.on}}"><span class="t-body">{{o.word}}</span><sc-if value="{{o.picked}}" hint-placeholder-val="{{false}}"><svg class="ic s20 chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></div></sc-for></div>
+<div class="pop k280" role="listbox" aria-label="Column 4 is" style="left: 504px; top: 44px"><sc-for list="{{im.opts}}" as="o" hint-placeholder-count="6"><div class="opt sm {{o.cls}}" role="option" aria-selected="{{o.on}}"><span class="t-body">{{o.word}}</span><sc-if value="{{o.picked}}" hint-placeholder-val="{{false}}"><svg class="ic s20 chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></div></sc-for></div>
 </div>
 </sc-if>
 
@@ -522,7 +541,7 @@ kbd{font:inherit}
 </div>
 
 <sc-if value="{{dl.hasFoot}}" hint-placeholder-val="{{false}}">
-<footer class="df"><sc-if value="{{dl.hasLink}}" hint-placeholder-val="{{true}}"><a href="#" class="tbtn t-head num" onClick="{{go.tf}}">{{dl.link}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{dl.hasLater}}" hint-placeholder-val="{{false}}"><button class="tbtn plain t-head" onClick="{{dl.back}}">Finish later</button></sc-if><sc-if value="{{dl.hasNone}}" hint-placeholder-val="{{false}}"><button class="tbtn plain t-head" onClick="{{go.door}}">None of these</button></sc-if><sc-if value="{{dl.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub kcs"><span class="kc">Tab</span>next cell<span class="kc" style="margin-left: 8px">↵</span>next row</span></sc-if><sc-if value="{{dl.hasNote}}" hint-placeholder-val="{{false}}"><span class="t-cap sub num">{{dl.note}}</span></sc-if><span class="hsp"></span><sc-if value="{{dl.hasGo}}" hint-placeholder-val="{{true}}"><button class="btn {{dl.goCls}}" onClick="{{dl.go}}">{{dl.goWord}}</button></sc-if></footer>
+<footer class="df"><sc-if value="{{dl.hasLink}}" hint-placeholder-val="{{true}}"><a href="#" class="tbtn nav t-head num" onClick="{{go.tf}}">{{dl.link}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{dl.hasLater}}" hint-placeholder-val="{{false}}"><button class="tbtn plain t-head" onClick="{{dl.back}}">Finish later</button></sc-if><sc-if value="{{dl.hasNone}}" hint-placeholder-val="{{false}}"><button class="tbtn plain t-head" onClick="{{go.door}}">None of these</button></sc-if><sc-if value="{{dl.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub kcs"><span class="kc">Tab</span>next cell<span class="kc" style="margin-left: 8px">↵</span>next row</span></sc-if><sc-if value="{{dl.hasNote}}" hint-placeholder-val="{{false}}"><span class="t-cap sub num">{{dl.note}}</span></sc-if><span class="hsp"></span><sc-if value="{{dl.hasGo}}" hint-placeholder-val="{{true}}"><button class="btn {{dl.goCls}}" onClick="{{dl.go}}">{{dl.goWord}}</button></sc-if></footer>
 </sc-if>
 </section>
 </div>
@@ -629,7 +648,7 @@ class Component extends DCLogic {
   componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); }
   base() {
     return { page: 'shelf', added: false, tfRow: false, hover: -1, dlg: null, tab: 'label', run: null, tf: 'list', tfSet: TF, sel: 0, kb: false,
-      tfHover: -1, pane: 'auto', keys: false, toast: null, door: '', drag: false, cur: null, addTip: false, badge: 3 };
+      tfHover: -1, pane: 'auto', keys: false, toast: null, door: '', drag: false, cur: null, addTip: false };
   }
   after(ms, fn) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
   door(text) { this.setState({ door: text }); this.after(TIME.door, () => this.setState({ door: '' })); }
@@ -639,24 +658,24 @@ class Component extends DCLogic {
     const dlg = (view, o) => Object.assign(S, { dlg: view }, o || {});
     if (st === 'add') dlg('drop');
     if (st === 'add-drag') dlg('drop', { drag: true });
-    if (st === 'add-run') dlg('run', { run: RUN, badge: 5 });
-    if (st === 'add-which') dlg('which', { run: RUN, badge: 5 });
+    if (st === 'add-run') dlg('run', { run: RUN });
+    if (st === 'add-which') dlg('which', { run: RUN });
     if (st === 'add-webcam') dlg('cam');
     if (st === 'add-menu') dlg('menu', { tab: 'menu' });
     if (st === 'add-recipe') dlg('drop', { tab: 'recipe' });
     if (st === 'add-offline') dlg('offline', { run: RUN.slice(0, 4) });
-    if (st === 'landed') Object.assign(S, { added: true, badge: 2, hover: 2, cur: { x: 640, y: 720 }, toast: { text: 'Added ' + BOON[0], actText: 'Undo', act: 'undo' } });
-    if (st === 'kept') Object.assign(S, { tfRow: true, badge: 5, toast: { text: '2 kept in To finish', actText: 'View', act: 'tf' } });
-    if (st.indexOf('to-finish') === 0 || st === 'keys' || st === 'bulk-queue') Object.assign(S, { page: 'tf', badge: 5 });
+    if (st === 'landed') Object.assign(S, { added: true, hover: 2, cur: { x: 640, y: 720 }, toast: { text: 'Added ' + BOON[0], actText: 'Undo', act: 'undo' } });
+    if (st === 'kept') Object.assign(S, { tfRow: true, toast: { text: '2 kept in To finish', actText: 'View', act: 'tf' } });
+    if (st.indexOf('to-finish') === 0 || st === 'keys' || st === 'bulk-queue') Object.assign(S, { page: 'tf' });
     if (st === 'to-finish') Object.assign(S, { sel: 0, tfHover: 2, cur: { x: 520, y: 296 } });
     if (st === 'to-finish-draft') Object.assign(S, { sel: 1, kb: true });
     if (st === 'to-finish-kind') Object.assign(S, { sel: 3 });
-    if (st === 'to-finish-empty') Object.assign(S, { tf: 'empty', badge: 0, addTip: true, cur: { x: 58, y: 246 } });
-    if (st === 'to-finish-loading') Object.assign(S, { tf: 'loading', badge: 0 });
-    if (st === 'to-finish-error') Object.assign(S, { tf: 'error', badge: 0 });
+    if (st === 'to-finish-empty') Object.assign(S, { tf: 'empty', addTip: true, cur: { x: 58, y: 246 } });
+    if (st === 'to-finish-loading') Object.assign(S, { tf: 'loading' });
+    if (st === 'to-finish-error') Object.assign(S, { tf: 'error' });
     if (st === 'keys') Object.assign(S, { sel: 0, dlg: 'keys' });
-    if (st === 'bulk-drop') dlg('run', { run: BULK, badge: 7 });
-    if (st === 'bulk-queue') Object.assign(S, { tfSet: TF_BULK, sel: 1, kb: true, pane: 'kind', badge: 7 });
+    if (st === 'bulk-drop') dlg('run', { run: BULK });
+    if (st === 'bulk-queue') Object.assign(S, { tfSet: TF_BULK, sel: 1, kb: true, pane: 'kind' });
     if (st === 'type-table') dlg('table');
     if (st === 'import-map') dlg('import');
     this.setState(S);
@@ -672,7 +691,7 @@ class Component extends DCLogic {
     if (st === 'which') Object.assign(r, { name: it[2], meta: this.styleOf(it), status: 'Which one?', stCls: 'ask', verb: 'Finish', verbAria: 'Finish: ' + it[2], act: () => this.setState({ dlg: 'which' }), pick: () => this.setState({ dlg: 'which' }) });
     if (st === 'what') Object.assign(r, { name: it[0], meta: KW[it[1]], status: 'What is it?', stCls: 'ask', verb: 'Finish', verbAria: 'Finish: ' + it[0] });
     if (st === 'new') Object.assign(r, { name: it[0], meta: this.facts([it[4], it[2]]), status: 'New', stCls: 'ask', verb: 'Add new', verbAria: 'Add new: ' + it[0] });
-    if (st === 'failed') Object.assign(r, { name: 'Too blurry to read', imgCls: 'blur', hasMeta: false, status: 'Failed', stCls: 'bad', bad: true, verb: 'Retake', verbAria: 'Retake photo ' + (i + 1) });
+    if (st === 'failed') Object.assign(r, { name: 'Too blurry to read', imgCls: 'blur', hasMeta: false, status: 'Failed', stCls: 'bad', bad: true, verb: 'Replace photo', verbAria: 'Replace photo ' + (i + 1) });
     if (st === 'reading') Object.assign(r, { name: 'Reading the label', imgCls: 'dim', hasMeta: false, hasStatus: false, hasVerb: false, reading: true });
     if (st === 'waiting') Object.assign(r, { name: 'Waiting to send', imgCls: 'dim', hasMeta: false, status: 'Offline', stCls: 'calm', hasVerb: false });
     if (st === 'added') Object.assign(r, { name: it[0], meta: this.facts([it[3], this.styleOf(it), it[2]]), status: it[6] ? 'Added · ' + (it[6] + 1) + ' bottles now' : 'Added', stCls: 'calm', verb: 'Undo', verbAria: 'Undo: ' + it[0], pick: () => this.door('The item page · Cellars-Pour') });
@@ -687,7 +706,7 @@ class Component extends DCLogic {
     if (st === 'what') Object.assign(r, { name: it[2] || it[0], meta: it[2] ? this.styleOf(it) : KW[it[1]], status: 'What is it? · ' + when });
     if (st === 'typed') Object.assign(r, { name: it[0], hasMeta: false, status: 'What is it? · ' + when });
     if (st === 'new') Object.assign(r, { name: it[0], meta: this.facts([it[4], it[2]]), status: 'New · ' + when, verb: 'Add new', pop: 'false', act: () => this.door('Adds it, no form · toast Added ' + it[0] + ' · Undo') });
-    if (st === 'failed') Object.assign(r, { name: 'Too blurry to read', hasMeta: false, imgCls: 'blur', status: 'Failed · ' + when, stCls: 'bad', bad: true, verb: 'Retake', pop: 'false', act: () => this.door('Choose a new photo for it (file picker)') });
+    if (st === 'failed') Object.assign(r, { name: 'Too blurry to read', hasMeta: false, imgCls: 'blur', status: 'Failed · ' + when, stCls: 'bad', bad: true, verb: 'Replace photo', pop: 'false', act: () => this.door('Choose a new photo for it (file picker)') });
     r.aria = r.name + ', ' + r.status.replace(' · ', ', ');
     r.verbAria = r.verb + ': ' + r.name;
     if (i === s.sel) r.cls = s.kb ? 'kb' : 'sel';
@@ -697,7 +716,7 @@ class Component extends DCLogic {
   hits(it, keys) {
     return [['reposado', 'Add'], ['blanco', 'Add one more']].map(([k, go], j) => {
       const h = IT[k];
-      return { photo: h[5], name: h[0], meta: h[4], hasHave: !!h[6], have: h[6] + ' bottle in ' + HQ, go, aria: go + ': ' + h[0], hasKey: !!keys, key: String(j + 1), cls: '' };
+      return { photo: h[5], name: h[0], meta: h[4], hasHave: !!h[6], have: h[6] + ' bottle in ' + HQ, go, aria: go + ': ' + h[0], hasKey: !!keys, key: String(j + 1), cls: '', btn: j === 0 ? 'solid' : 'ghost' };
     });
   }
   tile(r, i, s, isNew) {
@@ -716,7 +735,7 @@ class Component extends DCLogic {
     const isShelf = s.page === 'shelf'; const isTF = s.page === 'tf';
     const here = isTF ? 'home' : 'cellars';
     const railItem = (key, label, path, keys) => ({ label, path, cls: key === here ? 'on' : '', cur: key === here ? 'page' : 'false',
-      aria: label + (key === 'home' && s.badge ? ', ' + s.badge + ' to finish' : ''), hasCount: key === 'home' && s.badge > 0, count: String(s.badge),
+      aria: label, hasCount: false, count: '',
       go: () => this.door(label + ' · ' + keys) });
     const rail = {
       lead: [railItem('home', 'Home', G.home, 'G H'), railItem('cellars', 'Cellars', G.cellars, 'G C')],
@@ -730,7 +749,8 @@ class Component extends DCLogic {
     const azRows = HQITEMS;
     const sh = {
       sub: (s.added ? '28' : '27') + ' items · 5 open',
-      segs: [['Open', '5'], ['All', s.added ? '28' : '27'], ['Beer', s.added ? '4' : '3'], ['Wine', '21'], ['Spirit', '2'], ['Tea', '1']].map(([word, c]) => ({ word, n: c, cls: word === 'All' ? 'on' : '', on: word === 'All' ? 'true' : 'false' })),
+      openN: '5',
+      kinds: [['All', s.added ? '28' : '27'], ['Beer', s.added ? '4' : '3'], ['Wine', '21'], ['Spirit', '2'], ['Tea', '1']].map(([word, c]) => ({ word, n: c, aria: word + ', ' + c, cls: word === 'All' ? 'on' : '', on: word === 'All' ? 'true' : 'false' })),
       hasTF: s.tfRow, tfText: '5 to finish',
       hasAdded: s.added, added: s.added ? [this.tile(BOON, 0, s, true)] : [],
       azN: String(azRows.length + 1), az: azRows.slice(0, 18).map((r, i) => this.tile(r, i, s, false))
@@ -776,7 +796,7 @@ class Component extends DCLogic {
     const nAdd = runSet.filter(([, x]) => x === 'added').length;
     const isRun = v === 'run' || v === 'offline';
     const isBulk = s.run === BULK;
-    const title = s.tab === 'menu' ? 'Scan a menu' : (s.tab === 'recipe' ? 'Snap a recipe' : 'Add to ' + HQ);
+    const title = s.tab === 'menu' ? 'Scan a menu' : (s.tab === 'recipe' ? 'Add a recipe' : 'Add to ' + HQ);
     const dl = {
       cls: v === 'table' || v === 'import' ? 'wide' : '',
       aria: v === 'keys' ? 'Keys' : (v === 'table' ? 'Type it' : (v === 'import' ? 'Import a spreadsheet' : (v === 'which' ? 'Which one?' : title))),
@@ -823,13 +843,12 @@ class Component extends DCLogic {
     };
     // Import a spreadsheet
     const im = {
-      maps: [['Name', ''], ['Maker', ''], ['Year', ''], ['Kind', 'open'], ['Bottles', ''], ['', '']].map(([word, c], j) => ({ word: j === 5 ? 'Status' : word, cls: c + (j === 5 ? ' th' : ''), open: c ? 'true' : 'false', aria: 'Column ' + (j + 1) + ' is ' + word })),
-      heads: ['Wine', 'Producer', 'Vintage', 'Type', 'Qty', ''],
+      maps: [['Name', ''], ['Maker', ''], ['Year', ''], ['Kind', 'open'], ['Bottles', '']].map(([word, c], j) => ({ word, cls: c, open: c ? 'true' : 'false', aria: 'Column ' + (j + 1) + ' is ' + word })),
+      heads: ['Wine', 'Producer', 'Vintage', 'Type', 'Qty'],
       cells: [].concat(...IMPORT.map(([a, b, c, d, e, st]) => [{ t: a }, { t: b }, { t: c || '–' }, { t: d }, { t: e, cls: 'num' },
         { t: st === 'ok' ? 'Matches' : (st === 'new' ? 'New' : 'Which one?'), cls: 'st' + (st === 'ok' ? '' : ' ask'), ok: st === 'ok' }].map((x) => Object.assign({ cls: '', ok: false }, x)))),
       opts: ['Name', 'Maker', 'Year', 'Kind', 'Bottles', 'Skip this column'].map((word) => ({ word, on: word === 'Kind' ? 'true' : 'false', picked: word === 'Kind', cls: word === 'Kind' ? 'hi' : '' }))
     };
-    im.maps[5] = { word: '', cls: 'th', open: 'false', aria: '' };
 
     const kg = (head, rows) => ({ head, rows: rows.map(([keys, does]) => ({ keys, does })) });
     const ky = [
