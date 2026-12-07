@@ -5,7 +5,7 @@
  * | row                         | from                                  | goes to                  |
  * |-----------------------------|---------------------------------------|--------------------------|
  * | menu matches to confirm     | `myDiscoveries`, grouped by scan      | the scan's results       |
- * | Needs details · n bottles   | `needsDetailsCount` (MC-drafts, L41)  | `/needs-details` (K2)    |
+ * | Needs details · n bottles   | `needsDetailsCount` (MC-drafts, L41)  | `/to-finish` (K2, L1)    |
  * | n to check                  | open bottles' `unconfirmedFields`     | the first one's page     |
  * | a capture draft to check    | `aiJobs` LABEL_READ, READY            | `/add?draft=…`           |
  * | a friend request            | `myFriendRequests(INCOMING)`          | `/friends` (or Accept)   |
@@ -234,8 +234,8 @@ const rankOf = (item: InboxItem): number => {
   }
 };
 
-/** Where "Needs details" goes: K2's page (wave 5), linked as it is. */
-export const NEEDS_DETAILS_HREF = "/needs-details";
+/** Where "Needs details" goes: To finish (L1; `/needs-details` redirects). */
+export const NEEDS_DETAILS_HREF = "/to-finish";
 
 export const buildInbox = ({
   jobs,

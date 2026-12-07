@@ -51,6 +51,12 @@ export type Draft = {
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
   readonly imageId: string | null;
+  /**
+   * MC-tofinish: why the row blocks landing (`FAILED_PHOTO`, `UNKNOWN_KIND`,
+   * `WHICH_ONE`, `UNFINISHED`). Read, not yet shown: the row kinds and their
+   * verbs are 5B's J-8.
+   */
+  readonly reason?: string | null;
 };
 
 type KindSpec = {

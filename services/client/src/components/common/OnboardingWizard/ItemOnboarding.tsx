@@ -497,11 +497,12 @@ const ItemOnboardingRun = ({
     });
     // The form already fired feedback("success") for the save.
     notify(toast.message, {
+      actionLabel: toast.actionLabel,
       undo: () => navigate.push(toast.undoHref),
     });
     navigate.push(
       context.cellarId === undefined
-        ? "/needs-details"
+        ? "/to-finish"
         : `/cellars/${context.cellarId}/items`,
     );
   };

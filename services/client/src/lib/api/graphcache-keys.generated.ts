@@ -250,6 +250,8 @@ export const KEYLESS_TYPES = [
   "TierListTryNext",
   "TierListTryNextConnection",
   "TierListTryNextEdge",
+  "ToFinishConnection",
+  "ToFinishEdge",
   "UnlinkedItemBrand",
   "UploadTarget",
   "UserProfileConnection",

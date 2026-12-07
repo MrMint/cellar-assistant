@@ -1,5 +1,5 @@
 /**
- * K2 · `/needs-details`: the rows and chips, the finish-one sheet, and the
+ * K2 · `/to-finish` (was `/needs-details`): the rows and chips, the finish-one sheet, and the
  * writes it sends. Drafts are the demo seed's two wines (`DRAFTS` in
  * `services/actors/scripts/demo-seed-data.ts`) plus a made-up coffee.
  */
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-GlobalRegistrator.register({ url: "http://localhost/needs-details" });
+GlobalRegistrator.register({ url: "http://localhost/to-finish" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,7 +21,7 @@ mock.module("next/navigation", () => ({
     refresh: () => {},
     prefetch: () => {},
   }),
-  usePathname: () => "/needs-details",
+  usePathname: () => "/to-finish",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -152,9 +152,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
             }
           : operationName === "NeedsDetails"
             ? {
-                needsDetailsCount: 4,
-                needsDetails: {
-                  __typename: "ItemOnboardingConnection",
+                toFinishCount: 4,
+                toFinish: {
+                  __typename: "ToFinishConnection",
                   // The first page's last draft again, then one new one.
                   edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
                     node: { __typename: "ItemOnboarding", ...node },
