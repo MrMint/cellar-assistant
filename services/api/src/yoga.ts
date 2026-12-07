@@ -172,7 +172,12 @@ const createApiRequestServer = (yoga: ApiYoga, tiles?: TilesDeps): Server => {
       return;
     }
     if (serveTile !== null && isTilesPath(req.url)) {
-      void serveTile(req, res);
+      // The listener never rejects (it answers 400/500 itself); the catch is
+      // the belt to that brace, because an unhandled rejection exits the api.
+      serveTile(req, res).catch(() => {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
       return;
     }
     // The parsed number, not the raw header: what a client sent is its to

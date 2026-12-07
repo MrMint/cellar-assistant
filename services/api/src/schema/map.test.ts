@@ -103,4 +103,28 @@ describe("Query.mapInView", () => {
       ?.__typename;
     expect(typename).toMatch(/Forbidden/);
   });
+
+  it("refuses a tierListIds that is not a uuid as input, not a 22P02 (F-11)", async () => {
+    for (const field of ["mapInView", "mapBrowse"]) {
+      const { invoke, calls } = stubSidecar({});
+      const result = await execute({
+        schema,
+        document: parse(`{
+          ${field}(
+            bounds: { west: -90, south: 43, east: -89, north: 44 }
+            tierListIds: ["abc"]
+          ) { __typename ... on Error { message } }
+        }`),
+        contextValue: testContext(invoke, viewer),
+      });
+      expect(calls).toHaveLength(0);
+      const data = result.data?.[field] as
+        | { __typename?: string; message?: string }
+        | undefined;
+      expect(result.errors ?? data?.__typename).toBeDefined();
+      expect(
+        `${data?.__typename ?? ""} ${data?.message ?? ""} ${result.errors?.[0]?.message ?? ""}`,
+      ).toMatch(/Validation.*not a tier list id: abc|not a tier list id: abc/);
+    }
+  });
 });

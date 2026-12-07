@@ -17,25 +17,17 @@
  * over, against the boards.
  */
 
+import {
+  CLUSTER_MAX_ZOOM,
+  CLUSTERS_LAYER,
+  type MapFilters,
+  PLACES_LAYER,
+} from "@cellar-assistant/contracts/map-tiles";
 import type { VectorSourceSpecification } from "maplibre-gl";
 
-/*
- * Mirrors of `packages/contracts/src/map-tiles.ts`. Not imported: the client
- * reaches contracts only through its subpath exports at runtime (the barrel
- * would bundle `node:crypto`, `image-inputs.test.ts`), and `map-tiles` has no
- * subpath yet. `tiles.test.ts` holds them equal.
- */
-export const CLUSTER_MAX_ZOOM = 13;
-const PLACES_LAYER = "places";
-const CLUSTERS_LAYER = "clusters";
-
-/** The filters a tile honours: contracts' `MapFilters`, mirrored likewise. */
-export type MapFilters = {
-  readonly categories?: readonly string[] | null;
-  readonly minRating?: number | null;
-  readonly tierListIds?: readonly string[] | null;
-  readonly visitStatus?: "visited" | "unvisited" | null;
-};
+// The subpath, never the barrel: the barrel would bundle `node:crypto`
+// (`image-inputs.test.ts`).
+export { CLUSTER_MAX_ZOOM, type MapFilters };
 
 /** The browser-facing URL template, relative to the app's origin. */
 export const PLACES_TILE_URL_TEMPLATE = "/api/tiles/places/{z}/{x}/{y}.mvt";
