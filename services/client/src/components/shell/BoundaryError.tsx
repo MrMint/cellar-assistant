@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { CloudOff, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { onceBackOnline } from "@/lib/pwa/connectivity";
 import { RetryButton, ShellMessage, useConnectionLost } from "./ShellMessage";
 import { describeBoundaryError, errorReference } from "./shell-copy";
 
@@ -38,6 +39,11 @@ export function BoundaryError({
   useEffect(() => {
     console.error(error);
   }, [error]);
+
+  // The offline copy promises "It opens by itself when you're back": keep it.
+  // Listening whatever `online` says now: the `online` event re-renders this
+  // before a listener tied to `online` would hear it.
+  useEffect(() => onceBackOnline(window, () => retry()), [retry]);
 
   return (
     <ShellMessage

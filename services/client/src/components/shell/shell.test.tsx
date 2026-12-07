@@ -258,3 +258,17 @@ describe("one offline signal (STATES-1)", () => {
     }
   });
 });
+
+describe("BoundaryError offline (STATES-1)", () => {
+  test("it opens by itself when the connection comes back, as it says", async () => {
+    setOnline(false);
+    let retried = 0;
+    const { host, unmount } = await mount(
+      <BoundaryError error={new Error("x")} retry={() => (retried += 1)} />,
+    );
+    assert.ok(host.textContent?.includes("You're offline"));
+    await act(async () => setOnline(true));
+    assert.equal(retried, 1);
+    await unmount();
+  });
+});
