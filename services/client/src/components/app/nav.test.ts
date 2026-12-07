@@ -62,3 +62,15 @@ describe("More's rows go to their areas (RA-18 (2), (3))", () => {
     assert.equal(activeTab("/recap"), "me");
   });
 });
+
+describe("the Me badge (kit-rules me-avatar)", () => {
+  test("spells out one to nine, then reads 9+", async () => {
+    const { badgeCount, meLabel } = await import("./overlays/ShellViewer");
+    assert.equal(badgeCount(1), "1");
+    assert.equal(badgeCount(9), "9");
+    assert.equal(badgeCount(10), "9+");
+    assert.equal(badgeCount(140), "9+");
+    assert.equal(meLabel(0), "Me");
+    assert.equal(meLabel(1), "Me, 1 friend request");
+  });
+});

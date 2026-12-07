@@ -100,11 +100,20 @@ function TabLink({
         active ? "font-semibold text-ink" : "text-ink-3",
       )}
     >
-      <Icon
-        aria-hidden
-        className="size-6 shrink-0"
-        strokeWidth={active ? 2.25 : 1.75}
-      />
+      {/* The current tab sits in a `sel` pill (kit-rules tab-bar). */}
+      <span
+        data-slot="tab-pill"
+        className={cn(
+          "flex h-8 w-14 shrink-0 items-center justify-center rounded-full",
+          active && "bg-sel",
+        )}
+      >
+        <Icon
+          aria-hidden
+          className="size-6"
+          strokeWidth={active ? 2.25 : 1.75}
+        />
+      </span>
       {/* At large text the label wraps to two lines, never truncates (L9). */}
       <span className="max-w-full text-center break-words">{tab.label}</span>
       <HapticOverlay />

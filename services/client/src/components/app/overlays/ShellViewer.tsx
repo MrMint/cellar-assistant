@@ -132,9 +132,12 @@ export const pendingRequests = (
   data: ResultOf<typeof MeHubQuery> | null | undefined,
 ): number => meHubFromResult(data).pendingFriendRequests;
 
-/** The badge's words: the count, capped where the read stops. */
+/** The most the avatar's badge spells out; past it the badge reads "9+" (kit-rules me-avatar). */
+const BADGE_MAX = 9;
+
+/** The badge's words: the count, "9+" past nine (kit-rules me-avatar). */
 export const badgeCount = (count: number): string =>
-  count >= REQUESTS_PAGE ? `${REQUESTS_PAGE - 1}+` : `${count}`;
+  count > BADGE_MAX ? `${BADGE_MAX}+` : `${count}`;
 
 /** "Me", or "Me, 2 friend requests" when some wait (KIT amendments). */
 export const meLabel = (requests: number | undefined): string =>
