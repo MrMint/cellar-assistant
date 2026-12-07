@@ -27,7 +27,7 @@ export const CELLAR_SEGMENTS: readonly {
   href: string;
 }[] = [
   { key: "cellars", label: "Cellars", href: "/cellars" },
-  { key: "bar", label: "Your bar", href: "/recipes" },
+  { key: "bar", label: "Recipes", href: "/recipes" },
 ];
 
 export function CellarSegments({
@@ -39,7 +39,7 @@ export function CellarSegments({
 }) {
   return (
     <nav
-      aria-label="Cellars or Your bar"
+      aria-label="Cellars or Recipes"
       data-slot="cellar-segments"
       className={cn(
         "inline-flex h-[46px] w-full items-stretch rounded-md border border-edge bg-card sm:max-w-80",

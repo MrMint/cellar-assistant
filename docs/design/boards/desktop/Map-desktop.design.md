@@ -146,3 +146,22 @@ F, M and 1–5 are not used (D-STANDARD). H for Favorite only fires when not par
 - **Search in the panel:** search sits in the panel, not at the header's right end, because Map has no 76 header across the content. The panel heads the left column (L5-11).
 - **The pane:** it sits over the map beside the panel rather than shifting the content left, as `MapPlacePane` does today.
 - **Plan:** whether a plan should be saved as its own thing, or only shared and saved as a list. An owner question.
+
+## Phase 5 (c) round (2026-12-06)
+
+- **Cast (replaces the line above).** The map has 121 places: 36 with a Madison address, Fennel Street Coffee Cart
+  (no address; it sits in Madison's view), and 28 each in Milwaukee, Chicago and Minneapolis (A108). So Madison's view
+  holds 37: In view 23 + Madison +14.
+- **A plan is not a saved thing (Q-37).** It keeps its picks for the session: the Plan panel's back ("Back to the
+  picks") returns to `plan-select` with the picks kept, and only Clear drops them (with Undo, as every reversible
+  drop). To keep a plan, Save as list (a list keeps its order) or Share (a link to the stops). A separate saved-plan
+  object would be a fourth kind of collection beside lists, pins and To finish, for a job a list already does.
+- **H stays Favorite (Q-39).** Cellars-desktop uses H for Favorite too: one key for one job across the app. A G chord
+  wins within 1 s; outside it, H toggles Favorite with an Undo toast, so a late H after G costs one Undo. Bare L
+  (locate) and C (copy link) sit beside G L and G C the same way and change nothing. F stays unused (L5-22).
+- **The address follows the pin (Q-40).** In `add-found` the address row keeps 350 E Johnson St, Madison, WI: the
+  field the person did not touch does not change. The match is offered in "Already on the map?"; picking it opens that
+  place instead, and nothing is written into the form. The match row has no chevron (D9: it opens no page).
+- **Disabled "Add here"** is the raised fill with ink-3 words (D15), not 40 % opacity.
+- **`list-map-empty` "Add a place"** opens the list's add sheet, as on the phone (Map Q-98), never the new-place dialog.
+- **Town chips** take a 2 px paper rim outside the ring (A74).

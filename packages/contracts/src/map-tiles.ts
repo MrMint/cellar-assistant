@@ -1,0 +1,190 @@
+/**
+ * Places vector tiles and the "In view" list (phase 5A MC-tiles, rulings L18,
+ * L29, L30, L31).
+ *
+ * `MapActor.tile` draws one tile of the `map_points` view (plus the viewer's
+ * own unshared places) as Mapbox Vector Tile bytes; `MapActor.inView` lists and
+ * counts the same places for a bounding box. Both go through one predicate
+ * (`services/actors/src/lib/map-tiles.ts`), so the "In view" count equals the
+ * sum of the cluster counts and points the tiles draw for that box.
+ *
+ * The browser fetches `/api/tiles/places/{z}/{x}/{y}.mvt` (the Next route,
+ * cookie → bearer); the Next route forwards to the api's
+ * `/tiles/places/{z}/{x}/{y}.mvt`, which verifies the JWT as `/graphql` does
+ * and invokes the actor.
+ */
+import type { MapBounds, VisitStatusFilter } from "./search.ts";
+
+export const PLACES_TILE_PATH = "/tiles/places";
+export const TILE_CONTENT_TYPE = "application/vnd.mapbox-vector-tile";
+/** Tiles are per viewer (own places, bands): never a shared cache (L18). */
+export const TILE_CACHE_CONTROL = "private, max-age=60";
+
+/** The two layers a places tile carries. */
+export const PLACES_LAYER = "places";
+export const CLUSTERS_LAYER = "clusters";
+/** MVT extent: tile-local coordinates run 0..TILE_EXTENT. */
+export const TILE_EXTENT = 4096;
+/**
+ * Clusters are drawn at this zoom and below; above it every place is its own
+ * point. 13 is about a neighbourhood on a phone (a 512 px tile spans ~3.6 km
+ * at Madison's latitude), where pins stop overlapping enough to need bubbles.
+ */
+export const CLUSTER_MAX_ZOOM = 13;
+/** A cluster cell is this many tile units square: 8 × 8 cells per tile. */
+export const CLUSTER_CELL = 512;
+/** Deepest zoom a tile request may name. */
+export const TILE_MAX_ZOOM = 22;
+
+/** The filters the map, its tiles and its "In view" list share. */
+export type MapFilters = {
+  /** `places.categories` values, already mapped from item types by the client. */
+  readonly categories?: readonly string[] | null;
+  readonly minRating?: number | null;
+  /** As the client supplied them; reduced by the privacy gate (L31). */
+  readonly tierListIds?: readonly string[] | null;
+  readonly visitStatus?: VisitStatusFilter | null;
+};
+
+export type PlacesTileArgs = MapFilters & {
+  readonly z: number;
+  readonly x: number;
+  readonly y: number;
+};
+
+export type PlacesTileDto = {
+  /** The MVT bytes, base64 (actor invocation carries JSON). */
+  readonly bytes: string;
+  readonly empty: boolean;
+};
+
+export type MapInViewInput = {
+  readonly bounds: MapBounds;
+  readonly filters?: MapFilters | null;
+};
+
+/**
+ * A `places` point feature's properties. `band` is the viewer's own best band
+ * (0–5) across the tier lists they created; `mine` is a place the viewer
+ * created. `reviewStatus` is `approved` except on the viewer's own places
+ * under review, which are always points, never folded into a cluster. A null
+ * property is absent from the feature (MVT has no null).
+ */
+export type PlacePointProps = {
+  readonly id: string;
+  readonly name: string;
+  readonly kind?: string;
+  readonly band?: number;
+  readonly rating?: number;
+  readonly ratingCount: number;
+  readonly photoId?: string;
+  readonly mine: boolean;
+  readonly reviewStatus: string;
+};
+
+/** A `clusters` feature's properties. `id` is unique across tiles. */
+export type ClusterProps = {
+  readonly id: string;
+  readonly count: number;
+};
+
+/* -------------------------------------------------------------------------- */
+/* The request                                                                 */
+/* -------------------------------------------------------------------------- */
+
+const TILE_PATH_RE = /^(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.mvt$/;
+
+export type TileRequestError = { readonly error: string };
+
+const isVisitStatus = (value: string): value is VisitStatusFilter =>
+  value === "visited" || value === "unvisited";
+
+const list = (value: string | null): readonly string[] | null => {
+  if (value === null) return null;
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  return parts.length === 0 ? null : parts;
+};
+
+/**
+ * `{z}/{x}/{y}.mvt` plus the query string → the actor's arguments, or the
+ * reason they are refused. `categories` and `tierListIds` are comma-separated,
+ * `minRating` a number, `visitStatus` `visited` / `unvisited` (either case).
+ */
+export const parsePlacesTileRequest = (
+  tilePath: string,
+  query: URLSearchParams,
+): PlacesTileArgs | TileRequestError => {
+  const match = TILE_PATH_RE.exec(tilePath);
+  if (match === null) return { error: "expected {z}/{x}/{y}.mvt" };
+  const z = Number(match[1]);
+  const x = Number(match[2]);
+  const y = Number(match[3]);
+  if (z > TILE_MAX_ZOOM) {
+    return { error: `zoom must be at most ${TILE_MAX_ZOOM}` };
+  }
+  const side = 2 ** z;
+  if (x >= side || y >= side) {
+    return { error: `tile ${z}/${x}/${y} does not exist` };
+  }
+  const rating = query.get("minRating");
+  let minRating: number | null = null;
+  if (rating !== null && rating !== "") {
+    minRating = Number(rating);
+    if (!Number.isFinite(minRating)) {
+      return { error: "minRating must be a number" };
+    }
+  }
+  const visit = query.get("visitStatus");
+  let visitStatus: VisitStatusFilter | null = null;
+  if (visit !== null && visit !== "") {
+    const lower = visit.toLowerCase();
+    if (!isVisitStatus(lower)) {
+      return { error: "visitStatus must be visited or unvisited" };
+    }
+    visitStatus = lower;
+  }
+  const tierListIds = list(query.get("tierListIds"));
+  if (malformedTierListId(tierListIds) !== null) {
+    return { error: "tierListIds must be uuids" };
+  }
+  return {
+    z,
+    x,
+    y,
+    categories: list(query.get("categories")),
+    minRating,
+    tierListIds,
+    visitStatus,
+  };
+};
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The first `tierListIds` entry that is not a uuid, or null. The gate puts the
+ * ids straight into `inArray(tier_lists.id, …)`, where a malformed one is a
+ * Postgres 22P02 and an unexpected 502, so the tile route and `mapInView` /
+ * `mapBrowse` refuse it at the edge instead (F-11, C-4).
+ */
+export const malformedTierListId = (
+  ids: readonly string[] | null | undefined,
+): string | null => ids?.find((id) => !UUID_PATTERN.test(id)) ?? null;
+
+export const isTileRequestError = (
+  value: PlacesTileArgs | TileRequestError,
+): value is TileRequestError => "error" in value;
+
+/** A tile's WGS-84 bounds (web-mercator tile scheme, y down from the north). */
+export const tileBounds = (z: number, x: number, y: number): MapBounds => {
+  const side = 2 ** z;
+  const lng = (col: number) => (col / side) * 360 - 180;
+  const lat = (row: number) => {
+    const n = Math.PI - (2 * Math.PI * row) / side;
+    return (180 / Math.PI) * Math.atan(Math.sinh(n));
+  };
+  return { west: lng(x), south: lat(y + 1), east: lng(x + 1), north: lat(y) };
+};

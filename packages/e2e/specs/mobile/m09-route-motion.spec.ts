@@ -80,9 +80,12 @@ async function walk(page: Page): Promise<void> {
   await page.goBack();
   await expect(page).toHaveURL(/\/cellars$/);
 
-  await (await bottomNav(page))
-    // The Me tab is the avatar, named "Me" or "Me, 2 friend requests" (f2a).
-    .getByRole("link", { name: /^Me(,|$)/ })
+  // Me is a pushed page with no tab now (RA-18 (1)): the viewer's avatar at
+  // the top of a tab root, named "Me" or "Me, 2 friend requests" (f2a).
+  await page
+    .locator('[data-slot="me-avatar"]')
+    .filter({ visible: true })
+    .first()
     .click();
   await expect(page).toHaveURL(/\/me$/);
 

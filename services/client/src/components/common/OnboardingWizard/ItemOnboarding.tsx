@@ -487,6 +487,10 @@ const ItemOnboardingRun = ({
     if (context.cellarId !== undefined) {
       rememberCapturePrefs({ cellarId: context.cellarId });
     }
+    const landsOn =
+      context.cellarId === undefined
+        ? "/to-finish"
+        : `/cellars/${context.cellarId}/items`;
     const toast = finishLaterToast({
       cellarName,
       resumeHref: resumeHref(
@@ -494,16 +498,22 @@ const ItemOnboardingRun = ({
         itemType,
         context.cellarId,
       ),
+      landsOn,
     });
-    // The form already fired feedback("success") for the save.
-    notify(toast.message, {
-      undo: () => navigate.push(toast.undoHref),
-    });
-    navigate.push(
-      context.cellarId === undefined
-        ? "/needs-details"
-        : `/cellars/${context.cellarId}/items`,
+    // The form already fired feedback("success") for the save. With no
+    // cellar the app lands on To finish itself, so View would go nowhere
+    // (F-35): the toast then has no action.
+    const action = toast.action;
+    notify(
+      toast.message,
+      action === null
+        ? {}
+        : {
+            actionLabel: action.label,
+            undo: () => navigate.push(action.href),
+          },
     );
+    navigate.push(landsOn);
   };
 
   const [backOpen, setBackOpen] = useState(false);
@@ -586,7 +596,7 @@ const ItemOnboardingRun = ({
       onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
       leaveWarning={
         state.matches("form")
-          ? "What you've typed isn't saved. Finish later keeps it in Needs details."
+          ? "What you've typed isn't saved. Finish later keeps it in To finish."
           : undefined
       }
     />

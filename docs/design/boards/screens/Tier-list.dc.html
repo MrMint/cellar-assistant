@@ -19,15 +19,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 /* ---- kit tokens: LIGHT.md § 4 (dark by default; the theme tweak adds .light) --------------- */
 .app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
---ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#f0c5c8;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
 --scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
 --toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
 .app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
---ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#5f949b;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
 --k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
 --scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
---toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#e2dfe8;--note:rgba(255,255,255,.96)}
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
 /* round 4 · Today, refined: today's palette above is unchanged; these are the only new values */
 .app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
 .app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
@@ -288,7 +288,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .sheet-h .tbtn{align-self:center;margin:-8px -10px -8px auto}
 
 .pk{padding:0 16px 16px}
-.pk .scrim-x{background:var(--scrim-pk)}
+/* the quick look's scrim is laid three deep, so the page under its counter and close cannot be read (Q-110) */
+.pk .scrim-x{background:linear-gradient(var(--scrim-pk),var(--scrim-pk)),linear-gradient(var(--scrim-pk),var(--scrim-pk)),var(--scrim-pk)}
 .peek{position:relative;display:flex;flex-direction:column}
 .pk-top{display:flex;align-items:center;justify-content:space-between;height:52px;padding-left:2px;color:var(--on-glass)}
 .pk-ph{position:relative;display:block;height:335px;flex:none;background:var(--raised);border-radius:16px 16px 0 0;overflow:hidden;transform-origin:0 0}
@@ -496,6 +497,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .editing .scroll{bottom:154px}
 .ebar{position:absolute;left:0;right:0;bottom:64px;z-index:6;height:90px;display:flex;flex-direction:column;gap:8px;padding:8px 16px 10px;background:var(--card);border-top:1px solid var(--edge)}
 .ebar .sq{width:52px}
+.ebar .eb-done{flex:none;padding:0 16px}
 .toast.lift{bottom:170px}
 .pv{display:flex;align-items:center;gap:12px;min-height:48px}
 .pv-t{display:flex;flex-direction:column;gap:1px;min-width:0}
@@ -649,7 +651,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .toast.col-l{left:48px}
 /* N-31 · the list's actions sit in a docked bar the list ends above. KIT buttons: 44 px, r8, one primary. */
 .dock{justify-content:flex-start;gap:8px}
-.dk{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.dk{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;color:var(--ink);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
 .dk .ic{color:var(--ink-3)}
 .dk:active{transform:scale(.96)}
 .dk.on{background:var(--sel)}
@@ -767,7 +769,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .sheet{max-height:778px;padding-bottom:34px}
 .scrub,.filtered .scrub,.scr-l .scrub{bottom:166px}
 /* §3 compact bar: once the title has scrolled away, 44 px under the status bar, bg at 92% with a blur */
-.cbar{position:absolute;left:0;right:0;top:0;z-index:7;height:98px;display:flex;align-items:center;gap:4px;padding:54px 4px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.cbar{position:absolute;left:0;right:0;top:0;z-index:7;height:98px;display:flex;align-items:center;gap:4px;padding:54px 4px 0;background:var(--bg)}
 .cbar .back{color:var(--ink)}
 .cb-t{flex:1;min-width:0;text-align:center;font-size:17px;line-height:22px;font-weight:var(--w-med)}
 .list .sec-h{top:44px}
@@ -778,7 +780,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .bar{position:static;box-shadow:none;padding-top:0}
 .bar:not(:has(.frow)){display:none}
 .lp-find{display:flex;gap:8px;padding:4px 16px 8px}
-.tools .strip{flex:1}
+.tools .strip{flex:none;width:calc(100% - 110px)}
+.tx2 .tools .strip{width:calc(100% - 150px)}
+.tools .sortb{flex:1}
 .tools .sortb{width:auto;min-width:0;padding:0 10px 0 12px;gap:4px}
 .tools .sortb .ic{color:var(--ink-2)}
 /* §2 rows · a ranked row: the rank tile leads, the name wraps to two lines, a quiet chevron ends it */
@@ -793,7 +797,11 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .rowt .rmain{min-height:60px}
 .rowt .rtx{padding:var(--s2) var(--s3)}
 .rl>.t-head.rnm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:normal;flex:1;min-width:0;font-weight:var(--w-reg);font-size:17px;line-height:22px}
-.rl .crown{color:var(--gold);flex:none;margin-right:-4px}
+/* The owner's #1 wears the crown on its rank tile (Q-108): a gold crown on a pill of the row's own fill, centred on the tile's top edge. Never on the meta line. */
+.rtile{position:relative}
+.rtile .rcrown{position:absolute;top:-11px;left:50%;width:26px;height:16px;margin-left:-13px;border-radius:8px;background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center}
+.rtile .rcrown .ic{width:16px;height:16px}
+.rowt.pressed .rcrown,.rowt:has(>.rmain:active) .rcrown{background:var(--raised)}
 .rchev{width:16px;height:16px;flex:none;align-self:center;margin-right:var(--s4);color:var(--ink-3)}
 .rowt .rph+.rtx,.rowt .rtile+.rtx{padding-left:var(--s3)}
 /* a row you came to, or picked up in Edit order: sel with an ink ring, never the focus ring's teal (L4-18) */
@@ -808,7 +816,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .lm-row .t-body{flex:1}
 .lm-row:active{background:var(--raised)}
 .lm-row{position:relative}
-.lm-row+.lm-row::before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--edge)}
+.lm-row+.lm-row::before{content:"";position:absolute;left:52px;right:16px;top:0;height:1px;background:var(--edge)}
 /* §2 picker rows: a 22 px radio, act fill and a white check when picked */
 .rad{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .rad.box{border-radius:var(--r-m)}
@@ -834,8 +842,8 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .tx2 .rtile{width:56px;height:56px;font-size:26px;line-height:32px}
 .tx2 .rowt+.rowt::before{left:80px}
 .tx2 .tools .t-head,.tx2 .dk .t-head,.tx2 .hdr .t-cap{font-size:24px;line-height:30px}
-.tx2 .tabs .t-micro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.tx2 .tabs{height:98px}
+.tx2 .tabs .t-micro{font-size:16px;line-height:18px;text-align:center;white-space:normal;max-width:100%}
+.tx2 .tabs{height:110px}
 .tx2 .list .sec-h{flex-wrap:wrap;row-gap:0}
 .tx2 .dock{height:auto;min-height:56px;flex-wrap:wrap;padding:8px 16px}
 /* the first band sits close under the tools row */
@@ -865,6 +873,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .tabs .tab.on .t-micro{font-weight:700}
 .plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .plus:active{background:var(--sel)}
+.fchip .dot{width:4px;height:16px;border-radius:1px}
 /* lp:end */
 /* this board only */
 [data-off="true"]{opacity:.4;cursor:default}
@@ -875,6 +884,15 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 .pt-t h1{font-size:34px;line-height:38px;letter-spacing:-.025em}
 .pk-body .pt-t .t-title{font-size:26px;line-height:30px}
 .rk.big.t-title{font-size:24px;line-height:28px}
+/* ==== sweep1 (2026-12-06): Q-16 lit tab, D15 disabled, D20 busy ==== */
+/* Q-16: the lit tab wears the selection standard, sel fill and a 1 px ink ring (kit-rules tab-bar) */
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+/* D15: a disabled control is never an opacity. Buttons with a fill or an outline take the raised fill and an ink-3 label; segments, tools and text keep their ground and go ink-3 */
+.seg[disabled],.vbtn[disabled],.tools .vbtn.off,.strip .seg.off,.way[aria-disabled="true"],[data-off="true"],.seg[disabled]:active,.vbtn[disabled]:active,.tools .vbtn.off:active,.strip .seg.off:active,.way[aria-disabled="true"]:active,[data-off="true"]:active{opacity:1;color:var(--ink-3)}
+.solid[disabled],.sq[disabled],.btn[data-off="true"],.solid[disabled]:active,.sq[disabled]:active,.btn[data-off="true"]:active{opacity:1;background:var(--raised);border-color:transparent;color:var(--ink-3);box-shadow:none;transform:none}
+/* O-4 (sweep1): a link that only opens a page or a sheet is ink text with a chevron, never teal */
+.tbtn.nav{color:var(--ink);gap:4px}
+.tbtn.nav .ic{color:var(--ink-3)}
 </style>
 </helmet>
 
@@ -913,7 +931,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <button class="seg {{tab2.rankCls}}" aria-pressed="{{tab2.rankOn}}" onClick="{{tab2.rank}}"><span class="t-head">Ranked</span></button>
 <button class="seg {{tab2.insCls}} {{head.offCls}}" aria-pressed="{{tab2.insOn}}" aria-disabled="{{head.off}}" aria-describedby="lp-why" onClick="{{tab2.ins}}"><span class="t-head">Insights</span></button>
 </div>
-<sc-if value="{{sort.show}}" hint-placeholder-val="{{true}}"><button class="sortb" aria-label="{{sort.aria}}" aria-haspopup="dialog" onClick="{{openSort}}"><span class="t-head">{{sort.short}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
+<sc-if value="{{sort.show}}" hint-placeholder-val="{{true}}"><button class="sortb" aria-label="{{sort.aria}}" aria-haspopup="dialog" aria-disabled="{{sort.off}}" data-off="{{sort.off}}" aria-describedby="lp-why" onClick="{{sort.tap}}"><span class="t-head">{{sort.short}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></sc-if>
 </div>
 <span class="vh" id="lp-why">{{head.why}}</span>
 </div>
@@ -965,6 +983,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <span class="disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span>
 <p class="t-head">Nothing ranked yet</p>
 <button class="btn solid t-head" style="flex: none; padding: 0 16px" onClick="{{openAdd}}">{{bare.add}}</button>
+<button class="btn ghost t-head" style="flex: none; padding: 0 16px" onClick="{{bare.fromRated}}">Add from what you’ve tasted</button>
 </div>
 </sc-if>
 <!-- lp-bare:end -->
@@ -979,11 +998,11 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="8">
 <article class="rowt {{b.cls}}" data-id="{{b.did}}">
 <a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}" onPointerDown="{{b.down}}" onPointerMove="{{hold.move}}" onPointerUp="{{hold.end}}" onPointerCancel="{{hold.end}}" onPointerLeave="{{hold.end}}" onContextMenu="{{hold.menu}}">
-<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}</span>
+<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}<sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
 <sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{false}}"><span class="rph"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></span></sc-if>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
-<span class="rl"><sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
 <svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
 </a>
@@ -996,10 +1015,10 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="8">
 <article class="rowt erow {{b.pickCls}}" data-id="{{b.did}}">
 <button class="rmain emain" aria-pressed="{{b.picked}}" aria-label="{{b.editAria}}" onClick="{{b.pick}}">
-<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}</span>
+<span class="rtile {{b.rk.kCls}} {{b.rk.nCls}}" aria-hidden="true">{{b.rk.text}}<sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
-<span class="rl"><sc-if value="{{b.rk.top}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="{{b.rk.fill}}"></path><path d="{{b.rk.line}}"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
 <span class="egrip" aria-hidden="true"><svg class="ic s24" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"></path></svg></span>
 </button>
@@ -1051,7 +1070,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <div class="nx-ai" role="status" aria-label="{{ins.loadText}}"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg><span class="t-micro muted num">{{ins.loadText}}</span></span><span class="skb sk" style="width: 72%; height: 22px" aria-hidden="true"></span><span class="skb sk" style="width: 100%; animation-delay: 90ms" aria-hidden="true"></span><span class="skb sk" style="width: 64%; animation-delay: 180ms" aria-hidden="true"></span></div>
 </sc-if>
 <sc-if value="{{ins.off}}" hint-placeholder-val="{{false}}">
-<div class="rhead"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM3 3l18 18"></path></svg><span class="t-micro muted">AI is off</span></span><button class="tbtn t-head" style="margin: -12px -10px -12px 0" onClick="{{ins.settings}}">Settings</button></div>
+<div class="rhead"><span class="aiby"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM3 3l18 18"></path></svg><span class="t-micro muted">AI is off</span></span><button class="tbtn t-head nav" style="margin: -12px -10px -12px 0" onClick="{{ins.settings}}">Settings<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div>
 <h2 class="t-title num">{{nx.total}}</h2>
 </sc-if>
 <sc-if value="{{ins.none}}" hint-placeholder-val="{{false}}">
@@ -1103,10 +1122,10 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{nx.best}}" as="b" hint-placeholder-count="5">
 <article class="rowt">
 <a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}">
-<span class="rtile {{b.kCls}} {{b.nCls}}" aria-hidden="true">{{b.rank}}</span>
+<span class="rtile {{b.kCls}} {{b.nCls}}" aria-hidden="true">{{b.rank}}<sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
-<span class="rl"><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><svg class="ic s16 crown" viewBox="0 0 24 24" aria-hidden="true"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></sc-if><span class="t-cap sub num line1">{{b.meta}}</span></span>
+<span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span></span>
 </span>
 <svg class="ic rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
 </a>
@@ -1233,7 +1252,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <button class="sq" aria-label="Move up one" aria-disabled="{{eb.noUp}}" data-off="{{eb.noUp}}" onClick="{{eb.up}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg></button>
 <button class="sq" aria-label="Move down one" aria-disabled="{{eb.noDown}}" data-off="{{eb.noDown}}" onClick="{{eb.down}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
 <button class="btn ghost t-head" onClick="{{eb.move}}">Move to band…</button>
-<button class="sq" aria-label="Put it down" onClick="{{eb.drop}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></button>
+<button class="btn solid t-head eb-done" onClick="{{eb.drop}}">Done</button>
 </div>
 </sc-if>
 </div>
@@ -1353,7 +1372,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 </div>
 <sc-if value="{{pk.hasSummary}}" hint-placeholder-val="{{false}}"><p class="t-body sub q3">{{pk.summary}}</p></sc-if>
 <div class="pk-lv">
-<span class="pk-l t-body num line1" style="flex: 1">{{pk.dist}}</span>
+<sc-if value="{{pk.hasDist}}" hint-placeholder-val="{{false}}"><span class="pk-l t-body num line1" style="flex: 1">{{pk.dist}}</span></sc-if>
 <button class="btn ghost t-head" style="flex: none; padding: 0 10px; gap: 6px" onClick="{{pk.directions}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9zM9.5 14v-3h5M12.5 8.5l2 2.5-2 2.5"></path></svg>Directions</button>
 </div>
 <div class="acts">
@@ -1401,7 +1420,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 </div>
 </div>
 </sc-for>
-<button class="btn solid t-head" style="flex: none" onClick="{{closeSheet}}">{{flt.showText}}</button>
+<button class="btn {{flt.showCls}} t-head" style="flex: none" onClick="{{closeSheet}}">{{flt.showText}}</button>
 </div>
 </section>
 </div>
@@ -1422,7 +1441,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 </div>
 <sc-if value="{{edit.show}}" hint-placeholder-val="{{true}}">
 <span class="rule" aria-hidden="true" style="margin: 8px 0"></span>
-<button class="way" aria-disabled="{{edit.off}}" aria-describedby="lp-why-edit" onClick="{{edit.go}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"></path></svg><span class="t-body">Edit order</span><svg class="ic s20 go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button class="way" aria-disabled="{{edit.off}}" aria-describedby="lp-why-edit" onClick="{{edit.go}}"><svg class="ic s24 lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"></path></svg><span class="t-body">Edit order</span></button>
 <span class="t-cap way-why" id="lp-why-edit">{{edit.why}}</span>
 </sc-if>
 </div>
@@ -1582,7 +1601,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["ranked","loading","empty","error","filter","filtered","filter-none","insights","scrubbing","arrange","filter-off","insights-2","insights-3","insights-4","empty-insights","ranked-pressed","search","scrolled","list-menu","edit-order","edit-moving","moved","quick-look","large-text"],"default":"ranked"},"scrub":{"editor":"enum","options":["left","right"],"default":"left"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["ranked","loading","empty","error","filter","filtered","filter-none","insights","scrubbing","arrange","filter-off","insights-2","insights-3","insights-4","empty-insights","ranked-pressed","search","search-results","scrolled","list-menu","edit-order","edit-moving","moved","quick-look","large-text"],"default":"ranked"},"scrub":{"editor":"enum","options":["left","right"],"default":"left"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement on this board is timed here (the combined board's constants, plus `nudge`).
 // Durations are milliseconds; `slow` multiplies all of them. Only transform and opacity are
 // ever animated, and with "reduce motion" on nothing moves at all.
@@ -1925,6 +1944,7 @@ const TRY = nxTry(PLACES, NEARBY); // [a nearby place, the ranked place it is li
 // Measured with scratch/rv-lists-measure.mjs at 390 wide: how far down the page each scrolled step sits.
 const PRE = { scrubbing: 2706, 'insights-2': 724, 'insights-3': 1124, 'insights-4': 1746, scrolled: 1100 };
 const HOLD_AT = 40; // the scrubbing step holds the list at its 41st row
+const AT0 = { scrolled: 15 }; // a pre-scrolled step's first row in view (scrolled: #16), where its thumb sits
 class Component extends DCLogic {
 constructor() {
 super(...arguments);
@@ -2124,7 +2144,9 @@ x.order = o; x.editing = true; x.picked = ids[4];
 x.toast = { text: 'Moved to #4 · ' + this.bandOf(5).word, actText: 'Undo', hasAct: true, act: () => { this.setState({ toast: null, order: this.firstOrder() }); } };
 }
 if (show === 'quick-look') x.peek = ids[1];
-return Object.assign(x, { f: f, bands: bands, sheet: sheet, tab: tab, scrub: scrub, pre: PRE[show] || 0, at: scrub ? scrub.i : 0 });
+// A typed query: "tap" matches 8 places across four bands; each keeps its list rank (Q-75).
+if (show === 'search-results') { x.srch = true; x.q = 'tap'; }
+return Object.assign(x, { f: f, bands: bands, sheet: sheet, tab: tab, scrub: scrub, pre: PRE[show] || 0, at: scrub ? scrub.i : (AT0[show] || 0) });
 }
 
 componentDidUpdate(prevProps) {
@@ -3083,7 +3105,7 @@ const crowd = this.crowd(p);
 pk = {
 cls: s.peekOut ? 'out' : '', title: p.name,
 pos: (i + 1) + ' of ' + flat.length + ' · ' + (grp ? grp.label : (s.editing || !isRank ? 'Ranking' : sortDef.label)),
-glyph: this.glyph(p.cat), photo: p.photo, hasPhoto: !!p.photo, noPhoto: !p.photo, closed: p.closed,
+glyph: GLYPH.pin, photo: p.photo, hasPhoto: !!p.photo, noPhoto: !p.photo, closed: p.closed,
 meta: this.word(p.cat) + ' · ' + this.town(p),
 saved: !!s.saved[pid], saveCls: s.saved[pid] ? 'on' : '',
 save: () => { const was = !!s.saved[pid]; this.setState({ saved: Object.assign({}, s.saved, { [pid]: !was }) }); this.say(was ? 'Removed from Favorites' : 'Added to Favorites'); },
@@ -3092,7 +3114,7 @@ bandAria: '#' + R.rank[pid] + ', ' + this.bandOf(R.band[pid]).word + ': change t
 openBand: () => { this.openBand(pid); },
 hasCrowd: !!crowd, crowd: crowd, reviewsB: this.revB(p),
 hasSummary: !!p.summary, summary: p.summary,
-dist: this.fromHome(p),
+dist: this.hasKm(p) ? this.fromHome(p) : '', hasDist: this.hasKm(p),
 noPrev: i <= 0, noNext: i >= flat.length - 1,
 prev: () => { if (i > 0) this.peekGo(flat[i - 1], -1); },
 next: () => { if (i < flat.length - 1) this.peekGo(flat[i + 1], 1); },
@@ -3114,7 +3136,7 @@ const visited = !!s.visited[gid];
 const placed = (this.added && this.added[gid]) || p.placedOn;
 pg = {
 title: p.name, meta: [p.cat].concat(p.also).map((c) => this.word(c)).join(' · ') + (p.price ? ' · ' + '$$$$'.slice(0, p.price) : ''),
-glyph: this.glyph(p.cat), photo: p.photo, hasPhoto: !!p.photo, noPhoto: !p.photo, closed: p.closed,
+glyph: GLYPH.pin, photo: p.photo, hasPhoto: !!p.photo, noPhoto: !p.photo, closed: p.closed,
 saved: saved, saveCls: saved ? 'on' : '',
 save: () => { this.setState({ saved: Object.assign({}, s.saved, { [gid]: !saved }) }); this.say(saved ? 'Removed from Favorites' : 'Added to Favorites'); },
 head: 'Your rank',
@@ -3448,7 +3470,7 @@ setApp: this.setApp, setScroller: this.setScroller, setListEl: this.setListEl, s
 sc: sc, anyBand: showFilt,
 flt: {
 row: showFilt, on: fOn, any: fOn.length > 0, none: !fOn.length, n: String(fOn.length), count: ids.length + ' of ' + total, count2: ids.length + ' of ' + places(total),
-groups: fGroups, showText: 'Show ' + places(ids.length), dkCls: fOn.length ? 'on' : '', dkAria: 'Filter' + (fOn.length ? ', ' + fOn.length + ' on' : '')
+groups: fGroups, showText: fOn.length ? 'Show ' + places(ids.length) : 'Done', showCls: fOn.length ? 'solid' : 'ghost', dkCls: fOn.length ? 'on' : '', dkAria: 'Filter' + (fOn.length ? ', ' + fOn.length + ' on' : '')
 },
 hasFilter: s.sheet === 'filter', openFilter: this.openFilter, clearF: this.clearF,
 setPageRoot: this.setPageRoot, setPageEl: this.setPageEl, setPeekEl: this.setPeekEl, setToastEl: this.setToastEl,
@@ -3477,7 +3499,7 @@ srch: { show: isRank && ready && !isBare && (s.srch || !!s.q) },
 cb: { show: !!s.compact && ready && !gid },
 lm: { show: s.sheet === 'lmenu', map: (e) => { if (e && e.preventDefault) e.preventDefault(); this.shut(); this.go.onMap(); }, share: () => { this.openShare(); }, details: () => { this.openSheet('details', { draft: { name: s.list.name, about: s.list.about, privacy: s.list.privacy } }, true); } },
 q: s.q, hasQ: !!s.q, onQ: this.onQ, clearQ: this.clearQ,
-sort: { show: !s.editing && isRank, short: sortDef.short, aria: 'Arrange: ' + sortDef.label + (anyBand ? ', some bands hidden' : '') },
+sort: { show: !s.editing && isRank && !isBare, short: sortDef.short, aria: 'Arrange: ' + sortDef.label + (anyBand ? ', some bands hidden' : ''), off: !ready, tap: ready ? this.openSort : this.noop },
 sorts: SORTS.map((x) => ({ label: x.label, on: s.sort === x.key, cls: s.sort === x.key ? 'on' : '', pick: () => { this.settleNext = true; this.shut({ sort: x.key }); } })),
 isRank: isRank, isIns: isIns, isLoading: isLoading, isError: isError, isBare: isBare,
 skel: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ delay: (i * this.M.skeletonGap) + 'ms', w: [132, 168, 120, 180, 150, 104, 140, 160][i] + 'px' })),
@@ -3486,7 +3508,7 @@ isEmpty: isEmptyNow,
 empty: { text: emptyText, byFilter: anyBand, bySearch: !anyBand, add: () => { this.openSheet('add', { addQ: qt, addPick: null }); } },
 hasEnd: ready && !isBare && isRank && secs.length > 0,
 endNote: (filtered ? ids.length + ' of ' + total + ' places' : total + ' places') + (this.firstIds.some((id) => this.hasKm(this.byId[id])) ? ' · distances from ' + HOME : '') + (filtered ? '' : ' · updated ' + this.date(s.list.updated || LIST.updated).replace(/, \d{4}$/, '')),
-ins: ins, nx: nx, tn: tn, dock: dock, bare: { add: 'Add a place' }, edit: edit, pre: s.pre ? '-' + s.pre + 'px' : '0',
+ins: ins, nx: nx, tn: tn, dock: dock, bare: { add: 'Add a place', fromRated: this.openAdd }, edit: edit, pre: s.pre ? '-' + s.pre + 'px' : '0',
 editing: !!s.editing && isRank, eb: eb,
 hasPage: !!gid, pg: pg, menu: menu,
 hasPeek: !!pid, pk: pk,

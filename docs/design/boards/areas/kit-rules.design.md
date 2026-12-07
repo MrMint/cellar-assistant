@@ -1,5 +1,36 @@
 # kit-rules · design note (round A, part K)
 
+## Phase 5 (c) round (2026-12-06)
+
+This section rules over everything below it.
+
+- **Lit tab (Q-16).** The lit tab's `sel` pill now carries a 1 px inset `ink` ring, the
+  selection standard every chip and segment uses, and its label is 700. The pill alone parted
+  from the bar at about 1.5:1, so in light it nearly vanished; the ring holds well over 3:1 in
+  both themes. Every board that copies this bar takes the ring in the sweep.
+- **Band scale (Q-17), kept.** The Bad end (`band-1`, salmon `#e8615a`) stays. It is the end of a
+  ramp, always on a numbered tile with the band word on the meta line, never a heart's shape or a
+  colour alone; the heart is `#fe0000` / `#e0001b`, a glyph. The values are the app's tokens
+  (`--ca-band-*`), so a change would be a token change, not a board one.
+- **Busy button (D20), new state `busy-button`.** At rest: one solid and its outline sibling. Busy:
+  the primary keeps its fill and width and reads its verb in -ing after a 16 px arc in the label's
+  ink (`Save` → `Saving`, `Add a bottle` → `Adding`, `Send 2 pages` → `Sending`); its siblings are
+  disabled in the D15 look; `aria-busy="true"` on the primary, `aria-disabled` on the siblings.
+  Disabled (D15): `raised` fill, `ink-3` words, never an opacity. Needs a manifest step (route null).
+- **Rank text is `#n` (RA-19(7)).** Rank tiles read `#10`, `#86`, `#106`; `#106` drops to 13/16.
+- **A cellar counts bottles (D18, L7).** Every cellar count line reads `27 bottles · 5 open`,
+  whatever the kinds in it (`Coffee & Tea Drawer` is `24 bottles · 4 open`). The item page's
+  `Your bottles` / `Your bags` and the nouns table keep the kind's unit.
+- **What the renders show now** (replaces the stale lines in the history below):
+  - `meta-bar`: back chevron, `Home Cellar` 28/32 light with `27 bottles · 5 open` under it, `Edit`
+    and the Tiles/Rows switch at the right; the search field with `A–Z` sort; the `Open` chip
+    (`5 Open`) and the type strip (`27 All`, `3 Beer`, `21 Wine`, `2 Spirit`, `1 Tea`), all outlined.
+    Tiles are 300 px, the photo filling the tile with the caption on a fade; no-photo tiles are a
+    raised well with the 64 px kind glyph and no words (D19: no "No photo" line).
+  - Rows are about 64 px: a 40 px well or rank tile, a 17/22 name, one meta line, the chevron.
+  - Me avatar: a 32 px disc; the badge is an `ink` disc with a `bg` digit (`1`, `9+`, or none) at its
+    top right, inside a 44 × 44 target.
+
 ## Round 8 (2026-12-06): safe-area frame, row rule, tab bar, Me avatar, activity row
 
 Every state now draws the 54 px status bar and the 134×5 home indicator; the page sits between.
@@ -11,7 +42,7 @@ rules.
 - **meta-cards (L1-21):** the Edit button nested inside the cellar card is gone; the card is one
   link. Edit moves to the cellar page (Cellars-Shelves draws it). One tap deeper; flagged.
 - **meta-rows (L1-01, L4-04, L4-05):** every row is a page link with a 16 px `ink-3` chevron. A
-  ranked place leads with its 40×40 r4 rank tile (number only) and its meta line ends with the band
+  ranked place leads with its 40×40 r4 rank tile (`#n`, RA-19(7)) and its meta line ends with the band
   word; round 7's `#n` chip at the end of the name is gone. Unranked places keep their glyph well.
   Separators are 1 px `edge`, inset to the text column (64 px).
 
@@ -104,8 +135,8 @@ Board-only specimen classes: `.trow`, `.kv`, `.lgrid`, `.drow`, `.capn`, `.act-t
 ## What the renders showed (390×844, scale 1, each state once per theme)
 
 - `meta-cards`, dark and light: "Yours 8" with the count beside the heading. Home Cellar reads
-  "27 items · 5 open" then "3 beers · 21 wines · 2 spirits · 1 tea"; Lake House Fridge has four name plates,
-  none cut at the sides, and "With Maya Chen · 13 items"; Maya's Wine Rack has the 32 px avatar beside
+  "27 bottles · 5 open" (was "27 items") then "3 beers · 21 wines · 2 spirits · 1 tea"; Lake House Fridge has four name plates,
+  none cut at the sides, and "With Maya Chen · 13 bottles"; Maya's Wine Rack has the 32 px avatar beside
   "Maya Chen · 6 bottles · 1 open" and "Wine". All cards are the same height. The fourth card runs under the
   fold, as a list does.
 - `meta-bar`, dark and light: Open chip "5 / Open" and segments "27 All, 3 Beer, 21 Wine, 2 Spirit, 1 Tea",
@@ -115,8 +146,8 @@ Board-only specimen classes: `.trow`, `.kv`, `.lgrid`, `.drow`, `.capn`, `.act-t
   unrated tile shows empty stars, no score.
 - `meta-rows`, dark and light: every name is one line; the 92-character wine name ends in an ellipsis.
   Stars sit at the right end of the meta line on rated items only. "Division Street Whiskey Club" fits beside
-  "#59". Cellar rows read "52 bottles" and "24 bags · 4 open"; the list reads "Friends · 113 places".
-- `nouns`, dark and light: seven table rows; ten cellar lines from "Empty" to "24 bags · 4 open";
+  "#59". Cellar rows read "52 bottles" and "24 bottles · 4 open" (D18); the list reads "Friends · 113 places".
+- `nouns`, dark and light: seven table rows; ten cellar lines from "Empty" to "24 bottles · 4 open";
   "Your bottles 4" and "Your bags 2".
 - `labels`, dark and light: all labels on one line each; "Jun 16, 2024" is the only date with a year.
 

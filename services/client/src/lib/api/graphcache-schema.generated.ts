@@ -4491,6 +4491,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "toFinishReason",
+            type: { kind: "ENUM", name: "ToFinishReason" },
+          },
+          {
             name: "updatedAt",
             type: {
               kind: "NON_NULL",
@@ -5022,6 +5026,55 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "MapEntry" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapInViewConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MapInViewEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapInViewEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MapPlace" },
             },
           },
         ],
@@ -6595,6 +6648,91 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "PlaceCard",
+        fields: [
+          { name: "address", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "categories",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "String" },
+                },
+              },
+            },
+          },
+          {
+            name: "id",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "isFavorite",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "location",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "LngLat" },
+            },
+          },
+          { name: "myBand", type: { kind: "SCALAR", name: "Int" } },
+          {
+            name: "name",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "onListsCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          { name: "photoUrl", type: { kind: "SCALAR", name: "String" } },
+          { name: "primaryCategory", type: { kind: "SCALAR", name: "String" } },
+          { name: "rating", type: { kind: "SCALAR", name: "Float" } },
+          {
+            name: "ratingCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          { name: "yourRank", type: { kind: "OBJECT", name: "PlaceCardRank" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "PlaceCardRank",
+        fields: [
+          {
+            name: "listId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "listName",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "of",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "rank",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "PlaceEnrichment",
         fields: [
           {
@@ -7496,6 +7634,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "UNION", name: "QueryMapBrowseResult" },
             },
           },
+          {
+            name: "mapInView",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "QueryMapInViewResult" },
+            },
+          },
           { name: "me", type: { kind: "OBJECT", name: "Viewer" } },
           {
             name: "menuScan",
@@ -7601,6 +7746,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "QueryPlaceResult" },
+            },
+          },
+          {
+            name: "placeCard",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "QueryPlaceCardResult" },
             },
           },
           {
@@ -7735,6 +7887,17 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "QueryTierListResult" },
             },
+          },
+          {
+            name: "toFinish",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "QueryToFinishResult" },
+            },
+          },
+          {
+            name: "toFinishCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
             name: "user",
@@ -8004,6 +8167,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "QueryMapInViewResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "MapInViewConnection" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "QueryMenuScanResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -8143,6 +8318,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "ItemOnboardingConnection" },
           { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "QueryPlaceCardResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "PlaceCard" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
@@ -8391,6 +8578,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "TierList" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "QueryToFinishResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ToFinishConnection" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
@@ -12534,6 +12733,55 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "OBJECT", name: "TierListTryNext" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ToFinishConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "ToFinishEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ToFinishEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ItemOnboarding" },
             },
           },
         ],

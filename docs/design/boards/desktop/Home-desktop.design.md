@@ -8,6 +8,14 @@ dialog** (`keys`).
 - **Phone sources:** `screens/Landing`, `areas/Shell-Home`, `areas/kit-rules`.
 - **Cast:** fixture `full`, viewed as test@test.com; `home-empty` uses `first-run`.
 
+## Round (c) (2026-12-06)
+
+- The offline strip spans the whole content column; each column keeps its own failed row (Near's "Couldn't load places").
+- Me's recap is November: on 2026-12-06 the latest recap is the last finished month. The app's "December" is the side to fix.
+- Search: no chips in the popover before a query; Items 5 (Old Bourbon Whiskey, rated and not owned, is a match); no "Lists 0" tab (D5); loading keeps the All chip; nothing found has no second line.
+- Activity rows: eyebrow is who and the verb; place, cellar or list after the day on the meta line.
+- Open tiles with no photo: one 64 px kind glyph, no name (KIT, A142). Spinners are an arc on a faint track ring.
+
 ## Which state draws what
 
 | State | Draws |
@@ -23,9 +31,9 @@ dialog** (`keys`).
 | home-drop | A label photo dragged over Home: the content is a drop zone, "Drop to read the label", "Into Home Cellar" |
 | home-empty | First run: "Start with one item" and Add an item; "Where are you?" with At Home Cellar and Pick a place; Invite a friend |
 | home-loading | Skeletons in both columns |
-| home-offline | The offline strip. To finish waits for a connection; Activity and Open come from cache; Near failed, with Try again |
+| home-offline | The offline strip across the content column (both columns). To finish waits for a connection; Activity and Open come from cache; Near failed, with Try again |
 | me | The Me hub: profile and 4 counts, then 3 columns. Friends: Lena's request with Accept, 3 friends, Theo's "Request sent", Invite a friend. Your taste. Account, with Sign out. Me is current in the rail |
-| me-signout | The sign-out confirm (440) |
+| me-signout | Sign out pressed: it signs out at once, with no confirm (RA-20); the button reads "Signing out" while it goes |
 | search-pop | Home with the header field focused and the search popover (440): Search in chips, Recent with Clear, Photo and Scan, the Return and Esc hints |
 | search | /search?q=whiskey: Look in tabs with counts; Items, Places, Recipes and Makers. The first item is selected and shown in the detail pane (440) |
 | search-none | "Nothing called "cognac"", Add it |
@@ -131,7 +139,7 @@ dialog** (`keys`).
 | Me: Lena's request, Accept, friends, Invite a friend | Me's Friends column. It adds the friends and Theo's sent request |
 | Me: Accept busy | Not drawn: the same button with a spinner and aria-busy (Shell-Home "Me, accepting") |
 | Me: Taste profile, Your recap, Stamps | Me's Your taste column |
-| Me: Settings, Edit profile, Sign out → confirm | Me's Account column; me-signout |
+| Me: Settings, Edit profile, Sign out | Me's Account column; me-signout (no confirm, RA-20) |
 | ＋ → Capture with a context chip | The rail's Add (N) → Capture (Add-desktop) |
 | To finish reading toast "Your wine label is read · View" | The same toast, 460, centred on the content; not drawn here |
 | Tab bar | The rail |
@@ -183,7 +191,7 @@ kind chips, and pull to refresh.
   - Invite a friend opens the share dialog; See all goes to Friends.
   - Taste profile, Your recap, Stamps, Settings and Edit profile go to their pages. A count goes
     to its list.
-  - Sign out opens the confirm; Cancel or Esc goes back.
+  - Sign out signs out at once (RA-20) and lands on the sign-in page.
 
 ## Accessibility
 
@@ -208,7 +216,7 @@ kind chips, and pull to refresh.
 | Friend's bookmark | button | "Save … to Want to try" | adds; Undo toast |
 | Open tile heart | button, aria-pressed | "Add … to favorites" | toggles; Undo toast |
 | Accept | button | "Accept Lena Okafor" | aria-busy, then "Lena Okafor is a friend" |
-| Sign out | button, aria-haspopup=dialog | "Sign out" | opens the confirm (alertdialog) |
+| Sign out | button | "Sign out" | signs out; aria-busy while "Signing out" |
 | Keys dialog | dialog, aria-modal, labelled "Keys" | — | Esc closes; focus returns |
 | Drop zone | the content region, with a live region | "Drop to read the label" | announced once, on drag-enter |
 | Try again | button | "Try again" | aria-busy while it retries |
@@ -296,3 +304,10 @@ These are the phone board's controls at desktop size, each named in the Doors an
 - the label-read toast;
 - the check-in dialog from the pane;
 - Search with the Places tab picked.
+
+## Phase 5 desktop sweep (c-add)
+
+- See all, and Near's Map, are ink navigation text with an `ink-3` chevron (O-4), not teal.
+- A disabled pager button (Open's ‹) is `raised` with an `ink-3` glyph (D15), not 40% opacity.
+- Rail: a pressed item fills its 56×32 pill `sel`, not the whole item (D6, as on the other desktop boards).
+- Tokens: `--dng` dark, and `--act` and `--skel` light, take the app's values (5A).

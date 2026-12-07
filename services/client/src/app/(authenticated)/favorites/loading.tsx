@@ -5,7 +5,7 @@ export default function Loading() {
   return (
     <ListPageShell
       label="loved drinks"
-      title="Loved"
+      title="Favorites"
       controls={["segment", "chips"]}
       body="tiles"
     />

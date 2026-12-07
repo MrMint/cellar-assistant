@@ -41,7 +41,9 @@ const { encode } = await import("uqr");
 const { QrCode, qrMatrix, qrPath } = await import("./QrCode");
 const { closeTopOnEscape, openLayers, resetLayers, useOverlayLayer } =
   await import("./layers");
-const { handleAppKey, KEY_ROWS } = await import("./app-keys");
+const { handleAppKey, ANYWHERE_KEYS, CHORD_WINDOW_MS, addPageKeys, useAppKey } =
+  await import("./app-keys");
+const { KeysList } = await import("./KeysDialog");
 const { ShareSheetBody } = await import("./ShareSheet");
 const { notify, pauseToasts, dismissNotification } = await import("../notify");
 const { tallSheetOpen } = await import("../Toaster");
@@ -203,21 +205,66 @@ describe("app keys", () => {
     resetLayers();
   });
 
-  test("G chords go to their tab, G O opens More", () => {
+  test("G chords go to their tab (RA-20); G O, More's, is gone", () => {
     const chord = { armed: false };
     assert.equal(handleAppKey(key("g"), actions, chord), true);
     assert.equal(handleAppKey(key("l"), actions, chord), true);
     handleAppKey(key("G"), actions, chord);
     handleAppKey(key("c"), actions, chord);
     handleAppKey(key("g"), actions, chord);
-    handleAppKey(key("o"), actions, chord);
-    assert.deepEqual(calls, ["go /tier-lists", "go /cellars", "more"]);
+    assert.equal(handleAppKey(key("o"), actions, chord), false);
+    for (const k of ["h", "m", "p"]) {
+      handleAppKey(key("g"), actions, chord);
+      handleAppKey(key(k), actions, chord);
+    }
+    assert.deepEqual(calls, [
+      "go /tier-lists",
+      "go /cellars",
+      "go /",
+      "go /map",
+      "go /me",
+    ]);
   });
 
-  test("single keys: / search, ? keys, N add, M map", () => {
+  test("single keys: / search, ? keys, N add; M is not Map (DSA-3)", () => {
     const chord = { armed: false };
-    for (const k of ["/", "?", "n", "M"]) handleAppKey(key(k), actions, chord);
-    assert.deepEqual(calls, ["go /search", "keys", "go /add", "go /map"]);
+    for (const k of ["/", "?", "n"]) handleAppKey(key(k), actions, chord);
+    assert.equal(handleAppKey(key("M"), actions, chord), false);
+    assert.deepEqual(calls, ["go /search", "keys", "go /add"]);
+  });
+
+  test("a G chord's second key counts within a second, and not after", () => {
+    const chord = { armed: false };
+    handleAppKey(key("g"), actions, chord, 1000);
+    assert.equal(
+      handleAppKey(key("c"), actions, chord, 1000 + CHORD_WINDOW_MS),
+      true,
+    );
+    handleAppKey(key("g"), actions, chord, 5000);
+    // Too late: N is Add again, not a chord's miss.
+    handleAppKey(key("n"), actions, chord, 5001 + CHORD_WINDOW_MS);
+    assert.deepEqual(calls, ["go /cellars", "go /add"]);
+  });
+
+  test("Q-39: G H goes Home over a screen's H, which H alone still reaches", async () => {
+    const pressed: string[] = [];
+    function Screen() {
+      useAppKey("h", () => pressed.push("favorite"));
+      useAppKey("g", () => pressed.push("screen g"));
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await React.act(async () => root.render(<Screen />));
+    const chord = { armed: false };
+    handleAppKey(key("h"), actions, chord, 0);
+    handleAppKey(key("g"), actions, chord, 10);
+    handleAppKey(key("h"), actions, chord, 20);
+    handleAppKey(key("g"), actions, chord, 30);
+    handleAppKey(key("h"), actions, chord, 31 + CHORD_WINDOW_MS);
+    await React.act(async () => root.unmount());
+    assert.deepEqual(pressed, ["favorite", "favorite"]);
+    assert.deepEqual(calls, ["go /"]);
   });
 
   test("keys typed into a field or a dialog are left alone", () => {
@@ -302,9 +349,45 @@ describe("fix-b23 rows", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  test("F-169: the ⌫ row says what Backspace does on the cellar list", () => {
-    const row = KEY_ROWS.find((r) => r.keys === "⌫");
-    assert.equal(row?.does, "Clear the selection");
+  test("WALK-33: Anywhere is the RA-20 keys, in the boards' order", () => {
+    assert.deepEqual(
+      ANYWHERE_KEYS.rows.map((r) => `${r.keys} ${r.does}`),
+      [
+        "G H Home",
+        "G C Cellars",
+        "G L Lists",
+        "G M Map",
+        "G P Me",
+        "/ Search",
+        "N Add",
+        "? Keys",
+        "Esc Close what is on top",
+      ],
+    );
+  });
+
+  test("DSA-3: the keys dialog adds the screen's groups beside Anywhere", () => {
+    const alone = renderToStaticMarkup(<KeysList />);
+    assert.match(alone, /Anywhere/);
+    assert.doesNotMatch(alone, /On this page/);
+    const off = addPageKeys({
+      title: "",
+      rows: [{ keys: "⌫", does: "Clear the selection" }],
+    });
+    const listed = renderToStaticMarkup(
+      <KeysList
+        groups={[
+          {
+            title: "On Home",
+            rows: [{ keys: "J K", does: "Next, previous row" }],
+          },
+          { title: "", rows: [{ keys: "⌫", does: "Clear the selection" }] },
+        ]}
+      />,
+    );
+    off();
+    assert.match(listed, /On Home.*Next, previous row/);
+    assert.match(listed, /On this page.*Clear the selection/);
   });
 
   test("F-8: a sheet open but not yet measured sends the toast to the top", () => {
@@ -390,5 +473,20 @@ describe("fix-b29: desktop pane and kit parts", () => {
       />,
     );
     assert.equal(markup.match(/<svg/g)?.length, 1);
+  });
+});
+
+describe("F-34: the map's attribution on a phone", () => {
+  test("sits at the top left, clear of Me's avatar (top right) and the dock (foot)", async () => {
+    const { ATTRIBUTION_POSITION } = await import(
+      "@/components/map/maplibre/MapLibreRenderer"
+    );
+    const { MapMeAvatar } = await import(
+      "@/app/(authenticated)/map/(canvas)/MapMeAvatar"
+    );
+    // The avatar holds the canvas's top right on a phone (F-1).
+    assert.match(renderToStaticMarkup(<MapMeAvatar />), /top-2 right-2/);
+    assert.equal(ATTRIBUTION_POSITION.phone, "top-left");
+    assert.equal(ATTRIBUTION_POSITION.desktop, "bottom-right");
   });
 });

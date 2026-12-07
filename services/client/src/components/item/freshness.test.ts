@@ -92,7 +92,7 @@ describe("freshnessModel — sealed", () => {
     expect(m.bar).toBeNull();
     expect(m.sourceLine).toBeNull();
     expect(row(m, "drinkFrom")?.value).toBeNull();
-    expect(row(m, "acquiredOn")?.value).toBe("10 Jan 2026");
+    expect(row(m, "acquiredOn")?.value).toBe("Jan 10");
   });
 
   test("an IPA closing within three months reads Drink soon", () => {
@@ -165,7 +165,7 @@ describe("freshnessModel — opened", () => {
       until: "2026-11-25",
       untilSource: "typical",
     });
-    expect(m.heading).toBe("Best by 25 Nov 2026");
+    expect(m.heading).toBe("Best by Nov 25");
     expect(m.status).toEqual({ label: "Fresh", tone: "good" });
     expect(m.sourceLine).toBe("Typical for red wine once open: 3–5 days.");
     expect(row(m, "drinkUntil")?.value).toBe("Jan 2035 · yours");

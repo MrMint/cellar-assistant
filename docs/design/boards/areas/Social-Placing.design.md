@@ -10,7 +10,7 @@ in every state.
   `screens/Tier-list.dc.html` by `scratch/rv-lists-sync.mjs`. Never edit them here: edit Tier-list and run the script.
 - **What this board owns.** Adding a place (search, suggestions, failed add), picking drinks from a cellar,
   the dropped link, a drinks list (beers), and Insights when the AI is off or still reading.
-- **States.** Added `drink-filter`. `link` is drawn scrolled to the linked row (#12), which is ringed. `drink`
+- **States.** Added `drink-filter`. `link` is drawn scrolled to the linked row (#12), which is ringed (`sel` fill and a 1 px inset ink ring, as Tier-list). `drink`
   has one row picked and the footer "Add 1 beer". `insights-few` is the same meter drawing as Tier-list's
   `empty-insights`. `place-failed` reads "Couldn’t add <place>" / "Nothing changed".
 - **Drinks filter.** Style (five, then "more"), Country (three), Maker (two, then "N more"), Band; footer
@@ -117,8 +117,8 @@ only this board's own parts.
   New tag is a `sel` plate; the neighbours sit on the sheet's tone parted by hairlines, with your
   row `sel` and ringed.
 - **Controls (the round 6 control standard).** As Tier-list: no fill + 1 px `edge-2`, r6; selected
-  `sel` + ink outline + ink words; "Add 1 beer", "Show 4 beers" and "Try again" in the failed sheet
-  stay solid teal.
+  `sel` + ink outline + ink words; "Add 1 beer" and "Show 4 beers" stay solid teal; "Start over" and "Try
+  again" in the failed sheet are outlines (R8 §4: retries are outlines; Q-91).
 - **Fixed under the new sizes.** The band head is 56 tall now, so `link` lands at `PRE` 604, with
   its first row flush under the head.
 - **Settled rules (CONTROLS-STANDARD).** Empty-state heads are 20/24 light. On `raised`, every
@@ -132,7 +132,7 @@ Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`, then `scr
 Copies Tier-list's marked blocks (`lp:*`, `nx`, the cast lines) through
 `scratch/r8-lists-sync.mjs`; never edit those blocks here.
 
-- **List rows** are the ranked links Tier-list draws (tile, crown, meta, crowd, chevron);
+- **List rows** are the ranked links Tier-list draws (tile with the crown on #1, meta, crowd, chevron);
   `list-pressed` draws the pressed row.
 - **Header** as Tier-list: Map, Share and Details in "…" (`list-menu`); search moved into the
   shared head and reveals on a pull.
@@ -172,3 +172,19 @@ The picker becomes a dialog from `md` up; the list keeps Tier-list's two panes.
 |---|---|---|---|
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
+
+## Revision (c-lists, 2026-12-06)
+
+- **Re-synced to Tier-list (RA-12).** The `lp` css, `lp-head`, `lp-bare`, `lp-ins` and `lp-filter` blocks
+  were copied again; `sync DRY` reports 0 of 12 blocks differ. The sort button carries `{{sort.off}}`
+  / `{{sort.tap}}` (opens Arrange on Tier-list); the empty list's quiet "Add from what you’ve tasted" is
+  a door here.
+- **Ring and scrubber (Q-89).** The ringed row is `sel` + a 1 px inset ink ring on both boards (teal is
+  action only). The scrubber thumb sits at the first row in view on both boards, so `link`'s thumb is
+  #9's position, as a scrolled Tier-list's is.
+- **Errors (Q-91).** One drawing for the add flow: the glyph in the 96 px disc (`add-error`,
+  `place-failed`), a 20/24 light head, and outline actions.
+- **Crown (Q-108).** On the rank tile of the list's #1, as Tier-list: the placing cards, the landed
+  header and the neighbour rows draw it as the gold pill over the `#1` chip, never on the meta line
+  (sweep1).
+- **Insights segment (Q-113).** Fixed width; the sort is not drawn on Insights (`insights-off`).

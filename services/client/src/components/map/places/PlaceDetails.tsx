@@ -215,7 +215,7 @@ export function PlaceDetails({
       size="page"
       on={love.on}
       onToggle={love.toggle}
-      label={`Love ${placeData.name}`}
+      label={`Favorite ${placeData.name}`}
     />
   );
 

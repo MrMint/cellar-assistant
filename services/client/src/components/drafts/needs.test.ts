@@ -128,15 +128,16 @@ describe("needs", () => {
     }
   });
 
-  test("chip counts: most first, zeros hidden", () => {
+  test("chip counts: the chips' fixed order whatever the counts, zeros hidden (F-22)", () => {
     const rows = [GARNACHA, ROSE, COFFEE].map(rowOf);
-    // Ties keep the chips' own order (Name, Maker, Style, Strength, ...).
+    // Name, Maker, Style, Strength, Origin, Vintage: a save that changes a
+    // count never moves a chip.
     assert.deepEqual(needCounts(rows), [
       { need: "maker", count: 2 },
-      { need: "strength", count: 2 },
-      { need: "vintage", count: 2 },
       { need: "style", count: 1 },
+      { need: "strength", count: 2 },
       { need: "origin", count: 1 },
+      { need: "vintage", count: 2 },
     ]);
     assert.equal(bottlesLine(1), "1 bottle");
     assert.equal(bottlesLine(50), "50 bottles");

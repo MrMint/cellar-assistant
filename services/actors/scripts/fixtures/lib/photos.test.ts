@@ -8,7 +8,13 @@ import { describe, expect, it } from "vitest";
 import { ITEMS as DEMO_ITEMS } from "../../demo-seed-data.ts";
 import { LABELLED } from "../corpus/labelled.ts";
 import { scaleCorpus } from "../corpus/scale.ts";
-import { PHOTOS_DIR, readAttribution, readWanted } from "./photos.ts";
+import {
+  loadStandIns,
+  PHOTOS_DIR,
+  readAttribution,
+  readWanted,
+  STAND_INS,
+} from "./photos.ts";
 
 const keys = new Set(scaleCorpus().items.map((i) => i.key));
 /** A photo of a real product demo already has attaches to demo's item. */
@@ -60,5 +66,29 @@ describe("photos/ATTRIBUTION.json", () => {
       expect(photographed.has(key), key).toBe(true);
     const names = Object.values(LABELLED).map((l) => l.name);
     expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe("stand-in photos (phase 5A seed, CEL-22)", () => {
+  const corpus = scaleCorpus().items;
+  const all = [...corpus, ...DEMO_ITEMS];
+  it("names six wines, each exactly one item, with a file on disk and no photo of its own", () => {
+    expect(STAND_INS).toHaveLength(6);
+    const own = new Set(readAttribution().map((a) => a.item));
+    for (const s of STAND_INS) {
+      const hits = all.filter((i) => i.name === s.name);
+      expect(hits, s.name).toHaveLength(1);
+      expect(hits[0]?.type).toBe("WINE");
+      expect(own.has(hits[0]?.key ?? ""), s.name).toBe(false);
+      expect(existsSync(`${PHOTOS_DIR}${s.file}`), s.file).toBe(true);
+    }
+  });
+
+  it("refuses to put a wine's stand-in on an item of another type", async () => {
+    await expect(
+      loadStandIns("me@x", () => ({ id: "i", type: "BEER" }), [
+        { name: "Cloudy Bay Sauvignon Blanc", file: "x_w050.jpg" },
+      ]),
+    ).rejects.toThrow(/is a BEER, not a wine/);
   });
 });

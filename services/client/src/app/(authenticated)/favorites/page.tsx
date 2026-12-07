@@ -28,7 +28,7 @@ import { parseTypesParam } from "@/utilities/types-param";
  * said "User not found").
  */
 /** D27: favourites read "Loved" wherever a person sees them, the tab too. */
-export const metadata: Metadata = { title: "Loved" };
+export const metadata: Metadata = { title: "Favorites" };
 
 export default async function FavoritesPage({
   searchParams,

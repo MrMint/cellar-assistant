@@ -51,6 +51,12 @@ export type Draft = {
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
   readonly imageId: string | null;
+  /**
+   * MC-tofinish: why the row blocks landing (`FAILED_PHOTO`, `UNKNOWN_KIND`,
+   * `WHICH_ONE`, `UNFINISHED`). Read, not yet shown: the row kinds and their
+   * verbs are 5B's J-8.
+   */
+  readonly reason?: string | null;
 };
 
 type KindSpec = {
@@ -251,7 +257,12 @@ export const rowOf = (draft: Draft): DraftRow => {
   };
 };
 
-/** Each need's count over the rows, most first, zeros left out. */
+/**
+ * Each need's count over the rows, zeros left out, in the chips' own fixed
+ * order (Name, Maker, Style, Strength, Origin, Vintage). F-22 (W-8): never by
+ * count — a save changes the counts, and the chips must not move under the
+ * thumb.
+ */
 export const needCounts = (
   rows: readonly DraftRow[],
 ): { need: Need; count: number }[] => {
@@ -262,8 +273,7 @@ export const needCounts = (
   const order = Object.keys(NEED_CHIP) as Need[];
   return order
     .map((need) => ({ need, count: counts.get(need) ?? 0 }))
-    .filter((entry) => entry.count > 0)
-    .sort((a, b) => b.count - a.count);
+    .filter((entry) => entry.count > 0);
 };
 
 /** "50 bottles", "1 bottle". */

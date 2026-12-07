@@ -1,5 +1,21 @@
 # Shell-Home · design note (round A, part home, after the revision)
 
+## Round (c) (2026-12-06): Home's frames move to Landing
+
+Landing owns every Home frame (A36). Home, Waiting on you, AI busy, Loading, Offline, New person
+and No friends are now Landing's `refreshing`, `to-finish-pressed`, `ai-busy`, `loading`,
+`offline-top`, `first-run` and `no-friends`. Their manifest steps moved (H-21, #827) and the seven
+options are deleted from this board (sweep2); the board opens on Feed. Shell-Home is the shell
+(tab bar, ＋, avatar), Activity, Search, Me and Plus. Rows below that name the seven are history.
+
+- **Search:** no chips before a query; the results chips are the one chip row. Items count every
+  drink that matches, owned or not. Loading keeps the All chip and draws the kind chips as
+  skeletons, so the list does not jump. Nothing found has no chip row and no second line.
+- **Activity rows:** the eyebrow is who and the verb; the place, cellar or list moves to the meta
+  line after the day ("Today · Hollow Oak Brewing").
+- **Rank tiles** read "#n" (RA-19 (7)). **Spinners** are an arc on a faint track ring.
+- **Selected chip:** `sel` fill, 1 px ink outline, ink text (RA-16 (1), KIT); not inverted.
+
 ## Round 8 (2026-12-06): Home states agree with Home; the shell grows a 5-slot tab bar
 
 Tab bar: **Home · Cellars · ＋ · Lists · Map**, 64 + 34 px, the current tab on a `sel` pill with a
@@ -12,26 +28,19 @@ section is round 7's and stays as history; where it disagrees, this section rule
 
 | State | Draws now |
 |---|---|
-| Home | Home's top (as Landing "home") with pull-to-refresh |
-| Waiting on you | **The To finish entry**, pressed: the job round 7 drew as a list of waiting rows is now one row to the To finish page |
-| AI busy | To finish reading: spinner well, "Reading 4 now · 2 need you"; toast "Your wine label is read · View" |
-| Loading | Home skeletons |
-| Offline | Strip; To finish "Waits for a connection" |
-| New person | No items: "Start with one item", one line, Add an item |
-| No friends | Activity with your own rows only, then an Invite a friend row |
 | Feed | **The full Activity page** (/activity): All · You · Friends, every kind of event, newest first; same-day check-ins grouped. Home shows this All list's first 6 rows |
 | Feed, scrolled | Activity scrolled: compact bar, older days |
 | Feed, empty | "Nothing from friends yet" under the Friends chip, See friends |
-| Search | Search focused: scope chips, Recent with Clear, keyboard |
+| Search | Search focused: Recent with Clear, keyboard. No chips before a query |
 | Feed-pressed | Activity with a row pressed |
 | Feed, loading · Feed, error | Activity skeleton; the error frame with Try again |
 | Me | The Me hub: avatar, email, 4 counts, Friends (Lena's request with Accept, Friends, Invite a friend), Your taste (Taste profile, Your recap, Stamps) |
 | Me, accepting | Accept busy: spinner, aria-busy |
 | Me, scrolled | Your taste, Account (Settings, Edit profile), Sign out |
-| Search results | /search?q=whiskey: All plus a chip per kind with results (Items 3, Places 3, Recipes 4, Makers 2, Cellars 1); Items, Places, Recipes |
+| Search results | /search?q=whiskey: All plus a chip per kind with results (Items 5, Places 3, Recipes 4, Makers 2, Cellars 1); Items, Places, Recipes. Items are every drink that matches, yours or not (Old Bourbon Whiskey is rated, not in a cellar) |
 | Search results, Places | The Places chip picked: only the 3 places |
 | Search results, scrolled | The All list's lower half: Recipes, Makers, Cellars |
-| Search, nothing found | "Nothing called "cognac"", the All chip only, Add it |
+| Search, nothing found | "Nothing called "cognac"", no chip row, Add it |
 | Search, loading · Search, error | Skeleton rows; the error frame with Try again |
 | Plus | ＋ opened: camera, chip "Into Home Cellar", Label · Menu · Recipe, shutter, Type it |
 | Plus, at a place | Same, chip "At Copper Still Cocktail Room" |
@@ -41,8 +50,8 @@ section is round 7's and stays as history; where it disagrees, this section rule
 Tab → that tab's root (Home stays put; a second tap scrolls it to the top). ＋ → Capture, label
 mode, with its context chip; the chip's × clears the context. Avatar → Me. Me: Lena → her profile;
 Accept → accepts in place (a toast with View); Friends → Friends page; Invite a friend → share
-sheet; Taste profile, Your recap, Stamps, Settings, Edit profile → their pages; Sign out → confirm
-sheet. Search: a recent → its page; Clear → clears with Undo; Cancel → back to Home; a result →
+sheet; Taste profile, Your recap, Stamps, Settings, Edit profile → their pages; Sign out → signs out at once,
+no confirm (lead ruling D1, after RA-20). Search: a recent → its page; Clear → clears with Undo; Cancel → back to Home; a result →
 its page; See all → that kind's list; Add it → Capture with the typed name. Activity: a row → item
 or place; bookmark → Want to try with Undo.
 
@@ -53,7 +62,6 @@ or place; bookmark → Want to try with Undo.
 | Tab | link, aria-current=page on the lit one | "Home", "Cellars", "Lists", "Map" | switches tab |
 | ＋ | button | "Add, into Home Cellar" / "Add, at Copper Still Cocktail Room" | opens Capture |
 | Me avatar | link | "Me, 1 friend request" | pushes Me |
-| Scope chips (Search) | toggle button, aria-pressed, in group "Search in" | "Items" | narrows what is searched |
 | Result chips | tab in a tablist "Look in", aria-selected | "Places 3" | filters the list |
 | Search field, open | searchbox | "Search items, places, lists" | types; Clear empties it |
 | Recent row | link | the query | runs it |

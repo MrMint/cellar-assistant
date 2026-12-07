@@ -340,6 +340,66 @@ describe("Viewer.recentActivity (UI parity G31)", () => {
   });
 });
 
+describe("Viewer.friendsFeed authors (MC-feed, L28)", () => {
+  const feedSidecar = () =>
+    activitySidecar({
+      "FriendsCollectionActor.friendsFeed": () => ({
+        entries: [],
+        hasNextPage: false,
+        hasPreviousPage: false,
+        totalCount: 0,
+      }),
+    });
+
+  it("defaults authors to FRIENDS on the viewer's own actor", async () => {
+    const { invoke, calls } = feedSidecar();
+    const result = await run(
+      "{ me { friendsFeed(first: 5) { edges { node { id } } } } }",
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const feedCalls = calls.filter((c) => c.method === "friendsFeed");
+    expect(feedCalls).toHaveLength(1);
+    expect(feedCalls[0]?.actorId).toBe(viewer.id);
+    // FRIENDS is the actor's default too, so it is left off the filter.
+    expect(feedCalls[0]?.args[1]).toEqual({ kinds: [] });
+  });
+
+  it("passes ALL and VIEWER through with the kinds", async () => {
+    for (const authors of ["ALL", "VIEWER"] as const) {
+      const { invoke, calls } = feedSidecar();
+      const result = await run(
+        `{ me { friendsFeed(first: 5, kinds: [REVIEWED], authors: ${authors}) {
+             edges { node { id } } } } }`,
+        testContext(invoke, viewer),
+      );
+      expect(result.errors).toBeUndefined();
+      expect(calls[0]?.args[1]).toEqual({ kinds: ["REVIEWED"], authors });
+    }
+  });
+
+  it("refuses an authors value outside the enum before reaching an actor", async () => {
+    const { invoke, calls } = feedSidecar();
+    const result = await run(
+      "{ me { friendsFeed(first: 5, authors: EVERYONE) { edges { node { id } } } } }",
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeDefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("an anonymous request has no `me` and reaches no actor", async () => {
+    const { invoke, calls } = feedSidecar();
+    const result = await run(
+      "{ me { friendsFeed(first: 5, authors: ALL) { edges { node { id } } } } }",
+      testContext(invoke, null),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.me).toBeNull();
+    expect(calls).toEqual([]);
+  });
+});
+
 /* -------------------------------------------------------------------------- */
 
 const HERE = { lng: -97.74, lat: 30.27 };

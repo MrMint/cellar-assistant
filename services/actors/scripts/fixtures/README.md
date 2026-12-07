@@ -23,8 +23,10 @@ touches the shared `cellar-stack` lane.
 |---|---|
 | `first-run` | `dev:seed` alone: the `test` and `test2` accounts (no starter cellar yet, H-6) |
 | `demo` | exactly what `dev:seed:demo` makes today |
-| `full` | `demo` plus `scale` plus `recast` (an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan) |
+| `full` | `demo` plus `scale` plus `recast` (an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan), and the boards' cast: the six stand-in label photos, item descriptions, two To finish drafts and a failed label read, and makers linked to three of the viewer's places |
 | `empty-cellar` | `full` plus one named empty cellar |
+| `home-no-friends` | `full` with every friendship and friend request removed: Home's "No friends" state (A37) |
+| `friends-quiet` | `first-run` with `test` and `test2` friends and nothing logged: an empty friends feed (A39) |
 | `drafts-waiting` | `first-run` plus saved drafts and one item that needs details |
 
 The registry is `registry.ts`. A fixture is `dev:seed`, then its `base` fixture's runs, then its
@@ -78,9 +80,12 @@ the template, and the next apply rebuilds.
 
 ## Today
 
-Every stage runs with `CELLAR_FIXTURE_TODAY` (ISO date; default the local date of the apply;
-refused when later than today) and writes dates relative to it. The app's own clock is not
-pinned, so in practice today is the day you apply. A snapshot is reused only on the same today,
+Every stage runs with `CELLAR_FIXTURE_TODAY` (ISO date, refused when later than today) and writes
+dates relative to it: `demo-seed.ts` counts back from its noon (UTC), and `settleDates` settles
+ratings and lists into the days before it. `bun run dev:fixture` defaults it to **2026-12-02, the
+boards' day** (`scripts/stack/stack.sh`), the same day `board-shot routes` freezes the browser
+clock on (the manifest's `fixtureClock`) and sets the client's `ca-fixture-now` cookie for
+(`services/client/src/lib/clock.ts`). `node run.ts` run directly still defaults to the local date. A snapshot is reused only on the same today,
 since the key holds it.
 
 ## The cast (`--export-cast`)

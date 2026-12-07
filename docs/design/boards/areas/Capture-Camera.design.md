@@ -51,8 +51,8 @@ person is shooting. The full form is never the first thing shown; its doors are 
 - **Ask sheet** `Which one?`: my photo, what the read is sure of, the catalog's look-alikes as rows
   ending in `Add` or `Add one more`. Footer: `Finish later`, `None of these`.
 - **Kind sheet** `What is it?`: six equal buttons, none selected. Footer: `Finish later`.
-- **Barcode card** `.bcard`: opaque card on the viewfinder with the matched item and one solid
-  action. A second code replaces the first (`Replaced <name>`); the card survives closing and
+- **Barcode card** `.bcard`: opaque card on the viewfinder with the matched item and one outlined
+  `Add` (the live shutter adds it too, so the shutter stays the one solid). A second code replaces the first (`Replaced <name>`); the card survives closing and
   reopening the camera (N-21, N-22).
 - **No-feed page** `.vf-st`: the kit's empty state (28 px glyph, one head, one line, one solid
   action, at most one quiet text action). It follows the theme.
@@ -158,7 +158,7 @@ mid-round rule that controls still look like controls. Look only: no state, cont
   and the mode row.
 - **No-photo thumbs** are one tonal well with the kind glyph, with no inner box.
 - The board notes (`Board note ·`, the simulated camera) keep their dashed scaffold outline. They are not
-  UI.
+  UI, and the stills hide them.
 
 ## Round 8 (2026-12-06)
 
@@ -219,7 +219,7 @@ forward is solid; a retry is an outline.
 
 | control | role and name | notes |
 |---|---|---|
-| Shutter | button, `Take the photo` (`Shoot this page` for a menu) | dimmed by class, never `disabled`, so it reads live in a still |
+| Shutter | button, `Take the photo` (`Shoot this page` for a menu) | dimmed by class, never `disabled`: a `raised` disc in an `ink-3` ring, never an opacity (D15) |
 | `Light` | button, `aria-pressed` | top right; absent with no torch |
 | `Photos` | button, `Choose from your photos` | opens the system picker |
 | `Type it` | button | opens the search sheet; it is `Paste it` in recipe mode |
@@ -266,3 +266,11 @@ static offset class on the scroller. The live app scrolls.
 - **＋ is neutral (owner, 2026-12-06).** Same size and shape (56×44, r8), `raised` fill, a 1.5 px `ink-3` ring, the glyph in `ink`; pressed fills `sel`. Teal on a page now means only that page's main action.
 - **Lit tab.** The camera states draw no tab bar. The only bar on this board is the cellar page behind the camera (`not-yours`, and after the camera closes): Cellars is lit. ＋ is named "Add, into Home Cellar" ("Add" on Maya's cellar).
 - **More and Me.** The More and Me slots are gone. More's rows moved to their areas (RA-18 (2)); Me is the avatar on a tab root. The cellar page is pushed, so it has no avatar.
+
+## Phase 5 (c) round (2026-12-06)
+
+- **Dimmed shutter.** `starting`, `menu-not-sent` and `no-camera` draw the shutter as a round
+  `raised` disc in a 3 px `ink-3` ring (D15: never an opacity). The shared `.off` pill rule had
+  been padding it into a tall oval.
+- **Tokens.** `--dng` (dark), `--act` and `--skel` (light) take the app's values.
+

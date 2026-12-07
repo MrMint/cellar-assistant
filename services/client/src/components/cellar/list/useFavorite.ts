@@ -46,7 +46,7 @@ export function useFavorite(
     value,
     commit,
     onError: (message) =>
-      notify("Couldn't update your favourites", {
+      notify("Couldn't update your favorites", {
         tone: "error",
         description: message,
       }),

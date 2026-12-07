@@ -134,14 +134,14 @@ test("the recipe page says what is missing, with real availability", async ({
 
 test("Love replaces the heart", async ({ page }) => {
   await page.goto(`/recipes/${recipeId}`);
-  // The heart names the recipe ("Love <name>") once the page knows it.
-  const love = page.getByRole("button", { name: /^Love / });
+  // The heart names the recipe ("Favorite <name>") once the page knows it.
+  const love = page.getByRole("button", { name: /^Favorite / });
   await expect(love).toBeVisible();
   const box = await love.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   await love.tap();
   await expect(
-    page.getByRole("button", { name: /: loved — tap to remove$/ }),
+    page.getByRole("button", { name: /: favorite — tap to remove$/ }),
   ).toHaveAttribute("aria-pressed", "true");
 
   await expect

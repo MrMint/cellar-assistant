@@ -90,7 +90,7 @@ export function MakeabilitySummary({
         underline="none"
         className="t-head relative shrink-0 text-act-ink after:absolute after:-inset-3 after:content-['']"
       >
-        Your bar
+        Make now
       </Link>
     </div>
   );

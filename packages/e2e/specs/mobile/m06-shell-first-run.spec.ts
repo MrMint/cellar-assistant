@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "../../fixtures/mobile.ts";
+import { visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * Wave A "shell" at 390x844: the IA mapping (D1), re-tap to root (X01),
@@ -11,7 +12,7 @@ import { expect, test } from "../../fixtures/mobile.ts";
  * creates no place, so the shared place cap is untouched.
  */
 
-test("Me: your tier lists, Top rated, Loved, Friends — no Recipes or Brands rows (D1)", async ({
+test("Me: your lists, Top rated, Favorites, Friends — no Recipes or Brands rows (D1)", async ({
   page,
 }) => {
   await page.goto("/me");
@@ -19,52 +20,49 @@ test("Me: your tier lists, Top rated, Loved, Friends — no Recipes or Brands ro
   await expect(lists).toBeVisible();
   const main = page.getByRole("main");
   await expect(
-    main.getByRole("link", { name: /^(All tier lists|Tier lists)$/ }),
+    main.getByRole("link", { name: /^(All lists|Lists)$/ }),
   ).toBeVisible();
   await expect(main.getByRole("link", { name: "Top rated" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Loved" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Favorites" })).toBeVisible();
   await expect(main.getByRole("link", { name: /^Friends/ })).toBeVisible();
   await expect(main.getByRole("link", { name: "Recipes" })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Brands" })).toHaveCount(0);
 });
 
 test("re-tapping the lit tab pops to its root (X01)", async ({ page }) => {
-  // Loved belongs to Me (so do Want to try, Friends, Taste profile), so Me is
-  // lit there; tapping it again goes home to the hub rather than doing
-  // nothing. /rankings lights Lists, not Me.
+  // Favorites is pinned in Lists (RA-18 (3)), so Lists is lit there; tapping
+  // it again goes to the Lists index rather than doing nothing. Me is an
+  // avatar now, not a tab.
   await page.goto("/favorites");
   await expect(page).toHaveURL(/\/favorites/);
-  const me = page
+  const lists = page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Me", exact: true });
-  await expect(me).toHaveAttribute("aria-current", "page");
-  await me.click();
-  await expect(page).toHaveURL(/\/me$/);
+    .getByRole("link", { name: "Lists", exact: true });
+  await expect(lists).toHaveAttribute("aria-current", "page");
+  await lists.click();
+  await expect(page).toHaveURL(/\/tier-lists$/);
 });
 
-test("the Cellars strip is Cellars · Your bar, a one-way door to recipes (D1, FR-5)", async ({
+test("the Cellars strip is Cellars · Recipes, a door to recipes under Cellars (D1, FR-5, RA-18)", async ({
   page,
 }) => {
   await page.goto("/cellars");
   const segments = page.getByRole("navigation", {
-    name: "Cellars or Your bar",
+    name: "Cellars or Recipes",
   });
   await expect(segments.getByRole("link", { name: "Cellars" })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await expect(page.getByRole("region", { name: "Yours" })).toBeVisible();
-  await segments.getByRole("link", { name: "Your bar" }).click();
+  await segments.getByRole("link", { name: "Recipes" }).click();
   await expect(page).toHaveURL(/\/recipes/);
-  // The Recipes boards draw no switch, and no tab is lit but More.
-  await expect(
-    page.getByRole("navigation", { name: "Cellars or Your bar" }),
-  ).toHaveCount(0);
+  // Recipes lives under Cellars (IA §7): the Cellars tab stays lit.
   await expect(
     page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Cellars" }),
-  ).not.toHaveAttribute("aria-current", "page");
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("a brand-new account: lands Home, has My Cellar, and every empty screen offers one thing to do (N15)", async ({
@@ -129,7 +127,10 @@ test("a brand-new account: lands Home, has My Cellar, and every empty screen off
     ).toBeVisible();
 
     await page.goto("/tier-lists");
-    await expect(page.getByText(/Nothing ranked yet/)).toBeVisible();
+    // F-24: the streamed hidden twin holds the same copy for a moment.
+    await expect(
+      visibleOnly(page.getByText(/Nothing ranked yet/)).first(),
+    ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Yours" }).getByRole("button", {
         name: "New list",

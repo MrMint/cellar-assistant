@@ -66,7 +66,9 @@ import {
   isMapCluster,
   MAP_RESULT_CAP,
   MapActorDescriptor,
+  malformedTierListId,
   mapActorId,
+  ValidationError,
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
@@ -212,6 +214,22 @@ const MapEntryConnection = builder.connectionObject(
 /* Query.mapBrowse                                                             */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * `tierListIds` as strings, refused when one is not a uuid: the privacy gate
+ * reads them in SQL, where a malformed id is a 22P02 and an unexpected error
+ * rather than an input error (F-11, C-4).
+ */
+const tierListIdsArg = (
+  ids: readonly (string | number)[] | null | undefined,
+): string[] | null => {
+  const strings = ids?.map(String) ?? null;
+  const bad = malformedTierListId(strings);
+  if (bad !== null) {
+    throw new ValidationError(`tierListIds: not a tier list id: ${bad}`);
+  }
+  return strings;
+};
+
 builder.queryField("mapBrowse", (t) =>
   t.field({
     type: MapEntryConnection,
@@ -260,7 +278,7 @@ builder.queryField("mapBrowse", (t) =>
         categories: args.categories ?? null,
         minRating: args.minRating ?? null,
         visitStatus: args.visitStatus ?? null,
-        tierListIds: args.tierListIds?.map(String) ?? null,
+        tierListIds: tierListIdsArg(args.tierListIds),
         limit: args.limit ?? null,
       };
       return connectionFromPage(
@@ -269,6 +287,65 @@ builder.queryField("mapBrowse", (t) =>
         await context
           .actor(MapActorDescriptor, mapActorId(viewerId))
           .browse(input, toPageArgs(args)),
+      );
+    },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* Query.mapInView (MC-tiles, L30)                                             */
+/* -------------------------------------------------------------------------- */
+
+const MapInViewConnection = builder.connectionObject(
+  { type: MapPlaceType, name: "MapInViewConnection" },
+  { name: "MapInViewEdge" },
+);
+
+builder.queryField("mapInView", (t) =>
+  t.field({
+    type: MapInViewConnection,
+    description:
+      'The map\'s "In view" rows and count for a box (MapActor.inView), ' +
+      "from the same predicate the `/tiles/places` vector tiles are drawn " +
+      "from: `totalCount` equals the sum of the tiles' cluster counts and " +
+      "points over that box. Best first (rating, then rating count). " +
+      "Signed-in only; a `tierListIds` filter is reduced to the lists the " +
+      "viewer may see and returns nothing if none of them are.",
+    errors: {},
+    args: {
+      ...t.arg.connectionArgs(),
+      bounds: t.arg({ type: MapBoundsInput, required: true }),
+      categories: t.arg.stringList({
+        required: false,
+        description: "`places.categories` values, already mapped from types.",
+      }),
+      minRating: t.arg.float({ required: false }),
+      tierListIds: t.arg.idList({ required: false }),
+      visitStatus: t.arg({ type: VisitStatusEnum, required: false }),
+    },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) {
+        throw new ForbiddenError("sign in to browse the map");
+      }
+      return connectionFromPage(
+        await context.actor(MapActorDescriptor, mapActorId(viewerId)).inView(
+          {
+            bounds: {
+              west: args.bounds.west,
+              south: args.bounds.south,
+              east: args.bounds.east,
+              north: args.bounds.north,
+            },
+            filters: {
+              categories: args.categories ?? null,
+              minRating: args.minRating ?? null,
+              tierListIds: tierListIdsArg(args.tierListIds),
+              visitStatus: args.visitStatus ?? null,
+            },
+          },
+          toPageArgs(args),
+        ),
       );
     },
   }),

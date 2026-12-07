@@ -15,7 +15,7 @@ import { Gql, settleNetwork } from "../../fixtures/test.ts";
  *
  * - `/` is Home: one h1, a search pill that opens the full-screen search
  *   sheet (no tab bar there), whose Close comes back; a second tap on the
- *   Search tab at the top opens search too.
+ *   Home tab at the top opens search too.
  * - Open: the rail of open bottles as cellar tiles; the one past its style's
  *   window (D29) leads with "Past its best", the fresh one reads
  *   "Open · n%". No Pour in a tile's foot (CROSS-LOT).
@@ -230,7 +230,7 @@ test("/ is Home: one h1, and its search field opens the search sheet and comes b
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const nav = await bottomNav(page);
   await expect(
-    nav.getByRole("link", { name: "Search", exact: true }),
+    nav.getByRole("link", { name: "Home", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 
   await searchField(page).tap();
@@ -250,11 +250,11 @@ test("/ is Home: one h1, and its search field opens the search sheet and comes b
   await expect(page.locator('nav[data-slot="tab-bar"]')).toBeVisible();
 });
 
-test("tapping Search again at the top opens search", async ({ page }) => {
+test("tapping Home again at the top opens search", async ({ page }) => {
   await page.goto("/");
   const nav = await bottomNav(page);
   await settleNetwork(page);
-  await nav.getByRole("link", { name: "Search", exact: true }).tap();
+  await nav.getByRole("link", { name: "Home", exact: true }).tap();
   await expect(page).toHaveURL(/\/search$/);
 });
 

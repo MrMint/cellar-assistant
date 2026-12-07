@@ -204,8 +204,8 @@ describe("words", () => {
       "Open · 16%",
     );
     assert.equal(openBadge(bottle({})), null);
-    assert.equal(needsDetailsLabel(1), "1 needs details");
-    assert.equal(needsDetailsLabel(3), "3 need details");
+    assert.equal(needsDetailsLabel(1), "1 to finish");
+    assert.equal(needsDetailsLabel(3), "3 to finish");
     assert.equal(noMatchTitle(" ipa "), "No bottle matches “ipa”");
   });
 });

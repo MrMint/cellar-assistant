@@ -103,7 +103,7 @@ export function MadeIt({
         {bottles.length > 0 && (
           <section aria-labelledby="made-from" className="flex flex-col gap-2">
             <h2 id="made-from" className="t-head m-0 px-1 text-ink">
-              From your bar
+              From your bottles
             </h2>
             <ul className="m-0 flex list-none flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card p-0">
               {bottles.map((bottle) => (

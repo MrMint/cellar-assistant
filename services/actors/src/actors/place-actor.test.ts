@@ -40,6 +40,9 @@ import {
   placeMenuItems,
   placeMenus,
   places,
+  tierListItems,
+  tierLists,
+  userPlaceInteractions,
 } from "@cellar-assistant/db";
 import { and, eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
@@ -2202,3 +2205,225 @@ describe.skipIf(skip)(
     });
   },
 );
+
+/* -------------------------------------------------------------------------- */
+/* card (MC-placecard): the map's quick card in one call                      */
+/* -------------------------------------------------------------------------- */
+
+/** A place list of `ownerId`'s holding `entries` in order: [placeId, band]. */
+const seedPlaceList = async (
+  db: DbOrTx,
+  ownerId: string,
+  name: string,
+  entries: readonly (readonly [string, number])[],
+  updatedAt = new Date("2026-01-01T00:00:00Z"),
+): Promise<string> => {
+  const [list] = await db
+    .insert(tierLists)
+    .values({ name, createdById: ownerId, listType: "place", updatedAt })
+    .returning({ id: tierLists.id });
+  if (list === undefined) throw new Error("seedPlaceList: no row");
+  let position = 0;
+  for (const [placeId, band] of entries) {
+    await db
+      .insert(tierListItems)
+      .values({ tierListId: list.id, placeId, band, position });
+    position += 1;
+  }
+  return list.id;
+};
+
+describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
+  afterAll(closeTestDb);
+
+  it("an unshared place of another user is NotFound, as for get; its creator reads it", async () => {
+    await withTestDb(async (db) => {
+      const creator = await seedUser(db);
+      const stranger = await seedUser(db);
+      const placeId = await seedPlace(db, {
+        createdById: creator,
+        reviewStatus: "pending",
+      });
+      const actor = await activate(newPlaceActor(placeId, db));
+      await expect(
+        actor.card(userCtx(stranger, "r-stranger"), {}),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.card(anonymousCtx("r-anon"), {}),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      const card = await actor.card(userCtx(creator, "r-creator"), {});
+      expect(card.id).toBe(placeId);
+    });
+  });
+
+  it("a shared place: anonymous is refused; a viewer with no lists gets no rank", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const actor = await activate(newPlaceActor(placeId, db));
+      await expect(
+        actor.card(anonymousCtx("r-anon"), {}),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      expect(await actor.card(userCtx(viewer, "r"), {})).toEqual({
+        id: placeId,
+        name: "Test Wine Bar",
+        primaryCategory: "wine_bar",
+        categories: ["wine_bar"],
+        photoFileId: null,
+        address: null,
+        rating: null,
+        ratingCount: 0,
+        isFavorite: false,
+        myBand: null,
+        yourRank: null,
+        onListsCount: 0,
+        location: { lat: SAN_FRANCISCO.lat, lng: SAN_FRANCISCO.lng },
+      });
+    });
+  });
+
+  it("O-2/L32: the biggest list names the rank; fromListId picks its own list and band", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const a = await seedPlace(db, { name: "Other A" });
+      const b = await seedPlace(db, { name: "Other B" });
+      // Rank is band desc, then position: a (5), b (2, pos 1), place (2, pos 2).
+      const big = await seedPlaceList(db, viewer, "Wine bars", [
+        [a, 5],
+        [b, 2],
+        [placeId, 2],
+      ]);
+      const small = await seedPlaceList(db, viewer, "Date night", [
+        [placeId, 4],
+      ]);
+      const actor = await activate(newPlaceActor(placeId, db));
+      const ctx = userCtx(viewer, "r");
+
+      const byDefault = await actor.card(ctx, {});
+      expect(byDefault.yourRank).toEqual({
+        rank: 3,
+        of: 3,
+        listId: big,
+        listName: "Wine bars",
+      });
+      expect(byDefault.myBand).toBe(4);
+      expect(byDefault.onListsCount).toBe(2);
+
+      const fromSmall = await actor.card(ctx, { fromListId: small });
+      expect(fromSmall.yourRank).toEqual({
+        rank: 1,
+        of: 1,
+        listId: small,
+        listName: "Date night",
+      });
+      expect(fromSmall.myBand).toBe(4);
+
+      const fromBig = await actor.card(ctx, { fromListId: big });
+      expect(fromBig.myBand).toBe(2);
+    });
+  });
+
+  it("equal sizes: the most recently updated list wins", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const placeId = await seedPlace(db);
+      await seedPlaceList(
+        db,
+        viewer,
+        "Older",
+        [[placeId, 1]],
+        new Date("2026-01-01T00:00:00Z"),
+      );
+      const newer = await seedPlaceList(
+        db,
+        viewer,
+        "Newer",
+        [[placeId, 1]],
+        new Date("2026-06-01T00:00:00Z"),
+      );
+      const actor = await activate(newPlaceActor(placeId, db));
+      const card = await actor.card(userCtx(viewer, "r"), {});
+      expect(card.yourRank?.listId).toBe(newer);
+    });
+  });
+
+  it("another user's list never answers: not as fromListId, not as the biggest, not in the count", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const other = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const a = await seedPlace(db, { name: "Other A" });
+      const b = await seedPlace(db, { name: "Other B" });
+      const theirs = await seedPlaceList(db, other, "Their secret list", [
+        [a, 5],
+        [b, 5],
+        [placeId, 0],
+      ]);
+      await db
+        .insert(userPlaceInteractions)
+        .values({ userId: other, placeId, isFavorite: true });
+      const actor = await activate(newPlaceActor(placeId, db));
+
+      const withNone = await actor.card(userCtx(viewer, "r"), {
+        fromListId: theirs,
+      });
+      expect(withNone.yourRank).toBeNull();
+      expect(withNone.myBand).toBeNull();
+      expect(withNone.onListsCount).toBe(0);
+      expect(withNone.isFavorite).toBe(false);
+
+      const mine = await seedPlaceList(db, viewer, "Mine", [[placeId, 3]]);
+      const withMine = await actor.card(userCtx(viewer, "r2"), {
+        fromListId: theirs,
+      });
+      expect(withMine.yourRank).toEqual({
+        rank: 1,
+        of: 1,
+        listId: mine,
+        listName: "Mine",
+      });
+      expect(withMine.myBand).toBe(3);
+      expect(withMine.onListsCount).toBe(1);
+    });
+  });
+
+  it("the viewer's favourite, the first mirrored photo and the rating count", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const placeId = await seedPlace(db);
+      await db
+        .update(places)
+        .set({ rating: "4.5", reviewCount: 12, streetAddress: "1 Vine St" })
+        .where(eq(places.id, placeId));
+      const [file] = await db
+        .insert(files)
+        .values({
+          key: `places/${crypto.randomUUID()}.jpg`,
+          verifiedAt: new Date(),
+        })
+        .returning({ id: files.id });
+      await db.insert(placeGooglePhotos).values([
+        { placeId, googlePhotoName: "p/unmirrored", displayOrder: 0 },
+        {
+          placeId,
+          googlePhotoName: "p/mirrored",
+          storageFileId: file?.id ?? null,
+          displayOrder: 1,
+        },
+      ]);
+      await db
+        .insert(userPlaceInteractions)
+        .values({ userId: viewer, placeId, isFavorite: true });
+      const actor = await activate(newPlaceActor(placeId, db));
+      const card = await actor.card(userCtx(viewer, "r"), {});
+      expect(card).toMatchObject({
+        photoFileId: file?.id,
+        address: "1 Vine St",
+        rating: 4.5,
+        ratingCount: 12,
+        isFavorite: true,
+      });
+    });
+  });
+});

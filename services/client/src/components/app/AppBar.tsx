@@ -32,6 +32,7 @@ import { Link } from "./Link";
 import { canGoBack } from "./nav-history";
 import { GlassDisc } from "./overlays/GlassDisc";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
+import { MeAvatar } from "./TabBar";
 import { useNavigate } from "./useNavigate";
 
 export type AppBarAction = {
@@ -58,8 +59,10 @@ export type AppBarProps = {
    */
   parent?: string;
   /**
-   * A tab root (`/cellars`, `/me`): never draws Back, even with in-app
-   * history behind it (iOS convention — the tab bar is the way out).
+   * A tab root (`/`, `/cellars`, `/tier-lists`, `/map`): never draws Back,
+   * even with in-app history behind it (iOS convention — the tab bar is the
+   * way out). Its title is the light large title (`t-large`, ADD-73, L34),
+   * and the Me avatar closes the bar (RA-18 (1)).
    */
   root?: boolean;
   /** Up to two trailing icon actions; anything more goes in `overflow`. */
@@ -247,7 +250,14 @@ export function AppBar({
         <div className="min-w-0 flex-1">
           <div className={cn(photo && "sr-only")}>
             {typeof title === "string" ? (
-              <h1 className="t-title truncate text-ink">{title}</h1>
+              <h1
+                className={cn(
+                  "truncate text-ink",
+                  root && !photo ? "t-large" : "t-title",
+                )}
+              >
+                {title}
+              </h1>
             ) : (
               title
             )}
@@ -344,6 +354,7 @@ export function AppBar({
               </BottomSheet>
             </>
           ))}
+        {root && <MeAvatar className="-mr-1.5" />}
       </div>
     </header>
   );

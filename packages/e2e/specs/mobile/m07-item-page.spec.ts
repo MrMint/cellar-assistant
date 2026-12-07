@@ -1,7 +1,7 @@
 import { createCellar, unique } from "../../fixtures/data.ts";
 import { deleteCellarWithContents } from "../../fixtures/db.ts";
 import { bottomNav, edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * X09 · one item page, at 390×844 with a thumb.
@@ -146,7 +146,8 @@ test("the taste header and the page's controls fit the phone, with no bottom bar
   for (const name of [
     "More actions",
     `Want to try ${teaName}`,
-    `Love ${teaName}`,
+    // Favorite, not Love (RA-9).
+    `Favorite ${teaName}`,
     "Check in",
   ]) {
     const control = page.getByRole("button", { name, exact: true });
@@ -229,7 +230,10 @@ test("the bottle URL is this page with that bottle selected", async ({
 }) => {
   await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   await expect(page.getByRole("heading", { name: teaName })).toBeVisible();
-  await expect(page.getByTestId("selected-bottle")).toContainText(cellarName);
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  await expect(
+    visibleOnly(page.getByTestId("selected-bottle")).first(),
+  ).toContainText(cellarName);
   const bottles = page.locator("section", {
     has: page.getByRole("heading", { name: "Your tins" }),
   });

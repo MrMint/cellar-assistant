@@ -1,9 +1,9 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 /**
- * The wizard's two-up step layout: the capture surface beside a "Tips" card,
+ * The wizard's two-up step layout: the capture surface beside its side card,
  * stacked on phones and side by side from `md` (Joy's `Grid xs=12 md=6`).
  */
 export const StepGrid = ({ className, ...props }: ComponentProps<"div">) => (
@@ -19,12 +19,4 @@ export const StepCard = ({ className, ...props }: ComponentProps<"div">) => (
     className={cn("gap-4 border-0 bg-card p-4 shadow-none", className)}
     {...props}
   />
-);
-
-/** The "Tips" card beside each capture step. */
-export const TipsCard = ({ children }: { children: ReactNode }) => (
-  <StepCard>
-    <h3 className="t-head text-center">Tips</h3>
-    <ul className="t-body list-disc space-y-1 pl-5 text-ink-2">{children}</ul>
-  </StepCard>
 );

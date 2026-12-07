@@ -23,7 +23,10 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { AiStatus } from "@/components/common/AiStatus";
 import { createOnboardedItem } from "@/components/common/OnboardingWizard/actors/createItem";
 import { saveBlocker } from "@/components/common/OnboardingWizard/adapter";
-import { saveOnboardingDraft } from "@/components/common/OnboardingWizard/draft-save";
+import {
+  finishLaterToast,
+  saveOnboardingDraft,
+} from "@/components/common/OnboardingWizard/draft-save";
 import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
 import {
   correctionOutcome,
@@ -395,7 +398,7 @@ export function MenuLineDraftSheet({
         : "Open it to log, save or rank it.",
       ...(href === null
         ? {}
-        : { actionLabel: "Open", undo: () => navigate.push(href) }),
+        : { actionLabel: "View", undo: () => navigate.push(href) }),
     });
   };
 
@@ -447,10 +450,17 @@ export function MenuLineDraftSheet({
       setSavingLater(false);
     }
     onOpenChange(false);
-    notify("Saved · Needs details", {
-      description: "Finish it from Needs details.",
-      actionLabel: "Open",
-      undo: () => navigate.push("/needs-details"),
+    // F-21: Add's toast and word ("View"); the sheet stays on the place.
+    const toast = finishLaterToast({});
+    const action = toast.action;
+    notify(toast.message, {
+      description: "Finish it from To finish.",
+      ...(action === null
+        ? {}
+        : {
+            actionLabel: action.label,
+            undo: () => navigate.push(action.href),
+          }),
     });
   };
 

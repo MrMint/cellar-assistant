@@ -11,9 +11,10 @@ import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { useFavorite } from "@/components/cellar/list/useFavorite";
 import { feedback } from "@/lib/feedback";
-import { type BrandTile, brandSubtitle, shelfCellars } from "./shelf";
+import { type BrandTile, brandSubtitle } from "./shelf";
 
 const ALL = "all";
+const MINE = "mine";
 
 function BrandTileView({
   tile,
@@ -54,7 +55,7 @@ function BrandTileView({
           <Heart
             on={favourite.on}
             onToggle={favourite.set}
-            label={`Favourite ${tile.name}`}
+            label={`Favorite ${tile.name}`}
           />
         }
       />
@@ -84,12 +85,15 @@ export function BrandShelf({
   children?: ReactNode;
 }) {
   const [where, setWhere] = useState<string>(ALL);
-  const cellars = useMemo(() => shelfCellars(tiles), [tiles]);
+  // The board's one second segment (Cellars-Shelves § Makers): every
+  // cellar of yours, not one segment per cellar (CEL-46).
+  const mine = useMemo(
+    () => tiles.filter((tile) => tile.cellars.length > 0).length,
+    [tiles],
+  );
   const count = total ?? tiles.length;
   const shown =
-    where === ALL
-      ? tiles
-      : tiles.filter((tile) => tile.cellars.some((c) => c.id === where));
+    where === ALL ? tiles : tiles.filter((tile) => tile.cellars.length > 0);
   const badgeOf = (tile: BrandTile) => {
     if (where !== ALL) return null;
     const first = tile.cellars[0];
@@ -100,8 +104,8 @@ export function BrandShelf({
     <div className="flex flex-col gap-4">
       <header className="flex min-h-11 items-start gap-2">
         <Link
-          href="/search?in=brands"
-          aria-label="Brands"
+          href="/makers"
+          aria-label="Makers"
           onClick={() => feedback("press")}
           className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
         >
@@ -114,24 +118,20 @@ export function BrandShelf({
           </p>
         </div>
       </header>
-      {cellars.length > 0 && (
+      {mine > 0 && (
         <SegmentedControl
           aria-label="Show"
           value={where}
           onValueChange={setWhere}
           options={[
             { value: ALL, label: "All", count },
-            ...cellars.map((cellar) => ({
-              value: cellar.id,
-              label: `In ${cellar.name}`,
-              count: cellar.count,
-            })),
+            { value: MINE, label: "In your cellars", count: mine },
           ]}
         />
       )}
       {shown.length === 0 ? (
         <EmptyState
-          title="No drinks yet"
+          title="Nothing here yet"
           description={`Nothing from ${name} has been added yet.`}
           className="rounded-lg bg-card"
         />

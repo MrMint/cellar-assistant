@@ -13,7 +13,7 @@
  *
  * No `"use client"`: plain data and functions, importable from either side.
  */
-import { activeTab, isUnder, TABS } from "./nav";
+import { activeTab, isTabRoot as isBarRoot, isUnder } from "./nav";
 
 /**
  * What kind of move a navigation is, for the transition that plays with it.
@@ -80,9 +80,11 @@ export function pathOf(href: string, from: string): string {
   }
 }
 
-/** Whether `path` is one of the four tabs' own roots (`/`, `/cellars`, …). */
-export const isTabRoot = (path: string): boolean =>
-  TABS.some((tab) => tab.href === path);
+/**
+ * Whether `path` is one of the four bar tabs' own roots (`/`, `/cellars`,
+ * …); `/me` is a pushed page (RA-18 (1)), so it slides in like one.
+ */
+export const isTabRoot = (path: string): boolean => isBarRoot(path);
 
 /**
  * The kind of a move from `from` to `to` (both pathnames), from the app's

@@ -47,6 +47,12 @@ export interface Cast {
    * a board of one state can name its scan.
    */
   scans: { id: string; owner: string; status?: string; createdAt?: string }[];
+  /** Every maker in the brands index, by name: `{brand:<name>}` (an empty maker has no items). */
+  brands: { id: string; name: string }[];
+  /** Each fixture user's favourite items (`/favorites`), by user key. */
+  favorites: { user: string; item: string }[];
+  /** Each fixture user's want-to-try entries (`/want-to-try`): an item, a place or a recipe id. */
+  wantToTry: { user: string; kind: string; id: string }[];
   counts: Record<string, number>;
 }
 
@@ -88,6 +94,21 @@ const MY_RECIPES = gql`query($after: String) { myRecipes(first: ${PAGE}, after: 
 const MY_SCANS = gql`query($after: String) { myMenuScans(first: ${PAGE}, after: $after) {
   __typename ... on MenuScanConnection { pageInfo { hasNextPage endCursor }
     edges { node { id createdAt scannedAt processingStatus } } } ${ERR} } }`;
+
+const BRANDS = gql`query($after: String) { brands(first: ${PAGE}, after: $after) {
+  __typename ... on BrandConnection { pageInfo { hasNextPage endCursor }
+    edges { node { id name } } } ${ERR} } }`;
+
+const MY_RATED = gql`query($after: String) { rankings(scope: ME, first: ${PAGE}, after: $after) {
+  __typename ... on RankingsConnection { pageInfo { hasNextPage endCursor }
+    edges { node { item { ${ITEM} } } } } ${ERR} } }`;
+
+const MY_FAVORITES = gql`query($after: String) { me { favorites(first: ${PAGE}, after: $after) {
+  pageInfo { hasNextPage endCursor } edges { node { ${ITEM} } } } } }`;
+
+const MY_WANT_TO_TRY = gql`query($after: String) { me { wantToTry(first: ${PAGE}, after: $after) {
+  pageInfo { hasNextPage endCursor }
+  edges { node { kind item { ${ITEM} } place { id name } recipe { id name } } } } } }`;
 
 interface Conn {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
@@ -156,6 +177,9 @@ export async function exportCast(
     places: [],
     recipes: [],
     scans: [],
+    brands: [],
+    favorites: [],
+    wantToTry: [],
     counts: {},
   };
   const keyOf = new Map<string, string>(); // user id -> fixture key
@@ -316,6 +340,46 @@ export async function exportCast(
     );
     for (const r of rs) recipes.set(r.id, { id: r.id, name: r.name });
 
+    // Rated items outside the viewer's cellars and lists (tea and sake, mostly: H-27).
+    const rated = await pages(
+      u.email,
+      "rankings",
+      MY_RATED,
+      {},
+      (r) => unwrap("rankings", r.rankings, "RankingsConnection") as Conn,
+    );
+    for (const r of rated) if (r.item) seeItem(u.key, r.item);
+
+    const favs = await pages(
+      u.email,
+      "me.favorites",
+      MY_FAVORITES,
+      {},
+      (r) => r.me.favorites as Conn,
+    );
+    for (const f of favs) {
+      seeItem(u.key, f);
+      cast.favorites.push({ user: u.key, item: f.id });
+    }
+
+    const wants = await pages(
+      u.email,
+      "me.wantToTry",
+      MY_WANT_TO_TRY,
+      {},
+      (r) => r.me.wantToTry as Conn,
+    );
+    for (const w of wants) {
+      const kind = String(w.kind).toLowerCase();
+      if (w.item) seeItem(u.key, w.item);
+      if (w.place)
+        places.set(w.place.id, { id: w.place.id, name: w.place.name });
+      if (w.recipe)
+        recipes.set(w.recipe.id, { id: w.recipe.id, name: w.recipe.name });
+      const target: Data | null | undefined = w.item ?? w.place ?? w.recipe;
+      if (target) cast.wantToTry.push({ user: u.key, kind, id: target.id });
+    }
+
     const ss = await pages(
       u.email,
       "myMenuScans",
@@ -336,6 +400,28 @@ export async function exportCast(
     }
   }
 
+  const first = fixtureUsers[0];
+  if (first !== undefined) {
+    const bs = await pages(
+      first.email,
+      "brands",
+      BRANDS,
+      {},
+      (r) => unwrap("brands", r.brands, "BrandConnection") as Conn,
+    );
+    cast.brands = bs
+      .map((b) => ({ id: String(b.id), name: String(b.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+  cast.favorites.sort(
+    (a, b) => a.user.localeCompare(b.user) || a.item.localeCompare(b.item),
+  );
+  cast.wantToTry.sort(
+    (a, b) =>
+      a.user.localeCompare(b.user) ||
+      a.kind.localeCompare(b.kind) ||
+      a.id.localeCompare(b.id),
+  );
   const byName = <T extends { name: string; id: string }>(a: T, b: T) =>
     a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
   cast.cellars = [...cellars.values()].sort(byName);
@@ -360,6 +446,9 @@ export async function exportCast(
     places: cast.places.length,
     recipes: cast.recipes.length,
     scans: cast.scans.length,
+    brands: cast.brands.length,
+    favorites: cast.favorites.length,
+    wantToTry: cast.wantToTry.length,
   });
   return cast;
 }
@@ -376,6 +465,7 @@ export function castByName(cast: Cast): unknown {
   for (const p of cast.places) names.set(p.id, `place:${p.name}`);
   for (const r of cast.recipes) names.set(r.id, `recipe:${r.name}`);
   for (const t of cast.tierLists) names.set(t.id, `tier:${t.owner}:${t.name}`);
+  for (const b of cast.brands) names.set(b.id, `brand:${b.name}`);
   // A scan has no name; its owner and its place in their oldest-first order stand in for one.
   const nth = new Map<string, number>();
   for (const sc of cast.scans) {
@@ -404,6 +494,9 @@ export function castByName(cast: Cast): unknown {
     "places",
     "recipes",
     "scans",
+    "brands",
+    "favorites",
+    "wantToTry",
     "users",
   ]) {
     out[k] = sortStr(out[k] ?? []);

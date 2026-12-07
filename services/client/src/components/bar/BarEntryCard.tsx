@@ -54,7 +54,7 @@ export async function BarEntryCard() {
     if (result.ok) {
       summary =
         result.data.bottleCount === 0 && result.data.pantryCount === 0
-          ? "Stock your Bar pantry to find out"
+          ? "Stock your pantry to find out"
           : barSummary(result.data);
     }
   } catch {

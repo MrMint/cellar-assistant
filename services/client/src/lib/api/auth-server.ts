@@ -48,6 +48,7 @@
  */
 import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { cache } from "react";
 import { authOrigin } from "./config.ts";
 import type { AuthSession } from "./endpoints.ts";
@@ -60,10 +61,28 @@ import {
 } from "./session-cookie.ts";
 import { fetchApiToken, fetchSession } from "./token.ts";
 
+/**
+ * F-25 (W-20): wait for the request itself before reading the clock or
+ * fetching. Under Cache Components a prerender (the static shell, a runtime
+ * prefetch) resolves `headers()` but refuses `Date.now()` — the token cookie's
+ * expiry check — and rejects every `fetch()` once it completes, so each page
+ * logged "unstable value `Date.now()`" and /me "Me hub read failed" per
+ * render. `connection()` hangs a prerender here instead, as the docs
+ * prescribe (blocking-prerender-current-time), and resolves on a request.
+ *
+ * Outside Next (unit tests, scripts) there is no prerender to wait out and
+ * no request store, where `connection()` throws; `NEXT_RUNTIME` is set in
+ * every Next server bundle.
+ */
+export const atRequestTime = (): Promise<void> =>
+  process.env.NEXT_RUNTIME === undefined ? Promise.resolve() : connection();
+
 /** The incoming request's better-auth cookies, and nothing else. */
 export const serverAuthCookieHeader = cache(
-  async (): Promise<string | null> =>
-    authCookieHeaderFrom((await headers()).get("cookie")),
+  async (): Promise<string | null> => {
+    await atRequestTime();
+    return authCookieHeaderFrom((await headers()).get("cookie"));
+  },
 );
 
 /**
@@ -72,6 +91,7 @@ export const serverAuthCookieHeader = cache(
  * One exchange per request, whatever the component tree looks like.
  */
 export const getApiToken = cache(async (): Promise<string | null> => {
+  await atRequestTime();
   const cookies = parseCookieHeader((await headers()).get("cookie"));
   const fromCookie = await apiTokenFromCookies(cookies);
   if (fromCookie !== null) return fromCookie;

@@ -1,0 +1,364 @@
+/**
+ * The map's one predicate, and the two reads over it (phase 5A MC-tiles,
+ * rulings L18, L30, L31).
+ *
+ * `placesTile` draws a vector tile; `placesInView` lists and counts a box.
+ * Both start from {@link pointsSql}, so a place is in the "In view" count
+ * exactly when a tile draws it, either as a point or inside a cluster's count
+ * (DSB-3, DSB-20, PLC-2, WALK-26).
+ *
+ * ## What the predicate holds
+ *
+ * `public.map_points` (the shared places: active, approved, located) plus the
+ * viewer's own unshared places (X27), with the viewer id from the caller's
+ * `ctx`, never from the request. Then the map's filters:
+ *
+ * - categories: the place's `kind` or any of its `categories`;
+ * - minRating: `rating >= minRating`;
+ * - tier lists: only ids already through `resolveTierListFilter` (L31). A
+ *   filter the viewer may not see is `empty` and returns nothing; it is never
+ *   reduced to "no filter";
+ * - visit status: the viewer's own `user_place_interactions`, nobody else's.
+ *
+ * Boxes are half-open (west and south inclusive, east and north exclusive) so
+ * a point on the line between two tiles is counted by exactly one of them.
+ *
+ * ## Why clustering is not `search_places_adaptive_cluster`
+ *
+ * That function samples the viewport and scales its cluster counts by an
+ * estimate (`scale_factor`), so a bubble's number is not the number of places
+ * behind it (DSB-14's "counts that match clusters"). Here a tile at
+ * `CLUSTER_MAX_ZOOM` or below is cut into an 8 × 8 grid; a cell holding two or
+ * more shared places is one cluster whose `count` is exactly how many it
+ * holds, and a cell holding one draws that place. Every place belongs to one
+ * tile and one cell, so the counts add up across tiles too. The viewer's own
+ * places under review are never folded into a cluster.
+ */
+import type {
+  Ctx,
+  MapBounds,
+  MapPlace,
+  PlaceReviewStatus,
+  VisitStatusFilter,
+} from "@cellar-assistant/contracts";
+import {
+  CLUSTER_CELL,
+  CLUSTER_MAX_ZOOM,
+  CLUSTERS_LAYER,
+  isPlaceReviewStatus,
+  PLACES_LAYER,
+  TILE_EXTENT,
+} from "@cellar-assistant/contracts";
+import { type SQL, sql } from "@cellar-assistant/db/orm";
+import type { DbOrTx } from "./db.ts";
+import type { TierListFilter } from "./tier-list-visibility.ts";
+
+export type MapPointFilters = {
+  readonly categories: readonly string[];
+  readonly minRating: number | null;
+  /** Already through `resolveTierListFilter` — never a raw client array. */
+  readonly tierListFilter: TierListFilter;
+  readonly visitStatus: VisitStatusFilter | null;
+};
+
+/** A box in some SRID, half-open on its east and north edges. */
+type Box = {
+  readonly srid: 4326 | 3857;
+  readonly xmin: SQL;
+  readonly ymin: SQL;
+  readonly xmax: SQL;
+  readonly ymax: SQL;
+};
+
+const quote = (value: string): string =>
+  `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+const textArray = (values: readonly string[]) =>
+  sql`${`{${values.map(quote).join(",")}}`}::text[]`;
+
+const uuidArray = (ids: readonly string[]) =>
+  sql`${`{${ids.join(",")}}`}::uuid[]`;
+
+/**
+ * Every place the viewer may see in `box` under `filters`, as a subquery with
+ * `id`, `name`, `kind`, `rating`, `rating_count`, `created_by`,
+ * `review_status`, `unshared`, `x`, `y` (the point in the box's SRID).
+ *
+ * Returns `null` when the answer is empty without asking (a denied tier-list
+ * filter, a visit filter with no viewer).
+ */
+const pointsSql = (
+  viewerId: string | null,
+  box: Box,
+  filters: MapPointFilters,
+): SQL | null => {
+  if (filters.tierListFilter.kind === "empty") return null;
+  if (filters.visitStatus !== null && viewerId === null) return null;
+
+  // The 4326 envelope the gist index on `places.location` can use. For a
+  // 3857 box it is the transformed tile, which holds every point the exact
+  // test below keeps.
+  const envelope = sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
+
+  const own =
+    viewerId === null
+      ? sql``
+      : sql`
+        union all
+        select p.id, p.name, p.location, p.primary_category as kind,
+               p.categories, p.rating,
+               coalesce(p.review_count, 0)::int as rating_count,
+               p.created_by, p.review_status::text as review_status,
+               true as unshared
+        from public.places p
+        where p.created_by = ${viewerId}::uuid
+          and p.review_status <> 'approved'
+          and p.is_active = true
+          and p.location is not null
+          and p.location && ${envelope}`;
+
+  const where: SQL[] = [
+    sql`src.x >= ${box.xmin}`,
+    sql`src.x < ${box.xmax}`,
+    sql`src.y >= ${box.ymin}`,
+    sql`src.y < ${box.ymax}`,
+  ];
+  if (filters.categories.length > 0) {
+    const cats = textArray(filters.categories);
+    where.push(sql`(src.kind = any(${cats}) or src.categories && ${cats})`);
+  }
+  if (filters.minRating !== null) {
+    where.push(sql`src.rating >= ${filters.minRating}::float8`);
+  }
+  if (filters.tierListFilter.kind === "filter") {
+    where.push(sql`src.id in (
+      select tli.place_id from public.tier_list_items tli
+      where tli.tier_list_id = any(${uuidArray(filters.tierListFilter.ids)})
+        and tli.place_id is not null
+    )`);
+  }
+  if (filters.visitStatus !== null && viewerId !== null) {
+    const visited = sql`exists (
+      select 1 from public.user_place_interactions upi
+      where upi.place_id = src.id
+        and upi.user_id = ${viewerId}::uuid
+        and upi.is_visited = true
+    )`;
+    where.push(
+      filters.visitStatus === "visited" ? visited : sql`not ${visited}`,
+    );
+  }
+
+  const point =
+    box.srid === 4326
+      ? sql`s.location::geometry`
+      : sql`ST_Transform(s.location::geometry, 3857)`;
+
+  return sql`(
+    select src.* from (
+      select s.id, s.name, s.kind, s.categories, s.rating, s.rating_count,
+             s.created_by, s.review_status, s.unshared,
+             ST_X(${point}) as x, ST_Y(${point}) as y
+      from (
+        select mp.id, mp.name, mp.location, mp.kind, mp.categories,
+               mp.rating, mp.rating_count, mp.created_by,
+               'approved'::text as review_status, false as unshared
+        from public.map_points mp
+        where mp.location && ${envelope}
+        ${own}
+      ) s
+    ) src
+    where ${sql.join(where, sql` and `)}
+  )`;
+};
+
+/** The viewer's best band for a place, across the tier lists they created. */
+const bandSql = (viewerId: string | null, placeId: SQL): SQL =>
+  viewerId === null
+    ? sql`null::int`
+    : sql`(
+        select max(tli.band)::int
+        from public.tier_list_items tli
+        join public.tier_lists tl on tl.id = tli.tier_list_id
+        where tli.place_id = ${placeId}
+          and tl.created_by_id = ${viewerId}::uuid
+      )`;
+
+/** `map_points.photo_id`'s rule, for a place that may be the viewer's own. */
+const photoSql = (placeId: SQL): SQL => sql`(
+  select pgp.storage_file_id
+  from public.place_google_photos pgp
+  where pgp.place_id = ${placeId} and pgp.storage_file_id is not null
+  order by pgp.display_order asc, pgp.created_at asc
+  limit 1
+)`;
+
+/* -------------------------------------------------------------------------- */
+/* Tiles                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export type TileAddress = {
+  readonly z: number;
+  readonly x: number;
+  readonly y: number;
+};
+
+/** One tile as MVT bytes (empty when it holds nothing). */
+export const placesTile = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  tile: TileAddress,
+  filters: MapPointFilters,
+): Promise<Buffer> => {
+  const { z, x, y } = tile;
+  const env = sql`ST_TileEnvelope(${z}::int, ${x}::int, ${y}::int)`;
+  const box: Box = {
+    srid: 3857,
+    xmin: sql`ST_XMin(${env})`,
+    ymin: sql`ST_YMin(${env})`,
+    xmax: sql`ST_XMax(${env})`,
+    ymax: sql`ST_YMax(${env})`,
+  };
+  const points = pointsSql(ctx.viewerId, box, filters);
+  if (points === null) return Buffer.alloc(0);
+
+  const viewer = ctx.viewerId;
+  const clusters = z <= CLUSTER_MAX_ZOOM;
+  const cells = TILE_EXTENT / CLUSTER_CELL;
+  // Tile-local cell, 0..cells-1 on each axis, y counted from the north.
+  const cellX = sql`least(${cells - 1}, floor((pts.x - ST_XMin(${env})) / (ST_XMax(${env}) - ST_XMin(${env})) * ${cells}))::int`;
+  const cellY = sql`least(${cells - 1}, floor((ST_YMax(${env}) - pts.y) / (ST_YMax(${env}) - ST_YMin(${env})) * ${cells}))::int`;
+  const mvtGeom = (geom: SQL) =>
+    sql`ST_AsMVTGeom(${geom}, ${env}, ${TILE_EXTENT}, 0, false)`;
+
+  const { rows } = await db.execute<{ bytes: Buffer | Uint8Array | null }>(sql`
+    with pts as materialized (
+      select pts.*,
+             ${clusters ? cellX : sql`0`} as cx,
+             ${clusters ? cellY : sql`0`} as cy
+      from ${points} pts
+    ),
+    cell_counts as (
+      select cx, cy, count(*)::int as n,
+             ST_SetSRID(ST_MakePoint(avg(x), avg(y)), 3857) as center
+      from pts
+      where not unshared
+      group by cx, cy
+    ),
+    cluster_rows as (
+      select ${`${z}/${x}/${y}/`}::text || cx || '/' || cy as id, n as count,
+             ${mvtGeom(sql`center`)} as geom
+      from cell_counts
+      where ${clusters ? sql`n >= 2` : sql`false`}
+    ),
+    point_rows as (
+      select pts.id::text as id,
+             pts.name,
+             pts.kind,
+             ${bandSql(viewer, sql`pts.id`)} as band,
+             pts.rating::float8 as rating,
+             pts.rating_count as "ratingCount",
+             ${photoSql(sql`pts.id`)}::text as "photoId",
+             ${viewer === null ? sql`false` : sql`coalesce(pts.created_by = ${viewer}::uuid, false)`} as mine,
+             pts.review_status as "reviewStatus",
+             ${mvtGeom(sql`ST_SetSRID(ST_MakePoint(pts.x, pts.y), 3857)`)} as geom
+      from pts
+      left join cell_counts cc
+        on cc.cx = pts.cx and cc.cy = pts.cy and not pts.unshared
+      where pts.unshared
+         or ${clusters ? sql`cc.n = 1` : sql`true`}
+    )
+    select
+      coalesce((select ST_AsMVT(c, ${CLUSTERS_LAYER}, ${TILE_EXTENT}, 'geom') from cluster_rows c), ''::bytea)
+      || coalesce((select ST_AsMVT(p, ${PLACES_LAYER}, ${TILE_EXTENT}, 'geom') from point_rows p), ''::bytea)
+      as bytes
+  `);
+  const bytes = rows[0]?.bytes ?? null;
+  return bytes === null ? Buffer.alloc(0) : Buffer.from(bytes);
+};
+
+/* -------------------------------------------------------------------------- */
+/* In view                                                                     */
+/* -------------------------------------------------------------------------- */
+
+type InViewRow = {
+  readonly id: string;
+  readonly name: string;
+  readonly lng: number | string;
+  readonly lat: number | string;
+  readonly kind: string | null;
+  readonly categories: readonly string[] | null;
+  readonly rating: number | string | null;
+  readonly confidence: number | string | null;
+  readonly is_verified: boolean | null;
+  readonly review_status: string;
+  readonly rating_count: number;
+  readonly band: number | null;
+  readonly photo_id: string | null;
+};
+
+const toNumber = (value: number | string | null): number | null =>
+  value === null ? null : Number(value);
+
+/**
+ * The "In view" rows for `bounds`, best first (rating, then how many ratings
+ * it stands on, then name), and the total.
+ */
+export const placesInView = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  bounds: MapBounds,
+  filters: MapPointFilters,
+  window: { readonly offset: number; readonly limit: number },
+): Promise<{ readonly total: number; readonly rows: readonly MapPlace[] }> => {
+  const box: Box = {
+    srid: 4326,
+    xmin: sql`${bounds.west}::float8`,
+    ymin: sql`${bounds.south}::float8`,
+    xmax: sql`${bounds.east}::float8`,
+    ymax: sql`${bounds.north}::float8`,
+  };
+  const points = pointsSql(ctx.viewerId, box, filters);
+  if (points === null) return { total: 0, rows: [] };
+
+  const counted = await db.execute<{ total: number }>(
+    sql`select count(*)::int as total from ${points} pts`,
+  );
+  const total = Number(counted.rows[0]?.total ?? 0);
+  if (total === 0 || window.offset >= total) return { total, rows: [] };
+
+  const { rows } = await db.execute<InViewRow>(sql`
+    select pts.id, pts.name, pts.x as lng, pts.y as lat, pts.kind,
+           pts.categories, pts.rating, p.confidence, p.is_verified,
+           pts.review_status, pts.rating_count,
+           ${bandSql(ctx.viewerId, sql`pts.id`)} as band,
+           ${photoSql(sql`pts.id`)} as photo_id
+    from ${points} pts
+    join public.places p on p.id = pts.id
+    order by pts.rating desc nulls last, pts.rating_count desc, pts.name, pts.id
+    limit ${window.limit} offset ${window.offset}
+  `);
+  return {
+    total,
+    rows: rows.map(
+      (row): MapPlace => ({
+        kind: "place",
+        placeId: row.id,
+        name: row.name,
+        location: { lng: Number(row.lng), lat: Number(row.lat) },
+        primaryCategory: row.kind,
+        categories: row.categories ?? [],
+        rating: toNumber(row.rating),
+        confidence: toNumber(row.confidence),
+        isVerified: row.is_verified,
+        reviewStatus: reviewStatusOf(row.review_status),
+        ratingCount: row.rating_count,
+        myBand: row.band,
+        photoFileId: row.photo_id,
+      }),
+    ),
+  };
+};
+
+const reviewStatusOf = (value: string): PlaceReviewStatus =>
+  isPlaceReviewStatus(value) ? value : "pending";

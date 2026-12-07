@@ -2,6 +2,7 @@
 
 import { Switch as SwitchPrimitive } from "radix-ui";
 import type * as React from "react";
+import { useId } from "react";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +10,8 @@ import { cn } from "@/lib/utils";
  * KIT § 3 "Settings list": 52 × 32, r16; off is sel with an edge-2 ring and
  * an ink-2 knob, on is act with a white knob 20 px over. A flip plays the
  * toggle sound and ticks (an iPhone feels it through the overlay). `sm` is
- * the dense desktop size and keeps shadcn's proportions.
+ * the dense desktop size and keeps shadcn's proportions. In a settings list
+ * use `SwitchRow`, which makes the whole row the label.
  */
 function Switch({
   className,
@@ -49,4 +51,43 @@ function Switch({
   );
 }
 
-export { Switch };
+/**
+ * A settings row whose whole width is the switch's label (A11Y-10, KIT § 3
+ * "Settings list": the 52 × 32 switch inside a row 44 or more high). The
+ * `<label>` wraps the switch, so a tap anywhere on the row flips it and the
+ * text is its accessible name.
+ */
+function SwitchRow({
+  label,
+  description,
+  className,
+  id,
+  ...props
+}: React.ComponentProps<typeof Switch> & {
+  label: React.ReactNode;
+  /** A t-cap line under the label, in ink-3. */
+  description?: React.ReactNode;
+}) {
+  const generated = useId();
+  const switchId = id ?? generated;
+  return (
+    <label
+      htmlFor={switchId}
+      data-slot="switch-row"
+      className={cn(
+        "group/row flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1.5 has-disabled:cursor-not-allowed",
+        className,
+      )}
+    >
+      <span className="flex min-w-0 flex-col group-has-disabled/row:opacity-40">
+        <span className="t-body text-ink">{label}</span>
+        {description ? (
+          <span className="t-cap text-ink-3">{description}</span>
+        ) : null}
+      </span>
+      <Switch id={switchId} {...props} />
+    </label>
+  );
+}
+
+export { Switch, SwitchRow };

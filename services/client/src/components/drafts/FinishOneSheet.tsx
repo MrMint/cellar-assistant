@@ -91,7 +91,7 @@ export function FinishOneSheet({
       <ResponsiveDialog
         open={false}
         onOpenChange={onOpenChange}
-        title="Needs details"
+        title="To finish"
       />
     );
   }
@@ -127,11 +127,13 @@ export function FinishOneSheet({
           </FormField>
         );
       case "maker":
-        // Capture-Place ruling 6: the brand picker (F-72). It carries its own
-        // label ("Brand"); the kind's word is a hand-off to its owner.
+        // Capture-Place ruling 6: the brand picker (F-72), labelled with the
+        // kind's maker word the row's need line uses (F-23, L19): "Winery"
+        // for a wine, never "Brand".
         return (
           <BrandPicker
             key={need}
+            label={spec.maker}
             value={edits.maker ?? ""}
             onChange={(maker) => set({ maker })}
             disabled={saving}
@@ -273,7 +275,10 @@ export function FinishOneSheet({
             className="size-[72px] rounded-md"
           />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="t-title m-0 line-clamp-2 text-ink">{row.title}</p>
+            {/* F-7 (W-7): the light sheet title, as BottomSheet draws one (L34). */}
+            <p className="t-large m-0 line-clamp-2 wrap-break-word text-ink">
+              {row.title}
+            </p>
             {row.detail !== "" && (
               <p className="t-cap m-0 truncate text-ink-2">{row.detail}</p>
             )}
@@ -296,9 +301,9 @@ export function FinishOneSheet({
             All fields
           </Link>
           {/* Button fires its own press cue. */}
+          {/* F-24 (W-7): the default size, a 44 px target. */}
           <Button
             variant="quiet"
-            size="sm"
             onClick={() => onDelete(row)}
             disabled={saving}
             className="text-danger"

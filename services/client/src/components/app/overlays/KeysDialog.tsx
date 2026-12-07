@@ -1,20 +1,37 @@
 "use client";
 
-import { type KeyboardEvent, useCallback, useRef, useState } from "react";
-import { MORE, TABS } from "../nav";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { cn } from "@/lib/utils";
+import { IconButton } from "../IconButton";
+import { Close, ICON_STROKE } from "../icons";
 import { ResponsiveDialog } from "../ResponsiveDialog";
 import { useNavigate } from "../useNavigate";
-import { handleAppKey, KEY_ROWS, OPEN_MORE_EVENT } from "./app-keys";
+import {
+  ANYWHERE_KEYS,
+  type ChordState,
+  handleAppKey,
+  type KeyGroup,
+  type KeyRow,
+  type ShellKeyActions,
+  usePageKeyGroups,
+} from "./app-keys";
 import { Kbd } from "./Kbd";
 
-/** The tabs' own keys, then More, then the rest (kit-desktop-09-keys). */
-export const KEYS_DIALOG_ROWS: readonly { keys: string; does: string }[] = [
-  ...TABS.map((tab) => ({ keys: tab.keys, does: tab.label })),
-  { keys: MORE.keys, does: MORE.label },
-  ...KEY_ROWS.filter((row) => !TABS.some((tab) => tab.keys === row.keys)),
-];
+/** The Anywhere column's rows (RA-20), as every desktop board draws them. */
+export const KEYS_DIALOG_ROWS: readonly KeyRow[] = ANYWHERE_KEYS.rows;
 
-/** The keys dialog (`?`): every key the app answers, as keycaps. */
+/**
+ * The keys dialog (`?`; DSA-3, DSB-28, DSB-79): 560 wide on a desktop, two
+ * columns, Anywhere and then the groups the screen on show lists with
+ * `usePageKeys` ("On Home", "In Edit order"). A plain × closes it (DSB-29).
+ */
 export function KeysDialog({
   open,
   onOpenChange,
@@ -22,29 +39,82 @@ export function KeysDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const desktop = useMediaQuery(breakpointUp("md"));
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Keys">
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Keys"
+      // ui/dialog's own close is the small boxed one; the boards draw a plain
+      // 44 × at the title's end, as the other desktop dialogs do (DSB-29).
+      className="px-6 pt-5 pb-6 sm:max-w-[560px] [&>[data-slot=dialog-close]]:hidden"
+    >
+      {desktop && (
+        <IconButton
+          aria-label="Close"
+          onClick={() => onOpenChange(false)}
+          className="absolute top-4 right-4"
+        >
+          <Close aria-hidden strokeWidth={ICON_STROKE} />
+        </IconButton>
+      )}
       <KeysList />
     </ResponsiveDialog>
   );
 }
 
-/** The dialog's list, drawn alone for the kit gallery. */
-export function KeysList() {
+/** One titled column group: its heading, then a row per key. */
+function KeyGroupList({ group }: { group: KeyGroup }) {
   return (
-    <dl data-slot="keys-list" className="grid grid-cols-[auto_1fr] gap-x-4">
-      {KEYS_DIALOG_ROWS.map((row) => (
-        <div
-          key={`${row.keys}-${row.does}`}
-          className="col-span-2 grid min-h-10 grid-cols-subgrid items-center border-b border-hair last:border-b-0"
-        >
-          <dt>
-            <Kbd keys={row.keys} />
-          </dt>
-          <dd className="t-body text-ink">{row.does}</dd>
+    <section data-slot="keys-group" className="flex flex-col">
+      <h3 className="t-cap text-ink-2">{group.title || "On this page"}</h3>
+      <dl className="mt-1 flex flex-col">
+        {group.rows.map((row) => (
+          <div
+            key={`${row.keys}-${row.does}`}
+            className="flex min-h-9 items-center gap-3 border-hair border-b"
+          >
+            <dt className="w-18 shrink-0">
+              <Kbd keys={row.keys} />
+            </dt>
+            <dd className="t-body text-ink">{row.does}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/**
+ * The dialog's columns, drawn alone for the kit gallery: Anywhere first,
+ * then the screen's groups stacked in the second column. With no screen
+ * group, Anywhere stands alone.
+ */
+export function KeysList({
+  groups: given,
+}: {
+  /** The screen's groups; defaults to those the mounted screens list. */
+  groups?: readonly KeyGroup[];
+}) {
+  const listed = usePageKeyGroups();
+  const groups = given ?? listed;
+  return (
+    <div
+      data-slot="keys-list"
+      className={cn(
+        "grid gap-6",
+        groups.length > 0 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1",
+      )}
+    >
+      <KeyGroupList group={ANYWHERE_KEYS} />
+      {groups.length > 0 && (
+        <div className="flex flex-col gap-6">
+          {groups.map((group) => (
+            <KeyGroupList key={group.title} group={group} />
+          ))}
         </div>
-      ))}
-    </dl>
+      )}
+    </div>
   );
 }
 
@@ -62,30 +132,43 @@ export function useShellKeys(): {
 } {
   const navigate = useNavigate();
   const [keysOpen, setKeysOpen] = useState(false);
-  const chord = useRef({ armed: false });
+  const chord = useRef<ChordState>({ armed: false });
 
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLElement>) => {
-      const handled = handleAppKey(
-        event,
-        {
-          navigate: (href) => navigate.push(href),
-          openKeys: () => setKeysOpen(true),
-          openMore: () => window.dispatchEvent(new Event(OPEN_MORE_EVENT)),
-          focusSearch: () => {
-            const field =
-              document.querySelector<HTMLInputElement>(SEARCH_SELECTOR);
-            if (field === null) return false;
-            field.focus();
-            return true;
-          },
-        },
-        chord.current,
-      );
-      if (handled) event.preventDefault();
+  const actions: ShellKeyActions = {
+    navigate: (href) => navigate.push(href),
+    openKeys: () => setKeysOpen(true),
+    focusSearch: () => {
+      // The header field comes first in the document; a hidden one (the
+      // header below md) is skipped for the next on show.
+      const field = Array.from(
+        document.querySelectorAll<HTMLInputElement>(SEARCH_SELECTOR),
+      ).find((el) => el.getClientRects().length > 0);
+      if (field === undefined) return false;
+      field.focus();
+      return true;
     },
-    [navigate],
-  );
+  };
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
+    const handled = handleAppKey(event, actionsRef.current, chord.current);
+    if (handled) event.preventDefault();
+  }, []);
+
+  // L42: with nothing focused (a page just loaded, a click on bare content)
+  // the key lands on <body>, outside the app element; that one is ours too.
+  // Any other target bubbles through the app element or is not ours.
+  useEffect(() => {
+    const onBodyKey = (event: globalThis.KeyboardEvent) => {
+      if (event.target !== document.body) return;
+      if (handleAppKey(event, actionsRef.current, chord.current)) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("keydown", onBodyKey);
+    return () => document.removeEventListener("keydown", onBodyKey);
+  }, []);
 
   return { onKeyDown, keysOpen, setKeysOpen };
 }

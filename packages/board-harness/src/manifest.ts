@@ -28,6 +28,7 @@
 //   tap /<regex>/<flags>   the first such name the regex matches
 //   tap <role>:<form>      any of the three, only on a control of that role, no text fallback
 //   hold <name>            a long press (700 ms) on what `tap <name>` would press
+//   down <name>            the same press, never released: the shot shows the pressed state
 //   fill <label> = <text>  the field of that label, the label read as a tap reads a name
 //   select <label> = <option>
 //   press <key>            `Escape`, `Enter`, `Meta+k`, a letter
@@ -38,6 +39,19 @@
 //   motion reduce          the tab prefers reduced motion; the page reloads
 //   offline                the next POST to /api/graphql carrying a mutation fails as a dropped
 //                          connection; a setup that ends with none dropped fails the step
+//   camera <mode>          getUserMedia stubbed, then the page reloads: `denied` (NotAllowedError),
+//                          `notfound` (NotFoundError, no camera listed), `notreadable`
+//                          (NotReadableError, the camera is busy) or `fake` (a canvas stream)
+//   geolocation deny       every position request fails PERMISSION_DENIED; the page reloads
+//   ai off                 the API's aiCapabilities answer every flag false (the app's AI-off
+//                          state); the page reloads
+//
+// Top level, beside `steps`: `fixtureClock`, an ISO local date-time (default
+// 2026-12-02T18:00:00, the boards' day, L13). `board-shot routes` sets the `ca-fixture-now` cookie
+// the client's `lib/clock.ts` reads and freezes the browser's Date at it (MC-clock).
+//
+// `signedOut: true` shoots the step with no session (a shared link opened by a stranger); it
+// takes no `user`.
 //
 // Fettle's `record`, `clock`, `device`, `fault` and `share`, and its `gestures` field, are health
 // verbs: each is an error naming itself.
@@ -48,6 +62,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { type BoardProps, isEnum, stateProp } from "./board-rules.ts";
+import { CAMERA_MODES, DEFAULT_FIXTURE_CLOCK } from "./stubs.ts";
 
 export type Viewport = "phone" | "desktop";
 export type Theme = "dark" | "light";
@@ -66,6 +81,7 @@ export interface ManifestEntry {
   readonly fixture: string;
   readonly setup: readonly string[];
   readonly user?: string;
+  readonly signedOut?: true;
   readonly writes?: true;
   readonly fullFrame?: true;
   readonly owner?: string;
@@ -84,6 +100,7 @@ export class ManifestError extends Error {
 export const SETUP_VERBS = [
   "tap",
   "hold",
+  "down",
   "fill",
   "select",
   "press",
@@ -93,6 +110,9 @@ export const SETUP_VERBS = [
   "goto",
   "motion",
   "offline",
+  "camera",
+  "geolocation",
+  "ai",
 ] as const;
 
 /** Fettle's health-only verbs: an entry using one is an error naming it (L13). */
@@ -113,6 +133,7 @@ export const PLACEHOLDER_KINDS = [
   "recipe",
   "user",
   "scan",
+  "brand",
 ] as const;
 export type PlaceholderKind = (typeof PLACEHOLDER_KINDS)[number];
 
@@ -173,6 +194,7 @@ export function setupProblem(action: unknown): string | null {
   switch (verb) {
     case "tap":
     case "hold":
+    case "down":
     case "scroll":
     case "until":
     case "press":
@@ -200,6 +222,16 @@ export function setupProblem(action: unknown): string | null {
       return rest.trim() === ""
         ? null
         : `setup "${action}": offline takes nothing`;
+    case "camera":
+      return (CAMERA_MODES as readonly string[]).includes(rest.trim())
+        ? null
+        : `setup "${action}": camera takes ${CAMERA_MODES.join(", ")}`;
+    case "geolocation":
+      return rest.trim() === "deny"
+        ? null
+        : `setup "${action}": geolocation takes deny`;
+    case "ai":
+      return rest.trim() === "off" ? null : `setup "${action}": ai takes off`;
     default:
       return null;
   }
@@ -231,10 +263,36 @@ const FIELDS = new Set([
   "fixture",
   "setup",
   "user",
+  "signedOut",
   "writes",
   "frame",
   "owner",
 ]);
+
+const TOP_FIELDS = new Set(["steps", "fixtureClock"]);
+
+/** An ISO local date-time, no zone: the browser reads it in its own zone, as the boards do. */
+const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+
+function fixtureClockProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (
+    typeof value !== "string" ||
+    !LOCAL_DATE_TIME.test(value) ||
+    Number.isNaN(Date.parse(value))
+  )
+    return `fixtureClock is a local ISO date-time like ${DEFAULT_FIXTURE_CLOCK}, not ${JSON.stringify(value)}`;
+  return null;
+}
+
+/** The manifest's `fixtureClock` (MC-clock), or the boards' day when it names none. */
+export function manifestFixtureClock(text: string): string {
+  const value = (JSON.parse(text) as { fixtureClock?: unknown }).fixtureClock;
+  if (value === undefined) return DEFAULT_FIXTURE_CLOCK;
+  const problem = fixtureClockProblem(value);
+  if (problem !== null) throw new ManifestError([problem]);
+  return value as string;
+}
 
 /**
  * The manifest file's entries. Every problem in every entry is collected, each as
@@ -256,6 +314,13 @@ export function parseManifest(
   if (!Array.isArray(steps))
     throw new ManifestError([`${name}: expected { "steps": [ … ] }`]);
   const problems: string[] = [];
+  for (const key of Object.keys(json as object))
+    if (!TOP_FIELDS.has(key))
+      problems.push(`${name}: unknown top-level field "${key}"`);
+  const clock = fixtureClockProblem(
+    (json as { fixtureClock?: unknown }).fixtureClock,
+  );
+  if (clock !== null) problems.push(`${name}: ${clock}`);
   const seen = new Set<string>();
   const entries: ManifestEntry[] = [];
   steps.forEach((value: unknown, index) => {
@@ -322,6 +387,10 @@ export function parseManifest(
         const p = setupProblem(action);
         if (p !== null) bad(p);
       }
+    if (raw.signedOut !== undefined && raw.signedOut !== true)
+      bad("signedOut is true, or left out");
+    if (raw.signedOut === true && raw.user !== undefined)
+      bad("a signedOut step has no user");
     if (raw.writes !== undefined && raw.writes !== true)
       bad("writes is true, or left out");
     if (raw.frame !== undefined && raw.frame !== "full")
@@ -355,6 +424,7 @@ export function parseManifest(
       fixture: raw.fixture as string,
       setup: setup as string[],
       ...(raw.user !== undefined ? { user: raw.user as string } : {}),
+      ...(raw.signedOut === true ? { signedOut: true as const } : {}),
       ...(raw.writes === true ? { writes: true as const } : {}),
       ...(raw.frame === "full" ? { fullFrame: true as const } : {}),
       ...(typeof raw.owner === "string" ? { owner: raw.owner } : {}),

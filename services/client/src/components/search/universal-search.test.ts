@@ -20,6 +20,7 @@ import {
   placeRows,
   recipeRows,
   SEARCH_SECTIONS,
+  SECTION_LABELS,
   SECTION_PREVIEW_SIZE,
   searchUnanswered,
   sectionAnswered,
@@ -388,7 +389,11 @@ describe("rows", () => {
     );
   });
 
-  test("a brand: its kind and item count, zero hidden", () => {
+  test("the section is Makers, never Brands (L19)", () => {
+    assert.equal(SECTION_LABELS.brands, "Makers");
+  });
+
+  test("a brand: its kind and item count in the kind's word, zero hidden", () => {
     const rows = brandRows({
       brandSearch: {
         __typename: "BrandSearchConnection",
@@ -400,6 +405,7 @@ describe("rows", () => {
                 id: "b1",
                 name: "Ridge",
                 brandType: "winery",
+                firstItemType: "WINE",
                 itemCount: 3,
               },
             },
@@ -407,7 +413,13 @@ describe("rows", () => {
           {
             node: {
               id: "b2",
-              brand: { id: "b2", name: "New", brandType: null, itemCount: 0 },
+              brand: {
+                id: "b2",
+                name: "New",
+                brandType: null,
+                firstItemType: null,
+                itemCount: 0,
+              },
             },
           },
         ],
@@ -416,8 +428,8 @@ describe("rows", () => {
     assert.deepEqual(
       rows.map((row) => [row.title, row.description, row.href]),
       [
-        ["Ridge", "Winery · 3 drinks", "/brands/b1"],
-        ["New", undefined, "/brands/b2"],
+        ["Ridge", "Winery · 3 wines", "/makers/b1"],
+        ["New", undefined, "/makers/b2"],
       ],
     );
   });

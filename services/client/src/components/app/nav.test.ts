@@ -1,30 +1,85 @@
 /**
- * Which tab is lit on the Me hub's own pages (H-17): /taste-profile is reached
- * from Me, so the Me tab stays lit there.
+ * Which tab is lit (RA-18, RA-19 (8)): the routes each tab owns, and the
+ * pages that moved there from More.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { activeTab, litTab } from "./nav";
+import {
+  activeTab,
+  BAR_TABS,
+  barTabFor,
+  isTabRoot,
+  LEADING_TABS,
+  litTab,
+  TRAILING_TABS,
+} from "./nav";
 
-describe("activeTab under Me", () => {
-  test("/taste-profile lights the Me tab", () => {
-    assert.equal(activeTab("/taste-profile"), "me");
-    assert.equal(activeTab("/taste-profile/anything"), "me");
+describe("the five-slot bar (RA-18 (1))", () => {
+  test("Home · Cellars · ＋ · Lists · Map: no Search, More or Me slot", () => {
+    assert.deepEqual(
+      [...LEADING_TABS, ...TRAILING_TABS].map((t) => t.label),
+      ["Home", "Cellars", "Lists", "Map"],
+    );
+    assert.equal(BAR_TABS.length, 4);
+  });
+
+  test("Home is `/`; the search page lights Home, not a tab of its own", () => {
+    assert.equal(litTab("/"), "home");
+    assert.equal(litTab("/search"), "home");
+    assert.equal(isTabRoot("/"), true);
+    assert.equal(isTabRoot("/search"), false);
+  });
+
+  test("RA-20's keys: G H, G C, G L, G M (Map)", () => {
+    assert.deepEqual(
+      BAR_TABS.map((t) => t.keys),
+      ["G H", "G C", "G L", "G M"],
+    );
   });
 });
 
-/**
- * F-171 (W3-5): the Recipes boards light only More on recipe routes, so the
- * tab bar and rail draw no tab current there; More's own rule
- * (`isMoreRoute`) lights it. The trail still puts recipes under Cellars.
- */
-describe("the tab drawn current on recipe routes", () => {
-  test("no tab is lit: More is", () => {
-    assert.equal(litTab("/recipes"), undefined);
-    assert.equal(litTab("/recipes/bar"), undefined);
-    assert.equal(litTab("/recipes/r1"), undefined);
-    assert.equal(litTab("/cellars/c1/items"), "cellars");
-    assert.equal(litTab("/brands/b1"), "cellars");
-    assert.equal(activeTab("/recipes/r1"), "cellars", "the trail's root");
+describe("the new pages light the right tab", () => {
+  test("/to-finish and /activity light Home; /makers lights Cellars", () => {
+    assert.equal(litTab("/to-finish"), "home");
+    assert.equal(litTab("/needs-details"), "home");
+    assert.equal(litTab("/activity"), "home");
+    assert.equal(litTab("/makers"), "cellars");
+    assert.equal(litTab("/makers/m1"), "cellars");
+  });
+});
+
+describe("More's rows go to their areas (RA-18 (2), (3))", () => {
+  test("Recipes under Cellars, Rankings and the pinned lists under Lists", () => {
+    assert.equal(litTab("/recipes"), "cellars");
+    assert.equal(litTab("/recipes/r1"), "cellars");
+    assert.equal(litTab("/rankings"), "lists");
+    assert.equal(litTab("/favorites"), "lists");
+    assert.equal(litTab("/want-to-try"), "lists");
+  });
+
+  test("Friends, Taste profile and Your recap are Me's", () => {
+    assert.equal(activeTab("/friends"), "me");
+    assert.equal(activeTab("/taste-profile/anything"), "me");
+    assert.equal(activeTab("/recap"), "me");
+  });
+});
+
+describe("the Me badge (kit-rules me-avatar)", () => {
+  test("spells out one to nine, then reads 9+", async () => {
+    const { badgeCount, meLabel } = await import("./overlays/ShellViewer");
+    assert.equal(badgeCount(1), "1");
+    assert.equal(badgeCount(9), "9");
+    assert.equal(badgeCount(10), "9+");
+    assert.equal(badgeCount(140), "9+");
+    assert.equal(meLabel(0), "Me");
+    assert.equal(meLabel(1), "Me, 1 friend request");
+  });
+});
+
+describe("the phone bar's lit tab (FI-3)", () => {
+  test("Me opened cold lights Home on the bar; any other tab is itself", () => {
+    assert.equal(barTabFor("me"), "home");
+    assert.equal(barTabFor("lists"), "lists");
+    assert.equal(barTabFor(undefined), undefined);
   });
 });

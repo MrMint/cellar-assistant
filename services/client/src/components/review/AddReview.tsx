@@ -208,7 +208,7 @@ export const AddReview = ({
           className="-ml-2.5 self-start"
           onClick={openEditor}
         >
-          {note === "" ? "Add note" : "Edit note"}
+          {note === "" ? "Add a note" : "Edit note"}
         </Button>
       </section>
     );

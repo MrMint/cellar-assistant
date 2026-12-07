@@ -72,11 +72,11 @@ export function RecipeLoveButton({
       label={
         name === undefined
           ? isLoved
-            ? "Loved — tap to remove"
-            : "Love this recipe"
+            ? "Favorite — tap to remove"
+            : "Favorite this recipe"
           : isLoved
-            ? `${name}: loved — tap to remove`
-            : `Love ${name}`
+            ? `${name}: favorite — tap to remove`
+            : `Favorite ${name}`
       }
       className={className}
     />

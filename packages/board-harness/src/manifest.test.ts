@@ -10,6 +10,7 @@ import {
   checkManifest,
   discoverBoards,
   ManifestError,
+  manifestFixtureClock,
   parseAction,
   parseManifest,
   placeholderProblem,
@@ -35,6 +36,70 @@ const problemsOf = (text: string): readonly string[] => {
   }
   return [];
 };
+
+describe("phase 5A verbs, signedOut and fixtureClock", () => {
+  it("reads camera, geolocation and ai setups", () => {
+    for (const a of [
+      "camera denied",
+      "camera notfound",
+      "camera notreadable",
+      "camera fake",
+      "geolocation deny",
+      "ai off",
+    ])
+      assert.equal(setupProblem(a), null, a);
+  });
+
+  it("refuses a camera, geolocation or ai setup it cannot run", () => {
+    assert.match(setupProblem("camera") ?? "", /camera takes denied, notfound/);
+    assert.match(setupProblem("camera broken") ?? "", /camera takes/);
+    assert.match(
+      setupProblem("geolocation allow") ?? "",
+      /geolocation takes deny/,
+    );
+    assert.match(setupProblem("ai on") ?? "", /ai takes off/);
+  });
+
+  it("reads signedOut, and refuses it with a user or as anything but true", () => {
+    const [e] = parseManifest(manifest(entry({ signedOut: true })));
+    assert.equal(e?.signedOut, true);
+    assert.deepEqual(
+      problemsOf(manifest(entry({ signedOut: true, user: "me" }))),
+      ["m.json steps[0]: a signedOut step has no user"],
+    );
+    assert.deepEqual(problemsOf(manifest(entry({ signedOut: "yes" }))), [
+      "m.json steps[0]: signedOut is true, or left out",
+    ]);
+  });
+
+  it("defaults fixtureClock to the boards' day and reads one given", () => {
+    assert.equal(
+      manifestFixtureClock(manifest(entry())),
+      "2026-12-02T18:00:00",
+    );
+    const text = JSON.stringify({
+      fixtureClock: "2026-11-30T09:30:00",
+      steps: [entry()],
+    });
+    assert.equal(manifestFixtureClock(text), "2026-11-30T09:30:00");
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  it("refuses a fixtureClock with a zone, a bad date, or an unknown top-level field", () => {
+    for (const bad of ["2026-12-02T18:00:00Z", "tomorrow", 1764698400000]) {
+      const text = JSON.stringify({ fixtureClock: bad, steps: [entry()] });
+      assert.match(
+        problemsOf(text).join("\n"),
+        /fixtureClock is a local ISO date-time/,
+      );
+      assert.throws(() => manifestFixtureClock(text), ManifestError);
+    }
+    assert.deepEqual(
+      problemsOf(JSON.stringify({ clock: "x", steps: [entry()] })),
+      ['m.json: unknown top-level field "clock"'],
+    );
+  });
+});
 
 describe("parseManifest", () => {
   it("reads every field of an entry", () => {

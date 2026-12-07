@@ -1,7 +1,8 @@
 "use client";
 
 import * as nextNavigation from "next/navigation";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { activeTab, BAR_TABS, litTab, type TabKey } from "./nav";
 
 /**
  * In-app history, per tab session, so AppBar's Back can tell "there is a page
@@ -22,7 +23,59 @@ import { useLayoutEffect } from "react";
  */
 
 const KEY = "ca:nav-stack";
+const ORIGINS_KEY = "ca:nav-origins";
 const LIMIT = 50;
+
+/** The tab each page in the stack was opened from (path → tab). */
+export type NavOrigins = Readonly<Record<string, TabKey>>;
+
+const isBarRoot = (path: string): boolean =>
+  BAR_TABS.some((tab) => tab.href === path);
+
+/**
+ * The tab lit on `path` (WALK-2, RA-19 (8)), given the stack and origins as
+ * they stood *before* `path` was recorded (or after; both answer the same):
+ *
+ * - a bar tab's own root lights that tab;
+ * - a page already in the stack (a reload, or Back to it) keeps the tab it
+ *   was opened from;
+ * - a push keeps the tab lit on the page it was pushed from — so an item
+ *   opened from Home's rail lights Home, and `/me` opened from the avatar on
+ *   Cellars lights Cellars;
+ * - a cold open lights the tab the route belongs to (`activeTab`).
+ *
+ * Pure; exported for tests.
+ */
+export function originTab(
+  path: string,
+  stack: readonly string[],
+  origins: NavOrigins,
+): TabKey | undefined {
+  if (isBarRoot(path)) return activeTab(path);
+  if (stack.at(-1) === path || stack.at(-2) === path) {
+    return origins[path] ?? activeTab(path);
+  }
+  const from = stack.at(-1);
+  if (from === undefined) return activeTab(path);
+  return origins[from] ?? activeTab(from) ?? activeTab(path);
+}
+
+/** The origins after visiting `path` with `stack` before it (pure). */
+export function nextNavOrigins(
+  stack: readonly string[],
+  origins: NavOrigins,
+  path: string,
+): Record<string, TabKey> {
+  const tab = originTab(path, stack, origins);
+  const kept = new Set(nextNavStack(stack, path));
+  const next: Record<string, TabKey> = {};
+  for (const [key, value] of Object.entries(origins)) {
+    if (kept.has(key)) next[key] = value;
+  }
+  if (tab === undefined) delete next[path];
+  else next[path] = tab;
+  return next;
+}
 
 /** The stack after visiting `path` (pure; exported for tests). */
 export function nextNavStack(stack: readonly string[], path: string): string[] {
@@ -51,6 +104,36 @@ function write(stack: readonly string[]): void {
   }
 }
 
+const TAB_KEYS: ReadonlySet<string> = new Set([
+  ...BAR_TABS.map((tab) => tab.key),
+  "me",
+]);
+
+function readOrigins(): NavOrigins {
+  try {
+    const raw = window.sessionStorage.getItem(ORIGINS_KEY);
+    const parsed: unknown = raw === null ? {} : JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object") return {};
+    const origins: Record<string, TabKey> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "string" && TAB_KEYS.has(value)) {
+        origins[key] = value as TabKey;
+      }
+    }
+    return origins;
+  } catch {
+    return {};
+  }
+}
+
+function writeOrigins(origins: NavOrigins): void {
+  try {
+    window.sessionStorage.setItem(ORIGINS_KEY, JSON.stringify(origins));
+  } catch {
+    // Storage blocked: the route's own tab is lit instead.
+  }
+}
+
 /**
  * The stack as it stands (empty on the server or with storage blocked):
  * `RouteTransition` reads it on `popstate`, before the tracker records the
@@ -61,9 +144,79 @@ export function readNavStack(): string[] {
   return read();
 }
 
-/** Record one navigation (used by the tracker; exported for tests). */
+/**
+ * Whether this document has recorded a navigation yet. The stack lives in
+ * `sessionStorage`, which outlives a full page load, so the first page of a
+ * document — a typed URL, a deep link, a reload — finds the last document's
+ * stack and origins still there. Only a reload (the path is the stack's top)
+ * may keep them; anything else is a cold load (W-3).
+ */
+let documentRecorded = false;
+
+/**
+ * Whether recording `path` is a cold load (pure). `landing` is the path the
+ * document was loaded at while nothing has been recorded in it yet, `null`
+ * after: a cold load is the landing page itself — typed, a deep link, a
+ * cold-opened PWA — unless it is the stack's top, which is a reload and keeps
+ * its record. Every later page was pushed (or popped) inside this document.
+ */
+export function isColdLoad(
+  path: string,
+  stack: readonly string[],
+  landing: string | null,
+): boolean {
+  return landing === path && stack.at(-1) !== path;
+}
+
+/** The landing path while this document has recorded nothing, else `null`. */
+const landingPath = (): string | null =>
+  documentRecorded ? null : window.location.pathname;
+
+/** Set whether this document has recorded a page (tests only). */
+export function setDocumentRecordedForTests(recorded: boolean): void {
+  documentRecorded = recorded;
+}
+
+/**
+ * Record one navigation (used by the tracker; exported for tests). A cold
+ * load starts a fresh stack at `path`, lit as the route's own tab, so a stale
+ * origin from an earlier visit never lights the wrong tab (W-3).
+ */
 export function recordNavigation(path: string): void {
-  write(nextNavStack(read(), path));
+  const stored = read();
+  const cold = isColdLoad(path, stored, landingPath());
+  documentRecorded = true;
+  const stack = cold ? [] : stored;
+  writeOrigins(nextNavOrigins(stack, cold ? {} : readOrigins(), path));
+  write(nextNavStack(stack, path));
+}
+
+/**
+ * The tab lit on `path` in this tab session: the route's own tab on the
+ * server or with storage blocked, the origin (`originTab`) in the browser.
+ */
+export function litTabFor(path: string): TabKey | undefined {
+  if (typeof window === "undefined") return litTab(path);
+  const stack = read();
+  if (isColdLoad(path, stack, landingPath())) return litTab(path);
+  return originTab(path, stack, readOrigins());
+}
+
+const noSubscribe = () => () => {};
+
+/**
+ * The lit tab for `pathname`, read during render — before the tracker
+ * records the route, which `originTab` allows for. The server (and the
+ * hydrating render) draws the route's own tab; the browser then corrects it
+ * to the origin without a hydration mismatch.
+ */
+export function useLitTab(pathname: string): TabKey | undefined {
+  const key = useSyncExternalStore(
+    noSubscribe,
+    () => litTabFor(pathname) ?? "",
+    () => litTab(pathname) ?? "",
+  );
+  return key === "" ? undefined : (key as TabKey);
 }
 
 /**

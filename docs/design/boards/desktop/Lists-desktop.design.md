@@ -28,7 +28,7 @@ Social-Lists.
 | index-hover | Pointer on the "Madison drinking spots" card, with a `raised` fill | — |
 | index-loading | Pins without counts; card skeletons | — |
 | index-empty | "No lists yet", New list; the pins read 0 | `/tier-lists` (first-run) |
-| index-error | "Couldn't load your lists", You're offline, Try again | — |
+| index-error | "Couldn't load your lists", You're offline, Try again; the pins show without counts (Q-41) | — |
 | new-list | 560 dialog: kind, name, description, who can see it, "From my ratings", then Create list (⌘↩) | — |
 | ranked | Default list page with the Insights column | `/tier-lists/{tierList:Every place}` |
 | ranked-hover | Pointer on #4, with a `raised` row fill | — |
@@ -39,11 +39,11 @@ Social-Lists.
 | list-menu | More: View on the map, Details, Delete list | — |
 | filter | Filter panel; Cocktail bar gives 12 of 113; Edit order off with "Clear filters to edit the order" | — |
 | filter-none | Restaurant + Outstanding gives 0 of 113: "No places match", Clear filters | — |
-| pane | #5 North Loop Brewing in the 440 pane; the row ringed | — |
+| pane | #5 North Loop Brewing in the 440 pane (Map's pane: no hero, rank, Directions solid, Add photo · Visited · Favorite · Share, summary, address); the row ringed; the page's Add a place drops to an outline while the pane is open (Q-44) | — |
 | edit-order | Edit order: Undo, Redo (off), Add a place, Done; keycap strip; #8 has the keyboard ring | — |
 | edit-dragging | #8 lifted; its hole is dashed; the drop slot sits under #13; the ghost reads "#13 · Very Good"; Very Good is targeted in the band index | — |
 | moved | #8 Badger Lantern Pub now at #13 Very Good, ringed; the toast reads "moved to #13 · Very Good" with Undo | — |
-| compare | ⌘-click picks #2 and #3; the Compare pane has Swap them | — |
+| compare | ⌘-click picks #2 and #3; the Compare pane (the same 440 pane frame) has Swap them (Q-45, O-10) | — |
 | add-place | 560 dialog with search and "Near you · not on this list"; 2 picked, Add 2 places | — |
 | add-pair | "Which do you like more?": Copper Still vs #2 Saint Agnes, Outstanding, 2 of 4 | — |
 | keys | Keys dialog (Home's shape): Anywhere + In Edit order / On this list | — |
@@ -96,8 +96,8 @@ have.
 - **Pane:**
   - Previous and Next walk the list.
   - Open page.
-  - The tiles: Want to try, Visited, Favorite, Share.
-  - Directions opens maps.
+  - Directions (solid, D) opens maps.
+  - The tiles: Add photo, Visited, Favorite, Share. Want to try stays on the place page and its key W.
   - Close (Esc).
 - **Insights:**
   - A Shape bar filters the list to that band.
@@ -202,3 +202,20 @@ Collisions, checked against L5-22:
 - **Desktop pairwise dialog:** `PairwisePlacement` in a 560 dialog with keyboard picks.
 - **Endpoints:** none new beyond facet counts and nearby-not-on-list (places by distance, excluding
   the list's entries).
+
+## Phase 5 (c) round (c-add)
+
+- **Q-41 index-error:** the pins show without counts. Their names are fixed and need no server, so the column holds its
+  place. A count pill beside "Couldn't load your lists" read as still loading.
+- **Q-44 pane:** there is one place pane (J2), and Map-desktop's version wins. Directions is solid, under the rank, with
+  no hero; Add photo is the first tile. While the pane is open, the page's Add a place is an outline, so the screen keeps
+  one solid (as in Add-bottle Q-18).
+- **Q-45 compare:** compare-two stays, desktop only (O-10). It opens in the same 440 pane frame.
+- **Q-47 add-place:** places you have marked Visited but not ranked lead. They belong on "every place I've been", like
+  "Tasted, not ranked" on an item list. Near you · not on this list follows. It picks many and confirms with "Add 2
+  places" (RA-19(5)), then each pick is placed pairwise in turn. `full` has no visited-unranked places, so the step
+  shows Near you only (seed ask for the lead).
+- **Crown (Q-108, c-lists):** the owner's #1 crown sits on the rank tile (Tier-list's `rcrown`), never on the meta
+  line.
+- **D15:** disabled controls are `raised` with an `ink-3` label (loading: Edit order, Add a place); no opacity left.
+  **Rail:** Add box 48×44, hover `raised` plus a dash ring, pressed `sel` (D6).

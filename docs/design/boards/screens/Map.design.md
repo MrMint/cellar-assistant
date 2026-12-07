@@ -171,3 +171,18 @@ R8-STANDARD applied. Places-Place and Capture-Place copy this board's map (RA-10
 - **Me avatar (RA-18 (1)).** The map is a tab root, so it carries kit-rules `me-avatar` with its badge ("Me, 1 friend request"). The map has no header, so the avatar sits at the right end of the drawer's search row, after Map options: the drawer is the map's header, and there it stays reachable at every drawer height. At the top right of the screen it would collide with the town chips and the error pill, and the full drawer would cover it. It hides while a query is typed (the back arrow takes the slot's place) and on a list's map, which is a pushed page. Tap pushes the Me page.
 - **More.** The More slot is gone; its rows live under Me (RA-18 (2)). "More for this place" (the place's `…` menu) is unchanged.
 - **Rank tiles** read "#12" (R8 §2); the pin chips already did.
+
+## Phase 5 (c) round (2026-12-06)
+
+This section overrides anything above that disagrees ("Rank it" in "What is primary" and in the `place` doors).
+
+- **The quick card carries the verdict (Q-97).** Ranked: the rank row (tile, band, "of 113 · Every place I've been,
+  ranked"), which opens the band sheet. Not ranked: "Not ranked" and a solid "Add to a list" (D10, the one-solid table in
+  Places-Place's note). "Your rank" on the card is that row; the card has no other list control.
+- **The rank line names its list (O-2):** "of 113 · Every place I've been, ranked", on the card and the in-sheet page.
+- **"Add a place" on an empty list's map (Q-98)** opens that list's add sheet (search your places and the map, then
+  place it), the same door as the tier list's "Add a place". It never opens the new-place form: the heading over it says
+  the list is empty, so the job is filling the list. A place not on the map yet is one step further, from the add sheet.
+  The label stays "Add a place", matching the tier list's empty state for the same list.
+- **Town chips** take the locate disc's 2 px paper rim outside their ring (A74), so the ring holds 3:1 over roads, park
+  and water. The row is 3 px taller each way (`margin-top:-3px`), so the rim is not clipped and the chips do not move.

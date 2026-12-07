@@ -1,5 +1,29 @@
 # Landing · design note (round A, part home, after the revision)
 
+## Round (c) (2026-12-06): Landing owns every Home frame
+
+This section rules over Round 8 below where they disagree. Notes and reasons per question:
+`.builds/phase5-design/notes/c-home.md`.
+
+| State | Draws |
+|---|---|
+| refreshing | `home` pulled: the refresh spinner (track ring and arc) above the greeting |
+| to-finish-pressed | `home` with the To finish row pressed |
+| ai-busy | To finish reading: spinner well, "Reading 4 now · 2 need you"; toast "Your wine label is read · View" |
+| loading | Home skeletons |
+| offline-top | The top of Home offline: strip under the field, To finish "Waits for a connection" (`offline` is the same page scrolled to Near) |
+| first-run | No items: greeting, "No items yet", search, then "Start with one item" and Add an item. No You're at block and no badge: a new person has one call to action |
+| no-friends | Scrolled to Activity: Near's last two rows and its Show more, your own rows, Invite a friend |
+
+- **Spinner:** every spinner is an arc over a faint `edge` track ring, so a still reads as progress, not a "C".
+- **Open tiles with no photo:** the well holds one 64 px kind glyph, no name (KIT, A142); meta stays style, then maker.
+- **Bar:** "Rate a drink here" is the one solid; Scan menu is an outline; Add to a list moved to the place page.
+- **Near** lists the nearest places, ranked or not. Rank tiles read "#n" (RA-19 (7)). Show more grows the list in place.
+- **Scrolled frames** (`end`, `end-pressed`, `feed-loading`, `feed-error`, `no-friends`) show Near's last two rows above its Show more, so the button belongs to a list.
+- **Activity rows:** the eyebrow is who and the verb ("Maya Chen checked in"); the place, cellar or list goes on the meta line after the day.
+- **Where sheet:** every cellar of yours (＋ takes its "Into …" from this pick), then places near you.
+- **Selected chip:** `sel` fill, 1 px ink outline, ink text (RA-16 (1)); never inverted.
+
 ## Round 8 (2026-12-06): Landing becomes Home (RA-17, RA-18, IA sketch)
 
 The tab is **Home**. The page runs top to bottom: greeting, item count and the Me avatar with its
@@ -13,16 +37,16 @@ below this section is round 7's and stays as history; where it disagrees, this s
 |---|---|
 | home | The top of Home with 4 to finish waiting, at Home Cellar |
 | found | Same page, nothing waiting: no To finish row |
-| bar | At Copper Still. The place name is the door to its page, "Not here?" opens the where sheet, then Rate a drink here · Scan menu · Add to a list, and the 3 places nearest the bar |
+| bar | At Copper Still. The place name is the door to its page, "Not here?" opens the where sheet, then Rate a drink here (the one solid) and Scan menu (outline), and the 3 places nearest the bar. Add to a list is on the place page (D10) |
 | searching | Location pending: skeleton under "Finding where you are" |
 | off | Location off: "Where are you?" with At Home Cellar and Pick a place |
 | offline | The offline strip; To finish says "Waits for a connection"; the Open rail from cache; Near fails with Try again |
-| near | Scrolled to Near: compact bar, kind chips, 6 ranked places within 2 km, Show more |
+| near | Scrolled to Near: compact bar, kind chips, the 6 nearest places within 2 km, ranked or not (Copper Still is "Not ranked"), Show more |
 | end | Page end: Show more, then Activity with See all and 6 rows |
 | end-pressed | `end` with the second activity row pressed |
 | feed-loading | Activity loading: skeleton rows |
 | feed-error | Activity failed: disc, "Couldn't load activity", one line, outline Try again |
-| where-sheet | The where sheet: a listbox of radios (Home Cellar picked) and Search places |
+| where-sheet | The where sheet, full height: Your cellars (all 8, A to Z, Home Cellar picked), Near you (places by distance), Search places pinned at the foot |
 
 Round 7's peek, place-overlay, band, remove and rate states became doors to the boards that own
 those surfaces; their names live on as rows in the Doors table.
@@ -33,7 +57,7 @@ Avatar → Me (Shell-Home "Me"). Search field → Search. Scan → Capture, labe
 photo picker. "You're at" Home Cellar ⌄ → where sheet; at a bar the place name → the place page and "Not here?" → where sheet. Favorites, Want to
 try, Top rated → their list pages. 4 to finish → the to-finish page (Add-bottle). Open tile →
 item page; its heart toggles favorite with an Undo toast. See all (Open) → Open in Cellars. Near
-row → place page; Show more → Map, list view. Activity row → the item or place page (a grouped check-in row → the day view); See all →
+row → place page; Show more → grows Near in place (Map at the head goes to the map). Activity row → the item or place page (a grouped check-in row → the day view); See all →
 Activity (Shell-Home "Feed"). ＋ (neutral since the owner's ruling of 2026-12-06: `raised` fill, `ink-3` ring, `ink` glyph) → Capture with "Into Home Cellar" (or "At Copper Still").
 
 ### Accessibility
@@ -221,3 +245,9 @@ changed; no state, control or word did (the rendered text of all eight states is
   two-line name fits; under a pill the plate starts below it.
 
 Generator: `style-explore/r6/home-r6-build.py`.
+
+## Sweep 2 (2026-12-06)
+
+- **NV (D21).** Billecart-Salmon Brut Rosé is the seed's non-vintage bottle: wherever this board draws its meta, it
+  reads "NV" (e.g. "NV · Champagne"), never blank or "–".
+  The Open rail's tile is inside the generated CAST block (`TILES.open`), edited by hand: a regeneration must emit it.

@@ -84,6 +84,7 @@ import {
   USERS,
   WANT_TO_TRY,
 } from "./demo-seed-data.ts";
+import { seedNow } from "./fixtures/lib/api.ts";
 
 /* -------------------------------------------------------------------------- */
 /* Configuration                                                               */
@@ -108,7 +109,7 @@ const ORIGIN =
   flag("origin") ?? process.env.AUTH_TRUSTED_ORIGIN ?? "http://localhost:3000";
 
 const DAY = 86_400_000;
-const NOW = Date.now();
+const NOW = seedNow(process.env.CELLAR_FIXTURE_TODAY);
 const daysAgo = (d: number, hourUtc = 1): Date => {
   const at = new Date(NOW - d * DAY);
   at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);
@@ -316,12 +317,16 @@ const run = async (
   );
 };
 
-/** Poll until `check` passes — for rows the outbox writes a moment later. */
+/**
+ * Poll until `check` passes — for rows the outbox writes a moment later. 60 s, not 20: on a loaded
+ * machine (load average ~50, measured 2026-12-06) an item's create took longer than 20 s to
+ * deliver, and the stage died with "timed out waiting for item …" (fx-seed, FI-15).
+ */
 const eventually = async (
   check: () => Promise<boolean>,
   what: string,
 ): Promise<void> => {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (await check()) return;
     await new Promise((r) => setTimeout(r, 400));

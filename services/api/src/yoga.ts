@@ -15,6 +15,7 @@ import { MAX_BODY_BYTES } from "./limits.ts";
 import { requestIdFor, sanitizeRequestId } from "./request-id.ts";
 import { schema } from "./schema/index.ts";
 import { redactingYogaLogger, reportMasked } from "./telemetry-plugin.ts";
+import { isTilesPath, placesTileListener, type TilesDeps } from "./tiles.ts";
 
 export type ApiYogaOptions = {
   readonly context: (
@@ -152,18 +153,31 @@ const overBodyLimit = (declared: string | undefined): number | null => {
  */
 export const API_KEEP_ALIVE_TIMEOUT_MS = 5 * 60_000;
 
-/** `/healthz`, the body cap, then Yoga. */
-export const createApiServer = (yoga: ApiYoga): Server => {
-  const server = createApiRequestServer(yoga);
+/**
+ * `/healthz`, the places tiles (MC-tiles, L18) when a handler is given, the
+ * body cap, then Yoga.
+ */
+export const createApiServer = (yoga: ApiYoga, tiles?: TilesDeps): Server => {
+  const server = createApiRequestServer(yoga, tiles);
   server.keepAliveTimeout = API_KEEP_ALIVE_TIMEOUT_MS;
   return server;
 };
 
-const createApiRequestServer = (yoga: ApiYoga): Server =>
-  createServer((req, res) => {
+const createApiRequestServer = (yoga: ApiYoga, tiles?: TilesDeps): Server => {
+  const serveTile = tiles === undefined ? null : placesTileListener(tiles);
+  return createServer((req, res) => {
     if (req.url === "/healthz") {
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("ok");
+      return;
+    }
+    if (serveTile !== null && isTilesPath(req.url)) {
+      // The listener never rejects (it answers 400/500 itself); the catch is
+      // the belt to that brace, because an unhandled rejection exits the api.
+      serveTile(req, res).catch(() => {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
       return;
     }
     // The parsed number, not the raw header: what a client sent is its to
@@ -202,3 +216,4 @@ const createApiRequestServer = (yoga: ApiYoga): Server =>
     }
     void yoga(req, res);
   });
+};

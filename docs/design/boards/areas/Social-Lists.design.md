@@ -86,10 +86,10 @@ Round 4 drew no lists index, so the cards follow the cellar card's rules.
   between cards.
 - **Controls (the round 6 control standard).** "New list", "Add to a list", "Visited", "Share",
   "Scan a menu", "Try again" and "Sign in" are no fill + 1 px `edge-2`, r6. "Directions" and the
-  empty state's "New list" stay solid teal; "Try again" in a row and "Sign in" in the top bar stay
-  text actions in `act-ink`.
+  empty state's "New list" stay solid teal; "Try again" in a row stays a text action in `act-ink`; "Sign in"
+  is an outline button in the top bar of every shared page (Q-84).
 - **Fixed under the new sizes.** The cards are taller, so `lists-more` and `lists-partial` were
-  measured again and now sit at the index's end (`PRE` 780 and 602).
+  measured again and now sit at the index's end (`PRE` 1013 and 847).
 - **Not reachable.** The four-photo strip (120 tall) shows only when a list's top four all have
   photos; the cast has none, so no state draws it.
 - **Settled rules (CONTROLS-STANDARD).** Empty-state heads are 20/24 light. On `raised`, every
@@ -103,8 +103,8 @@ Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`.
 - **RA-18 pins.** The Lists index pins three compact page rows above "Yours": Top rated (was More ›
   Rankings), Favorites and Want to try (were Me › Lists). 48 px rows, a glyph, the count, an ink-3
   chevron, `edge` separators inset to 52 px. They stay compact so the owner's lists still lead
-  the page. Counts are **NEEDS SEED**: Top rated sums the rated rows (190); Favorites 8 and Want to
-  try 10 come from the IA sketch until the seed carries them. 0 on `lists-empty`, blank until the
+  the page. Counts: Top rated sums the rated rows (190); Favorites 4 and Want to try 9 are the demo
+  seed's (`FAVORITES` / `WANT_TO_TRY` for `me`). 0 on `lists-empty`, blank until the
   index is ready.
 - **Segment word.** "Rankings" → "Ranked" (RA-18). Friends ranked is not here: it goes to Home's
   activity feed.
@@ -128,9 +128,9 @@ Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`.
 
 | Row | Goes to |
 |---|---|
-| Top rated pin | /top-rated · not drawn in this area |
-| Favorites pin | /favorites · not drawn in this area |
-| Want to try pin / row | /want-to-try · not drawn in this area |
+| Top rated pin | /top-rated · `pin-top` |
+| Favorites pin | /favorites · `pin-favorites` (`pin-empty` on a first-run account) |
+| Want to try pin / row | /want-to-try · `pin-want` |
 | List card | the list (Tier-list) |
 | Map header, address | Map · Places-Place |
 | Directions | Maps, outside the app |
@@ -173,3 +173,20 @@ their owners' desktop boards. Not drawn this round.
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
 | Me avatar | link | "Me, 1 friend request" ("Me" with none) | pushes the Me page |
+
+## Revision (c-lists, 2026-12-06)
+
+- **Pinned pages (D12, A133).** `pin-top`, `pin-favorites`, `pin-want`, `pin-empty`. Back and a 34 px
+  title with its count; Cellars-Shelves' type strip (count over word, "All" first, a segment per kind
+  present; Want to try adds Place and Recipe) filters in place; Cellars-Shelves' list rows (40×40
+  thumb well, name, meta, ink-3 chevron) in one `card` panel. Top rated groups by the owner's stars
+  ("5.0 ★ 21"), best first; Favorites and Want to try are newest first, ungrouped. A row opens its
+  item, place or recipe page. `pin-empty` is the 96 px disc, "No favorites yet" and "Go to Cellars ›".
+  Loading and error reuse Cellars-Shelves' (not drawn here).
+- **Index order (Q-80).** "Yours" is last edited, newest first; the board already draws it.
+- **Shared pages (Q-84).** "Sign in" lives in the header, an outline button, on `shared-gone` and
+  `shared-error` alike; the body holds only the state's own action (error: Try again; gone: none).
+  Both glyphs sit in the 96 px disc.
+- **New list (Q-87).** Starts empty: "From my ratings" is off until the owner turns it on.
+- **Saved (Q-88).** "Saved" means on Want to try, not ranked: "Your rank · Not ranked" stays true,
+  and On your lists reads "Want to try · Saved today". No redraw.

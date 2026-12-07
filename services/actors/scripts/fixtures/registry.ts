@@ -31,7 +31,7 @@ export const FIXTURES: readonly Fixture[] = [
   },
   {
     name: "full",
-    line: "demo plus scale and recast: a year of collecting on the main account, friends' activity, the recast boards' edge states",
+    line: "demo plus scale and recast: a year of collecting on the main account, friends' activity, the recast boards' edge states, and the boards' photos, descriptions and To finish rows",
     base: "demo",
     runs: [{ stage: "scale" }, { stage: "recast" }],
   },
@@ -40,6 +40,18 @@ export const FIXTURES: readonly Fixture[] = [
     line: "full plus one named empty cellar",
     base: "full",
     runs: [{ stage: "empty-cellar" }],
+  },
+  {
+    name: "home-no-friends",
+    line: "full with no friends and no friend request: Home's “No friends” state (A37)",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "unfriend"] }],
+  },
+  {
+    name: "friends-quiet",
+    line: "first-run with test and test2 friends and nothing logged: an empty friends feed (A39)",
+    base: "first-run",
+    runs: [{ stage: "recast", args: ["--only", "befriend"] }],
   },
   {
     name: "drafts-waiting",

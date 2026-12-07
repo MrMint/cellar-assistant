@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // New in this package: Fettle generated its boards' palette from a DTCG token file
 // (`bun run tokens -- --boards`, node-red-config infra/stacks/health/health-app); this is the
 // cellar equivalent, read from the app's own sources.
@@ -35,6 +36,7 @@
 // differences listed (ruling L22: failing on them waits for the phase-3 recast), 2 on bad input.
 // Values are design tokens, never owner data, but nothing else from a board is printed.
 
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   readdirSync,
@@ -52,6 +54,38 @@ export const DEFAULT_CLIENT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../../services/client",
 );
+
+/** The repo root: Biome's config and binary are here. */
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/** This package's root: its own Biome is here under a filtered install. */
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * `text` as Biome formats a file at `path`, so the generated module lands
+ * formatted and `bun run format:check` stays clean without a hand step (F-14).
+ */
+export function formatModule(text: string, path: string): string {
+  // This package's own Biome first: CI installs it with `--filter`, which
+  // leaves the root's devDependencies out. The root's serves a full install.
+  const candidates = [
+    join(PACKAGE_ROOT, "node_modules", ".bin", "biome"),
+    join(REPO_ROOT, "node_modules", ".bin", "biome"),
+  ];
+  const biome = candidates.find((c) => existsSync(c));
+  if (biome === undefined)
+    throw new Error(
+      `board-tokens: no Biome at ${candidates.join(" or ")}; run bun install`,
+    );
+  const run = spawnSync(biome, ["format", `--stdin-file-path=${path}`], {
+    cwd: REPO_ROOT,
+    input: text,
+    encoding: "utf8",
+  });
+  if (run.status !== 0)
+    throw new Error(`board-tokens: biome format failed: ${run.stderr}`);
+  return run.stdout;
+}
 
 /* ── reading the app ───────────────────────────────────────────────────────────────── */
 
@@ -524,7 +558,10 @@ async function main(argv: readonly string[]): Promise<number> {
   const client = resolve(flags.client ?? DEFAULT_CLIENT);
   if (cmd === "write" && rest.length === 1) {
     const out = resolve(rest[0] ?? "");
-    writeFileSync(out, moduleText(await buildTokens(client)));
+    writeFileSync(
+      out,
+      formatModule(moduleText(await buildTokens(client)), out),
+    );
     console.log(`board-tokens: wrote ${out}`);
     return 0;
   }

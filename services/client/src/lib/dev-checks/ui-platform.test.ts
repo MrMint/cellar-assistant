@@ -252,7 +252,7 @@ describe("the kit's style rules, on the stylesheet", () => {
     assert.match(css, /:root,[^{]*\{[^}]*--ca-accent:\s*#70a2a9;/);
     assert.match(
       css,
-      /\[data-theme="light"\]\s*\{[^}]*--ca-accent:\s*#5f949b;/,
+      /\[data-theme="light"\]\s*\{[^}]*--ca-accent:\s*#55848a;/,
     );
   });
   test("the brass shim is gone", () => {

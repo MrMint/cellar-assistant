@@ -275,8 +275,9 @@ test("a scanned code is looked up server-side from ?barcode=", async ({
   // stub never filled; now the URL carries only the code.
   const noise = watch(primary);
   await primary.goto("/search?barcode=0000000000000");
+  // F-24: a streamed segment's hidden twin can match too, for a moment.
   await expect(
-    primary.getByText("No drink matches this barcode"),
+    visibleOnly(primary.getByText("No drink matches this barcode")).first(),
   ).toBeVisible();
   await expect(primary.getByRole("link", { name: "Add it" })).toBeVisible();
   expect(noise.pageErrors).toEqual([]);
@@ -455,11 +456,13 @@ test("Home's Friends feed shows a friend's review and their FRIENDS list — nev
       "the friend's review is missing from the feed",
     ).toBe(true);
 
-    // Through the page: Home's Friends section, in sentences (X10).
+    // Through the page: Home's feed, in sentences (X10). It is the mixed
+    // feed titled "Activity" now, friends' rows under its All chip
+    // (phase 5A feed: /activity and Home read the mixed feed, O-5 chips).
     const noise = watch(primary);
     await primary.goto("/");
     const friends = primary.getByRole("region", {
-      name: "Friends",
+      name: "Activity",
       exact: true,
     });
     await expect(friends).toBeVisible({ timeout: 20_000 });
@@ -599,7 +602,7 @@ test("Back from the search sheet returns to the page you came from (leftovers 9,
   await expect(primary).toHaveURL(/\/$/);
 });
 
-test("a text search has a Brands section, its See all into /brands (D1, D10)", async ({
+test("a text search has a Makers section, its rows into /makers (D1, D10, L19)", async ({
   api,
   primary,
 }) => {
@@ -618,12 +621,16 @@ test("a text search has a Brands section, its See all into /brands (D1, D10)", a
 
   const noise = watch(primary);
   await primary.goto(`/search?q=${encodeURIComponent(brand.name)}`);
-  const brands = primary.locator('[data-search-section="brands"]');
-  await expect(brands.getByRole("heading", { name: /^Brands\b/ })).toBeVisible({
+  // Brands are makers now (L19, CEL-51, F-20): the section is titled
+  // "Makers" and a row opens `/makers/<id>`.
+  const brands = primary.locator(
+    '[data-search-section="brands"], [data-search-section="makers"]',
+  );
+  await expect(brands.getByRole("heading", { name: /^Makers\b/ })).toBeVisible({
     timeout: 30_000,
   });
   await expect(
-    visibleOnly(brands.locator(`a[href="/brands/${brand.id}"]`)).first(),
+    visibleOnly(brands.locator(`a[href="/makers/${brand.id}"]`)).first(),
   ).toBeVisible();
   expect(noise.pageErrors, "the search page threw").toEqual([]);
 

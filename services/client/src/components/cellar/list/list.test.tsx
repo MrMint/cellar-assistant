@@ -180,8 +180,8 @@ describe("the cellar list", () => {
       ).length;
       assert.equal(seeded, 1, `seeded drafts in ${cellar}`);
       const html = render(<CellarList {...props({ needsDetails: seeded })} />);
-      assert.match(html, /href="\/needs-details\?cellar=c1"/);
-      assert.match(textOf(html), /Needs details\s*1 needs details/);
+      assert.match(html, /href="\/to-finish\?cellar=c1"/);
+      assert.match(textOf(html), /To finish\s*1 to finish/);
     }
     const none = render(<CellarList {...props({ needsDetails: 0 })} />);
     assert.doesNotMatch(none, /cellar-needs-details/);

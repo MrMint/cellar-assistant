@@ -84,12 +84,29 @@ const publishSignal = (measure: boolean): void => {
   if (!measure) return;
   const node = top.node();
   if (node === null) return;
-  const inset = Math.max(
-    0,
-    Math.round(window.innerHeight - node.getBoundingClientRect().top),
+  // vaul's rise (`slideFromBottom`) is a keyframe animation, not a
+  // transition: measured while it runs, the sheet still sits below the
+  // screen and the toast went in behind it (W-4). Measure when it ends.
+  const rising = runningAnimations(node);
+  if (rising.length > 0) {
+    void Promise.allSettled(rising.map((a) => a.finished)).then(() => {
+      if (openSheets.at(-1) === top) publishSignal(true);
+    });
+    return;
+  }
+  const inset = Math.round(
+    window.innerHeight - node.getBoundingClientRect().top,
   );
+  // An open sheet that has not risen yet is not measured: `0px` would read
+  // as "no sheet", and the toast would sit over it.
+  if (inset <= 0) return;
   root.style.setProperty(SHEET_INSET_PROPERTY, `${inset}px`);
 };
+
+function runningAnimations(node: HTMLElement): Animation[] {
+  if (typeof node.getAnimations !== "function") return [];
+  return node.getAnimations().filter((a) => a.playState === "running");
+}
 
 const onSignalResize = (): void => publishSignal(true);
 
@@ -143,14 +160,34 @@ function useOpenSheetSignal(
       if (entry !== null && openSheets.at(-1) === entry) publishSignal(true);
     };
     // On the document, not the node: vaul may mount the content after this
-    // effect runs, and its own transition is the one that counts.
-    const onTransitionEnd = (event: Event) => {
+    // effect runs, and its own transition (a snap) or animation (the rise)
+    // is the one that counts.
+    const onMoveEnd = (event: Event) => {
       if (event.target !== null && event.target === nodeRef.current) settle();
     };
-    document.addEventListener("transitionend", onTransitionEnd, true);
-    const timer = window.setTimeout(settle, settleAfterMs);
+    document.addEventListener("transitionend", onMoveEnd, true);
+    document.addEventListener("animationend", onMoveEnd, true);
+    // A sheet whose content arrives after it opens (a QR card, a loaded
+    // list) grows taller: its top moves, so measure again (W-4).
+    let observed: HTMLElement | null = null;
+    const resize =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
+    const observe = () => {
+      const node = nodeRef.current;
+      if (resize === null || node === null || node === observed) return;
+      if (observed !== null) resize.unobserve(observed);
+      resize.observe(node);
+      observed = node;
+    };
+    observe();
+    const timer = window.setTimeout(() => {
+      observe();
+      settle();
+    }, settleAfterMs);
     return () => {
-      document.removeEventListener("transitionend", onTransitionEnd, true);
+      document.removeEventListener("transitionend", onMoveEnd, true);
+      document.removeEventListener("animationend", onMoveEnd, true);
+      resize?.disconnect();
       window.clearTimeout(timer);
     };
   }, [open, nodeRef, snap, settleAfterMs]);
@@ -417,7 +454,7 @@ export function BottomSheet({
           <DrawerHeader
             className={cn("px-4 pt-3 pb-2", hideTitle && "sr-only")}
           >
-            <DrawerTitle className="t-title wrap-break-word text-left">
+            <DrawerTitle className="t-large wrap-break-word text-left">
               {title}
             </DrawerTitle>
             {description !== undefined && (

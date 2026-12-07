@@ -537,7 +537,7 @@ export function RecipeEditor(props: RecipeEditorProps) {
         description={
           isDraft
             ? "What the AI read is thrown away."
-            : "Its reviews, votes and Loves go with it."
+            : "Its reviews, votes and favorites go with it."
         }
         confirmLabel={isDraft ? "Discard" : "Delete"}
         cancelLabel="Keep it"

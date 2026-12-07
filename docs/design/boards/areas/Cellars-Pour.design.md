@@ -92,10 +92,10 @@ This is **the one item page** (RA-14). Cellar-flow `item`, Cellars-Bottles `page
 - **Level (L1-11).** A display-only gauge of ten cells. Only the Pour sheet changes it.
 - **Your rank (L3-11).** One panel, one row: the 40×40 band tile with "#5", the band word, the list name. The row opens the band sheet: band, "Exact position…" (the list page) and "Remove from list". Unranked: "Not ranked" and a ghost "Add to a list".
 - **Remove from list (L1-09).** Toast "Removed from Wine shelf" with Undo (`band-removed`).
-- **Log rows (L1-15).** The whole row opens that check-in's sheet; the dots are only its cue.
+- **Log rows (L1-15).** The whole row opens that check-in's sheet. No dots (c-cellars Q-65): one target per row.
 - **Check in sheet (L2-06, L1-19).** `log-keyboard`: the sheet rises above the keyboard, Return reads Done. `log-busy`: Save becomes a spinner. `log-draft`: reopened with the draft and a Clear.
 - **Compact bar (L2-07).** `your-log` and `page-more` show the 44 px bar with the inline title.
-- **Pressed.** `page-pressed`: the cellar row in `raised`, its hairlines hidden.
+- **Pressed.** `page-pressed`: the first bottle row (in view) in `raised`, its hairlines hidden (A10).
 - Frame (R8 §1): 54 px status bar (white over the camera), home indicator, tab bar 64 + 34, sheets keep their primary above the inset. Toasts sit 12 px above the tab bar, say Undo or View only, and pause while focused or hovered.
 
 ### Doors
@@ -108,7 +108,8 @@ This is **the one item page** (RA-14). Cellar-flow `item`, Cellars-Bottles `page
 | Your rank row | the band sheet | none |
 | Exact position… | the list at this item · Social-Lists | chevron |
 | Add to a list | the lists picker · Social-Lists | ghost button |
-| Log row | that check-in's sheet (edit, delete) | dots |
+| Log row | that check-in's sheet (edit, delete) | none (a sheet) |
+| Friends' check-ins | opens in place: one row per friend's check-in | disclosure caret |
 | Everyone | everyone's ratings | chevron |
 | Maker row | the maker's page · Cellars-Shelves | chevron |
 | Edit details | the edit page | chevron |
@@ -151,3 +152,15 @@ At lg the page is two columns (L5-17): a sticky 400 px left column (photo, verdi
 |---|---|---|---|
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
+
+## c-cellars designer round (2026-12-06) · this section wins where it differs
+
+- **Pour sheet (Q-63).** The level stays a slider with the four amount chips (Taste, Glass, Large glass, The rest), not a bottle picture: the slider reads as a number and spans the thumb's reach; the page's ten-cell gauge is the picture. The chips' `edge-2` outline measures 3.09:1 on `card` in dark and 3.81:1 in light, so they hold 3:1 as drawn.
+- **Band sheet (Q-64, RA-19(5)).** Single-select: a tap on a band commits it and closes the sheet, with "Moved to Very Good · #n · Undo" in the toast. There is no Done, in the pour flow too. Tapping the band it is already in closes the sheet. Exact position… and Remove from list stay.
+- **Log rows (Q-65).** No dots; the whole row opens the check-in's sheet (RA-17: a row that opens a sheet has no cue).
+- **Friends' check-ins (O-8, Q-92, PAR-5).** One collapsed row under Your log, mine only: up to three faces, "Friends' check-ins", the names, the count, a caret. It opens in place (aria-expanded) to one row per check-in: avatar, name, the friend's stars in `ink-2` (never gold), "Sep 26 · with you · Isthmus Bottle Shop". Friends only: strangers' check-ins are not shown. New state `friends-log` (opened, scrolled to the log).
+- **Edit details (Q-66).** Type is not edited here: a wine stays a wine (the type is the record's table; a wrong type is fixed at capture, in the draft). Style is the stored style, a picker ("Red"); a wine's grape is **Variety** ("Zinfandel"), a text field; **Region** ("Dry Creek Valley") follows it. Maker, not Brand (PAR-3, RA-18 (7)). About carries the same: Style, Variety, Region, Strength, Country, Vintage.
+- **The guess (Q-67, A14).** "Check this" sits on Variety. The footer's outline button is a verb: "Review 1 guess" (down arrow), which scrolls to and focuses the guessed field; it accepts nothing. "Looks right" beside the field accepts it.
+
+### States
+`friends-log` is new (manifest step from the lead). All others keep their names.

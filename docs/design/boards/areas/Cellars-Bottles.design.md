@@ -129,3 +129,8 @@ The page follows Cellars-Pour's two columns. The Add sheet becomes a 480 px dial
 |---|---|---|---|
 | Tab (Home, Cellars, Lists, Map) | link | the tab's word | "current page" on the lit tab |
 | ＋ | button | "Add …" (where it adds) | opens the camera |
+
+## c-cellars designer round (2026-12-06) · this section wins where it differs
+
+- **Compare button (Q-61).** Allagash's one rating is Test Two's, a friend's: the button reads "Friends 3.5" alone. Rule: everyone's average shows only when it counts someone besides your friends; otherwise it repeats the same number.
+- **Recipe share sheets (Q-62).** `recipe-draft` and `recipe-private` stay on this board for now: Recipes is a Cellars segment (RA-18 (3)) and no Recipes board exists. They move when one is drawn.

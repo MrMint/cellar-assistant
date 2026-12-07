@@ -1,5 +1,5 @@
 /**
- * K2 · `/needs-details`: the rows and chips, the finish-one sheet, and the
+ * K2 · `/to-finish` (was `/needs-details`): the rows and chips, the finish-one sheet, and the
  * writes it sends. Drafts are the demo seed's two wines (`DRAFTS` in
  * `services/actors/scripts/demo-seed-data.ts`) plus a made-up coffee.
  */
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-GlobalRegistrator.register({ url: "http://localhost/needs-details" });
+GlobalRegistrator.register({ url: "http://localhost/to-finish" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,7 +21,7 @@ mock.module("next/navigation", () => ({
     refresh: () => {},
     prefetch: () => {},
   }),
-  usePathname: () => "/needs-details",
+  usePathname: () => "/to-finish",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -152,9 +152,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
             }
           : operationName === "NeedsDetails"
             ? {
-                needsDetailsCount: 4,
-                needsDetails: {
-                  __typename: "ItemOnboardingConnection",
+                toFinishCount: 4,
+                toFinish: {
+                  __typename: "ToFinishConnection",
                   // The first page's last draft again, then one new one.
                   edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
                     node: { __typename: "ItemOnboarding", ...node },
@@ -485,7 +485,7 @@ describe("NeedsDetailsScreen", () => {
         failed={false}
       />,
     );
-    assert.match(document.body.textContent ?? "", /Nothing needs details/);
+    assert.match(document.body.textContent ?? "", /Nothing to finish/);
   });
   test("Show more asks for the page after the cursor once, and lists each draft once", async () => {
     await render(
@@ -643,5 +643,27 @@ describe("NeedsDetailsScreen", () => {
       '[data-slot="finish-one"] [role="combobox"]',
     );
     assert.ok(box, "a brand combobox in the sheet");
+  });
+
+  test("F-23: the sheet's maker field says the row's word (Winery), never Brand", async () => {
+    await render(screen());
+    await openDraft("Dockside Rosé");
+    const labels = [
+      ...document.querySelectorAll('[data-slot="finish-one"] label'),
+    ].map((label) => label.textContent?.trim());
+    assert.ok(labels.includes("Winery"), `labels: ${labels.join(", ")}`);
+    assert.ok(!labels.includes("Brand"), `labels: ${labels.join(", ")}`);
+  });
+
+  test("F-7, F-24: the light sheet title, and a 44 px Delete draft", async () => {
+    await render(screen());
+    await openDraft("Dockside Rosé");
+    const title = [
+      ...document.querySelectorAll('[data-slot="finish-one"] p'),
+    ].find((p) => p.textContent === "Dockside Rosé");
+    assert.ok(title?.classList.contains("t-large"), title?.className);
+    const del = button("Delete draft");
+    assert.ok(del?.className.includes("h-11"), del?.className);
+    assert.ok(!del?.className.includes("h-9"), del?.className);
   });
 });

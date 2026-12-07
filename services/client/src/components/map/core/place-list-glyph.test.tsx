@@ -46,3 +46,40 @@ describe("a list row's glyph is the pin's glyph (F-192)", () => {
     expect(rowFor("cocktail_bar")).toContain("lucide-martini");
   });
 });
+
+describe("the list's count agrees with the pins (F-12, FR-6)", () => {
+  const listOf = (places: PlaceResult[], clustered: number) =>
+    renderToStaticMarkup(
+      <PlaceList
+        places={places}
+        origin={null}
+        title="In view"
+        loading={false}
+        query=""
+        globalSearch={false}
+        onOpen={() => {}}
+        onAddPlace={() => {}}
+        onSearchEverywhere={() => {}}
+        clustered={clustered}
+      />,
+    );
+
+  it("counts the clustered places in the heading and says where they are", () => {
+    const out = listOf([place("A", "cafe"), place("B", "wine_bar")], 63);
+    expect(out).toMatch(/In view<\/h2><span[^>]*>65<\/span>/);
+    expect(out).toContain(
+      "63 more places in clusters on the map. Zoom in to list them.",
+    );
+  });
+
+  it("never says no places in view over a map of clusters", () => {
+    const out = listOf([], 26);
+    expect(out).not.toContain("No places in view");
+    expect(out).toMatch(/In view<\/h2><span[^>]*>26<\/span>/);
+    expect(out).toContain("26 places in clusters on the map.");
+  });
+
+  it("still says no places in view when the view is empty", () => {
+    expect(listOf([], 0)).toContain("No places in view");
+  });
+});
