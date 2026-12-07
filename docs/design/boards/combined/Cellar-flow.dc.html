@@ -1404,7 +1404,7 @@ a[href="#"]{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highli
 <!-- R8-CELLARS-SB --><div class="sb" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1"></rect><rect x="5" y="5" width="3" height="7" rx="1"></rect><rect x="10" y="2.5" width="3" height="9.5" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12l2.6-2.9a3.6 3.6 0 0 0-5.2 0zM3.6 7.1a6.2 6.2 0 0 1 8.8 0l1.5-1.6a8.4 8.4 0 0 0-11.8 0zM.6 3.9a10.6 10.6 0 0 1 14.8 0L16 3.2l-.6-.7A12.6 12.6 0 0 0 .6 2.5L0 3.2z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat-o" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div><span class="hind" aria-hidden="true"></span><!-- /R8-CELLARS-SB -->
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","list-pressed","item","item-more","described"],"default":"list"},"show":{"editor":"enum","options":["shelf","loading","empty","error"],"default":"shelf"},"view":{"editor":"enum","options":["grid","rows"],"default":"grid"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["list","list-pressed","item","item-more","edit","described"],"default":"list"},"show":{"editor":"enum","options":["shelf","loading","empty","error"],"default":"shelf"},"view":{"editor":"enum","options":["grid","rows"],"default":"grid"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement on this board is timed here. Durations are milliseconds; `slow` multiplies
 // all of them (set it to 8 to study a movement). Only transform and opacity are ever animated,
 // and with "reduce motion" on nothing moves at all.
@@ -1602,7 +1602,12 @@ function dateAgo(iso, today) {
 const KIND_T = { b: 'beer', w: 'wine', s: 'spirit', c: 'coffee', t: 'tea', k: 'sake' };   // this board's one-letter types
 const NBSP = '\u00a0';                                                                    // an empty meta line keeps its height
 const STYLE_FIELD = { wine: 'wine_variety', beer: 'beer_style', spirit: 'spirit_type', coffee: 'roast_level', tea: 'tea_category', sake: 'sake_category' };
-const onPage = (start) => start === 'item' || start === 'item-more' || start === 'described';
+// D21: the bottles the seed itself marks non-vintage (demo-seed-data.ts stores NV as an explicit null vintage:
+// w_billecart, Billecart-Salmon Brut Rosé). The labelled corpus' null vintages mean "not visible", not NV, so a null
+// alone is not NV. Until the cast carries an NV flag (lead question, sweep2), this is the board's list, by id.
+const NV_IDS = ['39e52ff2'];
+const isNV = (id) => NV_IDS.indexOf(String(id || '').slice(0, 8)) >= 0;
+const onPage = (start) => start === 'item' || start === 'item-more' || start === 'edit' || start === 'described';
 
 class Component extends DCLogic {
 constructor() {
@@ -1662,6 +1667,8 @@ fin: {}, more: {}, flash: null, ctx: null, peekCtx: null,
 tiers: {}, myLists: {}, added: [],
 addName: '', addKind: 'b', toast: null, toastOut: false
 });
+// sweep2: `edit` opens the item page with its Edit sheet up, as "Edit item" in the page's More does.
+if (this.props.start === 'edit') this.state = Object.assign({}, this.state, { sheet: 'edit', draft: this.editDraft(this.START) });
 this.onQ = (e) => { this.settleNext = true; this.setState({ q: e.target.value }); };
 this.clearQ = () => { this.settleNext = true; this.setState({ q: '' }); };
 this.clearAll = () => { this.settleNext = true; this.setState({ q: '', kinds: {}, openOnly: false }); };
@@ -1732,6 +1739,7 @@ if (prevProps && prevProps.start !== this.props.start && this.state.page !== und
 this.pageTop = true;
 this.setState({ page: undefined, sheet: null, sheetOut: false, noteEdit: false, pgSolid: 0, away: null, peek: null, ctx: null, peekCtx: null });
 }
+if (prevProps && prevProps.start !== this.props.start && this.props.start === 'edit') this.setState({ sheet: 'edit', sheetOut: false, draft: this.editDraft(this.START) });
 if (prevProps && prevProps.show !== this.props.show && this.state.retry) this.setState({ retry: null });
 if (this.settleNext) {
 this.settleNext = false;
@@ -1808,6 +1816,7 @@ stepOf() {
 const show = this.props.show;
 if (show && show !== 'shelf') return show;
 if (this.props.start === 'described') return 'described';
+if (this.props.start === 'edit') return 'edit';
 return this.props.start === 'item' || this.props.start === 'item-more' ? 'item' : 'shelf';
 }
 
@@ -1868,8 +1877,10 @@ this.SHELVES = [
 { id: 'todo', title: 'Not rated yet', sort: 'todo', pick: (v) => !v.rated, all: { sort: 'todo' } }
 ];
 this.MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// D21: an NV bottle's year is "NV": its meta reads "NV" and its Edit sheet opens with NV on.
+const nvOf = (r) => r[4] || (isNV(r[0]) ? 'NV' : r[4]);
 this.base = R.map((r) => this.make({
-id: r[0], kind: r[1], maker: r[2], name: r[3], year: r[4], style: r[5], abv: r[6], country: r[7],
+id: r[0], kind: r[1], maker: r[2], name: r[3], year: nvOf(r), style: r[5], abv: r[6], country: r[7],
 stars: r[8], ratedOn: r[9], note: r[10], photo: r[11] || (NEEDS_SEED_PHOTO[r[0].slice(0, 8)] ? '../photos/' + NEEDS_SEED_PHOTO[r[0].slice(0, 8)] + '.jpg' : null), open: !!r[12], left: r[13], added: r[14],
 fav: !!r[15], qty: r[16], avg: r[17], reviews: r[18], reviewers: r[19], glasses: r[20], desc: r[21] || NEEDS_SEED[r[0]] || '',
 openedOn: r[22], checkIns: r[23], finBefore: r[24], lastFin: r[25], addedAll: r[26]
@@ -2260,8 +2271,13 @@ return Object.prototype.hasOwnProperty.call(map, id);
 
 pageId() {
 const p = this.state.page;
-if (p === undefined) return this.props.start === 'described' ? DESCRIBED : this.props.start === 'item' || this.props.start === 'item-more' ? this.START : null;
+if (p === undefined) return this.props.start === 'described' ? DESCRIBED : this.props.start === 'item' || this.props.start === 'item-more' || this.props.start === 'edit' ? this.START : null;
 return p;
+}
+
+editDraft(id) {
+const b = this.find(id) || {};
+return { name: b.name, maker: b.maker, style: b.style, abv: b.abv, year: b.year, country: b.country };
 }
 
 find(id) {

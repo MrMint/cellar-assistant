@@ -4,9 +4,9 @@
 
 Landing owns every Home frame (A36). Home, Waiting on you, AI busy, Loading, Offline, New person
 and No friends are now Landing's `refreshing`, `to-finish-pressed`, `ai-busy`, `loading`,
-`offline-top`, `first-run` and `no-friends`. Until the lead moves their manifest steps, this board
-keeps the seven options with the same drawing as Landing's; then they are deleted here. Shell-Home
-is the shell (tab bar, ＋, avatar), Activity, Search, Me and Plus.
+`offline-top`, `first-run` and `no-friends`. Their manifest steps moved (H-21, #827) and the seven
+options are deleted from this board (sweep2); the board opens on Feed. Shell-Home is the shell
+(tab bar, ＋, avatar), Activity, Search, Me and Plus. Rows below that name the seven are history.
 
 - **Search:** no chips before a query; the results chips are the one chip row. Items count every
   drink that matches, owned or not. Loading keeps the All chip and draws the kind chips as
@@ -28,13 +28,6 @@ section is round 7's and stays as history; where it disagrees, this section rule
 
 | State | Draws now |
 |---|---|
-| Home | Home's top (as Landing "home") with pull-to-refresh |
-| Waiting on you | **The To finish entry**, pressed: the job round 7 drew as a list of waiting rows is now one row to the To finish page |
-| AI busy | To finish reading: spinner well, "Reading 4 now · 2 need you"; toast "Your wine label is read · View" |
-| Loading | Home skeletons |
-| Offline | Strip; To finish "Waits for a connection" |
-| New person | No items: "Start with one item", one line, Add an item |
-| No friends | Activity with your own rows only, then an Invite a friend row |
 | Feed | **The full Activity page** (/activity): All · You · Friends, every kind of event, newest first; same-day check-ins grouped. Home shows this All list's first 6 rows |
 | Feed, scrolled | Activity scrolled: compact bar, older days |
 | Feed, empty | "Nothing from friends yet" under the Friends chip, See friends |

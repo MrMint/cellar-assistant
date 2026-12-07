@@ -149,3 +149,11 @@ The shelf keeps its grid at four to six columns; rows become a two-column table 
   Region, Type is not editable, and a wine's Year carries an `NV` toggle. No start state opens the sheet (lead question).
 - **See all** is ink text with a chevron (O-4); the lit tab gets its ink ring (Q-16); disabled controls are the raised
   fill with ink-3 words (D15); a busy Save keeps its fill and reads `Saving` behind a spinner arc (D20).
+
+## Sweep 2 (2026-12-06)
+
+- **`edit` is a start state.** The item page (Ridge Lytton Springs, as `item`) with its Edit sheet up, as "Edit item"
+  in the page's Actions sheet opens it. The sheet is sweep1's; nothing in it changed.
+- **NV (D21).** Billecart-Salmon Brut Rosé is the seed's non-vintage bottle: its meta reads "NV · Champagne", its row
+  "Open · 50% · NV · Champagne · Billecart-Salmon", its Vintage fact "NV", and its Edit sheet opens with NV on. The board
+  marks NV by id (`NV_IDS`) until the cast carries a flag; a null vintage alone is not NV.

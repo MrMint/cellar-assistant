@@ -1722,6 +1722,11 @@ function styleFact(it) {
   }
   return { beer: label('beer_style', it.style), spirit: label('spirit_type', it.type), coffee: label('roast_level', it.roast), tea: label('tea_category', it.category), sake: label('sake_category', it.category) }[it.t];
 }
+// D21: the bottles the seed itself marks non-vintage (demo-seed-data.ts stores NV as an explicit null vintage:
+// w_billecart, Billecart-Salmon Brut Rosé). The labelled corpus' null vintages mean "not visible", not NV, so a null
+// alone is not NV. Until the cast carries an NV flag (lead question, sweep2), this is the board's list, by id.
+const NV_IDS = ['39e52ff2'];
+const isNV = (id) => NV_IDS.indexOf(String(id || '').slice(0, 8)) >= 0;
 const yearOf = (it) => (it.vintage ? String(it.vintage).slice(0, 4) : '');
 // one date format: "Apr 7" this year, "Apr 7, 2025" any other year; "Today", "Yesterday", "4 days ago" only in feeds and history
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1741,7 +1746,8 @@ const STYLE_FIELD = { wine: 'wine_variety', beer: 'beer_style', spirit: 'spirit_
 function yearStyle(row) {
   const f = FACTS[row[0]], t = row[1];
   const it = f ? { t, vintage: f[0], style: f[1], variety: f[2], type: f[1], roast: f[1], category: f[1] } : null;
-  return [it ? yearOf(it) : '', (it && styleFact(it)) || label(STYLE_FIELD[t], row[4])];
+  const yr = it ? yearOf(it) : '';
+  return [yr || (isNV(row[0]) ? 'NV' : ''), (it && styleFact(it)) || label(STYLE_FIELD[t], row[4])];
 }
 const kindsIn = (pairs) => { const c = {}; pairs.forEach(([k, n]) => { c[k] = (c[k] || 0) + n; }); return c; };               // [[type, n]] → { beer: 3 }
 const kindFacts = (c) => { const p = KINDS.filter((k) => c[k]); return p.length === 1 ? count(c[p[0]], KIND_WORD[p[0]]) : kindsLine(c); };   // "12 beers" · "3 beers · 1 sake"
