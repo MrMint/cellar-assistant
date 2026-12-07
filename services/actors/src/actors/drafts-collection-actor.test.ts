@@ -218,6 +218,49 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       });
       // ... nor an abandoned capture with no photo.
       await seedOnboarding(db, { userId: viewer, status: "FAILED" });
+      // MC-whichone (H-44): a read that matched several items is WHICH_ONE —
+      // ahead of UNKNOWN_KIND (this read named no kind), since picking one
+      // answers the kind too.
+      const several = {
+        ...read,
+        catalogCandidates: [
+          { type: "WINE", id: randomUUID(), confidence: 0.9 },
+          { type: "WINE", id: randomUUID(), confidence: 0.8 },
+        ],
+      };
+      const whichDraft = await seedOnboarding(db, {
+        userId: viewer,
+        status: "NEEDS_DETAILS",
+        defaults: several,
+        secondsAgo: 8,
+      });
+      // ... and a capture read left at "Which one?" lists with no Finish later.
+      const whichRead = await seedOnboarding(db, {
+        userId: viewer,
+        status: "COMPLETED",
+        defaults: several,
+        rawDefaults: JSON.stringify({ labelItemType: "WINE" }),
+        secondsAgo: 6,
+      });
+      // One match is the sure path, not a question; an open read never lists.
+      await seedOnboarding(db, {
+        userId: viewer,
+        status: "COMPLETED",
+        defaults: {
+          ...read,
+          catalogCandidates: [
+            { type: "WINE", id: randomUUID(), confidence: 1 },
+          ],
+        },
+      });
+      // "None of these" (`[]`) leaves the draft to the other reasons.
+      const answeredNone = await seedOnboarding(db, {
+        userId: viewer,
+        status: "NEEDS_DETAILS",
+        defaults: { ...read, catalogCandidates: [] },
+        rawDefaults: JSON.stringify({ labelItemType: "WINE" }),
+        secondsAgo: 4,
+      });
       // Not To finish: open, closed or deleted sessions.
       for (const status of ["START", "COMPLETED", "CONFIRMED", "DISCARDED"]) {
         await seedOnboarding(db, { userId: viewer, status, cellarId: cellar });
@@ -240,14 +283,15 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       const ctx = userCtx(viewer, "r");
       const rows = await actor.toFinish(ctx, {});
       expect(rows.map((row) => [row.id, row.reason])).toEqual([
+        [answeredNone, "UNFINISHED"],
+        [whichRead, "WHICH_ONE"],
+        [whichDraft, "WHICH_ONE"],
         [failedPhoto, "FAILED_PHOTO"],
         [emptyRead, "UNFINISHED"],
         [kindUnknown, "UNKNOWN_KIND"],
         [kindKnown, "UNFINISHED"],
         [plain, "UNFINISHED"],
       ]);
-      // WHICH_ONE has no candidate store to come from yet (J-24).
-      expect(rows.some((row) => row.reason === "WHICH_ONE")).toBe(false);
       expect(await actor.toFinishCount(ctx, {})).toBe(rows.length);
       // L27: the old names answer the same rows and the same count.
       expect((await actor.needsDetails(ctx, {})).map((row) => row.id)).toEqual(

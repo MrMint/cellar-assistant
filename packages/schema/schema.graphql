@@ -3568,6 +3568,29 @@ type ItemOnboarding {
   barcode: String
   barcodeType: String
 
+  """
+  MC-whichone (H-44): the catalogue items the label read looked like, best first, at most four, each one you can see. Computed by the onboarding when it read the label: the name, and the vintage by the quick-add's rule (NV is never a dated bottle). Two or more make the session `WHICH_ONE`; pick one, or none, with `resolveItemOnboardingCandidate`. Empty once you answered None of these, and for a read with no name. A connection like every list (§1.5); never more than four, so one page of `first: 4`.
+  """
+  candidates(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): OnboardingCandidateConnection!
+
   """SV-B: the cellar a saved draft is aimed at."""
   cellarId: ID
 
@@ -3581,7 +3604,7 @@ type ItemOnboarding {
   createdAt: DateTime!
 
   """
-  The model's proposal. Its per-type shape belongs to the prompt, not to this schema — the actor stores it verbatim.
+  The model's proposal. Its per-type shape belongs to the prompt, not to this schema — the actor stores it verbatim. The catalogue look-alikes stored beside it are `candidates`, not part of this.
   """
   defaults: JSON
 
@@ -3620,6 +3643,14 @@ type ItemOnboarding {
   updatedAt: DateTime!
   userId: ID!
   vintageAnswer: VintageAnswer!
+}
+
+"""
+What `resolveItemOnboardingCandidate` did: the session as it now stands, and the item picked (null for None of these).
+"""
+type ItemOnboardingCandidateResolution {
+  item: Item
+  onboarding: ItemOnboarding!
 }
 
 type ItemOnboardingConnection {
@@ -4615,6 +4646,11 @@ type Mutation {
   resolveBrand(name: String!): ResolveBrandResult!
 
   """
+  MC-whichone (H-44): answer a `WHICH_ONE` session. `itemId` must be one of its `candidates` (anything else is a `ValidationError`); the session becomes `MATCHED` and leaves To finish. File the bottle with `addItemToCellar` first. `itemId: null` is None of these: the candidates are cleared and the session becomes a `NEEDS_DETAILS` draft to finish in the form (`UNKNOWN_KIND` when the read named no kind). Yours alone: someone else's session is a `NotFoundError`. A session with no candidates, or one already filed as its own item, is a `ConflictError`. Idempotent for the same answer.
+  """
+  resolveItemOnboardingCandidate(itemId: ID, onboardingId: ID!): ResolveItemOnboardingCandidateResult!
+
+  """
   F-79: Undo for `removeItemFromCellar` — the bottle back under its own id and `createdAt`, so it returns to its place in the list. Creator or co-owner; again is a no-op. The check-ins the removal detached stay detached.
   """
   restoreCellarItem(cellarId: ID!, cellarItemId: ID!, createdAt: DateTime!, input: AddCellarItemInput!): RestoreCellarItemResult!
@@ -4907,6 +4943,30 @@ type NotFoundError implements ActorError & Error {
   When asking again can first succeed (a per-user window freeing a slot, or the month turning), or null when no time clears it.
   """
   retryAt: DateTime
+}
+
+"""
+MC-whichone: a catalogue item a label read may be (`ItemOnboarding.candidates`).
+"""
+type OnboardingCandidate {
+  """
+  0–1: how closely the item's name matched the name read off the label (word and whole-name trigram similarity).
+  """
+  confidence: Float!
+  item: Item!
+}
+
+type OnboardingCandidateConnection {
+  edges: [OnboardingCandidateEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type OnboardingCandidateEdge {
+  cursor: String!
+  node: OnboardingCandidate!
 }
 
 """
@@ -7501,6 +7561,8 @@ union ResetFriendInviteResult = BudgetExceededError | ConflictError | ForbiddenE
 
 union ResolveBrandResult = Brand | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
+union ResolveItemOnboardingCandidateResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboardingCandidateResolution | NotFoundError | ValidationError
+
 union RestoreCellarItemResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union RestoreDrinkLogResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RestoredDrinkLogPayload | ValidationError
@@ -9590,7 +9652,7 @@ type ToFinishEdge {
 }
 
 """
-MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `UNKNOWN_KIND`: the read named no kind of drink. `WHICH_ONE`: more than one catalogue match to choose from (not produced yet). `UNFINISHED`: a draft you set aside with Finish later.
+MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `WHICH_ONE`: the read matched two to four catalogue items (`ItemOnboarding.candidates`) and you have not picked one (`resolveItemOnboardingCandidate`). `UNKNOWN_KIND`: the read named no kind of drink. `UNFINISHED`: a draft you set aside with Finish later.
 """
 enum ToFinishReason {
   FAILED_PHOTO
