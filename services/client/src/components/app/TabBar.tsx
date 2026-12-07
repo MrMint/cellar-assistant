@@ -9,13 +9,12 @@ import {
   CAPTURE_HREF,
   CaptureIcon,
   LEADING_TABS,
-  litTab,
   ME_TAB,
   type Tab,
   type TabKey,
   TRAILING_TABS,
 } from "./nav";
-import { isMoreRoute, MoreMenu } from "./overlays/MoreMenu";
+import { useLitTab } from "./nav-history";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
 import { badgeCount, meLabel, useShellViewer } from "./overlays/ShellViewer";
 import { UserAvatar } from "./UserAvatar";
@@ -62,7 +61,8 @@ export function handleActiveTabTap(
 
 /**
  * The lit tab, set the moment a tab is tapped (N12) rather than when the next
- * route finishes loading, and corrected by the route once it lands.
+ * route finishes loading, and corrected by the route once it lands. A pushed
+ * page keeps the tab it was opened from (`useLitTab`, WALK-2).
  */
 export function useOptimisticTab(): [
   TabKey | undefined,
@@ -72,7 +72,8 @@ export function useOptimisticTab(): [
   const [pending, setPending] = useState<TabKey | undefined>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every route change, which is what pathname signals.
   useEffect(() => setPending(undefined), [pathname]);
-  return [pending ?? litTab(pathname), setPending];
+  const lit = useLitTab(pathname);
+  return [pending ?? lit, setPending];
 }
 
 function TabLink({
@@ -94,23 +95,38 @@ function TabLink({
       {...pressFeedback()}
       onClick={(event) => onTap(event, tab)}
       className={cn(
-        "t-micro relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "t-micro relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
         PRESS_CLASS,
         active ? "font-semibold text-ink" : "text-ink-3",
       )}
     >
-      <Icon aria-hidden className="size-6" strokeWidth={active ? 2.25 : 1.75} />
-      <span>{tab.label}</span>
+      {/* The current tab sits in a `sel` pill (kit-rules tab-bar). */}
+      <span
+        data-slot="tab-pill"
+        className={cn(
+          "flex h-8 w-14 shrink-0 items-center justify-center rounded-full",
+          active && "bg-sel",
+        )}
+      >
+        <Icon
+          aria-hidden
+          className="size-6"
+          strokeWidth={active ? 2.25 : 1.75}
+        />
+      </span>
+      {/* At large text the label wraps to two lines, never truncates (L9). */}
+      <span className="max-w-full text-center break-words">{tab.label}</span>
       <HapticOverlay />
     </Link>
   );
 }
 
 /**
- * Add (KIT § 2): a teal pill in the bar, a teal 48 × 40 on the rail — a link
- * straight into the full-screen capture surface (X06). As a link it is
- * prefetched at pointerdown like every tab (X24). It is the screen's one
- * primary, so it plays the primary press.
+ * ＋ (RA-19 (1), RA-20): neutral — a `raised` fill in a 1.5 px `ink-3` ring
+ * with an `ink` glyph, `sel` while pressed; teal on a page always means that
+ * page's one primary, and ＋ is not it. 52 × 44 in the bar, 48 × 44 on the
+ * rail (A11Y-11). A link straight into the full-screen capture surface (X06),
+ * prefetched at pointerdown like every tab (X24).
  */
 export function CaptureButton({
   className,
@@ -126,12 +142,12 @@ export function CaptureButton({
       underline="none"
       aria-label="Add"
       data-slot="capture-button"
-      {...pressFeedback("primary")}
+      {...pressFeedback()}
       onClick={() => feedback("tick")}
       className={cn(
-        "relative flex items-center justify-center rounded-md bg-act text-on-act outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "relative flex items-center justify-center rounded-md bg-raised text-ink outline-none ring-[1.5px] ring-ink-3 ring-inset hover:bg-sel focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:bg-sel",
         PRESS_CLASS,
-        variant === "tab" ? "h-11 w-13" : "h-10 w-12",
+        variant === "tab" ? "h-11 w-13" : "h-11 w-12",
         className,
       )}
     >
@@ -141,18 +157,31 @@ export function CaptureButton({
   );
 }
 
+/** The friend-request badge on Me's avatar: `bg` digits on `ink` (kit-rules). */
+function MeBadge({ requests }: { requests: number }) {
+  if (requests <= 0) return null;
+  return (
+    <span
+      aria-hidden
+      data-slot="me-badge"
+      className="t-micro absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-ink px-1 font-semibold text-background tabular-nums"
+    >
+      {badgeCount(requests)}
+    </span>
+  );
+}
+
 /**
- * Me (KIT § 2): the viewer's 32 avatar over its label, with the act badge
- * counting friend requests ("Me, 2 friend requests").
+ * Me on the desktop rail (RA-20): the viewer's 32 avatar over its label, at
+ * the rail's foot, with the badge counting friend requests ("Me, 2 friend
+ * requests"). On phones Me is `MeAvatar`, in a tab root's header.
  */
 export function MeTab({
   active,
   onTap,
-  variant = "tab",
 }: {
   active: boolean;
   onTap: (event: MouseEvent<HTMLAnchorElement>, tab: Tab) => void;
-  variant?: "tab" | "rail";
 }) {
   const viewer = useShellViewer();
   const requests = viewer.requests ?? 0;
@@ -167,9 +196,8 @@ export function MeTab({
       {...pressFeedback()}
       onClick={(event) => onTap(event, ME_TAB)}
       className={cn(
-        "t-micro relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "t-micro relative flex min-h-11 w-16 flex-col items-center justify-center gap-0.5 rounded-md py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
         PRESS_CLASS,
-        variant === "tab" ? "flex-1" : "w-16 py-1.5",
         active ? "font-semibold text-ink" : "text-ink-3",
       )}
     >
@@ -181,17 +209,47 @@ export function MeTab({
           aria-hidden
           className={cn("border", active ? "border-ink" : "border-edge-2")}
         />
-        {requests > 0 && (
-          <span
-            aria-hidden
-            data-slot="me-badge"
-            className="t-micro absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-act px-1 font-semibold text-on-act tabular-nums"
-          >
-            {badgeCount(requests)}
-          </span>
-        )}
+        <MeBadge requests={requests} />
       </span>
       <span aria-hidden>{ME_TAB.label}</span>
+      <HapticOverlay />
+    </Link>
+  );
+}
+
+/**
+ * Me on phones (RA-18 (1), RA-19 (8)): the viewer's 32 avatar at the top
+ * right of a tab root, in a 44 target, badged with the friend requests
+ * waiting. It pushes `/me`, so the tab it was opened from stays lit.
+ * `AppBar` draws it on a `root` bar; a tab root with its own header places
+ * it at the end of that header.
+ */
+export function MeAvatar({ className }: { className?: string }) {
+  const viewer = useShellViewer();
+  const requests = viewer.requests ?? 0;
+  return (
+    <Link
+      href={ME_TAB.href}
+      underline="none"
+      aria-label={meLabel(requests)}
+      data-slot="me-avatar"
+      {...pressFeedback()}
+      className={cn(
+        "relative flex size-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        PRESS_CLASS,
+        className,
+      )}
+    >
+      <span className="relative">
+        <UserAvatar
+          size="sm"
+          displayName={viewer.displayName}
+          avatarUrl={viewer.avatarUrl}
+          aria-hidden
+          className="border border-edge-2"
+        />
+        <MeBadge requests={requests} />
+      </span>
       <HapticOverlay />
     </Link>
   );
@@ -221,14 +279,14 @@ export function useTabTap(): {
 }
 
 /**
- * Phones (below `md`): 64 tall on glass, Cellars · Search · Map · Add ·
- * Lists · More · Me (KIT § 2). The current tab is ink and weight, the rest
- * ink-3; every control presses to .97. It never hides on scroll; only the
- * capture surface and the full-screen routes take it away (`AppShell`).
- * `SideRail` is the same set from `md` up.
+ * Phones (below `md`): 64 tall on glass, Home · Cellars · ＋ · Lists · Map
+ * (RA-18 (1)). The current tab is ink and weight, the rest ink-3; every
+ * control presses to .97. At large text the labels wrap and the bar grows
+ * (L9). It never hides on scroll; only the capture surface and the
+ * full-screen routes take it away (`AppShell`). `SideRail` is the same set
+ * from `md` up, with Me at its foot.
  */
 export function TabBar({ className }: { className?: string }) {
-  const pathname = usePathname() ?? "/";
   const { active, onTap } = useTabTap();
 
   const tab = (t: Tab) => (
@@ -246,14 +304,12 @@ export function TabBar({ className }: { className?: string }) {
         className,
       )}
     >
-      <div className="flex h-16 items-center gap-0.5 px-1">
+      <div className="flex min-h-16 items-center gap-0.5 px-1">
         {LEADING_TABS.map(tab)}
         <div className="flex flex-1 justify-center">
           <CaptureButton />
         </div>
         {TRAILING_TABS.map(tab)}
-        <MoreMenu variant="tab" active={isMoreRoute(pathname)} />
-        <MeTab active={active === "me"} onTap={onTap} />
       </div>
     </nav>
   );

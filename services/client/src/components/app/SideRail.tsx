@@ -1,6 +1,5 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { type MouseEvent, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HapticOverlay } from "@/lib/feedback";
@@ -10,9 +9,18 @@ import { Link } from "./Link";
 import { ADD_KEYS, LEADING_TABS, ME_TAB, type Tab, TRAILING_TABS } from "./nav";
 import { KeyTooltip } from "./overlays/Kbd";
 import { KeysDialog } from "./overlays/KeysDialog";
-import { isMoreRoute, MoreMenu } from "./overlays/MoreMenu";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
 import { CaptureButton, MeTab, useTabTap } from "./TabBar";
+
+/**
+ * A rail item (Home-desktop § The rail): 72 × 64, a 24 glyph in a 56 × 32
+ * tag over the 11/14 label. Hover fills the tag `raised` and inks the item;
+ * pressed fills it `sel`; focus is the 2 px ring.
+ */
+const ITEM_CLASS =
+  "group/rail t-micro relative flex h-16 w-18 flex-col items-center justify-center gap-1 rounded-lg outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+const TAG_CLASS =
+  "flex h-8 w-14 items-center justify-center rounded-md group-hover/rail:bg-raised group-active/rail:bg-sel";
 
 function RailLink({
   tab,
@@ -34,17 +42,12 @@ function RailLink({
         {...pressFeedback()}
         onClick={(event) => onTap(event, tab)}
         className={cn(
-          "t-micro relative flex w-16 flex-col items-center justify-center gap-1 rounded-md py-1.5 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring",
+          ITEM_CLASS,
           PRESS_CLASS,
-          active ? "font-semibold text-ink" : "text-ink-3",
+          active ? "font-bold text-ink" : "text-ink-3",
         )}
       >
-        <span
-          className={cn(
-            "flex h-8 w-13 items-center justify-center rounded-lg",
-            active && "bg-sel",
-          )}
-        >
+        <span className={cn(TAG_CLASS, active && "bg-sel")}>
           <Icon
             aria-hidden
             className="size-6"
@@ -69,12 +72,9 @@ function KeysButton() {
           aria-haspopup="dialog"
           {...pressFeedback()}
           onClick={() => setOpen(true)}
-          className={cn(
-            "t-micro relative flex w-16 flex-col items-center justify-center gap-1 rounded-md py-1.5 text-ink-3 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring",
-            PRESS_CLASS,
-          )}
+          className={cn(ITEM_CLASS, PRESS_CLASS, "text-ink-3")}
         >
-          <span className="flex h-8 w-13 items-center justify-center rounded-lg">
+          <span className={TAG_CLASS}>
             <Keyboard aria-hidden className="size-6" strokeWidth={1.75} />
           </span>
           <span>Keys</span>
@@ -88,12 +88,12 @@ function KeysButton() {
 
 /**
  * From `md` up (KIT § 3 Desktop): the 88 rail that replaces the tab bar —
- * Cellars, Search, Map, Add (teal, 48 × 40), Lists, More, and Me at the foot.
+ * Home, Cellars, Add (neutral, 48 × 44), Lists, Map, and Me at the foot
+ * (RA-20; its redesign is `desk`'s).
  * Each item is 64 wide with its label always shown, and names its key in a
  * tooltip after 400 ms. It never moves.
  */
 export function SideRail({ className }: { className?: string }) {
-  const pathname = usePathname() ?? "/";
   const { active, onTap } = useTabTap();
   const item = (tab: Tab) => (
     <RailLink
@@ -110,12 +110,12 @@ export function SideRail({ className }: { className?: string }) {
         aria-label="Main"
         data-slot="side-rail"
         className={cn(
-          "touch-none-select flex w-22 shrink-0 flex-col items-center gap-3 border-hair border-r bg-surface-1 pt-4 pb-4",
+          "touch-none-select flex w-22 shrink-0 flex-col items-center gap-1 border-hair border-r bg-surface-1 py-4",
           className,
         )}
       >
         {LEADING_TABS.map(item)}
-        <span className="flex w-16 flex-col items-center gap-1">
+        <span className="flex h-16 w-18 flex-col items-center justify-center gap-0.5">
           <KeyTooltip label="Add" keys={ADD_KEYS}>
             <CaptureButton variant="rail" />
           </KeyTooltip>
@@ -124,10 +124,9 @@ export function SideRail({ className }: { className?: string }) {
           </span>
         </span>
         {TRAILING_TABS.map(item)}
-        <MoreMenu variant="rail" active={isMoreRoute(pathname)} />
-        <div className="mt-auto flex flex-col items-center gap-3">
+        <div className="mt-auto flex flex-col items-center gap-1">
           <KeysButton />
-          <MeTab variant="rail" active={active === ME_TAB.key} onTap={onTap} />
+          <MeTab active={active === ME_TAB.key} onTap={onTap} />
         </div>
       </nav>
     </TooltipProvider>

@@ -7,7 +7,8 @@
  * - 44 tall, r8, t-head; text buttons at least 44 wide; `sm` and `icon-sm`
  *   stay for dense desktop rows only;
  * - `default` is the primary, the act fill (one per screen); `outline` and
- *   `secondary` are both the kit's secondary, an edge outline in ink;
+ *   `secondary` are both the kit's secondary, a 1 px edge-2 outline in ink
+ *   (3:1, A11Y-1; ink-3 on raised, by globals.css);
  *   `quiet` is act-ink text (doing), `quiet-muted` ink-2 text ("Finish
  *   later", "Not this", unlink); `ghost` stays a plain surface hover;
  * - press .97 over `--ca-dur-micro`, transform and colour only; disabled is
@@ -31,9 +32,9 @@ export const buttonVariants = cva(
         destructive:
           "border border-destructive bg-transparent text-destructive active:bg-raised [@media(hover:hover)]:hover:bg-raised",
         outline:
-          "border border-edge bg-transparent text-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
+          "border border-edge-2 bg-transparent text-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
         secondary:
-          "border border-edge bg-transparent text-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
+          "border border-edge-2 bg-transparent text-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
         ghost:
           "text-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
         quiet:

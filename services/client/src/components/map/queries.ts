@@ -324,6 +324,47 @@ export const PlaceHeroQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/**
+ * MC-placecard: the map's quick card in one call — the place's own facts and
+ * the viewer's band, rank (O-2: the list they came from, else their biggest
+ * place list holding it) and favourite. `PlaceCard` is keyed by the place id,
+ * so its rank is the last `fromListId` asked: read it `cache-and-network`.
+ */
+export const PlaceCardQuery = graphql(
+  `
+  query PlaceCard($id: ID!, $fromListId: ID) {
+    placeCard(id: $id, fromListId: $fromListId) {
+      __typename
+      ... on PlaceCard {
+        id
+        name
+        primaryCategory
+        categories
+        photoUrl
+        address
+        rating
+        ratingCount
+        isFavorite
+        myBand
+        yourRank {
+          rank
+          of
+          listId
+          listName
+        }
+        onListsCount
+        location {
+          lat
+          lng
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** `GET_PLACE_DETAILS` + `GET_PLACE_ENRICHMENT`, in one read. */
 export const PlaceDetailsQuery = graphql(
   `

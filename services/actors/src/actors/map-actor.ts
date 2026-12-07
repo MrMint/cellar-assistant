@@ -72,18 +72,33 @@ import type {
   MapBrowseInput,
   MapCluster,
   MapEntry,
+  MapFilters,
+  MapInViewInput,
+  MapInViewPage,
   MapPlace,
   Page,
   PageArgs,
+  PlacesTileArgs,
+  PlacesTileDto,
 } from "@cellar-assistant/contracts";
 import {
+  emptyPage,
+  ForbiddenError,
   MAP_RESULT_CAP,
   MapActorDescriptor,
+  offsetCursor,
+  parseOffsetCursor,
   searchHash,
+  TILE_MAX_ZOOM,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { requireSignedIn } from "../lib/guards.ts";
+import {
+  type MapPointFilters,
+  placesInView,
+  placesTile,
+} from "../lib/map-tiles.ts";
 import {
   type ClusteredPlaceRow,
   decodePoint,
@@ -119,6 +134,87 @@ export class MapActor
    */
   async all(ctx: Ctx, input: MapBrowseInput): Promise<readonly MapEntry[]> {
     return this.allOf(ctx, input);
+  }
+
+  /**
+   * MC-tiles (L18): one vector tile of the places this viewer may see,
+   * through the same predicate as {@link inView} (`lib/map-tiles.ts`).
+   * Nothing is held between turns: a tile is a fresh read every time, and
+   * the api's `Cache-Control: private, max-age=60` is the only cache.
+   */
+  async tile(ctx: Ctx, args: PlacesTileArgs): Promise<PlacesTileDto> {
+    const filters = await this.#authorizeTiles(ctx, args);
+    requireTile(args);
+    if (filters === null) return { bytes: "", empty: true };
+    const bytes = await placesTile(this.db, ctx, args, filters);
+    return { bytes: bytes.toString("base64"), empty: bytes.length === 0 };
+  }
+
+  /**
+   * MC-tiles (L30): the "In view" rows and their count for a box, from the
+   * predicate the tiles draw, so the count equals the sum of the tile's
+   * cluster counts and points over that box.
+   */
+  async inView(
+    ctx: Ctx,
+    input: MapInViewInput,
+    page: PageArgs,
+  ): Promise<MapInViewPage> {
+    const filters = await this.#authorizeTiles(ctx, input.filters ?? {});
+    requireBounds(input.bounds);
+    const offset =
+      page.offset ??
+      (page.after === null ? 0 : parseOffsetCursor(page.after) + 1);
+    if (filters === null) return { ...emptyPage<MapPlace>(), total: 0 };
+    const { total, rows } = await placesInView(
+      this.db,
+      ctx,
+      input.bounds,
+      filters,
+      { offset, limit: page.first },
+    );
+    return {
+      entries: rows.map((node, index) => ({
+        cursor: offsetCursor(offset + index),
+        node,
+      })),
+      hasNextPage: offset + rows.length < total,
+      hasPreviousPage: offset > 0,
+      totalCount: total,
+      total,
+    };
+  }
+
+  /**
+   * The same per-turn checks `browse` gets from `ViewActorBase`: this actor's
+   * own viewer only, signed in, and the tier-list filter re-resolved through
+   * the privacy gate (L31). `null` means "an empty answer", never "no filter".
+   */
+  async #authorizeTiles(
+    ctx: Ctx,
+    filters: MapFilters,
+  ): Promise<MapPointFilters | null> {
+    if (ctx.viewerId === null || ctx.viewerId !== this.key) {
+      throw new ForbiddenError(
+        `MapActor(${this.key}) may only be called by that viewer`,
+      );
+    }
+    requireSignedIn(ctx, "browse the map");
+    const tierListFilter = await resolveTierListFilter(
+      this.db,
+      ctx,
+      filters.tierListIds,
+    );
+    if (tierListFilter.kind === "empty") return null;
+    if (filters.minRating != null && !Number.isFinite(filters.minRating)) {
+      throw new ValidationError("minRating must be a finite number");
+    }
+    return {
+      categories: filters.categories ?? [],
+      minRating: filters.minRating ?? null,
+      tierListFilter,
+      visitStatus: filters.visitStatus ?? null,
+    };
   }
 
   protected projectionKey(input: MapBrowseInput): string {
@@ -335,6 +431,15 @@ const requireBounds = (bounds: MapBrowseInput["bounds"]): void => {
     bounds.north > 90
   ) {
     throw new ValidationError("map bounds must lie within WGS-84 limits");
+  }
+};
+
+const requireTile = ({ z, x, y }: PlacesTileArgs): void => {
+  const whole = [z, x, y].every(
+    (value) => Number.isInteger(value) && value >= 0,
+  );
+  if (!whole || z > TILE_MAX_ZOOM || x >= 2 ** z || y >= 2 ** z) {
+    throw new ValidationError(`no such tile ${z}/${x}/${y}`);
   }
 };
 

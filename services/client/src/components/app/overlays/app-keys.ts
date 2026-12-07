@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ADD_KEYS, CAPTURE_HREF, TABS } from "../nav";
 import { closeTopOnEscape } from "./layers";
 
@@ -9,13 +9,18 @@ import { closeTopOnEscape } from "./layers";
  * document (KIT amendments) — so a key typed into a field, a sheet or a
  * dialog never reaches them.
  *
- * The shell owns the global ones: Esc (close what is on top), `/` (search),
- * `?` (the keys), N (Add), M (Map) and the `G` chords (G C Cellars, G L
- * Lists, G O More, G M Me). A screen adds its own (J/K, Enter, 1–5, ⌫, T, F,
- * O on the cellar grid) with `useAppKey`, live while it is mounted; a
- * screen's key wins over the shell's. A handler that returns `false` declines
- * the key (a desktop key on a phone, say), and it goes on to the shell's keys
- * and then the browser, whose default is kept.
+ * The shell owns the global ones (RA-20, WALK-33): Esc (close what is on
+ * top), `/` (the header search), `?` (the keys), N (Add) and the `G` chords
+ * (G H Home, G C Cellars, G L Lists, G M Map, G P Me). M is not Map: the
+ * single letters are the screens' (L5-22). A screen adds its own (J/K,
+ * Enter, 1–5, ⌫, T, F, O on the cellar grid) with `useAppKey`, live while it
+ * is mounted, and lists them in the keys dialog with `usePageKeys`. A
+ * screen's single key wins over the shell's, but never over a `G` chord: G
+ * arms the chord whatever the screen holds, and for one second the next key
+ * is the chord's (Q-39: H stays Favorite on a page, G H still goes Home). A
+ * handler that returns `false` declines the key (a desktop key on a phone,
+ * say), and it goes on to the shell's keys and then the browser, whose
+ * default is kept.
  */
 export type AppKeyHandler = (event: KeyboardEvent | AppKeyEvent) => unknown;
 
@@ -77,17 +82,24 @@ const inDialog = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   target.closest('[role="dialog"], [role="alertdialog"]') !== null;
 
-/** Asks the More menu that is showing (rail or tab bar) to open: `G O`. */
-export const OPEN_MORE_EVENT = "ca:open-more";
-
 export type ShellKeyActions = {
   navigate: (href: string) => void;
   openKeys: () => void;
-  openMore: () => void;
+  /**
+   * Unused: More is gone (RA-18 (1)) and `G O` with it. Kept optional so the
+   * screens' key tests that still pass one compile; drop it with them.
+   */
+  openMore?: () => void;
   focusSearch: () => boolean;
 };
 
-/** The second key of a `G` chord → where it goes (or More). */
+/** How long a `G` holds the chord open for its second key. */
+export const CHORD_WINDOW_MS = 1000;
+
+/** The chord state the app element keeps between keys. */
+export type ChordState = { armed: boolean; at?: number };
+
+/** The second key of a `G` chord → where it goes. */
 const CHORDS: Record<string, string> = Object.fromEntries(
   TABS.filter((t) => t.keys.startsWith("G ")).map((t) => [
     t.keys.slice(2).toLowerCase(),
@@ -97,13 +109,15 @@ const CHORDS: Record<string, string> = Object.fromEntries(
 
 /**
  * A key on the app element → the action, or nothing. Returns whether it was
- * handled (the caller then prevents the default). `pending` is the chord
- * state: `G` arms it, and the next key reads it.
+ * handled (the caller then prevents the default). `chord` is the chord
+ * state: `G` arms it, and a key within `CHORD_WINDOW_MS` reads it; later
+ * than that the key is an ordinary key again.
  */
 export function handleAppKey(
   event: AppKeyEvent,
   actions: ShellKeyActions,
-  chord: { armed: boolean },
+  chord: ChordState,
+  now: number = Date.now(),
 ): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (event.key === "Escape") {
@@ -114,18 +128,27 @@ export function handleAppKey(
   if (pressesControl(event.key, event.target)) return false;
 
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (chord.armed) {
+  if (chord.armed && now - (chord.at ?? now) <= CHORD_WINDOW_MS) {
     chord.armed = false;
-    if (key === "o") {
-      actions.openMore();
-      return true;
-    }
     const href = CHORDS[key];
     if (href !== undefined) {
       actions.navigate(href);
       return true;
     }
     return false;
+  }
+  chord.armed = false;
+
+  // G is the chord's before it is any screen's, and / is the header
+  // search's (WALK-33): a screen's own field is reached by clicking it.
+  if (key === "g") {
+    chord.armed = true;
+    chord.at = now;
+    return true;
+  }
+  if (key === "/") {
+    if (!actions.focusSearch()) actions.navigate("/search");
+    return true;
   }
 
   const own = screenKeys.get(key);
@@ -134,38 +157,94 @@ export function handleAppKey(
   }
 
   switch (key) {
-    case "g":
-      chord.armed = true;
-      return true;
-    case "/":
-      if (!actions.focusSearch()) actions.navigate("/search");
-      return true;
     case "?":
       actions.openKeys();
       return true;
     case ADD_KEYS.toLowerCase():
       actions.navigate(CAPTURE_HREF);
       return true;
-    case "m":
-      actions.navigate("/map");
-      return true;
     default:
       return false;
   }
 }
 
-/** The keys dialog's rows (KIT § 3 Desktop, `kit-desktop-09-keys`). */
-export const KEY_ROWS: readonly { keys: string; does: string }[] = [
+/** One row of the keys dialog: the keycaps, then what they do. */
+export type KeyRow = { keys: string; does: string };
+
+/** A titled group of rows ("Anywhere", "On Home", "In Edit order"). */
+export type KeyGroup = { title: string; rows: readonly KeyRow[] };
+
+/**
+ * The keys that work anywhere (RA-20; the keys dialog's first column, as
+ * every desktop board draws it).
+ */
+export const ANYWHERE_KEYS: KeyGroup = {
+  title: "Anywhere",
+  rows: [
+    ...TABS.map((tab) => ({ keys: tab.keys, does: tab.label })),
+    { keys: "/", does: "Search" },
+    { keys: ADD_KEYS, does: "Add" },
+    { keys: "?", does: "Keys" },
+    { keys: "Esc", does: "Close what is on top" },
+  ],
+};
+
+/**
+ * The screens' own groups, in mount order. A screen lists its keys with
+ * `usePageKeys` while it is mounted; the keys dialog draws them beside
+ * Anywhere ("On this page" when the group has no title of its own).
+ */
+let pageGroups: readonly KeyGroup[] = [];
+const pageListeners = new Set<() => void>();
+
+const emitPageGroups = (next: readonly KeyGroup[]) => {
+  pageGroups = next;
+  pageListeners.forEach((listener) => {
+    listener();
+  });
+};
+
+/** Adds a group to the keys dialog; the returned function takes it off. */
+export function addPageKeys(group: KeyGroup): () => void {
+  emitPageGroups([...pageGroups, group]);
+  return () => emitPageGroups(pageGroups.filter((g) => g !== group));
+}
+
+/**
+ * Lists a screen's keys in the keys dialog while the caller is mounted.
+ * Pass a stable group (a module constant, or memoised): a new object each
+ * render re-registers it.
+ */
+export function usePageKeys(group: KeyGroup | null): void {
+  useEffect(() => (group === null ? undefined : addPageKeys(group)), [group]);
+}
+
+/** The groups the mounted screens list, for the keys dialog. */
+export function usePageKeyGroups(): readonly KeyGroup[] {
+  return useSyncExternalStore(
+    (listener) => {
+      pageListeners.add(listener);
+      return () => pageListeners.delete(listener);
+    },
+    () => pageGroups,
+    () => EMPTY_GROUPS,
+  );
+}
+
+const EMPTY_GROUPS: readonly KeyGroup[] = [];
+
+/**
+ * The cellar list's own keys (KIT § 3 Desktop, `kit-desktop-09-keys`), kept
+ * here until that screen lists them itself with `usePageKeys` (5B; its
+ * `keys.test.ts` reads them). The keys dialog no longer draws this list:
+ * it draws Anywhere and the mounted screens' groups.
+ */
+export const KEY_ROWS: readonly KeyRow[] = [
   { keys: "J K", does: "Next, previous" },
   { keys: "Enter", does: "Open in the pane" },
-  { keys: "Esc", does: "Close what is on top" },
   { keys: "1 5", does: "Rate, 1 to 5" },
   { keys: "⌫", does: "Clear the selection" },
-  { keys: "/", does: "Search" },
   { keys: "T", does: "Tiles or rows" },
-  { keys: "M", does: "Map" },
-  { keys: "F", does: "Favourite" },
+  { keys: "F", does: "Favorite" },
   { keys: "O", does: "Open the page" },
-  { keys: "N", does: "Add" },
-  { keys: "?", does: "Show the keys" },
 ];

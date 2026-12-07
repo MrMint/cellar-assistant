@@ -190,22 +190,17 @@ describe("the floor and the duplicate warning", () => {
   });
 });
 
-describe("the Finish later toast (F-62, board add-bottle-later-02)", () => {
-  test("names the cellar the bottle landed in, with Undo back to the form", () => {
-    const toast = finishLaterToast({
-      cellarName: "Home Cellar",
-      resumeHref: "/add?draft=d1&type=WINE&cellar=c1",
-    });
-    assert.equal(toast.message, "1 bottle added to Home Cellar");
-    assert.equal(toast.undoHref, "/add?draft=d1&type=WINE&cellar=c1");
-  });
-
-  test("with no cellar it is kept in Needs details, still undoable", () => {
-    const toast = finishLaterToast({
-      cellarName: undefined,
-      resumeHref: "/add?draft=d1&type=WINE",
-    });
-    assert.equal(toast.message, "Saved to Needs details");
-    assert.equal(toast.undoHref, "/add?draft=d1&type=WINE");
+describe("the Finish later toast (ADD-63)", () => {
+  test("never says a bottle was added: Kept in To finish, View opens it", () => {
+    for (const cellarName of ["Home Cellar", undefined]) {
+      const toast = finishLaterToast({
+        cellarName,
+        resumeHref: "/add?draft=d1&type=WINE&cellar=c1",
+      });
+      assert.equal(toast.message, "Kept in To finish");
+      assert.doesNotMatch(toast.message, /added/);
+      assert.equal(toast.actionLabel, "View");
+      assert.equal(toast.undoHref, "/to-finish");
+    }
   });
 });

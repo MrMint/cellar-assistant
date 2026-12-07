@@ -51,6 +51,11 @@ import type { ActorDescriptor } from "./actors.ts";
 import type { BarInventory, BarKind, RecipeMakeability } from "./bar.ts";
 import type { Ctx } from "./ctx.ts";
 import type { ItemRef, ItemType } from "./items.ts";
+import type {
+  MapInViewInput,
+  PlacesTileArgs,
+  PlacesTileDto,
+} from "./map-tiles.ts";
 import type { Page, PageArgs } from "./page.ts";
 import type { LngLat, PlaceReviewStatus } from "./places.ts";
 import type { MapBounds, VisitStatusFilter } from "./search.ts";
@@ -158,7 +163,24 @@ export type MapActorInterface = {
     page: PageArgs,
   ): Promise<Page<MapEntry>>;
   all(ctx: Ctx, input: MapBrowseInput): Promise<readonly MapEntry[]>;
+  /**
+   * MC-tiles: one vector tile of the places the viewer may see, clustered at
+   * `CLUSTER_MAX_ZOOM` and below. Cluster counts are exact.
+   */
+  tile(ctx: Ctx, args: PlacesTileArgs): Promise<PlacesTileDto>;
+  /**
+   * MC-tiles (L30): the "In view" rows and count for a box, from the same
+   * predicate as `tile`, so `total` equals what the tiles draw there.
+   */
+  inView(
+    ctx: Ctx,
+    input: MapInViewInput,
+    page: PageArgs,
+  ): Promise<MapInViewPage>;
 };
+
+/** `inView`'s page: `total` is always counted (the drawer shows it). */
+export type MapInViewPage = Page<MapPlace> & { readonly total: number };
 
 export const MapActorDescriptor: ActorDescriptor<MapActorInterface> = {
   actorType: "MapActor",
@@ -166,6 +188,8 @@ export const MapActorDescriptor: ActorDescriptor<MapActorInterface> = {
   methods: {
     browse: {},
     all: {},
+    tile: {},
+    inView: {},
   },
 };
 

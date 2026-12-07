@@ -1,6 +1,6 @@
-import { ListPageShell } from "@/components/app/RouteShells";
+import { BrandShell } from "@/components/app/RouteShells";
 
-/** Lead stub (phase 5A): the list shell until stream `feed` draws this page. */
+/** A maker: its About card and its items. */
 export default function Loading() {
-  return <ListPageShell label="maker" title="Maker" />;
+  return <BrandShell />;
 }

@@ -41,7 +41,7 @@ describe("BrandCard (restored)", () => {
     );
     assert.match(html, /data-slot="brand-plate"[^>]*>(?:<[^>]+>)*V</);
     assert.doesNotMatch(html, /data-next-image/);
-    assert.match(html, /data-slot="brand-plate"[\s\S]*>Tea House</);
+    assert.match(html, /data-slot="brand-plate"[\s\S]*>Tea house</);
     assert.match(html, /href="\/brands\/b1"/);
     assert.match(html, /href="\/brands\/b1"[^>]*>(?:<[^>]+>)*Vietti</);
     assert.match(html, /Barolo producer/);
@@ -109,16 +109,16 @@ describe("BrandDetails: About and Places under the shelf (C1)", () => {
     assert.doesNotMatch(html, /Since/);
     assert.match(html, />Winery</);
     assert.match(html, /Part of/);
-    assert.match(html, /href="\/brands\/b0"/);
+    assert.match(html, /href="\/makers\/b0"/);
     assert.match(html, /Makers it owns/);
-    assert.match(html, /href="\/brands\/b2"/);
+    assert.match(html, /href="\/makers\/b2"/);
   });
 
   test("places with their relationship and count", () => {
     const html = render(<BrandDetails brand={brand} placeTotal={3} />);
     assert.match(html, /Places<span[^>]*>3<\/span><\/h2>/);
     assert.match(html, /href="\/places\/p1"/);
-    assert.match(html, />Owned By</);
+    assert.match(html, />Owned by</);
   });
 
   test("nothing to say: neither section is drawn", () => {
@@ -196,7 +196,7 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
     place: { id: `p${index}`, name: `Place ${index}` },
   }));
 
-  test("the shelf: the name, kind and count, All · In Home, a tile per drink", () => {
+  test("the shelf: the name, the count in its kind's word, All · In your cellars, a tile per item (CEL-46)", () => {
     const html = renderClient({
       brand,
       initialItems: page(links, false, 14),
@@ -205,11 +205,12 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
     });
     const text = textOf(html);
     assert.match(html, /<h1[^>]*>Demo Brewing<\/h1>/);
-    assert.match(text, /Beer · 14 drinks/);
+    assert.match(text, /14 beers/);
+    assert.doesNotMatch(text, /drinks?\b/);
     assert.match(html, /aria-label="Show"/);
-    assert.match(text, /In Home/);
+    assert.match(text, /In your cellars/);
     assert.equal([...html.matchAll(/data-slot="brand-tile"/g)].length, 14);
-    assert.equal([...html.matchAll(/>In Home</g)].length, 4); // segment + 3 badges
+    assert.equal([...html.matchAll(/>In Home</g)].length, 3); // the 3 badges
     assert.doesNotMatch(html, />Show more</);
   });
 
@@ -237,6 +238,6 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
       initialPlaces: page(places, false, 20),
     });
     assert.equal([...html.matchAll(/>Show more</g)].length, 1);
-    assert.match(textOf(html), /40 drinks/);
+    assert.match(textOf(html), /40 beers/);
   });
 });

@@ -28,7 +28,7 @@ export const cellarParam = (value: string | string[] | undefined) => {
 };
 
 /**
- * `/needs-details`: the viewer's saved drafts, newest first (one cellar's
+ * `/to-finish`: the viewer's To finish rows (MC-tofinish), newest first (one cellar's
  * with `?cellar=`), the count across every kind, and each draft's photo.
  */
 export async function loadNeedsDetails(
@@ -49,13 +49,13 @@ export async function loadNeedsDetails(
     cellarResult?.ok === true
       ? { id: cellarResult.data.id, name: cellarResult.data.name }
       : null;
-  const page = unwrapResult(data.needsDetails, "ItemOnboardingConnection");
+  const page = unwrapResult(data.toFinish, "ToFinishConnection");
   if (!page.ok) {
     return { count: 0, drafts: [], endCursor: null, cellar, failed: true };
   }
   const nodes = page.data.edges.map(({ node }) => node);
   return {
-    count: data.needsDetailsCount,
+    count: data.toFinishCount,
     drafts: nodes.map((node) => ({
       id: node.id,
       itemType: node.itemType,
@@ -67,6 +67,7 @@ export async function loadNeedsDetails(
       vintageAnswer: node.vintageAnswer,
       imageId: node.imageId ?? null,
       imageUrl: node.imageUrl ?? null,
+      reason: node.toFinishReason ?? null,
     })),
     endCursor: page.data.pageInfo.hasNextPage
       ? (page.data.pageInfo.endCursor ?? null)

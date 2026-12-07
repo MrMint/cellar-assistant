@@ -71,7 +71,8 @@ const yoga = createApiYoga({
     useRequestTiming(),
   ],
 });
-const server = createApiServer(yoga);
+// MC-tiles (L18): `/tiles/places/...` behind the same JWT check as `/graphql`.
+const server = createApiServer(yoga, { context: buildApiContext });
 
 /**
  * `process.versions.bun`, not `process.versions.node` — see the runtime note at

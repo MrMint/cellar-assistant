@@ -1,5 +1,5 @@
 /**
- * F-71 · `/needs-details`'s server load presigns a bounded number of draft
+ * F-71 · `/to-finish`'s server load presigns a bounded number of draft
  * photos (the first screenful), not one `file(id)` read per draft; the rest
  * are left for each row to read when it scrolls into view.
  */
@@ -28,9 +28,9 @@ mock.module("@/lib/api/urql-server", () => ({
     }
     // NeedsDetails: 30 drafts, each with a photo.
     return {
-      needsDetailsCount: 30,
-      needsDetails: {
-        __typename: "ItemOnboardingConnection",
+      toFinishCount: 30,
+      toFinish: {
+        __typename: "ToFinishConnection",
         pageInfo: { hasNextPage: false, endCursor: null },
         edges: Array.from({ length: 30 }, (_, i) => ({
           node: {
@@ -47,6 +47,7 @@ mock.module("@/lib/api/urql-server", () => ({
             imageId: `f-${i}`,
             imageUrl: `u/f-${i}`,
             updatedAt: "2026-11-27T00:00:00Z",
+            toFinishReason: "UNFINISHED",
           },
         })),
       },
@@ -64,5 +65,12 @@ describe("loadNeedsDetails", () => {
     assert.equal(imageReads.length, 0);
     assert.equal(load.drafts[0]?.imageUrl, "u/f-0");
     assert.equal(load.drafts[29]?.imageUrl, "u/f-29");
+  });
+
+  test("reads the To finish list, its count and each row's reason (MC-tofinish)", async () => {
+    const load = await loadNeedsDetails(null);
+    assert.equal(load.count, 30);
+    assert.equal(load.failed, false);
+    assert.equal(load.drafts[0]?.reason, "UNFINISHED");
   });
 });

@@ -16,6 +16,7 @@ import type {
   ItemRef,
   ItemType,
   NeedsDetailsArgs,
+  ToFinishRowDto,
 } from "@cellar-assistant/contracts";
 import {
   DraftsCollectionActorDescriptor,
@@ -25,6 +26,7 @@ import {
   isItemType,
   requireReverseEdgeBatch,
   sanitiseFieldConfidence,
+  toFinishReasonOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { itemOnboardings } from "@cellar-assistant/db";
@@ -33,6 +35,8 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
+  or,
   type SQL,
   sql,
 } from "@cellar-assistant/db/orm";
@@ -64,31 +68,49 @@ export class DraftsCollectionActor
   static readonly category: ActorCategory =
     DraftsCollectionActorDescriptor.category;
 
-  async needsDetails(
+  async toFinish(
     ctx: Ctx,
     args: NeedsDetailsArgs,
-  ): Promise<readonly ItemOnboardingDto[]> {
+  ): Promise<readonly ToFinishRowDto[]> {
     return await this.batch(ctx, null, [], async () => {
       const rows = await this.db
         .select()
         .from(itemOnboardings)
-        .where(this.#needsDetailsWhere(ctx, args))
+        .where(this.#toFinishWhere(ctx, args))
         // No limit (F-73): the API pages over this list and the count counts
         // every row, so a bound here left the oldest drafts unreachable. A
         // draft is written one Finish later at a time, by its owner alone.
         .orderBy(desc(itemOnboardings.updatedAt), desc(itemOnboardings.id));
-      return rows.map(onboardingRowToDto);
+      return rows.flatMap((row) => {
+        const dto = onboardingRowToDto(row);
+        // The where clause already applied L26 to every FAILED row it kept.
+        const reason = toFinishReasonOf(dto, true);
+        return reason === null ? [] : [{ ...dto, reason }];
+      });
     });
   }
 
-  async needsDetailsCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number> {
+  async toFinishCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number> {
     return await this.batch(ctx, null, 0, async () => {
       const rows = await this.db
-        .select({ id: itemOnboardings.id })
+        .select({ n: sql<number>`count(*)::int` })
         .from(itemOnboardings)
-        .where(this.#needsDetailsWhere(ctx, args));
-      return rows.length;
+        .where(this.#toFinishWhere(ctx, args));
+      return rows[0]?.n ?? 0;
     });
+  }
+
+  /** L27: the old name answers To finish semantics — same rows. */
+  async needsDetails(
+    ctx: Ctx,
+    args: NeedsDetailsArgs,
+  ): Promise<readonly ItemOnboardingDto[]> {
+    return await this.toFinish(ctx, args);
+  }
+
+  /** L27: the old name answers To finish semantics — same count. */
+  async needsDetailsCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number> {
+    return await this.toFinishCount(ctx, args);
   }
 
   async unconfirmedFields(
@@ -215,14 +237,33 @@ export class DraftsCollectionActor
     });
   }
 
-  #needsDetailsWhere(ctx: Ctx, args: NeedsDetailsArgs): SQL | undefined {
+  /**
+   * MC-tofinish: every `NEEDS_DETAILS` row of the viewer's (L25), and each
+   * `FAILED` one with a front-label photo that no later row of theirs
+   * re-used (L26) — a retry of the same shot supersedes the failure.
+   */
+  #toFinishWhere(ctx: Ctx, args: NeedsDetailsArgs): SQL | undefined {
     const cellarId =
       args.cellarId === undefined || args.cellarId === null
         ? null
         : requireUuidValue(String(args.cellarId), "cellarId").toLowerCase();
+    const viewer = ctx.viewerId ?? this.key;
     return and(
-      eq(itemOnboardings.userId, ctx.viewerId ?? this.key),
-      eq(itemOnboardings.status, "NEEDS_DETAILS"),
+      eq(itemOnboardings.userId, viewer),
+      or(
+        eq(itemOnboardings.status, "NEEDS_DETAILS"),
+        and(
+          eq(itemOnboardings.status, "FAILED"),
+          isNotNull(itemOnboardings.frontLabelImageId),
+          sql`not exists (
+            select 1 from public.item_onboardings later
+            where later.user_id = ${itemOnboardings.userId}
+              and later.front_label_image_id = ${itemOnboardings.frontLabelImageId}
+              and later.id <> ${itemOnboardings.id}
+              and (later.created_at, later.id) > (${itemOnboardings.createdAt}, ${itemOnboardings.id})
+          )`,
+        ),
+      ),
       cellarId === null ? undefined : eq(itemOnboardings.cellarId, cellarId),
     );
   }

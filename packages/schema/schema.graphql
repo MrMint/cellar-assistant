@@ -2473,6 +2473,15 @@ interface Error {
 }
 
 """
+Whose rows a feed reads: ALL (yours and your friends', one page), VIEWER (yours alone) or FRIENDS (your friends' alone).
+"""
+enum FeedAuthors {
+  ALL
+  FRIENDS
+  VIEWER
+}
+
+"""
 One `files` row: an uploaded object's metadata. Readable by its uploader, and by anyone when something public references it (a public `item_image`, a place photo).
 """
 type File {
@@ -3603,6 +3612,11 @@ type ItemOnboarding {
   imageUrl: String
   itemType: ItemType!
   status: OnboardingStatus!
+
+  """
+  MC-tofinish: why this session is on your To finish list, or null when it is not on it.
+  """
+  toFinishReason: ToFinishReason
   updatedAt: DateTime!
   userId: ID!
   vintageAnswer: VintageAnswer!
@@ -3912,6 +3926,19 @@ type MapEntryConnection {
 type MapEntryEdge {
   cursor: String!
   node: MapEntry!
+}
+
+type MapInViewConnection {
+  edges: [MapInViewEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type MapInViewEdge {
+  cursor: String!
+  node: MapPlace!
 }
 
 """
@@ -5147,6 +5174,47 @@ enum PlaceBrandRelationship {
 }
 
 """
+The map's quick card for one place, in one call (PlaceActor.card): the place's own facts and the viewer's band, rank and favourite.
+"""
+type PlaceCard {
+  address: String
+  categories: [String!]!
+  id: ID!
+  isFavorite: Boolean!
+  location: LngLat!
+
+  """
+  The band on `fromListId` when it is one of the viewer's lists holding the place, else the best band across their place lists.
+  """
+  myBand: Int
+  name: String!
+  onListsCount: Int!
+
+  """
+  A presigned GET URL for the place's first mirrored photo, valid for 30 minutes; null when it has none, or the file will not sign.
+  """
+  photoUrl: String
+  primaryCategory: String
+  rating: Float
+  ratingCount: Int!
+
+  """
+  The list the viewer came from (`fromListId`), else their biggest place list holding this place (most entries, then most recently updated). Null when no list of theirs holds it.
+  """
+  yourRank: PlaceCardRank
+}
+
+"""
+The viewer's rank for a place on one of their own place lists (O-2): `rank` of `of` entries, with the list named.
+"""
+type PlaceCardRank {
+  listId: ID!
+  listName: String!
+  of: Int!
+  rank: Int!
+}
+
+"""
 What Google said about this place, cached. Refreshed at most every 30 days; `PlaceActor.refreshFromSource` forces it.
 """
 type PlaceEnrichment {
@@ -5749,6 +5817,36 @@ type Query {
     visitStatus: VisitStatusFilter
   ): QueryMapBrowseResult!
 
+  """
+  The map's "In view" rows and count for a box (MapActor.inView), from the same predicate the `/tiles/places` vector tiles are drawn from: `totalCount` equals the sum of the tiles' cluster counts and points over that box. Best first (rating, then rating count). Signed-in only; a `tierListIds` filter is reduced to the lists the viewer may see and returns nothing if none of them are.
+  """
+  mapInView(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+    bounds: MapBoundsInput!
+
+    """`places.categories` values, already mapped from types."""
+    categories: [String!]
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+    minRating: Float
+    tierListIds: [ID!]
+    visitStatus: VisitStatusFilter
+  ): QueryMapInViewResult!
+
   """The signed-in viewer, or null for an anonymous request."""
   me: Viewer
 
@@ -5979,7 +6077,7 @@ type Query {
   ): QueryMyTierListsResult!
 
   """
-  SV-B: your saved “Needs details” drafts, newest first — one cellar's, or all of yours without `cellarId`. Empty when signed out. Pages over every draft `needsDetailsCount` counts.
+  Deprecated alias of `toFinish` (L27): the same rows, so every surface still reading it agrees with `/to-finish`.
   """
   needsDetails(
     """
@@ -6000,12 +6098,12 @@ type Query {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
-  ): QueryNeedsDetailsResult!
+  ): QueryNeedsDetailsResult! @deprecated(reason: "Use `toFinish`: the same rows (L27).")
 
   """
-  SV-B: how many of your drafts need details — on one cellar, or in all of yours without `cellarId`. A draft is not a cellar item, so this is not in the cellar's item counts. 0 when signed out, and for a `cellarId` that is not a UUID (`needsDetails` reports that one).
+  Deprecated alias of `toFinishCount` (L27): the same count, so Home and the shelf agree with `/to-finish`.
   """
-  needsDetailsCount(cellarId: ID): Int!
+  needsDetailsCount(cellarId: ID): Int! @deprecated(reason: "Use `toFinishCount`: the same count (L27).")
 
   """
   Invokes PingActor through the sidecar. Proves api -> sidecar -> placement -> actor host.
@@ -6016,6 +6114,11 @@ type Query {
   One place by id (PlaceActor.get). Catalog data: any signed-in viewer sees any place; an anonymous caller is refused.
   """
   place(id: ID!): QueryPlaceResult!
+
+  """
+  The map's quick card for one place in one call (PlaceActor.card). NotFound where `place` is; `fromListId` counts only when it is one of the viewer's own place lists holding the place.
+  """
+  placeCard(fromListId: ID, id: ID!): QueryPlaceCardResult!
 
   """
   Hybrid place search (PlaceSearchActor): the query is embedded, matched against `category_vectors`, and the categories and their scores are passed to `search_places_hybrid` with the viewport and rating floor. A `tierListIds` filter is reduced to the tier lists the viewer may actually see, and returns nothing if none of them are.
@@ -6271,6 +6374,35 @@ type Query {
   tierList(id: ID!): QueryTierListResult!
 
   """
+  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. `totalCount` is `toFinishCount`.
+  """
+  toFinish(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+    cellarId: ID
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): QueryToFinishResult!
+
+  """
+  MC-tofinish: how many rows `toFinish` lists — on one cellar, or in all of yours without `cellarId`. To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
+  """
+  toFinishCount(cellarId: ID): Int!
+
+  """
   One user's public profile. Any signed-in viewer may read it; `email` comes back null unless the viewer is the owner. An id that names nobody, a malformed id and a profile the viewer may not see all get the same `NotFoundError`, so the answer never says whether an account exists.
   """
   user(id: ID!): QueryUserResult!
@@ -6360,6 +6492,8 @@ union QueryLovedRecipesResult = BudgetExceededError | ConflictError | ForbiddenE
 
 union QueryMapBrowseResult = BudgetExceededError | ConflictError | ForbiddenError | MapEntryConnection | NotFoundError | ValidationError
 
+union QueryMapInViewResult = BudgetExceededError | ConflictError | ForbiddenError | MapInViewConnection | NotFoundError | ValidationError
+
 union QueryMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 
 union QueryMyAiQuotaResult = AiQuotaConnection | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
@@ -6383,6 +6517,8 @@ union QueryMyRecipesResult = BudgetExceededError | ConflictError | ForbiddenErro
 union QueryMyTierListsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierListConnection | ValidationError
 
 union QueryNeedsDetailsResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboardingConnection | NotFoundError | ValidationError
+
+union QueryPlaceCardResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceCard | ValidationError
 
 union QueryPlaceResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | Place | ValidationError
 
@@ -6425,6 +6561,8 @@ union QueryTasteCompareResult = BudgetExceededError | ConflictError | ForbiddenE
 union QueryTasteProfileResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TasteProfile | ValidationError
 
 union QueryTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
+
+union QueryToFinishResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishConnection | ValidationError
 
 union QueryUserResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | UserProfile | ValidationError
 
@@ -9438,6 +9576,29 @@ enum TierListTryNextReason {
   LIKE_TOP
 }
 
+type ToFinishConnection {
+  edges: [ToFinishEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ToFinishEdge {
+  cursor: String!
+  node: ItemOnboarding!
+}
+
+"""
+MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `UNKNOWN_KIND`: the read named no kind of drink. `WHICH_ONE`: more than one catalogue match to choose from (not produced yet). `UNFINISHED`: a draft you set aside with Finish later.
+"""
+enum ToFinishReason {
+  FAILED_PHOTO
+  UNFINISHED
+  UNKNOWN_KIND
+  WHICH_ONE
+}
+
 union UndoTierListEditResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierListHistoryStep | ValidationError
 
 union UnlinkItemBrandResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | UnlinkedItemBrand | ValidationError
@@ -9859,13 +10020,16 @@ type Viewer {
   friendInvite: FriendInvite
 
   """
-  Home's Friends section (X10): what your friends did — never your own rows — newest first, each kind under `recentActivity`'s rule, and paged for real: `after` takes an `edge.cursor` from the page before.
+  The activity feed (X10, MC-feed): what `authors` did — your friends by default, yourself, or both — newest first, each kind under `recentActivity`'s rule, and paged for real: `after` takes an `edge.cursor` from the page before. A friend's private rows never appear.
   """
   friendsFeed(
     """
     An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
     """
     after: String
+
+    """Whose rows: FRIENDS (the default), VIEWER or ALL."""
+    authors: FeedAuthors! = FRIENDS
 
     """**Not supported.** See `last`. Paging is forward-only."""
     before: String

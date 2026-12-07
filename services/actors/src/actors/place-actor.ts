@@ -229,6 +229,8 @@ import type {
   PlaceActorInterface,
   PlaceBrandDto,
   PlaceBrandRelationship,
+  PlaceCardArgs,
+  PlaceCardDto,
   PlaceDto,
   PlaceEnrichmentDto,
   PlaceMenuDto,
@@ -326,6 +328,10 @@ import { internal } from "../lib/internal-client.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { enqueueOutbox, enqueueOutboxOnce } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
+import {
+  loadPlaceCardViewerFacts,
+  pickPlaceCardRank,
+} from "../lib/place-card.ts";
 import {
   menuItemRowToDto,
   type PlaceMenuItemRow,
@@ -857,6 +863,37 @@ export class PlaceActor
   async brands(ctx: Ctx): Promise<readonly PlaceBrandDto[]> {
     const aggregate = await this.#readable(ctx, "view a place");
     return aggregate.brands.map(placeBrandRowToDto);
+  }
+
+  /**
+   * MC-placecard: the map's quick card in one call. The place's half comes
+   * from the aggregate (so visibility is `get`'s: an unshared place of
+   * another user is NotFound); the viewer's half — lists, band, rank,
+   * favourite — from {@link loadPlaceCardViewerFacts}, which reads only the
+   * viewer's own rows. A caller with no viewer (system) gets none of it.
+   */
+  async card(ctx: Ctx, args: PlaceCardArgs): Promise<PlaceCardDto> {
+    const aggregate = await this.#readable(ctx, "view a place");
+    const place = placeRowToDto(aggregate.place);
+    const viewerId = ctx.viewerId;
+    const facts =
+      viewerId === null
+        ? { lists: [], isFavorite: false }
+        : await loadPlaceCardViewerFacts(this.db, place.id, viewerId);
+    const photo = aggregate.photos.find((row) => row.storageFileId !== null);
+    return {
+      id: place.id,
+      name: place.name,
+      primaryCategory: place.primaryCategory,
+      categories: place.categories,
+      photoFileId: photo?.storageFileId ?? null,
+      address: place.streetAddress,
+      rating: place.rating,
+      ratingCount: place.reviewCount ?? 0,
+      isFavorite: facts.isFavorite,
+      ...pickPlaceCardRank(facts.lists, args.fromListId),
+      location: { lat: place.location.lat, lng: place.location.lng },
+    };
   }
 
   async menuItems(ctx: Ctx, page: PageArgs): Promise<Page<PlaceMenuItemDto>> {

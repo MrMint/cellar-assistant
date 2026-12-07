@@ -182,3 +182,116 @@ describe("BottomSheet open-sheet signal", () => {
     assert.equal(inset(), "");
   });
 });
+
+/*
+ * The bottom-bar signal (LST-44, WALK-18) the Toaster reads beside the sheet
+ * signal: a bar declares itself with `data-bottom-bar`, and
+ * `--bottom-bar-inset` on `<html>` is the viewport bottom to the highest
+ * bar's top edge, so a toast rises 12 above it instead of covering its
+ * buttons. Bars are stubbed with the same `sheet-top-<px>` class.
+ */
+const { ActionBar } = await import("./ActionBar");
+const { BOTTOM_BAR_ATTRIBUTE, BOTTOM_BAR_INSET_PROPERTY, watchBottomBars } =
+  await import("./toastLayer");
+const { TOAST_OFFSET, DESKTOP_TOAST_OFFSET, TOAST_ACTION_CLASS } = await import(
+  "./Toaster"
+);
+
+const barInset = () => html.style.getPropertyValue(BOTTOM_BAR_INSET_PROPERTY);
+/** One animation frame and a bit: the watcher measures once per frame. */
+const frame = () => act(async () => wait(40));
+
+describe("bottom-bar signal", () => {
+  let stop: () => void = () => {};
+  afterEach(() => stop());
+
+  test("ActionBar declares itself a bottom bar", async () => {
+    await act(async () => root.render(<ActionBar>Pour</ActionBar>));
+    const bar = container.querySelector('[data-slot="action-bar"]');
+    assert.ok(bar !== null);
+    assert.equal(bar.hasAttribute(BOTTOM_BAR_ATTRIBUTE), true);
+  });
+
+  test("publishes the highest bar, follows bars mounting and unmounting, and clears on stop", async () => {
+    stop = watchBottomBars();
+    assert.equal(barInset(), "");
+
+    await act(async () =>
+      root.render(<ActionBar className="sheet-top-700">Pour</ActionBar>),
+    );
+    await frame();
+    assert.equal(barInset(), "100px");
+
+    await act(async () =>
+      root.render(
+        <>
+          <ActionBar className="sheet-top-700">Pour</ActionBar>
+          <div {...{ [BOTTOM_BAR_ATTRIBUTE]: "" }} className="sheet-top-640" />
+        </>,
+      ),
+    );
+    await frame();
+    assert.equal(barInset(), "160px");
+
+    await act(async () => root.render(null));
+    await frame();
+    assert.equal(barInset(), "");
+
+    await act(async () =>
+      root.render(<ActionBar className="sheet-top-700">Pour</ActionBar>),
+    );
+    await frame();
+    assert.equal(barInset(), "100px");
+    stop();
+    assert.equal(barInset(), "");
+  });
+
+  test("a bar below the screen is not in the way", async () => {
+    stop = watchBottomBars();
+    await act(async () =>
+      root.render(<ActionBar className="sheet-top-900">Pour</ActionBar>),
+    );
+    await frame();
+    assert.equal(barInset(), "");
+  });
+
+  test("an element that does not declare itself is never a bar", async () => {
+    stop = watchBottomBars();
+    await act(async () => root.render(<div className="sheet-top-300" />));
+    await frame();
+    assert.equal(barInset(), "");
+  });
+
+  test("the toast offsets read the bar inset beside the sheet inset", () => {
+    assert.match(TOAST_OFFSET, /var\(--sheet-inset, 0px\)/);
+    assert.match(TOAST_OFFSET, /var\(--bottom-bar-inset, 0px\)/);
+    assert.match(
+      DESKTOP_TOAST_OFFSET,
+      /var\(--bottom-bar-inset, 0px\) \+ 12px/,
+    );
+  });
+
+  test("the toast's action is outlined (O-4)", () => {
+    assert.match(TOAST_ACTION_CLASS, /!border(\s|$)/);
+    assert.match(TOAST_ACTION_CLASS, /!border-toast-act/);
+  });
+});
+
+describe("sheet title weight (L34)", () => {
+  test("a sheet's title uses the light t-large, not t-title", async () => {
+    await act(async () =>
+      root.render(
+        <BottomSheet open onOpenChange={() => {}} title="Move to">
+          <p>body</p>
+        </BottomSheet>,
+      ),
+    );
+    await act(async () => wait(20));
+    const title = Array.from(document.querySelectorAll("h2")).find(
+      (node) => node.textContent === "Move to",
+    );
+    assert.ok(title !== undefined, "no sheet title rendered");
+    assert.match(title.className, /\bt-large\b/);
+    assert.doesNotMatch(title.className, /\bt-title\b/);
+  });
+});

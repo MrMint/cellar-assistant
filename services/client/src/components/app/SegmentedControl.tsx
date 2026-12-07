@@ -32,8 +32,9 @@ export type SegmentedControlProps<V extends string> = {
 
 /**
  * One choice out of a few, always visible (KIT § 2-3: 44 segments, r7, in a
- * 46 strip, r8, card, edge; the current one sel and ink, the rest ink-3; a
- * tick on change). Radix's single toggle group: the segments are
+ * 46 strip, r8, card, a 1 px edge-2 outline (3:1; A11Y-2); the current one
+ * a sel fill with a 1 px inset ink ring and ink text (RA-16(1)), the rest
+ * ink-3; a tick on change). Radix's single toggle group: the segments are
  * `role="radio"` with `aria-checked` inside a `radiogroup`, arrows move between
  * them, and — unlike a raw toggle group — the current segment cannot be
  * tapped off into "nothing selected".
@@ -59,7 +60,7 @@ export function SegmentedControl<V extends string>({
       aria-label={ariaLabel}
       data-slot="segmented-control"
       className={cn(
-        "inline-flex w-full items-stretch rounded-md border border-edge bg-card",
+        "inline-flex w-full items-stretch rounded-md border border-edge-2 bg-card",
         size === "default" ? "h-[46px]" : "h-9",
         className,
       )}
@@ -71,7 +72,7 @@ export function SegmentedControl<V extends string>({
           disabled={option.disabled}
           data-slot="segment"
           className={cn(
-            "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-segment px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=on]:bg-sel data-[state=on]:text-ink [&_svg:not([class*='size-'])]:size-5 [&_svg]:shrink-0",
+            "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-segment px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=on]:bg-sel data-[state=on]:text-ink data-[state=on]:inset-ring data-[state=on]:inset-ring-ink [&_svg:not([class*='size-'])]:size-5 [&_svg]:shrink-0",
             // Default: 44 segments in the 46 strip. `sm` for dense desktop rows.
             size === "default" ? "t-head h-11" : "t-cap h-[34px] font-semibold",
           )}

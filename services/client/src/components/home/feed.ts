@@ -24,7 +24,7 @@ import { formatRating } from "@/components/common/rating/rating";
 import { joinNames } from "@/components/drink-log/log-draft";
 import type { ActivityEntry } from "@/components/search/adapter";
 import { activityEntryFromNode } from "@/components/search/adapter";
-import type { ResultOf } from "@/lib/api/graphql";
+import type { ResultOf, VariablesOf } from "@/lib/api/graphql";
 import type { HomeFriendsFeedQuery } from "./queries";
 
 /** L44: what a Made-it log whose recipe was deleted names. */
@@ -33,6 +33,12 @@ export { DELETED_RECIPE_NAME } from "@/components/search/adapter";
 export type FeedNode = NonNullable<
   ResultOf<typeof HomeFriendsFeedQuery>["me"]
 >["friendsFeed"]["edges"][number]["node"];
+
+type FeedVariables = VariablesOf<typeof HomeFriendsFeedQuery>;
+/** `friendsFeed(authors:)`: ALL, VIEWER or FRIENDS. */
+export type FeedAuthors = NonNullable<FeedVariables["authors"]>;
+/** `friendsFeed(kinds:)`'s element. */
+export type FeedKind = NonNullable<FeedVariables["kinds"]>[number];
 
 /** One feed row, with what a burst groups by. */
 export type FeedEntry = {
@@ -50,6 +56,8 @@ export type FeedEntry = {
    * `activityEntryFromNode` builds them (H-12): the recipe stands for the item.
    */
   readonly made: boolean;
+  /** MC-feed: the viewer's own row (`authors: ALL | VIEWER`), named "You". */
+  readonly own?: boolean;
 };
 
 /**
@@ -106,6 +114,7 @@ export const feedEntriesFromNodes = (
         target,
         context: drinkContext(node, viewerId),
         made: entry.kind === "drank" && entry.itemType === "RECIPE",
+        own: viewerId !== null && entry.userId === viewerId,
       },
     ];
   });
@@ -162,7 +171,10 @@ const sentenceOf = (burst: {
   const [first] = burst.entries;
   if (first === undefined) throw new Error("an empty burst");
   const { entry, target } = first;
-  const who: Token = { text: entry.userName || "A friend", strong: true };
+  const who: Token = {
+    text: first.own === true ? "You" : entry.userName || "A friend",
+    strong: true,
+  };
   const thing: Token =
     entry.itemHref === ""
       ? { text: entry.itemName }
@@ -296,6 +308,39 @@ export const groupBursts = (entries: readonly FeedEntry[]): FeedBurst[] => {
 /** A sentence as plain text, for an accessible name or a test. */
 export const sentenceText = (sentence: readonly Token[]): string =>
   sentence.map((token) => token.text).join("");
+
+/**
+ * Home's feed chips (O-5, RA-19(2)): whose activity, mapped to
+ * `friendsFeed(authors:)`. Home reads `ALL` first.
+ */
+export const AUTHOR_CHIPS = ["All", "You", "Friends"] as const;
+export type AuthorChip = (typeof AUTHOR_CHIPS)[number];
+export const AUTHORS_OF_CHIP = {
+  All: "ALL",
+  You: "VIEWER",
+  Friends: "FRIENDS",
+} as const satisfies Record<AuthorChip, FeedAuthors>;
+
+/**
+ * `/activity`'s chips (O-5 over HOM-21): what kind of thing happened, mapped
+ * to `friendsFeed(kinds:)` so the filter pages with the feed. "Had" is a
+ * logged drink; "Rated" a review.
+ */
+export const ACTIVITY_CHIPS = [
+  "All",
+  "Rated",
+  "Ranked",
+  "Had",
+  "Added",
+] as const;
+export type ActivityChip = (typeof ACTIVITY_CHIPS)[number];
+export const KINDS_OF_CHIP = {
+  All: [],
+  Rated: ["REVIEWED"],
+  Ranked: ["TIER_LISTED"],
+  Had: ["CHECKED_IN"],
+  Added: ["ADDED"],
+} as const satisfies Record<ActivityChip, readonly FeedKind[]>;
 
 /** Shell-Home's feed chips: what kind of thing a friend did. */
 export const FEED_FILTERS = ["All", "Rated", "Ranked", "Added"] as const;

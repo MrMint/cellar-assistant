@@ -91,7 +91,7 @@ export function FinishOneSheet({
       <ResponsiveDialog
         open={false}
         onOpenChange={onOpenChange}
-        title="Needs details"
+        title="To finish"
       />
     );
   }

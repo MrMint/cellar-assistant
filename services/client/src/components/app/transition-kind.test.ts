@@ -45,7 +45,7 @@ describe("inferKind (a push, replace or link that did not say)", () => {
   });
 
   test("within a tab: a path ancestor is Back, a sibling branch is forward", () => {
-    assert.equal(inferKind("/favorites/3", "/me"), "forward");
+    assert.equal(inferKind("/friends/3", "/me"), "forward");
     assert.equal(inferKind("/me/settings", "/me"), "back");
   });
 
@@ -70,7 +70,9 @@ describe("popKind (browser Back/Forward, from the nav-history stack)", () => {
 
   test("between two tabs' roots it is a tab switch, Back or not", () => {
     assert.equal(popKind(["/", "/cellars"], "/"), "tab");
-    assert.equal(popKind(["/map"], "/me"), "tab");
+    assert.equal(popKind(["/map"], "/tier-lists"), "tab");
+    // Me is a pushed page (RA-18 (1)), not a tab root.
+    assert.equal(popKind(["/map"], "/me"), "forward");
   });
 
   test("a cold stack or the same path animates nothing", () => {
@@ -116,9 +118,10 @@ describe("pathOf, isTabRoot, morphName", () => {
   });
 
   test("the four tab roots, and nothing below them", () => {
-    for (const root of ["/", "/cellars", "/map", "/me"]) {
+    for (const root of ["/", "/cellars", "/tier-lists", "/map"]) {
       assert.ok(isTabRoot(root), root);
     }
+    assert.ok(!isTabRoot("/me"), "Me is pushed (RA-18 (1))");
     assert.ok(!isTabRoot("/cellars/1"));
     assert.ok(!isTabRoot("/search"));
   });
