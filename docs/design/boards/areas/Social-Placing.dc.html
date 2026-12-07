@@ -478,6 +478,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .k2{background:var(--k2);box-shadow:inset 0 0 0 1px var(--k-edge)}
 .k1{background:var(--k1);box-shadow:inset 0 0 0 1px var(--k-edge)}
 .dot{display:block;width:8px;height:8px;flex:none;border-radius:4px}
+/* A132: a band chip's mark is the band bar, as on rows, heads and the scrubber (carry to Tier-list, the head) */
+.fchip .dot{width:4px;height:16px;border-radius:1px}
 .bmk{display:block;width:6px;height:20px;flex:none;border-radius:3px}
 .rk{flex:none;height:24px;min-width:38px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-k)}
 .rkt{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--gold)}
@@ -1978,13 +1980,13 @@ class Component extends DCLogic {
       s.sheet = true; s.step = 'failed'; s.subj = [FAIL_WITH];
       const good = s.orders.cafe[3];
       s.pending = { id: FAIL_WITH, v: 3, pos: 20, asked: 5 };
-      s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) + 1 };
+      s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) };
     }
     if (start === 'place-saving') {
       s.sheet = true; s.step = 'failed'; s.subj = [FAIL_WITH]; s.busy = true;
       const good = s.orders.cafe[3];
       s.pending = { id: FAIL_WITH, v: 3, pos: 20, asked: 5 };
-      s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) + 1 };
+      s.pair = { id: FAIL_WITH, v: 3, inBand: good.slice(), lo: 20, hi: 20, phase: 'BAND', asked: 5, budget: Math.ceil(Math.log2(good.length + 1)) };
     }
     return s;
   }
@@ -2172,33 +2174,24 @@ class Component extends DCLogic {
     const id = ids[0];
     const inBand = this.order()[v].slice();
     if (!inBand.length) return this.commit({ id, v, inBand, asked: 0 }, v, 0);
-    this.setState({ step: 'pair', swap: s.swap + 1, pair: { id, v, inBand, lo: 0, hi: inBand.length, phase: 'BAND', asked: 0, budget: Math.ceil(Math.log2(inBand.length + 1)) + 1 } });
+    this.setState({ step: 'pair', swap: s.swap + 1, pair: { id, v, inBand, lo: 0, hi: inBand.length, phase: 'BAND', asked: 0, budget: Math.ceil(Math.log2(inBand.length + 1)) } });
   }
-  rivalOf(p) { return p.phase === 'BAND' ? p.inBand[Math.floor((p.lo + p.hi) / 2)] : p.rivalId; }
-  // The settled placement: a binary search through the band, then at most one question against
-  // the nearest entry of the band next door. NEW = the new one wins, OLD = the rival wins.
+  rivalOf(p) { return p.inBand[Math.floor((p.lo + p.hi) / 2)]; }
+  // The settled placement: a binary search through the band the person chose, and nothing outside it
+  // (A135, no surprise moves: a place never lands in a band they did not pick). NEW = the new one wins, OLD = the rival wins.
   answer(a) {
     const s = this.state;
     const p = Object.assign({}, s.pair);
-    const o = this.order();
     p.asked += 1;
     this.buzz('tick'); this.sound('press');
     if (p.phase === 'BAND') {
       const mid = Math.floor((p.lo + p.hi) / 2);
       if (a === 'SAME') return this.commit(p, p.v, mid + 1);
       if (a === 'NEW') p.hi = mid; else p.lo = mid + 1;
-      if (p.lo >= p.hi) {
-        const n = p.inBand.length;
-        const up = o[p.v + 1];
-        const dn = o[p.v - 1];
-        if (p.lo === 0 && up && up.length) { p.phase = 'ABOVE'; p.rivalId = up[up.length - 1]; return this.setState({ pair: p, swap: s.swap + 1 }); }
-        if (p.lo === n && dn && dn.length) { p.phase = 'BELOW'; p.rivalId = dn[0]; return this.setState({ pair: p, swap: s.swap + 1 }); }
-        return this.commit(p, p.v, p.lo);
-      }
+      if (p.lo >= p.hi) return this.commit(p, p.v, p.lo);
       return this.setState({ pair: p, swap: s.swap + 1 });
     }
-    if (p.phase === 'ABOVE') return a === 'NEW' ? this.commit(p, p.v + 1, o[p.v + 1].length - 1) : this.commit(p, p.v, 0);
-    return a === 'OLD' ? this.commit(p, p.v - 1, 1) : this.commit(p, p.v, p.inBand.length);
+    return this.commit(p, p.v, p.lo);
   }
   skip() { const p = this.state.pair; this.sound('press'); this.commit(p, p.v, p.inBand.length); }
   commit(p, v, pos) {
@@ -2563,7 +2556,7 @@ class Component extends DCLogic {
       const keys = [];
       BANDS.forEach((B) => o[B.v].forEach((id) => { const k = this.facet(g, id, B.v); if (!k) return; if (!c[k]) keys.push(k); c[k] = (c[k] || 0) + 1; }));
       const all = keys.map((k) => ({ k, n: c[k] }));
-      return g === 'band' ? all : all.sort((a, b) => b.n - a.n || (name[g](a.k) < name[g](b.k) ? -1 : 1));
+      return g === 'band' ? all : all.sort((a, b) => b.n - a.n); // A134: count first; ties keep rank order (keys arrive best band first)
     };
     const group = (g, title, cap) => {
       const all = tally(g);
