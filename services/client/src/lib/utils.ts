@@ -17,6 +17,8 @@ export const TYPE_RAMP = [
 /** The kit's `@utility t-*` classes in `globals.css` (KIT § 1 Type). */
 export const T_RAMP = [
   "t-score",
+  "t-large",
+  "t-screen",
   "t-title",
   "t-quote",
   "t-head",
