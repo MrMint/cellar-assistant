@@ -10,7 +10,6 @@
  * Errors are plain text with their status: a map library reads the status,
  * not a GraphQL error body.
  */
-import { PLACES_TILE_PATH } from "@cellar-assistant/contracts";
 import { authOrigin, graphqlApiUrl } from "@/lib/api/config";
 import type { FetchLike } from "@/lib/api/proxy";
 import { downstreamHeaders, forwardRequest } from "@/lib/api/proxy";
@@ -28,6 +27,13 @@ import {
   fetchApiToken,
   TokenExchangeError,
 } from "@/lib/api/token";
+
+/**
+ * The api's tile path, `API_TILE_PATH` in contracts' `map-tiles.ts`
+ * (mirrored, not imported: see `components/map/maplibre/tiles.ts`;
+ * `tiles.test.ts` holds them equal).
+ */
+export const API_TILE_PATH = "/tiles/places";
 
 /** The browser-facing prefix; `tiles.ts`'s URL template starts with it. */
 export const TILE_PROXY_PREFIX = "/api/tiles";
@@ -69,12 +75,12 @@ const exchangeFailure = (error: unknown): Response => {
 /** The api URL for a `/api/tiles/...` request, or null if it is not a tile. */
 export const upstreamTileUrl = (requestUrl: string): string | null => {
   const url = new URL(requestUrl);
-  const prefix = `${TILE_PROXY_PREFIX}${PLACES_TILE_PATH.replace(/^\/tiles/, "")}/`;
+  const prefix = `${TILE_PROXY_PREFIX}${API_TILE_PATH.replace(/^\/tiles/, "")}/`;
   if (!url.pathname.startsWith(prefix)) return null;
   const tile = url.pathname.slice(prefix.length);
   if (!/^\d+\/\d+\/\d+\.mvt$/.test(tile)) return null;
   const origin = new URL(graphqlApiUrl()).origin;
-  return `${origin}${PLACES_TILE_PATH}/${tile}${url.search}`;
+  return `${origin}${API_TILE_PATH}/${tile}${url.search}`;
 };
 
 export const proxyTileRequest = async (

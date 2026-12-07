@@ -7,12 +7,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as contracts from "@cellar-assistant/contracts";
 import {
   CLUSTER_MAX_ZOOM,
   PLACES_TILE_PATH,
   parsePlacesTileRequest,
 } from "@cellar-assistant/contracts";
 import {
+  API_TILE_PATH,
   proxyTileRequest,
   TILE_PROXY_PREFIX,
   upstreamTileUrl,
@@ -21,6 +23,7 @@ import { authOrigin, graphqlApiUrl } from "@/lib/api/config";
 import { AUTH_BASE_PATH } from "@/lib/api/endpoints";
 import type { FetchLike } from "@/lib/api/proxy";
 import {
+  CLUSTER_MAX_ZOOM as CLIENT_CLUSTER_MAX_ZOOM,
   PLACES_TILE_LAYERS,
   PLACES_TILE_URL_TEMPLATE,
   placesTileQuery,
@@ -37,6 +40,15 @@ const TOKEN = `eyJhbGciOiJFZERTQSJ9.${Buffer.from(
 ).toString("base64url")}.sig`;
 
 describe("the places tile source", () => {
+  test("mirrors the contract's path, zoom and layer names", () => {
+    assert.equal(API_TILE_PATH, contracts.PLACES_TILE_PATH);
+    assert.equal(CLIENT_CLUSTER_MAX_ZOOM, contracts.CLUSTER_MAX_ZOOM);
+    assert.deepEqual(PLACES_TILE_LAYERS, {
+      places: contracts.PLACES_LAYER,
+      clusters: contracts.CLUSTERS_LAYER,
+    });
+  });
+
   test("is a vector source on the Next route, with ids promoted on both layers", () => {
     const source = placesTileSource(`${APP_ORIGIN}/`);
     assert.deepEqual(source, {
