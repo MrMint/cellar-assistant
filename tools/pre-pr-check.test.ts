@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
@@ -21,13 +27,17 @@ import {
   ownsStep,
   parseArgs,
   parseCheck,
+  porcelainState,
   render,
+  resolveImport,
   secretHits,
   secretsStep,
   show,
   testCmds,
   typecheckCmds,
   typecheckHint,
+  uncommittedImports,
+  uncommittedImportsStep,
 } from "./pre-pr-check.ts";
 
 const packages: Package[] = [
@@ -474,5 +484,144 @@ describe("boards step", () => {
     assert.match(s.summary, /1 of 1 steps paired · outline: 0 missing/);
     assert.match(s.summary, /cast: 1 retired, 1 figure/);
     assert.doesNotMatch(s.summary, /no retired list read/);
+  });
+});
+
+describe("uncommitted imports", () => {
+  // A worktree as `git status --porcelain` and the disk would show it: `tools/a.ts` and
+  // `services/client/src/app/page.tsx` are committed on the branch; the rest varies per case.
+  const files: Record<string, string> = {
+    "tools/a.ts":
+      'import { b } from "./b.ts";\nimport type { C } from "./c";\n',
+    "tools/b.ts": "export const b = 1;\n",
+    "tools/c.ts": "export type C = 1;\n",
+    "tools/scratch.ts": "export {};\n",
+    "services/client/src/app/page.tsx":
+      'import { seed } from "@/lib/seed";\nimport { x } from "react";\n',
+    "services/client/src/lib/seed/index.ts": "export const seed = 1;\n",
+  };
+  const read = (f: string) => files[f] ?? null;
+  const exists = (f: string) => f in files;
+  const diff = "tools/a.ts\nservices/client/src/app/page.tsx\n";
+  const step = (porcelain: string) =>
+    uncommittedImportsStep(uncommittedImports(diff, porcelain, read, exists));
+
+  it("fails when a committed file imports an untracked one", () => {
+    const s = step("?? tools/b.ts\n");
+    assert.equal(s.ok, false);
+    assert.equal(s.name, "uncommitted imports");
+    assert.deepEqual(s.tail, ["tools/a.ts -> tools/b.ts"]);
+  });
+  it("fails when a committed file imports a modified, uncommitted one", () => {
+    const s = step(" M services/client/src/lib/seed/index.ts\n");
+    assert.equal(s.ok, false);
+    assert.deepEqual(s.tail, [
+      "services/client/src/app/page.tsx -> services/client/src/lib/seed/index.ts",
+    ]);
+  });
+  it("counts a type-only import", () => {
+    assert.deepEqual(step("?? tools/c.ts\n").tail, [
+      "tools/a.ts -> tools/c.ts",
+    ]);
+  });
+  it("passes an untracked file nothing committed imports", () => {
+    const s = step("?? tools/scratch.ts\n?? PROGRESS.md\n");
+    assert.equal(s.ok, true, s.tail.join("\n"));
+    assert.match(s.summary, /^2 committed or staged file\(s\)/);
+  });
+  it("reads a staged file as an importer and a staged-only file as committed", () => {
+    // scratch.ts is staged and imports b.ts, which is untracked; c.ts is staged in full.
+    const r = uncommittedImports(
+      "",
+      "A  tools/scratch.ts\n?? tools/b.ts\nA  tools/c.ts\n",
+      (f) => (f === "tools/scratch.ts" ? 'import "./b.js";\n' : read(f)),
+      exists,
+    );
+    assert.deepEqual(r.pairs, ["tools/scratch.ts -> tools/b.ts"]);
+  });
+  it("splits porcelain into staged and dirty paths", () => {
+    const { staged, dirty } = porcelainState(
+      "M  a.ts\nMM b.ts\n M c.ts\n?? d.ts\nR  e.ts -> f.ts\nD  g.ts\n D h.ts\n",
+    );
+    assert.deepEqual(staged, ["a.ts", "b.ts", "f.ts"]);
+    assert.deepEqual([...dirty].sort(), ["b.ts", "c.ts", "d.ts", "h.ts"]);
+  });
+  it("resolves relative, @/ and package specifiers, and leaves third-party ones", () => {
+    const pkgs = [
+      {
+        name: "@cellar-assistant/db",
+        dir: "packages/db",
+        exports: { ".": "packages/db/src/index.ts" },
+      },
+    ];
+    const on =
+      (...fs: string[]) =>
+      (f: string) =>
+        fs.includes(f);
+    assert.equal(
+      resolveImport("tools/a.ts", "./b.js", on("tools/b.ts")),
+      "tools/b.ts",
+    );
+    assert.equal(
+      resolveImport("tools/x/a.ts", "../data", on("tools/data.json")),
+      "tools/data.json",
+    );
+    assert.equal(
+      resolveImport(
+        "x.ts",
+        "@/lib/seed",
+        on("services/client/src/lib/seed/index.ts"),
+      ),
+      "services/client/src/lib/seed/index.ts",
+    );
+    assert.equal(
+      resolveImport(
+        "x.ts",
+        "@cellar-assistant/db",
+        on("packages/db/src/index.ts"),
+        pkgs,
+      ),
+      "packages/db/src/index.ts",
+    );
+    assert.equal(
+      resolveImport("x.ts", "react", () => true),
+      null,
+    );
+    assert.equal(
+      resolveImport("x.ts", "../outside", () => true),
+      null,
+    );
+  });
+  it("catches an untracked import in a real git repository", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pre-pr-imports-"));
+    const g = (...a: string[]) =>
+      spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], {
+        cwd: dir,
+        encoding: "utf8",
+      }).stdout;
+    g("init", "-q", "-b", "main");
+    g("commit", "-q", "--allow-empty", "-m", "base");
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src", "a.ts"), 'import { seed } from "./seed";\n');
+    g("add", "src/a.ts");
+    g("commit", "-q", "-m", "a");
+    writeFileSync(join(dir, "src", "seed.ts"), "export const seed = 1;\n");
+    writeFileSync(join(dir, "PROGRESS.md"), "notes\n");
+    const r = uncommittedImports(
+      g("diff", "--name-only", "HEAD~1...HEAD"),
+      g("status", "--porcelain", "--untracked-files=all"),
+      (f) => readFileSync(join(dir, f), "utf8"),
+      (f) => existsSync(join(dir, f)),
+    );
+    assert.deepEqual(r.pairs, ["src/a.ts -> src/seed.ts"]);
+    g("add", "src/seed.ts");
+    g("commit", "-q", "-m", "seed");
+    const after = uncommittedImports(
+      g("diff", "--name-only", "HEAD~2...HEAD"),
+      g("status", "--porcelain", "--untracked-files=all"),
+      (f) => readFileSync(join(dir, f), "utf8"),
+      (f) => existsSync(join(dir, f)),
+    );
+    assert.deepEqual(after.pairs, []);
   });
 });
