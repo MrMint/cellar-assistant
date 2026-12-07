@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cellarParam } from "@/components/drafts/load";
 
@@ -6,6 +7,8 @@ import { cellarParam } from "@/components/drafts/load";
  * (and `?cellar=<id>`) is kept only as a door to `/to-finish`, so old links
  * and bookmarks land on the one list.
  */
+export const metadata: Metadata = { title: "To finish" };
+
 export default async function NeedsDetailsPage({
   searchParams,
 }: {
