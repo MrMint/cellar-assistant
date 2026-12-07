@@ -361,7 +361,8 @@ describe("Viewer.friendsFeed authors (MC-feed, L28)", () => {
     const feedCalls = calls.filter((c) => c.method === "friendsFeed");
     expect(feedCalls).toHaveLength(1);
     expect(feedCalls[0]?.actorId).toBe(viewer.id);
-    expect(feedCalls[0]?.args[1]).toEqual({ kinds: [], authors: "FRIENDS" });
+    // FRIENDS is the actor's default too, so it is left off the filter.
+    expect(feedCalls[0]?.args[1]).toEqual({ kinds: [] });
   });
 
   it("passes ALL and VIEWER through with the kinds", async () => {

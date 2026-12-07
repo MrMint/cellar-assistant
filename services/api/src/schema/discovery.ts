@@ -225,7 +225,11 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
             viewerCollectionActorId(viewer.id),
           )
           .friendsFeed(
-            { kinds: args.kinds ?? [], authors: args.authors },
+            // FRIENDS is the actor's own default: the filter (and the
+            // actor's batch key) stays `{ kinds }` for it, as before L28.
+            args.authors === "FRIENDS"
+              ? { kinds: args.kinds ?? [] }
+              : { kinds: args.kinds ?? [], authors: args.authors },
             toPageArgs(args),
           ),
       ),
