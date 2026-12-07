@@ -644,4 +644,26 @@ describe("NeedsDetailsScreen", () => {
     );
     assert.ok(box, "a brand combobox in the sheet");
   });
+
+  test("F-23: the sheet's maker field says the row's word (Winery), never Brand", async () => {
+    await render(screen());
+    await openDraft("Dockside Rosé");
+    const labels = [
+      ...document.querySelectorAll('[data-slot="finish-one"] label'),
+    ].map((label) => label.textContent?.trim());
+    assert.ok(labels.includes("Winery"), `labels: ${labels.join(", ")}`);
+    assert.ok(!labels.includes("Brand"), `labels: ${labels.join(", ")}`);
+  });
+
+  test("F-7, F-24: the light sheet title, and a 44 px Delete draft", async () => {
+    await render(screen());
+    await openDraft("Dockside Rosé");
+    const title = [
+      ...document.querySelectorAll('[data-slot="finish-one"] p'),
+    ].find((p) => p.textContent === "Dockside Rosé");
+    assert.ok(title?.classList.contains("t-large"), title?.className);
+    const del = button("Delete draft");
+    assert.ok(del?.className.includes("h-11"), del?.className);
+    assert.ok(!del?.className.includes("h-9"), del?.className);
+  });
 });

@@ -201,18 +201,36 @@ export const differsFrom = (
       (snapshot[path] ?? "").trim() !== (flat[path] ?? "").trim(),
   );
 
+const TO_FINISH_HREF = "/to-finish";
+
 /**
  * ADD-63: the toast after "Finish later" — "Kept in To finish · View", per
  * the board. Nothing was added to a cellar (it is a draft), so the toast
  * never says so, and its one action is View, which opens To finish, rather
  * than an Undo that only reopened the draft (no surprise actions). The
  * draft's cellar and resume link stay in the arguments for the caller.
+ *
+ * F-21 (C-7): `action` is null when the app is about to land on To finish
+ * anyway (`landsOn`), since View would go nowhere; and View is the one word
+ * for it wherever a draft is kept (Add, a menu line). `actionLabel` and
+ * `undoHref` are the action's parts for a caller that always shows it.
  */
-export const finishLaterToast = (_draft: {
-  cellarName: string | undefined;
-  resumeHref: string;
-}): { message: string; actionLabel: string; undoHref: string } => ({
+export const finishLaterToast = (draft: {
+  cellarName?: string | undefined;
+  resumeHref?: string;
+  /** Where the app goes right after the save, if anywhere. */
+  landsOn?: string | undefined;
+}): {
+  message: string;
+  actionLabel: string;
+  undoHref: string;
+  action: { label: string; href: string } | null;
+} => ({
   message: "Kept in To finish",
   actionLabel: "View",
-  undoHref: "/to-finish",
+  undoHref: TO_FINISH_HREF,
+  action:
+    draft.landsOn === TO_FINISH_HREF
+      ? null
+      : { label: "View", href: TO_FINISH_HREF },
 });
