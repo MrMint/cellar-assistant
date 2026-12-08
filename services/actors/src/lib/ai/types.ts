@@ -80,6 +80,17 @@ export type GenerateContentRequest = {
   /** When set, the provider is asked for JSON matching this shape. */
   readonly schema?: JsonSchema;
   /**
+   * How hard a thinking model should think. Omitted, the model thinks at its
+   * own default. Only the Gemini providers send it (as
+   * `thinkingConfig.thinkingLevel`); the others ignore it.
+   *
+   * `"low"` and not `"minimal"`: `gemini-3.8-flash` answers `400` to MINIMAL.
+   * Measured 2026-12-06 (`src/eval/models/`): on a label read, the default
+   * spent ~1,000 thinking tokens a call on `gemini-3.5-flash` and bought no
+   * accuracy; LOW halved the cost and filled more fields correctly.
+   */
+  readonly thinkingLevel?: "low";
+  /**
    * N09: the caller stopped waiting. Aborting it cancels the HTTP request
    * (alongside the provider's own `timeoutMs`), so a call nobody will read is
    * not left running — and, once the metering wrapper sees it aborted, not

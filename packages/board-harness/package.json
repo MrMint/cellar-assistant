@@ -18,10 +18,10 @@
     "board-shot": "node src/board-shot.ts"
   },
   "dependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.2"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   },

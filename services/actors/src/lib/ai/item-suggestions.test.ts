@@ -313,6 +313,7 @@ describe("the label read's non-vintage answer (X19)", () => {
       "vintage",
       "style",
       "variety",
+      "alcoholContentPercentage",
     ]);
     const vintage = bag.properties?.vintage?.description ?? "";
     expect(vintage).toContain(NON_VINTAGE_NOTE);

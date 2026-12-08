@@ -497,6 +497,19 @@ export const itemDefaultsSchema = (
   for (const field of dateFields) {
     bagProperties[field] ??= string_(VINTAGE_YEAR);
   }
+  // Printed on nearly every beer, wine and spirit label, and never asked for
+  // until 2026-12: the eval set had 14 labels showing an ABV and every model
+  // left all 14 out, because the schema had nowhere to put them.
+  if (
+    itemAttributeEntries(type).some(
+      ([field]) => field === "alcoholContentPercentage",
+    )
+  ) {
+    bagProperties.alcoholContentPercentage ??= number_(
+      'Alcohol by volume as printed ("5.4% vol" is 5.4). Omit it if the ' +
+        "label does not print it.",
+    );
+  }
 
   const countryField = constrained.find(
     (c) => c.on === "input" && c.field === "country",
@@ -627,10 +640,16 @@ export const itemDefaultsSchema = (
         `container's label. You were told this is a ${type.toLowerCase()}; ` +
         "say what the label actually shows, even if it is another kind.",
     },
-    name: string_("The product name exactly as printed on the label."),
-    description: string_("2-3 sentences describing the product."),
+    name: string_(
+      "Short brand then the product's own name, the brand once, in ordinary " +
+        "capitalisation, without descriptors.",
+    ),
+    description: string_(
+      "One or two sentences on what the label says. No unprinted tasting notes.",
+    ),
     brandName: string_(
-      "The producer or brand as printed ('Stone Brewing', 'Château Margaux').",
+      "The producer or brand as printed, in ordinary capitalisation " +
+        "('Stone Brewing', 'Château Margaux').",
     ),
     region: string_("Region or appellation, if printed."),
     country:
@@ -735,49 +754,22 @@ export const buildItemDefaultsPrompt = (input: {
   }
 
   const type = input.itemType.toLowerCase();
-  return `Someone is cataloguing a ${type} for a personal collection, and has uploaded ${images.join(" and ")} as ${images.length === 1 ? "an image" : "images"} believing ${images.length === 1 ? "it shows" : "they show"} its label. They are often wrong: it may be a blank page, a wall, a person, an unrelated object, a glass already poured, a menu or list that merely names a ${type}, or an image too small or too dark to hold any legible text at all.
-
-Say what you can see, then decide whether this really is a ${type} label you can read. Only if it is, read every printed detail off it.${
+  const pictures = images.length === 1 ? "a photo" : "photos";
+  const barcode =
     input.barcode === null
       ? ""
-      : `\nThe scanned barcode is ${input.barcode}${input.barcodeType === null ? "" : ` (${input.barcodeType})`}. That is a lookup key for another system, not something to read a product off — it tells you nothing about what is in the image.`
-  }
+      : `\n\nThe scanned barcode is ${input.barcode}${input.barcodeType === null ? "" : ` (${input.barcodeType})`}. It is a lookup key for another system; it tells you nothing about what is in the image.`;
+  return `Someone is adding a ${type} to their collection from ${pictures} they believe ${images.length === 1 ? "shows" : "show"} ${images.join(" and ")}. Read the label and fill in the schema.
 
-Return the fields in the schema. Rules:
-- \`imageDescription\` comes first and is answered from the image alone, in one
-  short sentence: what do you actually see, and what is any text in it printed
-  on — a bottle, a can, a box, a printed list, a page, a screen? Answer that
-  before you decide anything else, and then decide \`labelIsLegible\` from your
-  own answer.
-- \`labelIsLegible\` is **true** when the image shows a ${type} container with
-  its own printed label facing you and that label is readable, and **false**
-  when it does not — because it is not one, or because there is no legible
-  text on it.
-- **A surface that merely names a ${type} is not a ${type} label.** A menu, a
-  drinks or wine list, a price tag, a shelf ticket, a receipt, a printed
-  review, a web page or a phone screen can all carry a producer, a vintage and
-  a region in perfectly clear type, and none of them is the label: they tell
-  you what somebody sells or wrote about, not what is inside the container in
-  front of you. That is \`labelIsLegible\` **false**, however legible the text
-  is — and however certain you are which ${type} it names.
-- \`surfaceKind\` says what the text is printed on (\`label\`, \`menu\` or
-  \`other\`). Answer it whatever \`labelIsLegible\` is.
-- **When \`labelIsLegible\` is false, leave every other field out (all but
-  \`imageDescription\` and \`surfaceKind\`). That is a correct and useful
-  answer, not a failure.** "We could not read a label in
-  that photo" is exactly what the person needs to hear; a plausible bottle
-  they never photographed is the worst thing you can give them.
-- Transcribe what is printed. Do not translate or tidy the product name.
-- Every remaining field is optional. Leave one out entirely rather than
-  supplying a value the image does not show you — an omitted field is filled
-  in by the person cataloguing the item, which is a better outcome than a
-  plausible wrong one.
-- Do not infer a value from what is typical for this producer, this region or
-  this category. You are transcribing a label, not recalling a catalogue.
-- \`confidence\` is your honest overall confidence, 0 to 1. A blurry or partial
-  label should score low. Do not inflate it.
-- \`fieldConfidence\` comes last: for each field you filled in, \`sure\`,
-  \`likely\` or \`check\` — how clearly the label shows it. Words only.`;
+First decide whether the image really shows this ${type}'s own label, legibly. Often it doesn't: a poured glass, a shelf, a blank or dark image, or a menu, wine list, price tag, receipt, review or screen, which name a ${type} without being its label. Then set labelIsLegible to false and fill in only imageDescription, surfaceKind and labelItemType.${barcode}
+
+When the label is legible:
+- Take every value from what the label shows. Don't add what is typical for the producer, region or style: an empty field is better than a wrong one, because the person completes the entry themselves.
+- name is the product as a shop would list it: the short brand the front of the label leads with, then the product's own name, with the brand written once ("Guinness Draught Stout", "Weihenstephaner Hefeweissbier", not "Bayerische Staatsbrauerei Weihenstephan Weihenstephaner Hefeweissbier"; "Sierra Nevada Pale Ale"). Keep the label's own words, spelling and accents and don't translate them, but use ordinary capitalisation, not the label's capitals ("Dark Horse Big Red Blend", not "DARK HORSE BIG RED BLEND"). Leave out words that describe rather than name it: volume, "premium ground coffee", "product of", "estate bottled", slogans and awards.
+- brandName is the producer as printed, in ordinary capitalisation.
+- description: one or two sentences on what the label itself says about the product. No tasting notes it doesn't print.
+- If the label is for a different kind of drink, say which in labelItemType.
+- fieldConfidence: sure, likely or check for each field you filled in.`;
 };
 
 /* -------------------------------------------------------------------------- */

@@ -1329,7 +1329,7 @@ Stated plainly, because the difference matters when something fails at 2am.
 
 `otel-lgtm` is Grafana, Loki, Prometheus, Tempo, Pyroscope and an OpenTelemetry
 collector in one container. Both compose files pin it to
-`grafana/otel-lgtm:0.41.1` (Grafana 13.3.1, Loki 3.7.10, Prometheus 3.16.0,
+`grafana/otel-lgtm:0.42.0` (Grafana 13.3.2, Loki 3.7.11, Prometheus 3.16.0,
 Tempo 3.1.1); `OTEL_LGTM_IMAGE` in `infra/.env.prod` still overrides it, with
 the caveat in §9.5.
 
@@ -1347,6 +1347,14 @@ manifest, every retention flag passed through `LOKI_EXTRA_ARGS`,
 `-help`, and those `*_EXTRA_ARGS` hooks and `LGTM_SHUTDOWN_TIMEOUT_SECONDS`
 are still read by the image's run scripts. 0.41.2 was skipped as younger
 than the 24 h release-age floor.
+
+The 0.42.0 bump (2026-12-07) ran it again. Upstream `prometheus.yaml` (the same
+sha256) and every `run-*.sh`, `run-grafana.sh` included, are byte-identical to
+0.41.1's, and so is the Grafana provisioning tree. Every Loki and Prometheus
+retention flag is still in its server's `-help`. Tempo stays at 3.1.1. The one
+upstream change is to `tempo-config.yaml`, which this repo does not override: it
+adds a `query_frontend` end cutoff and `blocklist_poll: 5s`, so that imported
+traces show up in search sooner.
 
 Everything below was measured on 2026-09-27 against the previous pin,
 `0.32.1` (Grafana 13.2.0, Loki 3.7.7, Prometheus 3.14.0), in two places:

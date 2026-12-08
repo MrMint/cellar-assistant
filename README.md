@@ -76,7 +76,7 @@ lives under `services/*` or `packages/*`.
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Node | **26.13.1** | Pinned in `.nvmrc`; `engines` enforces `>=26.13.1 <27`. |
+| Node | **26.14.0** | Pinned in `.nvmrc`; `engines` enforces `>=26.14.0 <27`. |
 | Bun | **1.4.5** | Pinned in `packageManager`. Not npm, not pnpm, not yarn. |
 | Docker | any recent | Runs Postgres, MinIO, Grafana and the Dapr control plane. |
 | Dapr CLI | 1.18.4 binaries | `dapr init --slim --runtime-version 1.18.4` — installs `daprd`, `placement` and `scheduler` to `~/.dapr/bin` and starts nothing. |

@@ -97,7 +97,7 @@ schema, apps, seed, a real sign-in, and the presigned-image path, each step asse
 want to know *why* a line says what it says; don't work through it by hand.
 
 - Node 26 (pinned in `.nvmrc`), Docker. **Enforced at install time, not in every shell.**
-  `package.json` now has an `engines` field (`>=26.13.1 <27.0.0`), and
+  `package.json` now has an `engines` field (`>=26.14.0 <27.0.0`), and
   `scripts/check-node-version.mjs` checks `.nvmrc` against the running Node and fails loudly on a
   mismatch. It runs as the root's `preinstall` hook for a plain `bun install` — but **`bun install
   --filter` (every CI leg) skips root lifecycle scripts entirely**, measured under bun 1.4.2 and
@@ -120,7 +120,7 @@ want to know *why* a line says what it says; don't work through it by hand.
   against it before assuming a version mismatch is something else (see "Bun, not pnpm" above for
   why Homebrew alone won't keep it current).
 - Dapr runtime binaries, for the per-worktree dev lane below:
-  `dapr init --slim --runtime-version 1.19.2` (installs `daprd`/`placement`/`scheduler` to
+  `dapr init --slim --runtime-version 1.19.3` (installs `daprd`/`placement`/`scheduler` to
   `~/.dapr/bin`; starts nothing). `dev:doctor -- --fix` runs this for you.
 - A `.env`: `infra/.env` (gitignored) needs at least a `BETTER_AUTH_SECRET`, or the actor host
   exits on boot. `dev:doctor -- --fix` copies `infra/.env.example` and generates one. The value
