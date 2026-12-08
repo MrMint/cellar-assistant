@@ -2,9 +2,8 @@
  * X19 / D8 in the browser (happy-dom): the edit form's AI helpers only
  * *propose* — a suggestion is a chip under its field, the field is untouched
  * until the chip is tapped, and a used value carries the field's AI mark —
- * the wine vintage takes a year or the NV chip, and the item page's
- * "Wrong maker? Change it" opens the maker sheet, where a tap sets the maker
- * and the one it already has writes nothing.
+ * the wine vintage takes a year or the NV chip, and the edit surfaces' Maker
+ * row picks a maker that Save writes, through the brand change and its Undo.
  *
  * The client is real (urql + `fetchExchange`) over a stubbed `fetch` that
  * answers by operation name and records what was sent.
@@ -50,7 +49,6 @@ const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { createClient, fetchExchange, Provider } = await import("urql");
 const { ItemForm } = await import("./ItemForm");
-const { ChangeBrand } = await import("./ChangeBrand");
 const { useBrandChange } = await import("./brand-change");
 const { correctionOutcome, correctionSummary } = await import(
   "./ItemCorrectionPanel"
@@ -383,186 +381,6 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
     await mount(checkForm(client, []));
     assert.deepEqual(marked(), []);
     assert.equal(button(/^Review \d+ guess/), undefined);
-  });
-});
-
-describe("Wrong maker? Change it (D8, CEL-53, CEL-55)", () => {
-  const brandNode = (id: string, name: string) => ({
-    __typename: "Brand",
-    id,
-    name,
-    brandType: null,
-    firstItemType: null,
-    description: null,
-    logoUrl: null,
-    parentBrandId: null,
-    itemCount: 1,
-  });
-  const makerAnswers = (extra: Record<string, unknown> = {}) => ({
-    BrandsList: {
-      brands: {
-        __typename: "BrandConnection",
-        totalCount: 2,
-        pageInfo: { hasNextPage: false, endCursor: null },
-        edges: [
-          { cursor: "c1", node: brandNode("b9", "Hoshizora Shuzo") },
-          { cursor: "c2", node: brandNode("b1", "Ridge") },
-        ],
-      },
-    },
-    BrandsSearch: {
-      brandSearch: {
-        __typename: "BrandSearchConnection",
-        totalCount: 0,
-        pageInfo: { hasNextPage: false, endCursor: null },
-        edges: [],
-      },
-    },
-    ...extra,
-  });
-  const ridge = { brandId: "b1", name: "Ridge" };
-  const mountChange = async (client: ReturnType<typeof createClient>) => {
-    await mount(
-      <Provider value={client}>
-        <ChangeBrand
-          type="WINE"
-          itemId="w1"
-          itemName="Lytton Springs"
-          shown={ridge}
-        />
-      </Provider>,
-    );
-    await click(button("Wrong maker? Change it"));
-    await flush(60);
-  };
-  const optionNames = () =>
-    [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
-      (o) => [o.textContent?.trim(), o.getAttribute("aria-selected")],
-    );
-  const writes = (sent: Sent[]) =>
-    sent.filter((op) =>
-      ["ResolveBrand", "ReplaceItemBrand", "UnlinkItemBrand"].includes(
-        op.operationName ?? "",
-      ),
-    );
-
-  test("the row opens the Maker sheet: No maker, the item's maker selected, then the rest", async () => {
-    const { client } = clientAnswering(makerAnswers());
-    await mountChange(client);
-    const dialog = document.querySelector('[role="dialog"]');
-    assert.match(dialog?.textContent ?? "", /Maker/);
-    assert.match(dialog?.textContent ?? "", /Lytton Springs/);
-    assert.equal(
-      document.querySelector('[role="listbox"]')?.getAttribute("aria-label"),
-      "Makers",
-    );
-    assert.deepEqual(optionNames(), [
-      ["No maker", "false"],
-      ["Ridge", "true"],
-      ["Hoshizora Shuzo", "false"],
-    ]);
-    assert.ok(
-      document.querySelector('input[aria-label="Search or add a maker"]'),
-    );
-    assert.equal(button("Save brand"), undefined, "a tap sets it; no Save");
-  });
-
-  test("tapping the maker it already has writes nothing", async () => {
-    const { client, sent } = clientAnswering(makerAnswers());
-    await mountChange(client);
-    await click(button("Ridge"));
-    assert.deepEqual(writes(sent), []);
-  });
-
-  test("tapping another maker replaces this item's maker, from the shown one", async () => {
-    const { client, sent } = clientAnswering(
-      makerAnswers({
-        ResolveBrand: {
-          resolveBrand: {
-            __typename: "Brand",
-            id: "b9",
-            name: "Hoshizora Shuzo",
-          },
-        },
-        ReplaceItemBrand: {
-          replaceItemBrand: {
-            __typename: "ItemBrand",
-            id: "l9",
-            isPrimary: true,
-          },
-        },
-      }),
-    );
-    await mountChange(client);
-    await click(button("Hoshizora Shuzo"));
-    const replace = sent.find((op) => op.operationName === "ReplaceItemBrand");
-    assert.equal(replace?.variables.itemId, "w1");
-    assert.equal(replace?.variables.type, "WINE");
-    assert.equal(replace?.variables.brandId, "b9");
-    assert.equal(replace?.variables.replacesBrandId, "b1");
-  });
-
-  test("a refused change says so in the sheet, which stays open", async () => {
-    const { client } = clientAnswering(
-      makerAnswers({
-        ResolveBrand: {
-          resolveBrand: {
-            __typename: "Brand",
-            id: "b9",
-            name: "Hoshizora Shuzo",
-          },
-        },
-        ReplaceItemBrand: {
-          replaceItemBrand: {
-            __typename: "ActorError",
-            code: "FORBIDDEN",
-            reason: null,
-            retryAt: null,
-            message: "not yours",
-          },
-        },
-      }),
-    );
-    await mountChange(client);
-    await click(button("Hoshizora Shuzo"));
-    assert.equal(
-      document.querySelector('[role="alert"]')?.textContent,
-      "Only whoever added this can change its maker.",
-    );
-    assert.ok(document.querySelector('[role="listbox"]'));
-  });
-
-  test("a query no maker matches offers Add “<query>”, which makes it", async () => {
-    const { client, sent } = clientAnswering(makerAnswers());
-    await mountChange(client);
-    const input = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Search or add a maker"]',
-    );
-    assert.ok(input);
-    const setter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype,
-      "value",
-    )?.set;
-    await act(async () => {
-      setter?.call(input, "Thornapple");
-      input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    });
-    await flush(400);
-    const add = button("Add “Thornapple”");
-    assert.ok(add, "the Add row");
-    await click(add);
-    const resolve = sent.find((op) => op.operationName === "ResolveBrand");
-    assert.equal(resolve?.variables.name, "Thornapple");
-  });
-
-  test("an item with no maker offers to add one", async () => {
-    const { client } = clientAnswering({});
-    await mount(
-      <Provider value={client}>
-        <ChangeBrand type="WINE" itemId="w1" itemName="X" shown={null} />
-      </Provider>,
-    );
-    assert.ok(button("Add the maker"));
   });
 });
 

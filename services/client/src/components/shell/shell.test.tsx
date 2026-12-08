@@ -235,6 +235,24 @@ describe("StalledLoad (STATES-9)", () => {
   });
 });
 
+describe("outlines and placement (H5-96, H5-108)", () => {
+  test("Go home is an outlined control, not bare teal text (F-25/W1-13)", () => {
+    const html = render(
+      <BoundaryError error={new Error("x")} retry={() => {}} />,
+    );
+    const home = /<a href="\/"[^>]*class="([^"]*)"/.exec(html);
+    assert.ok(home, "no Go home link");
+    assert.match(home[1] ?? "", /\bborder\b/);
+    assert.match(home[1] ?? "", /\bborder-edge-2\b/);
+  });
+
+  test("a placed strip marks itself so the shell's strip steps aside (FI1-8)", () => {
+    const placed = render(<OfflineStrip placed />);
+    assert.match(placed, /data-offline-slot=""/);
+    assert.doesNotMatch(render(<OfflineStrip />), /data-offline-slot/);
+  });
+});
+
 describe("one offline signal (STATES-1)", () => {
   test("offline, the strip and a failed load say the same thing", async () => {
     // happy-dom's Web Animations reject on cancel; the strip's motion is

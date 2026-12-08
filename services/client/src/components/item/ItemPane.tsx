@@ -149,7 +149,8 @@ export function ItemPane({
           </p>
           <Link
             href={itemPageHref(itemType, itemId)}
-            className="t-body text-act-ink"
+            underline="none"
+            className="t-head inline-flex min-h-11 items-center self-start rounded-md border border-edge-2 px-3 text-act-ink"
           >
             Open the full page
           </Link>

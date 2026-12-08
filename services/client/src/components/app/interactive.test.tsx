@@ -1483,6 +1483,38 @@ describe("Kit fix round (F-58..F-63)", () => {
     assert.ok(cls.includes("h-11"));
   });
 
+  test("F-163..F-166 (FR-1, FR-21): every text-button variant keeps a 3:1 edge-2 outline", async () => {
+    const { buttonVariants } = await import("@/components/ui/button-variants");
+    const variants = [
+      "default",
+      "destructive",
+      "outline",
+      "secondary",
+      "ghost",
+      "quiet",
+      "quiet-muted",
+      "quiet-outline",
+      // `link` is an inline prose link (underline on hover), not a button.
+    ] as const;
+    for (const variant of variants)
+      for (const size of ["default", "sm", "xs", "lg"] as const) {
+        const cls = buttonVariants({ variant, size }).split(/\s+/);
+        const filled = cls.includes("bg-primary");
+        const outlined =
+          cls.includes("border") &&
+          (cls.includes("border-edge-2") || cls.includes("border-destructive"));
+        assert.ok(filled || outlined, `${variant}/${size} has no boundary`);
+      }
+    // A glyph-only button stays a bare glyph (the boards' icon buttons).
+    for (const variant of ["ghost", "quiet", "quiet-muted"] as const)
+      assert.ok(
+        !buttonVariants({ variant, size: "icon" })
+          .split(/\s+/)
+          .includes("border-edge-2"),
+        `${variant}/icon grew an outline`,
+      );
+  });
+
   test("F-59: a sheet header carries one end action beside the title", async () => {
     let cleared = 0;
     await render(
