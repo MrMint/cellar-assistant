@@ -53,12 +53,14 @@ export function BandSheet(props: BandSheetProps) {
 }
 
 const ITEM_NOUN = ["item", "items"] as const;
+// A fixed locale, so the server and the client print the same digits.
+const COUNT = new Intl.NumberFormat("en-US");
 
 /** "1 item" · "1,240 items": a band's count, with its noun (A5). */
 export const bandCount = (
   n: number,
   noun: readonly [string, string] = ITEM_NOUN,
-): string => `${n.toLocaleString("en-US")} ${noun[n === 1 ? 0 : 1]}`;
+): string => `${COUNT.format(n)} ${noun[n === 1 ? 0 : 1]}`;
 
 /**
  * The sheet's body, apart from the sheet so its markup renders on its own.
