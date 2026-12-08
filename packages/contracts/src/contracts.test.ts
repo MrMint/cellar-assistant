@@ -277,6 +277,7 @@ describe("actor errors (§8.3)", () => {
       "USER_CAP",
       "SERVICE_BUDGET",
       "AI_UNCONFIGURED",
+      "AI_BILLING",
       "NOTHING_READ",
       "LOOKS_LIKE_MENU",
       "TIER_LIST_HISTORY_MOVED",

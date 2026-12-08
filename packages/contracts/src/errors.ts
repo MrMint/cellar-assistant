@@ -124,6 +124,14 @@ export const ACTOR_ERROR_REASONS = [
    */
   "AI_UNCONFIGURED",
   /**
+   * L31: the model provider answered HTTP 402 — the account behind the key has
+   * run out of paid credit. Nothing about the request is wrong; an operator
+   * tops the account up. `CONFLICT`, so an outbox delivery retries on its
+   * ordinary backoff and the work resumes after the top-up. A client treats
+   * it like `AI_UNCONFIGURED`: explain, don't offer "try again".
+   */
+  "AI_BILLING",
+  /**
    * The model ran (or the input was refused before it could) and there was
    * nothing to read: no label photograph was attached, or the model's own
    * verdict was that the image shows no label. The answer to this is a better

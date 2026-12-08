@@ -1,9 +1,12 @@
 /**
- * A bare caller for Google's Decisions API (`gemini-decision-1`), for model
- * evals only. Not imported by the actor host.
+ * Google's Decisions API (`gemini-decision-1`) for the model evals — a thin
+ * wrapper over the actor host's own provider, `lib/ai/gemini-decisions.ts`
+ * (decisions build A.7, L42), called **unmetered**. It keeps the probe
+ * scripts' snake_case types and converts both ways, so they do not change,
+ * and it catches the provider's block error to keep `DecisionResult.blocked`.
  *
  * Unlike `vertex.ts` this signs in with an **AI Studio API key**
- * (`GEMINI_API_KEY`), not ADC: as of 2026-12-07 the model exists only on the
+ * (`GOOGLE_AI_API_KEY`, or `GEMINI_API_KEY` as a local alias, L4), not ADC: as of 2026-12-07 the model exists only on the
  * Gemini Developer API (`v1beta`). Vertex answers 404 for
  * `publishers/google/models/gemini-decision-1` on both `v1` and `v1beta1`.
  *
@@ -12,8 +15,18 @@
  * snake_case, in the SDKs too. Answers are probabilities only, and output
  * tokens are always 0, so a call costs its input tokens and nothing else.
  */
+import type {
+  DecisionAnswer,
+  DecisionBlock,
+  DecisionQuestion,
+} from "../../lib/ai/decider-types.ts";
+import {
+  createGeminiDecider,
+  DECISION_MODEL,
+  DecisionBlockedError,
+} from "../../lib/ai/gemini-decisions.ts";
 
-export const DECISION_MODEL = "gemini-decision-1";
+export { DECISION_MODEL };
 /** USD per million input tokens, paid tier; output is never billed. */
 export const DECISION_USD_PER_MTOK = 0.1;
 
@@ -76,58 +89,125 @@ export type DecisionResult = {
   readonly blocked?: string;
 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** The request body, built apart from the call so a dry run can print it. */
 export const decisionBody = (
   input: readonly ContentBlock[],
   questions: Readonly<Record<string, Question>>,
 ) => ({ model: DECISION_MODEL, input, questions });
 
+const toBlock = (block: ContentBlock): DecisionBlock => {
+  if (block.type === "text") return { kind: "text", text: block.text };
+  if (block.resolution === "ultra_high") {
+    throw new Error(
+      "decisions: resolution ultra_high is not supported by the provider seam " +
+        "(low, medium or high)",
+    );
+  }
+  return {
+    kind: "image",
+    bytes: new Uint8Array(Buffer.from(block.data, "base64")),
+    mimeType: block.mime_type,
+    resolution: block.resolution ?? "medium",
+  };
+};
+
+const toQuestion = (key: string, question: Question): DecisionQuestion => {
+  switch (question.type) {
+    case "noul":
+      if (question.criteria === undefined) {
+        throw new Error(`decisions: noul question ${key} needs criteria`);
+      }
+      return {
+        type: "noul",
+        instructions: question.instructions,
+        whenTrue: question.criteria.true_description,
+        whenFalse: question.criteria.false_description,
+      };
+    case "choice":
+      return {
+        type: "choice",
+        instructions: question.instructions,
+        options: question.criteria,
+      };
+    case "score":
+      return {
+        type: "score",
+        instructions: question.instructions,
+        levels: question.criteria,
+      };
+  }
+};
+
+const toAnswer = (answer: DecisionAnswer): Answer => {
+  switch (answer.type) {
+    case "noul":
+      return {
+        type: "noul",
+        noul: answer.probability,
+        confidence: answer.confidence,
+      };
+    case "choice":
+      return {
+        type: "choice",
+        choice: answer.value,
+        probabilities: answer.probabilities,
+        confidence: answer.confidence,
+      };
+    case "score":
+      return {
+        type: "score",
+        // The wire score (the weighted mean level), as the probes read it.
+        score: answer.expected,
+        probabilities: Object.fromEntries(
+          answer.probabilities.map((p, level) => [String(level), p]),
+        ),
+        confidence: answer.confidence,
+      };
+  }
+};
+
 export const decide = async (
   input: readonly ContentBlock[],
   questions: Readonly<Record<string, Question>>,
 ): Promise<DecisionResult> => {
-  const key = process.env.GEMINI_API_KEY;
+  const key = process.env.GOOGLE_AI_API_KEY || process.env.GEMINI_API_KEY;
   if (key === undefined || key === "") {
-    throw new Error("GEMINI_API_KEY is not set (an AI Studio API key)");
-  }
-  const body = JSON.stringify(decisionBody(input, questions));
-  for (let attempt = 1; ; attempt++) {
-    const started = Date.now();
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/decisions",
-      {
-        method: "POST",
-        headers: { "x-goog-api-key": key, "content-type": "application/json" },
-        body,
-      },
+    throw new Error(
+      "GOOGLE_AI_API_KEY (or GEMINI_API_KEY) is not set (an AI Studio API key)",
     );
-    const ms = Date.now() - started;
-    if ((response.status === 429 || response.status >= 500) && attempt < 6) {
-      await sleep(2000 * 2 ** attempt);
-      continue;
-    }
-    const raw = (await response.json()) as {
-      answers?: Record<string, Answer>;
-      usage?: { total_input_tokens?: number };
-      prompt_feedback?: { block_reason?: string };
-      error?: unknown;
-    };
-    if (!response.ok) {
-      throw new Error(
-        `decisions: ${response.status} ${JSON.stringify(raw).slice(0, 400)}`,
-      );
-    }
-    const inputTokens = raw.usage?.total_input_tokens ?? 0;
+  }
+  const decider = createGeminiDecider({
+    apiKey: key,
+    timeoutMs: 120_000,
+    // The probes fan out; give a rate limit room to clear.
+    maxAttempts: 6,
+  });
+  const started = Date.now();
+  try {
+    const response = await decider.decide({
+      input: input.map(toBlock),
+      questions: Object.fromEntries(
+        Object.entries(questions).map(([k, q]) => [k, toQuestion(k, q)]),
+      ),
+    });
     return {
-      answers: raw.answers ?? {},
-      inputTokens,
-      usd: (inputTokens * DECISION_USD_PER_MTOK) / 1e6,
-      ms,
-      ...(raw.prompt_feedback?.block_reason === undefined
-        ? {}
-        : { blocked: raw.prompt_feedback.block_reason }),
+      answers: Object.fromEntries(
+        Object.entries(response.answers).map(([k, a]) => [k, toAnswer(a)]),
+      ),
+      inputTokens: response.inputTokens,
+      usd: (response.inputTokens * DECISION_USD_PER_MTOK) / 1e6,
+      ms: Date.now() - started,
     };
+  } catch (error) {
+    if (error instanceof DecisionBlockedError) {
+      return {
+        answers: {},
+        inputTokens: 0,
+        usd: 0,
+        ms: Date.now() - started,
+        blocked: error.blockReason,
+      };
+    }
+    throw error;
   }
 };
