@@ -155,11 +155,11 @@ test("every map constructor is given the worker URL", () => {
       `${file} constructs a map without MAPLIBRE_WORKER_URL`,
     );
   }
-  // Both known maps were found — a regex that silently matched nothing would
-  // pass the loop above vacuously.
+  // The known map was found — a regex that silently matched nothing would
+  // pass the loop above vacuously. (The Insights country map left with
+  // LST-22, J-29.)
   assert.ok(
-    constructors.some((f) => f.endsWith("MapLibreRenderer.tsx")) &&
-      constructors.some((f) => f.endsWith("CountryHeatmap.tsx")),
-    `expected both maps, found: ${constructors.join(", ")}`,
+    constructors.some((f) => f.endsWith("MapLibreRenderer.tsx")),
+    `expected the map renderer, found: ${constructors.join(", ")}`,
   );
 });
