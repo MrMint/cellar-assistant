@@ -43,7 +43,7 @@ const row = (id: string, name: string, itemCount: number) =>
   } as never);
 
 describe("MakersList", () => {
-  test("a search field, the order named, two-letter monograms", () => {
+  test("a search field, the order named, two-letter monograms; a maker with nothing is not a row", () => {
     const html = render(
       <MakersList
         initialPage={{
@@ -60,9 +60,26 @@ describe("MakersList", () => {
     assert.match(text, /2 makers · most items first/);
     assert.doesNotMatch(text, /A to Z/);
     assert.match(html, /data-slot="maker-mark"[^>]*>RV</);
-    assert.match(html, /data-slot="maker-mark"[^>]*>K</);
-    assert.match(text, /Winery · 3 wines/);
-    assert.match(text, /Winery · No bottles yet/);
+    assert.doesNotMatch(html, /data-maker-row="b2"/);
+    assert.doesNotMatch(text, /Krug/);
+    assert.match(text, /3 wines/);
+    assert.doesNotMatch(text, /Winery/, "the row is the count, no kind");
     assert.doesNotMatch(text, /0 items/);
+  });
+
+  test("no makers: the empty state's way forward is Add an item", () => {
+    const html = render(
+      <MakersList
+        initialPage={{
+          rows: [],
+          endCursor: null,
+          hasNextPage: false,
+          totalCount: 0,
+        }}
+      />,
+    );
+    const text = textOf(html);
+    assert.match(text, /No makers yet/);
+    assert.match(html, /href="\/add"[^>]*>Add an item</);
   });
 });

@@ -5,6 +5,7 @@ import {
   countTiles,
   EMPTY_ME_EXTRAS,
   EMPTY_ME_HUB,
+  friendsLine,
   meCountsFromResult,
   meExtrasFromResult,
   meHubFromResult,
@@ -60,7 +61,7 @@ describe("countTiles", () => {
       countTiles({ bottles: 53, logs: 1, places: 14, tierLists: 2 }).map(
         (tile) => `${tile.value} ${tile.noun}`,
       ),
-      ["53 bottles", "1 log", "14 places", "2 lists"],
+      ["53 items", "1 check-in", "14 places", "2 lists"],
     );
   });
 
@@ -88,41 +89,28 @@ describe("badgeText", () => {
 });
 
 describe("meExtrasFromResult", () => {
-  const result = (requests: unknown[]) =>
+  const result = (requests: unknown[], sent: unknown[] = []) =>
     ({
-      me: {
-        id: "me",
-        favorites: { totalCount: 27 },
-        wantToTry: { totalCount: 9 },
-      },
       myFriends: { __typename: "FriendConnection", totalCount: 3 },
-      myTierLists: {
-        __typename: "TierListConnection",
-        edges: [
-          {
-            node: {
-              id: "t1",
-              // H-131: F-85's per-band counts, every entry counted.
-              bandCounts: [0, 0, 0, 1, 0, 2],
-            },
-          },
-        ],
-      },
+      sent: { __typename: "FriendRequestConnection", edges: sent },
       myFriendRequests: {
         __typename: "FriendRequestConnection",
         edges: requests,
       },
     }) as unknown as Parameters<typeof meExtrasFromResult>[0];
 
-  test("counts, and each pinned list's bands in order, best first", () => {
-    const extras = meExtrasFromResult(result([]));
-    assert.equal(extras.loved, 27);
-    assert.equal(extras.wantToTry, 9);
+  test("friends, and only the viewer's sent requests still pending", () => {
+    const extras = meExtrasFromResult(
+      result(
+        [],
+        [
+          { node: { id: "s1", status: "PENDING" } },
+          { node: { id: "s2", status: "DECLINED" } },
+        ],
+      ),
+    );
     assert.equal(extras.friends, 3);
-    assert.deepEqual(extras.bands.t1, [
-      { band: 5, count: 2 },
-      { band: 3, count: 1 },
-    ]);
+    assert.equal(extras.sent, 1);
   });
 
   test("Accept is offered only on a pending request someone sent the viewer", () => {
@@ -165,5 +153,17 @@ describe("meExtrasFromResult", () => {
   test("a failed read is no counts and no requests, never an error", () => {
     const extras = meExtrasFromResult(null);
     assert.deepEqual(extras, EMPTY_ME_EXTRAS);
+  });
+});
+
+describe("friendsLine", () => {
+  test("the board's line: friends, then sent", () => {
+    assert.equal(friendsLine({ friends: 3, sent: 1 }), "3 friends · 1 sent");
+    assert.equal(friendsLine({ friends: 1, sent: 0 }), "1 friend");
+    assert.equal(friendsLine({ friends: null, sent: null }), "");
+    assert.equal(
+      friendsLine({ friends: 2, sent: 20, moreRequests: 1 }),
+      "2 friends · 20+ sent · 1 more request",
+    );
   });
 });

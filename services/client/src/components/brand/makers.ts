@@ -7,7 +7,6 @@
 
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
-import { formatBrandType } from "./brand-type-display";
 import { BrandListCardFragment } from "./queries";
 import { makerHref } from "./redirect";
 import { makerCount } from "./shelf";
@@ -21,7 +20,7 @@ export type MakerRow = {
   readonly mark: string;
   /** How many items, for ordering a page of search matches the same way. */
   readonly itemCount: number;
-  /** "Winery · 3 wines": the kind (when known) and the count in its word. */
+  /** "3 wines": the count in its kind's word (the board's row has no kind). */
   readonly description: string;
   /** "Hoshizora Shuzo, maker, 3 sakes" (Cellars-Shelves § a11y). */
   readonly label: string;
@@ -34,10 +33,6 @@ export const makerRowFromCard = (
   const type: ApiItemType | null = brand.firstItemType ?? null;
   const itemCount = brand.itemCount ?? 0;
   const count = makerCount(itemCount, type);
-  const kind =
-    brand.brandType === null || brand.brandType === undefined
-      ? null
-      : formatBrandType(brand.brandType);
   return {
     id: brand.id,
     name: brand.name,
@@ -45,7 +40,7 @@ export const makerRowFromCard = (
     href: makerHref(brand.id),
     mark: makerMark(brand.name),
     itemCount,
-    description: kind === null ? count : `${kind} · ${count}`,
+    description: count,
     label: `${brand.name}, maker, ${itemCount <= 0 ? count.toLowerCase() : count}`,
   };
 };
@@ -86,3 +81,11 @@ export const makersCountLine = (
   if (searching) return total === 1 ? "1 match" : `${total} matches`;
   return `${total === 1 ? "1 maker" : `${total} makers`} · most items first`;
 };
+
+/**
+ * The makers the index lists: only those with something of theirs (J-9). A
+ * maker left with no items (its last one moved to another maker) is not a
+ * row; it still has its page.
+ */
+export const withItems = (rows: readonly MakerRow[]): MakerRow[] =>
+  rows.filter((row) => row.itemCount > 0);

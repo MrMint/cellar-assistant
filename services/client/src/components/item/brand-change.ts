@@ -1,6 +1,6 @@
 /**
  * X19 / D8 — changing an item's brand, for the edit form's BrandPicker and the
- * item page's "Wrong brand? Change it". Both go through here so they cannot
+ * item page's "Wrong maker? Change it". Both go through here so they cannot
  * disagree about what a change *is*:
  *
  * - a new name is `resolveBrand` (find-or-create — the only brand creation a

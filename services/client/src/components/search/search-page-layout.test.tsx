@@ -157,7 +157,7 @@ const unmount = async () => {
 
 const input = (): HTMLInputElement => {
   const found = container.querySelector<HTMLInputElement>(
-    'input[aria-label="Search"]',
+    'input[aria-label="Search items, places, lists"]',
   );
   assert.ok(found, "the search input is rendered");
   return found;

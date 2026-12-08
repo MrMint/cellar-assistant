@@ -1,28 +1,28 @@
 "use client";
 
 /**
- * Stamps on the Me hub (ux-c M4, filled by L04): no props, its own data.
+ * Me's Stamps page (`/me/stamps`, HOM-35): the grid the hub used to carry,
+ * now behind its "Stamps · 6 kinds tried" row, then the Palate Passport and
+ * its badges (LST-22, RA-18 (2): they left the place list's Insights for
+ * Me). Stamps count distinct things only (styles, regions, kinds of drink,
+ * recipes made); the rings are ink, never gold (WALK-30).
  *
- * A slot. It fetches its own data through urql and renders nothing until it
- * has some (plan L38) — nothing at all on the server or before mount, so the
- * hub's markup is unchanged until the read lands. Then: the viewer's breadth
- * stamps (counts of distinct things only: styles, regions, kinds of drink,
- * recipes made) and the way into this month's recap.
+ * Both reads are the browser's, after mount (plan L38): the page's frame is
+ * on the server, and a failed read leaves its block out rather than erroring.
  */
 import { BREADTH_STAMP_KINDS } from "@cellar-assistant/contracts/recap";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "urql";
-import { ChevronRight, ICON_STROKE, Trophy } from "@/components/app/icons";
-import { InsetSection, ListRow } from "@/components/app/Page";
 import { RecapStamp } from "@/components/recap/RecapStamp";
-import { recapPeriodLabel } from "@/components/recap/recap-copy";
 import {
   type BreadthStampData,
   BreadthStampsQuery,
   stampsFromResult,
 } from "@/components/recap/recap-data";
-import { PressLink } from "./PressLink";
-import { BOLD_LABEL } from "./section-label";
+import { computePalatePassport } from "@/components/tier-list/insights/computeInsightsStats";
+import { PalatePassport } from "@/components/tier-list/insights/PalatePassport";
+import type { TierListInsightsItem } from "@/components/tier-list/types";
+import { MePassportQuery, passportItemsFromResult } from "./me-hub-data";
 
 export function MeStamps() {
   // Mounted first: no query, no markup, on the server or in a static render.
@@ -32,85 +32,83 @@ export function MeStamps() {
 }
 
 function MeStampsLoaded() {
-  const [result] = useQuery({ query: BreadthStampsQuery });
-  const stamps = stampsFromResult(result.data);
-  if (stamps === null) return null;
-  return <MeStampsView stamps={stamps} now={new Date()} />;
+  const [stampsRead] = useQuery({ query: BreadthStampsQuery });
+  const [passportRead] = useQuery({ query: MePassportQuery });
+  return (
+    <MeStampsView
+      stamps={stampsFromResult(stampsRead.data)}
+      passport={passportItemsFromResult(passportRead.data)}
+    />
+  );
 }
 
-/**
- * The section itself, from stamps already read: a bold "Stamps" head with
- * how many of the four breadth stamps are earned ("3 of 4", F-133), the
- * stamps four to a row with their nouns under them, then this month's recap.
- */
+/** The page body from what has been read; exported for the markup tests. */
 export function MeStampsView({
   stamps,
-  now,
+  passport,
 }: {
-  stamps: readonly BreadthStampData[];
-  now: Date;
+  stamps: readonly BreadthStampData[] | null;
+  passport: readonly TierListInsightsItem[] | null;
 }) {
-  const label = recapPeriodLabel(
-    { kind: "month", year: now.getFullYear(), month: now.getMonth() + 1 },
-    now,
+  const passportStats = useMemo(
+    () =>
+      passport === null || passport.length === 0
+        ? null
+        : computePalatePassport([...passport]),
+    [passport],
   );
   return (
-    <InsetSection
-      label="Stamps"
-      className={BOLD_LABEL}
-      action={
-        stamps.length > 0 ? (
-          <span
-            data-slot="me-stamps-count"
-            className="t-cap tabular text-ink-2"
-          >
-            {`${stamps.length} of ${BREADTH_STAMP_KINDS.length}`}
-          </span>
-        ) : undefined
-      }
-    >
-      {stamps.length > 0 && (
-        <ul
-          data-slot="me-stamps"
-          aria-label="Your stamps"
-          className="m-0 grid list-none grid-cols-4 justify-items-center gap-2 px-3.5 py-4"
+    <div className="flex flex-col gap-6">
+      {stamps !== null && (
+        <section
+          aria-labelledby="me-stamps-head"
+          className="flex flex-col gap-2"
         >
-          {stamps.map((stamp) => (
-            <li key={stamp.kind} className="flex w-full min-w-0 justify-center">
-              <RecapStamp stamp={stamp} size="sm" />
-            </li>
-          ))}
-        </ul>
-      )}
-      <ListRow
-        leading={
-          <span className="flex size-10 items-center justify-center rounded-md bg-raised text-glyph">
-            <Trophy aria-hidden className="size-5" strokeWidth={ICON_STROKE} />
-          </span>
-        }
-        title={
-          <PressLink
-            href="/recap"
-            overlay
-            underline="none"
-            className="text-ink"
+          <h2
+            id="me-stamps-head"
+            className="t-head m-0 flex items-baseline gap-2 px-1 text-ink"
           >
-            {`${label} recap`}
-          </PressLink>
-        }
-        description={
-          stamps.length === 0
-            ? "Stamps count new styles, regions and recipes"
-            : "Your latest month"
-        }
-        trailing={
-          <ChevronRight
-            aria-hidden
-            className="size-5 text-glyph"
-            strokeWidth={ICON_STROKE}
-          />
-        }
-      />
-    </InsetSection>
+            Your stamps
+            <span
+              data-slot="me-stamps-count"
+              className="t-cap tabular text-ink-2"
+            >
+              {`${stamps.length} of ${BREADTH_STAMP_KINDS.length}`}
+            </span>
+          </h2>
+          <div className="overflow-hidden rounded-md border border-edge bg-card">
+            {stamps.length > 0 ? (
+              <ul
+                data-slot="me-stamps"
+                aria-label="Your stamps"
+                className="m-0 grid list-none grid-cols-4 gap-2 px-3.5 py-4"
+              >
+                {stamps.map((stamp) => (
+                  <li
+                    key={stamp.kind}
+                    className="flex w-full min-w-0 justify-center"
+                  >
+                    <RecapStamp stamp={stamp} size="sm" />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="t-cap m-0 px-3.5 py-4 text-ink-2">
+                Stamps count new styles, regions, kinds of drink and recipes
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+      {passportStats !== null && (
+        <section
+          aria-label="Palate Passport"
+          data-slot="me-passport"
+          className="px-1"
+        >
+          <PalatePassport stats={passportStats} />
+        </section>
+      )}
+    </div>
   );
 }

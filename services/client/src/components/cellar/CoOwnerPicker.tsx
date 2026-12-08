@@ -1,191 +1,126 @@
 "use client";
 
-import { useCommandState } from "cmdk";
-import { type ReactNode, useState } from "react";
-import { Check, ChevronDown } from "@/components/app/icons";
+import { Check, ChevronRight } from "@/components/app/icons";
 import { UserAvatar } from "@/components/app/UserAvatar";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 type Friend = { id: string; displayName: string; avatarUrl: string };
 
 /**
- * The search field's matcher: a friend's name contains what was typed, case
- * aside. Each item's cmdk `value` is the friend's id (names need not be
- * unique), and cmdk's default fuzzy filter scores that id too — a uuid holds
- * most short runs of a-f in order, so "ca" kept nine friends in ten. Only the
- * `keywords` (the display name) are matched here.
+ * What the Co-owners row reads (CEL-14): the chosen friends' names in the
+ * list's order, or "None". An id with no friend to name (not in `friends`)
+ * is left out rather than shown as an id.
  */
-export function matchFriendName(
-  _value: string,
-  search: string,
-  keywords: readonly string[] = [],
-): number {
-  const needle = search.trim().toLocaleLowerCase();
-  if (needle === "") return 1;
-  return keywords.some((keyword) =>
-    keyword.toLocaleLowerCase().includes(needle),
-  )
-    ? 1
-    : 0;
+export function coOwnerSummary(
+  friends: readonly Friend[],
+  value: readonly string[],
+): string {
+  const names = friends
+    .filter((friend) => value.includes(friend.id))
+    .map((friend) => friend.displayName);
+  return names.length === 0 ? "None" : names.join(", ");
 }
 
-export type CoOwnerPickerProps = {
-  /** The trigger's id, for the field's `<label htmlFor>`. */
-  id?: string;
-  friends: readonly Friend[];
-  value: readonly string[];
-  onChange: (ids: string[]) => void;
-  onBlur?: () => void;
-  disabled?: boolean;
-  placeholder?: string;
-};
+/** One tap on a friend: on if off, off if on; the order of the rest kept. */
+export function toggleCoOwner(value: readonly string[], id: string): string[] {
+  return value.includes(id)
+    ? value.filter((other) => other !== id)
+    : [...value, id];
+}
 
 /**
- * The cellar form's "Co-Owners": the Joy multi-`Select` (one option per
- * friend, avatar beside the name) as a combobox over a checkable list
- * (`ui/command` in `ui/popover`), since `ui/select` picks one value only.
- *
- * Same behaviour: any number of friends on at once, tapping one toggles it,
- * the trigger lists who is chosen. A search field sits over the list — the
- * old listbox could only be scrolled.
+ * The form's Co-owners row (Cellars-Shelves `add`, CEL-14): a chevron row
+ * that opens the people step in the same sheet. It reads who is chosen.
  */
-export function CoOwnerPicker({
+export function CoOwnerRow({
   id,
   friends,
   value,
-  onChange,
-  onBlur,
-  disabled = false,
-  placeholder,
-}: CoOwnerPickerProps) {
-  const [open, setOpen] = useState(false);
-  const chosen = friends.filter((friend) => value.includes(friend.id));
-
-  const toggle = (friendId: string) =>
-    onChange(
-      value.includes(friendId)
-        ? value.filter((x) => x !== friendId)
-        : [...value, friendId],
-    );
-
+  onOpen,
+  disabled,
+}: {
+  /** The row's id, for the field's `<label htmlFor>`. */
+  id?: string;
+  friends: readonly Friend[];
+  value: readonly string[];
+  onOpen: () => void;
+  disabled?: boolean;
+}) {
+  const summary = coOwnerSummary(friends, value);
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) onBlur?.();
+    <button
+      id={id}
+      type="button"
+      data-slot="co-owner-row"
+      aria-label={`Co-owners: ${summary === "None" ? "none" : summary}`}
+      aria-disabled={disabled || undefined}
+      onClick={() => {
+        if (!disabled) onOpen();
       }}
+      className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40"
     >
-      <PopoverTrigger asChild>
-        <button
-          id={id}
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          aria-haspopup="listbox"
-          disabled={disabled}
-          data-slot="co-owner-picker"
-          className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-sm border border-input bg-transparent px-3 py-1.5 text-left text-base shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 md:text-sm dark:bg-input/30"
-        >
-          {chosen.length === 0 ? (
-            <span className="min-w-0 flex-1 truncate text-ink-3">
-              {placeholder}
-            </span>
-          ) : (
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="flex shrink-0 -space-x-2">
-                {chosen.map((friend) => (
-                  <UserAvatar
-                    key={friend.id}
-                    avatarUrl={friend.avatarUrl}
-                    displayName={friend.displayName}
-                    size="sm"
-                    className="ring-2 ring-background"
-                  />
-                ))}
-              </span>
-              <span className="min-w-0 truncate text-ink-1">
-                {chosen.map((friend) => friend.displayName).join(", ")}
-              </span>
-            </span>
-          )}
-          <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-3" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-(--radix-popover-trigger-width) min-w-64 p-0"
-      >
-        <Command filter={matchFriendName}>
-          <CommandInput placeholder="Search friends" />
-          <FriendOptions>
-            <CommandGroup>
-              {friends.map((friend) => {
-                const selected = value.includes(friend.id);
-                return (
-                  <CommandItem
-                    key={friend.id}
-                    value={friend.id}
-                    keywords={[friend.displayName]}
-                    aria-checked={selected}
-                    data-checked={selected ? "" : undefined}
-                    onSelect={() => toggle(friend.id)}
-                    className="min-h-11"
-                  >
-                    <UserAvatar
-                      avatarUrl={friend.avatarUrl}
-                      displayName={friend.displayName}
-                      size="sm"
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                      {friend.displayName}
-                    </span>
-                    <Check
-                      aria-hidden
-                      className={cn(
-                        "size-4 text-ink-1",
-                        selected ? "opacity-100" : "opacity-0",
-                      )}
-                    />
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-          </FriendOptions>
-        </Command>
-      </PopoverContent>
-    </Popover>
+      <span className="t-body min-w-0 flex-1 truncate">{summary}</span>
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+    </button>
   );
 }
 
 /**
- * The listbox, hidden while nothing matches. cmdk keeps an empty `listbox`
- * in the tree when the search (or a friendless viewer) leaves no option, and
- * a listbox that owns no option is axe's `aria-required-children` (serious) —
- * measured on the lane by searching "zzzz". "No friends found." sits beside
- * it, inside the `Command`, which is all cmdk's `Empty` needs.
+ * The people step (Cellars-Shelves `add` › Co-owners): every friend as a
+ * checkbox row, avatar and name, tick when on. Any number may be on; the
+ * sheet's Done goes back to the form.
  */
-function FriendOptions({ children }: { children: ReactNode }) {
-  const empty = useCommandState((state) => state.filtered.count === 0);
+export function CoOwnerList({
+  friends,
+  value,
+  onChange,
+}: {
+  friends: readonly Friend[];
+  value: readonly string[];
+  onChange: (ids: string[]) => void;
+}) {
+  if (friends.length === 0) {
+    return (
+      <p className="t-body m-0 text-ink-2">
+        No friends yet. Co-owners are chosen from your friends.
+      </p>
+    );
+  }
   return (
-    <>
-      <CommandEmpty>No friends found.</CommandEmpty>
-      <CommandList aria-label="Co-Owners" hidden={empty}>
-        {children}
-      </CommandList>
-    </>
+    <ul aria-label="Co-owners" className="m-0 flex list-none flex-col p-0">
+      {friends.map((friend) => {
+        const on = value.includes(friend.id);
+        return (
+          <li key={friend.id}>
+            {/* biome-ignore lint/a11y/useSemanticElements: the board's row is a checkbox button with the avatar and tick inside */}
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              onClick={() => onChange(toggleCoOwner(value, friend.id))}
+              className="flex min-h-14 w-full items-center gap-3 rounded-md px-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
+            >
+              <UserAvatar
+                avatarUrl={friend.avatarUrl}
+                displayName={friend.displayName}
+                size="md"
+              />
+              <span className="t-head min-w-0 flex-1 truncate">
+                {friend.displayName}
+              </span>
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-6 shrink-0 items-center justify-center rounded-full border-[1.5px]",
+                  on ? "border-act bg-act text-on-act" : "border-edge-2",
+                )}
+              >
+                {on && <Check className="size-4" />}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

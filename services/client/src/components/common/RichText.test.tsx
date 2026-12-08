@@ -286,6 +286,21 @@ describe("RichTextEditorImpl (Lexical)", () => {
     assert.match(html, />Tell us more</);
   });
 
+  test("the frame outlines the field in edge-2, as Input does (H-17)", () => {
+    for (const html of [
+      render(<RichTextEditorImpl onChange={() => {}} />),
+      render(<RichTextEditorFrame placeholder="More" />),
+    ]) {
+      const frame =
+        /data-slot="rich-text-editor"[^>]*class="([^"]*)"|class="([^"]*)"[^>]*data-slot="rich-text-editor"/.exec(
+          html,
+        );
+      const classes = frame?.[1] ?? frame?.[2] ?? "";
+      assert.match(classes, /\bborder-edge-2\b/);
+      assert.doesNotMatch(classes, /\bborder-input\b/);
+    }
+  });
+
   test("readonly turns editing off", () => {
     const html = render(
       <RichTextEditorImpl onChange={() => {}} readonly value={oldLexical} />,

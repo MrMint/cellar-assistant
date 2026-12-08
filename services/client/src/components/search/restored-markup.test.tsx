@@ -73,12 +73,16 @@ describe("ClientSearchInterface (restored)", () => {
     );
   });
 
-  test("a query keeps the Scan and Photo segments and adds clear", () => {
+  test("a query trades the Scan and Photo segments for Clear (Shell-Home results)", () => {
     const html = render(<ClientSearchInterface urlQuery="barolo" />);
     assert.match(html, /value="barolo"/);
     assert.match(html, /aria-label="Clear search"/);
-    assert.match(html, /aria-label="Scan a barcode"/);
-    assert.match(text(html), /Scan\s+Photo/);
+    assert.doesNotMatch(html, /aria-label="Scan a barcode"/);
+    assert.doesNotMatch(text(html), /Scan\s+Photo/);
+    // Empty, the field offers them again (Shell-Home "Search").
+    const empty = render(<ClientSearchInterface urlQuery={null} />);
+    assert.match(empty, /aria-label="Scan a barcode"/);
+    assert.doesNotMatch(empty, /aria-label="Clear search"/);
   });
 });
 

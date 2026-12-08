@@ -2,29 +2,29 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { BrandPicker } from "@/components/brand/BrandPicker";
+import { MakerSheet } from "@/components/brand/MakerSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import type { ApiFailure } from "@/lib/api/result";
+import { feedback } from "@/lib/feedback";
 import { isBrandChange, type ShownBrand, useBrandChange } from "./brand-change";
 
 /** What a failed change says — the actor's English is never shown. */
 export const brandChangeMessage = (error: ApiFailure): string =>
   error.code === "FORBIDDEN"
-    ? "Only whoever added this can change its brand."
+    ? "Only whoever added this can change its maker."
     : error.code === "TRANSPORT"
-      ? "No connection — the brand wasn't changed. Try again."
-      : "The brand wasn't changed. Try again.";
+      ? "No connection — the maker wasn't changed. Try again."
+      : "The maker wasn't changed. Try again.";
 
 /**
- * D8 — "Wrong brand? Change it", one tap from the item page, for the item's
- * creator (the page renders it only for them; `replaceItemBrand` refuses
- * anyone else). A sheet on phones with the same `BrandPicker` the add and edit
- * forms use; Save swaps the brand in one call and the toast offers Undo
- * (design §4.7: a reversible change does not ask first).
+ * D8 / CEL-53 / CEL-54 — "Wrong maker? Change it", one tap from the item
+ * page, for the item's creator (the page renders it only for them;
+ * `replaceItemBrand` refuses anyone else). A row with a chevron (Cellar-flow
+ * Doors) opening the maker picker sheet (`MakerSheet`). Tapping a maker sets
+ * it in one call and the toast offers Undo (design §4.7: a reversible change
+ * does not ask first); picking the maker it already has changes nothing.
  */
 export function ChangeBrand({
   type,
@@ -44,21 +44,24 @@ export function ChangeBrand({
   const brands = useBrandChange(type, itemId, linkedBrandIds);
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const openSheet = () => {
-    setName("");
+    feedback("press");
     setError(null);
     setOpen(true);
   };
 
-  const save = async () => {
-    setPending(true);
+  const pick = async (name: string) => {
+    if (!isBrandChange(shown, name)) {
+      setOpen(false);
+      return;
+    }
+    setPending(name);
     setError(null);
     const result = await brands.change(shown, name);
-    setPending(false);
+    setPending(null);
     if (!result.ok) {
       setError(brandChangeMessage(result.error));
       return;
@@ -67,7 +70,7 @@ export function ChangeBrand({
     if (!result.changed) return;
     router.refresh();
     const { from, to } = result;
-    notify(to === null ? "Brand removed" : `Brand changed to ${to.name}`, {
+    notify(to === null ? "Maker removed" : `Maker changed to ${to.name}`, {
       undo: () => {
         void (async () => {
           const undone = await brands.undo(result);
@@ -77,7 +80,7 @@ export function ChangeBrand({
           }
           router.refresh();
           notify(
-            from === null ? "Brand removed" : `Brand back to ${from.name}`,
+            from === null ? "Maker removed" : `Maker back to ${from.name}`,
           );
         })();
       },
@@ -86,55 +89,31 @@ export function ChangeBrand({
 
   return (
     <>
-      <Button
-        variant="ghost"
-        className="-ml-3 self-start px-3 text-ink-2"
+      <button
+        type="button"
         onClick={openSheet}
+        className="flex min-h-11 w-full items-center gap-3 rounded-md text-left outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
       >
-        {shown === null ? "Add the brand" : "Wrong brand? Change it"}
-      </Button>
-      <ResponsiveDialog
+        <span className="t-body min-w-0 flex-1 text-act-ink">
+          {shown === null ? "Add the maker" : "Wrong maker? Change it"}
+        </span>
+        <ChevronRight
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="size-5 shrink-0 text-ink-3"
+        />
+      </button>
+      <MakerSheet
         open={open}
-        onOpenChange={(next) => {
-          if (!pending) setOpen(next);
-        }}
-        title={shown === null ? "Add the brand" : "Change the brand"}
-        description={
-          shown === null
-            ? itemName
-            : `${itemName} is filed under ${shown.name}.`
+        onOpenChange={setOpen}
+        itemName={itemName}
+        selected={
+          shown === null ? null : { id: shown.brandId, name: shown.name }
         }
-        footer={
-          <div className="flex w-full flex-col-reverse gap-2 md:flex-row md:justify-end">
-            <Button
-              variant="ghost"
-              disabled={pending}
-              onClick={() => setOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                pending || name.trim() === "" || !isBrandChange(shown, name)
-              }
-              aria-busy={pending || undefined}
-              onClick={() => void save()}
-            >
-              {pending && <Spinner aria-hidden />}
-              Save brand
-            </Button>
-          </div>
-        }
-      >
-        <div className="flex flex-col gap-3 pb-2">
-          <BrandPicker value={name} onChange={setName} disabled={pending} />
-          {error !== null && (
-            <p role="alert" className="t-cap text-destructive">
-              {error}
-            </p>
-          )}
-        </div>
-      </ResponsiveDialog>
+        pending={pending}
+        error={error}
+        onPick={(name) => void pick(name)}
+      />
     </>
   );
 }
