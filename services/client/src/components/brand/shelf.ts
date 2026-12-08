@@ -28,6 +28,8 @@ export type BrandTile = {
   name: string;
   maker: string | null;
   style: string | null;
+  /** "2019", "NV": the year the tile meta leads with (FI2-22); null for none. */
+  year: string | null;
   photoUrl: string | null;
   /** The photo's stored placeholder, blurred while it loads. */
   photoPlaceholder: string | null;
@@ -62,6 +64,7 @@ export const brandTileFromLink = (
     name: card.name,
     maker: primaryBrandName(source) ?? null,
     style: styleOf(subtitleDescriptor(source)),
+    year: card.vintage ?? null,
     photoUrl: card.displayImageUrl ?? null,
     photoPlaceholder: card.placeholder ?? null,
     plate: card.plate ?? null,

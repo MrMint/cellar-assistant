@@ -837,8 +837,11 @@ function MobileActions({
             </TogglePop>
           </TipIconButton>
 
+          {/* H5-141 (W3-3): the place page's word, "Visited", pressed when
+              visited, like Favorite beside it. */}
           <TipIconButton
-            label={visited ? "Mark as not visited" : "Mark as visited"}
+            label="Visited"
+            aria-pressed={visited}
             variant={visited ? "secondary" : "outline"}
             onClick={onMarkVisited}
             aria-busy={isMarkingVisited || undefined}

@@ -15,6 +15,21 @@ export const withCounts = (
     return itemCount === undefined ? cellar : { ...cellar, itemCount };
   });
 
+/**
+ * H5-136: `/add?cellar=<id>` naming a cellar the viewer may not add to (a
+ * friend's): that id, so the page shows the not-yours sheet over it, as the
+ * cellar's own ＋ does (F-28). Undefined for no id, or one of the viewer's.
+ */
+export const foreignCellarParam = (
+  id: string | undefined,
+  cellars: readonly Pick<AddableCellar, "id">[],
+): string | undefined =>
+  id === undefined ||
+  id.trim() === "" ||
+  cellars.some((cellar) => cellar.id === id)
+    ? undefined
+    : id;
+
 async function loadCounts(): Promise<Map<string, number>> {
   try {
     const data = await apiServerQuery(CaptureCellarCountsQuery, {});

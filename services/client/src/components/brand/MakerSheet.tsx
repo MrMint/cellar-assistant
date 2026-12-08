@@ -79,7 +79,8 @@ function Radio({ on }: { on: boolean }) {
  * reversible, so the toast offers Undo instead of a Save step asking first.
  * A query no maker matches offers "Add “<query>”", which makes it.
  *
- * `onPick` gets the chosen maker's name, `""` for "No maker". The sheet only
+ * `onPick` gets the chosen maker's name, `""` for "No maker", and the option
+ * picked (`null` for "No maker" or a new one). The sheet only
  * reports the choice; the caller writes it (`useBrandChange`).
  */
 export function MakerSheet({
@@ -99,7 +100,7 @@ export function MakerSheet({
   /** The name being written (`""` for none), while the write runs. */
   pending: string | null;
   error: string | null;
-  onPick: (name: string) => void;
+  onPick: (name: string, option: MakerOption | null) => void;
 }) {
   const [term, setTerm] = useState("");
   const searching = term !== "";
@@ -142,10 +143,10 @@ export function MakerSheet({
   const offerNew = searching && !fetching && offersNewMaker(term, options);
   const busy = pending !== null;
 
-  const pick = (name: string) => {
+  const pick = (name: string, option: MakerOption | null = null) => {
     if (busy) return;
     feedback("tick");
-    onPick(name);
+    onPick(name, option);
   };
 
   return (
@@ -204,7 +205,7 @@ export function MakerSheet({
                   aria-selected={on}
                   disabled={busy}
                   className={rowClass}
-                  onClick={() => pick(option.name)}
+                  onClick={() => pick(option.name, option)}
                 >
                   <span
                     className={cn(

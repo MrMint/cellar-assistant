@@ -11,7 +11,10 @@ import {
   Warning,
 } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
-import { CaptureCamera } from "@/components/capture/CaptureCamera";
+import {
+  CaptureCamera,
+  type LibraryWords,
+} from "@/components/capture/CaptureCamera";
 import {
   CaptureHeader,
   CaptureScope,
@@ -32,6 +35,15 @@ export type PhotoAudience = "everyone" | "you";
 export const AUDIENCE_WORDS: Record<PhotoAudience, string> = {
   everyone: "Everyone sees it",
   you: "Only you see it",
+};
+
+/**
+ * H5-114 / RSH-12 (Cellars-Bottles `photo-denied`): with the camera off,
+ * Add photo leads with the library in the permission sheet's own words.
+ */
+export const ADD_PHOTO_LIBRARY_WORDS: LibraryWords = {
+  word: "From photos",
+  body: "Choose one from your photos.",
 };
 
 export type AddPhotoProps = {
@@ -245,6 +257,7 @@ export const AddPhotoCamera = ({
       <CaptureCamera
         onCapture={onShot}
         library={false}
+        libraryWords={ADD_PHOTO_LIBRARY_WORDS}
         shutterLabel="Take the photo"
         dimShutter={busy || blocked}
         overlay={
