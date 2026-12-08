@@ -31,7 +31,8 @@ export function planBandChange(
   band: number,
 ): {
   tierListId: string;
-  call: { band: number; orderedIds: string[] };
+  /** `movedId` names the moved row for the list's Undo (H5-165/176). */
+  call: { band: number; orderedIds: string[]; movedId: string };
   band: number;
   rank: number;
 } | null {

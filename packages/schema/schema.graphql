@@ -10387,7 +10387,7 @@ type Viewer {
     last: Int
 
     """
-    How many features the browse holds, 1 to 20; defaults to 6, the old strip's. Taken before clusters are dropped and before the distance sort, as the old strip's was. Over the cap is a `VALIDATION` error.
+    How many places the strip holds, 1 to 20; defaults to 6, the old strip's. Taken after clusters are dropped and after the distance sort, so the nearest places in the box are the ones kept. Over the cap is a `VALIDATION` error.
     """
     limit: Int
     location: LngLatInput!
