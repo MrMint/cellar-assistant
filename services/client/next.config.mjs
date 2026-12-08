@@ -291,6 +291,12 @@ const nextConfig = {
     staleTimes: {
       dynamic: 30,
     },
+    // Connectivity detection (H5-16): the router notices a dropped
+    // connection, retries failed navigations, prefetches and Server Actions
+    // when it returns, and exposes `useOffline()`, which `ShellMessage`'s
+    // `useConnectionLost` reads. Off, that hook always answers `false`
+    // (bundled docs: 05-config/01-next-config-js/useOffline.md).
+    useOffline: true,
   },
   images: imagesConfig(),
   logging: {

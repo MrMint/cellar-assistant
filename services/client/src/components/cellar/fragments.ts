@@ -485,6 +485,7 @@ export const CellarListGroupFragment = graphql(
       __typename
       id
       openAt
+      ownerScore
       item {
         __typename
         id

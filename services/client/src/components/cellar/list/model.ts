@@ -36,6 +36,11 @@ export type ListBottle = {
   plate: LabelPlateData | null;
   /** The owner's own rating, or null when not rated. */
   rating: number | null;
+  /**
+   * F-126: the cellar owner's rating, which a friend's shelf shows in place
+   * of `rating` (the viewer's own). Absent where the read does not carry it.
+   */
+  ownerRating?: number | null;
   publicScore: number | null;
   publicCount: number | null;
   favorite: boolean;

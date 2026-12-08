@@ -59,6 +59,12 @@ type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
 const { CaptureCamera } = await import("../CaptureCamera");
 const { CaptureHeader } = await import("../CaptureChrome");
+const { CaptureStrip } = await import("../which-one/CaptureStrip");
+const { DoneButton } = await import("./DoneButton");
+const { CameraHelpSteps } = await import(
+  "@/components/app/overlays/PermissionRequest"
+);
+type StripEntry = import("../which-one/strip").StripEntry;
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot> | null = null;
@@ -231,5 +237,161 @@ describe("the dock (J-23)", () => {
     assert.equal(pill?.textContent, "Label reading isn’t set up");
     const shutter = container.querySelector('[data-slot="shutter"]');
     assert.equal(shutter?.hasAttribute("aria-disabled"), false);
+  });
+});
+
+describe("camera chrome per the board (FI1-3, W1-16, FI1-20)", () => {
+  const live = async () => {
+    await act(async () => {
+      container.querySelector("video")?.dispatchEvent(new Event("loadeddata"));
+    });
+  };
+
+  test("the reader looks without a pill; no background pill over the camera", async () => {
+    setPermission("granted");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        onBarcode={() => {}}
+        showBackground
+      />,
+    );
+    await live();
+    assert.doesNotMatch(text(), /Looking for a barcode/);
+    assert.doesNotMatch(text(), /ready|reading/);
+  });
+
+  test("a code read still says so", async () => {
+    setPermission("granted");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        onBarcode={() => {}}
+        barcode={{ text: "0123", format: "EAN_13" } as never}
+      />,
+    );
+    await live();
+    assert.match(text(), /Barcode 0123/);
+  });
+
+  test("Label reading isn't set up wears the struck sparkle", async () => {
+    setPermission("granted");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        readingOff="Label reading isn’t set up"
+      />,
+    );
+    await live();
+    const pill = container.querySelector('[data-slot="reading-off-pill"]');
+    assert.ok(pill?.querySelector("svg.lucide-reading-off"));
+  });
+});
+
+describe("the strip's foot and marks (FI1-4)", () => {
+  const entry = (id: string, status: StripEntry["status"]): StripEntry =>
+    ({ id, status, photo: "data:image/jpeg;base64,AA==" }) as StripEntry;
+  const strip = (entries: StripEntry[]) => (
+    <CaptureStrip
+      entries={entries}
+      onOpenPhotos={() => {}}
+      onFinish={() => {}}
+      onAddNew={() => {}}
+      onUndo={() => {}}
+    />
+  );
+  const rail = () => container.querySelector('[data-slot="strip-rail"]');
+
+  test("one photo: the chevron, no sum", async () => {
+    await mount(strip([entry("a", "added")]));
+    assert.equal(container.querySelector('[data-slot="strip-sum"]'), null);
+    assert.doesNotMatch(rail()?.textContent ?? "", /added/);
+    assert.ok(rail()?.querySelector("svg.lucide-chevron-up"));
+  });
+
+  test("more photos: the sum and the chevron", async () => {
+    await mount(strip([entry("a", "added"), entry("b", "which")]));
+    assert.match(rail()?.textContent ?? "", /1 to finish/);
+    assert.ok(rail()?.querySelector("svg.lucide-chevron-up"));
+  });
+
+  test("add-new leads with +; each thumb is marked by its state", async () => {
+    await mount(
+      strip([
+        entry("f", "failed"),
+        entry("r", "reading"),
+        entry("w", "which"),
+        entry("n", "new"),
+      ]),
+    );
+    const lead = container.querySelector('[role="status"] button svg');
+    assert.ok(lead?.classList.contains("lucide-plus"), "add-new's lead is +");
+    const mark = (status: string) =>
+      container
+        .querySelector(`[data-slot="strip-thumb"][data-status="${status}"] svg`)
+        ?.getAttribute("class") ?? "";
+    assert.match(mark("new"), /lucide-plus/);
+    assert.match(
+      mark("which"),
+      /lucide-circle-question-mark|lucide-circle-help/,
+    );
+    assert.match(mark("failed"), /lucide-bang/);
+    assert.match(mark("reading"), /lucide-sparkles/);
+  });
+});
+
+describe("one camera-off steps list (H5-17)", () => {
+  test("the photo sheet's steps are the camera's, in the board's words", async () => {
+    await mount(<CameraHelpSteps onDone={() => {}} />);
+    const steps = [
+      ...container.querySelectorAll('[data-slot="camera-help-steps"] li'),
+    ].map((li) => li.textContent?.replace(/^\d/, "").trim());
+    assert.deepEqual(steps, [
+      "Open Settings, then Apps",
+      "Tap Safari, then Camera",
+      "Choose Allow",
+    ]);
+  });
+});
+
+describe("Done is the board's text button (FI1-4)", () => {
+  test("a plain word with an outline, no glyph", async () => {
+    let done = 0;
+    await mount(<DoneButton onClick={() => (done += 1)} />);
+    const el = container.querySelector<HTMLButtonElement>(
+      '[data-slot="capture-done"]',
+    );
+    assert.equal(el?.textContent, "Done");
+    assert.equal(el?.querySelector("svg"), null);
+    assert.match(el?.className ?? "", /border-edge-2/);
+    await act(async () => el?.click());
+    assert.equal(done, 1);
+  });
+});
+
+describe("the viewfinder fills the screen (FI1-3 d)", () => {
+  test("on a page, the picture runs to the modes; in a sheet it keeps 3:4", async () => {
+    setPermission("granted");
+    await mount(
+      <div>
+        <CaptureHeader title="Add to Home Cellar" />
+        <div>
+          <CaptureCamera onCapture={() => {}} />
+        </div>
+      </div>,
+    );
+    const page = container.querySelector<HTMLElement>(
+      '[data-slot="viewfinder"]',
+    );
+    assert.ok(page?.hasAttribute("data-fill"));
+    assert.doesNotMatch(page?.className ?? "", /aspect-\[3\/4\]/);
+    await act(async () => root?.unmount());
+    root = null;
+    await mount(<CaptureCamera onCapture={() => {}} />);
+    const sheet = container.querySelector<HTMLElement>(
+      '[data-slot="viewfinder"]',
+    );
+    assert.equal(sheet?.hasAttribute("data-fill"), false);
+    assert.match(sheet?.className ?? "", /aspect-\[3\/4\]/);
   });
 });

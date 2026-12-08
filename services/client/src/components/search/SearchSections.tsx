@@ -216,13 +216,10 @@ function Notice({
   action: ReactNode;
 }) {
   return (
+    // The kit draws the board's face (FI1-15): the glyph at 48 on a 96
+    // disc, the message 20/24 light.
     <EmptyState
-      className="py-6 [&_[data-slot=empty-title]]:t-quote [&_[data-slot=empty-title]]:font-light"
-      illustration={
-        <span className="flex size-24 items-center justify-center rounded-full bg-card text-glyph [&_svg]:size-9">
-          {glyph}
-        </span>
-      }
+      illustration={glyph}
       title={title}
       description={line}
       action={action}
@@ -364,14 +361,12 @@ export function SearchSections({
     <ScopeRail
       query={query}
       focus={focus}
-      counts={
-        focus === null
-          ? sections.map((model) => ({
-              section: model.section,
-              label: totalLabel(model),
-            }))
-          : []
-      }
+      // FI1-15: the counts stay when a kind is picked, and a kind that
+      // found nothing gets no chip.
+      counts={sections.map((model) => ({
+        section: model.section,
+        label: totalLabel(model),
+      }))}
     />
   );
 
@@ -421,7 +416,6 @@ export function SearchSections({
       <Notice
         glyph={<Search aria-hidden strokeWidth={1.5} />}
         title={`Nothing called “${query}”`}
-        line="Not in your items, places or lists."
         action={<AddQueryLink query={query} />}
       />
     );
