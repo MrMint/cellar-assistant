@@ -123,7 +123,8 @@ describe("NotFoundError.message (W1-15)", () => {
       contextValue: testContext(invoke, viewer),
     });
     expect(result.errors).toBeUndefined();
-    return (result.data?.ping as { message: string }).message;
+    const ping = result.data?.ping as { message: string } | undefined;
+    return ping?.message;
   };
 
   it("never names an actor class or a raw key", async () => {
