@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
-import { ThemeFallback } from "@/components/share/ThemeFallback";
 import { requestOrigin } from "@/lib/share/origin";
 
 /**
@@ -30,12 +29,10 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/**
+ * H5-174: no ThemeFallback here. The root layout's body mounts it for every
+ * page, share pages included (`lib/theme/theme.test.ts`).
+ */
 export default function ShareLayout({ children }: { children: ReactNode }) {
-  return (
-    <>
-      {/* FI3-19: a gone link's or a redirect's client-built <html>. */}
-      <ThemeFallback />
-      {children}
-    </>
-  );
+  return children;
 }
