@@ -283,8 +283,8 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     .getByRole("button", { name: `Log a drink from ${cellarName}` })
     .click();
   await primary
-    .getByRole("dialog", { name: "Log a drink" })
-    .getByRole("button", { name: "Log it" })
+    .getByRole("dialog", { name: "Check in" })
+    .getByRole("button", { name: "Check in" })
     .click();
   const log = primary.locator("section", {
     has: primary.getByRole("heading", { name: "Your log" }),
