@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useClient } from "urql";
+import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { AddPhotoModal } from "@/components/item/AddPhoto";
 import { uploadFile } from "@/lib/api/files";
@@ -59,12 +59,12 @@ export function usePlacePhotos({
   onChanged: () => void;
 }) {
   const client = useClient();
+  const [, addPhoto] = useMutation(AddPlacePhotoMutation);
+  const [, removePhoto] = useMutation(RemovePlacePhotoMutation);
   const [adding, setAdding] = useState(false);
 
   const attach = async (fileId: string) => {
-    const response = await client
-      .mutation(AddPlacePhotoMutation, { placeId, fileId })
-      .toPromise();
+    const response = await addPhoto({ placeId, fileId });
     if (response.error) throw failureFromTransport(response.error);
     const result = unwrapResult(response.data?.addPlacePhoto, "PlaceUserPhoto");
     if (!result.ok) throw result.error;
@@ -89,9 +89,7 @@ export function usePlacePhotos({
   };
 
   const remove = async (photo: PlaceUserPhoto) => {
-    const response = await client
-      .mutation(RemovePlacePhotoMutation, { placeId, photoId: photo.id })
-      .toPromise();
+    const response = await removePhoto({ placeId, photoId: photo.id });
     const result =
       response.error === undefined
         ? unwrapResult(response.data?.removePlacePhoto, "RemovedPlaceUserPhoto")
