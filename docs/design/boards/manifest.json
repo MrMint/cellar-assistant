@@ -3693,6 +3693,145 @@
       "fixture": "full",
       "owner": "E1",
       "setup": ["tap More actions", "tap Edit details"]
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-full",
+      "route": "/beers/{item:Pliny the Elder}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Flavour"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-partial",
+      "route": "/beers/{item:Pliny the Elder}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Flavour"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-none",
+      "route": "/beers/{item:Pliny the Elder}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~About"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "wine-full",
+      "route": "/wines/{item:Ridge Lytton Springs}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Flavour"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "wine-partial",
+      "route": "/wines/{item:Ridge Lytton Springs}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Flavour"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "wine-none",
+      "route": "/wines/{item:Ridge Lytton Springs}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~About"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "today",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["ai off"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "more",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Agree with friends"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "more-pressed",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Agree with friends", "down ~Compare with Test Two"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour-wine",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["tap tab:Wine"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour-few",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["tap tab:Sake"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "empty",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "first-run",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "error",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
     }
   ]
 }

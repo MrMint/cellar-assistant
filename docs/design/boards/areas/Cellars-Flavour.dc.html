@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cellars · Cellars-Flavour</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
+<style>
+/* Cellars-Flavour: the item page's flavour section (decisions build, part K · L44), drawn in the item page as
+   Cellars-Bottles `page-more` draws it. Only the Flavour section is new; every other block is Cellars-Bottles'. */
+
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
+/* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* ==== end of the token block ==== */
+
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-title{font-size:24px;line-height:28px;font-weight:var(--w-light);letter-spacing:-.015em}
+.t-sec{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em;color:var(--ink)}
+.t-head{font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.t-body{font-size:16px;line-height:22px;font-weight:var(--w-reg)}
+.t-cap{font-size:13px;line-height:16px;font-weight:var(--w-reg)}
+.t-micro{font-size:11px;line-height:14px;font-weight:var(--w-med);letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}.s28{width:28px;height:28px}
+
+/* status bar and home indicator (kit round 8 §1) */
+.sb{position:absolute;left:0;right:0;top:0;height:54px;z-index:70;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0 52px;color:var(--ink);pointer-events:none}
+.sb-t{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sb-i{display:flex;align-items:center;gap:6px}
+.sb-i svg{display:block;fill:currentColor}
+.sb-i .bat-o{fill:none;stroke:currentColor;stroke-width:1;opacity:.4}
+.hind{position:absolute;left:128px;bottom:8px;width:134px;height:5px;z-index:70;display:block;border-radius:3px;background:var(--ink);pointer-events:none}
+
+/* compact bar under the status bar (kit round 8 §3) */
+.cbar{position:absolute;left:0;right:0;top:54px;height:44px;z-index:6;display:flex;align-items:center;gap:4px;padding:0 8px 0 0;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.cbar::before{content:'';position:absolute;left:0;right:0;top:-54px;height:54px;background:color-mix(in srgb,var(--bg) 92%,transparent)}
+.cb{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;color:var(--ink)}
+.cb:active{background:var(--raised)}
+.cbar-t{flex:1;min-width:0;font-size:17px;line-height:22px;font-weight:var(--w-med)}
+
+/* the scrolling page */
+.scroll{position:absolute;left:0;right:0;top:98px;bottom:98px;overflow:hidden;padding:16px 16px 24px;display:flex;flex-direction:column;gap:var(--s5)}
+.psec{display:flex;flex-direction:column;gap:var(--s3)}
+.shead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.card{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4);background:var(--card);border-radius:var(--r-l)}
+.card.rows{padding:0 var(--s4);gap:0}
+.crow{width:100%;min-height:52px;display:flex;align-items:center;gap:12px;padding:4px 0}
+.crow:active{background:var(--raised)}
+.crow-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rows>*+*{box-shadow:inset 0 1px 0 var(--hair)}
+.go{width:16px;height:16px;color:var(--ink-3);margin-left:12px}
+.mono{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-l);background:var(--raised);color:var(--ink)}
+.ghost{height:44px;flex:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;border-radius:var(--r-m);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink);font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.card .ghost{background:var(--raised);box-shadow:inset 0 0 0 1px var(--ink-3)}
+.ghost:active{background:var(--raised)}
+.solid{height:46px;width:100%;display:flex;align-items:center;justify-content:center;border-radius:var(--r-m);background:var(--act);color:var(--on-act);font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.solid:active{transform:scale(.97)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4) var(--s3)}
+.fct{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fct .v{font-size:17px;line-height:22px}
+.rule{display:block;height:1px;background:var(--hair)}
+.skb{display:block;height:12px;border-radius:4px;background:var(--skel)}
+
+/* the AI mark: the sparkle and its words, never a colour */
+.ai{display:flex;align-items:center;gap:4px;color:var(--ink-2);white-space:nowrap}
+
+/* flavour rows: label, a five-step meter, the level's words */
+.flx{display:grid;grid-template-columns:92px minmax(0,1fr) 132px;align-items:center;column-gap:12px;min-height:44px;padding:8px 0}
+.flx-l{font-size:16px;line-height:20px}
+.flx-w{font-size:13px;line-height:16px;color:var(--ink-2);text-align:right}
+.flx.unk .flx-w{color:var(--ink-3)}
+.mt{position:relative;display:flex;gap:3px;height:8px}
+.mt i{flex:1;display:block;height:8px;border-radius:2px;background:var(--sel)}
+.mt i.on{background:var(--ink-2)}
+.flx.unk .mt i{background:transparent;box-shadow:inset 0 0 0 1px var(--dash)}
+.mt i.part{background:linear-gradient(90deg,var(--ink-2) var(--p),var(--sel) var(--p))}
+.flx.sk .mt i{background:var(--skel)}
+
+/* tab bar (RA-18, RA-19) */
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card)}
+.tabs .tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);text-decoration:none}
+.tabs .tab.on{color:var(--ink)}
+.tabs .tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+.tabs .tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-m);background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+
+/* board mechanics only: the door note (kit: a dashed "Board note · …" box) */
+.door{position:absolute;left:16px;right:16px;bottom:110px;z-index:80;padding:10px 12px;border-radius:var(--r-l);border:1px dashed var(--dash);background:var(--note);color:var(--ink);font-size:13px;line-height:17px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none}
+h1,h2,p{margin:0;font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+</helmet>
+<div class="app {{themeCls}}" style="width: 390px; height: 844px">
+
+<section class="page" aria-label="{{it.name}}">
+<div class="scroll">
+
+<section class="psec" aria-label="Your log">
+<div class="shead"><h2 class="t-sec">Your log</h2></div>
+<div class="card rows"><a href="#" class="crow" onClick="{{go.log}}"><span class="crow-t"><span class="t-body num">{{it.logText}}</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></div>
+</section>
+
+<section class="psec" aria-label="Seen at">
+<div class="shead"><h2 class="t-sec">Seen at</h2></div>
+<div class="card" style="flex-direction: row; align-items: center"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"></path></svg></span><p class="t-body" style="flex: 1; min-width: 0">Seen it on a menu?</p><button class="ghost" onClick="{{go.scan}}">Scan a menu</button></div>
+</section>
+
+<!-- NEW · Flavour. Hidden when the profile is null, when every axis is null, on a failed read, and with flavourProfiles off. -->
+<sc-if value="{{fl.show}}" hint-placeholder-val="{{true}}">
+<section class="psec" aria-labelledby="flv-h">
+<div class="shead"><h2 class="t-sec" id="flv-h">Flavour</h2><span class="ai t-cap"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>AI estimate</span></div>
+<div class="card rows" role="list" aria-busy="{{fl.loading}}">
+<sc-for list="{{fl.rows}}" as="r" hint-placeholder-count="7"><div class="flx {{r.cls}}" role="listitem" aria-label="{{r.aria}}"><span class="flx-l">{{r.label}}</span><span class="mt" aria-hidden="true"><sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5"><i class="{{c.cls}}"></i></sc-for></span><span class="flx-w">{{r.word}}</span></div></sc-for>
+</div>
+</section>
+</sc-if>
+
+<section class="card" aria-label="About">
+<span class="t-micro muted">About</span>
+<div class="facts"><sc-for list="{{it.facts}}" as="f" hint-placeholder-count="3"><span class="fct"><span class="t-micro muted">{{f.label}}</span><span class="v num">{{f.val}}</span></span></sc-for></div>
+<span class="rule" aria-hidden="true"></span>
+<a href="#" class="crow" aria-label="{{it.makerAria}}" onClick="{{go.maker}}"><span class="mono t-head" aria-hidden="true">{{it.mark}}</span><span class="crow-t"><span class="t-body line1">{{it.maker}}</span><span class="t-cap muted">Maker</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+<span class="rule" aria-hidden="true"></span>
+<a href="#" class="crow" onClick="{{go.edit}}"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg></span><span class="crow-t"><span class="t-body">Edit details</span></span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a>
+</section>
+
+</div>
+<div class="cbar">
+<button class="cb" aria-label="Back to your cellar" onClick="{{go.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span class="cbar-t line1">{{it.name}}</span>
+<button class="cb" aria-label="More actions" onClick="{{go.menu}}"><svg class="ic s24 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+</div>
+</section>
+
+<nav class="tabs" aria-label="Main"><a href="#" class="tab" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab on" aria-current="page" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="Add an item" onClick="{{go.tab}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button><a href="#" class="tab" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a></nav>
+
+<sc-if value="{{doorOn}}" hint-placeholder-val="{{false}}"><p class="door" role="status">{{doorMsg}}</p></sc-if>
+<div class="sb" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1"></rect><rect x="5" y="5" width="3" height="7" rx="1"></rect><rect x="10" y="2.5" width="3" height="9.5" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12l2.6-2.9a3.6 3.6 0 0 0-5.2 0zM3.6 7.1a6.2 6.2 0 0 1 8.8 0l1.5-1.6a8.4 8.4 0 0 0-11.8 0zM.6 3.9a10.6 10.6 0 0 1 14.8 0L16 3.2l-.6-.7A12.6 12.6 0 0 0 .6 2.5L0 3.2z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat-o" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div><span class="hind" aria-hidden="true"></span><!-- /R8-CELLARS-SB -->
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["beer-full","beer-partial","beer-none","beer-loading","wine-full","wine-partial","wine-none"],"default":"beer-full"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Haptics come from the kit (KIT.md § Motion, haptics, sound). This board has no gesture of its own.
+const HAPTIC = { tick: [10] };
+const SPARKLE = 'M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5';
+
+// The lexicon: axis ids, labels and level words from packages/contracts/src/flavour.ts (FLAVOUR_LEXICON_VERSION 1).
+// The app reads them from there; the board copies them so it renders alone.
+const AXES = {
+  beer: [
+    ['bitterness', 'Bitterness', ['Not bitter at all', 'A little bitter', 'Moderately bitter', 'Very bitter', 'Intensely bitter']],
+    ['sweetness', 'Sweetness', ['Bone dry', 'Dry', 'Off-dry', 'Sweet', 'Very sweet']],
+    ['body', 'Body', ['Very light', 'Light', 'Medium', 'Full', 'Heavy and rich']],
+    ['roast', 'Roast', ['No roast', 'Lightly toasted', 'Toasty', 'Roasty', 'Deeply roasted']],
+    ['hoppy', 'Hoppiness', ['No hop character', 'A hint of hops', 'Some hops', 'Hoppy', 'Bursting with hops']],
+    ['sourness', 'Sourness', ['Not sour', 'A little tart', 'Tart', 'Sour', 'Mouth-puckering sour']],
+    ['fizz', 'Fizz', ['Still, no bubbles', 'Gently fizzy', 'Lively', 'Very fizzy', 'Very highly carbonated']]
+  ],
+  wine: [
+    ['sweetness', 'Sweetness', ['Bone dry', 'Dry', 'Off-dry', 'Sweet', 'Very sweet']],
+    ['acidity', 'Acidity', ['Very low acidity', 'Low acidity', 'Medium acidity', 'Bright acidity', 'Sharp, tart acidity']],
+    ['body', 'Body', ['Very light', 'Light', 'Medium', 'Full', 'Heavy and rich']],
+    ['tannin', 'Tannin', ['Silky, no grip', 'Soft', 'Some grip', 'Firm', 'Very grippy and drying']],
+    ['fruit', 'Fruitiness', ['No fruit', 'A hint of fruit', 'Some fruit', 'Fruity', 'Bursting with fruit']],
+    ['oak', 'Oak', ['No oak', 'A touch of oak', 'Some oak', 'Oaky', 'Heavily oaked']]
+  ]
+};
+
+// The cast: fixture `full`, the two items Cellars-Bottles draws (its CAST and FACTS rows).
+const ITEMS = {
+  beer: { name: 'Pliny the Elder', maker: 'Russian River Brewing Company', mark: 'RR', logs: 3,
+    facts: [['Style', 'India pale ale'], ['Strength', '8%'], ['Country', 'United States']] },
+  wine: { name: 'Ridge Lytton Springs', maker: 'Ridge Vineyards', mark: 'RV', logs: 4,
+    facts: [['Style', 'Red'], ['Variety', 'Zinfandel'], ['Region', 'Dry Creek Valley'], ['Strength', '14.5%'], ['Country', 'United States']] }
+};
+
+// FLAVOUR LEVELS ARE MODEL OUTPUT. No fixture holds them: the app computes them (FlavourProfileJobActor, part F),
+// 0..4 per axis, null where the top level's probability is under 0.4. These are plausible levels for the two
+// items, the one value this board draws without a fixture behind it (brief, part 2). `partial` nulls about one
+// axis in five, as real items do.
+const LEVELS = {
+  'beer-full': { bitterness: 3, sweetness: 1, body: 2, roast: 0, hoppy: 4, sourness: 0, fizz: 2 },
+  'beer-partial': { bitterness: 3, sweetness: 1, body: 2, roast: null, hoppy: 4, sourness: 0, fizz: null },
+  'wine-full': { sweetness: 1, acidity: 2, body: 3, tannin: 2, fruit: 4, oak: 2 },
+  'wine-partial': { sweetness: 1, acidity: 2, body: 3, tannin: null, fruit: 4, oak: null }
+};
+
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.state = Object.assign({}, this.state, { doorMsg: '' });
+    this.timer = null;
+  }
+  componentWillUnmount() { clearTimeout(this.timer); }
+  buzz(name) { try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(HAPTIC[name] || HAPTIC.tick); } catch (err) { /* no vibration */ } }
+  door(text) {
+    return (e) => {
+      if (e && e.preventDefault) e.preventDefault();
+      this.buzz('tick');
+      clearTimeout(this.timer);
+      this.setState({ doorMsg: 'Board note · ' + text });
+      this.timer = setTimeout(() => this.setState({ doorMsg: '' }), 1800);
+    };
+  }
+
+  renderVals() {
+    const st = this.props.start || 'beer-full';
+    const kind = st.startsWith('wine') ? 'wine' : 'beer';
+    const it = ITEMS[kind];
+    const loading = st === 'beer-loading';
+    const lv = LEVELS[st] || null;
+    const show = loading || lv !== null;
+    const rows = AXES[kind].map(([id, label, words]) => {
+      if (loading) return { cls: 'sk', label, aria: label + ', loading', word: '', cells: [0, 1, 2, 3, 4].map(() => ({ cls: '' })) };
+      const v = lv ? lv[id] : null;
+      if (v === null || v === undefined) {
+        return { cls: 'unk', label, aria: label + ', not known', word: 'Not known', cells: [0, 1, 2, 3, 4].map(() => ({ cls: '' })) };
+      }
+      return { cls: '', label, aria: label + ', ' + words[v] + ', ' + (v + 1) + ' of 5', word: words[v], cells: [0, 1, 2, 3, 4].map((k) => ({ cls: k <= v ? 'on' : '' })) };
+    });
+    return {
+      themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
+      spk: SPARKLE,
+      doorOn: !!this.state.doorMsg, doorMsg: this.state.doorMsg,
+      it: {
+        name: it.name, maker: it.maker, mark: it.mark, makerAria: it.maker + ', maker',
+        logText: 'All ' + it.logs + ' check-ins',
+        facts: it.facts.map(([label, val]) => ({ label, val }))
+      },
+      fl: { show, loading: loading ? 'true' : 'false', rows },
+      go: {
+        log: this.door('Your log · Cellars-Bottles'), scan: this.door('Scan a menu · Capture-Camera, Menu'),
+        maker: this.door(it.maker + ' · Cellars-Shelves'), edit: this.door('Edit details · Cellars-Bottles'),
+        back: this.door('Back · the cellar'), menu: this.door('More actions · Cellars-Bottles menu'),
+        tab: this.door('Tab bar · opens its tab')
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
