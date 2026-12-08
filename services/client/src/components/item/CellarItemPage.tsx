@@ -129,6 +129,14 @@ export async function CellarItemPage({
         createdAt: (bottle.createdAt as string | null) ?? null,
         location: bottle.location ?? null,
         isOwner: isCellarOwner(cellar, viewerId),
+        // F-199: a visitor's card names whose cellar it is.
+        owner:
+          cellar.createdBy == null
+            ? null
+            : {
+                displayName: cellar.createdBy.displayName ?? null,
+                avatarUrl: cellar.createdBy.avatarUrl ?? null,
+              },
         displayImage:
           bottle.displayImage === null || bottle.displayImage === undefined
             ? null

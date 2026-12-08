@@ -13,6 +13,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getViewerId } from "@/utilities/auth-server";
 import CellarItemsPage from "../page";
+import { offeredCellar } from "./offer";
 
 /**
  * F-28 (FI1-6, W1-12): ＋ on a cellar the viewer may not add to. The sheet's
@@ -44,7 +45,7 @@ export async function notYoursSheetFor(
   return notYours({
     cellarName: cellar.name,
     ownerName: owner,
-    own: own[0] ?? null,
+    own: offeredCellar(own),
     ...(type === undefined ? {} : { type }),
   });
 }

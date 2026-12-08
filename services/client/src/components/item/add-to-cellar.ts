@@ -3,11 +3,8 @@
  * data: its limits, which cellar it opens on, and its words. Plain module —
  * `add-photo.test.tsx` ("Add to cellar sheet words").
  */
+import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import {
-  type CapturePrefs,
-  defaultCellarId,
-} from "@/lib/capture/capture-prefs";
 
 /** A case is twelve; more than that at once is a typo, not a haul. */
 export const MAX_BOTTLES_AT_ONCE = 12;
@@ -79,19 +76,19 @@ export const vintageYear = (
 /**
  * Which cellar the sheet opens on (ITM-14, ITM-19): the cellar the page is
  * in, when it is one you can add to — so Add another lands beside the bottle
- * you are looking at — else the one used last, else the first. Only the
- * picker changes it after that.
+ * you are looking at — else your home cellar, else the first (FR-27, F-205:
+ * the last-used cellar is on no board). Only the picker changes it after
+ * that.
  */
 export const initialCellarId = (
   pageCellarId: string | null | undefined,
-  prefs: CapturePrefs,
-  cellars: readonly { readonly id: string }[],
+  cellars: readonly { readonly id: string; readonly home?: boolean }[],
 ): string | null =>
   pageCellarId !== null &&
   pageCellarId !== undefined &&
   cellars.some((cellar) => cellar.id === pageCellarId)
     ? pageCellarId
-    : defaultCellarId(null, prefs, cellars);
+    : defaultCaptureCellarId(cellars);
 
 /** The Undo toast's line: "Added to Home Cellar", "Added 3 beers to …". */
 export const addedMessage = (

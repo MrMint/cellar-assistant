@@ -510,6 +510,8 @@ export const shelfPager = (
       readonly href: string;
       readonly photoUrl: string | null;
       readonly photoPlaceholder: string | null;
+      /** ×N: how many identical bottles the tile stands for. */
+      readonly count?: number;
     }[];
   }[],
   at: { readonly itemId: string; readonly bottleId: string | null },
@@ -545,10 +547,17 @@ export const shelfPager = (
           photoPlaceholder: tile.photoPlaceholder,
         };
   };
-  // F-161 (W2-7): the shelf's own count noun, never "items".
+  // F-161 (W2-7): the shelf's own count noun, never "items". F-196: and
+  // its own count — bottles, not tiles: a ×2 tile is two bottles, so the
+  // total is the shelf's "27 bottles" and the place is this tile's first.
   const [one, many] = cellarNoun(tiles.map((tile) => tile.type));
+  const bottlesIn = (tile: { readonly count?: number }) =>
+    Math.max(1, tile.count ?? 1);
+  const total = tiles.reduce((sum, tile) => sum + bottlesIn(tile), 0);
+  const place =
+    tiles.slice(0, index).reduce((sum, tile) => sum + bottlesIn(tile), 0) + 1;
   return {
-    line: `${index + 1} of ${tiles.length} ${tiles.length === 1 ? one : many} · ${sortWord}`,
+    line: `${place} of ${total} ${total === 1 ? one : many} · ${sortWord}`,
     previous: stop(index - 1),
     next: stop(index + 1),
   };

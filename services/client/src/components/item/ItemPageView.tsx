@@ -38,6 +38,8 @@ export type SelectedBottle = YourBottle & {
   /** Creator or co-owner of its cellar: may pour, log from, delete it. */
   isOwner: boolean;
   displayImage: { url: string; placeholder: string | null } | null;
+  /** Its cellar's owner, for a visitor's "<name>'s <cellar>" (F-199). */
+  owner?: { displayName: string | null; avatarUrl: string | null } | null;
 };
 
 export type ItemPageViewProps = {
