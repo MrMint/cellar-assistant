@@ -35,7 +35,7 @@ interface BrandPickerProps {
   value: string;
   onChange: (brandName: string) => void;
   disabled?: boolean;
-  /** H-134: the field's label; "Brand" unless it names something else. */
+  /** H-134 / H-55: the field's label; "Maker" unless the type names it (L19). */
   label?: string;
 }
 
@@ -85,7 +85,7 @@ export function BrandPicker({
   value,
   onChange,
   disabled,
-  label = "Brand",
+  label = "Maker",
 }: BrandPickerProps) {
   const id = useId();
   const inputId = `${id}-input`;

@@ -15,7 +15,6 @@ import { isNotNil } from "ramda";
 import type { ReactNode } from "react";
 import { ICON_STROKE, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { BrandPlate } from "./BrandCard";
 import { BrandTypeChip, sentenceCase } from "./brand-type-display";
 
 export type BrandItem = {
@@ -105,9 +104,10 @@ export const BrandDetails = ({
             About
           </h2>
           <div className="flex items-start gap-3">
-            <div className="relative size-16 shrink-0 overflow-hidden rounded-md">
-              {isNotNil(brand.logo_url) ? (
-                // biome-ignore lint/performance/noImgElement: `logoUrl` is any producer's host, not routable through /_next/image.
+            {/* CEL-48: a real logo or nothing; no monogram plate here. */}
+            {isNotNil(brand.logo_url) && (
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-md">
+                {/* biome-ignore lint/performance/noImgElement: `logoUrl` is any producer's host, not routable through /_next/image. */}
                 <img
                   src={brand.logo_url}
                   loading="lazy"
@@ -115,10 +115,8 @@ export const BrandDetails = ({
                   alt={`${brand.name} logo`}
                   className="size-full object-contain"
                 />
-              ) : (
-                <BrandPlate name={brand.name} />
-              )}
-            </div>
+              </div>
+            )}
             <div className="flex min-w-0 flex-col gap-2">
               {isNotNil(brand.brand_type) && (
                 <div className="flex flex-wrap gap-2">

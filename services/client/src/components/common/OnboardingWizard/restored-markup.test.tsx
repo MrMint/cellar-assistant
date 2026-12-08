@@ -149,7 +149,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
   const labels = (html: string) =>
     [...html.matchAll(/<label[^>]*>([^<]*)/g)].map((match) => match[1]);
 
-  test("wine: old field order, Brand after Description, Barcode last, 'Add'", () => {
+  test("wine: old field order, Maker after Description, Barcode last, 'Add'", () => {
     const html = render(
       <OnboardingItemForm
         type="WINE"
@@ -162,7 +162,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
       "Name",
       "Vintage",
       "Description",
-      "Brand",
+      "Maker",
       "Style",
       "Variety",
       "Country",
