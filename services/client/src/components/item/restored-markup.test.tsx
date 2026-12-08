@@ -27,7 +27,6 @@ mock.module("next/navigation", () => ({
 const { ItemPageView } = await import("./ItemPageView");
 const { ItemForm } = await import("./ItemForm");
 const { ItemImage } = await import("./ItemImage");
-const { openTag } = await import("../../test-support/markup");
 
 const client = new Client({
   url: "http://test.invalid/graphql",

@@ -54,10 +54,15 @@ export async function CellarItemPage({
   type,
   cellarId,
   id,
+  from = null,
+  sort = null,
 }: {
   type: ApiItemType;
   cellarId: string;
   id: string;
+  /** MC-pager: the shelf a tile opened this from, and its order. */
+  from?: string | null;
+  sort?: string | null;
 }) {
   const data = await loadCellarItemPage(cellarId, id);
   const cellarResult = unwrapResult(data.cellar, "Cellar");
@@ -102,6 +107,8 @@ export async function CellarItemPage({
       type={type}
       itemId={bottle.item.id}
       parent={`/cellars/${cellarId}/items`}
+      from={from}
+      sort={sort}
       selected={{
         id: bottle.id,
         cellarId,

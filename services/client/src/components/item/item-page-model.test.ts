@@ -12,6 +12,7 @@ import {
   PRODUCER_TITLE,
   producerTitle,
   sentence,
+  shelfOrigin,
   shelfPager,
   tasteCells,
   type YourBottle,
@@ -447,5 +448,19 @@ describe("shelfPager (RSH-10, MC-pager)", () => {
       shelfPager(sections, { itemId: "zz", bottleId: "zz" }, link, "A–Z"),
       null,
     );
+  });
+});
+
+describe("shelfOrigin (MC-pager's ?from=&sort=)", () => {
+  test("one value each, else null", () => {
+    assert.deepEqual(shelfOrigin({ from: "c1", sort: "maker" }), {
+      from: "c1",
+      sort: "maker",
+    });
+    assert.deepEqual(shelfOrigin({ from: ["a", "b"], sort: "" }), {
+      from: null,
+      sort: null,
+    });
+    assert.deepEqual(shelfOrigin({}), { from: null, sort: null });
   });
 });

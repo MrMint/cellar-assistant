@@ -17,7 +17,7 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 import { itemViewFromFragment } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView, type SelectedBottle } from "./ItemPageView";
-import { type PagerStop, shelfPager } from "./item-page-model";
+import { type PagerStop, shelfOrigin, shelfPager } from "./item-page-model";
 import { loadItemPageData } from "./parts/load-item-page";
 
 /**
@@ -27,6 +27,13 @@ import { loadItemPageData } from "./parts/load-item-page";
 const loadItemPage = cache((type: ApiItemType, itemId: string) =>
   apiServerQuery(ItemPageQuery, { itemId, type }),
 );
+
+/** A route's `searchParams`, as Next hands them over. */
+export type RouteSearchParams = Promise<
+  Record<string, string | string[] | undefined>
+>;
+
+export { shelfOrigin };
 
 /** X21: the item's name as the document title; its type when unreadable. */
 export async function itemPageMetadata(

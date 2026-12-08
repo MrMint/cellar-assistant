@@ -561,3 +561,15 @@ export const makerLink = (
   producer === null
     ? null
     : { name: producer.name, href: `/makers/${producer.brandId}` };
+
+/**
+ * MC-pager: the shelf a tile link names (`?from=<cellarId>&sort=<sort>`),
+ * or nulls. Only a single, non-empty value counts.
+ */
+export const shelfOrigin = (
+  params: Record<string, string | string[] | undefined>,
+): { from: string | null; sort: string | null } => {
+  const one = (value: string | string[] | undefined) =>
+    typeof value === "string" && value !== "" ? value : null;
+  return { from: one(params.from), sort: one(params.sort) };
+};
