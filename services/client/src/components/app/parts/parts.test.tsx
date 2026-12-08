@@ -14,7 +14,7 @@ import { countLine } from "./CountStrip";
 import { parseDecimal } from "./Field";
 import { HistoryList, HistoryRow } from "./HistoryRow";
 import { BANDS, bandName, RankChip } from "./Rank";
-import { bandAt, bandStarts, indexAtFraction } from "./Scrubber";
+import { bandAt, bandStarts, indexAtFraction, Scrubber } from "./Scrubber";
 import { formatKitScore, PublicRating, Stars } from "./Stars";
 import { StatTile } from "./StatTile";
 
@@ -81,6 +81,17 @@ describe("Scrubber helpers", () => {
     assert.equal(indexAtFraction(5, 0.5), 2);
     assert.equal(indexAtFraction(5, 1), 4);
     assert.equal(indexAtFraction(0, 0.5), 0);
+  });
+  test("LST-5: the thumb is a round grip with no number; the rank is the value text", () => {
+    const m = html(
+      <Scrubber bands={bands} value={3} onValueChange={() => undefined} />,
+    );
+    const thumb =
+      /data-slot="scrubber-thumb"[^>]*>([\s\S]*?)<\/span><\/div>/.exec(m);
+    assert.ok(thumb, "no thumb");
+    assert.match(m, /data-slot="scrubber-thumb"[^>]*rounded-full/);
+    assert.doesNotMatch((thumb[1] ?? "").replace(/<[^>]*>/g, ""), /\d/);
+    assert.match(m, /aria-valuetext="#4, Good"/);
   });
 });
 
