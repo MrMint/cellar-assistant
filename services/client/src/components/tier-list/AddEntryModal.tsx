@@ -673,7 +673,7 @@ function CandidateList({
       <ul
         aria-label={heading ? undefined : label}
         aria-labelledby={heading ? headingId : undefined}
-        className="m-0 flex list-none flex-col divide-y divide-edge overflow-hidden rounded-md border border-edge bg-card p-0"
+        className="m-0 flex list-none flex-col p-0 [&>li+li]:border-edge [&>li+li]:border-t"
       >
         {rows.map((row) => {
           const key = candidateKey(row);
@@ -731,7 +731,8 @@ export function CandidateRow({
         onToggle(row);
       }}
       className={cn(
-        "flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors focus-visible:bg-raised enabled:hover:bg-raised enabled:active:bg-raised",
+        "flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2.5 text-left outline-none transition-colors focus-visible:bg-raised enabled:hover:bg-raised enabled:active:bg-raised",
+        picked && "bg-raised",
         busy && !onList && "opacity-60",
       )}
     >
@@ -748,7 +749,7 @@ export function CandidateRow({
         isRankedBand(band) && (
           <span
             data-slot="candidate-band"
-            className="t-cap flex shrink-0 items-center gap-1.5 text-ink-2"
+            className="t-micro flex shrink-0 items-center gap-1.5 text-ink-2"
           >
             <BandMarker band={band} className="h-4 w-1" />
             <span>{BAND_LABELS[band]}</span>
@@ -793,7 +794,7 @@ function CandidateThumb({ entityType }: { entityType: TierListEntityType }) {
       ) : (
         <TypeGlyph
           type={entryTypeOf(entityType) as ApiItemType}
-          className="size-5"
+          className="size-5 text-glyph"
         />
       )}
     </span>
