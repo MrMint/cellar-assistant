@@ -747,11 +747,11 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
       "menu_match",
       "label_decision",
     ]);
-    // L38: installed, but nothing has shipped yet.
+    // L38: installed; flavourbe ships flavour profiles, the rest have not shipped.
     expect(m.capabilities.aiCapabilities()).toMatchObject({
       menuScan: true,
       photoRouting: false,
-      flavourProfiles: false,
+      flavourProfiles: true,
       duplicateCheck: false,
     });
   });
@@ -822,7 +822,8 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
     expect(m.capabilities.aiCapabilities()).toEqual({
       ...NO_AI_CAPABILITIES,
       photoRouting: false,
-      flavourProfiles: false,
+      // flavourbe ships it (L38): the decider alone is enough.
+      flavourProfiles: true,
       duplicateCheck: false,
     });
   });

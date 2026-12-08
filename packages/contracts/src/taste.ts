@@ -18,6 +18,7 @@
  */
 import type { ActorDescriptor } from "./actors.ts";
 import type { Ctx } from "./ctx.ts";
+import type { PersonFlavourProfileDto } from "./flavour-profile.ts";
 import type { ItemRef, ItemType } from "./items.ts";
 
 /** Two scores agree when they are at most half a star apart. */
@@ -25,6 +26,12 @@ export const AGREEMENT_MAX_DIFFERENCE = 0.5;
 
 /** The minimum overlap N: below it, agreement is not shown (L30). */
 export const AGREEMENT_MIN_SHARED = 5;
+
+/**
+ * Decisions build, part F.5: a type's flavour lean needs at least this many
+ * rated items of that type with flavour profiles.
+ */
+export const FLAVOUR_LEAN_MIN_ITEMS = 8;
 
 /** Fewer ratings than this and there is no archetype, and no model call. */
 export const ARCHETYPE_MIN_RATINGS = 10;
@@ -117,6 +124,14 @@ export type TasteProfileDto = {
   /** One sentence. Deterministic unless `linePhrasedByAi`. */
   readonly line: string;
   readonly linePhrasedByAi: boolean;
+  /**
+   * Decisions build, part F: your lean per flavour axis, per type with at
+   * least {@link FLAVOUR_LEAN_MIN_ITEMS} rated items that have profiles;
+   * `null` when no type does. Deterministic arithmetic, no model call (L12).
+   * `TasteActor.profile` always sets it; optional only so a hand-built DTO
+   * from before part F (`services/api`'s tests) still type-checks.
+   */
+  readonly flavour?: PersonFlavourProfileDto | null;
 };
 
 export type TasteAgreementTypeDto = {

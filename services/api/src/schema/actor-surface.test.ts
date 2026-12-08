@@ -91,6 +91,10 @@ const PROJECT: Project = loadProject(
  * to expose, and those say so.
  */
 const NO_SURFACE: Readonly<Record<string, string>> = {
+  // until api lands Item.flavourProfile (H-2)
+  FlavourProfileActor:
+    "Decisions build part F: `compute` is delivered by the outbox; " +
+    "`profile` gets its field when api lands `Item.flavourProfile`.",
   OutboxActor:
     "§2.7 infrastructure. Nothing invokes it; the keep-alive its registry " +
     "entry declares, armed by the actors' boot(), runs it. A field to " +

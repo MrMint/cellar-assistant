@@ -52,7 +52,8 @@ export const FEATURE_SHIPPED: Readonly<
   Record<"photoRouting" | "flavourProfiles" | "duplicateCheck", boolean>
 > = {
   photoRouting: false,
-  flavourProfiles: false,
+  // flavourbe ships it (L38): table, actor, triggers and backfill are in.
+  flavourProfiles: true,
   duplicateCheck: false,
 };
 

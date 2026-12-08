@@ -61,6 +61,7 @@ import {
   EmbeddingActorDescriptor,
   FavoritesCollectionActorDescriptor,
   FileActorDescriptor,
+  FlavourProfileActorDescriptor,
   FriendsCollectionActorDescriptor,
   GeocodeActorDescriptor,
   GooglePlacesActorDescriptor,
@@ -118,6 +119,7 @@ import { DuplicatePlaceSearchActor } from "./duplicate-place-search-actor.ts";
 import { EmbeddingActor } from "./embedding-actor.ts";
 import { FavoritesCollectionActor } from "./favorites-collection-actor.ts";
 import { FileActor } from "./file-actor.ts";
+import { FlavourProfileActor } from "./flavour-profile-actor.ts";
 import { FriendsCollectionActor } from "./friends-collection-actor.ts";
 import { GeocodeActor } from "./geocode-actor.ts";
 import { GooglePlacesActor } from "./google-places-actor.ts";
@@ -380,4 +382,6 @@ export const ACTOR_REGISTRY: readonly RegistryEntry[] = [
   // counted per cellar, and `Item.unconfirmedFields`. Keyed by the viewer,
   // read-only, checked every turn.
   entry(DraftsCollectionActor, DraftsCollectionActorDescriptor),
+  // Decisions build part F (L32): one item's flavour profile, keyed like ItemActor.
+  entry(FlavourProfileActor, FlavourProfileActorDescriptor),
 ];
