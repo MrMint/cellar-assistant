@@ -315,6 +315,10 @@ describe("create place (restored)", () => {
     // The pin's line wraps to two lines rather than cutting the address.
     const pin = html.match(/<span[^>]*data-slot="pin-line"[^>]*>/)?.[0] ?? "";
     assert.match(pin, /line-clamp-2/);
+    // The board's off primary: raised, ink-2, with why above it.
+    assert.match(submit, /bg-raised/);
+    assert.doesNotMatch(submit, /bg-primary/);
+    assert.match(html, /data-slot="add-hint"[^>]*>Name it to add it</);
     assert.doesNotMatch(pin, /\btruncate\b/);
   });
 

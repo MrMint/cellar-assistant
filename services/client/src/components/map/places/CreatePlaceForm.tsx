@@ -1054,11 +1054,15 @@ export function CreatePlaceForm({
         </div>
 
         {/* Why Add is waiting, then Add here */}
-        {(checking || awaitingChoice) && (
-          <p className="t-body m-0 text-center text-ink-2">
+        {(checking || awaitingChoice || (!ready && !editing)) && (
+          <p data-slot="add-hint" className="t-body m-0 text-center text-ink-2">
             {awaitingChoice
               ? "Open it, or say it’s new"
-              : "Checking for it nearby"}
+              : checking
+                ? "Checking for it nearby"
+                : nameValue.trim() === ""
+                  ? "Name it to add it"
+                  : "Pick a kind to add it"}
           </p>
         )}
         <Button
@@ -1072,7 +1076,14 @@ export function CreatePlaceForm({
             if (loading) event.preventDefault();
           }}
           size="lg"
-          className="w-full"
+          // The board's off primary (B1): a `raised` fill with ink-2 words,
+          // not the teal at 40 %.
+          className={cn(
+            "w-full",
+            !ready &&
+              !loading &&
+              "bg-raised text-ink-2 aria-disabled:opacity-100",
+          )}
         >
           {loading && <Spinner aria-hidden />}
           {loading

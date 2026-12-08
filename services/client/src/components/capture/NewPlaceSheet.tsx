@@ -246,7 +246,12 @@ export function NewPlaceSheet({
               says what is missing; busy at full strength, and a second tap
               while it saves does nothing. */}
           <Button
-            className="flex-1"
+            className={cn(
+              "flex-1",
+              !saving &&
+                (name.trim() === "" || category === null) &&
+                "bg-raised text-ink-2 aria-disabled:opacity-100",
+            )}
             onClick={() => {
               if (!saving) void submit();
             }}

@@ -22,11 +22,12 @@ export type AddableCellar = {
   readonly itemCount?: number;
 };
 
-/** A picker row's meta line: "27 items" (ADD-58). */
-export const cellarMeta = (cellar: AddableCellar): string | null =>
-  cellar.itemCount === undefined
-    ? null
-    : `${cellar.itemCount} ${cellar.itemCount === 1 ? "item" : "items"}`;
+/** A picker row's meta line: "27 items", or "Empty" (ADD-58). */
+export const cellarMeta = (cellar: AddableCellar): string | null => {
+  if (cellar.itemCount === undefined) return null;
+  if (cellar.itemCount === 0) return "Empty";
+  return `${cellar.itemCount} ${cellar.itemCount === 1 ? "item" : "items"}`;
+};
 
 /**
  * The kit's `row-pick` mark (ADD-58): a 22 px radio, a 1.5 px `ink-3` ring
