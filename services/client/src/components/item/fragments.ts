@@ -88,6 +88,7 @@ export const ItemPageItemFragment = graphql(
     ...ItemAttributes
     isFavorite
     isWantToTry
+    unconfirmedFields
     friendsScore {
       average
       count
@@ -235,15 +236,16 @@ export const ItemPageRecipesFragment = graphql(`
 `);
 
 /**
- * X09 "Your bottles": the viewer's own bottles of the item still in their
- * cellars, open first, with each one's cellar named. 50 is a literal (see the
+ * X09 "Your bottles": the viewer's own bottles of the item, `status: ALL`
+ * (still in the cellar, open first, then finished ones, so a finished row
+ * offers Put back: H5-44), with each one's cellar named. 50 is a literal (see the
  * module doc on pricing); a person with more than fifty bottles of one item
  * sees "showing 50 of N" (`totalCount` is exact).
  */
 export const ItemPageBottlesFragment = graphql(`
   fragment ItemPageBottles on Item {
     __typename
-    myBottles(first: 50) {
+    myBottles(first: 50, status: ALL) {
       totalCount
       edges {
         node {
@@ -255,6 +257,7 @@ export const ItemPageBottlesFragment = graphql(`
           percentageRemaining
           levelBeforeEmpty
           createdAt
+          location
           cellar {
             __typename
             id
@@ -293,6 +296,7 @@ export const ItemPageQuery = graphql(
             name
             createdById
             coOwnerIds
+            itemCount
           }
         }
       }
@@ -377,6 +381,7 @@ export const CellarItemPageQuery = graphql(
           emptyAt
           percentageRemaining
           createdAt
+          location
           displayImageId
           displayImage {
             __typename
@@ -558,6 +563,7 @@ export const AddableCellarsPageQuery = graphql(
             name
             createdById
             coOwnerIds
+            itemCount
           }
         }
       }

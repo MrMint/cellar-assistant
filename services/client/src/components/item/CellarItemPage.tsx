@@ -109,6 +109,10 @@ export async function CellarItemPage({
         openAt: (bottle.openAt as string | null) ?? null,
         emptyAt: (bottle.emptyAt as string | null) ?? null,
         percentageRemaining: bottle.percentageRemaining,
+        // H5-40/H5-44: the delete sheet's "Sealed · <date>", the row's
+        // "Added <date> · <place>".
+        createdAt: (bottle.createdAt as string | null) ?? null,
+        location: bottle.location ?? null,
         isOwner: isCellarOwner(cellar, viewerId),
         displayImage:
           bottle.displayImage === null || bottle.displayImage === undefined

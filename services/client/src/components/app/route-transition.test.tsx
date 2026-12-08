@@ -116,15 +116,7 @@ function CellarPage() {
 /** The bottle page's hero. */
 function BottlePage() {
   return (
-    <ItemHero
-      itemId="item-1"
-      type="WINE"
-      name="Barolo"
-      isFavorite={false}
-      producer={null}
-      subtitle={[]}
-      picture={<div />}
-    />
+    <ItemHero name="Barolo" meta="" picture={<div />} />
   );
 }
 

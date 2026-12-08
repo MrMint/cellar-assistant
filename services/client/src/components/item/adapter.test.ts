@@ -11,6 +11,7 @@ import {
   heldBackNote,
   isCellarOwner,
   itemCharacteristics,
+  itemMetaPhrases,
   itemPlateStyle,
   itemShareUrl,
   itemSubtitlePhrases,
@@ -620,6 +621,45 @@ describe("Your bottles keep the level a finish kept (F-150, H-125)", () => {
         ["b-1", 40],
         ["b-2", null],
       ],
+    );
+  });
+});
+
+describe("itemMetaPhrases (CEL-69, ITM-65: one meta line, year · style · strength)", () => {
+  test("wine: year, variety, strength — no country or region", () => {
+    assert.deepEqual(
+      itemMetaPhrases("WINE", {
+        vintage: "2019-01-01",
+        variety: "ZINFANDEL",
+        region: "Sonoma",
+        alcoholContentPercentage: 14.5,
+      }),
+      ["2019", "Zinfandel", "14.5%"],
+    );
+  });
+
+  test("a wine with no vintage reads NV (D21)", () => {
+    assert.deepEqual(itemMetaPhrases("WINE", { vintage: null }), ["NV"]);
+  });
+
+  test("tea: year and '<category> tea' in sentence case", () => {
+    assert.deepEqual(
+      itemMetaPhrases("TEA", {
+        vintage: "2026",
+        category: "GREEN",
+        form: "LOOSE_LEAF",
+      }),
+      ["2026", "Green tea"],
+    );
+  });
+
+  test("beer: style and strength", () => {
+    assert.deepEqual(
+      itemMetaPhrases("BEER", {
+        beerStyle: "GEUZE",
+        alcoholContentPercentage: 6,
+      }),
+      ["Geuze", "6%"],
     );
   });
 });
