@@ -40,6 +40,8 @@ export type SelectedBottle = YourBottle & {
   displayImage: { url: string; placeholder: string | null } | null;
   /** Its cellar's owner, for a visitor's "<name>'s <cellar>" (F-199). */
   owner?: { displayName: string | null; avatarUrl: string | null } | null;
+  /** Live sealed bottles of this item in its cellar (F-208): "2 sealed". */
+  sealedHere?: number | null;
 };
 
 export type ItemPageViewProps = {

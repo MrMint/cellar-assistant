@@ -40,6 +40,28 @@ describe("VisitorBottle (F-199)", () => {
     assert.match(html, /Sealed/);
   });
 
+  test("counts the cellar's sealed bottles of the item (F-208)", () => {
+    const html = (sealedHere: number) =>
+      renderToStaticMarkup(
+        <VisitorBottle itemType="WINE" bottle={{ ...bottle, sealedHere }} />,
+      );
+    assert.match(html(2), />2 sealed</);
+    assert.match(html(1), />Sealed</);
+    const open = renderToStaticMarkup(
+      <VisitorBottle
+        itemType="WINE"
+        bottle={{
+          ...bottle,
+          openAt: "2026-11-03T12:00:00Z",
+          percentageRemaining: 70,
+          sealedHere: 2,
+        }}
+      />,
+    );
+    assert.doesNotMatch(open, /sealed/);
+    assert.match(open, /70% left/);
+  });
+
   test("without an owner name, the cellar alone", () => {
     assert.equal(visitorCellarName(null, "Home Cellar"), "Home Cellar");
     assert.equal(visitorCellarName(null, null), "Their cellar");

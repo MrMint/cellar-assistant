@@ -387,15 +387,15 @@ describe("the strip's foot and marks (FI1-4)", () => {
   });
 });
 
-describe("one camera-off steps list (H5-17)", () => {
-  test("the photo sheet's steps are the camera's, in the board's words", async () => {
+describe("one photo-denied steps list (H5-17, H5-191)", () => {
+  test("the photo request's steps are Add photo's, in the Bottles board's words", async () => {
     await mount(<CameraHelpSteps onDone={() => {}} />);
     const steps = [
       ...container.querySelectorAll('[data-slot="camera-help-steps"] li'),
     ].map((li) => li.textContent?.replace(/^\d/, "").trim());
     assert.deepEqual(steps, [
-      "Open Settings, then Apps",
-      "Tap Safari, then Camera",
+      "Open Settings on this phone",
+      "Apps › Safari › Camera",
       "Choose Allow",
     ]);
   });

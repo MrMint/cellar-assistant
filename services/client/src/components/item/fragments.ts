@@ -389,6 +389,7 @@ export const CellarItemPageQuery = graphql(
           percentageRemaining
           createdAt
           location
+          sealedHere
           displayImageId
           displayImage {
             __typename
@@ -426,6 +427,12 @@ export const CellarBottleForQuery = graphql(
       ... on Cellar {
         id
         bottleFor(itemId: $itemId, type: $type) {
+          __typename
+          id
+        }
+        createdById
+        coOwnerIds
+        firstLiveBottleFor(itemId: $itemId, type: $type) {
           __typename
           id
         }
