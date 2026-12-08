@@ -395,3 +395,85 @@ Cost $0.0104 for 140 profiles; p50 169 ms.
 low end of each pair is all null). **All four checks pass at a 0.4 floor**;
 0.3 fails check 4. On a five-level scale the top level rarely holds half the
 probability for a real item.
+
+### P11 · tea (`p11-tea.ts`, teaprobe)
+
+The question: can tea's mean blank axes fall under 3 of 7 at the unchanged
+0.4 null floor, with the L12 checks still passing? **Yes, by wording alone**
+(variant `tea1`), though with a thin margin.
+
+- **Why the backfill read 5.10 of 7.** Of the 449 teas in the lead's stack
+  database, **439 are e2e fixtures** (`E2 Jasmine mx2d…`, `pwmx2dajpd ranked a`):
+  invented names with nothing to know them by, which check 4 *wants* blank.
+  Only 5 are real teas (Dragonwell, Yame Sencha, Castleton Darjeeling, Anxi
+  Tieguanyin, Yunnan Sheng Pu-erh), and those averaged 4.4 blank in the
+  backfill. The 5.10 mostly measures the test data, not tea.
+- **Set.** `fixtures/p11-tea-set.jsonl`: 60 real teas, 10 each of green, black,
+  oolong, white, pu-erh and herbal, including the 5 real ones from the
+  database (the rest of the database had nothing usable). Each row carries
+  name, category, country and region and no description, as the real
+  catalogue teas have none; the input is `embeddingTextFor` over that row,
+  exactly the text the actor sends. Plus 10 invented names with no details.
+  Every real tea called twice, invented teas once. No photo: none of the real
+  teas has one, so the image-free variant (3) is what was measured throughout.
+- **Variants.** `v1` is lexicon v1 as the actor asks it. `tea1` keeps the axis
+  ids and five levels and the v1 question frame, and rewords each axis and its
+  levels in a tea drinker's words. `tea2` (tea words plus the tea's kind and
+  origin stated in the question) and `frame` (its control) were written but
+  not run: the brief stops at the first variant that meets the goal.
+
+| Variant | Mean blank of 7 | strength | bitterness | sweetness | floral | grassy | earthy | roast | 1. direction (4) | 3. repeat | 4. invented blank | $ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| v1 | 3.32 | 30.0% | 28.3% | 51.7% | 56.7% | 53.3% | 80.0% | 31.7% | 4/4 | 100% of 420 | 88.6% of 70 | 0.0101 |
+| **tea1** | **2.53** | 13.3% | 30.0% | 35.0% | 55.0% | 46.7% | 56.7% | 16.7% | 4/4 | 100% of 420 | 94.3% of 70 | 0.0119 |
+
+Check 2 (bitterness vs IBU) has no tea analogue and is skipped. Direction
+under `tea1`: green grassy 3.50 vs black 0.00; roasted oolongs and hojicha
+roast 3.25 vs green 0.29; pu-erh earthy 4.00 vs green 0.00; black strength 2.89
+vs white 0.78. By category, `tea1` leaves green 2.30, black 2.70, oolong 2.50,
+white 2.40, pu-erh 3.20 and herbal 2.10 blank.
+
+**Caveat: the margin is thin.** The decider spreads a five-level score over
+neighbouring levels, so answered axes sit just over the floor: under `tea1`,
+103 of 268 answered axes have p in [0.40, 0.45). A floor of 0.45 would leave
+4.25 blank (v1 4.68). Floral and earthy stay blank on over half the teas, and
+Dragonwell's grassy is still blank (p 0.37). The gain is real (3.32 → 2.53,
+every check still passing) but a small shift in the model's calibration could
+undo it.
+
+Proposed tea axis block for a lexicon v2 (ids, order and level count as v1):
+
+```ts
+TEA: [
+  axis("strength", "Strength and body of the brewed cup", [
+    "Very light and delicate", "Light", "Medium-bodied", "Full and brisk", "Very strong and malty",
+  ]),
+  axis("bitterness", "Bitterness and astringency (the drying grip on the tongue)", [
+    "Smooth, no bitterness or astringency", "Slightly brisk", "Noticeably brisk or astringent",
+    "Bitter and astringent", "Very bitter and mouth-drying",
+  ]),
+  axis("sweetness", "Natural sweetness in the cup (honey, fruit, sweet aftertaste)", [
+    "Not sweet", "A faint sweetness", "Gently sweet", "Sweet", "Very sweet",
+  ]),
+  axis("floral", "Floral or fragrant aroma (orchid, jasmine, muscatel, blossom)", [
+    "No floral aroma", "A faint floral note", "Some floral fragrance", "Clearly floral", "Intensely perfumed",
+  ]),
+  axis("grassy", "Fresh green, vegetal taste (cut grass, spinach, seaweed, steamed greens)", [
+    "Not vegetal at all", "A hint of fresh green", "Somewhat vegetal", "Clearly grassy and vegetal",
+    "Intensely grassy, like seaweed or spinach",
+  ]),
+  axis("earthy", "Earthy, woody or aged character (forest floor, damp wood, leather, mushroom)", [
+    "Not earthy", "A hint of wood or earth", "Somewhat earthy or woody", "Clearly earthy",
+    "Deeply earthy, like forest floor",
+  ]),
+  axis("roast", "Roasted, toasty or smoky character from firing (charcoal, toasted grain, smoke)", [
+    "Fresh, not roasted", "A light toastiness", "Toasty", "Clearly roasted", "Heavily roasted or smoky",
+  ]),
+],
+```
+
+The actor's question frame (`flavourQuestions`) is unchanged: it renders
+`${label} of this tea, as it usually tastes. …`. These labels are phrases
+rather than single words, so the UI's axis names would need their own short
+label (for example the v1 words) if the lexicon's `label` doubles as the
+display name. Run cost for the probe: $0.0220.
