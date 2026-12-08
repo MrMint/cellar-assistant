@@ -11,7 +11,11 @@ import {
 } from "@/components/app/icons";
 import { PRESS_CLASS, pressFeedback } from "@/components/app/overlays/press";
 import { QrCode } from "@/components/app/overlays/QrCode";
-import { copyLink, useCanShare } from "@/components/app/overlays/ShareSheet";
+import {
+  copyLink,
+  QR_CARD_CLASS,
+  useCanShare,
+} from "@/components/app/overlays/ShareSheet";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -246,7 +250,7 @@ export function ItemShareSheet({
           <QrCode
             value={url}
             label={`QR code for ${itemName}`}
-            className="mx-auto w-54 max-w-full"
+            className={QR_CARD_CLASS}
           />
         ) : (
           open && (

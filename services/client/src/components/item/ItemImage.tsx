@@ -85,8 +85,9 @@ export const ItemImage = ({
 
   // With a photo the tile is a picture and the chip is the control (CEL-78:
   // the board's "Update photo" on the hero), so a tap on the photo itself
-  // does nothing unexpected. With none the whole tile is the "Add photo"
-  // plate (CEL-67), drawn by `fallback`.
+  // does nothing unexpected. With none, or one that failed to load (W2-4),
+  // the whole tile is the "Add photo" plate (CEL-67), drawn by `fallback`:
+  // it must say "Add photo", or a tap on it is a surprise.
   return (
     <>
       {hasImage ? (
@@ -119,6 +120,10 @@ export const ItemImage = ({
         open={open}
         onClose={() => setOpen(false)}
         onCapture={handleEdit}
+        // The display photo is the item's public picture (Cellars-Bottles
+        // camera, display mode): `attachItemImage(isPublic: true)`.
+        title="Display photo"
+        audience="everyone"
       />
     </>
   );

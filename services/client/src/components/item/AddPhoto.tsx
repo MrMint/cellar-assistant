@@ -1,114 +1,236 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { PhotoLibrary, Warning } from "@/components/app/icons";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dialog as DialogPrimitive } from "radix-ui";
+import { type ReactNode, useRef, useState } from "react";
+import { IconButton } from "@/components/app/IconButton";
+import {
+  Close,
+  Lock,
+  PhotoLibrary,
+  Public,
+  Warning,
+} from "@/components/app/icons";
+import { useOverlayLayer } from "@/components/app/overlays/layers";
+import { CaptureCamera } from "@/components/capture/CaptureCamera";
+import {
+  CaptureHeader,
+  CaptureScope,
+} from "@/components/capture/CaptureChrome";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { describeUploadBlockers } from "@/lib/api/files";
+import { feedback } from "@/lib/feedback";
 import { dataUrlToFile } from "@/lib/items/data-url";
-import { CameraCapture } from "../common/CameraCapture";
-import { LoadingButton } from "./LoadingButton";
 
-/** The dialog's title, as the old modal had it. */
-const TITLE = "Set a new display image";
+/**
+ * Who sees the photo (Cellars-Bottles camera pill): the display photo is the
+ * item's public picture, "Photo of this bottle" a private one.
+ */
+export type PhotoAudience = "everyone" | "you";
+
+/** The pill's words for each audience. */
+export const AUDIENCE_WORDS: Record<PhotoAudience, string> = {
+  everyone: "Everyone sees it",
+  you: "Only you see it",
+};
 
 export type AddPhotoProps = {
   open: boolean;
   onClose: () => void;
+  /** Saves the photo; a throw is the camera's "Couldn’t save it". */
   onCapture: (image: File) => Promise<void>;
-  /** The dialog's title; the display-image one by default. */
+  /** The camera's title: "Photo of this bottle" by default. */
   title?: string;
+  /**
+   * Who will see it, for the pill over the picture. "you" by default: a
+   * caller that saves a public photo says so.
+   */
+  audience?: PhotoAudience;
 };
 
 /**
- * `82450ad1:src/components/item/AddPhoto.tsx`, restored: the "Set a new
- * display image" modal around the live `CameraCapture` viewfinder
- * (react-webcam), as the old one was.
- *
- * Two substitutions:
- *
- * - The old modal handed `CameraCapture`'s base64 data URL to a server
- *   action. Uploads now go browser → presigned PUT → `verifyUpload`
- *   (`lib/api/files.ts`), which wants a `File`, so the capture is decoded in
- *   the browser (`lib/items/data-url`) and never leaves it as base64.
- * - Under the viewfinder there is a file input, which the old modal did not
- *   have: a desktop with no webcam, or a camera permission refused, would
- *   otherwise leave the dialog spinning with no way to set a photo. The
- *   upload's error, which the old modal dropped, is shown.
+ * Add photo (Cellars-Bottles `photo`, `photo-denied`, `photo-failed`; FI2-1):
+ * the full-screen camera, not a sheet. It is the capture camera's own parts
+ * (`CaptureScope`, `CaptureHeader`, `CaptureCamera`) under a title bar of
+ * close, title and the library, so the stream, the light, the first ask and
+ * the camera-off frame with "How to turn it on" are the ones /add has.
+ * Mounted only while open: a closed camera holds no stream.
  */
 export const AddPhotoModal = ({
   open,
   onClose,
   onCapture,
-  title = TITLE,
-}: AddPhotoProps) => (
-  <ResponsiveDialog
-    open={open}
-    onOpenChange={(next) => {
-      if (!next) onClose();
-    }}
-    title={title}
-  >
-    {/* Mounted only while open: a closed dialog holds no camera stream. */}
-    {open && <AddPhotoBody onCapture={onCapture} showTitle={false} />}
-  </ResponsiveDialog>
-);
+  title = "Photo of this bottle",
+  audience = "you",
+}: AddPhotoProps) => {
+  // Back closes it; Radix answers its own Escape.
+  useOverlayLayer(open, onClose);
+  return (
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          data-slot="add-photo"
+          aria-describedby={undefined}
+          className="fixed inset-0 z-50 overflow-y-auto bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none"
+        >
+          {open && (
+            <AddPhotoCamera
+              title={
+                <DialogPrimitive.Title asChild>
+                  <span className="truncate">{title}</span>
+                </DialogPrimitive.Title>
+              }
+              audience={audience}
+              onClose={onClose}
+              onCapture={onCapture}
+            />
+          )}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+};
+
+/** Where the save stands: nothing yet, saving, or refused with its words. */
+type SaveState =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "failed"; message: string };
 
 /**
- * The dialog's title and body, apart from the modal around them: a modal
- * renders through a portal that a static render never mounts, so this is the
- * part a markup test can reach without stubbing the dialog primitive. Mounted
- * only while the modal is open, so its state starts fresh each time. Inside
- * `AddPhotoModal` the sheet draws the title (`showTitle={false}` here), so it
- * is not read twice.
+ * The camera itself, apart from the dialog around it, so a static render
+ * reaches it. One library control, in the title bar (ITM-22: no second
+ * "Choose a photo" under the picture); a refused save says "Couldn’t save
+ * it" with Try again, which sends the same photo again.
  */
-export const AddPhotoBody = ({
+export const AddPhotoCamera = ({
+  title,
+  audience,
+  onClose,
   onCapture,
-  showTitle = true,
-}: Pick<AddPhotoProps, "onCapture"> & { showTitle?: boolean }) => {
+}: {
+  title: ReactNode;
+  audience: PhotoAudience;
+  onClose: () => void;
+  onCapture: (image: File) => Promise<void>;
+}) => {
   const input = useRef<HTMLInputElement | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const last = useRef<File | null>(null);
+  const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const blockers = describeUploadBlockers();
+  const blocked = blockers.length > 0;
+  const busy = save.kind === "saving";
 
   const upload = async (file: File) => {
-    setBusy(true);
-    setError(null);
+    if (busy || blocked) return;
+    last.current = file;
+    setSave({ kind: "saving" });
     try {
       await onCapture(file);
+      setSave({ kind: "idle" });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Upload failed.");
-    } finally {
-      setBusy(false);
+      feedback("refuse");
+      setSave({
+        kind: "failed",
+        message: cause instanceof Error ? cause.message : "Upload failed.",
+      });
     }
   };
 
-  const onCameraCapture = (dataUrl: string) => {
-    if (busy) return;
-    const file = dataUrlToFile(dataUrl, `display-${Date.now()}.jpg`);
+  const onShot = (dataUrl: string) => {
+    const file = dataUrlToFile(dataUrl, `photo-${Date.now()}.jpg`);
     if (file === null) {
-      setError("The camera returned no picture. Try again.");
+      setSave({
+        kind: "failed",
+        message: "The camera returned no picture. Try again.",
+      });
       return;
     }
     void upload(file);
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      {showTitle && <h2 className="t-title">{TITLE}</h2>}
-      {blockers.length === 0 && (
-        <CameraCapture onCapture={onCameraCapture} showLibrary={false} />
+  const AudienceGlyph = audience === "everyone" ? Public : Lock;
+  const stage = blocked ? (
+    <div
+      data-slot="photo-stage"
+      className="flex flex-col gap-1 rounded-lg bg-card p-3"
+    >
+      {blockers.map((blocker) => (
+        <p key={blocker} className="t-cap flex items-start gap-1.5 text-ink-2">
+          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {blocker}
+        </p>
+      ))}
+    </div>
+  ) : save.kind === "saving" ? (
+    <div
+      data-slot="photo-stage"
+      role="status"
+      className="flex items-center gap-2 rounded-lg bg-card p-3"
+    >
+      <Spinner aria-hidden className="size-4 text-ink-2" />
+      <span className="t-cap text-ink">Saving</span>
+    </div>
+  ) : save.kind === "failed" ? (
+    <div
+      data-slot="photo-stage"
+      role="alert"
+      className="flex items-center gap-3 rounded-lg bg-card p-3"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="t-cap flex items-center gap-1.5 text-danger">
+          <Warning aria-hidden className="size-3.5 shrink-0" />
+          Couldn’t save it
+        </span>
+        <span className="t-cap text-ink-2">{save.message}</span>
+      </div>
+      {last.current !== null && (
+        <Button
+          variant="outline"
+          onClick={() => {
+            const file = last.current;
+            if (file !== null) void upload(file);
+          }}
+        >
+          Try again
+        </Button>
       )}
-      <LoadingButton
-        variant="outline"
-        loading={busy}
-        disabled={blockers.length > 0}
-        onClick={() => input.current?.click()}
-      >
-        {!busy && <PhotoLibrary aria-hidden />}
-        Choose a photo
-      </LoadingButton>
+    </div>
+  ) : undefined;
+
+  return (
+    <CaptureScope slot="add-photo-camera" className="flex min-h-full flex-col">
+      <CaptureHeader
+        leading={
+          <IconButton
+            aria-label="Close the camera"
+            variant="ghost"
+            className="-ml-2 shrink-0"
+            onClick={onClose}
+          >
+            <Close />
+          </IconButton>
+        }
+        title={title}
+        trailing={
+          <IconButton
+            aria-label="Choose from your photos"
+            variant="ghost"
+            className="-mr-2 shrink-0"
+            aria-disabled={busy || blocked || undefined}
+            onClick={() => {
+              if (!busy && !blocked) input.current?.click();
+            }}
+          >
+            <PhotoLibrary />
+          </IconButton>
+        }
+      />
       <input
         ref={input}
         type="file"
@@ -120,60 +242,23 @@ export const AddPhotoBody = ({
           if (file !== undefined) void upload(file);
         }}
       />
-      {blockers.map((blocker) => (
-        <p key={blocker} className="t-cap flex items-start gap-1.5 text-ink-2">
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {blocker}
-        </p>
-      ))}
-      {error !== null && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-    </div>
+      <CaptureCamera
+        onCapture={onShot}
+        library={false}
+        shutterLabel="Take the photo"
+        dimShutter={busy || blocked}
+        overlay={
+          <p
+            data-slot="photo-audience"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-glass px-3 t-cap font-semibold text-on-glass"
+          >
+            <AudienceGlyph aria-hidden className="size-4" />
+            {AUDIENCE_WORDS[audience]}
+          </p>
+        }
+        footer={stage}
+        className="mx-auto w-full max-w-[600px]"
+      />
+    </CaptureScope>
   );
 };
-
-/**
- * L02 — the re-buy card's line. It promises only what Add photo keeps: a
- * private photo of the item, on your own gallery (CR-8). Nothing reads a
- * price or a date from it, and it never becomes the bottle's picture.
- */
-export const REBUY_PHOTO_BODY =
-  "Snap its label or receipt to keep a private photo of it.";
-
-/**
- * L02 — the re-buy card (the DrinkSoon board): "Another <name> added" and
- * the line above, with [Add photo] [Not now]. The title comes from
- * `rebuyOffer`.
- */
-export const RebuyPhotoOffer = ({
-  title,
-  onAddPhoto,
-  onDismiss,
-}: {
-  title: string;
-  onAddPhoto: () => void;
-  onDismiss: () => void;
-}) => (
-  <div data-slot="rebuy-photo" className="flex flex-col gap-4">
-    <div className="flex items-start gap-3">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-surface-2 text-ink-2">
-        <PhotoLibrary aria-hidden />
-      </span>
-      <div className="flex flex-col gap-0.5">
-        <p className="t-head text-ink-1">{title}</p>
-        <p className="t-cap text-ink-2">{REBUY_PHOTO_BODY}</p>
-      </div>
-    </div>
-    <div className="flex gap-2">
-      <Button className="flex-1" onClick={onAddPhoto}>
-        Add photo
-      </Button>
-      <Button className="flex-1" variant="ghost" onClick={onDismiss}>
-        Not now
-      </Button>
-    </div>
-  </div>
-);
