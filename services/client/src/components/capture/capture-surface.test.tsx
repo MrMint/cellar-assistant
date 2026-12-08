@@ -558,3 +558,28 @@ describe("CaptureSurface offline (W1-2, FR-5)", () => {
     }
   });
 });
+
+describe("a cellar's own add page (FI1-17)", () => {
+  test("keeps the mode row; the bottle goes to that cellar, no picker", async () => {
+    await render(
+      <CaptureSurface
+        type="WINE"
+        typeExplicit
+        pinned={{
+          cellarId: "c1",
+          cellarName: "Home Cellar",
+          chooseType: false,
+        }}
+        closeHref="/cellars/c1"
+      />,
+    );
+    await settle();
+    assert.ok(
+      document.querySelector('[aria-label="What are you capturing?"]'),
+      "the mode row",
+    );
+    assert.equal(checkedMode(), "Label");
+    assert.equal(document.querySelector('[aria-haspopup="listbox"]'), null);
+    assert.match(document.body.textContent ?? "", /Home Cellar/);
+  });
+});

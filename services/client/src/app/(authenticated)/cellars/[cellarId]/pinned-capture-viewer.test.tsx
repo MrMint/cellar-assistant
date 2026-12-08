@@ -45,12 +45,8 @@ mock.module("@/components/cellar/adapter", () => ({
 mock.module("@/components/cellar/AddItemClient", () => ({
   AddItemClient: () => null,
 }));
-mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
-  ItemOnboarding: () => null,
-}));
-mock.module("@/components/capture/CaptureChrome", () => ({
-  CaptureClose: () => null,
-  CaptureScope: () => null,
+mock.module("@/components/capture/CaptureSurface", () => ({
+  CaptureSurface: () => null,
 }));
 
 const { PinnedCellarCapture } = await import(

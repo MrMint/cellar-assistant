@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { AddItemClient } from "@/components/cellar/AddItemClient";
 import { canAddToCellar } from "@/components/cellar/adapter";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { CellarCardFragment, CellarHeaderQuery } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
@@ -10,7 +9,7 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { getViewerId } from "@/utilities/auth-server";
 import { loadAddableCellars } from "./addable-cellars";
-import { CaptureClose, CaptureScope } from "./CaptureChrome";
+import { CaptureSurface } from "./CaptureSurface";
 import { CaptureCellarOwnerQuery } from "./queries";
 import { NotYoursSheet } from "./which-one/NotYoursSheet";
 import { notYours } from "./which-one/not-yours";
@@ -96,21 +95,15 @@ export async function PinnedCellarCapture({
       </>
     );
   }
-  // ADD-29/H5-10: the camera fills the viewport to its foot in both themes
-  // (no white band under the dock in light), dark while it has a picture.
+  // FI1-17/H5-69: the same camera as ＋'s, mode row and all, filed into
+  // this cellar; `CaptureSurface` is the dark, full-height scope.
   return (
-    <CaptureScope slot="pinned-capture" className="-m-4 min-h-dvh p-4">
-      <div className="mx-auto w-full max-w-[600px]">
-        <ItemOnboarding
-          type={type}
-          typeExplicit={typeExplicit}
-          chooseType={chooseType}
-          cellarId={cellarId}
-          cellarName={cellar.name}
-          resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
-          leading={<CaptureClose fallbackHref={`/cellars/${cellarId}`} />}
-        />
-      </div>
-    </CaptureScope>
+    <CaptureSurface
+      type={type}
+      typeExplicit={typeExplicit}
+      pinned={{ cellarId, cellarName: cellar.name, chooseType }}
+      closeHref={`/cellars/${cellarId}`}
+      resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
+    />
   );
 }

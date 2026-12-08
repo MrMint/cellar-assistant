@@ -46,6 +46,15 @@ export type CaptureSurfaceProps = {
    * back-label camera open. Without a draft to resume it asks nothing.
    */
   openBackLabel?: boolean;
+  /**
+   * FI1-17: a cellar's own add page (`PinnedCellarCapture`). The bottle goes
+   * to this cellar (no picker: the board's pinned camera has none), and the
+   * mode row stays, as the board draws it. `chooseType`: `/items/add`, the
+   * type picked on the page; else the route's type is fixed.
+   */
+  pinned?: { cellarId: string; cellarName: string; chooseType: boolean };
+  /** Close's way back on a cold open (a pinned cellar's page). */
+  closeHref?: string;
 };
 
 type Resolved = { mode: CaptureMode; photo?: string };
@@ -82,6 +91,8 @@ export function CaptureSurface({
   contextPlace,
   retryFileId,
   openBackLabel = false,
+  pinned,
+  closeHref,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
   // HOM-52: the `At <place>` chip's ×, for this visit (every mode).
@@ -110,7 +121,7 @@ export function CaptureSurface({
     setRun((n) => n + 1);
   };
 
-  const leading = <CaptureClose />;
+  const leading = <CaptureClose fallbackHref={closeHref} />;
 
   if (resolved === null) {
     return (
@@ -151,8 +162,13 @@ export function CaptureSurface({
                 key={run}
                 type={type}
                 typeExplicit={typeExplicit}
-                chooseType
-                cellars={cellars}
+                {...(pinned === undefined
+                  ? { chooseType: true, cellars }
+                  : {
+                      chooseType: pinned.chooseType,
+                      cellarId: pinned.cellarId,
+                      cellarName: pinned.cellarName,
+                    })}
                 resumeId={run === 0 ? resumeId : undefined}
                 resumeCellarId={run === 0 ? resumeCellarId : undefined}
                 retryFileId={run === 0 ? retryFileId : undefined}
