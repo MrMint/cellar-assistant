@@ -8,11 +8,15 @@ import {
   addedTodayOf,
   arrange,
   bottlesLabel,
+  cellarNoun,
   filterBottles,
+  kindsHeld,
+  kindsLine,
   type ListBottle,
   letterOf,
   lettersOf,
   listSortOf,
+  makerHitOf,
   needsDetailsLabel,
   noMatchTitle,
   OTHERS,
@@ -25,6 +29,7 @@ import {
   sortBottles,
   stripCounts,
   withoutMaker,
+  withoutViewerNotes,
 } from "./model";
 
 let n = 0;
@@ -284,5 +289,75 @@ describe("words", () => {
       addedTodayOf([a, b, c, d], now).map((x) => x.name),
       ["Noon", "Morning"],
     );
+  });
+});
+
+describe("fix-shelfb: search, header and counts", () => {
+  test("F-161: one noun, bottles or bags, never items", () => {
+    assert.deepEqual(cellarNoun(["COFFEE", "TEA"]), ["bag", "bags"]);
+    assert.deepEqual(cellarNoun(["BEER", "WINE"]), ["bottle", "bottles"]);
+    assert.deepEqual(cellarNoun([]), ["bottle", "bottles"]);
+    assert.equal(bottlesLabel(24, false, cellarNoun(["COFFEE"])), "24 bags");
+    assert.equal(
+      shelfCountLine({
+        count: 24,
+        open: 0,
+        status: "in-cellar",
+        noun: cellarNoun(["TEA"]),
+      }),
+      "24 bags",
+    );
+    assert.deepEqual(kindsHeld({ wine: 3, coffee: 0, beer: 1, tea: null }), [
+      "BEER",
+      "WINE",
+    ]);
+    assert.deepEqual(kindsHeld(null), []);
+  });
+
+  test("F-157/F-158: a search keeps the open count and adds '· N match'", () => {
+    const line = (over: Partial<Parameters<typeof shelfCountLine>[0]>) =>
+      shelfCountLine({ count: 28, open: 6, status: "in-cellar", ...over });
+    assert.equal(line({ match: 1 }), "28 bottles · 6 open · 1 match");
+    assert.equal(line({ match: null }), "28 bottles · 6 open");
+    assert.equal(line({ open: 0, match: 2 }), "28 bottles · 2 match");
+    assert.equal(line({ match: 0 }), "28 bottles · 6 open");
+  });
+
+  test("F-157: the no-match words take the cellar's shared unit, else item", () => {
+    assert.equal(
+      noMatchTitle("zzqx", ["WINE", "SAKE"]),
+      "No bottle matches “zzqx”",
+    );
+    assert.equal(noMatchTitle("zzqx", ["COFFEE"]), "No bag matches “zzqx”");
+    assert.equal(
+      noMatchTitle("zzqx", ["BEER", "WINE"]),
+      "No item matches “zzqx”",
+    );
+  });
+
+  test("F-158: one maker named by the search leads with its row", () => {
+    const a = bottle({ type: "WINE", maker: "Ålto Estate", makerId: "m1" });
+    const b = bottle({ type: "WINE", maker: "Ålto Estate", makerId: "m1" });
+    const c = bottle({ type: "BEER", maker: "Other Brewing", makerId: "m2" });
+    assert.deepEqual(makerHitOf([a, b, c], "alto"), {
+      name: "Ålto Estate",
+      line: "2 wines",
+      href: "/makers/m1",
+    });
+    // Under three letters, no maker matched, or two: no row.
+    assert.equal(makerHitOf([a, c], "al"), null);
+    assert.equal(makerHitOf([a, c], "zzz"), null);
+    const d = bottle({ maker: "Alto Two", makerId: "m3" });
+    assert.equal(makerHitOf([a, d], "alto"), null);
+    assert.equal(kindsLine({ BEER: 3, SAKE: 1 }), "3 beers · 1 sake");
+  });
+
+  test("H5-111: a friend's shelf drops the viewer's own notes", () => {
+    const mine = bottle({ note: "My words", noteDate: "2026-01-01" });
+    const [seen] = withoutViewerNotes([mine]);
+    assert.equal(seen?.note, null);
+    assert.equal(seen?.noteDate, null);
+    const plain = [bottle({})];
+    assert.equal(withoutViewerNotes(plain), plain);
   });
 });

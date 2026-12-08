@@ -8,6 +8,7 @@ import { EditCellarClient } from "@/components/cellar/EditCellarClient";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser, getViewerId } from "@/utilities/auth-server";
+import { CellarsIndex } from "../../(list)/CellarsIndex";
 import { CellarEditQuery } from "./query";
 
 /**
@@ -80,9 +81,11 @@ export default async function EditCellar({
   const coOwners = cellar.coOwners.edges.map((edge) => edge.node);
   const viewer = await viewerProfile(viewerId, cellar.createdById, coOwners);
 
+  // F-162 (FI2-30): the sheet opens over the Cellars index, as the board
+  // draws it, not over an empty page. The index carries its own h1.
   return (
-    <div className="flex flex-col gap-4">
-      {bar}
+    <>
+      <CellarsIndex />
       <EditCellarClient
         cellar={{
           id: cellar.id,
@@ -93,10 +96,11 @@ export default async function EditCellar({
           coOwners,
           itemCount: cellar.itemCount,
           finishedCount: cellar.finishedCount,
+          itemCounts: cellar.itemCounts,
         }}
         viewer={viewer}
       />
-    </div>
+    </>
   );
 }
 

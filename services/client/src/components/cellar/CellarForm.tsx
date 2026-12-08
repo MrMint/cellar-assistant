@@ -12,12 +12,19 @@ import {
 import { useMutation, useQuery } from "urql";
 import { CellarEditQuery } from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
 import { ChevronLeft } from "@/components/app/icons";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
-import { formatCount } from "@/components/cellar/list/model";
+import {
+  bottlesLabel,
+  cellarNoun,
+  type KindCounts,
+  kindsHeld,
+} from "@/components/cellar/list/model";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { DeleteCellarButton } from "@/components/cellar-api/DeleteCellarButton";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -74,11 +81,15 @@ export const PRIVACY_OPTIONS = [
   note: string;
 }[];
 
-/** The count under Edit's title (CEL-17): "27 items", or "Empty". */
-export const cellarCountLine = (itemCount: number): string =>
-  itemCount <= 0
-    ? "Empty"
-    : `${formatCount(itemCount)} ${itemCount === 1 ? "item" : "items"}`;
+/**
+ * The count under Edit's title (CEL-17): "27 bottles", "24 bags", or
+ * "Empty" — the cellar's one noun, as the index and the shelf count it
+ * (F-161, W2-7), never "items".
+ */
+export const cellarCountLine = (
+  itemCount: number,
+  types: readonly ApiItemType[] = [],
+): string => bottlesLabel(Math.max(0, itemCount), false, cellarNoun(types));
 
 /** The primary's words (D20): busy keeps its fill and reads "Saving". */
 export const cellarPrimaryLabel = (editing: boolean, busy: boolean): string =>
@@ -418,6 +429,17 @@ export function NewCellarSheet({
   );
 }
 
+/**
+ * H5-125: Make cellar closes the sheet, then opens the new shelf. The
+ * sheet's close takes its history entry back off a tick later (Back, as a
+ * browser pops); a push made before that lands on the sheet's entry and is
+ * popped with it, leaving you on the index. So the push waits for the pop.
+ */
+export const openAfterClose = (close: () => void, open: () => void): void => {
+  close();
+  afterHistorySettles(open);
+};
+
 function NewCellarBody({
   onClose,
   onCreated,
@@ -442,9 +464,10 @@ function NewCellarBody({
             onCreated(id);
             return;
           }
-          onClose();
-          navigate.push(`/cellars/${id}/items`);
-          router.refresh();
+          openAfterClose(onClose, () => {
+            navigate.push(`/cellars/${id}/items`);
+            router.refresh();
+          });
         }}
         onCancel={onClose}
       />
@@ -464,6 +487,8 @@ export type CellarEditData = {
   coOwners: readonly Profile[];
   itemCount: number;
   finishedCount: number;
+  /** Bottles per kind, for the count's noun (F-161). */
+  itemCounts?: KindCounts | null;
 };
 
 /**
@@ -503,7 +528,13 @@ export function EditCellarBody({
       {friends.failure !== null && <ApiError error={friends.failure} />}
       <CellarForm
         id={cellar.id}
-        head={{ title: cellar.name, count: cellarCountLine(cellar.itemCount) }}
+        head={{
+          title: cellar.name,
+          count: cellarCountLine(
+            cellar.itemCount,
+            kindsHeld(cellar.itemCounts ?? null),
+          ),
+        }}
         defaults={{
           name: cellar.name,
           privacy: cellar.privacy,
