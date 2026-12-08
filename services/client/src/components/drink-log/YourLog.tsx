@@ -2,17 +2,24 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
-import { Cocktail, Delete, Edit, ICON_STROKE } from "@/components/app/icons";
+import {
+  ChevronDown,
+  Cocktail,
+  Delete,
+  Edit,
+  ICON_STROKE,
+} from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { useItemActions } from "@/components/item/ItemActions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type FragmentOf, readFragment } from "@/lib/api/graphql";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
+import { type FragmentOf, graphql, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -32,6 +39,101 @@ import {
   RestoreDrinkLogMutation,
 } from "./queries";
 import { useDrinkLogFeedback } from "./useDrinkLogFeedback";
+
+/**
+ * O-8 / F-119: what "Friends' check-ins" reads — the item's check-ins any
+ * scope can show, your friends, and who you are; `friendCheckIns` keeps your
+ * friends' own and drops yours and anyone else's (a stranger's entry seen
+ * only through a cellar). At most 100 of each are read.
+ */
+export const ItemFriendsCheckInsQuery = graphql(
+  `
+  query ItemFriendsCheckIns($type: ItemType!, $itemId: ID!) {
+    me {
+      __typename
+      id
+    }
+    myFriends(first: 100) {
+      __typename
+      ... on FriendConnection {
+        edges {
+          node {
+            user {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+    item(type: $type, id: $itemId) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          checkIns(first: 100, scope: ALL) {
+            edges {
+              node {
+                ...DrinkLogEntry
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [DrinkLogEntryFragment, ActorErrorFieldsFragment],
+);
+
+/** One friend's check-in, as the Friends' check-ins row draws it. */
+export type FriendCheckInRow = {
+  id: string;
+  name: string;
+  initials: string;
+  score: number | null;
+  createdAt: string;
+  withYou: boolean;
+  placeName: string | null;
+};
+
+const initialsOf = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter((part) => part !== "")
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "?";
+
+/**
+ * Friends only (Q-92): an entry about a friend — not yours, not a
+ * stranger's — newest first, as the read returns them.
+ */
+export const friendCheckIns = (
+  nodes: readonly FragmentOf<typeof DrinkLogEntryFragment>[],
+  friendIds: ReadonlySet<string>,
+  viewerId: string | null,
+): FriendCheckInRow[] =>
+  nodes.flatMap((node) => {
+    const entry = readFragment(DrinkLogEntryFragment, node);
+    if (entry.isMine || !friendIds.has(entry.userId)) return [];
+    const name = entry.user?.displayName ?? "A friend";
+    const place = entry.place;
+    return [
+      {
+        id: entry.id,
+        name,
+        initials: initialsOf(name),
+        score: entry.score,
+        createdAt: entry.createdAt as string,
+        withYou: viewerId !== null && entry.companionIds.includes(viewerId),
+        placeName: place === null ? null : (place.displayName ?? place.name),
+      },
+    ];
+  });
 
 /** The newest this many are read; the section says when there are more. */
 const SHOWN = 20;
@@ -273,6 +375,7 @@ export function YourLog({
             </>
           )}
         </div>
+        <FriendsCheckIns subject={subject} version={logVersion} />
       </section>
 
       <LogDrinkSheet
@@ -368,6 +471,16 @@ function LogEntry({ row, onMore }: { row: DrinkLogRow; onMore?: () => void }) {
     placeName: row.placeName,
   });
   const scored = row.score !== null;
+  // The board's "Rated": stars and nothing else — no note, place, company,
+  // tags or photo (Cellars-Pour `your-log`).
+  const rated =
+    scored &&
+    row.note === null &&
+    row.placeName === null &&
+    row.companionCount === 0 &&
+    row.companionNames.length === 0 &&
+    row.tags.length === 0 &&
+    row.photoUrl === null;
   const what =
     row.score === null
       ? "Checked in"
@@ -380,7 +493,7 @@ function LogEntry({ row, onMore }: { row: DrinkLogRow; onMore?: () => void }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {scored ? (
           <p className="t-head m-0 flex items-center gap-2 text-ink">
-            {row.note === null && <span>Rated</span>}
+            {rated && <span>Rated</span>}
             <Stars value={row.score} size="sm" />
             <span className="tabular">{formatKitScore(row.score ?? 0)}</span>
           </p>
@@ -412,6 +525,152 @@ function LogEntry({ row, onMore }: { row: DrinkLogRow; onMore?: () => void }) {
           className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
         />
       )}
+    </li>
+  );
+}
+
+/**
+ * O-8 / F-119 (Cellars-Pour `friends-log`): one collapsed row under Your log
+ * — up to three faces, "Friends' check-ins", their names, the count and a
+ * caret — that opens in place to one row per check-in: the face, the name,
+ * the friend's stars in ink-2 (never gold) and "Sep 26 · with you · <place>".
+ * Nothing is drawn until a friend has checked in.
+ */
+function FriendsCheckIns({
+  subject,
+  version,
+}: {
+  subject: LogSubject;
+  version: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const [{ data }, reexecute] = useQuery({
+    query: ItemFriendsCheckInsQuery,
+    variables: { type: subject.itemType, itemId: subject.itemId },
+  });
+  const seen = useRef(version);
+  useEffect(() => {
+    if (version === seen.current) return;
+    seen.current = version;
+    reexecute({ requestPolicy: "network-only" });
+  }, [version, reexecute]);
+  const listId = useId();
+
+  const friends = unwrapResult(data?.myFriends, "FriendConnection");
+  const item = unwrapResult(data?.item, "QueryItemSuccess");
+  if (!friends.ok || !item.ok) return null;
+  const rows = friendCheckIns(
+    item.data.data.checkIns.edges.map((edge) => edge.node),
+    new Set(friends.data.edges.map((edge) => edge.node.user.id)),
+    data?.me?.id ?? null,
+  );
+  if (rows.length === 0) return null;
+
+  const people = Array.from(
+    new Map(rows.map((row) => [row.name, row])).values(),
+  );
+  const names = people.map((row) => row.name).join(", ");
+  const count = `${rows.length} ${rows.length === 1 ? "check-in" : "check-ins"}`;
+  return (
+    <div
+      data-slot="friends-log"
+      className="mt-1 flex min-w-0 flex-col overflow-hidden rounded-lg bg-surface-1"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`Friends’ check-ins: ${names}, ${count}`}
+        onClick={() => {
+          feedback("press");
+          setOpen((was) => !was);
+        }}
+        className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-raised"
+      >
+        <span aria-hidden className="flex shrink-0">
+          {people.slice(0, 3).map((row, index) => (
+            <Face
+              key={row.name}
+              initials={row.initials}
+              className={cn("ring-2 ring-surface-1", index > 0 && "-ml-1.5")}
+            />
+          ))}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-head truncate text-ink">Friends’ check-ins</span>
+          <span className="t-cap truncate text-ink-3">{names}</span>
+        </span>
+        <span aria-hidden className="t-head tabular shrink-0 text-ink-2">
+          {rows.length}
+        </span>
+        <ChevronDown
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className={cn(
+            "size-5 shrink-0 text-ink-3 transition-transform duration-(--ca-dur-short) ease-standard",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {open && (
+        <ul
+          id={listId}
+          aria-label="Friends’ check-ins, newest first"
+          className="m-0 flex list-none flex-col p-0"
+        >
+          {rows.map((row) => (
+            <FriendCheckInEntry key={row.id} row={row} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Face({
+  initials,
+  className,
+}: {
+  initials: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "t-micro flex size-8 shrink-0 items-center justify-center rounded-full border border-edge bg-raised text-ink-3",
+        className,
+      )}
+    >
+      {initials}
+    </span>
+  );
+}
+
+function FriendCheckInEntry({ row }: { row: FriendCheckInRow }) {
+  const date = useLogDate(row.createdAt);
+  const meta = [date, row.withYou ? "with you" : null, row.placeName]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" · ");
+  return (
+    <li className="flex min-h-14 items-center gap-3 border-rule border-t px-4 py-2">
+      <span aria-hidden>
+        <Face initials={row.initials} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="t-head truncate text-ink">{row.name}</span>
+          {row.score !== null && (
+            <span
+              role="img"
+              aria-label={`${formatKitScore(row.score)} stars`}
+              className="t-cap tabular shrink-0 text-ink-2"
+            >
+              ★ {formatKitScore(row.score)}
+            </span>
+          )}
+        </span>
+        <span className="t-cap tabular truncate text-ink-3">{meta}</span>
+      </span>
     </li>
   );
 }
