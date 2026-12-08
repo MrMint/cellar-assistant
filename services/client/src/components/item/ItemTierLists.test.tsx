@@ -66,8 +66,9 @@ afterEach(() => {
 });
 
 const rankRow = () =>
-  document.querySelector('[data-slot="rank-row"]')?.getAttribute("aria-label") ??
-  "";
+  document
+    .querySelector('[data-slot="rank-row"]')
+    ?.getAttribute("aria-label") ?? "";
 
 describe("Your rank from a list's link (F-124)", () => {
   test("?list= names the list; blank or absent names none", () => {

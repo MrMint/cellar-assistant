@@ -254,7 +254,10 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(you, /Your rating.*<time dateTime="2026-11-03T12:00:00Z">/s);
     // F-118 (W2-8): the dot is its own spaced span, not a leading space
     // the inline-flex link collapses into "Your rating· Nov 3".
-    assert.match(you, /Your rating<span aria-hidden="true" class="mx-1[^"]*">·<\/span>/s);
+    assert.match(
+      you,
+      /Your rating<span aria-hidden="true" class="mx-1[^"]*">·<\/span>/s,
+    );
     assert.doesNotMatch(you, /> · </);
   });
 

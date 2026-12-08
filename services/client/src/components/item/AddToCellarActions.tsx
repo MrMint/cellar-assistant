@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
+import { EmptyState } from "@/components/app/EmptyState";
 import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
@@ -10,7 +11,6 @@ import {
   ChevronRight,
   Decrease,
 } from "@/components/app/icons";
-import { EmptyState } from "@/components/app/EmptyState";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";

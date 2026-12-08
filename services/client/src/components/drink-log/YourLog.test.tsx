@@ -238,7 +238,16 @@ describe("YourLog", () => {
       entry({ id: "b", score: null, note: null }),
       // Cellars-Pour `your-log`: a place (or company, tags, a photo) is
       // something said, so the row is its stars, not "Rated".
-      entry({ id: "c", ...bare, place: { __typename: "Place", id: "p1", name: "corner", displayName: "The Corner Bar" } }),
+      entry({
+        id: "c",
+        ...bare,
+        place: {
+          __typename: "Place",
+          id: "p1",
+          name: "corner",
+          displayName: "The Corner Bar",
+        },
+      }),
     ]);
     const rows = [
       ...container.querySelectorAll('[data-slot="drink-log-entry"]'),
