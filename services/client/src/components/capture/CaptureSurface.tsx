@@ -41,6 +41,8 @@ export type CaptureSurfaceProps = {
   contextPlace?: { id: string; name: string };
   /** `?retry=<file id>`: read a failed draft's stored label again. */
   retryFileId?: string;
+  /** `?replaces=<draft id>` (F-178): the failed draft a Retake replaces. */
+  replaces?: string;
   /**
    * `?back=1` beside `?draft=` (H5-5): the resumed draft opens with its
    * back-label camera open. Without a draft to resume it asks nothing.
@@ -90,6 +92,7 @@ export function CaptureSurface({
   photoToken,
   contextPlace,
   retryFileId,
+  replaces,
   openBackLabel = false,
   pinned,
   closeHref,
@@ -172,6 +175,7 @@ export function CaptureSurface({
                 resumeId={run === 0 ? resumeId : undefined}
                 resumeCellarId={run === 0 ? resumeCellarId : undefined}
                 retryFileId={run === 0 ? retryFileId : undefined}
+                replaces={run === 0 ? replaces : undefined}
                 leading={leading}
                 modeRow={modeRow}
                 initialPhoto={resolved.photo}

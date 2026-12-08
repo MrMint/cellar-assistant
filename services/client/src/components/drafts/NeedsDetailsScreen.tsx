@@ -22,7 +22,11 @@ import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { FinishOneSheet } from "./FinishOneSheet";
+import {
+  blockedWords,
+  type DraftCellar,
+  FinishOneSheet,
+} from "./FinishOneSheet";
 import { MenuGlyph } from "./glyphs";
 import type { LoadedDraft } from "./load";
 import {
@@ -33,7 +37,6 @@ import {
   type Edits,
   type FinishPlan,
   finishPlan,
-  hasEdits,
   type MenuMatch,
   menuMatchHref,
   menuMatchTitle,
@@ -91,9 +94,21 @@ const useMountedNow = (): number | null => {
   return now;
 };
 
-/** The camera, for `Retake` and `Add an item`: into the draft's cellar. */
-const cameraHref = (cellarId: string | null | undefined): string =>
-  cellarId ? `/add?cellar=${encodeURIComponent(cellarId)}` : "/add";
+/**
+ * The camera, for `Retake` and `Add an item`: into the draft's cellar. A
+ * retake names the draft it `replaces`; the camera drops that draft once the
+ * new shot exists (F-178), so closing it without a shot keeps the draft.
+ */
+export const cameraHref = (
+  cellarId: string | null | undefined,
+  replaces?: string,
+): string => {
+  const query = new URLSearchParams();
+  if (cellarId) query.set("cellar", cellarId);
+  if (replaces !== undefined) query.set("replaces", replaces);
+  const search = query.toString();
+  return search === "" ? "/add" : `/add?${search}`;
+};
 
 const ROW_BODY =
   "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left outline-none focus-visible:bg-raised";
@@ -114,6 +129,7 @@ const VERB =
  */
 export function NeedsDetailsScreen({
   cellar,
+  cellars = [],
   count: initialCount,
   drafts,
   endCursor,
@@ -121,6 +137,8 @@ export function NeedsDetailsScreen({
   menuMatches = [],
 }: {
   cellar: { id: string; name: string } | null;
+  /** The viewer's cellars a draft can go into (the sheet's `Adding to`). */
+  cellars?: readonly DraftCellar[];
   count: number;
   drafts: readonly LoadedDraft[];
   endCursor: string | null;
@@ -280,13 +298,7 @@ export function NeedsDetailsScreen({
     const plan = finishPlan(row.draft, edits);
     if (!plan.complete) {
       feedback("refuse");
-      setError(
-        plan.needs.includes("name")
-          ? "Give it a name."
-          : plan.needs.includes("style")
-            ? "Pick a style."
-            : "Add the vintage, or No vintage.",
-      );
+      setError(blockedWords(plan.needs));
       setOpenId(row.draft.id);
       return;
     }
@@ -298,56 +310,12 @@ export function NeedsDetailsScreen({
 
   /**
    * `Finish later`, or the sheet closed any other way: the draft stays in To
-   * finish. What was typed is kept (`saveDraft`); with nothing typed, nothing
-   * is sent.
+   * finish as it is. The sheet has no form (F-177, RA-2), and its Kind and
+   * `Adding to` choices are written when they are made, so nothing is sent.
    */
-  const later = async (row: Row, edits: Edits) => {
-    if (!hasEdits(edits)) {
-      setOpenId(null);
-      setError(null);
-      return;
-    }
-    const plan = finishPlan(row.draft, edits);
-    setSaving(true);
-    setError(null);
-    const result = await runSave({
-      input: { onboardingId: row.draft.id, ...plan.save },
-    });
-    setSaving(false);
-    const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
-    if (!saved.ok) {
-      feedback("refuse");
-      setError(
-        saved.error.code === "TRANSPORT"
-          ? "Not saved. Offline · changes wait."
-          : "Not saved. Try again.",
-      );
-      return;
-    }
-    const node = saved.data;
-    const updated = rowWith(
-      {
-        id: node.id,
-        itemType: node.itemType,
-        cellarId: node.cellarId ?? null,
-        displayName: node.displayName ?? null,
-        displayMaker: node.displayMaker ?? null,
-        draftFields: node.draftFields,
-        confirmedFields: node.confirmedFields,
-        vintageAnswer: node.vintageAnswer,
-        imageId: node.imageId ?? null,
-        reason: row.draft.reason ?? null,
-        // W-8: the row keeps its place; it moves only on the next visit.
-        updatedAt: row.draft.updatedAt ?? null,
-      },
-      row.imageUrl,
-    );
-    setRows((current) =>
-      current.map((r) => (r.draft.id === row.draft.id ? updated : r)),
-    );
+  const later = () => {
     setOpenId(null);
-    // Already on To finish, so the toast has no View (`finishLaterToast`).
-    notify("Kept in To finish", { id: SAVE_TOAST });
+    setError(null);
   };
 
   /**
@@ -362,17 +330,35 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * F-4 / C-1: the kind picked in `What is it?`. It is written at once
-   * (`saveDraft` with `itemType`, which ends `UNKNOWN_KIND`), so Add files it
-   * as that kind; then the draft sheet asks what is left.
+   * F-4 / C-1: the kind picked in `What is it?`, or a Kind chip in the draft
+   * sheet (F-177). It is written at once (`saveDraft` with `itemType`, which
+   * ends `UNKNOWN_KIND`), so Add files it as that kind; then the draft sheet
+   * shows it.
    */
-  const pickKind = async (row: Row, kind: ApiItemType) => {
+  const pickKind = (row: Row, kind: ApiItemType) => {
     setKindId(null);
+    return rewrite(row, { itemType: kind });
+  };
+
+  /** F-177: the sheet's `Adding to` moves the draft to another cellar. */
+  const moveTo = (row: Row, cellarId: string) => rewrite(row, { cellarId });
+
+  /** Write the draft's kind or cellar now, and keep its sheet open. */
+  const rewrite = async (
+    row: Row,
+    patch: { itemType?: ApiItemType; cellarId?: string },
+  ) => {
     setError(null);
+    const kind = patch.itemType ?? row.draft.itemType;
     const plan = finishPlan({ ...row.draft, itemType: kind }, {});
     setSaving(true);
     const result = await runSave({
-      input: { onboardingId: row.draft.id, ...plan.save, itemType: kind },
+      input: {
+        onboardingId: row.draft.id,
+        ...plan.save,
+        ...(patch.cellarId === undefined ? {} : { cellarId: patch.cellarId }),
+        ...(patch.itemType === undefined ? {} : { itemType: patch.itemType }),
+      },
     });
     setSaving(false);
     const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
@@ -410,17 +396,14 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * F-5 (W1-6): `Retake` goes back to the camera, into the draft's cellar,
-   * and the failed read leaves the list (Add-bottle `finVm`: the run is
-   * dropped). Only the owner's own draft is ever discarded (the server's
-   * check).
+   * F-5 (W1-6): `Retake` goes back to the camera, into the draft's cellar.
+   * F-178 (no surprise): nothing is dropped on the tap. The camera is told
+   * which draft the shot `replaces`, and discards it only once that shot
+   * exists; closing the camera without one keeps the failed draft listed.
    */
   const retake = (row: Row) => {
     feedback("press");
-    void runDiscard({ onboardingId: row.draft.id });
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-    setCount((n) => Math.max(0, n - 1));
-    navigate.push(cameraHref(row.draft.cellarId));
+    navigate.push(cameraHref(row.draft.cellarId, row.draft.id));
   };
 
   const [morePage] = useQuery({
@@ -670,19 +653,29 @@ export function NeedsDetailsScreen({
 
       <FinishOneSheet
         row={openRow}
+        cellars={
+          cellar === null || cellars.some((c) => c.id === cellar.id)
+            ? cellars
+            : [cellar, ...cellars]
+        }
         saving={saving}
         error={error}
         onAdd={(row, edits) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) add(target, edits);
         }}
-        onLater={(row, edits) => {
-          const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) void later(target, edits);
-        }}
+        onLater={later}
         onDelete={(row) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) discard(target);
+        }}
+        onKind={(row, kind) => {
+          const target = rows.find((r) => r.draft.id === row.draft.id);
+          if (target !== undefined) void pickKind(target, kind);
+        }}
+        onCellar={(row, cellarId) => {
+          const target = rows.find((r) => r.draft.id === row.draft.id);
+          if (target !== undefined) void moveTo(target, cellarId);
         }}
       />
     </Page>
