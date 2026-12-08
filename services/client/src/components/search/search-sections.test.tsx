@@ -35,7 +35,7 @@ const rows = (prefix: string, n: number) =>
 
 const items: Model = {
   section: "items",
-  label: "Drinks",
+  label: "Items",
   rows: rows("Item", 8),
   total: 200,
   totalIsLowerBound: true,
@@ -59,13 +59,13 @@ describe("SearchSections", () => {
       />,
     );
     const text = textOf(html);
-    assert.match(text, /Drinks\s*200\+/);
+    assert.match(text, /Items\s*200\+/);
     assert.match(text, /Makers\s*2/);
     assert.match(text, /Item 2/);
     // The fourth to sixth rows are there from md only; the seventh never.
     assert.match(
       html,
-      /<li class="[^"]*max-md:hidden[^"]*"><div data-search-row="Item3"/,
+      /<li class="[^"]*max-md:hidden[^"]*">(?:<div class="contents">)?<div data-search-row="Item3"/,
     );
     assert.doesNotMatch(text, /Item 6/);
     assert.match(html, /href="\/search\?q=red&amp;in=items"/);
@@ -121,7 +121,7 @@ describe("SearchSections", () => {
     const text = textOf(html);
     assert.match(text, /Item 7/);
     assert.doesNotMatch(text, /Brand 0/);
-    assert.match(html, /aria-current="page"[^>]*>Drinks</);
+    assert.match(html, /aria-current="page"[^>]*>Items</);
     assert.match(html, /href="\/search\?q=red"/);
   });
 
@@ -154,7 +154,7 @@ describe("SearchSections", () => {
         semanticSearch={null}
       />,
     );
-    assert.match(textOf(html), /No people match “zzz”/);
+    assert.match(textOf(html), /No people called “zzz”/);
     assert.match(html, /href="\/search\?q=zzz"[^>]*>Search all</);
   });
 
@@ -168,8 +168,10 @@ describe("SearchSections", () => {
       />,
     );
     const text = textOf(html);
-    assert.match(text, /Nothing matches “sotol”/);
-    assert.match(text, /Add “sotol”/);
+    // HOM-46: the board's words, its line, and "Add it" as the primary.
+    assert.match(text, /Nothing called “sotol”/);
+    assert.match(text, /Not in your items, places or lists\./);
+    assert.match(text, /Add it/);
     assert.match(html, /href="\/add\?name=sotol"/);
     assert.equal(html.match(/<a /g)?.length, 1);
   });
@@ -185,8 +187,10 @@ describe("SearchSections", () => {
       />,
     );
     const text = textOf(html);
-    assert.match(text, /Search isn(?:'|&#x27;)t answering/);
-    assert.doesNotMatch(text, /Nothing matches/);
+    // Shell-Home "Search, error".
+    assert.match(text, /Couldn(?:'|&#x27;)t search/);
+    assert.match(text, /Check the connection, then try again\./);
+    assert.doesNotMatch(text, /Nothing called/);
     assert.match(text, /Try again/);
     assert.doesNotMatch(html, /href="\/add/);
 
@@ -202,7 +206,7 @@ describe("SearchSections", () => {
       ),
     );
     assert.match(opened, /Couldn(?:'|&#x27;)t search people/);
-    assert.doesNotMatch(opened, /No people match/);
+    assert.doesNotMatch(opened, /No people called/);
   });
 
   test("a section that failed while others answered gets one row", () => {
@@ -232,9 +236,9 @@ describe("SearchSections", () => {
       />,
     );
     const text = textOf(html);
-    assert.match(text, /Couldn(?:'|&#x27;)t search drinks/);
+    assert.match(text, /Couldn(?:'|&#x27;)t search items/);
     assert.match(text, /Try again/);
-    assert.doesNotMatch(text, /Nothing matches/);
+    assert.doesNotMatch(text, /Nothing called/);
     assert.doesNotMatch(html, /href="\/add/);
   });
 
@@ -311,7 +315,7 @@ describe("SearchSections", () => {
           },
           {
             section: "items",
-            label: "Drinks",
+            label: "Items",
             total: 1,
             totalIsLowerBound: false,
             rows: [
@@ -336,7 +340,85 @@ describe("SearchSections", () => {
     assert.match(text, /Cancel request/);
     assert.match(text, /Wants to be friends/);
     assert.match(text, /Accept/);
-    assert.match(text, /4\.5/);
+    // The stars name the score for a screen reader.
+    assert.match(html, /role="img"[^>]*aria-label="[^"]*4\.5/);
+  });
+});
+
+describe("phase 5B (J-33): the board's rows and chips", () => {
+  test("HOM-42, WALK-24: one grouped card a kind, no outline, rows that keep inside it", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="red"
+        sections={[items]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    const card = html.match(/<ul data-search-section="items" class="([^"]*)"/);
+    assert.ok(card, "the kind's rows are one list");
+    assert.match(card[1] ?? "", /rounded-md bg-card/);
+    assert.doesNotMatch(card[1] ?? "", /\bborder\b/);
+    // Each row: the inset rule on its text column, min-w-0 so a long name
+    // never pushes past the column, and a chevron where it opens something.
+    const row = html.slice(html.indexOf('data-search-row="Item0"'));
+    assert.match(row, /min-w-0 flex-1[^"]*in-\[li\+li\]:border-t/);
+    assert.match(row, /lucide-chevron-right/);
+  });
+
+  test("HOM-43: a ranked place leads with its rank tile in its band's colour", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="whiskey"
+        sections={[
+          {
+            section: "places",
+            label: "Places",
+            total: 1,
+            totalIsLowerBound: false,
+            rows: [
+              {
+                key: "p1",
+                title: "Corner Bar",
+                description: "Whiskey bar · Milwaukee · Outstanding",
+                href: "/places/p1",
+                thumb: { kind: "rank", rank: 6, band: 5 },
+              },
+            ],
+          },
+        ]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    assert.match(
+      html,
+      /data-search-rank="6" data-band="5" class="[^"]*bg-band-5/,
+    );
+    assert.match(textOf(html), /#6/);
+    assert.match(textOf(html), /Whiskey bar · Milwaukee · Outstanding/);
+  });
+
+  test("HOM-40, CEL-60: each chip counts on a phone too, and the rail scrolls from the gutter", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="red"
+        sections={[items, brands]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    const rail = html.slice(
+      html.indexOf("data-search-scopes"),
+      html.indexOf("</nav>"),
+    );
+    assert.match(textOf(rail), /Items\s*200\+/);
+    assert.match(textOf(rail), /Makers\s*2/);
+    assert.doesNotMatch(rail, /hidden[^"]*md:inline/);
+    assert.match(
+      html,
+      /<nav[^>]*data-search-scopes[^>]*class="[^"]*scroll-px-4/,
+    );
   });
 });
 
