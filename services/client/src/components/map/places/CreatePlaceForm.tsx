@@ -218,6 +218,24 @@ function categoryOptionsFor(
   );
 }
 
+/**
+ * The pin's line (F-181, the boards' Map `create` and Places-Place add): the
+ * address the pin drafted, else "No address here".
+ */
+export function pinLineWords({
+  loading,
+  editing,
+  address,
+}: {
+  loading: boolean;
+  editing: boolean;
+  address: string;
+}): string {
+  if (loading) return "Loading address...";
+  if (editing) return address || "No address yet";
+  return address || "No address here";
+}
+
 // =============================================================================
 // Component
 // =============================================================================
@@ -585,11 +603,7 @@ export function CreatePlaceForm({
     .map((part) => part.trim())
     .filter(Boolean)
     .join(", ");
-  const pinLine = addressLoading
-    ? "Loading address..."
-    : editing
-      ? address || "No address yet"
-      : `From the pin · ${address || "no address found"}`;
+  const pinLine = pinLineWords({ loading: addressLoading, editing, address });
   const detailsId = `${fieldId}-details`;
   // A field "More details" holds is wrong: open it so the error shows.
   const onInvalid = (invalid: Partial<Record<keyof FormFields, unknown>>) => {
@@ -664,7 +678,7 @@ export function CreatePlaceForm({
                 aria-invalid={!!errors.name || undefined}
                 aria-describedby={errorOf("name")}
                 autoComplete="off"
-                placeholder="Name, as it’s signed"
+                placeholder="Name of the place"
                 className="h-12 text-base"
               />
               {errors.name && (

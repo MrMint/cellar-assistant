@@ -8,7 +8,7 @@ import type { MapBounds } from "../types";
 import type { MapPalette } from "./palette";
 import { type PinImage, parsePinImage, stylePinImages } from "./pin-art";
 import { drawPin, PIN_PIXEL_RATIO } from "./pin-draw";
-import { placesLayers } from "./places-layers";
+import { PLACES_LAYER_ORDER, placesLayers } from "./places-layers";
 import { type TileView, tileFeatureOf, tileViewIn } from "./tile-view";
 import {
   PLACES_TILE_LAYERS,
@@ -218,10 +218,10 @@ export function PlacesTileLayers({
 
   return (
     <Source key={sourceKey} id={PLACES_TILE_SOURCE_ID} {...source}>
-      <Layer {...layers.clusters} />
-      <Layer {...layers.selectedRing} />
-      <Layer {...layers.places} />
-      <Layer {...layers.wantBadges} />
+      {/* F-179: bottom to top, the names under every mark. */}
+      {PLACES_LAYER_ORDER.map((key) => (
+        <Layer key={key} {...layers[key]} />
+      ))}
     </Source>
   );
 }
