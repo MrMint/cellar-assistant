@@ -274,24 +274,28 @@ const readAnswer = (
       };
     }
     case "score": {
-      const value = num(raw.score, `${key}.score`);
-      if (!Number.isInteger(value) || value < 0) {
-        throw malformed(`score ${value} for ${key}`);
-      }
-      if (value >= question.levels.length) {
-        throw malformed(`score ${value} for ${key}`);
+      // The wire `score` is the probability-weighted mean level, a float;
+      // the level itself is the argmax of the distribution (L45).
+      const expected = num(raw.score, `${key}.score`);
+      const top = question.levels.length - 1;
+      if (expected < 0 || expected > top) {
+        throw malformed(`score ${expected} for ${key}`);
       }
       // Keyed by level index ("0", "1", …); an array is read the same way.
       const source = raw.probabilities;
+      if (!Array.isArray(source) && !isRecord(source)) {
+        throw malformed(`no probabilities for ${key}`);
+      }
       const probabilities = question.levels.map((_, index) => {
-        const p = Array.isArray(source)
-          ? source[index]
-          : isRecord(source)
-            ? source[String(index)]
-            : 0;
+        const p = Array.isArray(source) ? source[index] : source[String(index)];
         return p === undefined ? 0 : num(p, `${key}.probabilities`);
       });
-      return { type: "score", value, probabilities, confidence };
+      // Strictly greater, so a tie keeps the lower level.
+      const value = probabilities.reduce(
+        (best, p, index) => (p > (probabilities[best] ?? 0) ? index : best),
+        0,
+      );
+      return { type: "score", value, expected, probabilities, confidence };
     }
   }
 };
