@@ -406,7 +406,8 @@ export function PlaceDetails({
       loadMoreError={menuLoadMoreError}
       onLoadMore={loadMoreMenuItems}
       onChanged={refetch}
-      scanOffered={menuScanOffered}
+      // A closed place takes no new menu (Places-Place `closed`).
+      scanOffered={menuScanOffered && !closedForGood}
     />
   );
 
@@ -472,10 +473,8 @@ export function PlaceDetails({
         {where}
         {actionsRow}
         {suggestions}
-        {menuSection}
-        {/* Past the board's first screen: the rank card names the reported
-            list, and this lists every one the place is on. */}
         <PlaceListsCard entries={tierListEntries} />
+        {menuSection}
         {info}
         {addedByYou}
         {footer}
