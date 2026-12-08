@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Client, Provider } from "urql";
+import { Client, createRequest, Provider, ssrExchange } from "urql";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { stripStyleBlocks, textOf } from "@/test-support/markup";
 
@@ -20,6 +20,7 @@ mock.module("next/navigation", () => ({
 
 const { ListCard } = await import("./lists/ListCard");
 const { TierListForm } = await import("./TierListForm");
+const { TierListTemplatesQuery } = await import("./queries");
 const { ListDetailsSheet } = await import("./lists/ListSheets");
 const { tierListOptionsFor } = await import("./adapter");
 
@@ -95,20 +96,16 @@ const card = (overrides: Record<string, unknown> = {}) =>
     ...overrides,
   }) as never;
 
-const now = new Date("2026-11-27T12:00:00Z");
-
 describe("ListCard: photo strip placeholder", () => {
   const top = (placeholder: string | null) => ({
-    edges: [
-      {
-        node: entry("a", 5, 0, "https://files.example/a.jpg", placeholder),
-      },
-    ],
+    edges: ["a", "b", "c", "d"].map((id, i) => ({
+      node: entry(id, 5, i, `https://files.example/${id}.jpg`, placeholder),
+    })),
   });
 
   test("an item photo's stored placeholder blurs in under it", () => {
     const html = render(
-      <ListCard list={card({ top: top("png;base64,AAAA") })} mine now={now} />,
+      <ListCard list={card({ top: top("png;base64,AAAA") })} mine />,
     );
     assert.match(
       html,
@@ -117,34 +114,69 @@ describe("ListCard: photo strip placeholder", () => {
   });
 
   test("no placeholder, no background", () => {
-    const html = render(
-      <ListCard list={card({ top: top(null) })} mine now={now} />,
-    );
+    const html = render(<ListCard list={card({ top: top(null) })} mine />);
     assert.doesNotMatch(html, /background-image/);
   });
 });
 
 describe("ListCard: yours (Social-Lists 01)", () => {
-  const html = render(<ListCard list={card()} mine now={now} />);
+  const html = render(<ListCard list={card()} mine />);
 
   test("the whole card links to the list, by name", () => {
     assert.match(html, /href="\/tier-lists\/tl-1"/);
     assert.match(textOf(html), /Beers, ranked/);
   });
 
-  test("privacy, count and date in one line", () => {
-    assert.match(textOf(html), /Friends,\s*4 beers · Sep 13/);
+  test("privacy word · count, then the top three names (LST-50)", () => {
+    const text = textOf(html);
+    assert.match(text, /Friends · 4 beers/);
+    assert.match(text, /a · b · c/);
+    assert.doesNotMatch(text, /Sep 13/);
   });
 
-  test("the photo strip: four cells, each with its rank chip", () => {
+  test("no photo strip unless the top four all have a photo (LST-49)", () => {
+    // The fixture's top four: one photo, three without.
+    assert.doesNotMatch(html, /files\.example/);
+    assert.doesNotMatch(html, /data-slot="rank-chip"/);
+  });
+
+  test("the photo strip: four photos, four cells, each with its rank chip", () => {
+    const full = render(
+      <ListCard
+        list={card({
+          top: {
+            edges: ["a", "b", "c", "d"].map((id, i) => ({
+              node: entry(id, 5, i, `https://files.example/${id}.jpg`),
+            })),
+          },
+        })}
+        mine
+      />,
+    );
     // Through the optimiser, at a strip cell's width.
     assert.match(
-      html,
+      full,
       /src="\/_next\/image\?url=https%3A%2F%2Ffiles\.example%2Fa\.jpg&amp;w=\d+/,
     );
     for (const rank of [1, 2, 3, 4]) {
-      assert.match(html, new RegExp(`>#${rank}<`));
+      assert.match(full, new RegExp(`>#${rank}<`));
     }
+  });
+
+  test("an empty list: Only me · Empty, no bar (LST-51)", () => {
+    const empty = render(
+      <ListCard
+        list={card({
+          privacy: "PRIVATE",
+          itemCount: 0,
+          top: { edges: [] },
+          bandCounts: [0, 0, 0, 0, 0, 0],
+        })}
+        mine
+      />,
+    );
+    assert.match(textOf(empty), /Only me · Empty/);
+    assert.doesNotMatch(empty, /data-slot="band-strip"/);
   });
 
   test("the five-band bar: every band, an empty one as a stub", () => {
@@ -160,7 +192,6 @@ describe("ListCard: yours (Social-Lists 01)", () => {
       <ListCard
         list={card({ itemCount: 113, bandCounts: [0, 10, 20, 30, 40, 13] })}
         mine
-        now={now}
       />,
     );
     assert.doesNotMatch(long, /data-slot="band-strip-rest"/);
@@ -180,7 +211,6 @@ describe("ListCard: someone else's (compact)", () => {
         itemCount: 6,
       })}
       mine={false}
-      now={now}
     />,
   );
   test("owner · count, no photo strip", () => {
@@ -295,5 +325,76 @@ describe("only a list's maker is offered its writes", () => {
       ),
       [],
     );
+  });
+});
+
+describe("TierListForm on create (Q-87, LST-77)", () => {
+  // The templates read answers at once, so the switch renders on the server.
+  const templates = {
+    me: {
+      __typename: "User",
+      id: "me",
+      tierListTemplates: {
+        __typename: "TierListTemplateConnection",
+        edges: [
+          {
+            __typename: "TierListTemplateEdge",
+            node: {
+              __typename: "TierListTemplate",
+              listType: "place",
+              entryType: "PLACE",
+              ratedCount: 12,
+            },
+          },
+        ],
+      },
+    },
+  };
+  // `ssrExchange` hands its state out once, so each render gets a client.
+  const rated = () =>
+    new Client({
+      url: "http://test.invalid/graphql",
+      exchanges: [
+        ssrExchange({
+          isClient: true,
+          initialState: {
+            [createRequest(TierListTemplatesQuery, {}).key]: {
+              data: JSON.stringify(templates),
+            },
+          },
+        }),
+      ],
+    });
+  const renderRated = (node: ReactNode) =>
+    stripStyleBlocks(
+      renderToStaticMarkup(
+        <Provider value={rated()}>
+          <TooltipProvider>{node}</TooltipProvider>
+        </Provider>,
+      ),
+    );
+
+  test("From my ratings starts off: no surprise fill (Q-87)", () => {
+    const html = renderRated(<TierListForm onSubmitted={() => {}} />);
+    assert.match(textOf(html), /From my ratings/);
+    assert.match(html, /role="switch"[^>]*aria-checked="false"/);
+  });
+
+  test("a restored draft fills every field, the switch included", () => {
+    const html = renderRated(
+      <TierListForm
+        onSubmitted={() => {}}
+        fromRatings
+        defaults={{
+          name: "Weeknight bars",
+          description: "Close to home",
+          privacy: "FRIENDS",
+          list_type: "place",
+        }}
+      />,
+    );
+    assert.match(html, /value="Weeknight bars"/);
+    assert.match(html, /value="Close to home"/);
+    assert.match(html, /role="switch"[^>]*aria-checked="true"/);
   });
 });

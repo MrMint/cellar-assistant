@@ -27,7 +27,7 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "./BottomSheet";
 import { IconButton, type IconButtonProps } from "./IconButton";
-import { type AppIcon, Back, More } from "./icons";
+import { type AppIcon, ChevronLeft, More } from "./icons";
 import { Link } from "./Link";
 import { canGoBack } from "./nav-history";
 import { GlassDisc } from "./overlays/GlassDisc";
@@ -58,6 +58,11 @@ export type AppBarProps = {
    * a parent or in-app history.
    */
   parent?: string;
+  /**
+   * Back's accessible name, naming where it goes ("Back to Lists", H5-32):
+   * the boards name the parent. Defaults to "Back".
+   */
+  backLabel?: string;
   /**
    * A tab root (`/`, `/cellars`, `/tier-lists`, `/map`): never draws Back,
    * even with in-app history behind it (iOS convention — the tab bar is the
@@ -130,6 +135,7 @@ const CLOSE_FALLBACK_MS = 600;
 export function AppBar({
   title,
   parent,
+  backLabel = "Back",
   root = false,
   actions = [],
   overflow = [],
@@ -230,12 +236,13 @@ export function AppBar({
         {showBack && (
           <BarButton
             photo={photo}
-            aria-label="Back"
+            aria-label={backLabel}
             onClick={goBack}
             onPointerDown={warmBack}
             className={photo ? undefined : "-ml-3"}
           >
-            <Back />
+            {/* The boards' Back is a chevron, not an arrow (H5-32). */}
+            <ChevronLeft />
           </BarButton>
         )}
         {reserveBack && (
@@ -253,7 +260,8 @@ export function AppBar({
               <h1
                 className={cn(
                   "truncate text-ink",
-                  root && !photo ? "t-large" : "t-title",
+                  // The boards' screen title is 28/32 at 300 (H5-8).
+                  root && !photo ? "t-large" : "t-screen",
                 )}
               >
                 {title}

@@ -37,7 +37,7 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
 
   await primary.getByLabel("Name").fill(name);
   await primary
-    .getByRole("main")
+    .getByRole("dialog")
     .getByRole("button", { name: "Make cellar", exact: true })
     .click();
 
@@ -109,7 +109,7 @@ test("a cellar's privacy can be changed to PRIVATE", async ({
     .click();
 
   await primary
-    .getByRole("main")
+    .getByRole("dialog")
     .getByRole("button", { name: "Make cellar", exact: true })
     .click();
   await expect(primary).toHaveURL(/\/cellars\/[0-9a-f-]{36}\/items/, {

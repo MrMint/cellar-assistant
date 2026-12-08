@@ -304,6 +304,34 @@ describe("CellarPicker New cellar (F-61, CC-5)", () => {
   });
 });
 
+describe("CellarPicker rows (ADD-58: kit row-pick)", () => {
+  test("a radio mark and a count line per cellar; the catalog row's copy", async () => {
+    await render(
+      <CellarPicker
+        cellars={[
+          { id: "c1", name: "Home Cellar", itemCount: 27 },
+          { id: "c2", name: "Bar Cart", itemCount: 1 },
+          { id: "c3", name: "My Cellar", itemCount: 0 },
+        ]}
+        value="c1"
+        onValueChange={() => {}}
+      />,
+    );
+    await click(button("Add to Home Cellar"));
+    const options = [...document.querySelectorAll('[role="option"]')];
+    assert.equal(options.length, 4);
+    const marks = options.map((o) =>
+      o.querySelector('[data-slot="pick-mark"]')?.getAttribute("data-state"),
+    );
+    assert.deepEqual(marks, ["on", "off", "off", "off"]);
+    assert.match(options[0]?.textContent ?? "", /27 items/);
+    assert.match(options[1]?.textContent ?? "", /1 item$/);
+    assert.match(options[2]?.textContent ?? "", /Empty$/);
+    assert.match(options[3]?.textContent ?? "", /Not kept in a cellar/);
+    assert.doesNotMatch(document.body.textContent ?? "", /No bottle kept/);
+  });
+});
+
 describe("TypePicker (X05: the person says the type)", () => {
   test("six labelled radios in the canonical order; a tap picks one", async () => {
     const picked: string[] = [];
