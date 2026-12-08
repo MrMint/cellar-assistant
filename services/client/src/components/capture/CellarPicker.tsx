@@ -15,7 +15,38 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
-export type AddableCellar = { readonly id: string; readonly name: string };
+export type AddableCellar = {
+  readonly id: string;
+  readonly name: string;
+  /** Bottles still in it (`Cellar.itemCount`); the row's meta line. */
+  readonly itemCount?: number;
+};
+
+/** A picker row's meta line: "27 items" (ADD-58). */
+export const cellarMeta = (cellar: AddableCellar): string | null =>
+  cellar.itemCount === undefined
+    ? null
+    : `${cellar.itemCount} ${cellar.itemCount === 1 ? "item" : "items"}`;
+
+/**
+ * The kit's `row-pick` mark (ADD-58): a 22 px radio, a 1.5 px `ink-3` ring
+ * off, teal with an `on-act` check on.
+ */
+function PickMark({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      data-slot="pick-mark"
+      data-state={on ? "on" : "off"}
+      className={cn(
+        "flex size-[22px] shrink-0 items-center justify-center rounded-full",
+        on ? "bg-act text-on-act" : "ring-[1.5px] ring-ink-3 ring-inset",
+      )}
+    >
+      {on && <Check className="size-3 stroke-[2.5]" />}
+    </span>
+  );
+}
 
 const rowClass =
   "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
@@ -76,24 +107,32 @@ export function CellarPicker({
       </button>
       <BottomSheet open={open} onOpenChange={setOpen} title="Add to">
         <div role="listbox" aria-label="Add to" className="flex flex-col pb-2">
-          {cellars.map((cellar) => (
-            <button
-              key={cellar.id}
-              type="button"
-              role="option"
-              aria-selected={cellar.id === value}
-              className={rowClass}
-              onClick={() => choose(cellar.id)}
-            >
-              <Cellar aria-hidden className="size-5 shrink-0 text-glyph" />
-              <span className="t-head min-w-0 flex-1 truncate text-ink">
-                {cellar.name}
-              </span>
-              {cellar.id === value && (
-                <Check aria-hidden className="size-5 shrink-0 text-act-ink" />
-              )}
-            </button>
-          ))}
+          {cellars.map((cellar) => {
+            const meta = cellarMeta(cellar);
+            return (
+              <button
+                key={cellar.id}
+                type="button"
+                role="option"
+                aria-selected={cellar.id === value}
+                className={rowClass}
+                onClick={() => choose(cellar.id)}
+              >
+                <Cellar aria-hidden className="size-5 shrink-0 text-glyph" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="t-body min-w-0 truncate text-ink">
+                    {cellar.name}
+                  </span>
+                  {meta !== null && (
+                    <span className="t-cap text-ink-2 tabular-nums">
+                      {meta}
+                    </span>
+                  )}
+                </span>
+                <PickMark on={cellar.id === value} />
+              </button>
+            );
+          })}
           {allowNone && (
             <button
               type="button"
@@ -104,12 +143,10 @@ export function CellarPicker({
             >
               <Recipe aria-hidden className="size-5 shrink-0 text-glyph" />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="t-head text-ink">Just the catalog</span>
-                <span className="t-cap text-ink-2">No bottle kept</span>
+                <span className="t-body text-ink">Just the catalog</span>
+                <span className="t-cap text-ink-2">Not kept in a cellar</span>
               </span>
-              {value === null && (
-                <Check aria-hidden className="size-5 shrink-0 text-act-ink" />
-              )}
+              <PickMark on={value === null} />
             </button>
           )}
           <div className="my-2 border-hair border-t" />
