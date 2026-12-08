@@ -8,11 +8,14 @@ import {
   SECTION_LIMITS,
   SearchBottlesQuery,
   SearchBrandsSectionQuery,
+  SearchCellarsSectionQuery,
   SearchItemsSectionQuery,
+  type SearchKind,
+  SearchListsSectionQuery,
   SearchPeopleSectionQuery,
   SearchPlacesSectionQuery,
+  type SearchRead,
   SearchRecipesSectionQuery,
-  type SearchSection,
   searchUnanswered,
   sectionAnswered,
   sectionsToRead,
@@ -30,10 +33,11 @@ const settle = <T,>(section: string, pending: Promise<T>) =>
   });
 
 /**
- * `/search?q=` (X12): the six sections' searches side by side, then one
+ * `/search?q=` (X12): the seven kinds' searches side by side, then one
  * render, so the page settles once instead of six times under the reader's
  * thumb. With `?in=` only that section is read (`sectionsToRead`: Drinks
- * reads Your bottles too, to leave out what you own).
+ * reads your bottles too: they are its first rows). Lists and cellars are
+ * your own, read whole and matched by name here (WALK-25).
  *
  * Places are searched around the viewer's last known position (the
  * geolocation cookie the map and Home write) when there is one; without it
@@ -44,75 +48,100 @@ export async function UniversalSearchResults({
   focus,
 }: {
   query: string;
-  focus: SearchSection | null;
+  focus: SearchKind | null;
 }) {
   const location = await getGeolocationFromCookie();
   const bounds = location === null ? null : boundsAround(location);
   const reads = sectionsToRead(focus);
-  const wants = (section: SearchSection) => reads.includes(section);
+  const wants = (read: SearchRead) => reads.includes(read);
   const term = query;
 
-  const [bottles, items, places, recipes, people, brands] = await Promise.all([
-    wants("bottles")
-      ? settle(
-          "bottles",
-          apiServerQuery(SearchBottlesQuery, {
-            term,
-            limit: SECTION_LIMITS.bottles,
-          }),
-        )
-      : undefined,
-    wants("items")
-      ? settle(
-          "items",
-          apiServerQuery(SearchItemsSectionQuery, {
-            term,
-            limit: SECTION_LIMITS.items,
-          }),
-        )
-      : undefined,
-    wants("places")
-      ? settle(
-          "places",
-          apiServerQuery(SearchPlacesSectionQuery, {
-            term,
-            limit: SECTION_LIMITS.places,
-            bounds,
-          }),
-        )
-      : undefined,
-    wants("recipes")
-      ? settle(
-          "recipes",
-          apiServerQuery(SearchRecipesSectionQuery, {
-            term,
-            limit: SECTION_LIMITS.recipes,
-          }),
-        )
-      : undefined,
-    wants("people")
-      ? settle(
-          "people",
-          apiServerQuery(SearchPeopleSectionQuery, {
-            term,
-            limit: SECTION_LIMITS.people,
-          }),
-        )
-      : undefined,
-    wants("brands")
-      ? settle(
-          "brands",
-          apiServerQuery(SearchBrandsSectionQuery, {
-            term,
-            limit: SECTION_LIMITS.brands,
-          }),
-        )
-      : undefined,
-  ]);
+  const [bottles, items, places, lists, recipes, people, brands, cellars] =
+    await Promise.all([
+      wants("bottles")
+        ? settle(
+            "bottles",
+            apiServerQuery(SearchBottlesQuery, {
+              term,
+              limit: SECTION_LIMITS.bottles,
+            }),
+          )
+        : undefined,
+      wants("items")
+        ? settle(
+            "items",
+            apiServerQuery(SearchItemsSectionQuery, {
+              term,
+              limit: SECTION_LIMITS.items,
+            }),
+          )
+        : undefined,
+      wants("places")
+        ? settle(
+            "places",
+            apiServerQuery(SearchPlacesSectionQuery, {
+              term,
+              limit: SECTION_LIMITS.places,
+              bounds,
+            }),
+          )
+        : undefined,
+      wants("lists")
+        ? settle(
+            "lists",
+            apiServerQuery(SearchListsSectionQuery, {
+              limit: SECTION_LIMITS.lists,
+            }),
+          )
+        : undefined,
+      wants("recipes")
+        ? settle(
+            "recipes",
+            apiServerQuery(SearchRecipesSectionQuery, {
+              term,
+              limit: SECTION_LIMITS.recipes,
+            }),
+          )
+        : undefined,
+      wants("people")
+        ? settle(
+            "people",
+            apiServerQuery(SearchPeopleSectionQuery, {
+              term,
+              limit: SECTION_LIMITS.people,
+            }),
+          )
+        : undefined,
+      wants("brands")
+        ? settle(
+            "brands",
+            apiServerQuery(SearchBrandsSectionQuery, {
+              term,
+              limit: SECTION_LIMITS.brands,
+            }),
+          )
+        : undefined,
+      wants("cellars")
+        ? settle(
+            "cellars",
+            apiServerQuery(SearchCellarsSectionQuery, {
+              limit: SECTION_LIMITS.cellars,
+            }),
+          )
+        : undefined,
+    ]);
 
-  const data = { bottles, items, places, recipes, people, brands };
-  // Only what the view shows is asked: Drinks' bottles read is not a
-  // section of its own there.
+  const data = {
+    bottles,
+    items,
+    places,
+    lists,
+    recipes,
+    people,
+    brands,
+    cellars,
+  };
+  // Only what the view shows is asked: the bottles read is part of Items.
   const asked = SEARCH_SECTIONS.filter(
     (section) => focus === null || section === focus,
   );
@@ -126,6 +155,7 @@ export async function UniversalSearchResults({
       sections={buildSections(data, {
         bounded: bounds !== null,
         origin: location,
+        term,
       })}
     />
   );

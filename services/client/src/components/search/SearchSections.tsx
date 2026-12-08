@@ -1,19 +1,19 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
-  Add,
   CloudOff,
+  ErrorIcon,
   ICON_STROKE,
   Place,
   Search,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { PersonRow } from "@/components/app/parts/PersonRow";
-import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { placeGlyph } from "@/components/map/core/place-glyph";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { RetrySearchButton } from "./RetrySearchButton";
+import { RecentOnOpen } from "./SearchRecents";
 import { DESKTOP_PREVIEW_SIZE, lookOrder } from "./search-quick-look";
 import { PersonResultRow } from "./sections/PersonAction";
 import { ResultRow } from "./sections/ResultRow";
@@ -24,8 +24,8 @@ import {
   mapSearchHref,
   SECTION_LABELS,
   SECTION_PREVIEW_SIZE,
+  type SearchKind,
   type SearchRow,
-  type SearchSection,
   type SectionModel,
   seeAllHref,
   totalLabel,
@@ -40,26 +40,6 @@ export { DESKTOP_PREVIEW_SIZE };
 export function searchPlaceGlyph(row: Pick<SearchRow, "placeCategory">) {
   if (row.placeCategory == null || row.placeCategory === "") return Place;
   return placeGlyph({ primary_category: row.placeCategory, categories: [] });
-}
-
-function PlaceResult({ row }: { row: SearchRow }) {
-  return (
-    <PlaceRow
-      data-search-row={row.key}
-      name={
-        row.href === undefined ? (
-          row.title
-        ) : (
-          <Link href={row.href} overlay underline="none" className="text-ink">
-            {row.title}
-          </Link>
-        )
-      }
-      glyph={searchPlaceGlyph(row)}
-      where={row.description ?? ""}
-      rating={row.rating ?? null}
-    />
-  );
 }
 
 function PersonResult({ row }: { row: SearchRow }) {
@@ -98,24 +78,47 @@ function Row({
   row,
   className,
 }: {
-  section: SearchSection;
+  section: SearchKind;
   row: SearchRow;
   className?: string;
 }) {
   return (
     <li className={cn("list-none", className)}>
-      {section === "places" ? (
-        <PlaceResult row={row} />
-      ) : section === "people" ? (
-        <PersonResult row={row} />
+      {section === "people" ? (
+        <div className="border-rule px-3 py-1 in-[li+li]:border-t">
+          <PersonResult row={row} />
+        </div>
       ) : (
-        <ResultRow row={row} />
+        <RecentOnOpen section={section} row={row}>
+          <ResultRow row={row} />
+        </RecentOnOpen>
       )}
     </li>
   );
 }
 
-/** "Your bottles  16  in Garage" … See all. */
+/**
+ * The rows of one kind in one grouped card (HOM-42, RA-17 (1)): no outline
+ * (a container, not a control), the rules between rows inset to the text.
+ */
+function RowCard({
+  section,
+  children,
+}: {
+  section: SearchKind;
+  children: ReactNode;
+}) {
+  return (
+    <ul
+      data-search-section={section}
+      className="m-0 flex list-none flex-col overflow-hidden rounded-md bg-card p-0"
+    >
+      {children}
+    </ul>
+  );
+}
+
+/** "Items 5" … See all (Shell-Home "Search results"). */
 function SectionHeader({
   model,
   id,
@@ -127,7 +130,10 @@ function SectionHeader({
 }) {
   return (
     <div className="flex min-h-11 items-center gap-2">
-      <h2 id={id} className="t-head flex min-w-0 items-baseline gap-2 text-ink">
+      <h2
+        id={id}
+        className="t-quote m-0 flex min-w-0 items-baseline gap-2 font-light text-ink"
+      >
         {model.label}
         <span className="t-cap tabular text-ink-2">{totalLabel(model)}</span>
         {model.context !== undefined && (
@@ -158,7 +164,6 @@ function PreviewSection({
   return (
     <section
       aria-labelledby={id}
-      data-search-section={model.section}
       className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-1 fill-mode-both duration-(--ca-dur-short) ease-enter motion-reduce:animate-none"
       style={{ animationDelay: `${Math.min(index, 5) * 40}ms` }}
     >
@@ -178,7 +183,7 @@ function PreviewSection({
           ) : undefined
         }
       />
-      <ul className="m-0 grid gap-2 p-0 md:grid-cols-2 xl:grid-cols-3">
+      <RowCard section={model.section}>
         {model.rows.slice(0, DESKTOP_PREVIEW_SIZE).map((row, rowIndex) => (
           <Row
             key={row.key}
@@ -189,56 +194,67 @@ function PreviewSection({
             }
           />
         ))}
-      </ul>
+      </RowCard>
     </section>
   );
 }
 
-/** A Nothing-found or failure face: glyph, title, one action (KIT § 2). */
+/**
+ * A nothing-found or failure face (Shell-Home "Search, nothing found",
+ * "Search, error"): the glyph in a disc, the title, at most one line, one
+ * action.
+ */
 function Notice({
   glyph,
   title,
+  line,
   action,
 }: {
   glyph: ReactNode;
   title: string;
+  line?: string;
   action: ReactNode;
 }) {
   return (
     <EmptyState
-      className="py-10"
-      illustration={glyph}
+      className="py-6 [&_[data-slot=empty-title]]:t-quote [&_[data-slot=empty-title]]:font-light"
+      illustration={
+        <span className="flex size-24 items-center justify-center rounded-full bg-card text-glyph [&_svg]:size-9">
+          {glyph}
+        </span>
+      }
       title={title}
+      description={line}
       action={action}
     />
   );
 }
 
-/** "+ Add “sotol”": the catalog's door, with the words already typed. */
+/**
+ * "Add it" (HOM-46): the catalog's door, with the words already typed. The
+ * screen's one way on, so it is the filled primary.
+ */
 export function AddQueryLink({ query }: { query: string }) {
   return (
     <Link
       href={`/add?name=${encodeURIComponent(query)}`}
       underline="none"
-      className={cn(
-        buttonVariants({ variant: "outline" }),
-        "h-auto min-h-11 whitespace-normal text-center text-ink",
-      )}
+      className={cn(buttonVariants({ variant: "default" }), "min-h-11")}
     >
-      <Add aria-hidden strokeWidth={ICON_STROKE} />
-      Add &ldquo;{query}&rdquo;
+      Add it
+      <span className="sr-only"> &ldquo;{query}&rdquo;</span>
     </Link>
   );
 }
 
-/** "See all": one section, every row it holds, its chip lit above. */
+/** "See all": one kind, every row it holds, its chip lit above. */
 function OpenSection({
   section,
   model,
   query,
   unanswered,
 }: {
-  section: SearchSection;
+  section: SearchKind;
   model: SectionModel | undefined;
   query: string;
   unanswered: boolean;
@@ -247,19 +263,20 @@ function OpenSection({
   if (model === undefined) {
     return unanswered ? (
       <Notice
-        glyph={<CloudOff aria-hidden strokeWidth={1.5} />}
+        glyph={<ErrorIcon aria-hidden strokeWidth={1.5} />}
         title={`Couldn't search ${label.toLowerCase()}`}
+        line="Check the connection, then try again."
         action={<RetrySearchButton />}
       />
     ) : (
       <Notice
         glyph={<Search aria-hidden strokeWidth={1.5} />}
-        title={`No ${label.toLowerCase()} match “${query}”`}
+        title={`No ${label.toLowerCase()} called “${query}”`}
         action={
           <Link
             href={allResultsHref(query)}
             underline="none"
-            className={cn(buttonVariants({ variant: "outline" }), "text-ink")}
+            className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}
           >
             Search all
           </Link>
@@ -278,6 +295,7 @@ function OpenSection({
         model={model}
         id={id}
         action={
+          // HOM-45 (A-101): the opened Places keep their way to the map.
           section === "places" ? (
             <Link
               href={mapSearchHref(query)}
@@ -289,14 +307,11 @@ function OpenSection({
           ) : undefined
         }
       />
-      <ul
-        data-search-section={section}
-        className="m-0 grid gap-2 p-0 md:grid-cols-2 xl:grid-cols-3"
-      >
+      <RowCard section={section}>
         {model.rows.map((row) => (
           <Row key={row.key} section={section} row={row} />
         ))}
-      </ul>
+      </RowCard>
       {/* F-99: See all holds one read's rows; when the total is more, it says
           so and how to reach the rest, rather than ending as if complete. */}
       {(model.total > model.rows.length || model.totalIsLowerBound) &&
@@ -310,13 +325,18 @@ function OpenSection({
   );
 }
 
+const kindList = (sections: readonly SearchKind[]) =>
+  sections.map((section) => SECTION_LABELS[section].toLowerCase()).join(", ");
+
 /**
- * Universal search's results (X12, D10; Recipes-Search 08–28): the scope
- * chips, then the sections that found something, in order, with their real
- * totals ("200+" when the API's count is a lower bound) and See all; or the
- * one section See all opened, its chip lit; or one empty or error face.
+ * Universal search's results (X12; Shell-Home "Search results"): the kind
+ * chips with their counts, then the kinds that found something, in order,
+ * with their real totals ("200+" when the API's count is a lower bound) and
+ * See all; or the one kind See all opened, its chip lit; or one empty or
+ * error face.
  *
- * Server-renderable: the client islands are the chips and the person rows.
+ * Server-renderable: the client islands are the chips, the recents' record
+ * and the person rows.
  */
 export function SearchSections({
   query,
@@ -328,17 +348,17 @@ export function SearchSections({
 }: {
   query: string;
   sections: readonly SectionModel[];
-  /** `?in=`: the section "See all" opened, or null for every section. */
-  focus: SearchSection | null;
+  /** `?in=`: the kind "See all" opened, or null for every kind. */
+  focus: SearchKind | null;
   /** D25: false says the deployment matches names only. */
   semanticSearch: boolean | null;
   /**
    * Every search asked for failed (`searchUnanswered`): an error, not
-   * "Nothing matches", which the page cannot know.
+   * "Nothing called", which the page cannot know.
    */
   unanswered?: boolean;
-  /** Sections whose search failed while others answered: one row says so. */
-  failed?: readonly SearchSection[];
+  /** Kinds whose search failed while others answered: one row says so. */
+  failed?: readonly SearchKind[];
 }) {
   const rail = (
     <ScopeRail
@@ -374,23 +394,23 @@ export function SearchSections({
   if (sections.length === 0 && unanswered) {
     return (
       <Notice
-        glyph={<CloudOff aria-hidden strokeWidth={1.5} />}
-        title="Search isn't answering"
+        glyph={<ErrorIcon aria-hidden strokeWidth={1.5} />}
+        title="Couldn't search"
+        line="Check the connection, then try again."
         action={<RetrySearchButton />}
       />
     );
   }
 
-  // F-96: nothing found, but a section could not be searched: the page does
+  // F-96: nothing found, but a kind could not be searched: the page does
   // not know there is no match there, so it says which, and offers no Add
   // (the drink may well exist).
   if (sections.length === 0 && failed.length > 0) {
     return (
       <Notice
-        glyph={<CloudOff aria-hidden strokeWidth={1.5} />}
-        title={`Couldn't search ${failed
-          .map((section) => SECTION_LABELS[section].toLowerCase())
-          .join(", ")}`}
+        glyph={<ErrorIcon aria-hidden strokeWidth={1.5} />}
+        title={`Couldn't search ${kindList(failed)}`}
+        line="Check the connection, then try again."
         action={<RetrySearchButton />}
       />
     );
@@ -400,7 +420,8 @@ export function SearchSections({
     return (
       <Notice
         glyph={<Search aria-hidden strokeWidth={1.5} />}
-        title={`Nothing matches “${query}”`}
+        title={`Nothing called “${query}”`}
+        line="Not in your items, places or lists."
         action={<AddQueryLink query={query} />}
       />
     );
@@ -430,7 +451,7 @@ export function SearchSections({
       {failed.length > 0 && (
         <div
           role="status"
-          className="flex min-h-14 items-center gap-3 rounded-md border border-edge px-3"
+          className="flex min-h-14 items-center gap-3 rounded-md bg-card px-3"
         >
           <CloudOff
             aria-hidden
@@ -438,10 +459,7 @@ export function SearchSections({
             className="size-5 shrink-0 text-glyph"
           />
           <span className="t-cap min-w-0 flex-1 text-ink-2">
-            Couldn&apos;t search{" "}
-            {failed
-              .map((section) => SECTION_LABELS[section].toLowerCase())
-              .join(", ")}
+            Couldn&apos;t search {kindList(failed)}
           </span>
           <RetrySearchButton quiet />
         </div>
