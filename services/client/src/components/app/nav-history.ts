@@ -257,9 +257,7 @@ export function useLitTab(pathname: string): TabKey | undefined {
   const key = useSyncExternalStore(
     subscribeToEntries,
     () =>
-      listMapTab(pathname, window.location.search) ??
-      litTabFor(pathname) ??
-      "",
+      listMapTab(pathname, window.location.search) ?? litTabFor(pathname) ?? "",
     () => litTab(pathname) ?? "",
   );
   return key === "" ? undefined : (key as TabKey);

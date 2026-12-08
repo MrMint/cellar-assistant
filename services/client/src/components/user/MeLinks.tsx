@@ -38,9 +38,11 @@ export function MeHeader({
         avatarUrl={avatarUrl}
         displayName={name}
         size="xl"
+        // FI1-14: the board draws a filled disc with light initials.
+        className="bg-sel font-light"
       />
       <div className="flex min-w-0 flex-col">
-        <h1 className="t-title m-0 truncate text-ink">{name}</h1>
+        <h1 className="t-screen m-0 truncate text-ink">{name}</h1>
         {name !== email && (
           <p className="t-cap m-0 truncate text-ink-2">{email}</p>
         )}

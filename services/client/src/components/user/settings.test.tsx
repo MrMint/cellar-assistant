@@ -244,7 +244,15 @@ describe("Usage (FR-22, H-132)", () => {
     assert.ok(usage, "no Usage row");
     const text = usage.textContent ?? "";
     // AI: every AI kind together (3 + 12 of 20 + 40); Places its own row.
-    assert.match(text, /AI\s*15 of 60/);
-    assert.match(text, /Places\s*30 of 500/);
+    assert.match(text, /AI\s*15 of 60 calls/);
+    assert.match(text, /Places\s*30 of 500 calls/);
+  });
+
+  test("W3-13: digits grouped, with the unit", async () => {
+    const { usageLine } = await import("./me-hub-data");
+    assert.equal(
+      usageLine({ used: 2143, limit: 56200 }),
+      "2,143 of 56,200 calls",
+    );
   });
 });

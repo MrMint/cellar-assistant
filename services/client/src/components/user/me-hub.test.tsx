@@ -100,7 +100,7 @@ describe("MeHub (Shell-Home Me)", () => {
     );
   });
 
-  test("HOM-33: one stat strip in the board's nouns; zeros left out; check-ins open nothing", () => {
+  test("HOM-33: one stat strip in the board's nouns; zeros left out; every tile opens its list (W3-13)", () => {
     const counted = render(
       <MeHub
         user={user}
@@ -119,8 +119,37 @@ describe("MeHub (Shell-Home Me)", () => {
     const counts = linksOf(counted).filter((link) => /^\d/.test(link));
     assert.deepEqual(counts, [
       "225 items -> /cellars",
+      "300 check-ins -> /activity",
       "1 list -> /tier-lists",
     ]);
+  });
+
+  test("W3-13: Account rows say what Settings and Edit profile hold, in Settings' words", () => {
+    assert.ok(html.includes("Theme, sound and haptics"));
+    assert.ok(html.includes("Name and picture"));
+    assert.ok(!html.includes("units"));
+    assert.ok(!html.includes("Name, photo, email"));
+  });
+
+  test("FI1-14: section titles, name and avatar in the board's style; its glyphs", () => {
+    // Section heads: the board's light 22/26 title, not the bold t-head.
+    const heads = [...html.matchAll(/<h2\b[^>]*class="([^"]*)"/g)].map(
+      ([, cls]) => cls ?? "",
+    );
+    assert.ok(heads.length >= 3);
+    for (const cls of heads) {
+      assert.ok(cls.includes("font-light"), cls);
+      assert.ok(!cls.includes("t-head"), cls);
+    }
+    // The name is regular weight (t-screen), not bold t-title.
+    assert.match(html, /<h1\b[^>]*class="t-screen[^"]*"[^>]*>Pat<\/h1>/);
+    // A filled disc (bg-sel), not the outlined raised one.
+    assert.match(html, /data-slot="user-avatar"[^>]*class="[^"]*bg-sel/);
+    // Settings is the sliders, Taste profile the pie (no gear, no compass).
+    assert.ok(html.includes("lucide-sliders-vertical"));
+    assert.ok(html.includes("lucide-chart-pie"));
+    assert.ok(!html.includes("lucide-settings"));
+    assert.ok(!html.includes("lucide-compass"));
   });
 
   test("no counts (unread, or all zero) is no strip", () => {

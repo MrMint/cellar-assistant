@@ -50,7 +50,14 @@ describe("the new pages light the right tab", () => {
 
 describe("an item's page lights Cellars (FI2-27)", () => {
   test("every kind's item route belongs to Cellars", () => {
-    for (const kind of ["beers", "wines", "spirits", "coffees", "teas", "sakes"]) {
+    for (const kind of [
+      "beers",
+      "wines",
+      "spirits",
+      "coffees",
+      "teas",
+      "sakes",
+    ]) {
       assert.equal(litTab(`/${kind}/i1`), "cellars", kind);
     }
   });
