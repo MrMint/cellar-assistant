@@ -1,3 +1,4 @@
+import { createElement, Fragment, type ReactNode } from "react";
 import { type ExternalToast, toast } from "sonner";
 import { feedback } from "@/lib/feedback";
 import { toastMs } from "@/lib/motion";
@@ -10,6 +11,11 @@ export type NotifyOptions = {
   undo?: () => void;
   /** The `undo` action's label, when it is not "Undo" ("Try again"). */
   actionLabel?: string;
+  /**
+   * The action's accessible name, when the visible word alone does not say
+   * what it takes back: "Undo moving Barolo" behind a visible "Undo" (FR-8).
+   */
+  actionAriaLabel?: string;
   /**
    * Keep the toast up when its action runs, because the caller goes on to
    * update it in place (`id`) with the action's progress and outcome.
@@ -50,6 +56,7 @@ export function notify(
   {
     undo,
     actionLabel = "Undo",
+    actionAriaLabel,
     keepOnAction = false,
     description,
     tone = "default",
@@ -70,7 +77,7 @@ export function notify(
       undo === undefined
         ? undefined
         : {
-            label: actionLabel,
+            label: actionLabelNode(actionLabel, actionAriaLabel),
             onClick: (event) => {
               if (keepOnAction) event.preventDefault();
               // KIT § 2: the undo haptic, inside the tap that asked for it.
@@ -113,6 +120,20 @@ export function notify(
   }
   if (pauses > 0) holdCurrent();
   return raised;
+}
+
+/**
+ * The action button's content: the visible word and, when the accessible
+ * name says more, that name for assistive tech in its place.
+ */
+export function actionLabelNode(label: string, ariaLabel?: string): ReactNode {
+  if (ariaLabel === undefined || ariaLabel === label) return label;
+  return createElement(
+    Fragment,
+    null,
+    createElement("span", { "aria-hidden": true }, label),
+    createElement("span", { className: "sr-only" }, ariaLabel),
+  );
 }
 
 /** sonner's own default, for a toast raised without a duration. */

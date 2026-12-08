@@ -155,9 +155,11 @@ export function TierListInsightsPanel({
   const rewriteInsights = useRewriteInsights();
   /** F-182: the write a Rewrite started from (its `generatedAt`), or null. */
   const [rewritingFrom, setRewritingFrom] = useState<string | null>(null);
+  const rewritable =
+    status === "READY" || (status === "FAILED" && ai !== null);
   const rewriting =
     rewritingFrom !== null &&
-    status === "READY" &&
+    rewritable &&
     ai?.generatedAt === rewritingFrom;
 
   // L12: the owner's first open of an IDLE list of 3+ writes it — once.
@@ -218,10 +220,12 @@ export function TierListInsightsPanel({
           hint: polledView.generating ? STILL_WRITING : polledView.hint,
         }
       : polledView;
+  // F-192 (H5-106): a FAILED attempt over an earlier read still shows that
+  // read, and Rewrite is the way to try again (the actor takes both).
   const canRewrite =
     isOwner &&
     tierListId !== null &&
-    status === "READY" &&
+    rewritable &&
     ai !== null &&
     !view.generating &&
     !view.off;
