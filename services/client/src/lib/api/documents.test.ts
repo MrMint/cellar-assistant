@@ -177,6 +177,12 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "lib/api/item-correction.ts": itemCorrection,
   "lib/api/items.ts": items,
   "lib/api/recipe-photos.ts": recipePhotos,
+  "components/tier-list/TierListView.tsx": await import(
+    "@/components/tier-list/TierListView"
+  ),
+  "components/tier-list/actions.ts": await import(
+    "@/components/tier-list/actions"
+  ),
 };
 
 const isDocument = (value: unknown): value is DocumentNode =>

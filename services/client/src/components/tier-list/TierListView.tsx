@@ -103,6 +103,7 @@ import { distanceWords } from "@/components/map/core/map-places";
 import { RecordPlaceInteractionMutation } from "@/components/map/queries";
 import type { UserLocation } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { SetFavoriteMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
@@ -751,35 +752,43 @@ export function entryOfHref(href: string): QuickLookEntry | null {
   return type === undefined ? null : { kind: "item", type, id };
 }
 
-const QuickLookItemFavoriteQuery = graphql(`
-  query QuickLookItemFavorite($id: ID!, $type: ItemType!) {
-    item(id: $id, type: $type) {
-      __typename
-      ... on QueryItemSuccess {
-        data {
-          __typename
-          id
-          isFavorite
+export const QuickLookItemFavoriteQuery = graphql(
+  `
+    query QuickLookItemFavorite($id: ID!, $type: ItemType!) {
+      item(id: $id, type: $type) {
+        __typename
+        ... on QueryItemSuccess {
+          data {
+            __typename
+            id
+            isFavorite
+          }
         }
+        ...ActorErrorFields
       }
     }
-  }
-`);
+  `,
+  [ActorErrorFieldsFragment],
+);
 
-const QuickLookPlaceFavoriteQuery = graphql(`
-  query QuickLookPlaceFavorite($id: ID!) {
-    place(id: $id) {
-      __typename
-      ... on Place {
-        id
-        myInteraction {
+export const QuickLookPlaceFavoriteQuery = graphql(
+  `
+    query QuickLookPlaceFavorite($id: ID!) {
+      place(id: $id) {
+        __typename
+        ... on Place {
           id
-          isFavorite
+          myInteraction {
+            id
+            isFavorite
+          }
         }
+        ...ActorErrorFields
       }
     }
-  }
-`);
+  `,
+  [ActorErrorFieldsFragment],
+);
 
 /**
  * The viewer's own heart on a row's entry (H5-50): read when the quick look
