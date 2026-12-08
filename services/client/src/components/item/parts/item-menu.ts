@@ -11,7 +11,8 @@
  *   another cellar (MC-move, L13).
  * - **Edit details** for the item's creator (D7): `updateItem` refuses anyone
  *   else, so it is left out rather than drawn disabled.
- * - Last, after a rule: **Delete this bottle** for your own bottle, else
+ * - Last, after a rule: **Delete this bottle** for your own bottle (the
+ *   URL's, else the next-up one you hold here, H5-46), else
  *   **Remove my rating** for an item you rated and own none of (L7). Never
  *   both: owned bottles keep Delete.
  */
@@ -61,11 +62,21 @@ export function itemMenu({
   canMove,
   canRemoveRating,
   canAddPhoto = false,
+  heldBottle = false,
+  noun = "bottle",
 }: {
   addLabel: string | null;
   editHref: string | null;
   /** The bottle the URL names is yours. */
   ownedBottle: boolean;
+  /**
+   * You hold a bottle of it here though the URL names none: Delete then
+   * takes the next-up one, as the board's menu does (Cellars-Bottles
+   * `delete` selects `nextUp`, H5-46).
+   */
+  heldBottle?: boolean;
+  /** The kind's word for one: "bottle", "bag", "beer" (`blockNoun`). */
+  noun?: string;
   /** You have a cellar other than the bottle's. */
   canMove: boolean;
   canRemoveRating: boolean;
@@ -81,10 +92,10 @@ export function itemMenu({
   }
   if (editHref !== null)
     entries.push({ action: "edit", label: "Edit details" });
-  if (ownedBottle) {
+  if (ownedBottle || heldBottle) {
     entries.push({
       action: "delete",
-      label: "Delete this bottle",
+      label: `Delete this ${noun}`,
       last: true,
       destructive: true,
     });

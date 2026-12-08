@@ -22,6 +22,7 @@ import { Camera, ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { Timestamp } from "@/components/common/Timestamp";
 import { MenuLineList } from "@/components/menu-lines/MenuLineList";
+import { menuLineReasons } from "@/components/menu-lines/menu-lines";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -30,6 +31,7 @@ import type { MenuItemView } from "../adapter";
 import { MenuScanner, ScanFailed } from "../scanning/MenuScanner";
 import { placeScanState, usePlaceScanRows } from "../scanning/place-scan";
 import { ScanSteps } from "../scanning/ScanSteps";
+import { StopScan } from "../scanning/StopScan";
 import { usePollWhile } from "../scanning/use-poll-while";
 import { CARD_HEAD, PlaceCard } from "./PlaceSections";
 
@@ -48,6 +50,8 @@ interface PlaceMenuItemsProps {
   onLoadMore?: () => void;
   /** After a line changed (its match, a save): re-read the menu. */
   onChanged?: () => void;
+  /** The page's sample: one flat list of one-line rows (Places-Place `sample`). */
+  compact?: boolean;
 }
 
 export function PlaceMenuItems({
@@ -59,6 +63,7 @@ export function PlaceMenuItems({
   loadMoreError = null,
   onLoadMore,
   onChanged,
+  compact = false,
 }: PlaceMenuItemsProps) {
   if (menuItems.length === 0) {
     return (
@@ -74,6 +79,7 @@ export function PlaceMenuItems({
         lines={menuItems}
         place={{ id: placeId, name: placeName }}
         onChanged={onChanged}
+        compact={compact}
       />
       {loadMoreError && (
         <Alert variant="destructive">
@@ -97,6 +103,17 @@ export function PlaceMenuItems({
 
 /** Lines the section shows before "See the whole menu" (Places-Place `sample`). */
 export const MENU_SAMPLE_LINES = 3;
+
+/**
+ * The section's sample (Places-Place `sample`, H5-86): the lines with a
+ * reason they matter to you first (in the cellar, rated, friends), then the
+ * rest, in the menu's order; three of them.
+ */
+export const menuSample = <T extends MenuItemView>(lines: readonly T[]): T[] =>
+  [
+    ...lines.filter((line) => menuLineReasons(line).length > 0),
+    ...lines.filter((line) => menuLineReasons(line).length === 0),
+  ].slice(0, MENU_SAMPLE_LINES);
 
 /**
  * Whether the page shows a Menu section at all (pure): only when there is a
@@ -157,7 +174,7 @@ export function PlaceMenuSection({
   }
 
   const read = scan.kind === "read" ? scan : null;
-  const shown = whole ? menuItems : menuItems.slice(0, MENU_SAMPLE_LINES);
+  const shown = whole ? menuItems : menuSample(menuItems);
 
   const lines = hasMenu && (
     <div className="flex flex-col gap-1">
@@ -178,6 +195,7 @@ export function PlaceMenuSection({
         userId={userId}
         menuItems={shown}
         hasMore={whole && hasMore}
+        compact={!whole}
         loadingMore={loadingMore}
         loadMoreError={loadMoreError}
         onLoadMore={onLoadMore}
@@ -222,6 +240,8 @@ export function PlaceMenuSection({
         phase="reading"
         slow={scan.slow}
         onCheckAgain={recheck}
+        // H5-86: "Reading the menu · Stop".
+        action={<StopScan scanId={scan.id} onStopped={recheck} />}
         className="bg-transparent p-0"
       />
     ) : scan.kind === "failed" && !hasMenu ? (

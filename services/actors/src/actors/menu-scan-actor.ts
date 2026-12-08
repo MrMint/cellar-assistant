@@ -105,6 +105,7 @@ import {
   keysetPage,
   MENU_MATCH_JOB_ACTOR_TYPE,
   MENU_MATCH_JOB_NAMESPACE,
+  MENU_SCAN_STOPPED,
   MenuScanActorDescriptor,
   mapPage,
   matchableMenuItemType,
@@ -710,6 +711,49 @@ export class MenuScanActor
   /* ---------------------------------------------------------------------- */
 
   /**
+   * Stop (H5-86): the owner gives up on a scan still reading. The scan ends
+   * `failed` with `MENU_SCAN_STOPPED`; the update is conditional on the scan
+   * still being `pending` or `processing`, so a read that lands first wins
+   * and the stop is then a `ConflictError`. `process` checks for the stop
+   * after its model call and writes nothing over it.
+   */
+  async stop(ctx: Ctx): Promise<MenuScanDto> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    if (aggregate.row.processingStatus === "failed") {
+      return scanRowToDto(
+        aggregate.row,
+        await this.#matchStatus(aggregate.row),
+      );
+    }
+    const stopped = await this.tx(async (tx) =>
+      tx
+        .update(menuScans)
+        .set({
+          processingStatus: "failed",
+          processingError: MENU_SCAN_STOPPED,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(menuScans.id, this.key),
+            inArray(menuScans.processingStatus, ["pending", "processing"]),
+          ),
+        )
+        .returning({ id: menuScans.id }),
+    );
+    await this.reload();
+    const row = this.requireAggregate().row;
+    if (stopped.length === 0 && row.processingStatus !== "failed") {
+      throw new ConflictError(
+        `menu scan ${this.key} is '${row.processingStatus}'; only a scan ` +
+          "still reading can be stopped",
+      );
+    }
+    return scanRowToDto(row, await this.#matchStatus(row));
+  }
+
+  /**
    * Extract the menu, file it against the place, and schedule the match.
    *
    * §8.4: idempotent on `menu_scans.processing_status`. A redelivery that
@@ -752,14 +796,22 @@ export class MenuScanActor
         reason: "this scan has already been extracted",
       };
     }
+    if (aggregate.row.processingError === MENU_SCAN_STOPPED) {
+      return this.#stoppedResult(aggregate.row);
+    }
 
+    // Conditional on not being stopped (H5-86): a stop between the read
+    // above and this write keeps its `failed`.
     await this.tx(async (tx) => {
       await tx
         .update(menuScans)
         .set({ processingStatus: "processing", updatedAt: new Date() })
-        .where(eq(menuScans.id, this.key));
+        .where(and(eq(menuScans.id, this.key), this.#notStopped()));
     });
     await this.reload();
+    if (this.aggregate?.row.processingError === MENU_SCAN_STOPPED) {
+      return this.#stoppedResult(this.aggregate.row);
+    }
 
     const startedAt = Date.now();
     let result: MenuExtractionResult;
@@ -816,9 +868,13 @@ export class MenuScanActor
             processingError: stored,
             updatedAt: new Date(),
           })
-          .where(eq(menuScans.id, this.key));
+          .where(and(eq(menuScans.id, this.key), this.#notStopped()));
       });
       await this.reload();
+      // Stopped while it read: the stop stands, and nothing is retried.
+      if (this.aggregate?.row.processingError === MENU_SCAN_STOPPED) {
+        return this.#stoppedResult(this.aggregate.row);
+      }
       // Rethrown so the outbox retries with backoff and eventually
       // dead-letters, rather than recording a silent success.
       throw error;
@@ -828,7 +884,16 @@ export class MenuScanActor
     const placeId = effectivePlaceId(aggregate.row);
     const durationMs = result.durationMs ?? Date.now() - startedAt;
 
-    await this.tx(async (tx) => {
+    // Stopped while the model read (H5-86): the stop stands; nothing is
+    // filed or matched. The row is read under its lock, so a stop that
+    // commits first is seen here and one that comes later conflicts.
+    const stoppedMeanwhile = await this.tx(async (tx) => {
+      const [current] = await tx
+        .select({ error: menuScans.processingError })
+        .from(menuScans)
+        .where(eq(menuScans.id, this.key))
+        .for("update");
+      if (current?.error === MENU_SCAN_STOPPED) return true;
       await tx
         .update(menuScans)
         .set({
@@ -871,8 +936,12 @@ export class MenuScanActor
           { attributeTo: ctx },
         );
       }
+      return false;
     });
     await this.reload();
+    if (stoppedMeanwhile && this.aggregate != null) {
+      return this.#stoppedResult(this.aggregate.row);
+    }
 
     return {
       menuScanId: this.key,
@@ -897,6 +966,23 @@ export class MenuScanActor
         : placeId === null
           ? "no place is known for this scan, so nothing was filed or matched"
           : `extracted ${items.length} line(s) with ${result.model}`,
+    };
+  }
+
+  /** Not stopped by its owner: a `processing_error` other than the stop's. */
+  #notStopped() {
+    return sql`${menuScans.processingError} is distinct from ${MENU_SCAN_STOPPED}`;
+  }
+
+  /** `process` on a scan its owner stopped: nothing to do (H5-86). */
+  #stoppedResult(row: ScanRow): ProcessMenuScanResult {
+    return {
+      menuScanId: this.key,
+      status: "failed",
+      alreadyProcessed: true,
+      itemsDetected: 0,
+      placeId: effectivePlaceId(row),
+      reason: "its owner stopped this scan",
     };
   }
 

@@ -9,6 +9,7 @@ import {
   type FreshnessBottle,
   type FreshnessItem,
   formatPrice,
+  freshnessDayText,
   freshnessModel,
   freshnessPatch,
   localDay,
@@ -333,5 +334,18 @@ describe("W-20 · a tin of tea is not a bottle", () => {
     const m = freshnessModel(bottle(), red2020, TODAY);
     expect(row(m, "packagedOn")?.label).toBe("Bottled");
     expect(row(m, "drinkUntil")?.label).toBe("Drink until");
+  });
+});
+
+describe("freshnessDayText (FI2-26)", () => {
+  const now = new Date(2026, 11, 8);
+  test("the board's words, never mm/dd/yyyy", () => {
+    expect(freshnessDayText("2025-10-09", now)).toBe("Oct 9, 2025");
+    expect(freshnessDayText("2026-12-02", now)).toBe("Dec 2");
+  });
+  test("unset or unreadable is empty, for Choose", () => {
+    expect(freshnessDayText("", now)).toBe("");
+    expect(freshnessDayText("2025-02-30", now)).toBe("");
+    expect(freshnessDayText("10/09/2025", now)).toBe("");
   });
 });

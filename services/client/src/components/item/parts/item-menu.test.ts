@@ -61,6 +61,32 @@ describe("itemMenu (Cellars-Pour's menu, CROSS-LOT)", () => {
     assert.ok(owned.includes("delete"));
     assert.ok(!owned.includes("removeRating"));
   });
+
+  test("no bottle in the URL but one held: Delete this bottle, for the next-up one (H5-46, Cellars-Bottles `delete`)", () => {
+    const entries = itemMenu({
+      ...base,
+      heldBottle: true,
+      canRemoveRating: true,
+    });
+    assert.deepEqual(entries.at(-1), {
+      action: "delete",
+      label: "Delete this bottle",
+      last: true,
+      destructive: true,
+    });
+    assert.ok(!actions(entries).includes("removeRating"));
+    assert.ok(
+      !actions(entries).includes("move"),
+      "Move still needs the bottle the URL names",
+    );
+  });
+
+  test("the noun follows the kind: Delete this bag", () => {
+    assert.equal(
+      itemMenu({ ...base, heldBottle: true, noun: "bag" }).at(-1)?.label,
+      "Delete this bag",
+    );
+  });
 });
 
 describe("Add photo (ITM-96)", () => {

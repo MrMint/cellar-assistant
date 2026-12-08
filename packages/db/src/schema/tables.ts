@@ -765,6 +765,23 @@ export const placeGooglePhotos = pgTable("place_google_photos", {
 	uniqueIndex("unique_place_photo").using("btree", table.placeId.asc().nullsLast(), table.googlePhotoName.asc().nullsLast()),
 ]);
 
+/**
+ * H5-86 / F-75: a photo a person added to a place (the place page's Add a
+ * photo). Owner-scoped: only `user_id` may attach or remove it; anyone who
+ * may see the place may read it (`FileActor.canSee`). One row per file.
+ */
+export const placeUserPhotos = pgTable("place_user_photos", {
+	id: uuid().defaultRandom().primaryKey(),
+	placeId: uuid("place_id").notNull().references(() => places.id, { onDelete: "cascade" } ),
+	userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" } ),
+	fileId: uuid("file_id").notNull().references(() => files.id),
+	createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),
+}, (table) => [
+	index("idx_place_user_photos_place_id").using("btree", table.placeId.asc().nullsLast(), table.createdAt.desc().nullsFirst()),
+	index("idx_place_user_photos_user_id").using("btree", table.userId.asc().nullsLast()),
+	uniqueIndex("unique_place_user_photos_file_id").using("btree", table.fileId.asc().nullsLast()),
+]);
+
 export const placeMenuItems = pgTable("place_menu_items", {
 	id: uuid().defaultRandom().primaryKey(),
 	placeMenuId: uuid("place_menu_id").references(() => placeMenus.id, { onDelete: "cascade" } ),
