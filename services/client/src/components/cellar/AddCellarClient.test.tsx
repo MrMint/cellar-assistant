@@ -124,7 +124,10 @@ describe("AddCellarClient (F-176)", () => {
     await settle();
     assert.equal(history.index, 1, "the open sheet has its entry");
     await act(async () => document.querySelector("button")?.click());
-    assert.deepEqual(replaced, [], "nothing replaces the sheet's entry");
+    // No "nothing replaced yet" check here: on a slow runner `act` can span
+    // the settle timer and the fake Back, so the replace may already have
+    // landed. The index below is the real check: a replace made straight
+    // away lands on the sheet's entry (at: 1), not the page's (at: 0).
     await settle();
     assert.deepEqual(replaced, [{ href: "/cellars/c-new/items", at: 0 }]);
   });
