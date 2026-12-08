@@ -29,7 +29,7 @@ const { PlaceDetailsShell } = await import(
 const { SearchLandingShell } = await import(
   "@/components/search/SearchLandingShell"
 );
-const { MeHubShell, ME_SECTIONS } = await import("@/components/user/MeHub");
+const { MeHubShell } = await import("@/components/user/MeHub");
 const { CaptureShell } = await import("@/components/capture/CaptureShell");
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -136,12 +136,17 @@ describe("the route shells", () => {
 
   test("Me: the hub's fixed rows are real links; the header is a placeholder", () => {
     const out = html(<MeHubShell />);
-    for (const section of ME_SECTIONS) {
-      for (const link of section.links) {
-        assert.match(out, new RegExp(`href="${link.href}"`), link.label);
-      }
+    for (const href of [
+      "/friends",
+      "/friends#invite-friends",
+      "/taste-profile",
+      "/recap",
+      "/me/stamps",
+      "/me/settings",
+      "/users/edit",
+    ]) {
+      assert.match(out, new RegExp(`href="${href}"`), href);
     }
-    assert.match(out, /href="\/users\/edit"/);
     assert.doesNotMatch(out, /<h1/, "no name until the viewer is known");
   });
 

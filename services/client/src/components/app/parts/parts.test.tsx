@@ -16,7 +16,7 @@ import { HistoryList, HistoryRow } from "./HistoryRow";
 import { BANDS, bandName, RankChip } from "./Rank";
 import { bandAt, bandStarts, indexAtFraction, Scrubber } from "./Scrubber";
 import { formatKitScore, PublicRating, Stars } from "./Stars";
-import { StatTile } from "./StatTile";
+import { StatCell, StatStrip, StatTile } from "./StatTile";
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(node);
 
@@ -145,5 +145,18 @@ describe("History and stats", () => {
     const m = html(<StatTile value="240" label="Bottles" />);
     assert.match(m, /t-score[^>]*>240/);
     assert.match(m, /Bottles/);
+  });
+  // HOM-33: Me's numbers are one strip, not four tiles.
+  test("a strip is one card of cells, number over noun", () => {
+    const m = html(
+      <StatStrip>
+        <StatCell value={225} label="items" />
+        <StatCell value={300} label="check-ins" />
+      </StatStrip>,
+    );
+    assert.equal(m.match(/data-slot="stat-strip"/g)?.length, 1);
+    assert.equal(m.match(/data-slot="stat-cell"/g)?.length, 2);
+    assert.match(m, /225<\/span><span[^>]*>items/);
+    assert.doesNotMatch(m, /stat-tile/);
   });
 });
