@@ -70,7 +70,9 @@ const targets: Target[] = [
   {
     name: "a cellar's items (observation 15)",
     path: () => `/cellars/${cellarId}/items`,
-    ready: (page) => page.getByRole("link", { name: /add a bottle/i }).first(),
+    // The empty shelf's one action (shelf #875 EmptyShelf): "Add an item".
+    ready: (page) =>
+      page.getByRole("link", { name: /^add (a bottle|an item)$/i }).first(),
   },
   {
     name: "the cellars index",

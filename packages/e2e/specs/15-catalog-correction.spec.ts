@@ -95,8 +95,8 @@ test("the item page says NV, and the creator can add the brand in one tap", asyn
   );
   await expect(
     primary
-      .getByTestId("item-hero")
-      .getByRole("link", { name: firstBrand, exact: true }),
+      .getByRole("region", { name: "About" })
+      .getByRole("link", { name: `${firstBrand}, maker` }),
   ).toBeVisible({ timeout: 15_000 });
   expect(noise.pageErrors).toEqual([]);
 });
@@ -117,19 +117,19 @@ test("Wrong maker? Change it — and Undo puts it back", async ({ primary }) => 
   await expect(toast).toBeVisible({ timeout: 15_000 });
   await expect(
     primary
-      .getByTestId("item-hero")
-      .getByRole("link", { name: secondBrand, exact: true }),
+      .getByRole("region", { name: "About" })
+      .getByRole("link", { name: `${secondBrand}, maker` }),
   ).toBeVisible({ timeout: 15_000 });
   // One brand, not two: the wrong one is gone, not demoted.
   await expect(
-    primary.getByRole("link", { name: firstBrand, exact: true }),
+    primary.getByRole("link", { name: `${firstBrand}, maker` }),
   ).toHaveCount(0);
 
   await primary.getByRole("button", { name: "Undo" }).click();
   await expect(
     primary
-      .getByTestId("item-hero")
-      .getByRole("link", { name: firstBrand, exact: true }),
+      .getByRole("region", { name: "About" })
+      .getByRole("link", { name: `${firstBrand}, maker` }),
   ).toBeVisible({ timeout: 15_000 });
   await expect(
     primary.getByRole("link", { name: secondBrand, exact: true }),
@@ -142,7 +142,8 @@ test("the edit form: NV pressed, the brand in place, and a year round-trips", as
   await primary.goto(`/wines/${wineId}/edit`);
   const nv = primary.getByRole("button", { name: "NV", exact: true });
   await expect(nv).toHaveAttribute("aria-pressed", "true");
-  await expect(primary.getByRole("combobox", { name: "Brand" })).toHaveValue(
+  // A wine's maker field is its Winery (capture a6f81ab4).
+  await expect(primary.getByRole("combobox", { name: "Winery" })).toHaveValue(
     firstBrand,
   );
 
@@ -176,7 +177,7 @@ test("the AI helpers are offered only where they can work, and only propose", as
 }) => {
   const capabilities = await aiCapabilities(api);
   await primary.goto(`/wines/${wineId}/edit`);
-  await expect(primary.getByRole("combobox", { name: "Brand" })).toBeVisible();
+  await expect(primary.getByRole("combobox", { name: "Winery" })).toBeVisible();
   // This wine was onboarded with no photograph: nothing to re-read.
   await expect(
     primary.getByRole("button", { name: "Re-read label" }),

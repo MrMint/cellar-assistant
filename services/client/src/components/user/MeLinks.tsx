@@ -21,6 +21,9 @@ import type { HubRequest } from "./me-hub-data";
  * The hub's header (Shell-Home Me): the viewer's picture, name and email.
  * Plain: Edit profile and Settings are rows under Account.
  */
+/** The id of Me's header, which the compact bar (`MeBack`) watches. */
+export const ME_HEAD_ID = "me-head";
+
 export function MeHeader({
   name,
   email,
@@ -31,16 +34,18 @@ export function MeHeader({
   avatarUrl: string | null;
 }) {
   return (
-    <header className="flex min-w-0 items-center gap-4 pt-2">
+    <header id={ME_HEAD_ID} className="flex min-w-0 items-center gap-4 pt-2">
       {/* Decorative: the name is the heading beside it. */}
       <UserAvatar
         aria-hidden
         avatarUrl={avatarUrl}
         displayName={name}
         size="xl"
+        // FI1-14: the board draws a filled disc with light initials.
+        className="bg-sel font-light"
       />
       <div className="flex min-w-0 flex-col">
-        <h1 className="t-title m-0 truncate text-ink">{name}</h1>
+        <h1 className="t-screen m-0 truncate text-ink">{name}</h1>
         {name !== email && (
           <p className="t-cap m-0 truncate text-ink-2">{email}</p>
         )}

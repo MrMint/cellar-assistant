@@ -55,6 +55,10 @@ export function MeLinkRow({ label, href, icon, description }: MeLink) {
  * A titled block of rows: the board's bold head ("Friends 3", "Your taste",
  * "Account"), an optional count beside it, then the rows in one card.
  */
+/** The board section title (FI1-14, Shell-Home `.h-m`): 22/26, light, in ink. */
+export const ME_SECTION_HEAD =
+  "m-0 text-[22px] leading-[26px] font-light tracking-[-0.01em] text-ink";
+
 export function MeSection({
   id,
   label,
@@ -77,7 +81,7 @@ export function MeSection({
       className={cn("flex flex-col gap-2", className)}
     >
       <div className="flex items-baseline gap-2 px-1">
-        <h2 id={headId} className="t-head m-0 text-ink">
+        <h2 id={headId} className={ME_SECTION_HEAD}>
           {label}
         </h2>
         {count !== undefined && count !== null && count > 0 && (

@@ -4,9 +4,9 @@ import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * K2 · To finish on a phone (H-13: /needs-details redirects to /to-finish) (390x844, Capture-Place 08 to 15): a saved
- * draft is listed with what it still needs, the chips filter by that, the
- * finish-one sheet says how many are left, a Save that completes the draft
- * takes it off the list with an Undo, and Undo puts it back.
+ * draft is listed as one row with its reason, the row opens the draft sheet,
+ * its Add a bottle takes it off the list with an Undo, and Undo puts it back
+ * (tofinish #836: the field chips and the old Save form are gone).
  *
  * The draft is made through the API: `startItemOnboarding` with no photo
  * leaves an open session (refused, nothing to read), and `saveDraft` files
@@ -64,7 +64,7 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-test("To finish lists the draft, filters it, and finishes it with an Undo", async ({
+test("To finish lists the draft, and Add a bottle lands it with an Undo", async ({
   page,
   noise,
 }) => {
@@ -74,17 +74,11 @@ test("To finish lists the draft, filters it, and finishes it with an Undo", asyn
   await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
 
   // F-24: a hidden streamed twin of the list is in the DOM for a moment;
-  // count only the row a person can see.
+  // count only the row a person can see. One row per draft, by reason, with
+  // a status line (tofinish #836); the field chips are gone.
   const row = visibleOnly(
     page.locator('[data-slot="draft-row"]', { hasText: name }),
   );
-  await expect(row).toBeVisible();
-  await expect(row).toContainText(/Needs winery/);
-
-  // The chips filter by what is missing; the draft needs a maker. The chip
-  // says the kind's own word ("Winery") when every draft is one kind.
-  const maker = page.getByRole("button", { name: /^(Maker|Winery)/ });
-  await maker.click();
   await expect(row).toBeVisible();
 
   const viewport = page.viewportSize();
@@ -92,25 +86,27 @@ test("To finish lists the draft, filters it, and finishes it with an Undo", asyn
   expect(edges.left).toBeGreaterThanOrEqual(0);
   expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
 
+  // The row opens the board's draft sheet (Capture-Place `resume`): only
+  // the fields that block landing, then Finish later and Add a bottle.
   await row.click();
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText(/\d+ left/);
-  await expect(sheet.getByRole("button", { name: "Not now" })).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Finish later" }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Delete draft" }),
+  ).toBeVisible();
+  const style = sheet.getByLabel("Style");
+  if ((await style.count()) > 0) await style.selectOption({ index: 1 });
+  const noVintage = sheet.getByRole("button", { name: "No vintage" });
+  if ((await noVintage.count()) > 0) await noVintage.click();
+  await sheet.getByRole("button", { name: "Add a bottle" }).click();
 
-  // Every need filled, so the Save completes the draft.
-  // F-23 (fx-fin): the maker field says the kind's own word, Winery for a
-  // wine, never Brand.
-  await sheet.getByRole("combobox", { name: "Winery" }).fill("M22 Cellars");
-  await sheet.getByLabel("Style").selectOption({ index: 1 });
-  await sheet.getByLabel("Strength").fill("13.5");
-  await sheet.getByRole("button", { name: "No vintage" }).click();
-  await sheet.getByRole("button", { name: "Save", exact: true }).click();
-
-  // Complete: the row leaves, and the toast offers Undo before it is filed.
+  // Landed: the row leaves, and the toast offers Undo before it is filed.
   const toast = page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: "Saved" });
+    .filter({ hasText: `Added ${name}` });
   await expect(toast).toBeVisible();
   await expect(row).toHaveCount(0);
   await toast.getByRole("button", { name: "Undo" }).click();

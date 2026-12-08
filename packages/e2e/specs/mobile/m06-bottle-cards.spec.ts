@@ -143,7 +143,7 @@ const cards = (page: import("@playwright/test").Page) =>
 const titles = (page: import("@playwright/test").Page) =>
   cards(page).locator("a").allTextContents();
 
-test("BottleCards: state, level, your stars and a LabelPlate — open first", async ({
+test("BottleCards: state, level, your stars and a kind glyph — open first", async ({
   page,
   noise,
 }) => {
@@ -162,10 +162,14 @@ test("BottleCards: state, level, your stars and a LabelPlate — open first", as
 
   const sealed = cards(page).filter({ hasText: names.sealed });
   await expect(sealed).not.toContainText("Open ·");
-  // No photo: the bottle's own plate, printing its name.
+  // No photo: the raised face with the kind's glyph (Cellars-Shelves,
+  // shelf #875), no photo and no label plate; the name is the tile's foot.
+  const face = sealed.locator('[data-slot="cellar-tile-face"]');
+  await expect(face.locator("svg").first()).toBeVisible();
+  await expect(face.locator("img")).toHaveCount(0);
   await expect(
-    sealed.locator('[data-slot="label-plate"][data-type="TEA"]'),
-  ).toContainText(names.sealed);
+    sealed.getByRole("heading", { name: names.sealed }),
+  ).toBeVisible();
 
   // The catalog's zero metrics are gone from the grid.
   const grid = await cards(page).allInnerTexts();

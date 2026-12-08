@@ -825,3 +825,62 @@ describe("Cellar.itemGroups(offset:) (perf-1202 C4)", () => {
     expect(calls.filter((one) => one.method === "itemGroups")).toEqual([]);
   });
 });
+
+describe("CellarItem.ownerScore (F-126, Q-23)", () => {
+  const OWNER = "66666666-6666-4666-8666-666666666666";
+  const friendsCellar = { ...cellar, createdById: OWNER };
+  const second = { ...cellarItem, id: "77777777-7777-4777-8777-777777777777" };
+  const review = (userId: string, score: number) => ({
+    id: "88888888-8888-4888-8888-888888888888",
+    itemId: WINE_ID,
+    itemType: "WINE",
+    userId,
+    score,
+    text: null,
+    createdAt: cellar.createdAt,
+    updatedAt: cellar.updatedAt,
+  });
+  const DOC = `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+      items(first: 10) { edges { node { id ownerScore } } } } } }`;
+  const scores = (data: unknown) =>
+    (
+      data as {
+        cellar: { items: { edges: { node: { ownerScore: number | null } }[] } };
+      }
+    ).cellar.items.edges.map((edge) => edge.node.ownerScore);
+
+  it("is the cellar creator's score, never the viewer's, read once per item", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.get": () => friendsCellar,
+      "CellarActor.items": (_actorId, _ctx, args) =>
+        offsetPage([cellarItem, second], (args as CellarItemsArgs).page),
+      "ItemActor.get": () => wine,
+      // The viewer rated it 2; the owner 4.5. Only the owner's may show.
+      "ItemActor.reviewBy": (_actorId, _ctx, userId) =>
+        userId === OWNER ? review(OWNER, 4.5) : review(String(userId), 2),
+    });
+    const result = await run(DOC, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(scores(result.data)).toEqual([4.5, 4.5]);
+    const reads = calls.filter((call) => call.method === "reviewBy");
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toMatchObject({
+      actorType: "ItemActor",
+      actorId: itemActorId({ type: "WINE", id: WINE_ID }),
+    });
+    expect(reads[0]?.args.at(-1)).toBe(OWNER);
+  });
+
+  it("is null when the owner has not rated it", async () => {
+    const { invoke } = stubSidecar({
+      "CellarActor.get": () => friendsCellar,
+      "CellarActor.items": (_actorId, _ctx, args) =>
+        offsetPage([cellarItem], (args as CellarItemsArgs).page),
+      "ItemActor.get": () => wine,
+      "ItemActor.reviewBy": () => null,
+    });
+    const result = await run(DOC, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(scores(result.data)).toEqual([null]);
+  });
+});

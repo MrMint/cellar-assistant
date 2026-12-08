@@ -99,8 +99,18 @@ export const seedNow = (
 export const PASSWORD = "123456789";
 const DAY = 86_400_000;
 
-/** A moment `d` days before today, never in the future (logDrink refuses a future drankAt). */
-export function daysAgo(d: number, hourUtc = 1): Date {
+/**
+ * The hour (UTC) a fixture's dated rows sit at: local midday across the US (10:00 Pacific, 13:00
+ * Eastern) and evening in Europe, so a browser in any of those zones reads the same calendar day
+ * the seed meant (FI2-13: rows at 01:00–03:00 UTC showed the day before in US zones).
+ */
+export const MIDDAY_UTC = 18;
+
+/**
+ * A moment `d` days before today, never in the future (logDrink refuses a future drankAt). Keep
+ * `hourUtc` within a few hours of `MIDDAY_UTC`, or the row crosses midnight in some zone.
+ */
+export function daysAgo(d: number, hourUtc = MIDDAY_UTC): Date {
   const now = Date.now();
   const base = env().today.getTime();
   const at = new Date(base - d * DAY);

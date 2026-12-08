@@ -224,6 +224,17 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     assert.match(html, /aria-label="Near me: asks for your location"/);
     assert.match(html, />Add a place<\/button>/);
     assert.match(html, /href="#list-actions"[^>]*>Skip to the list actions</);
+    // FI3-8 / FI3-20b: the dock is the page's foot, not the tab panel's:
+    // pushed down (mt-auto) and stuck flush on the tab bar (-bottom-4).
+    const dock = html.slice(
+      html.indexOf('role="toolbar" aria-label="List actions"') - 400,
+    );
+    assert.ok(
+      html.lastIndexOf('role="tabpanel"') <
+        html.indexOf('aria-label="List actions"'),
+      "the dock sits after the tab panels",
+    );
+    assert.match(dock, /class="[^"]*sticky -bottom-4[^"]*mt-auto/);
     // Moving and removing live in Edit order (DECISIONS 41).
     assert.doesNotMatch(html, /aria-label="(Lock|Unlock) editing"/);
     assert.doesNotMatch(html, /aria-label="(Remove|Reorder) /);
