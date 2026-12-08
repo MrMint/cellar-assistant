@@ -3,6 +3,7 @@
  * data: its limits, which cellar it opens on, and its words. Plain module —
  * `add-photo.test.tsx` ("Add to cellar sheet words").
  */
+import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 
 /** A case is twelve; more than that at once is a typo, not a haul. */
@@ -87,8 +88,7 @@ export const initialCellarId = (
   pageCellarId !== undefined &&
   cellars.some((cellar) => cellar.id === pageCellarId)
     ? pageCellarId
-    : ((cellars.find((cellar) => cellar.home === true) ?? cellars[0])?.id ??
-      null);
+    : defaultCaptureCellarId(cellars);
 
 /** The Undo toast's line: "Added to Home Cellar", "Added 3 beers to …". */
 export const addedMessage = (

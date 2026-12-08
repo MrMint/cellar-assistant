@@ -14,6 +14,7 @@
 
 import type { PlateStyleFields } from "@/components/app/LabelPlate";
 import { inferBrandType } from "@/components/brand/adapter";
+import { homeCellarIdOf } from "@/components/capture/home-cellar";
 import {
   type ApiItemType,
   cellarItemHref,
@@ -624,17 +625,18 @@ export const addableCellars = (
     (node) =>
       node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
   );
-  // As `writableCellars` (capture/where.ts) decides it: the oldest cellar
-  // you made that holds anything, else the oldest you made.
-  const own = mine
-    .filter((node) => node.createdById === viewerId && node.createdAt != null)
-    .sort((a, b) => ((a.createdAt ?? "") < (b.createdAt ?? "") ? -1 : 1));
-  const home = own.find((node) => (node.itemCount ?? 0) > 0) ?? own[0];
+  // One rule for home, capture's (`home-cellar.ts`, FR-27).
+  const homeId = homeCellarIdOf(
+    mine.flatMap((node) =>
+      node.createdAt == null ? [] : [{ ...node, createdAt: node.createdAt }],
+    ),
+    viewerId,
+  );
   return mine.map((node) => ({
     id: node.id,
     name: node.name,
     ...(node.itemCount === undefined ? {} : { itemCount: node.itemCount }),
-    ...(node === home ? { home: true } : {}),
+    ...(node.id === homeId ? { home: true } : {}),
   }));
 };
 
