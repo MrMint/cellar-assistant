@@ -118,6 +118,10 @@ export const saveOnboardingDraft = async ({
         input: {
           onboardingId,
           cellarId,
+          // H5-22: the kind the draft sheet holds. An `UNKNOWN_KIND` draft
+          // (the read named none) is finished as this kind; for any other
+          // draft it is the kind it already has.
+          itemType: type,
           fields: draftFieldsFrom(type, values, brandName),
           confirmedFields: confirmedFieldsFrom(guessed, touched),
           vintageAnswer: vintageAnswerFor(type, values),

@@ -277,7 +277,7 @@ describe("CaptureSurface (X06): the mode row", () => {
     assert.equal(readCapturePrefs().mode, "menu");
   });
 
-  test("the surface is dark in both themes: its root scopes the dark tokens and paints them", async () => {
+  test("the surface root is a capture scope: dark with a picture, the page theme on a no-feed page (H5-10)", async () => {
     document.documentElement.setAttribute("data-theme", "light");
     try {
       for (const mode of ["bottle", "menu", "recipe"] as const) {
@@ -289,7 +289,14 @@ describe("CaptureSurface (X06): the mode row", () => {
         await settle();
         const root = document.querySelector('[data-slot="capture-surface"]');
         const classes = root?.classList;
-        assert.ok(classes?.contains("keep-dark"), `${mode}: no keep-dark`);
+        // Capture-Camera § Theme: `keep-dark` exactly while a picture shows.
+        const feed = root?.getAttribute("data-feed");
+        assert.ok(feed === "picture" || feed === "none", `${mode}: ${feed}`);
+        assert.equal(
+          classes?.contains("keep-dark"),
+          feed === "picture",
+          `${mode}: keep-dark with feed ${feed}`,
+        );
         // A real token: `--color-background` (globals.css), not `bg-bg`.
         assert.ok(classes?.contains("bg-background"), `${mode}: unpainted`);
         assert.ok(classes?.contains("text-ink"), `${mode}: ink not dark's`);

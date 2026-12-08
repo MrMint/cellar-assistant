@@ -58,7 +58,7 @@ describe("ItemOnboarding (snap-once, X05/N21)", () => {
     assert.match(text(render(<ItemOnboarding type="TEA" />)), /Add tea/);
   });
 
-  test("a generic entry asks the type; the surface's mode row sits under the camera", () => {
+  test("a generic entry preselects no kind (ADD-18, H5-9); the surface's mode row sits under the camera", () => {
     const html = render(
       <ItemOnboarding
         type="WINE"
@@ -69,10 +69,13 @@ describe("ItemOnboarding (snap-once, X05/N21)", () => {
     );
     const words = text(html);
     assert.match(words, /Close[\s\S]*Add a bottle/);
-    assert.match(html, /aria-label="What are you adding\?"/);
-    for (const type of ["Wine", "Beer", "Spirit", "Sake", "Coffee", "Tea"]) {
-      assert.match(words, new RegExp(`\\b${type}\\b`));
-    }
+    // The read gives the kind: no chip row above the viewfinder.
+    assert.doesNotMatch(html, /aria-label="What are you adding\?"/);
+    // H5-9: the header and the dock are one capture scope with the camera.
+    assert.match(
+      html,
+      /data-slot="capture-scope"[\s\S]*data-slot="capture-camera"/,
+    );
     // X06: right under the picture, above the shutter row and "Type it".
     assert.match(
       html,
@@ -93,8 +96,8 @@ describe("ItemOnboarding (snap-once, X05/N21)", () => {
     assert.match(html, /src="data:image\/jpeg;base64,AA=="/);
     assert.match(text(html), /Read this label/);
     assert.match(text(html), /Retake/);
-    // The type row is still there, so the read's type is the person's.
-    assert.match(html, /aria-label="What are you adding\?"/);
+    // No type row: the read gives the kind (ADD-18).
+    assert.doesNotMatch(html, /aria-label="What are you adding\?"/);
   });
 });
 
@@ -149,7 +152,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
   const labels = (html: string) =>
     [...html.matchAll(/<label[^>]*>([^<]*)/g)].map((match) => match[1]);
 
-  test("wine: old field order, Maker after Description, Barcode last, 'Add'", () => {
+  test("wine: old field order, Winery (H-55) after Description, Barcode last, 'Add'", () => {
     const html = render(
       <OnboardingItemForm
         type="WINE"
@@ -162,7 +165,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
       "Name",
       "Vintage",
       "Description",
-      "Maker",
+      "Winery",
       "Style",
       "Variety",
       "Country",

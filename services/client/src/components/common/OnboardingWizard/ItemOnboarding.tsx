@@ -20,6 +20,7 @@ import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import {
   CaptureHeader,
   CapturePhotoPreview,
+  CaptureScope,
 } from "@/components/capture/CaptureChrome";
 import {
   type AddableCellar,
@@ -28,7 +29,6 @@ import {
 import { captureDrafts } from "@/components/capture/drafts";
 import { CaptureFileUrlQuery } from "@/components/capture/queries";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
-import { TypePicker } from "@/components/capture/TypePicker";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -37,6 +37,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useOnHide } from "@/hooks/useOnHide";
+import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
 import {
@@ -198,6 +199,7 @@ const ItemOnboardingRun = ({
   const urqlClient = useClient();
   const navigate = useNavigate();
   const pathname = usePathname();
+  const capabilities = useAiCapabilities();
 
   const resumeHref = useCallback(
     (id: string, itemType: ApiItemType, cellarId?: string) => {
@@ -260,10 +262,11 @@ const ItemOnboardingRun = ({
     if (pinnedCellarId === undefined && cellars !== undefined) {
       // F-59: a draft reopens on its own cellar (and the read's answer,
       // for one saved with "Finish later", replaces this when it lands).
-      const resumed =
-        resumeId === undefined
-          ? undefined
-          : cellars.find((cellar) => cellar.id === resumeCellarId)?.id;
+      // ADD-17/WALK-8/H5-67: without a draft, `?cellar=` is where ＋ was
+      // pressed, so it is the default over the last used.
+      const resumed = cellars.find(
+        (cellar) => cellar.id === resumeCellarId,
+      )?.id;
       send({
         type: "SET_CELLAR",
         cellarId: resumed ?? defaultCellarId(null, prefs, cellars),
@@ -611,26 +614,12 @@ const ItemOnboardingRun = ({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* The camera is one dark place, header included (LIGHT-capture 1). */}
-      <div
-        className={
-          framing ? "keep-dark -mx-4 bg-background text-ink" : undefined
-        }
-      >
-        <CaptureHeader leading={leading} title={title} />
-
-        {framing && (
+      {framing ? (
+        // Capture-Camera § Theme: dark while the camera has a picture, the
+        // page's theme on a no-feed page, header and dock with it (H5-9).
+        <CaptureScope className="-mx-4">
+          <CaptureHeader leading={leading} title={title} />
           <div className="flex w-full flex-col gap-3">
-            {chooseType && (
-              <TypePicker
-                className="mx-0 px-4"
-                value={itemType}
-                onValueChange={(next) => {
-                  send({ type: "SET_TYPE", itemType: next });
-                  rememberCapturePrefs({ itemType: next });
-                }}
-              />
-            )}
             {carried !== undefined ? (
               <>
                 <CapturePhotoPreview
@@ -656,11 +645,18 @@ const ItemOnboardingRun = ({
                 inCellar={inCellar}
                 belowCamera={modeRow}
                 tray={trayButton}
+                readingOff={
+                  isOffered(capabilities, "labelRead")
+                    ? undefined
+                    : "Label reading isn’t set up"
+                }
               />
             )}
           </div>
-        )}
-      </div>
+        </CaptureScope>
+      ) : (
+        <CaptureHeader leading={leading} title={title} />
+      )}
 
       {reading && (
         <div className="flex w-full max-w-[600px] flex-col gap-3">
