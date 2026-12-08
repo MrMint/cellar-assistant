@@ -16,7 +16,8 @@ export const ELSEWHERE_SHOWN = 6;
 /**
  * "Pliny is in Lake House Fridge" (X04's cross-cellar fan-out): while you
  * search one cellar, the same phrase asked of your other cellars. One group
- * per cellar, headed "In <cellar>" with its count (CEL-40), each hit the
+ * per cellar, headed "In <cellar>" with its count (CEL-40; the board's
+ * list-view group head, 20 px light), each hit the
  * board's item row: thumb, name, your rating leading the meta, chevron.
  * Streams in under its own Suspense after the results, and is silent when
  * there is nothing elsewhere — or when asking failed, since it is a hint and
@@ -65,7 +66,7 @@ export async function CellarSearchElsewhere({
           <div className="flex min-h-11 items-center gap-2">
             <h2
               id={`elsewhere-${group.cellarId}`}
-              className="t-title m-0 truncate text-ink"
+              className="t-quote m-0 truncate font-light text-ink"
             >
               {group.title}
             </h2>
@@ -95,19 +96,21 @@ export async function CellarSearchElsewhere({
                   description={
                     <>
                       {mine !== null && mine !== undefined && (
-                        <span
-                          role="img"
-                          aria-label={`Your rating: ${ratingSummary(mine)}`}
-                          className="tabular inline-flex items-center gap-0.5"
-                        >
-                          {formatScore(mine)}
-                          <Star
-                            aria-hidden
-                            className="size-[0.9em] fill-current text-gold"
-                            strokeWidth={0}
-                          />
-                          {meta !== "" && <span aria-hidden> · </span>}
-                        </span>
+                        <>
+                          <span
+                            role="img"
+                            aria-label={`Your rating: ${ratingSummary(mine)}`}
+                            className="tabular inline-flex items-center gap-0.5"
+                          >
+                            {formatScore(mine)}
+                            <Star
+                              aria-hidden
+                              className="size-[0.9em] fill-current text-gold"
+                              strokeWidth={0}
+                            />
+                          </span>
+                          {meta !== "" && " · "}
+                        </>
                       )}
                       {meta}
                     </>
