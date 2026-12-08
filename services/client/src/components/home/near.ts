@@ -14,6 +14,16 @@ import type { ResultOf } from "@/lib/api/graphql";
 import { formatMetres } from "./landing";
 import type { HomeNearbyPlacesQuery } from "./queries";
 
+/**
+ * How many places Home's Near reads (Show more grows into them), on the
+ * server's first read and the client's alike, so the client's read restores
+ * the server's. `nearbyPlaces` refuses a `limit` over 20 (`NEARBY_MAX_LIMIT`
+ * in the API) with a VALIDATION error: the client's old 24 failed every
+ * time, and a 6-feature first read is "taken before the distance sort", so
+ * it could miss the place you stand in (H5-134, FI1-1).
+ */
+export const NEAR_READ = 20;
+
 export type NearPlace = NearbyPlace & {
   /** Your rank on your biggest place list holding it; null when unranked. */
   readonly rank: number | null;

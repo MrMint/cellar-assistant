@@ -201,7 +201,11 @@ describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
   test("FI1-8 `offline-top`: the row waits for a connection", async () => {
     setOnline(false);
     await render(
-      <HomeInbox initialJobs={[labelRead("d1")]} toFinish={3} menuMatches={1} />,
+      <HomeInbox
+        initialJobs={[labelRead("d1")]}
+        toFinish={3}
+        menuMatches={1}
+      />,
     );
     assert.equal(row()?.getAttribute("data-state"), "offline");
     assert.equal(sub(), "Waits for a connection");

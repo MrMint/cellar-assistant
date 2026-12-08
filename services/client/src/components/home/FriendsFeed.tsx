@@ -553,22 +553,27 @@ export function ActivityLoadError() {
   );
 }
 
-/** Landing "feed-loading": the Activity head over skeleton rows. */
-export function ActivityLoading() {
+/**
+ * Landing "feed-loading": the Activity head over skeleton rows. `quiet`
+ * inside a page's loading shell (H5-129), whose own status line already
+ * says the page is loading: one live region per wait, not two.
+ */
+export function ActivityLoading({ quiet = false }: { quiet?: boolean }) {
   return (
     <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
       <SectionHead id="friends-heading" title="Activity" />
-      <FeedSkeleton />
+      <FeedSkeleton quiet={quiet} />
     </section>
   );
 }
 
 /** Skeleton rows in the card. */
-function FeedSkeleton() {
+function FeedSkeleton({ quiet = false }: { quiet?: boolean }) {
   return (
     <div
-      role="status"
-      aria-label="Loading activity"
+      {...(quiet
+        ? { "aria-hidden": true }
+        : { role: "status", "aria-label": "Loading activity" })}
       className="flex flex-col overflow-hidden rounded-md bg-card"
     >
       {[0, 1, 2].map((n) => (

@@ -5,23 +5,61 @@ import type { AddableCellar } from "./CellarPicker";
 import { CaptureCellarCountsQuery } from "./place/queries";
 import { CaptureCellarsQuery } from "./queries";
 
-/** Each cellar with its count, where the count read has one. */
+/** What the count read says of one cellar: the row's meta line (H5-135). */
+export type CellarCounts = Pick<
+  AddableCellar,
+  "itemCount" | "noun" | "openCount"
+>;
+
+/** Each cellar with its counts, where the count read has them. */
 export const withCounts = (
   cellars: readonly AddableCellar[],
-  counts: ReadonlyMap<string, number>,
+  counts: ReadonlyMap<string, CellarCounts>,
 ): AddableCellar[] =>
   cellars.map((cellar) => {
-    const itemCount = counts.get(cellar.id);
-    return itemCount === undefined ? cellar : { ...cellar, itemCount };
+    const found = counts.get(cellar.id);
+    return found === undefined ? cellar : { ...cellar, ...found };
   });
 
-async function loadCounts(): Promise<Map<string, number>> {
+type KindCounts = Readonly<
+  Record<"wine" | "beer" | "spirit" | "coffee" | "tea" | "sake", number>
+>;
+
+const BAGGED = new Set(["coffee", "tea"]);
+
+/**
+ * The boards' `unitOf`, as `where.ts`'s `cellarNoun` says it for the where
+ * sheet (that module is a client one, so this server read can't import it):
+ * only coffee and tea are bags, one kind is bottles, more are items.
+ */
+export const nounOf = (counts: KindCounts): CellarCounts["noun"] => {
+  const kinds = Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .map(([kind]) => kind);
+  if (kinds.length > 0 && kinds.every((kind) => BAGGED.has(kind))) {
+    return "bags";
+  }
+  return kinds.length === 1 ? "bottles" : "items";
+};
+
+/** One count node as the picker's row needs it. */
+export const countsOf = (node: {
+  readonly itemCount: number;
+  readonly itemCounts: KindCounts;
+  readonly dashboard: { readonly openCount: number };
+}): CellarCounts => ({
+  itemCount: node.itemCount,
+  noun: nounOf(node.itemCounts),
+  openCount: node.dashboard.openCount,
+});
+
+async function loadCounts(): Promise<Map<string, CellarCounts>> {
   try {
     const data = await apiServerQuery(CaptureCellarCountsQuery, {});
     const result = unwrapResult(data.myCellars, "CellarConnection");
     if (!result.ok) return new Map();
     return new Map(
-      result.data.edges.map(({ node }) => [node.id, node.itemCount]),
+      result.data.edges.map(({ node }) => [node.id, countsOf(node)]),
     );
   } catch {
     return new Map();

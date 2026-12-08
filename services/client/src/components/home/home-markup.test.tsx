@@ -153,11 +153,7 @@ describe("Home's top (Landing home)", () => {
   });
 
   test("You're at: the eyebrow over a bar until the browser says where (HOM-3)", () => {
-    const html = render(
-      <WhereBlock
-        cellars={[{ id: "c1", name: "Home Cellar", itemCount: 3 }]}
-      />,
-    );
+    const html = render(<WhereBlock />);
     assert.match(text(html), /You(&#x27;|')re at/);
     assert.match(html, /data-slot="home-where"/);
   });
@@ -186,6 +182,12 @@ describe("Home's top (Landing home)", () => {
       words,
       /Reading the menu|wasn|Waiting on you|Needs details/,
     );
+  });
+
+  test("loading announces once: one role=status in the shell (H5-129)", () => {
+    const html = render(<TodayShell />);
+    assert.equal(html.match(/role="status"/g)?.length, 1);
+    assert.match(html, /Loading home/);
   });
 
   test("loading draws the greeting's frame, the field, You're at and the doors (STATES-12)", () => {
@@ -609,6 +611,13 @@ describe("NearbySection (D14)", () => {
       html,
       /aria-label="Number 12, Place 0, Bar, 100\sm, Very Good"/,
     );
+  });
+
+  test("Near reads no more than nearbyPlaces allows (H5-134, FI1-1)", async () => {
+    // The API refuses `limit` over NEARBY_MAX_LIMIT (20) with VALIDATION:
+    // a read over it failed every time and Near never drew.
+    const { NEAR_READ } = await import("./NearbySection");
+    assert.ok(NEAR_READ >= 1 && NEAR_READ <= 20, `NEAR_READ ${NEAR_READ}`);
   });
 
   test("offline with nothing read: Near keeps one row, Couldn't load places, Try again (F-37)", async () => {
