@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, ICON_STROKE, Lists, Offline } from "@/components/app/icons";
@@ -190,14 +191,23 @@ function ListsSection({
 export function TierListsPage({
   sections,
   pins = null,
+  startNew = false,
 }: {
   sections: Record<SectionKey, TierListSectionSeed>;
   /** The pinned rows' counts; `null` draws the rows without them. */
   pins?: ListPinCounts | null;
+  /** Open New list on arrival (`/tier-lists/add`, LST-73). */
+  startNew?: boolean;
 }) {
   // Back from a list lands where the index was: the shell restores it
   // (`app/scroll-restore.ts`).
-  const [newOpen, setNewOpen] = useState(false);
+  const router = useRouter();
+  const [newOpen, setNewOpen] = useState(startNew);
+  const onNewOpenChange = (open: boolean) => {
+    setNewOpen(open);
+    // Closing drops `?new=1`, so a reload or Back does not reopen it.
+    if (!open && startNew) router.replace("/tier-lists", { scroll: false });
+  };
   const openNew = () => setNewOpen(true);
   return (
     <div className="flex flex-col gap-6">
@@ -221,7 +231,7 @@ export function TierListsPage({
           onNew={openNew}
         />
       ))}
-      <NewListSheet open={newOpen} onOpenChange={setNewOpen} />
+      <NewListSheet open={newOpen} onOpenChange={onNewOpenChange} />
     </div>
   );
 }

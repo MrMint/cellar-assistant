@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Client, Provider } from "urql";
+import { Client, createRequest, Provider, ssrExchange } from "urql";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { stripStyleBlocks, textOf } from "@/test-support/markup";
 
@@ -20,6 +20,7 @@ mock.module("next/navigation", () => ({
 
 const { ListCard } = await import("./lists/ListCard");
 const { TierListForm } = await import("./TierListForm");
+const { TierListTemplatesQuery } = await import("./queries");
 const { ListDetailsSheet } = await import("./lists/ListSheets");
 const { tierListOptionsFor } = await import("./adapter");
 
@@ -324,5 +325,76 @@ describe("only a list's maker is offered its writes", () => {
       ),
       [],
     );
+  });
+});
+
+describe("TierListForm on create (Q-87, LST-77)", () => {
+  // The templates read answers at once, so the switch renders on the server.
+  const templates = {
+    me: {
+      __typename: "User",
+      id: "me",
+      tierListTemplates: {
+        __typename: "TierListTemplateConnection",
+        edges: [
+          {
+            __typename: "TierListTemplateEdge",
+            node: {
+              __typename: "TierListTemplate",
+              listType: "place",
+              entryType: "PLACE",
+              ratedCount: 12,
+            },
+          },
+        ],
+      },
+    },
+  };
+  // `ssrExchange` hands its state out once, so each render gets a client.
+  const rated = () =>
+    new Client({
+      url: "http://test.invalid/graphql",
+      exchanges: [
+        ssrExchange({
+          isClient: true,
+          initialState: {
+            [createRequest(TierListTemplatesQuery, {}).key]: {
+              data: JSON.stringify(templates),
+            },
+          },
+        }),
+      ],
+    });
+  const renderRated = (node: ReactNode) =>
+    stripStyleBlocks(
+      renderToStaticMarkup(
+        <Provider value={rated()}>
+          <TooltipProvider>{node}</TooltipProvider>
+        </Provider>,
+      ),
+    );
+
+  test("From my ratings starts off: no surprise fill (Q-87)", () => {
+    const html = renderRated(<TierListForm onSubmitted={() => {}} />);
+    assert.match(textOf(html), /From my ratings/);
+    assert.match(html, /role="switch"[^>]*aria-checked="false"/);
+  });
+
+  test("a restored draft fills every field, the switch included", () => {
+    const html = renderRated(
+      <TierListForm
+        onSubmitted={() => {}}
+        fromRatings
+        defaults={{
+          name: "Weeknight bars",
+          description: "Close to home",
+          privacy: "FRIENDS",
+          list_type: "place",
+        }}
+      />,
+    );
+    assert.match(html, /value="Weeknight bars"/);
+    assert.match(html, /value="Close to home"/);
+    assert.match(html, /role="switch"[^>]*aria-checked="true"/);
   });
 });

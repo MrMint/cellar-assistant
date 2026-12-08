@@ -48,7 +48,14 @@ async function pinCounts(): Promise<ListPinCounts> {
   }
 }
 
-export default async function TierListsIndexPage() {
+export default async function TierListsIndexPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string | string[] }>;
+}) {
+  // LST-73: `/tier-lists/add` lands here with `?new=1`, New list's sheet
+  // open over the index.
+  const startNew = (await searchParams).new === "1";
   const [pins, ...seeds] = await Promise.all([
     pinCounts(),
     ...SECTIONS.map(sectionSeed),
@@ -56,5 +63,5 @@ export default async function TierListsIndexPage() {
   const sections = Object.fromEntries(
     SECTIONS.map((section, index) => [section, seeds[index]]),
   ) as Record<SectionKey, TierListSectionSeed>;
-  return <TierListsPage sections={sections} pins={pins} />;
+  return <TierListsPage sections={sections} pins={pins} startNew={startNew} />;
 }
