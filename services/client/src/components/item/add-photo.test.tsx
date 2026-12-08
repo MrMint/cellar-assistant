@@ -92,18 +92,6 @@ describe("AddPhotoModal (restored, live camera)", () => {
 });
 
 describe("re-buy photo (L02)", () => {
-  test("another bottle of something you have had is offered a photo", async () => {
-    const { rebuyOffer } = await import("./add-to-cellar");
-    // Two bottles in all after adding one: you had one before.
-    assert.deepEqual(
-      rebuyOffer({ bottlesOfItem: 2, added: 1, name: "Barolo" }),
-      { title: "Another Barolo added" },
-    );
-    // A first bottle (or a first case): nothing to tell apart yet.
-    assert.equal(rebuyOffer({ bottlesOfItem: 1, added: 1, name: "x" }), null);
-    assert.equal(rebuyOffer({ bottlesOfItem: 3, added: 3, name: "x" }), null);
-  });
-
   test("the card: its line, Add photo and Not now", async () => {
     const { RebuyPhotoOffer } = await import("./AddPhoto");
     const calls: string[] = [];
@@ -121,5 +109,55 @@ describe("re-buy photo (L02)", () => {
     assert.doesNotMatch(html, /price|date/);
     assert.match(html, />Add photo</);
     assert.match(html, />Not now</);
+  });
+});
+
+describe("Add to cellar sheet words (add-to-cellar.ts)", () => {
+  test("the primary names the vintage, else the item's noun; busy reads Adding (ITM-15, ITM-18, D20)", async () => {
+    const { addButtonLabel } = await import("./add-to-cellar");
+    const label = (
+      type: "WINE" | "BEER" | "TEA",
+      count: number,
+      vintage: string | null,
+      busy = false,
+    ) => addButtonLabel({ type, count, vintage, busy });
+    assert.equal(label("WINE", 1, "2019"), "Add the 2019");
+    assert.equal(label("WINE", 3, "2019"), "Add 3 of 2019");
+    assert.equal(label("WINE", 1, null), "Add a bottle");
+    assert.equal(label("BEER", 1, null), "Add a beer");
+    assert.equal(label("BEER", 2, null), "Add 2 beers");
+    assert.equal(label("TEA", 1, null), "Add a bag");
+    assert.equal(label("WINE", 1, "2019", true), "Adding");
+  });
+
+  test("the stepper says the type's noun", async () => {
+    const { stepperLabel } = await import("./add-to-cellar");
+    assert.equal(stepperLabel("BEER"), "Beers");
+    assert.equal(stepperLabel("WINE"), "Bottles");
+  });
+
+  test("a vintage is a year or nothing", async () => {
+    const { vintageYear } = await import("./add-to-cellar");
+    assert.equal(vintageYear("2019-01-01"), "2019");
+    assert.equal(vintageYear(2021), "2021");
+    assert.equal(vintageYear(null), null);
+    assert.equal(vintageYear("NV"), null);
+  });
+
+  test("the page's cellar first, then the remembered one, then the first (ITM-14, ITM-19)", async () => {
+    const { initialCellarId } = await import("./add-to-cellar");
+    const cellars = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    assert.equal(initialCellarId("c", { cellarId: "b" }, cellars), "c");
+    assert.equal(initialCellarId(null, { cellarId: "b" }, cellars), "b");
+    // A page cellar you cannot add to is not the answer.
+    assert.equal(initialCellarId("zzz", { cellarId: "b" }, cellars), "b");
+    assert.equal(initialCellarId(undefined, {}, cellars), "a");
+    assert.equal(initialCellarId("a", {}, []), null);
+  });
+
+  test("the toast counts in the item's noun", async () => {
+    const { addedMessage } = await import("./add-to-cellar");
+    assert.equal(addedMessage(1, "Home"), "Added to Home");
+    assert.equal(addedMessage(2, "Home", "BEER"), "Added 2 beers to Home");
   });
 });

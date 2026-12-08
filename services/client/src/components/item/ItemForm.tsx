@@ -8,14 +8,18 @@ import {
   useForm,
   useWatch,
 } from "react-hook-form";
-import { useMutation } from "urql";
+import { useMutation, useQuery } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
+import { AI, ArrowDown } from "@/components/app/icons";
 import { CheckTag } from "@/components/app/parts/Field";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { ItemUncheckedFieldsQuery } from "@/components/drink-log/queries";
 import {
   ATTRIBUTE_INPUT_KEY,
+  attributesFrom,
   attributesToSave,
   ITEM_FORM_RULES,
   isNonVintageText,
@@ -24,7 +28,15 @@ import {
   staticOptionValues,
 } from "@/components/item-api/itemFormRules";
 import { Button } from "@/components/ui/button";
-import { UpdateItemMutation } from "@/lib/api/items";
+import { Spinner } from "@/components/ui/spinner";
+import { readFragment } from "@/lib/api/graphql";
+import { ItemCorrectionQuery } from "@/lib/api/item-correction";
+import {
+  ItemAttributesFragment,
+  ItemCoreFragment,
+  ItemSummaryQuery,
+  UpdateItemMutation,
+} from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
@@ -33,6 +45,7 @@ import {
   correctionProposals,
 } from "@/lib/items/correction";
 import type { ExtractionValues } from "@/lib/items/extraction-merge";
+import { cn } from "@/lib/utils";
 import { smartTitleCase } from "@/utilities/smart-title-case";
 import { type ShownBrand, useBrandChange } from "./brand-change";
 import { brandChangeMessage } from "./ChangeBrand";
@@ -44,6 +57,7 @@ import {
   ItemCorrectionPanel,
 } from "./ItemCorrectionPanel";
 import { ItemFormField } from "./ItemFormField";
+import { PRODUCER_TITLE } from "./item-page-model";
 import {
   checkPaths,
   dateFromYear,
@@ -54,6 +68,7 @@ import {
 } from "./itemFormLayout";
 import { LoadingButton } from "./LoadingButton";
 import { confirmedFields } from "./parts/item-writes";
+import { shownBrandOf } from "./shown-brand";
 
 export type ItemFormValues = {
   name: string;
@@ -68,7 +83,14 @@ type ItemFormProps = {
   type: ApiItemType;
   defaultValues: ItemFormValues;
   /** Where a successful save goes (the page the edit was opened from). */
-  onSavedHref: string;
+  onSavedHref?: string;
+  /**
+   * D24: the form in a sheet over the item — a save closes it (and refreshes
+   * the page under it) instead of navigating.
+   */
+  onSaved?: () => void;
+  /** Where the footer sticks: above the tab bar on a page, a sheet's foot. */
+  footerAt?: "page" | "sheet";
   /**
    * X19: the brand the item shows (primary, or first link) — the BrandPicker
    * starts from it, and a change is saved with `replaceItemBrand`. Omitted:
@@ -139,6 +161,8 @@ export const ItemForm = ({
   type,
   defaultValues,
   onSavedHref,
+  onSaved,
+  footerAt = "page",
   brand,
   correction,
   unconfirmed,
@@ -451,7 +475,11 @@ export const ItemForm = ({
         return;
       }
     }
-    navigate.push(onSavedHref);
+    if (onSaved !== undefined) {
+      onSaved();
+    } else if (onSavedHref !== undefined) {
+      navigate.push(onSavedHref);
+    }
     router.refresh();
   };
 
@@ -513,6 +541,8 @@ export const ItemForm = ({
                     <AIDraftField {...draftProps("brandName", "Brand")}>
                       <BrandPicker
                         key={brandKey}
+                        // H-55 (L19): the producer by its type's own name.
+                        label={PRODUCER_TITLE[type].one}
                         value={brandName}
                         onChange={setBrandName}
                         disabled={isSubmitting}
@@ -527,8 +557,18 @@ export const ItemForm = ({
               {errors.root.message}
             </p>
           )}
-          {/* CROSS-LOT: the primary says its verb; "n to check" beside it. */}
-          <div className="flex gap-3" data-slot="item-form-footer">
+          {/* CROSS-LOT: the primary says its verb; "Review n guesses" beside
+              it, naming what it does (ITM-84). ITM-80: the footer stays in
+              view — above the tab bar on a page, at a sheet's foot. */}
+          <div
+            className={cn(
+              "sticky z-10 -mx-4 flex gap-3 px-4 py-3",
+              footerAt === "page"
+                ? "bottom-[calc(var(--ca-tabbar-h)+env(safe-area-inset-bottom))] bg-background md:bottom-0"
+                : "bottom-0 bg-surface-1",
+            )}
+            data-slot="item-form-footer"
+          >
             {toCheck.length > 0 && (
               <Button
                 type="button"
@@ -537,6 +577,7 @@ export const ItemForm = ({
                 data-slot="to-check"
                 onClick={goToCheck}
               >
+                <ArrowDown aria-hidden />
                 {toCheckLabel(toCheck.length)}
               </Button>
             )}
@@ -582,8 +623,9 @@ function CheckField({
       <CheckTag className="pointer-events-none absolute top-0 right-0" />
       {children}
       <div className="flex min-h-11 items-center gap-2">
-        <span className="t-cap min-w-0 flex-1 text-ink-2">
-          The label read this. Is it right?
+        <span className="t-cap inline-flex min-w-0 flex-1 items-center gap-1.5 text-ink-2">
+          <AI aria-hidden className="size-3.5 shrink-0" />
+          Guessed when you added it
         </span>
         <Button
           type="button"
@@ -596,5 +638,124 @@ function CheckField({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * D24 (H-54): Edit is the board's sheet, "Edit item", opened from the item
+ * menu over the item — the bottle stays in view and Save closes it. It reads
+ * what `ItemEditPage` reads on the server (the item, its brand and AI
+ * helpers, its unchecked guesses), here with the client; the `/edit` routes
+ * stay for a cold load or a shared link. Only the creator is offered it
+ * (`itemMenu`'s Edit details), and `updateItem` refuses anyone else.
+ */
+export function ItemEditSheet({
+  open,
+  onOpenChange,
+  itemId,
+  type,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  itemId: string;
+  type: ApiItemType;
+}) {
+  const variables = { itemId, type };
+  const [summary] = useQuery({
+    query: ItemSummaryQuery,
+    variables,
+    pause: !open,
+    requestPolicy: "cache-and-network",
+  });
+  const [extras] = useQuery({
+    query: ItemCorrectionQuery,
+    variables,
+    pause: !open,
+  });
+  const [unchecked] = useQuery({
+    query: ItemUncheckedFieldsQuery,
+    variables,
+    pause: !open,
+    requestPolicy: "cache-and-network",
+  });
+  // Each form mount starts from what the item holds when the sheet opens.
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (open) setOpened((n) => n + 1);
+  }, [open]);
+
+  const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
+  const waiting =
+    summary.data === undefined ||
+    (extras.fetching && extras.data === undefined) ||
+    (unchecked.fetching && unchecked.data === undefined);
+
+  let body: ReactNode;
+  if (summary.error !== undefined && summary.data === undefined) {
+    body = (
+      <p role="alert" className="t-body pb-4 text-danger">
+        Couldn’t read this item: {summary.error.message}
+      </p>
+    );
+  } else if (waiting) {
+    body = (
+      <p className="t-body inline-flex items-center gap-2 pb-4 text-ink-2">
+        <Spinner aria-hidden /> Reading the details…
+      </p>
+    );
+  } else if (!read.ok) {
+    body = (
+      <p role="alert" className="t-body pb-4 text-danger">
+        {read.error.message}
+      </p>
+    );
+  } else {
+    const core = readFragment(ItemCoreFragment, read.data.data);
+    const attributes = readFragment(
+      ItemAttributesFragment,
+      read.data.data,
+    ) as unknown as Record<string, unknown>;
+    // A failed read of the brand or the guesses leaves them out rather than
+    // the form: it still edits the item's own columns.
+    const correction = unwrapResult(extras.data?.item, "QueryItemSuccess");
+    const checks = unwrapResult(unchecked.data?.item, "QueryItemSuccess");
+    const tools = correction.ok ? correction.data.data.correction : null;
+    body = (
+      <ItemForm
+        key={opened}
+        id={core.id}
+        type={type}
+        footerAt="sheet"
+        defaultValues={{
+          name: core.name,
+          description: core.description ?? "",
+          country: core.country ?? "",
+          attributes: attributesFrom(attributes, type),
+        }}
+        onSaved={() => onOpenChange(false)}
+        brand={
+          correction.ok
+            ? shownBrandOf(
+                correction.data.data.brands.edges.map((edge) => edge.node),
+              )
+            : undefined
+        }
+        unconfirmed={checks.ok ? checks.data.data.unconfirmedFields : []}
+        correction={
+          tools === null
+            ? null
+            : {
+                canRereadLabel: tools.canRereadLabel,
+                canSuggestDetails: tools.canSuggestDetails,
+              }
+        }
+      />
+    );
+  }
+
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Edit item">
+      <div data-slot="item-edit-sheet">{body}</div>
+    </ResponsiveDialog>
   );
 }

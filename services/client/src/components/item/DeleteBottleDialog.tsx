@@ -8,6 +8,7 @@ import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { dateFactOptions } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
@@ -32,7 +33,27 @@ export type DeleteBottleDialogProps = {
     openAt: string | null;
     emptyAt: string | null;
     percentageRemaining: number;
+    /** When it was added; the sub-line's date. */
+    createdAt?: string | null;
   };
+};
+
+/**
+ * ITM-34: the confirm's sub-line, the bottle's state and when it was added
+ * ("Sealed · Oct 9, 2025", the kit's `dateFact`); the state alone when the
+ * date is unknown.
+ */
+export const deleteSubline = (
+  bottle: DeleteBottleDialogProps["bottle"],
+  now: Date = new Date(),
+): string => {
+  const state = bottleStateLine(bottle);
+  const added =
+    bottle.createdAt === null || bottle.createdAt === undefined
+      ? null
+      : new Date(bottle.createdAt);
+  if (added === null || Number.isNaN(added.getTime())) return state;
+  return `${state} · ${added.toLocaleDateString("en-US", dateFactOptions(added, now))}`;
 };
 
 /**
@@ -159,7 +180,7 @@ export function DeleteBottleDialog({
         }}
         dismissible={!isDisabled}
         title={`Delete this ${itemName === undefined || itemName === "" ? typeWords(itemType).container : itemName}?`}
-        description={bottleStateLine(bottle)}
+        description={deleteSubline(bottle)}
         footer={
           // Cellars-Bottles 22: the gentler way out first (ruling 4), then
           // Keep it beside the outlined danger Delete with its trash glyph

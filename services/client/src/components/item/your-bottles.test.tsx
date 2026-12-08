@@ -329,6 +329,42 @@ describe("Delete this bottle (Cellars-Bottles 22)", () => {
   });
 });
 
+describe("Delete confirm sub-line (ITM-34)", () => {
+  test("the state and the day it was added, with the year when not this year", async () => {
+    const { deleteSubline } = await import("./DeleteBottleDialog");
+    const now = new Date(2026, 11, 7);
+    assert.equal(
+      deleteSubline(
+        {
+          openAt: null,
+          emptyAt: null,
+          percentageRemaining: 100,
+          createdAt: new Date(2025, 9, 9, 12).toISOString(),
+        },
+        now,
+      ),
+      "Sealed · Oct 9, 2025",
+    );
+    assert.equal(
+      deleteSubline(
+        {
+          openAt: null,
+          emptyAt: null,
+          percentageRemaining: 100,
+          createdAt: new Date(2026, 1, 3, 12).toISOString(),
+        },
+        now,
+      ),
+      "Sealed · Feb 3",
+    );
+    // No date read: the state alone, never a blank fact.
+    assert.equal(
+      deleteSubline({ openAt: null, emptyAt: null, percentageRemaining: 100 }),
+      "Sealed",
+    );
+  });
+});
+
 describe("ItemActions changed (H-105)", () => {
   test("after a pour or log, the pane re-reads through useRefreshAfterWrite", async () => {
     let paneReads = 0;
