@@ -384,7 +384,6 @@ export function MenuCapture({
             shutterLabel="Shoot this page"
             modeRow={modeRow}
             subject="page"
-            showBackground
             // ADD-31: the place card sits on the picture, above the modes.
             footer={placeCard}
           />
