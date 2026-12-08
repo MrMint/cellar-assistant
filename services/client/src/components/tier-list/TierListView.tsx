@@ -111,6 +111,7 @@ import {
   distanceFrom,
   type EntryMove,
   filterCount,
+  hrefPath,
   type ListFilter,
   matchesFilter,
   moveEntry,
@@ -738,7 +739,7 @@ export type QuickLookEntry =
 
 /** A row's entry, read back from its page's path; null for anything else. */
 export function entryOfHref(href: string): QuickLookEntry | null {
-  const match = /^\/([a-z]+)\/([^/?#]+)$/.exec(href);
+  const match = /^\/([a-z]+)\/([^/?#]+)$/.exec(hrefPath(href));
   if (match === null) return null;
   const [, path = "", id = ""] = match;
   if (path === "places") return { kind: "place", id };
@@ -987,7 +988,10 @@ function QuickLook({
                     className="size-12 text-glyph"
                   />
                   <Button variant="outline" asChild>
-                    <Link href={`${row.item.href}?photo=1`} underline="none">
+                    <Link
+                      href={`${row.item.href}${row.item.href.includes("?") ? "&" : "?"}photo=1`}
+                      underline="none"
+                    >
                       <Camera aria-hidden strokeWidth={ICON_STROKE} />
                       Add a photo
                     </Link>

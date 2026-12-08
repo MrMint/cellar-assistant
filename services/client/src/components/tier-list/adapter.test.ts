@@ -101,6 +101,7 @@ describe("itemDisplayFromNode (the old page's per-row resolution)", () => {
         maker: null,
       },
       location: { latitude: 30.27, longitude: -97.74 },
+      addedAt: null,
     });
   });
 
@@ -479,6 +480,28 @@ describe("the in-page add picker (already on the list, refusals in words)", () =
       candidateHref({ id: sake.item?.id ?? "", entityType: "sake" }),
       entryHref(sake),
     );
+  });
+
+  test("H5-152: a row's page knows its list; the picker still knows the row", () => {
+    const wine = itemNode({ type: "WINE" }, { tierListId: "tl-9" });
+    const place = placeNode({ tierListId: "tl-9" });
+    assert.equal(entryHref(wine), "/wines/item-1?list=tl-9");
+    assert.equal(entryHref(place), "/places/place-1?list=tl-9");
+    assert.equal(itemDisplayFromNode(wine).href, "/wines/item-1?list=tl-9");
+    const onList = onListHrefs([itemDisplayFromNode(wine)]);
+    assert.equal(
+      onList.has(candidateHref({ id: "item-1", entityType: "wine" })),
+      true,
+    );
+  });
+
+  test("H5-104: a row carries when it joined the list, for Added by month", () => {
+    const wine = itemNode(
+      { type: "WINE" },
+      { createdAt: "2026-03-02T10:00:00.000Z" },
+    );
+    assert.equal(itemDisplayFromNode(wine).addedAt, "2026-03-02T10:00:00.000Z");
+    assert.equal(itemDisplayFromNode(itemNode({ type: "WINE" })).addedAt, null);
   });
 
   test("what is on the board is known by href", () => {
