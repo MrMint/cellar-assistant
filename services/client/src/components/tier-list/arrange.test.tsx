@@ -60,12 +60,16 @@ mock.module("next/navigation", () => ({
 }));
 /** H5-92: what `?add=` holds; the page clears it once read. */
 let addParam: string | null = null;
+/** The page's `?tab=` (H5-73's tests open Insights), and the tabs it set. */
+let tabValue = "rankings";
+const tabSets: string[] = [];
 mock.module("nuqs", () => ({
   parseAsStringLiteral: () => ({ withDefault: (value: string) => value }),
   useQueryState: (key: string) => [
-    key === "tab" ? "rankings" : key === "add" ? addParam : null,
+    key === "tab" ? tabValue : key === "add" ? addParam : null,
     (value: string | null) => {
       if (key === "add") addParam = value;
+      else if (key === "tab" && value !== null) tabSets.push(value);
     },
   ],
 }));
@@ -165,6 +169,8 @@ let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  tabValue = "rankings";
+  tabSets.length = 0;
   toasts.length = 0;
   calls.length = 0;
   addParam = null;
@@ -654,5 +660,93 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
       null,
     );
     insightsAnswer = { success: true, status: "PENDING" };
+  });
+});
+
+describe("H5-73 / F-94: the page hands Insights its rows, its add and the band doors", () => {
+  const facetsOf = (kind: string) => ({
+    kind,
+    city: null,
+    state: null,
+    style: null,
+    country: null,
+    maker: null,
+  });
+  const withKinds = {
+    ...data,
+    items: items.map((row, i) => ({
+      ...row,
+      facets: facetsOf(i === 0 ? "Nebbiolo" : "Tempranillo"),
+    })),
+  };
+  const ready = {
+    items: items.map((row) => ({
+      id: row.id,
+      band: row.band,
+      name: row.name,
+      countryCode: null,
+      region: null,
+      primaryCategory: null,
+    })),
+    aiInsights: null,
+    contentUpdatedAt: null,
+    status: "READY" as const,
+    failureReason: null,
+    retryAt: null,
+    showPlaceStats: false,
+  };
+  const renderInsights = async (
+    pageData: typeof data,
+    insightsData: typeof ready,
+  ) => {
+    await act(async () =>
+      root.render(
+        <Provider value={client}>
+          <TooltipProvider>
+            <TierListViewPage data={pageData} insightsData={insightsData} />
+          </TooltipProvider>
+        </Provider>,
+      ),
+    );
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+  };
+
+  test("Top of each kind reads the page's rows: their kinds and links", async () => {
+    tabValue = "insights";
+    await renderInsights(withKinds, ready);
+    const links = [...document.querySelectorAll("a")].map((a) =>
+      a.getAttribute("href"),
+    );
+    assert.ok(links.includes("/wines/w-0"), "no link to the page's row");
+    assert.match(document.body.textContent ?? "", /Top of each kind/);
+  });
+
+  test("a Shape bar opens Rankings showing only that band", async () => {
+    tabValue = "insights";
+    await renderInsights(data, ready);
+    await click(button(/^Outstanding: 1 wines\. Show them/));
+    assert.deepEqual(tabSets, ["rankings"]);
+    tabValue = "rankings";
+    await renderInsights(data, ready);
+    const body = document.body.textContent ?? "";
+    assert.match(body, /Barolo/);
+    assert.doesNotMatch(body, /Rioja|Chianti/);
+  });
+
+  test("the owner's too-few Insights offers the page's add; a friend's does not", async () => {
+    tabValue = "insights";
+    const few = { ...ready, items: ready.items.slice(0, 1) };
+    await renderInsights(data, {
+      ...few,
+      status: "NOT_ENOUGH_ENTRIES" as never,
+    });
+    assert.ok(button("Add a wine"));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await renderInsights(
+      { ...data, isOwner: false, history: null as never },
+      { ...few, status: "NOT_ENOUGH_ENTRIES" as never },
+    );
+    assert.throws(() => button("Add a wine"));
   });
 });

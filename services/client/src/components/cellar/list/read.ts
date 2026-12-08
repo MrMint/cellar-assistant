@@ -70,6 +70,7 @@ export const listBottleFromNode = (
     photoPlaceholder: cell.item.placeholder ?? null,
     plate: cell.item.plate ?? null,
     rating: cell.item.myScore ?? null,
+    ownerRating: group.lead.ownerScore ?? null,
     publicScore: cell.item.score ?? null,
     publicCount: cell.item.reviewCount ?? null,
     favorite: cell.item.isFavorite ?? false,

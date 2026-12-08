@@ -69,7 +69,6 @@ import {
   facetOptions,
   filterChips,
   filterCount,
-  itemTypeOfList,
   type ListFilter,
   matchesFilter,
   NEAR_RADII,
@@ -235,9 +234,6 @@ export function TierListViewPage({
    */
   const [addSession, setAddSession] = useState(0);
   const onList = useMemo(() => onListHrefs(data.items), [data.items]);
-  // X08: an item list's "Try This Next" can be saved from; a place list's
-  // suggestion is a kind of venue, with nothing to look up.
-  const tryNextType = itemTypeOfList(data.listType);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const {
@@ -822,11 +818,18 @@ export function TierListViewPage({
         <TabsContent value="insights">
           <TierListInsightsPanel
             insights={insightsData}
-            tryNext={
-              tryNextType === null ? null : { itemType: tryNextType, onList }
-            }
             grounded={{ tierListId: data.id, isOwner: data.isOwner }}
             noun={noun(2)}
+            entries={data.items}
+            add={
+              data.isOwner
+                ? { label: `Add a ${noun(1)}`, onAdd: openAdd }
+                : null
+            }
+            onShowBand={(band) => {
+              setFilter({ ...NO_FILTER, picked: { band: [String(band)] } });
+              void setTab("rankings");
+            }}
           />
         </TabsContent>
       </Tabs>

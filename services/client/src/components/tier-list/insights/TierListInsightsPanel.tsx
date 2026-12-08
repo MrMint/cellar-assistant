@@ -17,10 +17,14 @@
  * Order, as the boards draw it (N-33, LST-21): the AI card ("Written by AI
  * · date", its title and sentence) holding Shape, the band bars; Standouts;
  * Top of each kind; Try this next (X16's grounded cards); Kinds and Cities
- * you rank highest; Added by month; More from the AI; the taste-profile
- * door. Nothing else (LST-22: Passport and Badges live on /me/stamps). The
- * charts never wait on the AI. The sparkle and its words mark the AI, never
- * a colour (DECISIONS 40a).
+ * you rank highest; Added by month; the taste-profile door (FI3-7 / FR-12:
+ * no "More from the AI" card; no board draws one). Nothing else (LST-22:
+ * Passport and Badges live on /me/stamps). The charts never wait on the AI.
+ * The sparkle and its words mark the AI, never a colour (DECISIONS 40a).
+ *
+ * W3-11: the working card polls at most MAX_POLLS times; when they are spent
+ * and nothing has landed, it gives way to one quiet line rather than a
+ * skeleton that never resolves.
  *
  * LST-90: with the AI off the card reads "AI is off" with Settings, quietly,
  * and the charts carry on; a failed attempt keeps its notice.
@@ -41,12 +45,10 @@ import {
   Schedule,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { AiStatus } from "@/components/common/AiStatus";
 import { Timestamp } from "@/components/common/Timestamp";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TryThisNext } from "@/components/want-to-try/TryThisNext";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import type { AiOutcome } from "@/lib/ai/outcome";
 import { feedback } from "@/lib/feedback";
@@ -82,6 +84,9 @@ import { useRewriteInsights } from "./useRewriteInsights";
 
 const POLL_INTERVAL_MS = 15_000;
 const MAX_POLLS = 8;
+/** W3-11: what the working card gives way to once its polls are spent. */
+const STILL_WRITING =
+  "Still writing these. They'll show here when they're done.";
 
 /** "Written by AI · May 31": the sparkle and its words, in ink-2. */
 function WrittenByAi({ children }: { children: ReactNode }) {
@@ -109,13 +114,6 @@ function AiIsOff() {
 interface TierListInsightsPanelProps {
   insights: TierListInsightsData;
   /**
-   * X08: for an item list, "Try This Next" can look its suggestion up in the
-   * catalog and save a bottle to Want to try. Absent for a place list (the
-   * suggestion there is a kind of venue, and there is no venue search by
-   * style), or where the page does not offer it.
-   */
-  tryNext?: { itemType: ApiItemType; onList: ReadonlySet<string> } | null;
-  /**
    * X16's grounded cards: the list, and whether the viewer owns it (the
    * reasons are worded for them). Absent where the page does not offer them.
    */
@@ -136,7 +134,6 @@ interface TierListInsightsPanelProps {
 
 export function TierListInsightsPanel({
   insights,
-  tryNext = null,
   grounded = null,
   noun = "entries",
   entries: pageEntries = null,
@@ -189,7 +186,7 @@ export function TierListInsightsPanel({
     itemCount,
     isOwner,
   });
-  const view =
+  const polledView =
     refusal !== null
       ? {
           ...computed,
@@ -208,6 +205,19 @@ export function TierListInsightsPanel({
             hint: null,
           }
         : computed;
+  // W3-11: the polls for this state are spent and nothing landed: one quiet
+  // line, not a skeleton left on screen for good.
+  const pollKey = `${status}:${ai?.generatedAt ?? ""}:${rewritingFrom ?? ""}`;
+  const [pollsSpentFor, setPollsSpentFor] = useState<string | null>(null);
+  const view =
+    pollsSpentFor === pollKey && polledView.poll
+      ? {
+          ...polledView,
+          generating: false,
+          poll: false,
+          hint: polledView.generating ? STILL_WRITING : polledView.hint,
+        }
+      : polledView;
   const canRewrite =
     isOwner &&
     tierListId !== null &&
@@ -234,20 +244,19 @@ export function TierListInsightsPanel({
   // Poll only while the server says an answer is on its way, and never more
   // than MAX_POLLS times however long that takes.
   useEffect(() => {
-    if (!shouldPoll) {
-      pollCount.current = 0;
-      return;
-    }
+    pollCount.current = 0;
+    if (!shouldPoll) return;
     const timer = setInterval(() => {
       if (pollCount.current >= MAX_POLLS) {
         clearInterval(timer);
+        setPollsSpentFor(pollKey);
         return;
       }
       pollCount.current += 1;
       router.refresh();
     }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [shouldPoll, router]);
+  }, [shouldPoll, router, pollKey]);
 
   const entries = useMemo(
     () => insightEntries(insights.items, pageEntries),
@@ -411,65 +420,7 @@ export function TierListInsightsPanel({
 
       {facts.added !== null && <AddedByMonthChart added={facts.added} />}
 
-      {shownAi !== null && <MoreFromTheAi ai={shownAi} tryNext={tryNext} />}
-
       {isOwner && <TasteProfileRow />}
     </div>
-  );
-}
-
-/** More from the AI: what else the model wrote, under its sparkle. */
-function MoreFromTheAi({
-  ai,
-  tryNext,
-}: {
-  ai: NonNullable<TierListInsightsData["aiInsights"]>;
-  tryNext: TierListInsightsPanelProps["tryNext"];
-}) {
-  const parts: { title: string; body: ReactNode }[] = [];
-  if (ai.archetypeDescription && ai.palateProfile) {
-    parts.push({ title: "Palate profile", body: ai.palateProfile });
-  }
-  if (ai.hotTake) {
-    parts.push({
-      title: "Hot take",
-      body: (
-        <blockquote className="m-0 border-edge-2 border-l-[3px] pl-3">
-          <span className="t-quote text-ink">{ai.hotTake}</span>
-        </blockquote>
-      ),
-    });
-  }
-  if (ai.blindSpots) parts.push({ title: "To explore", body: ai.blindSpots });
-  if (ai.recommendation) {
-    parts.push({
-      title: "A style to explore",
-      body: (
-        <>
-          {ai.recommendation}
-          {tryNext !== null && tryNext !== undefined && (
-            <TryThisNext
-              recommendation={ai.recommendation}
-              itemType={tryNext.itemType}
-              onList={tryNext.onList}
-            />
-          )}
-        </>
-      ),
-    });
-  }
-  if (parts.length === 0) return null;
-  return (
-    <Block title="More from the AI">
-      <div className="flex flex-col gap-4">
-        <WrittenByAi>Written by AI</WrittenByAi>
-        {parts.map((part) => (
-          <div key={part.title} className="flex flex-col gap-1">
-            <h4 className="t-head m-0 text-ink">{part.title}</h4>
-            <div className="t-body text-ink">{part.body}</div>
-          </div>
-        ))}
-      </div>
-    </Block>
   );
 }

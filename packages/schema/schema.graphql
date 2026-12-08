@@ -1443,6 +1443,11 @@ type CellarItem {
   openAt: DateTime
 
   """
+  F-126 (Q-23): the cellar creator's own score for this item (0.5–5), for a friend's shelf, where the tile shows the owner's rating, read-only. Null when the owner has not rated it, or for an anonymous viewer. Never the viewer's own score unless the viewer is the owner.
+  """
+  ownerScore: Float
+
+  """
   Bottled, canned, roasted or packed on. Owners only; null to anyone else.
   """
   packagedOn: Date
@@ -6447,7 +6452,7 @@ type Query {
   tierList(id: ID!): QueryTierListResult!
 
   """
-  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. `totalCount` is `toFinishCount`.
+  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. Pending menu matches are `toFinishMenuMatches` (L73).
   """
   toFinish(
     """
@@ -6471,9 +6476,32 @@ type Query {
   ): QueryToFinishResult!
 
   """
-  MC-tofinish: how many rows `toFinish` lists — on one cellar, or in all of yours without `cellarId`. To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
+  MC-tofinish: how many rows To finish lists — `toFinish`'s on one cellar, or all of yours plus one per `toFinishMenuMatches` scan without `cellarId` (L73). To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
   """
   toFinishCount(cellarId: ID): Int!
+
+  """
+  L73: your own menu scans with pending match suggestions, newest first, one per scan. `toFinishCount` (without `cellarId`) counts them beside `toFinish`'s rows. Empty when signed out.
+  """
+  toFinishMenuMatches(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): QueryToFinishMenuMatchesResult!
 
   """
   One user's public profile. Any signed-in viewer may read it; `email` comes back null unless the viewer is the owner. An id that names nobody, a malformed id and a profile the viewer may not see all get the same `NotFoundError`, so the answer never says whether an account exists.
@@ -6634,6 +6662,8 @@ union QueryTasteCompareResult = BudgetExceededError | ConflictError | ForbiddenE
 union QueryTasteProfileResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TasteProfile | ValidationError
 
 union QueryTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
+
+union QueryToFinishMenuMatchesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishMenuMatchConnection | ValidationError
 
 union QueryToFinishResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishConnection | ValidationError
 
@@ -9667,6 +9697,39 @@ type ToFinishConnection {
 type ToFinishEdge {
   cursor: String!
   node: ItemOnboarding!
+}
+
+"""
+L73: one of your menu scans with match suggestions still to confirm (neither accepted nor rejected). To finish lists it beside your drafts.
+"""
+type ToFinishMenuMatch {
+  """Pending suggestions on the scan, at least 1."""
+  count: Int!
+
+  """When the newest of them was suggested: the row's day."""
+  latestAt: DateTime!
+
+  """The scan whose matches wait; its page confirms them."""
+  menuScanId: ID!
+
+  """The scan's place, when it has one you can see."""
+  placeId: ID
+
+  """That place's name."""
+  placeName: String
+}
+
+type ToFinishMenuMatchConnection {
+  edges: [ToFinishMenuMatchEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ToFinishMenuMatchEdge {
+  cursor: String!
+  node: ToFinishMenuMatch!
 }
 
 """
