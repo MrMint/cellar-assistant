@@ -1782,7 +1782,7 @@ export class TierListActor
   /**
    * F-86: "Rewrite" — a fresh write of insights that are already READY. See
    * the contract's doc. Creator only, like `requestInsights`; a no-op from
-   * any status but READY. The delivery carries `{ rewrite: true }`, which is
+   * any status but READY, or FAILED over an earlier read (H5-106). The delivery carries `{ rewrite: true }`, which is
    * the one thing that lets `generateInsights` past its once-a-day throttle;
    * the generation is attributed to the caller, so their
    * `ai_model/tier_list_insights` allowance is what bounds how often.
@@ -1793,7 +1793,11 @@ export class TierListActor
   async rewriteInsights(ctx: Ctx): Promise<TierListDto> {
     const aggregate = this.requireAggregate();
     await this.#requireCreator(ctx, aggregate, "rewrite the insights on");
-    if (this.#insightsStatus(ctx, aggregate).insightsStatus !== "READY") {
+    // H5-106: a FAILED attempt over an earlier read rewrites too — the
+    // card still shows that read, and Rewrite is how to try again.
+    const status = this.#insightsStatus(ctx, aggregate).insightsStatus;
+    const hasRead = aggregate.tierList.aiInsights !== null;
+    if (!(status === "READY" || (status === "FAILED" && hasRead))) {
       return await this.#dtoFor(ctx, aggregate);
     }
     const target = OUTBOX_TARGETS["TierListActor.generateInsights"];

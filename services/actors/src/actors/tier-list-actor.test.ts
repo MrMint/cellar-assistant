@@ -1923,6 +1923,56 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
       );
     });
 
+    it("H5-106: rewrites from FAILED over an earlier read, owner only; FAILED with no read stays a no-op", async () => {
+      await withInsights(() =>
+        withTestDb(async (db) => {
+          const owner = await seedUser(db);
+          const stranger = await seedUser(db);
+          const seeded = await seedReadyList(db, owner);
+          await db
+            .update(tierLists)
+            .set({
+              privacy: "PUBLIC",
+              // The read an hour ago, the failed try a minute ago.
+              insightsGeneratedAt: new Date(Date.now() - 3_600_000),
+              insightsRequestedAt: new Date(Date.now() - 120_000),
+              insightsFailedAt: new Date(Date.now() - 60_000),
+            })
+            .where(eq(tierLists.id, seeded.id));
+          const actor = await seeded.reopen();
+          const me = userCtx(owner, "rewrite");
+          expect((await actor.get(me)).insightsStatus).toBe("FAILED");
+
+          await expect(
+            actor.rewriteInsights(userCtx(stranger, "r")),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+          expect(await pendingRowsOf(db, seeded.id)).toEqual([]);
+
+          const asked = await actor.rewriteInsights(me);
+          expect(asked.insightsStatus).toBe("PENDING");
+          expect(await pendingRowsOf(db, seeded.id)).toEqual([
+            { payload: { rewrite: true }, attributedTo: owner },
+          ]);
+
+          // The same failure with no earlier read: nothing to rewrite.
+          await db.delete(outbox).where(eq(outbox.targetId, seeded.id));
+          await db
+            .update(tierLists)
+            .set({
+              aiInsights: null,
+              insightsGeneratedAt: null,
+              insightsRequestedAt: new Date(Date.now() - 120_000),
+              insightsFailedAt: new Date(Date.now() - 60_000),
+            })
+            .where(eq(tierLists.id, seeded.id));
+          const bare = await seeded.reopen();
+          expect((await bare.get(me)).insightsStatus).toBe("FAILED");
+          await bare.rewriteInsights(me);
+          expect(await pendingRowsOf(db, seeded.id)).toEqual([]);
+        }),
+      );
+    });
+
     it("is a no-op unless READY, and refuses anybody but the owner", async () => {
       await withInsights(() =>
         withTestDb(async (db) => {
