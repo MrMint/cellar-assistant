@@ -1,10 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, ICON_STROKE, Lists, Offline } from "@/components/app/icons";
 import { MeAvatar } from "@/components/app/TabBar";
+import { useNavigate } from "@/components/app/useNavigate";
 import {
   SECTION_TITLES,
   type SectionKey,
@@ -207,12 +207,12 @@ export function TierListsPage({
 }) {
   // Back from a list lands where the index was: the shell restores it
   // (`app/scroll-restore.ts`).
-  const router = useRouter();
+  const navigate = useNavigate();
   const [newOpen, setNewOpen] = useState(startNew);
   const onNewOpenChange = (open: boolean) => {
     setNewOpen(open);
     // Closing drops `?new=1`, so a reload or Back does not reopen it.
-    if (!open && startNew) router.replace("/tier-lists", { scroll: false });
+    if (!open && startNew) navigate.replace("/tier-lists", { scroll: false });
   };
   const openNew = () => setNewOpen(true);
   return (
