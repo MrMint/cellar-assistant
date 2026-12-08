@@ -34,7 +34,7 @@ export const LIST_PINS: readonly {
 
 export function ListPins({ counts }: { counts: ListPinCounts | null }) {
   return (
-    <nav aria-label="Pinned lists">
+    <nav aria-label="Pinned">
       <ul
         data-slot="list-pins"
         className="m-0 list-none overflow-hidden rounded-lg border border-edge bg-card p-0"

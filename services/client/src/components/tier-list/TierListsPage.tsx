@@ -126,13 +126,19 @@ function ListsSection({
   const mine = section === "MINE";
   if (list.rows.length === 0 && list.failure === null) {
     // LST-56: an empty Yours is the screen's empty state, with no heading.
-    return mine ? <NoListsYet onNew={onNew} /> : null;
+    return mine ? (
+      <section aria-label="Your lists" data-section={section}>
+        <NoListsYet onNew={onNew} />
+      </section>
+    ) : null;
   }
   const title = SECTION_TITLES[section];
   const count = Math.max(list.totalCount ?? 0, list.rows.length);
   return (
     <section
-      aria-labelledby={headingId}
+      // The board names Yours' region "Your lists"; the others by heading.
+      aria-label={mine ? "Your lists" : undefined}
+      aria-labelledby={mine ? undefined : headingId}
       data-section={section}
       className="flex flex-col gap-3"
     >
