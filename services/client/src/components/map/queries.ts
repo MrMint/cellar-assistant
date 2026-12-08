@@ -1195,3 +1195,31 @@ export const MapPlaceRanksQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/**
+ * H5-156 / F-144: the places on the chosen lists, wherever they are, each
+ * with its town, for the town chips and the map's first view.
+ */
+export const MapTownPointsQuery = graphql(
+  `
+  query MapTownPoints($tierListIds: [ID!]!) {
+    mapTownPoints(tierListIds: $tierListIds) {
+      __typename
+      ... on MapTownPointConnection {
+        edges {
+          node {
+            placeId
+            lng
+            lat
+            town
+            primaryCategory
+            categories
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

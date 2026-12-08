@@ -32,7 +32,13 @@ describe("tierListIdsFromUrl (L40: /map?list=<id>)", () => {
 
 describe("kindsFromUrl", () => {
   it("keeps the chips' kinds in the board's order and drops the rest", () => {
-    expect(kindsFromUrl(["bar", "wine", "coffee"])).toEqual(["coffee", "bar"]);
+    // H5-157: Beer and Wine are chips of their own now (the board's five).
+    expect(kindsFromUrl(["bar", "wine", "coffee"])).toEqual([
+      "coffee",
+      "bar",
+      "wine",
+    ]);
+    expect(kindsFromUrl(["tea", "beer", "museum"])).toEqual(["beer"]);
     expect(kindsFromUrl([])).toEqual([]);
   });
 });

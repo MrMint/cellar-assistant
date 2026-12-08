@@ -721,7 +721,7 @@ export function MapLibreRenderer({
       if (place) openPlace(place);
     },
     onAddPlace: handleAddPlace,
-    onShowBeyond: () => showPoints(list.beyond.points),
+    onShowPoints: showPoints,
   };
 
   // Desktop: the open place, and its neighbours in the list.

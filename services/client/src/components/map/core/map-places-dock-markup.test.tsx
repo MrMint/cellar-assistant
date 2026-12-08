@@ -36,6 +36,7 @@ const listOf = (over: Partial<MapList> = {}): MapList => ({
   listName: null,
   own: { points: [], loaded: true },
   beyond: { total: 0, edges: {} as MapList["beyond"]["edges"], points: [] },
+  towns: [],
   ...over,
 });
 
@@ -48,7 +49,7 @@ const barOf = (count: number) =>
     count,
   }) as unknown as Bar;
 
-const dock = (list: MapList) =>
+const dock = (list: MapList, detent: "peek" | "rest" | "full" = "rest") =>
   renderToStaticMarkup(
     <MapPlacesDock
       list={list}
@@ -57,9 +58,9 @@ const dock = (list: MapList) =>
       onThemeChange={noop}
       onOpen={noop}
       onAddPlace={noop}
-      onShowBeyond={noop}
+      onShowPoints={noop}
       mapHeight={780}
-      detent="rest"
+      detent={detent}
       onDetentChange={noop}
       hidden={false}
     />,
@@ -71,6 +72,50 @@ const headOf = (markup: string) => {
   const body = markup.indexOf("overscroll-contain", start);
   return markup.slice(start, body);
 };
+
+describe("the town chips row (H5-156 / F-144, Map board places)", () => {
+  const towns: MapList["towns"] = [
+    {
+      town: "Northtown",
+      count: 3,
+      fit: true,
+      turn: 0,
+      points: [],
+      label: "+3",
+      aria: "3 places more in Northtown, fit them all in view",
+    },
+    {
+      town: "Southtown",
+      count: 12,
+      fit: false,
+      turn: 180,
+      points: [],
+      label: "12",
+      aria: "12 places in Southtown, move the map there",
+    },
+  ];
+
+  it("docks over the top of the map, one chip per town, never the old beyond chip", () => {
+    const markup = dock(listOf({ towns }), "peek");
+    const top = markup.slice(
+      markup.indexOf('data-slot="map-top"'),
+      markup.indexOf('data-slot="map-dock"'),
+    );
+    expect(top).toContain('data-slot="map-towns"');
+    expect(top.match(/data-slot="map-town"/g)?.length).toBe(2);
+    expect(top).toContain('aria-label="3 places more in Northtown');
+    expect(top).toContain("rotate(180deg)");
+    expect(markup).not.toContain("beyond this view<");
+    expect(markup).not.toContain('data-slot="map-beyond"');
+  });
+
+  it("is absent with nothing beyond, and on an empty list's map", () => {
+    expect(dock(listOf(), "peek")).not.toContain("map-towns");
+    const empty = listOf({ towns, bar: barOf(0) });
+    expect(isEmptyListMap(empty)).toBe(true);
+    expect(dock(empty, "peek")).not.toContain("map-towns");
+  });
+});
 
 describe("an empty list's map (F-66, Map board list-map-empty)", () => {
   it("is a list map whose list has loaded with nothing on it", () => {

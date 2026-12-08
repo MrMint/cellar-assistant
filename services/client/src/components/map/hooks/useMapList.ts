@@ -12,7 +12,13 @@ import {
   type PlaceKind,
   placesInView,
 } from "../core/map-places";
-import { beyondView, type Edges, type OwnPoint } from "../core/own-places";
+import {
+  beyondView,
+  type Edges,
+  type OwnPoint,
+  type TownChip,
+  townChips,
+} from "../core/own-places";
 import { type PlaceRank, rankFromListId } from "../core/place-ranks";
 import type { MapBounds, PlaceResult, UserLocation } from "../types";
 import { useMapActions, useMapData, useMapFilters } from "./useMapMachine";
@@ -74,6 +80,11 @@ export type MapList = {
   own: { points: OwnPoint[]; loaded: boolean };
   /** Yours outside the view, and past which edge (F-33, F-34). */
   beyond: { total: number; edges: Edges; points: OwnPoint[] };
+  /**
+   * H5-156: the town chips, yours beyond the view by town, nearest first,
+   * following the kind chips and, while searching, the search's hits.
+   */
+  towns: TownChip[];
 };
 
 /**
@@ -179,6 +190,20 @@ export function useMapList({
     [query, mapItems, bounds],
   );
 
+  const towns = useMemo(
+    () =>
+      bounds === null
+        ? []
+        : townChips({
+            points: own.points,
+            view: bounds,
+            kinds,
+            onlyIds:
+              query !== "" ? new Set(places.map((place) => place.id)) : null,
+          }),
+    [own.points, bounds, kinds, query, places],
+  );
+
   const { setSearch: setSearchParam, setTierLists } = params;
   const clearSearch = useCallback(() => {
     setSearchParam("");
@@ -216,5 +241,6 @@ export function useMapList({
     listName: chip?.name ?? null,
     own,
     beyond,
+    towns,
   };
 }
