@@ -139,7 +139,10 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.ok(textOf(markup).includes("3 friends · 1 sent"));
     assert.ok(!markup.includes("Add a friend"));
     // RA-17: it opens the invite sheet, so a button with no chevron.
-    assert.match(markup, /<button[^>]*aria-haspopup="dialog"[^>]*>Invite a friend</);
+    assert.match(
+      markup,
+      /<button[^>]*aria-haspopup="dialog"[^>]*>Invite a friend</,
+    );
   });
 
   test("HOM-38: no teal count badge on Friends; requests are rows", () => {
