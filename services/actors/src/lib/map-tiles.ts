@@ -33,6 +33,15 @@
  * holds, and a cell holding one draws that place. Every place belongs to one
  * tile and one cell, so the counts add up across tiles too. The viewer's own
  * places under review are never folded into a cluster.
+ *
+ * Marks don't overlap (F-207): a disc sits at its places' mean but held a
+ * disc's radius inside its cell, so two discs never touch, and a cell's lone
+ * place that a disc would cover is counted in the nearest such disc instead
+ * of drawn as a pin. That disc may be in the next tile, so a clustered tile
+ * reads a two-cell ring around itself and both tiles reach the same answer.
+ * Each place is still drawn exactly once, as a pin or in one disc's count;
+ * a tile's marks can then count a place just over its edge, while "In view"
+ * counts each place in the box it stands in.
  */
 import type {
   Ctx,
@@ -322,6 +331,36 @@ const photoSql = (placeId: SQL): SQL => sql`(
 /* Tiles                                                                       */
 /* -------------------------------------------------------------------------- */
 
+/*
+ * Marks never overlap at a clustered zoom (F-207, H5-188). The sizes are the
+ * client's (`pin-draw.ts` PIN_SIZE), in CSS px on a tile MapLibre draws
+ * `TILE_PX` across.
+ */
+const TILE_PX = 512;
+/** A cluster cell's side on screen: 64 px. */
+const CELL_PX = (TILE_PX * CLUSTER_CELL) / TILE_EXTENT;
+/** Half a cluster disc (PIN_SIZE.cluster 34). */
+const DISC_RADIUS_PX = 17;
+/**
+ * How far a place's pin reaches from its coordinate: a photo pin's 22 px
+ * radius plus the rank chip's 12 px foot under it, the largest pin drawn.
+ */
+const PIN_REACH_PX = 34;
+/**
+ * A disc's centre stays this far inside its cell, so the discs of two
+ * neighbouring cells are at least twice this apart and never touch.
+ */
+const DISC_MARGIN_PX = DISC_RADIUS_PX + 1;
+/** A lone place nearer a disc's centre than this joins that disc. */
+const ABSORB_PX = DISC_RADIUS_PX + PIN_REACH_PX;
+/**
+ * How many cells around itself a clustered tile reads. A disc reaches only
+ * its eight neighbouring cells (ABSORB_PX < CELL_PX + DISC_MARGIN_PX), and a
+ * place one cell out may be nearer a disc two cells out, so two cells give
+ * both tiles the same answer for a place on their shared edge.
+ */
+const RING_CELLS = 2;
+
 export type TileAddress = {
   readonly z: number;
   readonly x: number;
@@ -343,63 +382,120 @@ export const placesTile = async (
 ): Promise<Buffer> => {
   const { z, x, y } = tile;
   const env = sql`ST_TileEnvelope(${z}::int, ${x}::int, ${y}::int)`;
+  const clusters = z <= CLUSTER_MAX_ZOOM;
+  const cells = TILE_EXTENT / CLUSTER_CELL;
+  // A cell's side and a screen pixel, in EPSG:3857 metres at this zoom.
+  const cell = sql`((ST_XMax(${env}) - ST_XMin(${env})) / ${cells})`;
+  const px = sql`(${cell} / ${CELL_PX})`;
+  // A clustered tile reads a ring of cells around itself (RING_CELLS).
+  const ring = clusters ? sql`(${cell} * ${RING_CELLS})` : sql`0`;
   const box: Box = {
     srid: 3857,
-    xmin: sql`ST_XMin(${env})`,
-    ymin: sql`ST_YMin(${env})`,
-    xmax: sql`ST_XMax(${env})`,
-    ymax: sql`ST_YMax(${env})`,
+    xmin: sql`(ST_XMin(${env}) - ${ring})`,
+    ymin: sql`(ST_YMin(${env}) - ${ring})`,
+    xmax: sql`(ST_XMax(${env}) + ${ring})`,
+    ymax: sql`(ST_YMax(${env}) + ${ring})`,
   };
   const points = pointsSql(ctx.viewerId, box, filters);
   if (points === null) return Buffer.alloc(0);
 
   const viewer = ctx.viewerId;
-  const clusters = z <= CLUSTER_MAX_ZOOM;
-  const cells = TILE_EXTENT / CLUSTER_CELL;
-  // Tile-local cell, 0..cells-1 on each axis, y counted from the north.
-  const cellX = sql`least(${cells - 1}, floor((pts.x - ST_XMin(${env})) / (ST_XMax(${env}) - ST_XMin(${env})) * ${cells}))::int`;
-  const cellY = sql`least(${cells - 1}, floor((ST_YMax(${env}) - pts.y) / (ST_YMax(${env}) - ST_YMin(${env})) * ${cells}))::int`;
+  // The tile's own half-open box; the ring outside it is read, never drawn.
+  const inside = sql`(pts.x >= ST_XMin(${env}) and pts.x < ST_XMax(${env})
+    and pts.y >= ST_YMin(${env}) and pts.y < ST_YMax(${env}))`;
+  // Tile-local cell, y counted from the north: 0..cells-1 inside the tile,
+  // negative or past it in the ring. The grid is the same in every tile at
+  // this zoom, so a ring cell is the neighbour's own cell.
+  const rawX = sql`floor((pts.x - ST_XMin(${env})) / ${cell})::int`;
+  const rawY = sql`floor((ST_YMax(${env}) - pts.y) / ${cell})::int`;
+  const clampCell = (raw: SQL) =>
+    sql`case when ${inside} then least(${cells - 1}, greatest(0, ${raw})) else ${raw} end`;
   const mvtGeom = (geom: SQL) =>
     sql`ST_AsMVTGeom(${geom}, ${env}, ${TILE_EXTENT}, 0, false)`;
+  // A cell's west and north edges.
+  const westOf = (cx: SQL) => sql`(ST_XMin(${env}) + ${cx} * ${cell})`;
+  const northOf = (cy: SQL) => sql`(ST_YMax(${env}) - ${cy} * ${cell})`;
+  const margin = sql`(${DISC_MARGIN_PX} * ${px})`;
 
   const { rows } = await db.execute<{ bytes: Buffer | Uint8Array | null }>(sql`
     with pts as materialized (
       select pts.*,
-             ${clusters ? cellX : sql`0`} as cx,
-             ${clusters ? cellY : sql`0`} as cy
+             ${clusters ? clampCell(rawX) : sql`0`} as cx,
+             ${clusters ? clampCell(rawY) : sql`0`} as cy,
+             ${inside} as inside
       from ${points} pts
     ),
     ranks as materialized (
       select * from ${ranksSql(viewer, tile.fromListId ?? fromListOf(filters.tierListFilter))} rk
     ),
     cell_counts as (
-      select cx, cy, count(*)::int as n,
-             ST_SetSRID(ST_MakePoint(avg(x), avg(y)), 3857) as center
+      select cx, cy, count(*)::int as n, avg(x) as ax, avg(y) as ay
       from pts
       where not unshared
       group by cx, cy
     ),
-    cell_best as (
-      select distinct on (pts.cx, pts.cy)
-             pts.cx, pts.cy, pts.name, rk.rank, rk.band,
-             max(rk.band) over (partition by pts.cx, pts.cy) as best_band
+    -- A cell of two or more is a disc at its places' mean, held DISC_MARGIN_PX
+    -- inside the cell so neighbouring discs never touch.
+    discs as materialized (
+      select cc.cx, cc.cy,
+             least(greatest(cc.ax, ${westOf(sql`cc.cx`)} + ${margin}),
+                   ${westOf(sql`cc.cx`)} + ${cell} - ${margin}) as dx,
+             least(greatest(cc.ay, ${northOf(sql`cc.cy`)} - ${cell} + ${margin}),
+                   ${northOf(sql`cc.cy`)} - ${margin}) as dy
+      from cell_counts cc
+      where ${clusters ? sql`cc.n >= 2` : sql`false`}
+    ),
+    -- A cell's lone place that a disc would cover joins the nearest such disc
+    -- (ties to the northmost, then westmost cell, the same in every tile).
+    absorbed as (
+      select pts.id, d.cx, d.cy
       from pts
-      left join ranks rk on rk.place_id = pts.id
+      join cell_counts cc on cc.cx = pts.cx and cc.cy = pts.cy and cc.n = 1
+      cross join lateral (
+        select d.cx, d.cy
+        from discs d
+        where d.cx between pts.cx - 1 and pts.cx + 1
+          and d.cy between pts.cy - 1 and pts.cy + 1
+          and (pts.x - d.dx) ^ 2 + (pts.y - d.dy) ^ 2 < (${ABSORB_PX} * ${px}) ^ 2
+        order by (pts.x - d.dx) ^ 2 + (pts.y - d.dy) ^ 2, d.cy, d.cx
+        limit 1
+      ) d
       where not pts.unshared
-      order by pts.cx, pts.cy, rk.band desc nulls last, rk.rank asc nulls last,
+    ),
+    -- Which disc each shared place is counted in, if any.
+    members as materialized (
+      select pts.id, d.cx, d.cy
+      from pts
+      join discs d on d.cx = pts.cx and d.cy = pts.cy
+      where not pts.unshared
+      union all
+      select id, cx, cy from absorbed
+    ),
+    disc_counts as (
+      select cx, cy, count(*)::int as n from members group by cx, cy
+    ),
+    cell_best as (
+      select distinct on (m.cx, m.cy)
+             m.cx, m.cy, pts.name, rk.rank, rk.band,
+             max(rk.band) over (partition by m.cx, m.cy) as best_band
+      from members m
+      join pts on pts.id = m.id
+      left join ranks rk on rk.place_id = pts.id
+      order by m.cx, m.cy, rk.band desc nulls last, rk.rank asc nulls last,
                pts.rating desc nulls last, pts.rating_count desc,
                pts.name asc, pts.id asc
     ),
     cluster_rows as (
-      select ${`${z}/${x}/${y}/`}::text || cc.cx || '/' || cc.cy as id,
-             cc.n as count,
+      select ${`${z}/${x}/${y}/`}::text || d.cx || '/' || d.cy as id,
+             dc.n as count,
              cb.best_band::int as band,
              cb.name,
              case when cb.band is null then null else cb.rank end as rank,
-             ${mvtGeom(sql`cc.center`)} as geom
-      from cell_counts cc
-      join cell_best cb on cb.cx = cc.cx and cb.cy = cc.cy
-      where ${clusters ? sql`cc.n >= 2` : sql`false`}
+             ${mvtGeom(sql`ST_SetSRID(ST_MakePoint(d.dx, d.dy), 3857)`)} as geom
+      from discs d
+      join disc_counts dc on dc.cx = d.cx and dc.cy = d.cy
+      join cell_best cb on cb.cx = d.cx and cb.cy = d.cy
+      where d.cx between 0 and ${cells - 1} and d.cy between 0 and ${cells - 1}
     ),
     point_rows as (
       select pts.id::text as id,
@@ -415,10 +511,9 @@ export const placesTile = async (
              ${mvtGeom(sql`ST_SetSRID(ST_MakePoint(pts.x, pts.y), 3857)`)} as geom
       from pts
       left join ranks rk on rk.place_id = pts.id
-      left join cell_counts cc
-        on cc.cx = pts.cx and cc.cy = pts.cy and not pts.unshared
-      where pts.unshared
-         or ${clusters ? sql`cc.n = 1` : sql`true`}
+      where pts.inside
+        and (pts.unshared
+             or not exists (select 1 from members m where m.id = pts.id))
     )
     select
       coalesce((select ST_AsMVT(c, ${CLUSTERS_LAYER}, ${TILE_EXTENT}, 'geom') from cluster_rows c), ''::bytea)
