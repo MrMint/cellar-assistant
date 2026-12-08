@@ -132,4 +132,69 @@ describe("Arrange (F-136)", () => {
     await settle();
     assert.deepEqual(written.at(-1), { value: "finished", atEntry: 0 });
   });
+
+  test("choices are radios: the chosen one filled, the rest a ring (CEL-25)", async () => {
+    await act(async () =>
+      root.render(
+        <ArrangeSheet
+          arrangement="a-z"
+          onArrangementChange={() => {}}
+          status="in-cellar"
+          onStatusChange={() => {}}
+          statusCounts={{ "in-cellar": 3, finished: 1, all: 4 }}
+          onJump={() => {}}
+          searching={false}
+        />,
+      ),
+    );
+    await act(async () => byLabel("Arrange: Name, A to Z")?.click());
+    await settle();
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>("[role=menuitemradio]"),
+    ];
+    assert.ok(rows.length >= 4, "the sheet shows its choices");
+    for (const row of rows) {
+      const mark = row.querySelector<HTMLElement>('[data-slot="radio-mark"]');
+      assert.ok(mark, `${row.textContent} draws a radio`);
+      const on = row.getAttribute("aria-checked") === "true";
+      assert.equal(mark.dataset.state, on ? "on" : "off");
+      if (on) assert.match(mark.className, /bg-primary/);
+      else assert.match(mark.className, /ring-ink-3/);
+    }
+    assert.equal(
+      rows.filter((row) => row.getAttribute("aria-checked") === "true").length,
+      1,
+    );
+  });
+
+  test("Jump to a letter sits on the sheet's title line (CEL-27)", async () => {
+    let jumped = 0;
+    await act(async () =>
+      root.render(
+        <ArrangeSheet
+          arrangement="a-z"
+          onArrangementChange={() => {}}
+          status="in-cellar"
+          onStatusChange={() => {}}
+          statusCounts={{ "in-cellar": 3, finished: 1, all: 4 }}
+          onJump={() => {
+            jumped += 1;
+          }}
+          searching={false}
+        />,
+      ),
+    );
+    await act(async () => byLabel("Arrange: Name, A to Z")?.click());
+    await settle();
+    const title = document.querySelector('[data-slot="cellar-arrange-title"]');
+    assert.ok(title, "the sheet draws its title line");
+    assert.equal(title.firstElementChild?.textContent, "Arrange");
+    const jump = title.querySelector<HTMLElement>(
+      '[data-slot="cellar-arrange-jump"]',
+    );
+    assert.equal(jump?.textContent, "Jump to a letter");
+    await act(async () => jump?.click());
+    await settle();
+    assert.equal(jumped, 1);
+  });
 });

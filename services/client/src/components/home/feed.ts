@@ -1,28 +1,22 @@
 /**
- * Home's Friends feed (X10): what friends did, as sentences, with bursts
- * folded into one line.
+ * The Activity feed's rows (J-7; Shell-Home "Feed", Landing "end"): the
+ * viewer's and friends' events from `me.friendsFeed`, through `/search`'s
+ * adapter (`activityEntryFromNode`) for the item's name, picture and link.
  *
- * The rows are `me.friendsFeed`'s, through `/search`'s adapter
- * (`activityEntryFromNode`) for the item's name, picture and link. Two things
- * are added here:
- *
- * - **Sentences.** "Sam rated Barolo ★4.5", "Sam added 3 bottles to Weekend
- *   Wines", "Sam had Pliny the Elder · with you · at Old Mill". A sentence is
- *   a list of tokens, so the page links the item and the cellar or list
- *   inside it without parsing anything.
- * - **Bursts.** Someone adding a case of wine is one event, not twelve rows:
- *   consecutive entries by the same person, of the same kind and into the
- *   same cellar or list, each within {@link BURST_WINDOW_MS} of the one
- *   before, become one line ("added 12 bottles to Garage") with the first
- *   few names under it. Grouping runs over everything loaded so far, so a
- *   burst that a page boundary cut in two joins up when the next page lands.
+ * A row is the board's: an eyebrow of who and the verb ("Maya Chen checked
+ * in"), the thing's name, and a meta line of the verdict (stars or the rank
+ * chip), the day and where ("Today · Hollow Oak Brewing"). Several check-ins
+ * by one person on one day are one row at the newest of them ("You checked
+ * in 2"), naming the items; ratings, adds and rankings are never grouped
+ * (lead rulings, 2026-12-06). Grouping runs over everything loaded, so a day
+ * a page boundary cut in two joins up when the next page lands.
  *
  * Pure — `feed.test.ts`.
  */
 
-import { formatRating } from "@/components/common/rating/rating";
-import { joinNames } from "@/components/drink-log/log-draft";
-import type { ActivityEntry } from "@/components/search/adapter";
+import { type Band, bandName } from "@/components/app/parts/Rank";
+import { dateFactOptions } from "@/components/common/Timestamp";
+import type { ActivityEntry, ActivitySave } from "@/components/search/adapter";
 import { activityEntryFromNode } from "@/components/search/adapter";
 import type { ResultOf, VariablesOf } from "@/lib/api/graphql";
 import type { HomeFriendsFeedQuery } from "./queries";
@@ -49,8 +43,10 @@ export type FeedEntry = {
     readonly name: string;
     readonly href: string;
   } | null;
-  /** CHECKED_IN: "with you and Ana · at The Corner Bar", or "". */
-  readonly context: string;
+  /** CHECKED_IN: the place it was had at, or null. */
+  readonly place: string | null;
+  /** TIER_LISTED: the entry's band (1–5), or null. */
+  readonly band: Band | null;
   /**
    * ux-c L08: a "Made it" log — a recipe, not an item ("Sam made Negroni").
    * `activityEntryFromNode` builds them (H-12): the recipe stands for the item.
@@ -60,34 +56,8 @@ export type FeedEntry = {
   readonly own?: boolean;
 };
 
-/**
- * The people at a logged drink, the viewer named "you" and first — the
- * search feed's `context` names them all by display name, which reads oddly
- * when one of them is you.
- */
-const drinkContext = (node: FeedNode, viewerId: string | null): string => {
-  const log = node.checkIn;
-  if (log === null) return "";
-  const others = log.companions.edges
-    .map((edge) => edge.node)
-    .filter((person) => person.id !== viewerId)
-    .map((person) => person.displayName);
-  const withYou = viewerId !== null && log.companionIds.includes(viewerId);
-  const names = withYou ? ["you", ...others] : others;
-  // Companions past the first page are still counted.
-  const hidden = Math.max(
-    0,
-    log.companionIds.length - log.companions.edges.length,
-  );
-  const place =
-    log.place === null ? null : (log.place.displayName ?? log.place.name);
-  return [
-    names.length > 0 ? `with ${joinNames(names, names.length + hidden)}` : null,
-    place === null ? null : `at ${place}`,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
-};
+const isBand = (value: number | null | undefined): value is Band =>
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 5;
 
 /** The feed's nodes as entries, skipping any whose edge the server nulled. */
 /**
@@ -130,7 +100,11 @@ export const feedEntriesFromNodes = (
       {
         entry,
         target,
-        context: drinkContext(node, viewerId),
+        place:
+          node.checkIn?.place === null || node.checkIn?.place === undefined
+            ? null
+            : (node.checkIn.place.displayName ?? node.checkIn.place.name),
+        band: isBand(node.tierListItem?.band) ? node.tierListItem.band : null,
         made: entry.kind === "drank" && entry.itemType === "RECIPE",
         own: viewerId !== null && entry.userId === viewerId,
       },
@@ -138,236 +112,224 @@ export const feedEntriesFromNodes = (
   });
 };
 
-/** One piece of a sentence: plain words, or a name that links somewhere. */
-export type Token = {
-  readonly text: string;
-  readonly href?: string;
-  /** A name the eye should find: the person, the thing, the place. */
-  readonly strong?: boolean;
-};
+/** What sits first on a row's meta line: someone's stars, or a rank chip. */
+export type FeedVerdict =
+  | {
+      readonly kind: "stars";
+      readonly value: number;
+      /** The viewer's own stars are gold; a friend's are ink-2. */
+      readonly own: boolean;
+    }
+  | {
+      readonly kind: "rank";
+      readonly rank: number;
+      readonly band: Band | null;
+    };
 
-export type FeedBurst = {
-  /** The newest entry's id — stable as older pages join the burst. */
+/** The kind glyph's badge on the thumb: what happened. */
+export type FeedVerb = "checked-in" | "rated" | "added" | "ranked";
+
+export type FeedRow = {
+  /** The newest entry's id — stable as older pages join the row. */
   readonly id: string;
   readonly kind: ActivityEntry["kind"];
+  readonly verb: FeedVerb;
   readonly userId: string;
-  readonly userName: string;
-  readonly userAvatar: string | null;
+  readonly own: boolean;
   /** The newest entry's instant. */
   readonly timestamp: string;
-  /** Newest first. */
+  /** Newest first; more than one only for a day's check-ins. */
   readonly entries: readonly ActivityEntry[];
-  readonly sentence: readonly Token[];
-  /** The line under it: the names in a burst, a log's note, or null. */
-  readonly detail: string | null;
-  /** Where tapping the row goes: the thing, or the cellar/list of a burst. */
+  /** "You checked in 2", "Maya Chen rated". */
+  readonly eyebrow: string;
+  /** The thing's name; a group's names, each once, comma-separated. */
+  readonly title: string;
+  readonly verdict: FeedVerdict | null;
+  /** The place, cellar or list after the day; null when there is none. */
+  readonly where: string | null;
+  /** Where the row goes; "" when nowhere (a deleted recipe, L44). */
   readonly href: string;
+  /** A friend's single row keeps the bookmark; every other row a chevron. */
+  readonly save: ActivitySave | null;
 };
 
-/** How close together two entries must be to count as one burst. */
-export const BURST_WINDOW_MS = 3 * 60 * 60 * 1000;
+/** A day key in UTC: what the server and the first render agree on. */
+export const utcDay = (iso: string): string => iso.slice(0, 10);
 
-/** How many names a burst lists before "and N more". */
-const BURST_NAMES = 3;
+/** A day key in the browser's own time zone, once mounted. */
+export const localDay = (iso: string): string => {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+};
 
-const score = (value: number | null): string | null =>
-  value === null ? null : `★${formatRating(value)}`;
-
-const countOf = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Each thing once, newest first, with how many times it appears: a burst of
- * two pours of one bottle names it once (W-11), "Barolo ×2".
+ * KIT 3.4 `dateAgo`: "Today", "Yesterday", "4 days ago" for the rest of
+ * the week, then the date ("Nov 25", with the year when not this one).
+ * Calendar days in the browser's zone; call it with a `now` read after
+ * mount, never during the server render.
  */
-const distinctNames = (
-  entries: readonly ActivityEntry[],
-): { name: string; times: number }[] => {
-  const seen = new Map<string, { name: string; times: number }>();
-  for (const entry of entries) {
-    const hit = seen.get(entry.itemName);
-    if (hit === undefined) {
-      seen.set(entry.itemName, { name: entry.itemName, times: 1 });
-    } else {
-      hit.times += 1;
-    }
-  }
-  return Array.from(seen.values());
+export const dayWord = (iso: string, now: number): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const midnight = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(new Date(now)) - midnight(date)) / DAY_MS);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  // Only ever called with a `now` read after mount (see the doc above), so
+  // the browser's locale never meets the server's render.
+  return new Intl.DateTimeFormat(
+    undefined,
+    dateFactOptions(date, new Date(now)),
+  ).format(date);
 };
 
-/** "Barolo, Pliny the Elder ×2 and 2 more" — each thing named once. */
-const namesLine = (entries: readonly ActivityEntry[]): string => {
-  const distinct = distinctNames(entries);
-  const names = distinct
-    .slice(0, BURST_NAMES)
-    .map(({ name, times }) => (times > 1 ? `${name} ×${times}` : name));
-  const more = distinct.length - names.length;
-  if (more > 0) return `${names.join(", ")} and ${more} more`;
-  return joinNames(names, names.length);
-};
-
-/** "twice", "3 times". */
-const timesWord = (n: number): string => (n === 2 ? "twice" : `${n} times`);
-
-const sentenceOf = (burst: {
-  entries: readonly FeedEntry[];
-}): { sentence: Token[]; detail: string | null; href: string } => {
-  const [first] = burst.entries;
-  if (first === undefined) throw new Error("an empty burst");
-  const { entry, target } = first;
-  const who: Token = {
-    text: first.own === true ? "You" : entry.userName || "A friend",
-    strong: true,
-  };
-  const thing: Token =
-    entry.itemHref === ""
-      ? { text: entry.itemName }
-      : { text: entry.itemName, href: entry.itemHref, strong: true };
-  const where: Token | null =
-    target === null
-      ? null
-      : { text: target.name, href: target.href, strong: true };
-  const n = burst.entries.length;
-  const all = burst.entries.map((e) => e.entry);
-  const many = n > 1;
-
-  switch (entry.kind) {
+const verbOf = (entry: FeedEntry): FeedVerb => {
+  switch (entry.entry.kind) {
+    case "drank":
+      return "checked-in";
+    case "reviewed":
+      return "rated";
     case "added":
-      return {
-        sentence: [
-          who,
-          { text: " added " },
-          many ? { text: countOf(n, "bottle", "bottles") } : thing,
-          ...(where === null ? [] : [{ text: " to " }, where]),
-        ],
-        detail: many ? namesLine(all) : null,
-        href: many && where?.href !== undefined ? where.href : entry.itemHref,
-      };
+      return "added";
     case "tier-listed":
-      return {
-        sentence: [
-          who,
-          { text: " ranked " },
-          many ? { text: countOf(n, "entry", "entries") } : thing,
-          ...(many ? [] : [{ text: ` #${entry.rank}` }]),
-          ...(where === null ? [] : [{ text: " in " }, where]),
-        ],
-        detail: many ? namesLine(all) : null,
-        href: many && where?.href !== undefined ? where.href : entry.itemHref,
-      };
-    case "reviewed": {
-      if (many) {
-        return {
-          sentence: [who, { text: ` rated ${countOf(n, "thing", "things")}` }],
-          detail: all
-            .slice(0, BURST_NAMES)
-            .map((e) =>
-              e.kind === "reviewed" && e.score !== null
-                ? `${e.itemName} ${score(e.score)}`
-                : e.itemName,
-            )
-            .join(" · ")
-            .concat(n > BURST_NAMES ? ` · and ${n - BURST_NAMES} more` : ""),
-          href: entry.itemHref,
-        };
-      }
-      const stars = score(entry.score);
-      return {
-        sentence: [
-          who,
-          { text: stars === null ? " reviewed " : " rated " },
-          thing,
-          ...(stars === null ? [] : [{ text: ` ${stars}` }]),
-        ],
-        detail: null,
-        href: entry.itemHref,
-      };
-    }
-    case "drank": {
-      if (many && distinctNames(all).length === 1) {
-        return {
-          sentence: [
-            who,
-            { text: first.made ? " made " : " had " },
-            thing,
-            { text: ` ${timesWord(n)}` },
-          ],
-          detail: null,
-          href: entry.itemHref,
-        };
-      }
-      if (many) {
-        return {
-          sentence: [who, { text: ` had ${countOf(n, "drink", "drinks")}` }],
-          detail: namesLine(all),
-          href: entry.itemHref,
-        };
-      }
-      const stars = score(entry.score);
-      return {
-        sentence: [
-          who,
-          { text: first.made ? " made " : " had " },
-          thing,
-          ...(stars === null ? [] : [{ text: ` · ${stars}` }]),
-          ...(first.context === "" ? [] : [{ text: ` · ${first.context}` }]),
-        ],
-        detail:
-          entry.note ?? (entry.tags.length > 0 ? entry.tags.join(", ") : null),
-        href: entry.itemHref,
-      };
-    }
+      return "ranked";
   }
 };
 
-/** Whether `next` (older) continues the burst whose oldest entry is `last`. */
-const continues = (last: FeedEntry, next: FeedEntry): boolean => {
-  if (last.entry.userId !== next.entry.userId) return false;
-  if (last.entry.kind !== next.entry.kind) return false;
-  if ((last.target?.id ?? null) !== (next.target?.id ?? null)) return false;
-  const gap =
-    Date.parse(last.entry.timestamp) - Date.parse(next.entry.timestamp);
-  return Number.isFinite(gap) && gap >= 0 && gap <= BURST_WINDOW_MS;
-};
-
-/** The feed, newest first, folded into bursts. */
-export const groupBursts = (entries: readonly FeedEntry[]): FeedBurst[] => {
-  const runs: FeedEntry[][] = [];
-  for (const entry of entries) {
-    const run = runs.at(-1);
-    const last = run?.at(-1);
-    if (run !== undefined && last !== undefined && continues(last, entry)) {
-      run.push(entry);
-    } else {
-      runs.push([entry]);
-    }
+const verbWord = (entry: FeedEntry): string => {
+  switch (entry.entry.kind) {
+    case "drank":
+      return entry.made ? "made" : "checked in";
+    case "reviewed":
+      return entry.entry.score === null ? "reviewed" : "rated";
+    case "added":
+      return "added";
+    case "tier-listed":
+      return "ranked";
   }
-  return runs.map((run) => {
-    const [first] = run;
-    if (first === undefined) throw new Error("an empty run");
-    const { sentence, detail, href } = sentenceOf({ entries: run });
-    return {
-      id: first.entry.id,
-      kind: first.entry.kind,
-      userId: first.entry.userId,
-      userName: first.entry.userName,
-      userAvatar: first.entry.userAvatar,
-      timestamp: first.entry.timestamp,
-      entries: run.map((e) => e.entry),
-      sentence,
-      detail,
-      href,
-    };
-  });
 };
 
-/** A sentence as plain text, for an accessible name or a test. */
-export const sentenceText = (sentence: readonly Token[]): string =>
-  sentence.map((token) => token.text).join("");
+/** Each name once, newest first. */
+const distinctNames = (entries: readonly FeedEntry[]): string[] =>
+  Array.from(new Set(entries.map((e) => e.entry.itemName)));
+
+const verdictOf = (entry: FeedEntry): FeedVerdict | null => {
+  const { entry: e } = entry;
+  const own = entry.own === true;
+  if ((e.kind === "reviewed" || e.kind === "drank") && e.score !== null) {
+    return { kind: "stars", value: e.score, own };
+  }
+  if (e.kind === "tier-listed") {
+    return { kind: "rank", rank: e.rank, band: entry.band };
+  }
+  return null;
+};
+
+const whereOf = (group: readonly FeedEntry[]): string | null => {
+  const [first] = group;
+  if (first === undefined) return null;
+  if (first.entry.kind === "drank") {
+    const places = new Set(group.map((e) => e.place));
+    return places.size === 1 ? first.place : null;
+  }
+  if (first.entry.kind === "tier-listed") {
+    const parts = [
+      first.band === null ? null : bandName(first.band),
+      first.target?.name ?? null,
+    ].filter((part): part is string => part !== null && part !== "");
+    return parts.length === 0 ? null : parts.join(" · ");
+  }
+  return first.target?.name ?? null;
+};
+
+const rowOf = (group: readonly FeedEntry[]): FeedRow => {
+  const [first] = group;
+  if (first === undefined) throw new Error("an empty row");
+  const { entry } = first;
+  const own = first.own === true;
+  const who = own ? "You" : entry.userName || "A friend";
+  const many = group.length > 1;
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    verb: verbOf(first),
+    userId: entry.userId,
+    own,
+    timestamp: entry.timestamp,
+    entries: group.map((e) => e.entry),
+    eyebrow: `${who} ${verbWord(first)}${many ? ` ${group.length}` : ""}`,
+    title: distinctNames(group).join(", "),
+    verdict: many ? null : verdictOf(first),
+    where: whereOf(group),
+    href: entry.itemHref,
+    save: !many && !own ? (entry.save ?? null) : null,
+  };
+};
 
 /**
- * Home's feed chips (O-5, RA-19(2)): whose activity, mapped to
- * `friendsFeed(authors:)`. Home reads `ALL` first.
+ * The feed, newest first, as rows: each person's check-ins on one day fold
+ * into one row at the newest of them; everything else is a row of its own.
+ * `dayOf` keys the day: {@link utcDay} for the server render and the first
+ * client pass, {@link localDay} once mounted.
+ */
+export const groupRows = (
+  entries: readonly FeedEntry[],
+  dayOf: (iso: string) => string = utcDay,
+): FeedRow[] => {
+  const groups: FeedEntry[][] = [];
+  const days = new Map<string, FeedEntry[]>();
+  for (const entry of entries) {
+    if (entry.entry.kind !== "drank") {
+      groups.push([entry]);
+      continue;
+    }
+    const key = `${entry.entry.userId}|${dayOf(entry.entry.timestamp)}`;
+    const group = days.get(key);
+    if (group === undefined) {
+      const fresh = [entry];
+      days.set(key, fresh);
+      groups.push(fresh);
+    } else {
+      group.push(entry);
+    }
+  }
+  return groups.map(rowOf);
+};
+
+/**
+ * The row's accessible name (Landing § Accessibility): verb, name, stars,
+ * day — "You checked in, Kenya Nyeri, your stars 4, Today". A group says
+ * where it goes.
+ */
+export const rowLabel = (row: FeedRow, day: string): string => {
+  const verdict =
+    row.verdict === null
+      ? null
+      : row.verdict.kind === "stars"
+        ? `${row.own ? "your" : "their"} stars ${row.verdict.value}`
+        : `#${row.verdict.rank}`;
+  const head =
+    row.entries.length > 1
+      ? `${row.eyebrow}, ${day === "" ? "" : `${day}: `}${row.title}`
+      : row.eyebrow;
+  return [
+    head,
+    row.entries.length > 1 ? null : row.title,
+    verdict,
+    row.entries.length > 1 ? null : day === "" ? null : day,
+    row.where,
+  ]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(", ");
+};
+
+/**
+ * The feed's chips (O-5, RA-19(2), L47): whose activity, mapped to
+ * `friendsFeed(authors:)`. Home and `/activity` both read `ALL` first.
  */
 export const AUTHOR_CHIPS = ["All", "You", "Friends"] as const;
 export type AuthorChip = (typeof AUTHOR_CHIPS)[number];
@@ -378,9 +340,9 @@ export const AUTHORS_OF_CHIP = {
 } as const satisfies Record<AuthorChip, FeedAuthors>;
 
 /**
- * `/activity`'s chips (O-5 over HOM-21): what kind of thing happened, mapped
- * to `friendsFeed(kinds:)` so the filter pages with the feed. "Had" is a
- * logged drink; "Rated" a review.
+ * `/activity`'s kind chips (L47: they live there alone): what kind of thing
+ * happened, mapped to `friendsFeed(kinds:)` so the filter pages with the
+ * feed. "Had" is a logged drink; "Rated" a review.
  */
 export const ACTIVITY_CHIPS = [
   "All",
@@ -398,25 +360,5 @@ export const KINDS_OF_CHIP = {
   Added: ["ADDED"],
 } as const satisfies Record<ActivityChip, readonly FeedKind[]>;
 
-/** Shell-Home's feed chips: what kind of thing a friend did. */
-export const FEED_FILTERS = ["All", "Rated", "Ranked", "Added"] as const;
-export type FeedFilter = (typeof FEED_FILTERS)[number];
-
-const FILTER_KINDS: Record<
-  Exclude<FeedFilter, "All">,
-  readonly FeedBurst["kind"][]
-> = {
-  // A logged glass carries its own stars, so it reads as a rating too.
-  Rated: ["reviewed", "drank"],
-  Ranked: ["tier-listed"],
-  Added: ["added"],
-};
-
-/** The bursts a chip keeps; "All" keeps every one. */
-export const filterBursts = (
-  bursts: readonly FeedBurst[],
-  filter: FeedFilter,
-): readonly FeedBurst[] =>
-  filter === "All"
-    ? bursts
-    : bursts.filter((burst) => FILTER_KINDS[filter].includes(burst.kind));
+/** Home shows this many rows, then See all (Landing "end", HOM-67). */
+export const HOME_FEED_ROWS = 6;
