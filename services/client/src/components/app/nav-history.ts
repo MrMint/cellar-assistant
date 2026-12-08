@@ -2,7 +2,7 @@
 
 import * as nextNavigation from "next/navigation";
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { activeTab, BAR_TABS, litTab, type TabKey } from "./nav";
+import { BAR_TABS, litTab, type TabKey } from "./nav";
 
 /**
  * In-app history, per tab session, so AppBar's Back can tell "there is a page
@@ -42,7 +42,7 @@ const isBarRoot = (path: string): boolean =>
  * - a push keeps the tab lit on the page it was pushed from — so an item
  *   opened from Home's rail lights Home, and `/me` opened from the avatar on
  *   Cellars lights Cellars;
- * - a cold open lights the tab the route belongs to (`activeTab`).
+ * - a cold open lights the tab the route is lit as (`litTab`).
  *
  * Pure; exported for tests.
  */
@@ -51,13 +51,13 @@ export function originTab(
   stack: readonly string[],
   origins: NavOrigins,
 ): TabKey | undefined {
-  if (isBarRoot(path)) return activeTab(path);
+  if (isBarRoot(path)) return litTab(path);
   if (stack.at(-1) === path || stack.at(-2) === path) {
-    return origins[path] ?? activeTab(path);
+    return origins[path] ?? litTab(path);
   }
   const from = stack.at(-1);
-  if (from === undefined) return activeTab(path);
-  return origins[from] ?? activeTab(from) ?? activeTab(path);
+  if (from === undefined) return litTab(path);
+  return origins[from] ?? litTab(from) ?? litTab(path);
 }
 
 /** The origins after visiting `path` with `stack` before it (pure). */

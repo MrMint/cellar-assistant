@@ -56,19 +56,7 @@ export const BAR_TABS: readonly Tab[] = [
     icon: Cellar,
     keys: "G C",
     // Recipes is a Cellars segment (RA-18 (3)); makers are reached from it.
-    // An item's page is a bottle in a cellar (FI2-27): opened cold, or from
-    // a page of no tab, it lights Cellars.
-    also: [
-      "/recipes",
-      "/makers",
-      "/brands",
-      "/beers",
-      "/wines",
-      "/spirits",
-      "/coffees",
-      "/teas",
-      "/sakes",
-    ],
+    also: ["/recipes", "/makers", "/brands"],
   },
   {
     key: "lists",
@@ -139,8 +127,27 @@ export const isTabRoot = (pathname: string): boolean =>
  * `litTabFor` in `nav-history.ts` adds the origin.
  */
 export function litTab(pathname: string): TabKey | undefined {
-  return activeTab(pathname);
+  return (
+    activeTab(pathname) ??
+    (ITEM_ROUTES.some((prefix) => isUnder(pathname, prefix))
+      ? "cellars"
+      : undefined)
+  );
 }
+
+/**
+ * An item's page (`/wines/<id>`): a bottle in a cellar, so it lights Cellars
+ * (FI2-27) when opened cold or from a page of no tab. It belongs to no tab
+ * for breadcrumbs and Back (`activeTab`): a cold Back still goes Home (D7).
+ */
+const ITEM_ROUTES = [
+  "/beers",
+  "/wines",
+  "/spirits",
+  "/coffees",
+  "/teas",
+  "/sakes",
+] as const;
 
 /**
  * The phone bar's lit tab for a lit `key` (FI-3): the bar has no Me, so a
