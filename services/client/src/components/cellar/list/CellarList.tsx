@@ -32,6 +32,7 @@ import {
 } from "@/components/item/ItemPane";
 import { SearchField } from "@/components/shell/SearchField";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
@@ -48,12 +49,14 @@ import {
 } from "./ListBody";
 import {
   BottlePlate,
+  ListTile,
   ShelfHrefContext,
   type TileSelect,
   tileId,
 } from "./ListTile";
 import {
   type Arrangement,
+  addedTodayOf,
   arrange,
   bottleTotal,
   filterBottles,
@@ -275,12 +278,27 @@ export function CellarList({
     [bottles, filter],
   );
   const counts = useMemo(() => stripCounts(bottles), [bottles]);
+  // The "Added today" rail (ADD-67, RSH-3) over the plain A–Z shelf; the
+  // day is read after mount (H-43: no server clock in the first paint).
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(clockNow()), []);
+  const addedToday = useMemo(
+    () =>
+      now === null || searching || filter !== null || arrangement !== "a-z"
+        ? []
+        : addedTodayOf(bottles, now),
+    [now, searching, filter, arrangement, bottles],
+  );
   const sections = useMemo(
     () =>
       splitByMatch(
         arrange(shown, arrangement === "shelves" ? "a-z" : arrangement),
+      ).map((section) =>
+        addedToday.length > 0 && section.key === "all"
+          ? { ...section, title: "A to Z" }
+          : section,
       ),
-    [shown, arrangement],
+    [shown, arrangement, addedToday.length],
   );
   const shelves = useMemo(
     () => (arrangement === "shelves" && !searching ? shelvesOf(shown) : null),
@@ -608,14 +626,23 @@ export function CellarList({
                 selectedBy={selectedBy}
               />
             ) : (
-              <ListBody
-                sections={sections}
-                view={view}
-                onPeek={onPeek}
-                onOpen={desktop ? onOpen : undefined}
-                selectedKey={selected}
-                selectedBy={selectedBy}
-              />
+              <>
+                {addedToday.length > 0 && (
+                  <AddedToday
+                    bottles={addedToday}
+                    onPeek={onPeek}
+                    onOpen={desktop ? onOpen : undefined}
+                  />
+                )}
+                <ListBody
+                  sections={sections}
+                  view={view}
+                  onPeek={onPeek}
+                  onOpen={desktop ? onOpen : undefined}
+                  selectedKey={selected}
+                  selectedBy={selectedBy}
+                />
+              </>
             )}
 
             {!(empty && searching) && elsewhere}
@@ -726,6 +753,47 @@ export function CellarList({
         </div>
       </ShelfHrefContext.Provider>
     </ListOverlayContext.Provider>
+  );
+}
+
+/**
+ * "Added today" (Add-bottle `landed`; ADD-67, RSH-3): a rail of 160 tiles
+ * badged "New" over the shelf, so a fresh add lands somewhere visible.
+ */
+function AddedToday({
+  bottles,
+  onPeek,
+  onOpen,
+}: {
+  bottles: readonly ListBottle[];
+  onPeek: (key: string) => void;
+  onOpen?: (key: string) => void;
+}) {
+  return (
+    <section
+      aria-label="Added today"
+      data-slot="cellar-added-today"
+      className="flex flex-col gap-3"
+    >
+      <h2 className="m-0 flex min-h-11 items-center gap-2">
+        <span className="t-title font-light text-ink">Added today</span>
+        <span className="t-cap tabular text-ink-3">{bottles.length}</span>
+      </h2>
+      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+        {bottles.map((bottle) => (
+          <div key={bottle.key} className="w-40 shrink-0 snap-start">
+            <ListTile
+              bottle={{ ...bottle, note: null }}
+              badge="New"
+              anchor={false}
+              onPeek={onPeek}
+              onOpen={onOpen}
+              selected={null}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

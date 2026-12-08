@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  addedTodayOf,
   arrange,
   bottlesLabel,
   filterBottles,
@@ -269,5 +270,19 @@ describe("words", () => {
     assert.equal(others?.average, null);
     assert.equal(withoutMaker("Ridge", "Ridge"), "Ridge");
     assert.equal(withoutMaker("Ridgeline Red", "Ridge"), "Ridgeline Red");
+  });
+
+  test("Added today: bottles added on the local day, newest first (ADD-67)", () => {
+    const now = new Date(2026, 11, 8, 15, 0).getTime();
+    const at = (h: number, day = 8) =>
+      new Date(2026, 11, day, h, 0).toISOString();
+    const a = bottle({ name: "Morning", addedAt: at(9) });
+    const b = bottle({ name: "Noon", addedAt: at(12) });
+    const c = bottle({ name: "Yesterday", addedAt: at(12, 7) });
+    const d = bottle({ name: "Never", addedAt: null });
+    assert.deepEqual(
+      addedTodayOf([a, b, c, d], now).map((x) => x.name),
+      ["Noon", "Morning"],
+    );
   });
 });

@@ -37,6 +37,8 @@ export type ListItemProps = {
   onOpen?: (key: string) => void;
   /** How it was selected, for the ring's colour; null when not selected. */
   selected?: TileSelect;
+  /** The photo badge in place of the open one ("New" on the rail). */
+  badge?: string;
   /**
    * Carries the tile's element id (jumps and keyboard moves scroll to it).
    * False where the same bottle may show twice, as on shelves.
@@ -100,6 +102,7 @@ export function ListTile({
   onOpen,
   selected,
   anchor = true,
+  badge,
 }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const overlay = useContext(ListOverlayContext);
@@ -159,7 +162,7 @@ export function ListTile({
         glyph={glyph}
         photoUrl={bottle.photoUrl}
         photoPlaceholder={bottle.photoPlaceholder}
-        badge={openBadge(bottle)}
+        badge={badge ?? openBadge(bottle)}
         verdict={
           overlay === null || bottle.rating === null ? undefined : (
             <RateButton

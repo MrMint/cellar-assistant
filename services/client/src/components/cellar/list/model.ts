@@ -319,6 +319,32 @@ export const arrange = (
   ];
 };
 
+/**
+ * The "Added today" rail (ADD-67, RSH-3): bottles added on `now`'s local
+ * day, newest first. Read after mount, so the server and the browser never
+ * disagree about the day.
+ */
+export const addedTodayOf = (
+  bottles: readonly ListBottle[],
+  now: number,
+): ListBottle[] => {
+  const today = new Date(now);
+  const sameDay = (iso: string | null): boolean => {
+    if (iso === null) return false;
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return false;
+    const d = new Date(t);
+    return (
+      d.getFullYear() === today.getFullYear() &&
+      d.getMonth() === today.getMonth() &&
+      d.getDate() === today.getDate()
+    );
+  };
+  return bottles
+    .filter((b) => sameDay(b.addedAt))
+    .sort((a, b) => time(b.addedAt) - time(a.addedAt) || byName(a, b));
+};
+
 /* ------------------------------------------------------------------ */
 /* Filters                                                             */
 /* ------------------------------------------------------------------ */

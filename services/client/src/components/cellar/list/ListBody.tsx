@@ -154,21 +154,23 @@ function SectionHead({
       ) : (
         <span className="flex min-w-0 items-center gap-2">{words}</span>
       )}
-      <button
-        type="button"
-        aria-expanded={!folded}
-        aria-label={`${folded ? "Show" : "Hide"} ${section.title}`}
-        onClick={onFold}
-        className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-      >
-        <ChevronDown
-          aria-hidden
-          className={cn(
-            "size-5 transition-transform duration-(--ca-dur-micro) ease-standard",
-            folded && "-rotate-90",
-          )}
-        />
-      </button>
+      {section.key.startsWith("g:") && (
+        <button
+          type="button"
+          aria-expanded={!folded}
+          aria-label={`${folded ? "Show" : "Hide"} ${section.title}`}
+          onClick={onFold}
+          className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+        >
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              "size-5 transition-transform duration-(--ca-dur-micro) ease-standard",
+              folded && "-rotate-90",
+            )}
+          />
+        </button>
+      )}
     </h2>
   );
 }
