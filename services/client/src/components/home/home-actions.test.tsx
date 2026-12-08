@@ -1,6 +1,6 @@
 /**
- * Home's writes, in a DOM (fix-b12): Accept answers a friend request once
- * however fast it is tapped (F-124); Drink soon's Open takes the row and its
+ * Home's writes, in a DOM (fix-b12): the To finish row stands alone where
+ * the friend request's Accept was (L50); Drink soon's Open takes the row and its
  * count away and refreshes however the toast closes (F-125, F-128); its Undo
  * is heard once and says so when the write back is refused (F-126). urql,
  * the router, the toasts and the cues are stood in for.
@@ -140,46 +140,22 @@ const buttonNamed = (name: string): HTMLElement => {
 const sectionCount = (headingId: string): string =>
   container.querySelector(`#${headingId}`)?.parentElement?.textContent ?? "";
 
-describe("HomeInbox Accept (F-124)", () => {
-  test("a double tap sends one acceptFriendRequest and one toast", async () => {
-    let release: (value: unknown) => void = () => {};
-    answers.AcceptFriendRequestAction = () =>
-      new Promise((resolve) => {
-        release = resolve;
-      });
-    await render(
-      <HomeInbox
-        initialJobs={[]}
-        suggestions={[]}
-        requests={[
-          {
-            id: "r1",
-            status: "PENDING",
-            user: { id: "u2", displayName: "Demo Two", avatarUrl: null },
-          },
-        ]}
-        initialSeen={[]}
-      />,
-    );
-    const accept = buttonNamed("Accept");
-    await act(async () => {
-      accept.click();
-      accept.click();
-    });
-    release({
-      data: {
-        acceptFriendRequest: { __typename: "AcceptFriendRequestPayload" },
-      },
-    });
-    await settle();
-    assert.equal(
-      calls.filter((call) => call.name === "AcceptFriendRequestAction").length,
-      1,
-    );
+describe("HomeInbox: one To finish row, no friend request (HOM-5, HOM-6, L50)", () => {
+  test("the row links to /to-finish with the server's count, and nothing else", async () => {
+    await render(<HomeInbox initialJobs={[]} toFinish={4} />);
+    const links = [...container.querySelectorAll("a")];
     assert.deepEqual(
-      toasts.map((toast) => toast.message),
-      ["Demo Two is your friend"],
+      links.map((link) => [link.textContent, link.getAttribute("href")]),
+      [["4 to finish", "/to-finish"]],
     );
+    // The AI tray and the friend request's Accept are gone from Home.
+    assert.equal(container.querySelectorAll("button").length, 0);
+    assert.doesNotMatch(container.textContent ?? "", /Waiting on you|friends/);
+  });
+
+  test("nothing waits: no row at all", async () => {
+    await render(<HomeInbox initialJobs={[]} toFinish={0} />);
+    assert.equal(container.querySelectorAll("a").length, 0);
   });
 });
 

@@ -6,16 +6,16 @@ import { Link } from "@/components/app/Link";
 import { MeAvatar } from "@/components/app/TabBar";
 import { greetingText } from "@/components/search/Greeting";
 import { useHasMounted } from "@/components/search/useHasMounted";
+import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { SEARCH_PLACEHOLDER } from "./search-placeholder";
+import { SEARCH_LABEL, SEARCH_PLACEHOLDER } from "./search-placeholder";
 
 /**
- * Home's top (Landing, Shell-Home): the greeting as the page's one heading
- * with the count line beside it on a phone and under it from `md`, then the
- * search field. On a phone the Me avatar closes the greeting's row and the
- * field carries Scan and Photo; from `md` it
- * moves to the top right with its "/" key, as Shell-Home-desktop draws it.
+ * Home's top (Landing): the greeting as the page's one heading in `t-large`
+ * (H-40, HOM-7), the item count under it, the Me avatar closing the row on a
+ * phone, then the search field. From `md` the field moves to the top right
+ * with its "/" key, and the desktop rail carries Me.
  *
  * The greeting is the browser's (X01): the time of day is the viewer's, so
  * the server sends an empty line of the heading's height and the words fade
@@ -25,59 +25,79 @@ import { SEARCH_PLACEHOLDER } from "./search-placeholder";
 export function TodayHeader({
   displayName,
   collectionLine,
+  still = false,
 }: {
   displayName?: string;
-  /** "240 bottles" — streamed in by the page; nothing for a new person. */
+  /** The loading shell's header: the field drawn but not yet a link. */
+  still?: boolean;
+  /** "240 items" or "No items yet" — streamed in by the page. */
   collectionLine?: ReactNode;
 }) {
+  return (
+    <header className="flex flex-col gap-4 pt-2 md:flex-row md:items-start md:justify-between md:gap-6 md:pt-4">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <GreetingHeading displayName={displayName} />
+          <div className="flex min-h-5 items-center">{collectionLine}</div>
+        </div>
+        {/* Me on a phone (RA-18 (1), L41): the header's right end. The
+            desktop rail carries it from `md` up. */}
+        <MeAvatar className="-mr-1.5 mt-0.5 md:hidden" />
+      </div>
+      <SearchPill still={still} className="md:w-80 md:shrink-0" />
+    </header>
+  );
+}
+
+/**
+ * The greeting `h1`: empty (named "Today" for screen readers) on the server,
+ * the viewer's own time of day once mounted. Home's loading shell draws it
+ * too, with no name (STATES-12).
+ */
+export function GreetingHeading({ displayName }: { displayName?: string }) {
   const mounted = useHasMounted();
   return (
-    <header className="flex flex-col gap-3 pt-2 md:flex-row md:items-start md:justify-between md:gap-6 md:pt-4">
-      <div className="flex min-w-0 items-end justify-between gap-3 md:flex-col md:items-start md:justify-start md:gap-0.5">
-        <h1 className="t-title m-0 flex min-h-8 min-w-0 items-end text-ink">
-          {mounted ? (
-            <span className="animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
-              {greetingText(new Date(), displayName)}
-            </span>
-          ) : (
-            <span className="sr-only">Today</span>
-          )}
-        </h1>
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex min-h-6 shrink-0 items-center md:min-h-5">
-            {collectionLine}
-          </div>
-          {/* Me on a phone (RA-18 (1), L41): the header's right end. The
-              desktop rail carries it from `md` up. */}
-          <MeAvatar className="-mr-1.5 md:hidden" />
-        </div>
-      </div>
-      <SearchPill className="md:w-80 md:shrink-0" />
-    </header>
+    <h1 className="t-large m-0 flex min-h-[38px] min-w-0 items-end text-ink">
+      {mounted ? (
+        <span className="animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
+          {greetingText(new Date(now()), displayName)}
+        </span>
+      ) : (
+        <span className="sr-only">Today</span>
+      )}
+    </h1>
   );
 }
 
 /**
  * The search field on Home: a link, not an input — tapping it opens the
  * search sheet, where the real input takes focus. Shaped like the input it
- * opens (44 tall, r8, edge), so the hand already knows where to go. On a
- * phone Scan and Photo sit at its end (each 44, its own label under its
- * glyph); from `md` they give way to the "/" key.
+ * opens (r8, an `edge-2` outline at 3:1, A11Y-12), and 46 tall so every
+ * target inside its border is 44 (W-18). On a phone Scan and Photo sit at
+ * its end, ink glyphs over their words (HOM-8: teal is a page's one
+ * primary); from `md` they give way to the "/" key.
  */
-export function SearchPill({ className }: { className?: string }) {
+export function SearchPill({
+  className,
+  still = false,
+}: {
+  className?: string;
+  /** Home's loading shell: drawn as itself, but no link until the page is here. */
+  still?: boolean;
+}) {
   return (
     <div
       data-slot="home-search"
+      aria-hidden={still || undefined}
       className={cn(
-        "flex h-11 items-stretch overflow-hidden rounded-md border border-edge bg-card",
+        "flex h-[46px] items-stretch overflow-hidden rounded-md border border-edge-2 bg-card",
         className,
       )}
     >
-      <Link
+      <Door
+        still={still}
         href="/search"
-        underline="none"
-        aria-label="Search bottles, places and recipes"
-        onClick={() => feedback("press")}
+        name={SEARCH_LABEL}
         className="flex min-w-0 flex-1 items-center gap-3 px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised [@media(hover:hover)]:hover:bg-raised"
       >
         <Search
@@ -94,9 +114,21 @@ export function SearchPill({ className }: { className?: string }) {
         >
           /
         </kbd>
-      </Link>
-      <FieldAction href="/search?with=scan" label="Scan" icon={Barcode} />
-      <FieldAction href="/search?with=photo" label="Photo" icon={Camera} />
+      </Door>
+      <FieldAction
+        href="/search?with=scan"
+        label="Scan"
+        name="Scan a barcode"
+        icon={Barcode}
+        still={still}
+      />
+      <FieldAction
+        href="/search?with=photo"
+        label="Photo"
+        name="Search by photo"
+        icon={Camera}
+        still={still}
+      />
     </div>
   );
 }
@@ -104,25 +136,56 @@ export function SearchPill({ className }: { className?: string }) {
 function FieldAction({
   href,
   label,
+  name,
   icon: Icon,
+  still,
 }: {
+  still: boolean;
   href: string;
   label: string;
+  /** The accessible name (Landing a11y table); `label` is the word drawn. */
+  name: string;
   icon: typeof Search;
 }) {
+  return (
+    <Door
+      still={still}
+      href={href}
+      name={name}
+      className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-edge border-l text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:hidden [@media(hover:hover)]:hover:bg-raised"
+    >
+      <Icon aria-hidden strokeWidth={ICON_STROKE} className="size-5 text-ink" />
+      <span aria-hidden className="t-micro">
+        {label}
+      </span>
+    </Door>
+  );
+}
+
+/** A link with the press cue, or (in the loading shell) the same box as a span. */
+function Door({
+  still,
+  href,
+  name,
+  className,
+  children,
+}: {
+  still: boolean;
+  href: string;
+  name: string;
+  className: string;
+  children: ReactNode;
+}) {
+  if (still) return <span className={className}>{children}</span>;
   return (
     <Link
       href={href}
       underline="none"
+      aria-label={name}
       onClick={() => feedback("press")}
-      className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-edge border-l text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:hidden [@media(hover:hover)]:hover:bg-raised"
+      className={className}
     >
-      <Icon
-        aria-hidden
-        strokeWidth={ICON_STROKE}
-        className="size-4 text-act-ink"
-      />
-      <span className="t-micro">{label}</span>
+      {children}
     </Link>
   );
 }

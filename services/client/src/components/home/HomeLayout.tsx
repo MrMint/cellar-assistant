@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
-import { Camera, ICON_STROKE } from "@/components/app/icons";
+import {
+  ICON_STROKE,
+  Leaderboard,
+  Love,
+  WantToTry,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ShellBlocks } from "@/components/app/LoadingShell";
-import { SpiritGlyph } from "@/components/app/parts/glyphs";
+import { WineGlyph } from "@/components/app/parts/glyphs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { PressLink } from "./PressLink";
 
 /**
  * Home's two columns from `md` (Shell-Home-desktop): the person's own things
@@ -70,31 +76,78 @@ export const SEE_ALL_CLASS =
   "t-head flex min-h-11 min-w-11 items-center justify-end rounded-md text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60 [@media(hover:hover)]:hover:opacity-70";
 
 /**
- * The new-person Home (Shell-Home "New person"): the bottle glyph, one line,
- * and the one way on, the camera. No count that isn't theirs (CROSS-LOT 3):
- * nothing here, and no count line over it.
+ * The new-person Home (Landing first-run, HOM-16, STATES-7): the bottle in
+ * a disc, one line, and the one way on, Add an item. No You're-at block and
+ * no shortcuts over it: a new person has one call to action. The count line
+ * above reads "No items yet".
  */
 export function NewPersonHero() {
   return (
     <section
-      aria-label="Start with a bottle"
+      aria-label="Start with one item"
       data-slot="new-person"
-      className="flex min-h-[50dvh] items-center justify-center"
+      className="flex justify-center pt-4"
     >
       <EmptyState
-        illustration={<SpiritGlyph aria-hidden strokeWidth={ICON_STROKE} />}
-        title="Start with a bottle"
-        description="Snap its label to add it"
+        illustration={
+          <span className="flex size-24 items-center justify-center rounded-full bg-raised">
+            <WineGlyph
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-10 text-ink-2"
+            />
+          </span>
+        }
+        title="Start with one item"
+        description="Snap its label and it lands here."
         action={
           <Button asChild>
             <Link href="/add?mode=bottle" underline="none">
-              <Camera aria-hidden strokeWidth={ICON_STROKE} />
-              Open camera
+              Add an item
             </Link>
           </Button>
         }
       />
     </section>
+  );
+}
+
+/** The three list doors under the where-block (HOM-4, PAR-1), in this order. */
+export const SHORTCUTS = [
+  { label: "Favorites", href: "/favorites", icon: Love },
+  { label: "Want to try", href: "/want-to-try", icon: WantToTry },
+  { label: "Top rated", href: "/rankings", icon: Leaderboard },
+] as const;
+
+/**
+ * Favorites, Want to try, Top rated (HOM-4): outlined link chips, 44 tall
+ * with an `edge-2` outline (3:1), on one row that scrolls to the screen's
+ * edge rather than wrapping (A35).
+ */
+export function ShortcutChips() {
+  return (
+    <nav aria-label="Shortcuts" className="-mx-4 md:mx-0">
+      <ul
+        data-slot="home-shortcuts"
+        className="m-0 flex list-none gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:px-0"
+      >
+        {SHORTCUTS.map(({ label, href, icon: Icon }) => (
+          <li key={href} className="shrink-0">
+            <PressLink
+              href={href}
+              className="t-body flex h-11 items-center gap-2 rounded-md border border-edge-2 px-3 text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised"
+            >
+              <Icon
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 shrink-0"
+              />
+              {label}
+            </PressLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

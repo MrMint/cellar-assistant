@@ -87,7 +87,7 @@ const targets: Target[] = [
     name: "Home (X10)",
     path: () => "/",
     ready: (page) =>
-      page.getByRole("link", { name: "Search bottles, places and recipes" }),
+      page.getByRole("link", { name: "Search items, places, lists" }),
   },
 ];
 

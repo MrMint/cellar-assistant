@@ -111,11 +111,12 @@ export const runningLine = (job: AiJob): string => {
 export const readyLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
+      // Landing `ai-busy` (HOM-12): "Your wine label is read".
       return `Your ${
         job.itemType === null
-          ? "bottle"
-          : itemTypeLabel(job.itemType).toLowerCase()
-      } draft is ready to check`;
+          ? ""
+          : `${itemTypeLabel(job.itemType).toLowerCase()} `
+      }label is read`;
     case "MENU_SCAN":
       return job.placeName === null
         ? "Your menu is read"
@@ -133,7 +134,8 @@ export const readyLine = (job: AiJob): string => {
 export const readyDetail = (job: AiJob): string | null => {
   switch (job.kind) {
     case "LABEL_READ":
-      return "Check what was read, then add it";
+      // The toast is one line and View (Landing `ai-busy`).
+      return null;
     case "MENU_SCAN":
       return job.count === null || job.count === 0
         ? null
@@ -187,7 +189,7 @@ export const toastFor = (job: AiJob, now?: Date): JobToast | null => {
       message: readyLine(job),
       description: readyDetail(job),
       href,
-      actionLabel: job.kind === "LABEL_READ" ? "Review" : "Open",
+      actionLabel: job.kind === "LABEL_READ" ? "View" : "Open",
       tone: "success",
     };
   }
@@ -209,11 +211,14 @@ export const toastFor = (job: AiJob, now?: Date): JobToast | null => {
  * Whether the page at `pathname` already shows this job finishing — its own
  * result page, or the screen that started it and watches it to the end (the
  * place page's scanner, the recipe drafter). A toast there would say twice
- * what the screen just said. A label read is always the add flow's to
- * announce (it knows whether the person left it running).
+ * what the screen just said. A label read is the add flow's to announce
+ * while you are in it, and To finish lists it; anywhere else — Home above
+ * all (HOM-12) — the toast says it is read, with View.
  */
 export const isWatchedAt = (job: AiJob, pathname: string): boolean => {
-  if (job.kind === "LABEL_READ") return true;
+  if (job.kind === "LABEL_READ") {
+    return /^\/(add|to-finish)(\/|$)/.test(pathname);
+  }
   const href = aiJobHref(job);
   if (href !== null && pathname === href.split("?")[0]) return true;
   switch (job.kind) {
