@@ -658,7 +658,7 @@ export function TierListViewPage({
           },
         ]}
       />
-      <header className="-mt-2 flex flex-col gap-1">
+      <header className="flex flex-col gap-1">
         {/* B05: the target of TierListCard's title morph (H-7). */}
         <MorphTitle>
           <h1
@@ -773,13 +773,17 @@ export function TierListViewPage({
               id="list-actions"
               role="toolbar"
               aria-label="List actions"
+              // Three buttons in a 358 phone row: 16 px glyphs, tight
+              // padding, and Add takes what is left; opaque, so rows never show
+              // through it (LST-3).
+              className="gap-1.5 bg-background! p-1.5 [&>[data-slot=button]]:gap-1.5 [&>[data-slot=button]]:px-3"
             >
               <Button
                 variant="outline"
                 aria-label={filters > 0 ? `Filter, ${filters} on` : "Filter"}
                 aria-pressed={filters > 0}
                 className={cn(
-                  "shrink-0",
+                  "flex-none!",
                   filters > 0 && "border-ink bg-sel text-ink",
                 )}
                 onClick={() => {
@@ -788,7 +792,11 @@ export function TierListViewPage({
                 }}
               >
                 {filters === 0 && (
-                  <Filter aria-hidden strokeWidth={ICON_STROKE} />
+                  <Filter
+                    aria-hidden
+                    strokeWidth={ICON_STROKE}
+                    className="size-4"
+                  />
                 )}
                 Filter
                 {filters > 0 && (
@@ -807,18 +815,26 @@ export function TierListViewPage({
                         : "Near me"
                   }
                   className={cn(
-                    "shrink-0",
+                    "flex-none!",
                     order === "near" && "border-ink bg-sel text-ink",
                   )}
                   onClick={toggleNear}
                 >
-                  <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                  <MyLocation
+                    aria-hidden
+                    strokeWidth={ICON_STROKE}
+                    className="size-4"
+                  />
                   Near me
                 </Button>
               )}
               {canArrange && (
-                <Button className="ml-auto min-w-0 shrink" onClick={openAdd}>
-                  <Add aria-hidden strokeWidth={ICON_STROKE} />
+                <Button className="min-w-0 flex-1!" onClick={openAdd}>
+                  <Add
+                    aria-hidden
+                    strokeWidth={ICON_STROKE}
+                    className="size-4"
+                  />
                   Add a {noun(1)}
                 </Button>
               )}
