@@ -4,24 +4,19 @@ import type { Band } from "@/components/app/parts/Rank";
  * The viewer's rank for each place on the map's rows (PLC-3, H5-24): the rank
  * tile's number and the band word the row leads its meta with.
  *
- * The same rule the tiles draw the pins with (`services/actors/src/lib/
- * map-tiles.ts` `ranksSql`, O-2 / L32), so a row never disagrees with its pin:
- * the rank is on the list the viewer came from (`fromListId`: a list link, or
- * a one-list filter) when that list holds the place, else on the biggest of
- * their place lists that does (most entries, then the most recently updated).
- * The band is that list's band when it is the list they came from, else the
- * best band across every list of theirs holding the place.
+ * The server answers it (`myPlaceRanks`, `MapActor.ranks`) through the very
+ * SQL the tiles draw the pins with (`services/actors/src/lib/map-tiles.ts`
+ * `ranksSql`, O-2 / L32), so a row never disagrees with its pin: the rank is
+ * on the list the viewer came from (`fromListId`: a list link, or a one-list
+ * filter) when that list holds the place, else on the biggest of their place
+ * lists that does (most entries, then the most recently updated). The band is
+ * that list's band when it is the list they came from, else the best band
+ * across every list of theirs holding the place.
+ *
+ * H5-90 / F-148: it used to be worked out here from the viewer's first 40
+ * lists' first 200 entries, so a place past either cap had no rank. The
+ * server reads only the ids asked, with no cap on lists or entries.
  */
-
-/** One place list, its entries in rank order (band desc, then position). */
-export type RankList = {
-  readonly id: string;
-  readonly name: string;
-  readonly itemCount: number;
-  /** ISO time; the tie-break between two lists of one size. */
-  readonly updatedAt: string;
-  readonly entries: readonly { placeId: string; band: number }[];
-};
 
 export type PlaceRank = {
   readonly rank: number;
@@ -32,44 +27,53 @@ export type PlaceRank = {
   readonly of: number;
 };
 
+/** One `myPlaceRanks` row, as the server sends it. */
+export type PlaceRankRow = {
+  readonly placeId: string;
+  readonly rank: number;
+  readonly band: number;
+  readonly listId: string;
+  readonly listName: string;
+  readonly of: number;
+};
+
+/** How many ids one `myPlaceRanks` call may ask (`MAP_RANKS_MAX_IDS`). */
+export const RANK_IDS_PER_CALL = 200;
+
 const asBand = (band: number): Band | null =>
   band >= 1 && band <= 5 ? (band as Band) : null;
 
+/** The server's rows by place id; a band outside 1–5 is no band. */
 export function placeRanks(
-  lists: readonly RankList[],
-  fromListId: string | null,
+  rows: readonly PlaceRankRow[],
 ): Map<string, PlaceRank> {
-  const best = new Map<string, number>();
-  for (const list of lists) {
-    for (const entry of list.entries) {
-      best.set(
-        entry.placeId,
-        Math.max(best.get(entry.placeId) ?? 0, entry.band),
-      );
-    }
-  }
-  const order = [...lists].sort((a, b) => {
-    const fromA = a.id === fromListId ? 1 : 0;
-    const fromB = b.id === fromListId ? 1 : 0;
-    if (fromA !== fromB) return fromB - fromA;
-    if (a.itemCount !== b.itemCount) return b.itemCount - a.itemCount;
-    return b.updatedAt.localeCompare(a.updatedAt);
-  });
   const ranks = new Map<string, PlaceRank>();
-  for (const list of order) {
-    const isFrom = list.id === fromListId;
-    list.entries.forEach((entry, index) => {
-      if (ranks.has(entry.placeId)) return;
-      ranks.set(entry.placeId, {
-        rank: index + 1,
-        band: asBand(isFrom ? entry.band : (best.get(entry.placeId) ?? 0)),
-        listId: list.id,
-        listName: list.name,
-        of: Math.max(list.itemCount, list.entries.length),
-      });
+  for (const row of rows) {
+    ranks.set(row.placeId, {
+      rank: row.rank,
+      band: asBand(row.band),
+      listId: row.listId,
+      listName: row.listName,
+      of: row.of,
     });
   }
   return ranks;
+}
+
+/**
+ * The ids to ask about, unique and sorted (so the same places are the same
+ * request whatever order the map lists them in), in calls of at most
+ * {@link RANK_IDS_PER_CALL}.
+ */
+export function rankIdBatches(
+  placeIds: readonly string[],
+): readonly (readonly string[])[] {
+  const ids = Array.from(new Set(placeIds)).sort();
+  const batches: string[][] = [];
+  for (let at = 0; at < ids.length; at += RANK_IDS_PER_CALL) {
+    batches.push(ids.slice(at, at + RANK_IDS_PER_CALL));
+  }
+  return batches;
 }
 
 /**

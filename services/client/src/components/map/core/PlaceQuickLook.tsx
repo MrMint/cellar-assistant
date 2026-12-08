@@ -180,7 +180,8 @@ export function PlaceQuickLook({
   });
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
-  const ranks = usePlaceRanks({ fromListId, active: open });
+  const placeIds = useMemo(() => places.map((place) => place.id), [places]);
+  const ranks = usePlaceRanks({ placeIds, fromListId, active: open });
   const items: QuickLookItem[] = useMemo(
     () =>
       places

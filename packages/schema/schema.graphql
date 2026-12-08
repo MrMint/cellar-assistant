@@ -4028,6 +4028,34 @@ type MapPlace {
 }
 
 """
+The viewer's rank for one place, on the pins' rule: the list the map came from when it is one of the viewer's own place lists holding it, else their biggest. Describes the viewer only.
+"""
+type MapPlaceRank {
+  """
+  The band on `fromListId` when honoured, else the best band across the viewer's place lists.
+  """
+  band: Int!
+  listId: ID!
+  listName: String!
+
+  """How many entries `listId` holds."""
+  of: Int!
+  placeId: ID!
+
+  """1-based, band desc then position, on `listId`."""
+  rank: Int!
+}
+
+"""`myPlaceRanks`' answer: one edge per ranked place asked, one page."""
+type MapPlaceRankConnection {
+  edges: [MapPlaceRankEdge!]!
+}
+
+type MapPlaceRankEdge {
+  node: MapPlaceRank!
+}
+
+"""
 One AI-proposed match between a scanned menu line and something in the catalog. Pending until its scan's owner accepts or rejects it.
 """
 type MatchSuggestion {
@@ -6183,6 +6211,11 @@ type Query {
   ): QueryMyPlaceInteractionsResult!
 
   """
+  The viewer's rank for each place asked (MapActor.ranks), read through the same rule the `/tiles/places` pins carry, so a row's rank tile and its pin agree. Only the viewer's own place lists rank a place; a `fromListId` that is not theirs changes nothing. A place on none of their lists has no row. At most 200 ids. Signed-in only.
+  """
+  myPlaceRanks(fromListId: ID, placeIds: [ID!]!): QueryMyPlaceRanksResult!
+
+  """
   X15: the recipes the viewer wrote, newest change first. `drafts: true` for AI drafts waiting on review, `false` for published ones, omitted for both. At most 200.
   """
   myRecipes(
@@ -6690,6 +6723,8 @@ union QueryMyMenuScansResult = BudgetExceededError | ConflictError | ForbiddenEr
 union QueryMyPlaceInteractionResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceInteraction | ValidationError
 
 union QueryMyPlaceInteractionsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceInteractionConnection | ValidationError
+
+union QueryMyPlaceRanksResult = BudgetExceededError | ConflictError | ForbiddenError | MapPlaceRankConnection | NotFoundError | ValidationError
 
 union QueryMyRecipesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipeConnection | ValidationError
 

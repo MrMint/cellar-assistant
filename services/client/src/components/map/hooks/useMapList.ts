@@ -121,11 +121,6 @@ export function useMapList({
         : { ...ownPlaces, loaded: true },
     [ownPlaces, listsLoading, ownListIds.length],
   );
-  const ranks = usePlaceRanks({
-    // FR-16: the list the map was opened from, as the pins rank.
-    fromListId: params.list ?? rankFromListId(params.tierLists),
-    active: Boolean(userId),
-  });
   const beyond = useMemo(
     () =>
       bounds === null
@@ -154,6 +149,13 @@ export function useMapList({
         : placesInView(mapItems, bounds, origin),
     [query, answered, semanticResults, mapItems, bounds, origin],
   );
+  const baseIds = useMemo(() => base.map((place) => place.id), [base]);
+  const ranks = usePlaceRanks({
+    placeIds: baseIds,
+    // FR-16: the list the map was opened from, as the pins rank.
+    fromListId: params.list ?? rankFromListId(params.tierLists),
+    active: Boolean(userId),
+  });
 
   const online = useOnline();
   const kinds = params.kinds;

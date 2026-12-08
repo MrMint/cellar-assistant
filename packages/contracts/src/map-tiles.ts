@@ -72,6 +72,33 @@ export type MapInViewInput = {
 };
 
 /**
+ * `MapActor.ranks` (H5-90 / F-148): the viewer's rank for each place asked,
+ * on the pins' rule (`ranksSql`): `fromListId` when it is one of the viewer's
+ * own place lists holding the place, else their biggest. Nobody else's list
+ * ever ranks a place. At most {@link MAP_RANKS_MAX_IDS} ids per call.
+ */
+export type MapRanksInput = {
+  readonly placeIds: readonly string[];
+  readonly fromListId?: string | null;
+};
+
+/** How many place ids one `MapActor.ranks` call may ask about. */
+export const MAP_RANKS_MAX_IDS = 200;
+
+/** One ranked place; a place on none of the viewer's lists has no row. */
+export type MapPlaceRank = {
+  readonly placeId: string;
+  /** 1-based, band desc then position, on `listId`. */
+  readonly rank: number;
+  /** The band on `fromListId` when honoured, else the best across the viewer's lists. */
+  readonly band: number;
+  readonly listId: string;
+  readonly listName: string;
+  /** How many entries `listId` holds. */
+  readonly of: number;
+};
+
+/**
  * A `places` point feature's properties. `band` is the viewer's own best band
  * (0–5) across the tier lists they created, or the band on the list a
  * one-list `tierListIds` filter names when that list is the viewer's own.

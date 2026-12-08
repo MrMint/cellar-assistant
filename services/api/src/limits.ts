@@ -71,7 +71,11 @@
  * ahead of its global ones. A GraphQL request that reaches no paid seam is
  * bounded by the limits in this file and nothing per-client.
  */
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@cellar-assistant/contracts";
+import {
+  DEFAULT_PAGE_SIZE,
+  MAP_RANKS_MAX_IDS,
+  MAX_PAGE_SIZE,
+} from "@cellar-assistant/contracts";
 import type {
   ASTVisitor,
   FieldNode,
@@ -428,6 +432,17 @@ export type CostLimits = {
   readonly maxQueryRows: number;
   readonly maxParseTokens: number;
 };
+
+/**
+ * How many place ids one `myPlaceRanks(placeIds:)` may name (H5-90 / F-148).
+ * An argument list is invisible to {@link MAX_QUERY_ROWS}, which counts pages,
+ * so the field refuses a longer list itself before any actor runs. The map
+ * asks for the places it shows: an "In view" page is at most 100 rows and a
+ * quick look's run of places is the same list, so 200 is twice the widest
+ * real ask. It is `MAP_RANKS_MAX_IDS`, the actor's own bound, so the two
+ * cannot drift.
+ */
+export const MAX_PLACE_RANK_IDS: number = MAP_RANKS_MAX_IDS;
 
 export const DEFAULT_COST_LIMITS = {
   maxDepth: MAX_QUERY_DEPTH,

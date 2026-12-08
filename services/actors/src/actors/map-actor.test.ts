@@ -302,6 +302,87 @@ describe.skipIf(skip)("MapActor", () => {
   /* 2. Tier-list visibility on the map path (target-stack §7)             */
   /* -------------------------------------------------------------------- */
 
+  describe("ranks (H5-90 / F-148): the pins' rule, no list cap", () => {
+    const ranksOf = (
+      db: DbOrTx,
+      viewerId: string,
+      placeIds: readonly string[],
+      fromListId: string | null = null,
+    ) =>
+      newActor(viewerId, db).then((actor) =>
+        actor.ranks(userCtx(viewerId), { placeIds, fromListId }),
+      );
+
+    it("ranks a place past the old 200th entry, on the viewer's biggest list", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const list = await seedTierList(db, {
+          createdById: viewer,
+          name: "Everywhere",
+        });
+        const ids: string[] = [];
+        for (let i = 0; i < 205; i++) {
+          const id = await seedPlace(db, { name: `P${i}`, lng: -83, lat: 40 });
+          await seedTierListPlace(db, list, id, 3, i);
+          ids.push(id);
+        }
+        const last = ids[204] ?? "";
+        expect(await ranksOf(db, viewer, [last])).toEqual([
+          {
+            placeId: last,
+            rank: 205,
+            band: 3,
+            listId: list,
+            listName: "Everywhere",
+            of: 205,
+          },
+        ]);
+      });
+    });
+
+    it("another user's lists never rank a place, and their list as fromListId answers nothing of it", async () => {
+      await withTestDb(async (db) => {
+        const s = await scenario(db, "PUBLIC");
+        // s.owner's public list holds `listed`; the stranger has no list.
+        expect(await ranksOf(db, s.stranger, [s.listed])).toEqual([]);
+        expect(
+          await ranksOf(db, s.stranger, [s.listed], s.tierListId),
+        ).toEqual([]);
+        const mine = await seedTierList(db, {
+          createdById: s.stranger,
+          name: "Mine",
+        });
+        await seedTierListPlace(db, mine, s.listed, 2);
+        const [rank] = await ranksOf(db, s.stranger, [s.listed], s.tierListId);
+        expect(rank).toMatchObject({ listId: mine, listName: "Mine", rank: 1 });
+      });
+    });
+
+    it("refuses more than MAP_RANKS_MAX_IDS ids, and a malformed one", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const many = Array.from({ length: 201 }, () => crypto.randomUUID());
+        await expect(ranksOf(db, viewer, many)).rejects.toBeInstanceOf(
+          ValidationError,
+        );
+        await expect(ranksOf(db, viewer, ["nope"])).rejects.toBeInstanceOf(
+          ValidationError,
+        );
+      });
+    });
+
+    it("is the viewer's own actor only", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const other = await seedUser(db);
+        const actor = await newActor(viewer, db);
+        await expect(
+          actor.ranks(userCtx(other), { placeIds: [] }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      });
+    });
+  });
+
   describe("tier-list privacy is enforced on the map (target-stack §7)", () => {
     it("the raw SQL still leaks — so the next test is not vacuous", async () => {
       await withTestDb(async (db) => {

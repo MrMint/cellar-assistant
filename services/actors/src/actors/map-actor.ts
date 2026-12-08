@@ -78,13 +78,17 @@ import type {
   MapPlace,
   Page,
   PageArgs,
+  MapPlaceRank,
+  MapRanksInput,
   PlacesTileArgs,
   PlacesTileDto,
 } from "@cellar-assistant/contracts";
 import {
   emptyPage,
   ForbiddenError,
+  MAP_RANKS_MAX_IDS,
   MAP_RESULT_CAP,
+  malformedTierListId,
   MapActorDescriptor,
   offsetCursor,
   parseOffsetCursor,
@@ -96,6 +100,7 @@ import { sql } from "@cellar-assistant/db/orm";
 import { requireSignedIn } from "../lib/guards.ts";
 import {
   type MapPointFilters,
+  placeRanksFor,
   placesInView,
   placesTile,
 } from "../lib/map-tiles.ts";
@@ -183,6 +188,33 @@ export class MapActor
       totalCount: total,
       total,
     };
+  }
+
+  /**
+   * H5-90 / F-148: the viewer's rank for each place asked, read through the
+   * pins' own `ranksSql` (`placeRanksFor`), so a row's rank tile and its pin
+   * agree. Only the viewer's own lists rank a place; a `fromListId` that is
+   * not theirs changes nothing. At most `MAP_RANKS_MAX_IDS` ids per call.
+   */
+  async ranks(
+    ctx: Ctx,
+    input: MapRanksInput,
+  ): Promise<readonly MapPlaceRank[]> {
+    await this.#authorizeTiles(ctx, {});
+    if (input.placeIds.length > MAP_RANKS_MAX_IDS) {
+      throw new ValidationError(
+        `ask for at most ${MAP_RANKS_MAX_IDS} places' ranks at once`,
+      );
+    }
+    const fromListId = input.fromListId ?? null;
+    const malformed = malformedTierListId([
+      ...input.placeIds,
+      ...(fromListId === null ? [] : [fromListId]),
+    ]);
+    if (malformed !== null) {
+      throw new ValidationError(`not a place or list id: ${malformed}`);
+    }
+    return placeRanksFor(this.db, ctx, input.placeIds, fromListId);
   }
 
   /**

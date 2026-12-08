@@ -1166,51 +1166,26 @@ export const SavedPlacesQuery = graphql(
 );
 
 /**
- * The viewer's own lists with their entries in rank order (`band desc,
- * position asc`), for the map rows' rank tiles (PLC-3, H5-24): the first 200
- * entries of each, in two pages of 100 (the field's cap), for the first 40
- * lists (40 × 200 rows stays under the API's 10 000-row limit). One read,
- * so the map makes no request per list.
+ * H5-90 / F-148: the viewer's rank for each place asked (`MapActor.ranks`),
+ * on the pins' own rule and with no cap on how many lists or entries: only
+ * the ids asked are ranked, at most 200 a call (`MAP_RANKS_MAX_IDS`;
+ * `usePlaceRanks` splits a longer run). A place on none of the viewer's
+ * lists has no edge.
  */
 export const MapPlaceRanksQuery = graphql(
   `
-  query MapPlaceRanks {
-    me {
-      id
-    }
-    myTierLists(first: 40, section: MINE) {
+  query MapPlaceRanks($placeIds: [ID!]!, $fromListId: ID) {
+    myPlaceRanks(placeIds: $placeIds, fromListId: $fromListId) {
       __typename
-      ... on TierListConnection {
+      ... on MapPlaceRankConnection {
         edges {
           node {
-            id
-            name
-            listType
-            createdById
-            itemCount
-            contentUpdatedAt
-            first: items(first: 100) {
-              edges {
-                node {
-                  id
-                  band
-                  place {
-                    id
-                  }
-                }
-              }
-            }
-            second: items(first: 100, offset: 100) {
-              edges {
-                node {
-                  id
-                  band
-                  place {
-                    id
-                  }
-                }
-              }
-            }
+            placeId
+            rank
+            band
+            listId
+            listName
+            of
           }
         }
       }

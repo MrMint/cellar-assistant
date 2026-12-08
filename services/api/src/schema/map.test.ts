@@ -4,6 +4,7 @@
  */
 import { execute, parse } from "graphql";
 import { describe, expect, it } from "vitest";
+import { MAX_PLACE_RANK_IDS } from "../limits.ts";
 import { stubSidecar, testContext } from "../testing.ts";
 import { schema } from "./index.ts";
 
@@ -125,6 +126,85 @@ describe("Query.mapInView", () => {
       expect(
         `${data?.__typename ?? ""} ${data?.message ?? ""} ${result.errors?.[0]?.message ?? ""}`,
       ).toMatch(/Validation.*not a tier list id: abc|not a tier list id: abc/);
+    }
+  });
+});
+
+describe("Query.myPlaceRanks (H5-90 / F-148)", () => {
+  const LIST_ID = "33333333-3333-4333-8333-333333333333";
+  const DOC_RANKS = (ids: readonly string[], from = "") => `{
+    myPlaceRanks(placeIds: ${JSON.stringify(ids)}${from}) {
+      __typename
+      ... on MapPlaceRankConnection { edges { node { placeId rank band listId listName of } } }
+      ... on Error { message }
+    }
+  }`;
+
+  it("asks the viewer's own MapActor for the ids and fromListId, and answers its rows", async () => {
+    const row = {
+      placeId: PLACE.placeId,
+      rank: 205,
+      band: 3,
+      listId: LIST_ID,
+      listName: "Everywhere",
+      of: 205,
+    };
+    const { invoke, calls } = stubSidecar({ "MapActor.ranks": () => [row] });
+    const result = await execute({
+      schema,
+      document: parse(DOC_RANKS([PLACE.placeId], `, fromListId: "${LIST_ID}"`)),
+      contextValue: testContext(invoke, viewer),
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.myPlaceRanks).toEqual({
+      __typename: "MapPlaceRankConnection",
+      edges: [{ node: row }],
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.actorId).toBe(viewer.id);
+    expect(calls[0]?.args[1]).toEqual({
+      placeIds: [PLACE.placeId],
+      fromListId: LIST_ID,
+    });
+  });
+
+  it("refuses more than MAX_PLACE_RANK_IDS ids before any actor runs", async () => {
+    const { invoke, calls } = stubSidecar({});
+    const ids = Array.from(
+      { length: MAX_PLACE_RANK_IDS + 1 },
+      (_, i) => `22222222-2222-4222-8222-${String(i).padStart(12, "0")}`,
+    );
+    const result = await execute({
+      schema,
+      document: parse(DOC_RANKS(ids)),
+      contextValue: testContext(invoke, viewer),
+    });
+    expect(calls).toHaveLength(0);
+    const data = result.data?.myPlaceRanks as
+      | { __typename?: string; message?: string }
+      | undefined;
+    expect(
+      `${data?.__typename ?? ""} ${data?.message ?? ""} ${result.errors?.[0]?.message ?? ""}`,
+    ).toMatch(/at most 200/);
+  });
+
+  it("refuses an anonymous viewer and a malformed id without calling the actor", async () => {
+    for (const [ids, who] of [
+      [[PLACE.placeId], null],
+      [["abc"], viewer],
+    ] as const) {
+      const { invoke, calls } = stubSidecar({});
+      const result = await execute({
+        schema,
+        document: parse(DOC_RANKS(ids)),
+        contextValue: testContext(invoke, who),
+      });
+      expect(calls).toHaveLength(0);
+      const data = result.data?.myPlaceRanks as
+        | { __typename?: string }
+        | undefined;
+      expect(result.errors ?? data?.__typename).toBeDefined();
+      expect(data?.__typename ?? "error").not.toBe("MapPlaceRankConnection");
     }
   });
 });

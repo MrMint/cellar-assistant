@@ -59,6 +59,7 @@ import type {
   MapCluster,
   MapEntry,
   MapPlace,
+  MapPlaceRank,
 } from "@cellar-assistant/contracts";
 import {
   FileActorDescriptor,
@@ -71,6 +72,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
+import { MAX_PLACE_RANK_IDS } from "../limits.ts";
 import { builder } from "./builder.ts";
 import { FileType } from "./file.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
@@ -347,6 +349,106 @@ builder.queryField("mapInView", (t) =>
           toPageArgs(args),
         ),
       );
+    },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* The viewer's ranks for the places on screen (H5-90 / F-148)                 */
+/* -------------------------------------------------------------------------- */
+
+const MapPlaceRankType = builder
+  .objectRef<MapPlaceRank>("MapPlaceRank")
+  .implement({
+    description:
+      "The viewer's rank for one place, on the pins' rule: the list the map " +
+      "came from when it is one of the viewer's own place lists holding it, " +
+      "else their biggest. Describes the viewer only.",
+    fields: (t) => ({
+      placeId: t.exposeID("placeId"),
+      rank: t.exposeInt("rank", {
+        description: "1-based, band desc then position, on `listId`.",
+      }),
+      band: t.exposeInt("band", {
+        description:
+          "The band on `fromListId` when honoured, else the best band across " +
+          "the viewer's place lists.",
+      }),
+      listId: t.exposeID("listId"),
+      listName: t.exposeString("listName"),
+      of: t.exposeInt("of", {
+        description: "How many entries `listId` holds.",
+      }),
+    }),
+  });
+
+const MapPlaceRankEdgeType = builder
+  .objectRef<MapPlaceRank>("MapPlaceRankEdge")
+  .implement({
+    fields: (t) => ({
+      node: t.field({ type: MapPlaceRankType, resolve: (rank) => rank }),
+    }),
+  });
+
+/**
+ * One page, bounded by the ids asked (at most `MAX_PLACE_RANK_IDS`), so it
+ * keeps §1.5's connection shape without a cursor: there is never a next page.
+ */
+const MapPlaceRanksType = builder
+  .objectRef<{ readonly ranks: readonly MapPlaceRank[] }>(
+    "MapPlaceRankConnection",
+  )
+  .implement({
+    description:
+      "`myPlaceRanks`' answer: one edge per ranked place asked, one page.",
+    fields: (t) => ({
+      edges: t.field({
+        type: [MapPlaceRankEdgeType],
+        resolve: (answer) => [...answer.ranks],
+      }),
+    }),
+  });
+
+builder.queryField("myPlaceRanks", (t) =>
+  t.field({
+    type: MapPlaceRanksType,
+    description:
+      "The viewer's rank for each place asked (MapActor.ranks), read through " +
+      "the same rule the `/tiles/places` pins carry, so a row's rank tile and " +
+      "its pin agree. Only the viewer's own place lists rank a place; a " +
+      "`fromListId` that is not theirs changes nothing. A place on none of " +
+      `their lists has no row. At most ${MAX_PLACE_RANK_IDS} ids. Signed-in only.`,
+    errors: {},
+    args: {
+      placeIds: t.arg.idList({ required: true }),
+      fromListId: t.arg.id({ required: false }),
+    },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) {
+        throw new ForbiddenError("sign in to see your ranks");
+      }
+      if (args.placeIds.length > MAX_PLACE_RANK_IDS) {
+        throw new ValidationError(
+          `placeIds: at most ${MAX_PLACE_RANK_IDS} at once`,
+        );
+      }
+      const placeIds = args.placeIds.map(String);
+      const fromListId =
+        args.fromListId === null || args.fromListId === undefined
+          ? null
+          : String(args.fromListId);
+      const bad = malformedTierListId([
+        ...placeIds,
+        ...(fromListId === null ? [] : [fromListId]),
+      ]);
+      if (bad !== null) {
+        throw new ValidationError(`not a place or list id: ${bad}`);
+      }
+      const ranks = await context
+        .actor(MapActorDescriptor, mapActorId(viewerId))
+        .ranks({ placeIds, fromListId });
+      return { ranks };
     },
   }),
 );
