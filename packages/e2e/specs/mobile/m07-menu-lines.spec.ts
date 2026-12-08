@@ -6,7 +6,7 @@ import {
   insertScannedMenu,
 } from "../../fixtures/db.ts";
 import { edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * X07 · a place's menu lines, at 390×844 with a thumb.
@@ -147,8 +147,28 @@ test("lines are grouped by type, cased, and carry your own reason", async ({
   await expect(page.getByRole("heading", { name: placeName })).toBeVisible({
     timeout: 20_000,
   });
-  // One scrolling page now (Places-Place): the lines sit in its Menu card.
-  const menu = page.locator('[data-slot="place-menu"]');
+  // H5-86: the place's Menu card shows a sample, the line with a reason
+  // that is yours first, and one door to the whole menu — which is where
+  // the lines are grouped by type.
+  const card = page.locator('[data-slot="place-menu"]');
+  // The tea is yours at 4.5 — said as a fact, never as a percentage — and
+  // so it leads the sample.
+  const tea = card.locator('[data-slot="menu-line"]').first();
+  await expect(tea).toContainText("You rated 4.5", { timeout: 20_000 });
+  await expect(card).not.toContainText("%");
+  // The price is the menu's number; no currency the read never saw.
+  await expect(tea).toContainText("6.50");
+  await expect(tea).not.toContainText("$");
+  // Nothing runs off a 390 pt screen.
+  const viewport = page.viewportSize();
+  const edges = await edgesOf(tea);
+  expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
+
+  await card.getByRole("link", { name: "See the whole menu" }).click();
+  await expect(page).toHaveURL(new RegExp(`/map/scans/${scanId}$`), {
+    timeout: 20_000,
+  });
+  const menu = page.getByRole("main");
   for (const group of ["Tea", "Cocktails", "Wine"]) {
     await expect(
       menu.getByRole("heading", { name: new RegExp(`^${group}`) }),
@@ -156,22 +176,12 @@ test("lines are grouped by type, cased, and carry your own reason", async ({
   }
   // `menu_category` is null on every line: none of them is "Other" now.
   await expect(menu.getByRole("heading", { name: /^Other/ })).toHaveCount(0);
+  // The place page stays mounted, hidden, behind the scan page (Activity),
+  // so count only what is on screen.
   await expect(
-    menu.getByText("Negroni — Gin, Campari, Sweet Vermouth"),
+    visibleOnly(menu.getByText("Negroni — Gin, Campari, Sweet Vermouth")),
   ).toBeVisible();
-  await expect(menu.getByText("House Red")).toBeVisible();
-  // The tea is yours at 4.5 — said as a fact, never as a percentage.
-  const tea = menu.locator('[data-slot="menu-line"][data-group="TEA"]');
-  await expect(tea.getByText("You rated 4.5")).toBeVisible();
-  await expect(menu).not.toContainText("%");
-  // The price is the menu's number; no currency the read never saw.
-  await expect(tea).toContainText("6.50");
-  await expect(tea).not.toContainText("$");
-
-  // Nothing runs off a 390 pt screen.
-  const viewport = page.viewportSize();
-  const edges = await edgesOf(tea);
-  expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
+  await expect(visibleOnly(menu.getByText("House Red"))).toBeVisible();
   expect(noise.pageErrors).toEqual([]);
 });
 

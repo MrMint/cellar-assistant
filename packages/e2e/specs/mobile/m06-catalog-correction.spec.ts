@@ -34,13 +34,13 @@ test.beforeAll(async () => {
   }
 });
 
-test("Wrong maker? Change it opens the Maker sheet, its search in reach", async ({
+test("Edit details' Maker row opens the Maker sheet, its search in reach", async ({
   page,
 }) => {
-  await page.goto(`/wines/${wineId}`);
-  // CEL-53/55 (makers #863): the maker picker sheet; a tap on a maker sets
-  // it with an Undo, so there is no Save to reach.
-  const change = page.getByRole("button", { name: "Wrong maker? Change it" });
+  // FR-12 / FI2-17 (fix-itemedit #907): the maker is changed from Edit
+  // details' Maker row, not a "Wrong maker?" row on the item page.
+  await page.goto(`/wines/${wineId}/edit`);
+  const change = visibleOnly(page.locator('[data-slot="maker-field"]')).first();
   await change.scrollIntoViewIfNeeded();
   const trigger = await edgesOf(change);
   expect(trigger.bottom - trigger.top).toBeGreaterThanOrEqual(44);

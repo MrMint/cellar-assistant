@@ -89,18 +89,14 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
 }) => {
   test.setTimeout(150_000);
   await stubCamera(context, "denied");
-  await page.goto(`/cellars/${cellarId}/items/add`);
+  // The capture surface has no kind radios before typing any more (capture
+  // #837, fix-capask #885): the kind comes from `?type=`, the remembered
+  // one, or Wine, and the draft card shows it as a chip.
+  await page.goto(`/cellars/${cellarId}/items/add?type=TEA`);
 
   await expect(
     page.getByRole("heading", { name: `Add to ${cellarName}` }),
   ).toBeVisible();
-  const types = page.getByRole("radiogroup", { name: "What are you adding?" });
-  await expect(types.getByRole("radio")).toHaveCount(6);
-  await types.getByRole("radio", { name: "Tea" }).tap();
-  await expect(types.getByRole("radio", { name: "Tea" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
   // N04 holds: a refused camera still offers the library.
   await expect(
     page
@@ -121,7 +117,7 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   await page.getByRole("option").first().tap();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Add bottle", exact: true })
+    .getByRole("button", { name: "Add a bottle", exact: true })
     .tap();
 
   const sheet = page.getByRole("dialog", { name: "+1 bottle" });
@@ -133,13 +129,18 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   // A typed-in add offers "Add another" (W-21); "Snap another" is after a photo.
   await sheet.getByRole("button", { name: "Add another" }).tap();
 
-  // Back on the camera, the type still Tea — the last used.
+  // Back on the camera, the type still Tea — the last used, remembered for
+  // the next capture.
   await expect(page.getByRole("button", { name: "Type it" })).toBeVisible();
-  await expect(
-    page
-      .getByRole("radiogroup", { name: "What are you adding?" })
-      .getByRole("radio", { name: "Tea" }),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(window.localStorage.getItem("ca.capture.v1") ?? "{}")
+            .itemType,
+      ),
+    )
+    .toBe("TEA");
 
   const api = await Gql.forAccount("primary");
   try {
@@ -186,15 +187,23 @@ test("item page: Add to Cellar is a sheet, and Undo takes the bottles back out",
       (n) => n === teaName,
     );
     await page.goto(`/teas/${teaId}`);
-    await page.getByRole("button", { name: "Add to Cellar" }).tap();
-    const sheet = page.getByRole("dialog", { name: "Add to cellar" });
+    // The bottle block's own add, in the kind's noun ("No bags" · "Add a
+    // bag"), opens the same sheet.
+    await page.getByRole("button", { name: "Add a bag", exact: true }).tap();
+    const sheet = page.getByRole("dialog", { name: /^Add to cellar$/i });
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("radio", { name: cellarName }).tap();
+    // The sheet opens on the cellar last filed into (a row, with a chevron
+    // to change it), a count stepper and Already open.
+    await expect(sheet).toContainText(cellarName);
     await sheet.getByRole("button", { name: "One more" }).tap();
     await expect(sheet.getByRole("switch")).toBeVisible();
-    await sheet.getByRole("button", { name: "Add 2 bottles" }).tap();
+    await sheet.getByRole("button", { name: /^Add 2 \w+$/ }).tap();
 
-    const toast = page.getByText(`Added 2 bottles to ${cellarName}`);
+    const toast = page.getByText(
+      new RegExp(
+        `^Added 2 \\w+ to ${cellarName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+      ),
+    );
     await expect(toast).toBeVisible({ timeout: 20_000 });
     await expect
       .poll(

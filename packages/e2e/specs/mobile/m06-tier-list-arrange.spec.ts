@@ -4,11 +4,11 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * X23 / D4 / DECISIONS 41 at 390x844: a tier list is read-only until **Edit
- * order**, which puts the handles and a thumb-zone dock (Undo · Redo · Add
- * entry, then Move up · Move down · Move to band… · Done) on screen; a
- * removal (pick a row, Move to band…, Remove from list) lands at once and its toast's Undo
- * puts it back; Redo takes it out again; and the history survives a reload —
- * Undo on a fresh page still names the removal and still works.
+ * order**, which puts the handles and a thumb-zone dock (Add entry, then
+ * Move up one · Move down one · Move to band… · Done; no Undo or Redo, F-91)
+ * on screen; a removal (pick a row, Move to band…, Remove from list) lands
+ * at once and its toast's Undo puts it back; ⇧⌘Z takes it out again; and a
+ * fresh Edit order after a reload has nothing to undo (FR-8).
  *
  * Every assertion about the list's contents is read back through the API, so
  * a board that only changed in React state cannot pass. The list is created
@@ -146,16 +146,21 @@ test("read-only until Edit order; the dock sits in the thumb zone above the tabs
     2,
   );
   // The dock (TierListView "Rearranging"): Add a wine until a row is
-  // picked, then the moves in its place.
-  for (const name of [/^Undo/, /^Redo/, /^Add a wine$/, /^Done$/]) {
+  // picked, then the moves in its place. F-91 / FR-8 (fix-tlist #898): the
+  // bar draws no Undo or Redo; those are the move toast's and ⌘Z / ⇧⌘Z.
+  for (const name of [/^Add a wine$/, /^Done$/]) {
     await expect(bar.getByRole("button", { name })).toBeVisible();
   }
+  await expect(bar.getByRole("button", { name: /^(Undo|Redo)/ })).toHaveCount(
+    0,
+  );
   // A row's button reads "<name>, #1 in <band>, …, tap to pick up".
   await page
     .getByRole("button", { name: /, tap to pick up$/ })
     .first()
     .tap();
-  for (const name of [/^Move up$/, /^Move down$/, /^Move to band…$/]) {
+  // F-91 (fix-tlook #906): the arrows are named as the board names them.
+  for (const name of [/^Move up one$/, /^Move down one$/, /^Move to band…$/]) {
     await expect(bar.getByRole("button", { name })).toBeVisible();
   }
   const nav = await bottomNav(page);
@@ -223,12 +228,11 @@ test("remove lands at once; the toast's Undo and the bar's Redo step the history
       timeout: 15_000,
     });
 
-    const bar = page.getByRole("region", { name: "Rearranging" });
-    const redo = bar.getByRole("button", { name: `Redo: removed ${name}` });
-    await expect(redo, "Redo does not name the removal").toBeEnabled({
-      timeout: 15_000,
-    });
-    await redo.tap();
+    // Redo is ⇧⌘Z while arranging (F-91: the bar draws no Redo).
+    await expect(
+      page.getByRole("region", { name: "Rearranging" }),
+    ).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Shift+Z");
     await eventually(
       async () => ((await entries(api, id)).length === 1 ? true : null),
       { timeoutMs: 20_000, what: "Redo to take it out again" },
@@ -239,7 +243,7 @@ test("remove lands at once; the toast's Undo and the bar's Redo step the history
   }
 });
 
-test("the history survives a reload: Undo still names the removal and works", async ({
+test("a fresh Edit order after a reload offers no Undo of the earlier session (FR-8)", async ({
   page,
 }) => {
   const id = tierListId ?? "";
@@ -251,19 +255,17 @@ test("the history survives a reload: Undo still names the removal and works", as
       "the remove → Undo → Redo step did not run, or did not leave one entry",
     );
 
+    // FR-8: Undo and Redo cover only the moves made since Edit order
+    // opened, after a reload included; the stored history stays for the
+    // actor. So ⌘Z in a fresh session takes nothing back.
     await page.goto(`/tier-lists/${id}`);
     await openEditOrder(page);
-    const undo = page
-      .getByRole("region", { name: "Rearranging" })
-      .getByRole("button", { name: /^Undo: removed / });
-    await expect(undo, "a reload lost the edit history").toBeEnabled({
-      timeout: 20_000,
-    });
-    await undo.tap();
-    await eventually(
-      async () => ((await entries(api, id)).length === 2 ? true : null),
-      { timeoutMs: 20_000, what: "Undo after a reload to put the entry back" },
-    );
+    await expect(
+      page.getByRole("region", { name: "Rearranging" }),
+    ).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Z");
+    await page.waitForTimeout(2_000);
+    expect((await entries(api, id)).length).toBe(1);
   } finally {
     await api.dispose();
   }

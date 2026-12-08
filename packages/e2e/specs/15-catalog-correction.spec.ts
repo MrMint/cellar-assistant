@@ -68,31 +68,55 @@ test("a coffee can be added without a description", async ({ api }) => {
   expect(read.item.data.description).toBeNull();
 });
 
+/**
+ * The maker is changed where the board draws it (FR-12, FI2-17, fix-itemedit
+ * #907): Edit details' Maker row opens the Maker sheet, a pick only fills the
+ * row, and Save writes it with the rest. The item page has no "Wrong maker?"
+ * row any more (fix-cleanup #913 deleted ChangeBrand).
+ */
+const pickMaker = async (
+  page: import("@playwright/test").Page,
+  current: string,
+  next: string,
+) => {
+  await page.goto(`/wines/${wineId}/edit`);
+  const row = visibleOnly(page.locator('[data-slot="maker-field"]')).first();
+  await expect(row).toHaveText(current);
+  await row.click();
+  const sheet = page.getByRole("dialog", { name: "Maker" });
+  await expect(sheet).toBeVisible();
+  await expect(
+    sheet.getByRole("option", { name: current, selected: true }),
+  ).toBeVisible();
+  await sheet
+    .getByRole("searchbox", { name: "Search or add a maker" })
+    .fill(next);
+  await sheet.getByRole("button", { name: `Add “${next}”` }).click();
+  await expect(sheet).toBeHidden();
+  // A pick fills the row only; nothing is written until Save.
+  await expect(row).toHaveText(next);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/wines/${wineId}$`), {
+    timeout: 15_000,
+  });
+};
+
 // X09: the producer is named twice on the item page — a link in the hero and
 // the producer section's row — so a brand that must be *shown* is asserted in
-// the hero, and one that must be *gone* is counted page-wide.
-test("the item page says NV, and the creator can add the brand in one tap", async ({
+// the About card, and one that must be *gone* is counted page-wide.
+test("the item page says NV, and the creator adds the maker from Edit details", async ({
   primary,
 }) => {
   const noise = watch(primary);
   await primary.goto(`/wines/${wineId}`);
   await expect(primary.getByRole("heading", { name: wineName })).toBeVisible();
   expect(await bodyText(primary)).toMatch(/\bNV\b/);
-
-  await primary.getByRole("button", { name: "Add the maker" }).click();
-  const sheet = primary.getByRole("dialog", { name: "Maker" });
-  await expect(sheet).toBeVisible();
+  // F-106: no one-tap maker row on the item page.
   await expect(
-    sheet.getByRole("option", { name: "No maker", selected: true }),
-  ).toBeVisible();
-  await sheet
-    .getByRole("searchbox", { name: "Search or add a maker" })
-    .fill(firstBrand);
-  await sheet.getByRole("button", { name: `Add “${firstBrand}”` }).click();
+    primary.getByRole("button", { name: /^Add the maker$|^Wrong maker\?/ }),
+  ).toHaveCount(0);
 
-  await expect(primary.getByText(`Maker changed to ${firstBrand}`)).toBeVisible(
-    { timeout: 15_000 },
-  );
+  await pickMaker(primary, "No maker", firstBrand);
   await expect(
     primary
       .getByRole("region", { name: "About" })
@@ -101,20 +125,10 @@ test("the item page says NV, and the creator can add the brand in one tap", asyn
   expect(noise.pageErrors).toEqual([]);
 });
 
-test("Wrong maker? Change it — and Undo puts it back", async ({ primary }) => {
-  await primary.goto(`/wines/${wineId}`);
-  await primary.getByRole("button", { name: "Wrong maker? Change it" }).click();
-  const sheet = primary.getByRole("dialog", { name: "Maker" });
-  await expect(
-    sheet.getByRole("option", { name: firstBrand, selected: true }),
-  ).toBeVisible();
-  await sheet
-    .getByRole("searchbox", { name: "Search or add a maker" })
-    .fill(secondBrand);
-  await sheet.getByRole("button", { name: `Add “${secondBrand}”` }).click();
-
-  const toast = primary.getByText(`Maker changed to ${secondBrand}`);
-  await expect(toast).toBeVisible({ timeout: 15_000 });
+test("a wrong maker is replaced from the Maker row, not added beside it", async ({
+  primary,
+}) => {
+  await pickMaker(primary, firstBrand, secondBrand);
   await expect(
     primary
       .getByRole("region", { name: "About" })
@@ -124,28 +138,18 @@ test("Wrong maker? Change it — and Undo puts it back", async ({ primary }) => 
   await expect(
     primary.getByRole("link", { name: `${firstBrand}, maker` }),
   ).toHaveCount(0);
-
-  await primary.getByRole("button", { name: "Undo" }).click();
-  await expect(
-    primary
-      .getByRole("region", { name: "About" })
-      .getByRole("link", { name: `${firstBrand}, maker` }),
-  ).toBeVisible({ timeout: 15_000 });
-  await expect(
-    primary.getByRole("link", { name: secondBrand, exact: true }),
-  ).toHaveCount(0);
 });
 
-test("the edit form: NV pressed, the brand in place, and a year round-trips", async ({
+test("the edit form: NV pressed, the maker in place, and a year round-trips", async ({
   primary,
 }) => {
   await primary.goto(`/wines/${wineId}/edit`);
   const nv = primary.getByRole("button", { name: "NV", exact: true });
   await expect(nv).toHaveAttribute("aria-pressed", "true");
-  // A wine's maker field is its Winery (capture a6f81ab4).
-  await expect(primary.getByRole("combobox", { name: "Winery" })).toHaveValue(
-    firstBrand,
-  );
+  // F-104: the field is "Maker", a row that opens the Maker sheet.
+  await expect(
+    visibleOnly(primary.locator('[data-slot="maker-field"]')).first(),
+  ).toHaveText(secondBrand);
 
   await nv.click();
   await expect(nv).toHaveAttribute("aria-pressed", "false");
@@ -177,7 +181,9 @@ test("the AI helpers are offered only where they can work, and only propose", as
 }) => {
   const capabilities = await aiCapabilities(api);
   await primary.goto(`/wines/${wineId}/edit`);
-  await expect(primary.getByRole("combobox", { name: "Winery" })).toBeVisible();
+  await expect(
+    visibleOnly(primary.locator('[data-slot="maker-field"]')).first(),
+  ).toBeVisible();
   // This wine was onboarded with no photograph: nothing to re-read.
   await expect(
     primary.getByRole("button", { name: "Re-read label" }),

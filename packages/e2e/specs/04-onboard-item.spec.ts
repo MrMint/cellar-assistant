@@ -58,7 +58,8 @@ test.describe("onboard → cellar → check in", () => {
     // comes up empty. No alert for that: nothing was sent to be read.
     const add = primary
       .getByRole("main")
-      .getByRole("button", { name: "Add bottle", exact: true });
+      // W1-10 (fix-capask #885): one noun with the draft sheet, "Add a bottle".
+      .getByRole("button", { name: "Add a bottle", exact: true });
     // F-60: until the floor is filled the primary button reads "N left to
     // check" and is disabled, so wait for the footer, not for "Add bottle".
     await expect(

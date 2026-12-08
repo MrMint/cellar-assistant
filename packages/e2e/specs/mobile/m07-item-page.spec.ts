@@ -117,11 +117,15 @@ test("the taste header and the page's controls fit the phone, with no bottom bar
 
   // You · Friends · Everyone: three cells in a row, none clipped.
   const ratings = page.getByRole("navigation", { name: "Ratings" });
+  // F-121 / F-151: a Friends cell no friend has filled, or an Everyone cell
+  // that only repeats Friends, is dropped — so two cells or three.
   const cells = ratings.getByRole("link");
-  await expect(cells).toHaveCount(3);
   await expect(cells.nth(0)).toHaveAccessibleName("You: Rate it");
+  const count = await cells.count();
+  expect(count).toBeGreaterThanOrEqual(2);
+  expect(count).toBeLessThanOrEqual(3);
   const rows = new Set<number>();
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < count; index += 1) {
     const cell = cells.nth(index);
     const edges = await edgesOf(cell);
     rows.add(Math.round(edges.top));
@@ -240,7 +244,8 @@ test("the bottle URL is this page with that bottle selected", async ({
   // level, Check in and the open bottle's one ghost act, Steep….
   const bottles = page.getByRole("region", { name: "In your cellar" });
   await expect(
-    bottles.getByRole("button", { name: /^This \w+ Opened\b/ }),
+    // 0f5afdad: the row is named "This tin, opened …. Dates, price, …".
+    bottles.getByRole("button", { name: /^This \w+, opened\b/ }),
   ).toBeVisible();
   await expect(bottles.getByText(/\d+% left/).first()).toBeVisible();
   await expect(
@@ -250,12 +255,13 @@ test("the bottle URL is this page with that bottle selected", async ({
   // Delete this bottle is in ⋯, last.
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   const menu = page.getByTestId("item-menu");
+  // dd5d426f: in the kind's own noun ("Delete this bag").
   await expect(
-    menu.getByRole("button", { name: "Delete this bottle" }),
+    menu.getByRole("button", { name: /^Delete this \w+$/ }),
   ).toBeVisible();
   const labels = (await menu.getByRole("button").allTextContents())
     .map((label) => label.trim())
     .filter((label) => label !== "");
-  expect(labels.at(-1)).toBe("Delete this bottle");
+  expect(labels.at(-1)).toMatch(/^Delete this \w+$/);
   expect(noise.pageErrors).toEqual([]);
 });

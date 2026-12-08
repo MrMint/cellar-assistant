@@ -165,7 +165,11 @@ test("a menu from anywhere: 'At …?' and one tap files the scan there", async (
   ).toBeVisible();
   const card = page.locator('[data-slot="menu-place"]');
   await expect(card).toContainText(`At ${placeName}?`, { timeout: 30_000 });
-  await card.getByRole("button", { name: /^Yes, I.m here$/ }).tap();
+  // MC-where (fix-where #905): "I'm here" / "Somewhere else".
+  await expect(
+    card.getByRole("button", { name: "Somewhere else" }),
+  ).toBeVisible();
+  await card.getByRole("button", { name: /^I.m here$/ }).tap();
   await expect(card).toContainText(`At ${placeName}`);
   await expect(card.getByRole("button", { name: "Change" })).toBeVisible();
 
@@ -225,7 +229,7 @@ test("a per-type cellar add names the cellar; Open it now shows the bottle, unop
   await page.getByRole("option").first().tap();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Add bottle", exact: true })
+    .getByRole("button", { name: "Add a bottle", exact: true })
     .tap();
 
   const sheet = page.getByRole("dialog", { name: "+1 bottle" });

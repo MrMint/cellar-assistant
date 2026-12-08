@@ -179,26 +179,32 @@ test("Me: numbers, Friends, Your taste and Account fit the phone", async ({
   expect(noise.pageErrors).toEqual([]);
 });
 
-test("Favorites has a Recipes half, and the segment is the URL", async ({
+test("Favorites has a Recipe cell in its strip, and the cell is the URL", async ({
   page,
   noise,
 }) => {
-  // J-31: Favorites is pinned in Lists, no longer a Me row.
+  // J-31: Favorites is pinned in Lists, no longer a Me row. pin-favorites
+  // (fix-pinned #888): a count strip ("All", each kind, Recipe; cells with
+  // none hidden), not the old Drinks/Recipes halves.
   await page.goto("/favorites");
   await expect(page).toHaveURL(/\/favorites$/);
-  const show = page.getByRole("radiogroup", { name: "Show" });
-  await show.getByRole("radio", { name: "Recipes" }).click();
-  await expect(page).toHaveURL(/\/favorites\?kind=recipes$/);
-  await expect(show.getByRole("radio", { name: "Recipes" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  // Either loved recipes or the one empty state — never an error.
+  const strip = page.getByRole("group", { name: "Kinds" });
+  const empty = page.locator('[data-slot="pinned-empty"]');
+  await expect(strip.or(empty)).toBeVisible();
+  const recipe = strip.getByRole("button", { name: /Recipe$/ });
+  if ((await recipe.count()) > 0) {
+    await recipe.click();
+    await expect(page).toHaveURL(/\/favorites\?kind=recipes$/);
+    await expect(recipe).toHaveAttribute("aria-pressed", "true");
+  } else {
+    await page.goto("/favorites?kind=recipes");
+  }
+  // Either loved recipes or an empty state — never an error.
   await expect(
     page
-      .locator("[data-loved-recipe]")
-      .first()
-      .or(page.getByText("No recipes loved yet.")),
+      .locator('[data-slot="pinned-list"]')
+      .or(page.locator('[data-slot="pinned-empty"]'))
+      .first(),
   ).toBeVisible();
   await noSidewaysScroll(page);
   expect(noise.pageErrors).toEqual([]);
