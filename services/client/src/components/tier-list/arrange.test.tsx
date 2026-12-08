@@ -758,6 +758,25 @@ describe("H5-73 / F-94: the page hands Insights its rows, its add and the band d
   });
 });
 
+describe("F-89c: the scrubber is the board's short rail", () => {
+  test("280 px, held low in a 48 px lane down the board", async () => {
+    await render();
+    const rail = document.querySelector<HTMLElement>('[data-slot="scrubber"]');
+    assert.ok(rail, "no scrubber");
+    assert.equal(rail?.dataset.rail, "short");
+    assert.equal(rail?.style.height, "280px");
+    const holder = rail?.parentElement;
+    // The DOM here drops a `max()` top, so the rule is read from its source.
+    assert.match(holder?.className ?? "", /\bsticky\b/);
+    const { SHORT_RAIL_TOP } = await import("@/components/app/parts/Scrubber");
+    assert.equal(SHORT_RAIL_TOP, "max(4rem, calc(100dvh - 446px))");
+    const lane = holder?.parentElement;
+    assert.equal(lane?.dataset.slot, "scrubber-lane");
+    assert.match(lane?.className ?? "", /\bw-12\b/);
+    assert.match(lane?.className ?? "", /\bself-stretch\b/);
+  });
+});
+
 describe("Quick look (F-151 / F-152 / F-155)", () => {
   /** What the stand-in server was asked, by operation. */
   const asked: { operation: string; variables: Record<string, unknown> }[] = [];

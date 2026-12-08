@@ -40,6 +40,16 @@ export function indexAtFraction(total: number, fraction: number): number {
 }
 
 /**
+ * Tier-list N-30 (F-89c): the short rail, 280 px tall, its bottom 166 px
+ * above the screen's, so the whole rail sits in the lower half, under the
+ * thumb. A host anchors it with {@link SHORT_RAIL_TOP}.
+ */
+export const SHORT_RAIL_PX = 280;
+export const SHORT_RAIL_BOTTOM_PX = 166;
+/** The sticky top that holds a short rail's bottom at 166 px. */
+export const SHORT_RAIL_TOP = `max(4rem, calc(100dvh - ${SHORT_RAIL_PX + SHORT_RAIL_BOTTOM_PX}px))`;
+
+/**
  * KIT § 2 / § 4: the tier list's scrubber, on the left, never moving. A rail
  * of the bands in proportion (k5 at the top), with a round thumb at the
  * current rank (LST-5: a grip, never a number). Dragging or tapping jumps the list; crossing into another band is a
@@ -51,6 +61,7 @@ export function Scrubber({
   value,
   onValueChange,
   "aria-label": ariaLabel = "Jump to a rank",
+  short = false,
   className,
 }: {
   bands: readonly ScrubberBand[];
@@ -58,6 +69,8 @@ export function Scrubber({
   value: number;
   onValueChange: (index: number) => void;
   "aria-label"?: string;
+  /** The board's short rail (N-30): 280 px, not the host's full height. */
+  short?: boolean;
   className?: string;
 }) {
   const total = bands.reduce((n, b) => n + b.count, 0);
@@ -122,6 +135,8 @@ export function Scrubber({
       aria-valuenow={value + 1}
       aria-valuetext={`#${value + 1}${band === undefined ? "" : `, ${bandName(band)}`}`}
       data-slot="scrubber"
+      data-rail={short ? "short" : undefined}
+      style={short ? { height: SHORT_RAIL_PX } : undefined}
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);

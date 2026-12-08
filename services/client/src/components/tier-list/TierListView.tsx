@@ -92,7 +92,11 @@ import {
   Crown,
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
-import { Scrubber, type ScrubberBand } from "@/components/app/parts/Scrubber";
+import {
+  Scrubber,
+  type ScrubberBand,
+  SHORT_RAIL_TOP,
+} from "@/components/app/parts/Scrubber";
 import { formatScore } from "@/components/app/Score";
 import { useReturnFocus } from "@/components/app/useReturnFocus";
 import { distanceWords } from "@/components/map/core/map-places";
@@ -1808,14 +1812,21 @@ export function TierListView({
               filter there is too little to scrub. In reading order it follows
               the bands, as on the board; `-order-1` draws it first. */}
           {!filtering && (
-            <div className="-order-1 sticky top-16 h-[min(68dvh,600px)] shrink-0 self-start">
-              <Scrubber
-                bands={scrubberBands}
-                aria-label="Move through the list"
-                value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
-                onValueChange={jumpTo}
-                className="h-full"
-              />
+            // F-89c (N-30): a 48 px lane down the board's whole height, and
+            // in it the short rail, held low (its bottom 166 px up).
+            <div
+              data-slot="scrubber-lane"
+              className="-order-1 w-12 shrink-0 self-stretch"
+            >
+              <div className="sticky" style={{ top: SHORT_RAIL_TOP }}>
+                <Scrubber
+                  short
+                  bands={scrubberBands}
+                  aria-label="Move through the list"
+                  value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
+                  onValueChange={jumpTo}
+                />
+              </div>
             </div>
           )}
         </div>
