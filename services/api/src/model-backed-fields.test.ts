@@ -22,10 +22,13 @@
  *
  * Two static passes over the TypeScript AST, joined in the middle:
  *
- * 1. **Actors.** The seven model seams are whatever the `SEAMS` table
- *    (`services/actors/src/lib/ai/install.ts`) installs — cross-checked
- *    against `MODEL_SPENDERS`, the budget's list of the same seven — and each
- *    seam is reached through the getter beside its setter. From every public
+ * 1. **Actors.** The model seams are whatever the `SEAMS` table
+ *    (`services/actors/src/lib/ai/install.ts`) and the `DECISION_SEAMS`
+ *    table (`lib/ai/decision-install.ts`) install — cross-checked against
+ *    `MODEL_SPENDERS`, the budget's list of the same seams — and each seam is
+ *    reached through the getter beside its setter. A decision seam that only
+ *    a decision-backed builder calls is reached when the generative seam it
+ *    `BACKS` is (decisions build, L19). From every public
  *    method of every registered actor, the pass follows `this.` calls and
  *    fields (constructor-parameter defaults included, which is how every
  *    actor is handed its seam), module-level helpers across imports,
@@ -521,6 +524,10 @@ type ActorAnalysis = {
   readonly budgetedSeams: readonly string[];
   /** Seams no public actor method reaches. */
   readonly unreachedSeams: readonly string[];
+  /** `DECISION_SEAMS`' keys. */
+  readonly decisionSeams: readonly string[];
+  /** L19: `BACKS`, decision seam → the generative seam it backs. */
+  readonly backs: ReadonlyMap<string, string>;
   readonly dynamicSites: readonly string[];
   /** `invokeActorMethod`/outbox targets naming a method the actor does not have. */
   readonly danglingTargets: readonly string[];
@@ -556,27 +563,36 @@ const registeredActorClasses = (): ClassInfo[] => {
   return found;
 };
 
-/**
- * The seams, read off the `SEAMS` table `installSeams` installs from: each
- * property names a seam, and the `setX(…)` call in its `install` names the
- * setter; the getter is the export beside the setter that returns the
- * variable the setter assigns.
- */
-const seamGetters = (): Map<string, Found> => {
-  const install = load(join(ACTORS_SRC, "lib/ai/install.ts"));
-  if (install === undefined) throw new Error("no lib/ai/install.ts");
-  const table = install.declarations.get("SEAMS");
+/** An exported object-literal table, by file (under `services/actors/src`) and name. */
+const tableLiteral = (
+  file: string,
+  name: string,
+): { module: Module; literal: ts.ObjectLiteralExpression } => {
+  const module = load(join(ACTORS_SRC, file));
+  if (module === undefined) throw new Error(`no ${file}`);
+  const table = module.declarations.get(name);
   if (
     table === undefined ||
     !ts.isVariableDeclaration(table) ||
     table.initializer === undefined
   ) {
-    throw new Error("no SEAMS table in lib/ai/install.ts");
+    throw new Error(`no ${name} table in ${file}`);
   }
   const literal = unwrap(table.initializer);
   if (!ts.isObjectLiteralExpression(literal)) {
-    throw new Error("SEAMS is not an object literal");
+    throw new Error(`${name} is not an object literal`);
   }
+  return { module, literal };
+};
+
+/**
+ * The seams, read off a table `installAI` installs from — `SEAMS`, and the
+ * decision seams' `DECISION_SEAMS`: each property names a seam, and the
+ * `setX(…)` call in its `install` names the setter; the getter is the export
+ * beside the setter that returns the variable the setter assigns.
+ */
+const seamGetters = (file: string, name: string): Map<string, Found> => {
+  const { module: install, literal } = tableLiteral(file, name);
 
   const getters = new Map<string, Found>();
   for (const property of literal.properties) {
@@ -640,6 +656,35 @@ const getterBeside = (setter: Found): Found | undefined => {
   }
   return undefined;
 };
+
+/** `BACKS` in `lib/ai/decision-install.ts`: `{ decision_seam: "generative_seam" }`. */
+const decisionBacks = (): Map<string, string> => {
+  const { literal } = tableLiteral("lib/ai/decision-install.ts", "BACKS");
+  const backs = new Map<string, string>();
+  for (const property of literal.properties) {
+    if (
+      ts.isPropertyAssignment(property) &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+      ts.isStringLiteral(unwrap(property.initializer))
+    ) {
+      backs.set(
+        property.name.text,
+        (unwrap(property.initializer) as ts.StringLiteral).text,
+      );
+    }
+  }
+  return backs;
+};
+
+/**
+ * L19: the direct decision seams no actor calls yet. The stream that wires
+ * each one deletes its entry here; the list must be empty at the PR to main.
+ */
+const NOT_YET_REACHED: readonly string[] = [
+  "duplicate_decision", // dupbe
+  "flavour_profile_decision", // flavourbe
+  "photo_decision", // labelread
+];
 
 const budgetedSeams = (): string[] => {
   const budget = load(join(ACTORS_SRC, "actors/budget-actor.ts"));
@@ -725,7 +770,10 @@ const proxyMethods = (proxy: ts.CallExpression): string[] | undefined => {
 const analyseActors = (): ActorAnalysis => {
   const registered = registeredActorClasses();
   const byActorType = new Map(registered.map((info) => [info.name, info]));
-  const getters = seamGetters();
+  const getters = new Map([
+    ...seamGetters("lib/ai/install.ts", "SEAMS"),
+    ...seamGetters("lib/ai/decision-install.ts", "DECISION_SEAMS"),
+  ]);
   const sinkOf = new Map<ts.Node, string>();
   for (const [seam, getter] of getters) sinkOf.set(getter.node, seam);
 
@@ -1013,6 +1061,10 @@ const analyseActors = (): ActorAnalysis => {
     unreachedSeams: [...getters.keys()].filter(
       (seam) => !reachedSeams.has(seam),
     ),
+    decisionSeams: [
+      ...seamGetters("lib/ai/decision-install.ts", "DECISION_SEAMS").keys(),
+    ],
+    backs: decisionBacks(),
     dynamicSites: [...dynamicSites].sort(),
     danglingTargets: [...danglingTargets].sort(),
   };
@@ -1414,7 +1466,7 @@ const declared = (): Map<string, string[]> =>
   );
 
 describe("the actor pass", () => {
-  it("finds the seams the SEAMS table wires, and they are the budget's seams", () => {
+  it("finds the seams the SEAMS and DECISION_SEAMS tables wire, and they are the budget's seams", () => {
     expect([...actors.seams.keys()].sort()).toEqual(
       [...actors.budgetedSeams].sort(),
     );
@@ -1425,7 +1477,26 @@ describe("the actor pass", () => {
     // A seam nobody reaches means its consumers stopped matching the shapes
     // this pass follows — which is the analysis going blind, not the seam
     // going unused.
-    expect(actors.unreachedSeams).toEqual([]);
+    const decision = new Set(actors.decisionSeams);
+    expect(actors.unreachedSeams.filter((seam) => !decision.has(seam))).toEqual(
+      [],
+    );
+  });
+
+  it("reaches every decision seam directly or through the seam it BACKS, but the allow-listed (L19)", () => {
+    const unreached = new Set(actors.unreachedSeams);
+    expect(actors.decisionSeams.length).toBe(9);
+    for (const [decision, generative] of actors.backs) {
+      expect(actors.decisionSeams, decision).toContain(decision);
+      expect(actors.seams.has(generative), generative).toBe(true);
+    }
+    const stillUnreached = actors.decisionSeams.filter((seam) => {
+      if (!unreached.has(seam)) return false;
+      const backed = actors.backs.get(seam);
+      return backed === undefined || unreached.has(backed);
+    });
+    // Equal, not a subset: a seam that became reachable must leave the list.
+    expect(stillUnreached.sort()).toEqual([...NOT_YET_REACHED].sort());
   });
 
   it("finds the paths the findings named, so a green run is not a blind one", () => {

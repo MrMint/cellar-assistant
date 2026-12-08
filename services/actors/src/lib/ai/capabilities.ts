@@ -29,7 +29,9 @@ export const aiCapabilities = (): AiCapabilities => installed;
  */
 export const capabilitiesForInstalledProvider = (input: {
   readonly embeddingAcceptsImages: boolean;
+  readonly deciderInstalled: boolean;
 }): AiCapabilities => ({
+  ...decisionCapabilities(input.deciderInstalled),
   semanticSearch: true,
   imageSearch: input.embeddingAcceptsImages,
   labelRead: true,
@@ -37,4 +39,35 @@ export const capabilitiesForInstalledProvider = (input: {
   recipePhoto: true,
   tierListInsights: true,
   detailSuggestions: true,
+});
+
+/**
+ * L38: whether each decision-only feature has shipped. The stream that ships
+ * one sets its flag to `true` (`labelread` → `photoRouting`, `flavourbe` →
+ * `flavourProfiles`, `dupbe` → `duplicateCheck`); until then the capability
+ * stays false even with the decider installed, so no client offers a feature
+ * whose back end is not there yet.
+ */
+export const FEATURE_SHIPPED: Readonly<
+  Record<"photoRouting" | "flavourProfiles" | "duplicateCheck", boolean>
+> = {
+  photoRouting: false,
+  flavourProfiles: false,
+  duplicateCheck: false,
+};
+
+/**
+ * The decision-only features: each needs the decider (`GOOGLE_AI_API_KEY`),
+ * whatever `AI_PROVIDER` says, and has no generative fallback (L2).
+ */
+export const decisionCapabilities = (
+  deciderInstalled: boolean,
+  shipped: typeof FEATURE_SHIPPED = FEATURE_SHIPPED,
+): Pick<
+  AiCapabilities,
+  "photoRouting" | "flavourProfiles" | "duplicateCheck"
+> => ({
+  photoRouting: deciderInstalled && shipped.photoRouting,
+  flavourProfiles: deciderInstalled && shipped.flavourProfiles,
+  duplicateCheck: deciderInstalled && shipped.duplicateCheck,
 });
