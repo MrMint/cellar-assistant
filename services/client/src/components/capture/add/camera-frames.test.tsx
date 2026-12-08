@@ -60,6 +60,9 @@ const { createRoot } = await import("react-dom/client");
 const { CaptureCamera } = await import("../CaptureCamera");
 const { CaptureHeader } = await import("../CaptureChrome");
 const { CaptureStrip } = await import("../which-one/CaptureStrip");
+const { CameraHelpSteps } = await import(
+  "@/components/app/overlays/PermissionRequest"
+);
 type StripEntry = import("../which-one/strip").StripEntry;
 
 let container: HTMLElement;
@@ -333,5 +336,19 @@ describe("the strip's foot and marks (FI1-4)", () => {
     );
     assert.match(mark("failed"), /lucide-bang/);
     assert.match(mark("reading"), /lucide-sparkles/);
+  });
+});
+
+describe("one camera-off steps list (H5-17)", () => {
+  test("the photo sheet's steps are the camera's, in the board's words", async () => {
+    await mount(<CameraHelpSteps onDone={() => {}} />);
+    const steps = [
+      ...container.querySelectorAll('[data-slot="camera-help-steps"] li'),
+    ].map((li) => li.textContent?.replace(/^\d/, "").trim());
+    assert.deepEqual(steps, [
+      "Open Settings, then Apps",
+      "Tap Safari, then Camera",
+      "Choose Allow",
+    ]);
   });
 });
