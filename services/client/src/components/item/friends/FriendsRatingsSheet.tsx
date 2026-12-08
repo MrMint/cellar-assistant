@@ -2,6 +2,7 @@
 
 import { type ReactNode, useMemo, useState } from "react";
 import { useQuery } from "urql";
+import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
@@ -12,10 +13,41 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
+  type FriendRatingRow,
   type FriendReview,
   friendRatingRows,
   ItemFriendsRatingsQuery,
 } from "./friends-ratings";
+
+/**
+ * One friend's row: avatar, name, their stars and score, and the chevron
+ * that says the row goes to the friend (H5-145, the kit's row-to-page).
+ */
+export function FriendRatingLink({ row }: { row: FriendRatingRow }) {
+  return (
+    <li>
+      <Link
+        href={row.href}
+        onClick={() => feedback("tick")}
+        className="flex min-h-14 items-center gap-3 px-4 transition-colors duration-(--ca-dur-short) ease-standard focus-visible:-outline-offset-2 active:bg-raised"
+      >
+        <UserAvatar
+          avatarUrl={row.avatarUrl}
+          displayName={row.name}
+          aria-hidden
+        />
+        <span className="t-head min-w-0 flex-1 truncate text-ink">
+          {row.name}
+        </span>
+        <Stars value={row.score} tone="other" size="sm" />
+        <span className="t-head tabular w-7 text-right text-ink">
+          {formatKitScore(row.score)}
+        </span>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+      </Link>
+    </li>
+  );
+}
 
 /**
  * F-154, Cellars-Pour "Friends' ratings": the taste header's Friends cell as
@@ -141,26 +173,7 @@ function FriendsRatingsSheet({
       ) : (
         <ul className="-mx-4 flex flex-col">
           {rows.map((row) => (
-            <li key={row.id}>
-              <Link
-                href={row.href}
-                onClick={() => feedback("tick")}
-                className="flex min-h-14 items-center gap-3 px-4 transition-colors duration-(--ca-dur-short) ease-standard focus-visible:-outline-offset-2 active:bg-raised"
-              >
-                <UserAvatar
-                  avatarUrl={row.avatarUrl}
-                  displayName={row.name}
-                  aria-hidden
-                />
-                <span className="t-head min-w-0 flex-1 truncate text-ink">
-                  {row.name}
-                </span>
-                <Stars value={row.score} tone="other" size="sm" />
-                <span className="t-head tabular w-7 text-right text-ink">
-                  {formatKitScore(row.score)}
-                </span>
-              </Link>
-            </li>
+            <FriendRatingLink key={row.id} row={row} />
           ))}
         </ul>
       )}

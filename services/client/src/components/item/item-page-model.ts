@@ -13,6 +13,7 @@
  */
 
 import { bottleState } from "@/components/cellar/bottle-state";
+import { cellarNoun } from "@/components/cellar/list/model";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   formatAsPercentage,
@@ -485,7 +486,7 @@ export type PagerStop = {
 };
 
 export type ShelfPager = {
-  /** "20 of 26 items · A–Z" (Q-26: the pager walks tiles, not bottles). */
+  /** "20 of 26 bottles · A–Z" (Q-26: the pager walks tiles; F-161's noun). */
   readonly line: string;
   readonly previous: PagerStop | null;
   readonly next: PagerStop | null;
@@ -544,8 +545,10 @@ export const shelfPager = (
           photoPlaceholder: tile.photoPlaceholder,
         };
   };
+  // F-161 (W2-7): the shelf's own count noun, never "items".
+  const [one, many] = cellarNoun(tiles.map((tile) => tile.type));
   return {
-    line: `${index + 1} of ${tiles.length} ${tiles.length === 1 ? "item" : "items"} · ${sortWord}`,
+    line: `${index + 1} of ${tiles.length} ${tiles.length === 1 ? one : many} · ${sortWord}`,
     previous: stop(index - 1),
     next: stop(index + 1),
   };
@@ -568,10 +571,23 @@ export const makerLink = (
  */
 export const shelfOrigin = (
   params: Record<string, string | string[] | undefined>,
-): { from: string | null; sort: string | null } => {
+): {
+  from: string | null;
+  sort: string | null;
+  fromListId: string | null;
+  startPhoto: boolean;
+} => {
   const one = (value: string | string[] | undefined) =>
     typeof value === "string" && value !== "" ? value : null;
-  return { from: one(params.from), sort: one(params.sort) };
+  return {
+    from: one(params.from),
+    sort: one(params.sort),
+    // FR-16 (H5-153): the list it was opened from, so its rank leads Your
+    // rank on the first render (F-122), not only after mount.
+    fromListId: one(params.list),
+    // H5-164: a list's "Add a photo" link (`?photo=1`) opens the camera.
+    startPhoto: params.photo === "1",
+  };
 };
 
 /**

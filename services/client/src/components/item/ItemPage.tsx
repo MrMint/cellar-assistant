@@ -33,6 +33,8 @@ export type RouteSearchParams = Promise<
   Record<string, string | string[] | undefined>
 >;
 
+// Every item and bottle route spreads this into `ItemPage` / `CellarItemPage`:
+// `?from=`/`?sort=` (MC-pager) and `?list=` (FR-16) and `?photo=1` (H5-164).
 export { shelfOrigin };
 
 /** X21: the item's name as the document title; its type when unreadable. */
@@ -67,9 +69,15 @@ export async function ItemPage({
   parent = "/",
   from = null,
   sort = null,
+  fromListId = null,
+  startPhoto = false,
 }: {
   type: ApiItemType;
   itemId: string;
+  /** The list this was opened from (`?list=`, FR-16), else null. */
+  fromListId?: string | null;
+  /** `?photo=1` (H5-164): the plate's camera opens on arrival. */
+  startPhoto?: boolean;
   /** The bottle a bottle URL names. */
   selected?: SelectedBottle | null;
   /** Back's target on a cold deep link: Home, or the bottle's cellar. */
@@ -98,6 +106,8 @@ export async function ItemPage({
       {...loaded.data}
       selected={selected}
       parent={parent}
+      fromListId={fromListId}
+      startPhoto={startPhoto}
       foot={
         from === null || from === "" ? null : (
           // The shelf is read whole; the page does not wait for it.

@@ -397,7 +397,7 @@ describe("shelfPager (RSH-10, MC-pager)", () => {
       "A–Z",
     );
     assert.deepEqual(pager, {
-      line: "2 of 3 items · A–Z",
+      line: "2 of 3 bottles · A–Z",
       previous: {
         name: "Alpha",
         href: "/cellars/c1/wines/b1?from=c1&sort=a-z",
@@ -422,7 +422,7 @@ describe("shelfPager (RSH-10, MC-pager)", () => {
       link,
       "A–Z",
     );
-    assert.equal(first?.line, "1 of 3 items · A–Z");
+    assert.equal(first?.line, "1 of 3 bottles · A–Z");
     assert.equal(first?.previous, null);
     assert.equal(first?.next?.name, "Beta");
     const last = shelfPager(
@@ -439,7 +439,27 @@ describe("shelfPager (RSH-10, MC-pager)", () => {
     assert.equal(
       shelfPager(twice, { itemId: "i3", bottleId: "b3" }, link, "Shelves")
         ?.line,
-      "3 of 3 items · Shelves",
+      "3 of 3 bottles · Shelves",
+    );
+  });
+
+  test("F-161: the shelf's count noun, bags for an all-tea shelf, never items", () => {
+    const teas = [
+      { bottles: [{ ...tile("t1", "i1", "Sencha"), type: "TEA" as const }] },
+      { bottles: [{ ...tile("t2", "i2", "Oolong"), type: "TEA" as const }] },
+    ];
+    assert.equal(
+      shelfPager(teas, { itemId: "i2", bottleId: null }, link, "A–Z")?.line,
+      "2 of 2 bags · A–Z",
+    );
+    assert.equal(
+      shelfPager(
+        [sections[1] ?? { bottles: [] }],
+        { itemId: "i3", bottleId: null },
+        link,
+        "A–Z",
+      )?.line,
+      "1 of 1 bottle · A–Z",
     );
   });
 
@@ -456,11 +476,30 @@ describe("shelfOrigin (MC-pager's ?from=&sort=)", () => {
     assert.deepEqual(shelfOrigin({ from: "c1", sort: "maker" }), {
       from: "c1",
       sort: "maker",
+      fromListId: null,
+      startPhoto: false,
     });
-    assert.deepEqual(shelfOrigin({ from: ["a", "b"], sort: "" }), {
+    assert.deepEqual(shelfOrigin({ from: ["a", "b"], sort: "", list: "" }), {
       from: null,
       sort: null,
+      fromListId: null,
+      startPhoto: false,
     });
-    assert.deepEqual(shelfOrigin({}), { from: null, sort: null });
+    assert.deepEqual(shelfOrigin({}), {
+      from: null,
+      sort: null,
+      fromListId: null,
+      startPhoto: false,
+    });
+  });
+
+  test("FR-16 / H5-153: ?list= is the list the page was opened from", () => {
+    assert.equal(shelfOrigin({ list: "l1" }).fromListId, "l1");
+  });
+
+  test("H5-164: ?photo=1 asks for the camera, nothing else does", () => {
+    assert.equal(shelfOrigin({ photo: "1" }).startPhoto, true);
+    assert.equal(shelfOrigin({ photo: "0" }).startPhoto, false);
+    assert.equal(shelfOrigin({ photo: ["1", "1"] }).startPhoto, false);
   });
 });
