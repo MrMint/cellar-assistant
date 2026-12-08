@@ -246,6 +246,7 @@ describe("the answer", () => {
         body: {
           type: "score",
           value: 2,
+          expected: 2,
           probabilities: [0.1, 0.2, 0.7],
           confidence: 0.7,
         },
@@ -281,6 +282,69 @@ describe("the answer", () => {
     await expect(decider(fetch).decide(REQUEST)).rejects.toBeInstanceOf(
       ConflictError,
     );
+  });
+
+  describe("a score answer (L45)", () => {
+    const ROAST: DecisionRequest = {
+      input: [{ kind: "text", text: "A dark-roast coffee." }],
+      questions: {
+        roast: {
+          type: "score",
+          instructions: "How roasted?",
+          levels: [
+            "No roast",
+            "Lightly toasted",
+            "Toasty",
+            "Roasty",
+            "Deeply roasted",
+          ],
+        },
+      },
+    };
+    // Verbatim from a live gemini-decision-1 call (2026-12-07).
+    const LIVE = JSON.parse(
+      '{"roast":{"confidence":0.5239,"score":3.0503,"probabilities":{"0":0.0055,"1":0.0341,"2":0.1507,"3":0.5239,"4":0.2858},"legend":{"0":"No roast","1":"Lightly toasted","2":"Toasty","3":"Roasty","4":"Deeply roasted"},"type":"score"}}',
+    ) as Record<string, unknown>;
+    const roast = (answer: Record<string, unknown>) =>
+      decider(
+        transport({ status: 200, body: { answers: { roast: answer } } }).fetch,
+      ).decide(ROAST);
+    const live = LIVE.roast as Record<string, unknown>;
+
+    it("reads a live answer: the wire score is the weighted mean, the value its argmax", async () => {
+      const { fetch } = transport({ status: 200, body: { answers: LIVE } });
+      const response = await decider(fetch).decide(ROAST);
+      expect(response.answers.roast).toEqual({
+        type: "score",
+        value: 3,
+        expected: 3.0503,
+        probabilities: [0.0055, 0.0341, 0.1507, 0.5239, 0.2858],
+        confidence: 0.5239,
+      });
+    });
+
+    it("a tie goes to the lower level", async () => {
+      const response = await roast({
+        ...live,
+        score: 2,
+        probabilities: { "0": 0, "1": 0.4, "2": 0.2, "3": 0.4, "4": 0 },
+      });
+      expect(response.answers.roast).toMatchObject({ value: 1, expected: 2 });
+    });
+
+    it("a score outside [0, levels - 1] is malformed", async () => {
+      await expect(roast({ ...live, score: 4.01 })).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      await expect(roast({ ...live, score: -0.01 })).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+    });
+
+    it("a score with no probabilities is malformed, not level 0", async () => {
+      const { probabilities: _, ...bare } = live;
+      await expect(roast(bare)).rejects.toBeInstanceOf(ConflictError);
+    });
   });
 
   it("a prompt_feedback.block_reason raises the blocked-prompt error", async () => {
