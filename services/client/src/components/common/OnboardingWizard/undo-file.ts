@@ -54,14 +54,20 @@ export const filedBottleOf = (context: {
  * ({@link undoFiledBottle}), then the draft goes back on To finish
  * (`reopenDraft`). A bottle that stays in leaves the draft finished; a draft
  * that does not come back is an error naming what did happen.
+ *
+ * A +1 closes its session fire-and-forget (`closeOnboarding`). Undo waits for
+ * that close to settle (`closeSettled`, which never rejects) before the
+ * reopen, so a close that lands late cannot re-close the draft.
  */
 export const undoFinish = async (
   remove: RemoveFromCellar,
   reopen: ReopenDraft,
   filed: FiledBottle,
+  closeSettled: (onboardingId: string) => Promise<void> = async () => {},
 ): Promise<void> => {
   await undoFiledBottle(remove, filed);
   if (filed.draftId === undefined) return;
+  await closeSettled(filed.draftId).catch(() => undefined);
   const reopened = unwrapResult(
     (await reopen({ onboardingId: filed.draftId })).data?.reopenDraft,
     "ItemOnboarding",

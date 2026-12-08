@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { closeSettled, sendClose } from "./actors/closeOnboarding";
 import {
   type FiledBottle,
   filedBottleOf,
@@ -160,6 +161,76 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
       }),
       /bottle is out, but the draft did not come back/,
     );
+  });
+
+  // The +1 path closes the session fire-and-forget; the server's
+  // closeAsMatched turns a NEEDS_DETAILS draft MATCHED whenever it arrives.
+  const server = () => {
+    const state = { status: "NEEDS_DETAILS" };
+    let land: () => void = () => {};
+    const client = {
+      mutation: () => ({
+        toPromise: () =>
+          new Promise((resolve) => {
+            land = () => {
+              state.status = "MATCHED";
+              resolve({
+                data: {
+                  closeItemOnboarding: {
+                    __typename: "ItemOnboarding",
+                    id: "draft-1",
+                    status: "MATCHED",
+                  },
+                },
+              });
+            };
+          }),
+      }),
+    } as never;
+    const reopen: ReopenDraft = async ({ onboardingId }) => {
+      state.status = "NEEDS_DETAILS";
+      return {
+        data: {
+          reopenDraft: {
+            __typename: "ItemOnboarding",
+            id: onboardingId,
+            status: "NEEDS_DETAILS",
+          },
+        } as never,
+      };
+    };
+    return { state, client, reopen, land: () => land() };
+  };
+  const draftBottle: FiledBottle = {
+    cellarId: "c",
+    cellarItemId: "b",
+    draftId: "draft-1",
+  };
+
+  test("a +1's close that lands after Undo starts cannot re-close the draft", async () => {
+    const { state, client, reopen, land } = server();
+    const { remove } = stub();
+    void sendClose(client, "draft-1");
+    const undone = undoFinish(remove, reopen, draftBottle, closeSettled);
+    // Undo is waiting on the close: nothing reopened yet.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(state.status, "NEEDS_DETAILS");
+    land();
+    await undone;
+    assert.equal(state.status, "NEEDS_DETAILS");
+  });
+
+  test("a close that fails is waited for and then ignored", async () => {
+    const { remove } = stub();
+    const { reopen, sent } = reopenStub();
+    const failing = {
+      mutation: () => ({
+        toPromise: () => Promise.reject(new Error("offline")),
+      }),
+    } as never;
+    void sendClose(failing, "draft-1");
+    await undoFinish(remove, reopen, draftBottle, closeSettled);
+    assert.deepEqual(sent, ["draft-1"]);
   });
 });
 

@@ -82,6 +82,7 @@ import {
 import { feedback } from "@/lib/feedback";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
+import { closeSettled } from "./actors/closeOnboarding";
 import {
   emptyDefaults,
   finishedHref,
@@ -242,6 +243,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           (variables) => removeFromCellar(variables),
           (variables) => reopenDraft(variables),
           filed.bottle,
+          closeSettled,
         );
         feedback("success");
         notify(
