@@ -24,7 +24,7 @@ import {
 } from "../icons";
 import { LabelPlate } from "../LabelPlate";
 import { HERO_DISC, InsetSection, ListRow, PageHero } from "../Page";
-import { ActivityItem, ActivityName } from "../parts/ActivityItem";
+import { ActivityList, ActivityRow } from "../parts/ActivityItem";
 import { BandSheet } from "../parts/BandSheet";
 import { CellarTile } from "../parts/CellarTile";
 import { Histogram, TrendChart } from "../parts/Chart";
@@ -114,6 +114,7 @@ export function PartsGallery() {
         <Row label="Solid, outlined, quiet, danger">
           <Button>Save</Button>
           <Button variant="outline">Check in</Button>
+          <Button variant="quiet-outline">Clear</Button>
           <Button variant="quiet">Undo</Button>
           <Button variant="quiet-muted">Finish later</Button>
           <Button variant="destructive">Delete</Button>
@@ -186,6 +187,15 @@ export function PartsGallery() {
           options={[
             { value: "grid", label: "Grid" },
             { value: "list", label: "List" },
+          ]}
+          value={view}
+          onValueChange={setView}
+        />
+        <SegmentedControl
+          aria-label="Show"
+          options={[
+            { value: "grid", label: "Open", count: 20 },
+            { value: "list", label: "Finished", count: 12 },
           ]}
           value={view}
           onValueChange={setView}
@@ -485,27 +495,31 @@ export function PartsGallery() {
           rating={4.3}
           ratingCount={17}
         />
-        <ActivityItem
-          who="Maya Chen"
-          sentence={
-            <>
-              <ActivityName>Maya Chen</ActivityName> rated{" "}
-              <ActivityName>Orval</ActivityName> 4.5
-            </>
-          }
-          detail="Dry, a little funk."
-          time="2h"
-        />
-        <ActivityItem
-          who="Omar Haddad"
-          sentence={
-            <>
-              <ActivityName>Omar Haddad</ActivityName> checked in at{" "}
-              <ActivityName>Lakeside Tap House</ActivityName>
-            </>
-          }
-          time="Yesterday"
-        />
+        <ActivityList>
+          <li>
+            <ActivityRow
+              thumb={<BeerGlyph aria-hidden className="size-7 text-glyph" />}
+              badge={<Star aria-hidden />}
+              eyebrow="Maya Chen rated"
+              title="Orval"
+              meta={
+                <>
+                  <Stars value={4.5} />
+                  <span>2h</span>
+                </>
+              }
+            />
+          </li>
+          <li>
+            <ActivityRow
+              thumb={<CoffeeGlyph aria-hidden className="size-7 text-glyph" />}
+              badge={<Check aria-hidden />}
+              eyebrow="Omar Haddad checked in"
+              title="Lakeside Tap House"
+              meta="Yesterday"
+            />
+          </li>
+        </ActivityList>
         <InsetSection label="Settings">
           <ListRow
             leading={<UserAvatar displayName="Test" size="md" />}

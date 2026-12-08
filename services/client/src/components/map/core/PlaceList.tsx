@@ -4,8 +4,8 @@ import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronRight,
   ICON_STROKE,
-  NoResults,
   Place as PlaceGlyph,
+  Search,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { pressFeedback } from "@/components/app/overlays/press";
@@ -175,21 +175,28 @@ export function PlaceList({
           <EmptyState
             illustration={
               <EmptyDisc>
-                <NoResults aria-hidden strokeWidth={ICON_STROKE} />
+                <Search aria-hidden strokeWidth={ICON_STROKE} />
               </EmptyDisc>
             }
             title={`No place called “${query}”`}
             action={
               <div className="flex flex-col items-center gap-2">
                 <Button onClick={onAddPlace}>Add a place</Button>
-                <Button variant="quiet" asChild>
+                {/* F-69 (FI3-27): a way out, drawn in ink with an ink-3
+                    chevron (Map search-none), not a teal action. */}
+                <Button variant="quiet" asChild className="gap-1 text-ink">
                   <a
+                    data-slot="map-search-google"
                     href={googleMapsSearchHref(query)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     Search Google Maps
-                    <ChevronRight aria-hidden strokeWidth={ICON_STROKE} />
+                    <ChevronRight
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="text-ink-3"
+                    />
                   </a>
                 </Button>
                 {!globalSearch && (
@@ -294,7 +301,12 @@ export function PlaceList({
         ),
       )}
       {clustered > 0 && (
-        <p data-slot="map-list-clustered" className="t-cap m-0 text-ink-2">
+        // F-68 (FI3-13): the line stays whole at the foot of the dock's
+        // scroll, over the cut row, never sliced at the dock's edge.
+        <p
+          data-slot="map-list-clustered"
+          className="t-cap sticky bottom-0 m-0 border-hair border-t bg-surface-1 py-2 text-ink-2"
+        >
           {clusteredWords(clustered, places.length)}
         </p>
       )}

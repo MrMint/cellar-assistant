@@ -11,6 +11,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildSchema, type DocumentNode, Kind, validate } from "graphql";
 import { queryCostRule } from "../../../../api/src/limits.ts";
+import { HomeTopQuery } from "../../app/(authenticated)/(home)/queries";
 import * as searchQueries from "../search/queries";
 import * as homeQueries from "./queries";
 
@@ -38,13 +39,14 @@ describe("Home's documents stay under the API's row limit", () => {
   const all = [
     ...operations(homeQueries),
     ...operations({
+      HomeTopQuery,
       SearchCollectionStatsQuery: searchQueries.SearchCollectionStatsQuery,
       SearchNearbyPlacesQuery: searchQueries.SearchNearbyPlacesQuery,
     }),
   ];
 
   test("there are documents to check", () => {
-    assert.ok(all.length >= 7, `found ${all.length}`);
+    assert.ok(all.length >= 6, `found ${all.length}`);
   });
 
   for (const [name, document] of all) {

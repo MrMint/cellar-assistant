@@ -187,7 +187,7 @@ type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { CaptureSurface } = await import("./CaptureSurface");
-const { MenuCapture } = await import("./MenuCapture");
+const { MenuCapture, MENU_SCOPE_CLASS } = await import("./MenuCapture");
 const { RecipeCapture } = await import("./RecipeCapture");
 const { photoHandoff } = await import("@/lib/capture/photo-handoff");
 const { CAPTURE_PREFS_KEY, readCapturePrefs } = await import(
@@ -581,5 +581,22 @@ describe("a cellar's own add page (FI1-17)", () => {
     assert.equal(checkedMode(), "Label");
     assert.equal(document.querySelector('[aria-haspopup="listbox"]'), null);
     assert.match(document.body.textContent ?? "", /Home Cellar/);
+  });
+});
+
+describe("MenuCapture with a preset place (H5-79, F-24)", () => {
+  test("a place carried in is settled: no 'At …?' question, Change still offered", async () => {
+    await render(<MenuCapture place={{ id: "preset", name: "Corner Bar" }} />);
+    await settle();
+    const card =
+      document.querySelector('[data-slot="menu-place"]')?.textContent ?? "";
+    assert.match(card, /At Corner Bar/);
+    assert.doesNotMatch(card, /\?/);
+    assert.match(card, /Change/);
+  });
+
+  test("the viewfinder is full-bleed: the scope adds no side padding back", () => {
+    assert.match(MENU_SCOPE_CLASS, /-mx-4/);
+    assert.doesNotMatch(MENU_SCOPE_CLASS, /\bpx-/);
   });
 });

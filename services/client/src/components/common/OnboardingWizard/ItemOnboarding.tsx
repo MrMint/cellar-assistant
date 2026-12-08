@@ -36,7 +36,7 @@ import {
 import { captureDrafts } from "@/components/capture/drafts";
 import { CaptureFileUrlQuery } from "@/components/capture/queries";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
-import { addNew, isSureNew } from "@/components/capture/which-one/add-new";
+import { addNew } from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { ContextChip } from "@/components/capture/which-one/ContextChip";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
@@ -99,6 +99,7 @@ import { MatchList } from "./MatchList";
 import { OnboardingMachine } from "./machines";
 import { OnboardingItemForm } from "./OnboardingItemForm";
 import { SaveDraftMutation } from "./queries";
+import { stripAskOf } from "./strip-ask";
 import { type FiledBottle, filedBottleOf, undoFiledBottle } from "./undo-file";
 
 export type ItemOnboardingProps = {
@@ -179,6 +180,11 @@ type VisitEntry = StripEntry & {
   defaults?: OnboardingDefaults;
   /** New: its draft save (To finish lists it as New), awaited before Add new. */
   saved?: Promise<unknown>;
+  /**
+   * F-26: a read short of sure, in a known kind: Finish opens its draft form
+   * (not the kind sheet), once the draft is saved.
+   */
+  opensForm?: boolean;
 };
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
@@ -330,6 +336,23 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [navigate, pathname],
   );
+  // The strip's and the Photos sheet's Finish: the ask's sheet, or, for a
+  // read short of sure in a known kind (F-26), its draft form, once saved.
+  const finishEntry = useCallback(
+    (entry: VisitEntry) => {
+      if (!entry.opensForm) {
+        setAsking(entry);
+        return;
+      }
+      void (entry.saved ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() => {
+          replaceEntry(entry.id, () => null);
+          resumeDraft(entry.id, entry.itemType);
+        });
+    },
+    [replaceEntry, resumeDraft],
+  );
   // `Done` (and X) with asks open: they wait in To finish, and it says so.
   const leave = useCallback(
     (cellarId: string | undefined) => {
@@ -357,7 +380,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       <CaptureStrip
         entries={entries}
         onOpenPhotos={() => setPhotosOpen(true)}
-        onFinish={(entry) => setAsking(entry as VisitEntry)}
+        onFinish={(entry) => finishEntry(entry as VisitEntry)}
         onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
         onUndo={(entry) => void undoEntry(entry as VisitEntry)}
       />
@@ -390,7 +413,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         entries={entries}
         onFinish={(entry) => {
           setPhotosOpen(false);
-          setAsking(entry as VisitEntry);
+          finishEntry(entry as VisitEntry);
         }}
         onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
         onUndo={(entry) => void undoEntry(entry as VisitEntry)}
@@ -410,6 +433,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           cellarId={asking.cellarId ?? null}
           cellarName={asking.cellarName}
           photo={asking.photo}
+          read={{
+            ...(asking.maker === undefined ? {} : { maker: asking.maker }),
+            ...(asking.name === undefined ? {} : { name: asking.name }),
+          }}
           onAdded={(filed) =>
             replaceEntry(asking.id, (entry) => ({
               ...entry,
@@ -814,7 +841,7 @@ const ItemOnboardingRun = ({
     const values = context.defaults?.values;
     const name = values?.name.trim() || undefined;
     const maker = context.defaults?.brandName.trim() || undefined;
-    feedback(status === "failed" ? "refuse" : "press");
+    // C-4: no feedback when a read arrives; only a touch gets one.
     onResult?.({
       id: context.itemOnboardingId,
       status,
@@ -860,16 +887,13 @@ const ItemOnboardingRun = ({
     onRestart,
   ]);
 
-  // ADD-39 (RA-2): a sure read of something the catalog does not hold goes
-  // onto the strip as `New · <kind> · <maker>` with one tap, `Add new`; no
-  // form. Its draft is saved so that, unanswered, it waits in To finish.
-  const newOnce = useRef(false);
-  useEffect(() => {
-    if (!state.matches("form") || newOnce.current) return;
-    const { defaults } = context;
-    if (
-      defaults === undefined ||
-      !isSureNew({
+  // F-26 (FR-6): a read shot here never opens the form by itself. A sure
+  // read the catalog does not hold goes onto the strip as `New · <kind> ·
+  // <maker>` with one tap, `Add new` (ADD-39); anything less is an ask whose
+  // Finish opens the draft form. Either way its draft is saved so that,
+  // unanswered, it waits in To finish.
+  const stripAsk = state.matches("form")
+    ? stripAskOf({
         shotHere: shotFromCamera && !context.resumed,
         labelSent: context.labelSent,
         confidence: context.confidence,
@@ -878,11 +902,14 @@ const ItemOnboardingRun = ({
           context.catalogMatch !== undefined ||
           context.declinedMatch !== undefined,
         itemType,
-        defaults,
+        defaults: context.defaults,
       })
-    ) {
-      return;
-    }
+    : null;
+  const newOnce = useRef(false);
+  useEffect(() => {
+    if (stripAsk === null || newOnce.current) return;
+    const { defaults } = context;
+    if (defaults === undefined) return;
     newOnce.current = true;
     const name = defaults.values.name.trim();
     const maker = defaults.brandName.trim() || undefined;
@@ -898,13 +925,15 @@ const ItemOnboardingRun = ({
     });
     // Unsaved, it is still on the strip; `Add new` reports its own refusal.
     saved.catch(() => undefined);
-    feedback("press");
+    // C-4: no feedback here; a read arriving is not a touch, and the strip
+    // entry appearing is the signal.
     onResult?.({
       id: context.itemOnboardingId,
-      status: "new",
-      name,
+      // `check` asks `What is it?` in its known kind: Finish opens the form.
+      status: stripAsk === "new" ? "new" : "what",
+      ...(name === "" ? {} : { name }),
       itemType,
-      defaults,
+      ...(stripAsk === "new" ? { defaults } : { opensForm: true }),
       saved,
       ...(maker === undefined ? {} : { maker }),
       ...(context.displayImageDataUrl === undefined
@@ -915,16 +944,7 @@ const ItemOnboardingRun = ({
         : { cellarId: context.cellarId, cellarName }),
     });
     onRestart();
-  }, [
-    state,
-    context,
-    shotFromCamera,
-    itemType,
-    cellarName,
-    saveDraft,
-    onResult,
-    onRestart,
-  ]);
+  }, [stripAsk, context, itemType, cellarName, saveDraft, onResult, onRestart]);
 
   // `Done` (R8 §5): a plain button in the shoot row's last slot, from the
   // first photo on; it leaves for where the bottles went.
@@ -1228,7 +1248,7 @@ const ItemOnboardingRun = ({
         />
       )}
 
-      {state.matches("form") && (
+      {state.matches("form") && stripAsk === null && (
         <div data-slot="draft-card" className="flex flex-col gap-4">
           <div className="flex max-w-[600px] items-center gap-3">
             {labelPhoto !== undefined && (
@@ -1395,6 +1415,11 @@ const ItemOnboardingRun = ({
           cellarId={context.cellarId ?? null}
           cellarName={cellarName}
           photo={labelPhoto}
+          read={{
+            itemType,
+            maker: context.defaults?.brandName.trim() || undefined,
+            name: context.defaults?.values.name.trim() || undefined,
+          }}
           onAdded={(filed) => {
             answered.current = true;
             navigate.push(
