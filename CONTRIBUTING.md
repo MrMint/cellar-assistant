@@ -22,7 +22,7 @@ bun run dev              # the Next dev server, in its own terminal
 If anything looks wrong, `bun run dev:doctor` names every known silent failure
 mode, and `bun run dev:doctor --fix` repairs the ones it can.
 
-Two prerequisites are exact, not approximate: **Node 26.13.1** (`.nvmrc`) and
+Two prerequisites are exact, not approximate: **Node 26.14.0** (`.nvmrc`) and
 **Bun 1.4.5** (`packageManager`). A mismatched Node is the single most common
 cause of a red test suite that looks like real failures — some tests run
 TypeScript through Node's native type stripping and fail as ordinary assertion
