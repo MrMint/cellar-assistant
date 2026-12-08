@@ -40,9 +40,16 @@ import { addNew, isSureNew } from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { ContextChip } from "@/components/capture/which-one/ContextChip";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
+import {
+  nextToSend,
+  sendEvents,
+  shouldWait,
+  type Waiting,
+  waitingEntry,
+} from "@/components/capture/which-one/offline-queue";
 import { PhotosSheet } from "@/components/capture/which-one/PhotosSheet";
-import { quickAddWords } from "@/components/capture/which-one/quick-add";
 import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
+import { quickAddWords } from "@/components/capture/which-one/quick-add";
 import {
   isToFinish,
   type StripEntry,
@@ -57,6 +64,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useOnHide } from "@/hooks/useOnHide";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
@@ -290,6 +298,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [confirmOnboarding, replaceEntry],
   );
+  // ADD-53: offline, the shutter stays live and each label shot waits on
+  // the strip; back online, they are sent one at a time, as they were shot.
+  const online = useOnlineStatus();
+  const queued = nextToSend(entries, online);
+  const takeQueued = useCallback(
+    (id: string) => replaceEntry(id, () => null),
+    [replaceEntry],
+  );
   const [resumeId, setResumeId] = useState(() => draftIdFrom(props.resumeId));
   // H5-67: the `Into <cellar> ×` chip's ×, for this visit: the next runs
   // open on the remembered cellar, not the one ＋ carried.
@@ -364,6 +380,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onLeave={leave}
         onResult={(entry) => setEntries((before) => [...before, entry])}
         onUndoFiled={undoFiled}
+        online={online}
+        queued={queued}
+        onTakeQueued={takeQueued}
       />
       <PhotosSheet
         open={photosOpen}
@@ -456,8 +475,17 @@ const ItemOnboardingRun = ({
   onClearPlace,
   onClearInto,
   retryFileId,
+  online = true,
+  queued,
+  onTakeQueued,
 }: ItemOnboardingProps & {
   onRestart: () => void;
+  /** ADD-53: the browser's connection; offline, a label shot waits. */
+  online?: boolean;
+  /** Online again: the first shot waiting, for this run to send. */
+  queued?: Waiting;
+  /** This run took `queued`: off the strip, it reads here now. */
+  onTakeQueued?: (id: string) => void;
   /** The `Into <cellar> ×` chip's ×. */
   onClearInto?: () => void;
   /** The capture strip, on the viewfinder from the first photo on. */
@@ -575,6 +603,23 @@ const ItemOnboardingRun = ({
       declinedItemIds,
       fromCard,
     }: OnboardingResult) => {
+      // ADD-53: offline, the label waits on the strip and the shutter
+      // stays live (a fresh run), with the kind and cellar shot for.
+      if (
+        frontLabelDataUrl !== undefined &&
+        shouldWait(online, { frontLabelDataUrl, existingItemId, barcode })
+      ) {
+        feedback("press");
+        onResult?.(
+          waitingEntry({
+            photo: frontLabelDataUrl,
+            itemType: context.itemType,
+            cellarId: context.cellarId,
+          }),
+        );
+        onRestart();
+        return;
+      }
       rememberCapturePrefs({ mode: "bottle", itemType: context.itemType });
       cardShot.current = fromCard === true;
       send({
@@ -588,8 +633,19 @@ const ItemOnboardingRun = ({
         declinedItemIds,
       });
     },
-    [send, context.itemType],
+    [send, context.itemType, context.cellarId, online, onResult, onRestart],
   );
+
+  // ADD-53: back online, a run at the camera sends the first waiting shot
+  // as it was shot (its kind, its cellar), then the next run the next.
+  const sentQueued = useRef(false);
+  useEffect(() => {
+    if (queued === undefined || !atCamera || sentQueued.current) return;
+    sentQueued.current = true;
+    onTakeQueued?.(queued.id);
+    for (const event of sendEvents(queued)) send(event);
+    handleOnComplete({ frontLabelDataUrl: queued.photo });
+  }, [queued, atCamera, onTakeQueued, send, handleOnComplete]);
 
   // "Keep going in the background" (X05), offered once the read has run
   // BACKGROUND_AFTER_MS from the shutter.
@@ -1025,23 +1081,23 @@ const ItemOnboardingRun = ({
     ) : contextCellar !== undefined ? (
       <ContextChip kind="into" name={contextCellar.name} onClear={clearInto} />
     ) : showCellarPicker ? (
-    <CellarPicker
-      cellars={cellars ?? []}
-      value={context.cellarId ?? null}
-      onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
-      leaveWarning={
-        state.matches("form")
-          ? "What you've typed isn't saved. Finish later keeps it in To finish."
-          : undefined
-      }
-    />
-  ) : cellarName !== undefined ? (
-    `Add to ${cellarName}`
-  ) : chooseType ? (
-    "Add a bottle"
-  ) : (
-    `Add ${typeLabel.toLowerCase()}`
-  );
+      <CellarPicker
+        cellars={cellars ?? []}
+        value={context.cellarId ?? null}
+        onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
+        leaveWarning={
+          state.matches("form")
+            ? "What you've typed isn't saved. Finish later keeps it in To finish."
+            : undefined
+        }
+      />
+    ) : cellarName !== undefined ? (
+      `Add to ${cellarName}`
+    ) : chooseType ? (
+      "Add a bottle"
+    ) : (
+      `Add ${typeLabel.toLowerCase()}`
+    );
   const framing = state.value === "wizard";
 
   return (

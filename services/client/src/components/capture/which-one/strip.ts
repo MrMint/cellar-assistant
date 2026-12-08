@@ -16,6 +16,7 @@ export type StripStatus =
   | "new"
   | "failed"
   | "reading"
+  | "waiting"
   | "added";
 
 export type StripEntry = {
@@ -47,6 +48,7 @@ const RANK: Record<StripStatus, number> = {
   new: 0,
   failed: 0,
   reading: 1,
+  waiting: 1,
   added: 2,
 };
 
@@ -69,25 +71,29 @@ export const stripOrder = (
 const counted = (entries: readonly StripEntry[]) => ({
   toFinish: entries.filter(isToFinish).length,
   reading: entries.filter((entry) => entry.status === "reading").length,
+  waiting: entries.filter((entry) => entry.status === "waiting").length,
   added: entries.filter((entry) => entry.status === "added").length,
 });
 
 /**
- * The strip's one sum: `2 to finish`, else `n reading`, else `n added`. A
- * photo still reading is never counted as to finish.
+ * The strip's one sum: `2 to finish`, else `n waiting` (offline, ADD-53),
+ * else `n reading`, else `n added`. A photo still reading or waiting to send
+ * is never counted as to finish.
  */
 export const stripSum = (entries: readonly StripEntry[]): string => {
-  const { toFinish, reading, added } = counted(entries);
+  const { toFinish, reading, waiting, added } = counted(entries);
   if (toFinish > 0) return `${toFinish} to finish`;
+  if (waiting > 0) return `${waiting} waiting`;
   if (reading > 0) return `${reading} reading`;
   return `${added} added`;
 };
 
 /** The Photos sheet's count line: `2 to finish · 2 reading · 2 added`. */
 export const countLine = (entries: readonly StripEntry[]): string => {
-  const { toFinish, reading, added } = counted(entries);
+  const { toFinish, reading, waiting, added } = counted(entries);
   return [
     toFinish > 0 ? `${toFinish} to finish` : null,
+    waiting > 0 ? `${waiting} waiting` : null,
     reading > 0 ? `${reading} reading` : null,
     added > 0 ? `${added} added` : null,
   ]
@@ -101,6 +107,7 @@ export const STATUS_WORD: Record<StripStatus, string> = {
   new: "New",
   failed: "Failed",
   reading: "Reading",
+  waiting: "Waiting",
   added: "Added",
 };
 
@@ -155,6 +162,8 @@ export const leadLine = (entry: StripEntry): LeadLine => {
       return { name: null, status: "Too blurry to read", action: null };
     case "reading":
       return { name: null, status: "Reading the label", action: null };
+    case "waiting":
+      return { name: null, status: "Waiting to send · Offline", action: null };
   }
 };
 
