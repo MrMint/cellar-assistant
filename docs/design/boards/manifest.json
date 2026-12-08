@@ -137,7 +137,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": ["camera notfound", "tap Turn on the camera"]
+      "setup": ["camera notfound"]
     },
     {
       "board": "Capture-Camera",
@@ -146,7 +146,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": ["camera notreadable", "tap Turn on the camera"]
+      "setup": ["camera notreadable"]
     },
     {
       "board": "Capture-Camera",
@@ -361,7 +361,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": ["tap Turn on the camera"]
+      "setup": ["ai off"]
     },
     {
       "board": "Add-bottle",
@@ -371,7 +371,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4",
-      "setup": ["tap Turn on the camera"]
+      "setup": ["camera notfound"]
     },
     {
       "board": "Add-bottle",
@@ -415,7 +415,7 @@
       "board": "Add-bottle",
       "step": "check-details",
       "prop": "start",
-      "route": "/add/wines",
+      "route": "/cellars/{cellar:me/Garage Beer Fridge}/beers/{item:Boon Oude Geuze Mariage Parfait}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "add"
@@ -507,10 +507,11 @@
       "board": "Add-bottle",
       "step": "check-details-scrolled",
       "prop": "start",
-      "route": "/add/wines",
+      "route": "/cellars/{cellar:me/Garage Beer Fridge}/beers/{item:Boon Oude Geuze Mariage Parfait}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["scroll ~bottle"]
     },
     {
       "board": "Add-bottle",
@@ -1031,7 +1032,8 @@
       "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E1"
+      "owner": "E1",
+      "user": "newcomer"
     },
     {
       "board": "Cellars-Bottles",

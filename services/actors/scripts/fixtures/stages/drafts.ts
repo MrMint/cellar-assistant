@@ -7,20 +7,23 @@
  * - `UNFINISHED`: `ridgeline` and `fogline`, drafts set aside with Finish later.
  * - `UNKNOWN_KIND`: `mystery`, a saved draft whose label read found fields but named no kind.
  * - `FAILED_PHOTO`: `smudged`, a label read that failed on a photo never retried (L26).
- * - `WHICH_ONE` is not produced: no candidate-match store exists yet (5B's J-24).
+ * - `WHICH_ONE`: `arcos`, a label read that matched two tequilas (MC-whichone, L66): a `COMPLETED`
+ *   onboarding whose `defaults.catalogCandidates` names both, with its front photo. The two
+ *   tequilas are catalogue items test2@test.com added with no cellar, so neither is test's bottle.
  * Ids are hashed from stable keys, so a second run keeps them. Every write is through the API but
- * two, each a state only a model reaches, written to Postgres directly: `mystery`'s read
- * (`defaults`, with no `labelItemType` in `raw_defaults`), and `smudged`'s failed onboarding row
- * (its photo is uploaded through the API). The starter cellar is read from Postgres.
+ * three, each a state only a model reaches, written to Postgres directly: `mystery`'s read
+ * (`defaults`, with no `labelItemType` in `raw_defaults`), `smudged`'s failed onboarding row and
+ * `arcos`'s completed read with its candidates (their photos are uploaded through the API). The starter cellar is read from Postgres.
  */
-import { fixtureId, gql, run } from "../lib/api.ts";
+import { CATALOG_CANDIDATES_KEY } from "@cellar-assistant/contracts";
+import { eventually, fixtureId, gql, run } from "../lib/api.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import type { StageInfo } from "../types.ts";
 import { blankPng } from "./recast.ts";
 
 export const stage = {
   name: "drafts",
-  line: "To finish rows: saved drafts, an unknown kind and a failed photo on test@test.com, a draft on test2@test.com",
+  line: "To finish rows: saved drafts, an unknown kind, a failed photo and a Which one? read on test@test.com, a draft on test2@test.com",
   users: [
     { key: "test", email: "test@test.com" },
     { key: "test2", email: "test2@test.com" },
@@ -60,6 +63,15 @@ const VERIFY_UPLOAD = gql`
     verifyUpload(fileId: $fileId) {
       __typename
       ... on File { id }
+      ... on Error { message }
+    }
+  }
+`;
+
+const CONFIRM_ITEM_ONBOARDING = gql`
+  mutation FixtureConfirmItemOnboarding($onboardingId: ID!, $input: ConfirmItemOnboardingInput!) {
+    confirmItemOnboarding(onboardingId: $onboardingId, input: $input) {
+      __typename
       ... on Error { message }
     }
   }
@@ -123,6 +135,32 @@ async function writeRead(id: string, read: unknown): Promise<void> {
   `);
 }
 
+/** A label photo uploaded and verified through the API, as the camera leaves one; its file id. */
+async function uploadLabel(email: string, key: string): Promise<string> {
+  const fileId = fixtureId(`file:${key}`);
+  if (
+    await exists(
+      sql`select 1 from files where id = ${fileId}::uuid and verified_at is not null`,
+    )
+  )
+    return fileId;
+  const target = await run(
+    email,
+    CREATE_UPLOAD_TARGET,
+    { fileId, input: { kind: "label-front", contentType: "image/png" } },
+    "UploadTarget",
+  );
+  const put = await fetch(String(target?.uploadUrl), {
+    method: "PUT",
+    headers: { "content-type": "image/png" },
+    body: new Uint8Array(blankPng()),
+  });
+  if (!put.ok)
+    throw new Error(`label photo PUT: ${put.status} ${await put.text()}`);
+  await run(email, VERIFY_UPLOAD, { fileId }, "File");
+  return fileId;
+}
+
 async function failedRead(f: (typeof FAILED_READS)[number]): Promise<void> {
   const id = fixtureId(`draft-failed:${f.key}`);
   if (
@@ -132,32 +170,120 @@ async function failedRead(f: (typeof FAILED_READS)[number]): Promise<void> {
     return;
   }
   const owner = await userIdFor(f.email, "run `bun run dev:seed` first");
-  const fileId = fixtureId(`file:${f.key}`);
-  if (
-    !(await exists(
-      sql`select 1 from files where id = ${fileId}::uuid and verified_at is not null`,
-    ))
-  ) {
-    const target = await run(
-      f.email,
-      CREATE_UPLOAD_TARGET,
-      { fileId, input: { kind: "label-front", contentType: "image/png" } },
-      "UploadTarget",
-    );
-    const put = await fetch(String(target?.uploadUrl), {
-      method: "PUT",
-      headers: { "content-type": "image/png" },
-      body: new Uint8Array(blankPng()),
-    });
-    if (!put.ok)
-      throw new Error(`label photo PUT: ${put.status} ${await put.text()}`);
-    await run(f.email, VERIFY_UPLOAD, { fileId }, "File");
-  }
+  const fileId = await uploadLabel(f.email, f.key);
   await db().execute(sql`
     insert into item_onboardings (id, user_id, item_type, status, front_label_image_id)
     values (${id}::uuid, ${owner}::uuid, ${f.type}, 'FAILED', ${fileId}::uuid)
   `);
   console.log(`[drafts] failed read ${f.key}`);
+}
+
+/**
+ * `WHICH_ONE` (MC-whichone, Capture-Camera `needs-you`): a read of a tequila label that matched
+ * two catalogue tequilas of one maker. `adder` adds the look-alikes to the catalogue (no cellar);
+ * `email` owns the read, aimed at its starter cellar.
+ */
+export const WHICH_ONE = {
+  key: "test:arcos",
+  email: "test@test.com",
+  adder: "test2@test.com",
+  type: "SPIRIT",
+  read: {
+    name: "Los Arcos Tequila",
+    brandName: "Hacienda Los Arcos",
+    country: "MEXICO",
+    fieldConfidence: { name: "check" },
+  },
+  candidates: [
+    {
+      key: "arcos-blanco",
+      name: "Los Arcos Blanco Tequila",
+      confidence: 0.82,
+    },
+    {
+      key: "arcos-reposado",
+      name: "Los Arcos Reposado Tequila",
+      confidence: 0.74,
+    },
+  ],
+} as const;
+
+/** The read's `defaults` as `ItemOnboardingActor` stores a match: the read plus its candidates. */
+export function whichOneDefaults(
+  ids: readonly string[],
+): Record<string, unknown> {
+  return {
+    ...WHICH_ONE.read,
+    [CATALOG_CANDIDATES_KEY]: WHICH_ONE.candidates.map((c, i) => ({
+      type: WHICH_ONE.type,
+      id: ids[i],
+      confidence: c.confidence,
+    })),
+  };
+}
+
+async function catalogTequila(
+  c: (typeof WHICH_ONE.candidates)[number],
+): Promise<string> {
+  const itemId = fixtureId(`item:${c.key}`);
+  const there = () =>
+    exists(sql`select 1 from spirits where id = ${itemId}::uuid`);
+  if (await there()) return itemId;
+  const draftId = fixtureId(`draft-item:${c.key}`);
+  await run(
+    WHICH_ONE.adder,
+    OPEN_ITEM_DRAFT,
+    { draftId, type: WHICH_ONE.type },
+    "ItemOnboarding",
+  );
+  await run(
+    WHICH_ONE.adder,
+    CONFIRM_ITEM_ONBOARDING,
+    {
+      onboardingId: draftId,
+      input: {
+        itemId,
+        name: c.name,
+        country: WHICH_ONE.read.country,
+        brandName: WHICH_ONE.read.brandName,
+        attributes: { spiritType: "TEQUILA", alcoholContentPercentage: 40 },
+      },
+    },
+    "ConfirmedItemOnboarding",
+  );
+  await eventually(there, `item ${c.name}`);
+  return itemId;
+}
+
+async function whichOne(): Promise<void> {
+  const id = fixtureId(`draft-which:${WHICH_ONE.key}`);
+  if (
+    await exists(sql`select 1 from item_onboardings where id = ${id}::uuid`)
+  ) {
+    console.log(`[drafts] ${WHICH_ONE.key} already there`);
+    return;
+  }
+  const ids: string[] = [];
+  for (const c of WHICH_ONE.candidates) ids.push(await catalogTequila(c));
+  const owner = await userIdFor(
+    WHICH_ONE.email,
+    "run `bun run dev:seed` first",
+  );
+  const cellar = await one<{ id: string }>(
+    sql`select id from cellars where created_by_id = ${owner}::uuid order by created_at limit 1`,
+  );
+  if (cellar === undefined)
+    throw new Error(`${WHICH_ONE.email} has no starter cellar`);
+  const fileId = await uploadLabel(WHICH_ONE.email, WHICH_ONE.key);
+  await db().execute(sql`
+    insert into item_onboardings
+      (id, user_id, item_type, status, front_label_image_id, cellar_id, defaults,
+       display_name, display_maker)
+    values (${id}::uuid, ${owner}::uuid, ${WHICH_ONE.type}, 'COMPLETED', ${fileId}::uuid,
+            ${cellar.id}::uuid, ${JSON.stringify(whichOneDefaults(ids))}::jsonb,
+            ${WHICH_ONE.read.name}, ${WHICH_ONE.read.brandName})
+  `);
+  console.log(`[drafts] which one ${WHICH_ONE.key}: ${ids.length} candidates`);
 }
 
 async function main(): Promise<void> {
@@ -203,6 +329,7 @@ async function main(): Promise<void> {
     console.log(`[drafts] saved ${d.key}`);
   }
   for (const f of FAILED_READS) await failedRead(f);
+  await whichOne();
 }
 
 if (import.meta.main) await runStage("drafts", main);

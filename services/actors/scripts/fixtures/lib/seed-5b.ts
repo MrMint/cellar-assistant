@@ -14,8 +14,8 @@
  *    block asks "Finished it?" (finish-ask).
  */
 import { deflateSync } from "node:zlib";
-import { fixtureId, gql, run } from "./api.ts";
-import { OPENED_BOTTLE, ownCellar } from "./boards-seed.ts";
+import { fixtureId, gql, run, signUp } from "./api.ts";
+import { OPENED_BOTTLE, ownCellar, withGuess } from "./boards-seed.ts";
 import { db, one, sql, userIdFor } from "./db.ts";
 
 /* ── notes ──────────────────────────────────────────────────────────────────────────── */
@@ -338,4 +338,93 @@ export async function seedReadyInsights(email: string): Promise<string> {
   if (done.rows.length !== 1)
     throw new Error(`no list “${PHOTO_LIST}” of ${email}`);
   return PHOTO_LIST;
+}
+
+/* ── A viewer with no cellar (H5-77, Cellars-Bottles nocellar) ──────────────────────────── */
+
+/**
+ * The board's `nocellar` is the item page's Add sheet for someone who keeps no cellar: "No cellar
+ * yet" · "Make a cellar". Sign-up makes a starter cellar, so this account signs up and deletes it
+ * through the API (an empty cellar's delete is the owner's to make).
+ */
+export const NO_CELLAR_VIEWER = {
+  key: "newcomer",
+  email: "nell.newcomer@demo.test",
+  name: "Nell Newcomer",
+} as const;
+
+const DELETE_CELLAR = gql`
+  mutation FixtureDeleteCellar($cellarId: ID!) {
+    deleteCellar(cellarId: $cellarId) {
+      __typename
+      ... on Error { message }
+    }
+  }
+`;
+
+/** H5-77: NO_CELLAR_VIEWER with no cellar of their own and none shared; returns how many it deleted. */
+export async function seedNoCellarViewer(): Promise<number> {
+  await signUp(NO_CELLAR_VIEWER);
+  const id = await userIdFor(NO_CELLAR_VIEWER.email, "sign-up did not land");
+  const owned = await db().execute<{ id: string; n: number }>(sql`
+    select c.id, (select count(*)::int from cellar_items ci where ci.cellar_id = c.id) n
+      from cellars c where c.created_by_id = ${id}::uuid
+  `);
+  for (const c of owned.rows) {
+    if (c.n > 0)
+      throw new Error(`${NO_CELLAR_VIEWER.email}'s cellar ${c.id} holds items`);
+    await run(
+      NO_CELLAR_VIEWER.email,
+      DELETE_CELLAR,
+      { cellarId: c.id },
+      "DeletedCellar",
+    );
+  }
+  const left = await one<{ n: number }>(sql`
+    select count(*)::int n from cellars c
+     where c.created_by_id = ${id}::uuid
+        or exists (select 1 from cellar_owners o where o.cellar_id = c.id and o.user_id = ${id}::uuid)
+  `);
+  if ((left?.n ?? 0) !== 0)
+    throw new Error(
+      `${NO_CELLAR_VIEWER.email} still keeps ${left?.n} cellar(s)`,
+    );
+  return owned.rows.length;
+}
+
+/* ── Check details (H5-75, Add-bottle check-details) ────────────────────────────────────── */
+
+/** The board's check card asks `Style · Geuze` on the item just added: Boon, a beer of `me`'s. */
+export const CHECK_DETAILS_GUESS = {
+  beer: "Boon Oude Geuze Mariage Parfait",
+  field: "style",
+} as const;
+
+/** H5-75: Boon's style as the label read's unconfirmed guess, on its own onboarding (`me`'s). */
+export async function seedCheckDetailsGuess(email: string): Promise<string> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const row = await one<{
+    id: string;
+    defaults: unknown;
+    confirmed: string[];
+  }>(sql`
+    select o.id, o.defaults, o.confirmed_fields as confirmed
+      from beers b join item_onboardings o on o.id = b.item_onboarding_id
+     where b.name = ${CHECK_DETAILS_GUESS.beer} and o.user_id = ${me}::uuid
+     order by b.created_at limit 1
+  `);
+  if (row === undefined)
+    throw new Error(`no ${CHECK_DETAILS_GUESS.beer} onboarded by ${email}`);
+  const next = withGuess(
+    row.defaults,
+    row.confirmed ?? [],
+    CHECK_DETAILS_GUESS.field,
+  );
+  await db().execute(sql`
+    update item_onboardings
+       set defaults = ${JSON.stringify(next.defaults)}::jsonb,
+           confirmed_fields = array_remove(confirmed_fields, ${CHECK_DETAILS_GUESS.field})
+     where id = ${row.id}::uuid
+  `);
+  return CHECK_DETAILS_GUESS.beer;
 }
