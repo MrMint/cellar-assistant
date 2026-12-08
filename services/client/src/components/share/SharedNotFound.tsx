@@ -1,12 +1,20 @@
 "use client";
 
 import { Wine as Mark } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ICON_STROKE, Unlink } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { MainContent } from "@/components/app/main-content";
 import { Button } from "@/components/ui/button";
 import { withReturnTo } from "@/utilities/sanitize-return-to";
+
+export type SharedNoun = "list" | "page";
+
+/** A list's link, canonical or public, names the list (shared-gone). */
+export const sharedNounOf = (path: string): SharedNoun =>
+  /^\/(share\/)?tier-lists\//.test(path) ? "list" : "page";
+
+const noSubscribe = () => () => {};
 
 /**
  * D24's one message, on a public page (Social-Lists shared-gone, LST-68):
@@ -25,15 +33,24 @@ import { withReturnTo } from "@/utilities/sanitize-return-to";
  * plain `/sign-in`, which works too.
  */
 export function SharedNotFound({
-  noun = "page",
+  noun: given,
 }: {
-  /** What the link opened: "list" on a list's link (the board's words). */
-  noun?: "list" | "page";
+  /** What the link opened; by default read from the address bar. */
+  noun?: SharedNoun;
 }) {
   const [here, setHere] = useState<string | null>(null);
   useEffect(() => {
     setHere(`${window.location.pathname}${window.location.search}`);
   }, []);
+  // The proxy rewrites a gone link to `/share/unavailable` and keeps the
+  // canonical URL in the address bar; a gone link's page is built on the
+  // client (Next's error document), so this reads the right word at once.
+  const read = useSyncExternalStore(
+    noSubscribe,
+    () => sharedNounOf(window.location.pathname),
+    () => "page" as const,
+  );
+  const noun = given ?? read;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <header className="flex min-h-14 flex-none items-center justify-between gap-3 border-b border-hair pr-1.5 pl-4">
