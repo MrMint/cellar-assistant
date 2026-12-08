@@ -527,6 +527,68 @@ describe("Capture-Camera frames in Menu and Recipe (J-22)", () => {
   });
 });
 
+describe("CaptureSurface offline (W1-2, FR-5)", () => {
+  test("a label shot offline waits on the strip; the camera stays, nothing throws", async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener("error", onError);
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => false,
+    });
+    try {
+      const token = photoHandoff.put(PHOTO);
+      await render(
+        <CaptureSurface type="WINE" mode="bottle" photoToken={token} />,
+      );
+      await settle();
+      await click(button(/Read this label/));
+      await settle();
+      assert.deepEqual(errors, []);
+      const strip = document.querySelector('[data-slot="capture-strip"]');
+      assert.ok(strip, "the strip shows the shot");
+      assert.equal(strip.getAttribute("data-status"), "waiting");
+      assert.ok(document.querySelector('[data-slot="capture-camera"]'));
+      // FI1-4: Done is the board's text button once a photo is on the strip.
+      assert.equal(
+        document.querySelector('[data-slot="capture-done"]')?.textContent,
+        "Done",
+      );
+    } finally {
+      window.removeEventListener("error", onError);
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        get: () => true,
+      });
+    }
+  });
+});
+
+describe("a cellar's own add page (FI1-17)", () => {
+  test("keeps the mode row; the bottle goes to that cellar, no picker", async () => {
+    await render(
+      <CaptureSurface
+        type="WINE"
+        typeExplicit
+        pinned={{
+          cellarId: "c1",
+          cellarName: "Home Cellar",
+          chooseType: false,
+        }}
+        closeHref="/cellars/c1"
+      />,
+    );
+    await settle();
+    assert.ok(
+      document.querySelector('[aria-label="What are you capturing?"]'),
+      "the mode row",
+    );
+    assert.equal(checkedMode(), "Label");
+    assert.equal(document.querySelector('[aria-haspopup="listbox"]'), null);
+    assert.match(document.body.textContent ?? "", /Home Cellar/);
+  });
+});
+
 describe("MenuCapture with a preset place (H5-79, F-24)", () => {
   test("a place carried in is settled: no 'At …?' question, Change still offered", async () => {
     await render(<MenuCapture place={{ id: "preset", name: "Corner Bar" }} />);

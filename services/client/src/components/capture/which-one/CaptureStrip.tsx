@@ -1,11 +1,21 @@
 "use client";
 
-import { Help, Success, Time, Warning } from "@/components/app/icons";
+import {
+  Add,
+  AI,
+  ChevronUp,
+  ErrorIcon,
+  Help,
+  Offline,
+  Success,
+  Time,
+} from "@/components/app/icons";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { Bang } from "../add/camera-glyphs";
 import {
   FAILED_HINT,
   isToFinish,
@@ -74,14 +84,17 @@ export function CaptureStrip({
               failed ? "text-danger" : "text-ink-2",
             )}
           >
+            {/* FI1-4: the board's lead marks (Capture-Camera `LEAD`). */}
             {last.status === "added" ? (
               <Success />
             ) : failed ? (
-              <Warning />
-            ) : last.status === "reading" || last.status === "waiting" ? (
-              <Time />
-            ) : last.status === "new" && last.itemType !== undefined ? (
-              <TypeGlyph type={last.itemType} />
+              <ErrorIcon />
+            ) : last.status === "reading" ? (
+              <AI />
+            ) : last.status === "waiting" ? (
+              <Offline />
+            ) : last.status === "new" ? (
+              <Add />
             ) : (
               <Help />
             )}
@@ -147,7 +160,17 @@ export function CaptureStrip({
             <StripThumb key={entry.id} entry={entry} />
           ))}
         </span>
-        <span className="t-cap tabular-nums shrink-0 text-ink">{sum}</span>
+        {/* FI1-4: one photo has no sum; the chevron always says the rail
+            opens the Photos sheet. */}
+        {entries.length > 1 && (
+          <span
+            data-slot="strip-sum"
+            className="t-cap tabular-nums shrink-0 text-ink"
+          >
+            {sum}
+          </span>
+        )}
+        <ChevronUp aria-hidden className="size-5 shrink-0 text-ink-2" />
       </button>
     </div>
   );
@@ -156,7 +179,8 @@ export function CaptureStrip({
 /**
  * One photo on the rail, told by the photo and one centred mark, never by
  * colour alone: an ask, a failed photo, one still reading and one waiting
- * to send (a clock, ADD-53) are dimmed under their mark (failed is blurred too); an added photo shows in full.
+ * to send (a clock, ADD-53) are dimmed under their mark (failed is blurred
+ * too); an added photo shows in full.
  */
 export function StripThumb({
   entry,
@@ -204,12 +228,17 @@ export function StripThumb({
             failed ? "text-danger" : "text-ink",
           )}
         >
+          {/* FI1-4: each thumb marked by its own state (Capture-Camera
+              `MARK`): ? asks, + is new, ! failed, a sparkle reads, a
+              clock waits. */}
           {failed ? (
-            <Warning />
+            <Bang />
           ) : entry.status === "reading" ? (
-            <Spinner className="size-4" />
+            <AI />
           ) : entry.status === "waiting" ? (
             <Time />
+          ) : entry.status === "new" ? (
+            <Add />
           ) : (
             <Help />
           )}

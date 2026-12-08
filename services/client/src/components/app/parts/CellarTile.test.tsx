@@ -77,6 +77,17 @@ describe("CellarTile — anatomy (CEL-23, CEL-43, CEL-45)", () => {
     assert.ok(foot.indexOf("4.0") < foot.indexOf("heart"));
   });
 
+  test("F-127 (FI2-9): a rated foot keeps the heart inside the tile", () => {
+    const out = html({ rating: 4.5 });
+    const foot = out.slice(out.indexOf('data-slot="cellar-tile-foot"'));
+    // The board's tile foot: 75-wide stars (15 each), 6 apart, so stars,
+    // score and the 44 heart fit a 171 tile; 18 stars pushed it out.
+    assert.match(foot, /size-\[15px\]/);
+    assert.doesNotMatch(foot, /size-\[18px\]/);
+    assert.match(out, /data-slot="cellar-tile-foot" class="[^"]*\bgap-1\.5\b/);
+    assert.match(foot, /class="relative z-10 -mr-1\.5 ml-auto shrink-0"/);
+  });
+
   test("an unrated tile draws no stars: the foot holds just the heart", () => {
     const out = html({ rating: null });
     const foot = out.slice(out.indexOf('data-slot="cellar-tile-foot"'));

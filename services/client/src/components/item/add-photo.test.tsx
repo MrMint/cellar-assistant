@@ -1,13 +1,13 @@
 /**
- * The bottle page's "Set a new display image" dialog mounts the live camera
- * again, as `82450ad1:src/components/item/AddPhoto.tsx` did (parity gap #1),
- * with a file input kept beside it, and a capture reaches the upload as a
- * `File` decoded in the browser.
+ * Add photo is the full-screen camera (Cellars-Bottles `photo`, FI2-1), made
+ * of the capture camera's parts: a title bar of Close, the title and the
+ * library, then `CaptureCamera` with the audience pill over the picture.
+ * There is one library control (ITM-22), and the re-buy card is gone
+ * (H5-43: nothing rendered it).
  *
- * A modal renders through a portal, which a static render never mounts, so the
- * open dialog is tested through `AddPhotoBody` (its title and body) and only
- * the closed one through `AddPhotoModal`; `CameraCapture` (react-webcam) is
- * stubbed to a marker that hands its `onCapture` back to the test.
+ * `CaptureCamera` is stubbed to a marker that hands its props back to the
+ * test; the open camera is reached through `AddPhotoCamera`, since the
+ * dialog renders through a portal a static render never mounts.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -16,35 +16,69 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stripStyleBlocks } from "@/test-support/markup";
 
-let lastOnCapture: ((dataUrl: string) => void) | null = null;
-mock.module("../common/CameraCapture", () => ({
-  CameraCapture: ({ onCapture }: { onCapture: (dataUrl: string) => void }) => {
-    lastOnCapture = onCapture;
-    return <div data-testid="camera-capture" />;
+type CameraProps = {
+  onCapture: (dataUrl: string) => void;
+  library?: boolean;
+  overlay?: ReactNode;
+  footer?: ReactNode;
+};
+let lastCamera: CameraProps | null = null;
+mock.module("@/components/capture/CaptureCamera", () => ({
+  CaptureCamera: (props: CameraProps) => {
+    lastCamera = props;
+    return (
+      <div data-testid="capture-camera">
+        {props.overlay}
+        {props.footer}
+      </div>
+    );
   },
 }));
 
-const { AddPhotoBody, AddPhotoModal } = await import("./AddPhoto");
+const AddPhoto = await import("./AddPhoto");
+const { AddPhotoCamera, AddPhotoModal } = AddPhoto;
 
 const render = (node: ReactNode) =>
   stripStyleBlocks(renderToStaticMarkup(node));
 
-describe("AddPhotoModal (restored, live camera)", () => {
-  test("the old title over the live viewfinder, with a file input as fallback", () => {
-    const html = render(<AddPhotoBody onCapture={async () => {}} />);
-    assert.match(html, />Set a new display image</);
-    assert.match(html, /data-testid="camera-capture"/);
-    assert.match(html, />Choose a photo</);
-    assert.match(html, /<input[^>]*type="file"[^>]*accept="image\/\*"/);
-    // The viewfinder comes first, as it was the whole of the old dialog.
-    assert.ok(
-      html.indexOf("camera-capture") < html.indexOf("Choose a photo"),
-      "the camera should sit above the file input",
+describe("Add photo (FI2-1: the full-screen camera)", () => {
+  test("Close, the title and the library over the capture camera", () => {
+    const html = render(
+      <AddPhotoCamera
+        title="Photo of this bottle"
+        audience="you"
+        onClose={() => {}}
+        onCapture={async () => {}}
+      />,
     );
+    assert.match(html, /data-slot="add-photo-camera"/);
+    assert.match(html, /aria-label="Close the camera"/);
+    assert.match(html, />Photo of this bottle</);
+    assert.match(html, /aria-label="Choose from your photos"/);
+    assert.match(html, /<input[^>]*type="file"[^>]*accept="image\/\*"/);
+    assert.match(html, /data-testid="capture-camera"/);
+    // The capture camera's own Photos slot is off: one library control.
+    assert.equal(lastCamera?.library, false);
+    // ITM-22: no second "Choose a photo" under the picture.
+    assert.doesNotMatch(html, /Choose a photo/);
+    assert.match(html, />Only you see it</);
+  });
+
+  test("the display photo says everyone sees it", () => {
+    const html = render(
+      <AddPhotoCamera
+        title="Display photo"
+        audience="everyone"
+        onClose={() => {}}
+        onCapture={async () => {}}
+      />,
+    );
+    assert.match(html, />Everyone sees it</);
+    assert.doesNotMatch(html, /Only you see it/);
   });
 
   test("closed: nothing mounted, so the camera stream is not held open", () => {
-    lastOnCapture = null;
+    lastCamera = null;
     const html = render(
       <AddPhotoModal
         open={false}
@@ -53,62 +87,52 @@ describe("AddPhotoModal (restored, live camera)", () => {
       />,
     );
     assert.equal(html, "");
-    assert.equal(lastOnCapture, null);
+    assert.equal(lastCamera, null);
   });
 
-  test("a capture is decoded to a JPEG File and handed to the upload", async () => {
+  test("a shot is decoded to a JPEG File and handed to the save", async () => {
     const uploads: File[] = [];
     render(
-      <AddPhotoBody
+      <AddPhotoCamera
+        title="Photo"
+        audience="you"
+        onClose={() => {}}
         onCapture={async (file) => {
           uploads.push(file);
         }}
       />,
     );
-    const onCapture = lastOnCapture;
-    assert.ok(onCapture !== null, "CameraCapture was not given onCapture");
-    // "hello" as a base64 JPEG data URL — the shape getScreenshot() returns.
-    onCapture("data:image/jpeg;base64,aGVsbG8=");
+    const camera = lastCamera;
+    assert.ok(camera !== null, "CaptureCamera was not rendered");
+    camera.onCapture("data:image/jpeg;base64,aGVsbG8=");
     await Promise.resolve();
     assert.equal(uploads.length, 1);
     assert.equal(uploads[0]?.type, "image/jpeg");
     assert.equal(await uploads[0]?.text(), "hello");
-    assert.match(uploads[0]?.name ?? "", /^display-\d+\.jpg$/);
+    assert.match(uploads[0]?.name ?? "", /^photo-\d+\.jpg$/);
   });
 
-  test("a capture that is not a data URL is not uploaded", async () => {
+  test("a shot that is not a data URL is not saved", async () => {
     const uploads: File[] = [];
     render(
-      <AddPhotoBody
+      <AddPhotoCamera
+        title="Photo"
+        audience="you"
+        onClose={() => {}}
         onCapture={async (file) => {
           uploads.push(file);
         }}
       />,
     );
-    lastOnCapture?.("not a data url");
+    lastCamera?.onCapture("not a data url");
     await Promise.resolve();
     assert.equal(uploads.length, 0);
   });
-});
 
-describe("re-buy photo (L02)", () => {
-  test("the card: its line, Add photo and Not now", async () => {
-    const { RebuyPhotoOffer } = await import("./AddPhoto");
-    const calls: string[] = [];
-    const html = renderToStaticMarkup(
-      <RebuyPhotoOffer
-        title="Another Barolo added"
-        onAddPhoto={() => calls.push("add")}
-        onDismiss={() => calls.push("dismiss")}
-      />,
-    );
-    assert.match(html, /data-slot="rebuy-photo"/);
-    assert.match(html, /Another Barolo added/);
-    assert.match(html, /label or receipt/);
-    // CR-8: it keeps a photo, and promises nothing it does not keep.
-    assert.doesNotMatch(html, /price|date/);
-    assert.match(html, />Add photo</);
-    assert.match(html, />Not now</);
+  test("the dead re-buy card is gone (H5-43)", () => {
+    assert.equal("RebuyPhotoOffer" in AddPhoto, false);
+    assert.equal("REBUY_PHOTO_BODY" in AddPhoto, false);
+    assert.equal("AddPhotoBody" in AddPhoto, false);
   });
 });
 

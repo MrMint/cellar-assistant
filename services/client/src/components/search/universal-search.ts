@@ -1174,18 +1174,14 @@ export const searchUnanswered = (
   asked.length > 0 && asked.every((section) => !sectionAnswered(section, data));
 
 /**
- * The reads a view makes: every one, or the one See all opened — and, for
- * Items, your bottles too, which are its first rows (ruling 1; F-98).
+ * The reads every view makes: all of them, your bottles included (Items'
+ * first rows, ruling 1; F-98). See all reads them too, because its chips keep
+ * their counts and offer only the kinds that found something (FI1-15).
  */
-export const sectionsToRead = (focus: SearchKind | null): SearchRead[] => {
-  const reads: SearchRead[] = ["bottles", ...SEARCH_SECTIONS];
-  return reads.filter(
-    (read) =>
-      focus === null ||
-      read === focus ||
-      (focus === "items" && read === "bottles"),
-  );
-};
+export const sectionsToRead = (): SearchRead[] => [
+  "bottles",
+  ...SEARCH_SECTIONS,
+];
 
 /** Whether a previewed section needs "See all": it holds more than it shows. */
 export const hasMore = (model: SectionModel): boolean =>
