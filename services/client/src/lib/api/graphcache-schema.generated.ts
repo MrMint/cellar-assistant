@@ -5166,6 +5166,148 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "MapPlaceRank",
+        fields: [
+          {
+            name: "band",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "listId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "listName",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "of",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "placeId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "rank",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapPlaceRankConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MapPlaceRankEdge" },
+                },
+              },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapPlaceRankEdge",
+        fields: [
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MapPlaceRank" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapTownPoint",
+        fields: [
+          {
+            name: "categories",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "String" },
+                },
+              },
+            },
+          },
+          {
+            name: "lat",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+          {
+            name: "lng",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+          {
+            name: "placeId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          { name: "primaryCategory", type: { kind: "SCALAR", name: "String" } },
+          { name: "town", type: { kind: "SCALAR", name: "String" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapTownPointConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MapTownPointEdge" },
+                },
+              },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MapTownPointEdge",
+        fields: [
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MapTownPoint" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "MatchSuggestion",
         fields: [
           { name: "accepted", type: { kind: "SCALAR", name: "Boolean" } },
@@ -6828,6 +6970,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "isVisited",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
             name: "location",
             type: {
               kind: "NON_NULL",
@@ -6852,6 +7001,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "ratingCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "wantToTry",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
           },
           { name: "yourRank", type: { kind: "OBJECT", name: "PlaceCardRank" } },
         ],
@@ -7876,6 +8032,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "UNION", name: "QueryMapInViewResult" },
             },
           },
+          {
+            name: "mapTownPoints",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "QueryMapTownPointsResult" },
+            },
+          },
           { name: "me", type: { kind: "OBJECT", name: "Viewer" } },
           {
             name: "menuScan",
@@ -7942,6 +8105,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "QueryMyPlaceInteractionsResult" },
+            },
+          },
+          {
+            name: "myPlaceRanks",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "QueryMyPlaceRanksResult" },
             },
           },
           {
@@ -8421,6 +8591,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "QueryMapTownPointsResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "MapTownPointConnection" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "QueryMenuScanResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -8524,6 +8706,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "PlaceInteractionConnection" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "QueryMyPlaceRanksResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "MapPlaceRankConnection" },
+          { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },

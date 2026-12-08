@@ -22,9 +22,10 @@ mock.module("next/navigation", () => ({
 }));
 
 const { default: CreatePlacePage } = await import("./page");
-const { addSheetAsked } = await import(
-  "@/components/map/places/add-place-sheet"
-);
+// H5-159: the map reads `?add` through the URL parser (`parseAsFlag`).
+const { parseAsFlag } = await import("@/components/map/hooks/map-url");
+const addSheetAsked = (raw: string | null): boolean =>
+  raw === null ? false : parseAsFlag.parse(raw) === true;
 
 const redirectOf = async (params: Record<string, string>) => {
   try {

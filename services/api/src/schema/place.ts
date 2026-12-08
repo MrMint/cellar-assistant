@@ -1122,6 +1122,13 @@ const PlaceCardType = builder.objectRef<PlaceCardDto>("PlaceCard").implement({
     rating: t.exposeFloat("rating", { nullable: true }),
     ratingCount: t.exposeInt("ratingCount"),
     isFavorite: t.exposeBoolean("isFavorite"),
+    isVisited: t.exposeBoolean("isVisited", {
+      description: "The viewer has been here. Describes the viewer only.",
+    }),
+    wantToTry: t.exposeBoolean("wantToTry", {
+      description:
+        "The place is on the viewer's Want to try. Describes the viewer only.",
+    }),
     myBand: t.exposeInt("myBand", {
       nullable: true,
       description:

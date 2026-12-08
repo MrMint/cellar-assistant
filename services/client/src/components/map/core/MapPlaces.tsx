@@ -15,12 +15,13 @@ import { feedback } from "@/lib/feedback";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { UserLocation } from "../types";
-import { BeyondChip } from "./BeyondChip";
+import { TownChips } from "./BeyondChip";
 import type { DockDetent } from "./dock";
 import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
 import { MapStatusPill } from "./MapStatusPill";
+import type { OwnPoint } from "./own-places";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
 
@@ -31,8 +32,8 @@ type MapPlacesProps = {
   onThemeChange: (theme: MapTheme) => void;
   onOpen: (index: number) => void;
   onAddPlace: () => void;
-  /** F-33: take the map to your places beyond the view. */
-  onShowBeyond: () => void;
+  /** F-33, H5-156: take the map to some of your places (a town chip). */
+  onShowPoints: (points: readonly OwnPoint[]) => void;
   selectedId?: string | null;
 };
 
@@ -82,42 +83,31 @@ function Rows({
   origin,
   onOpen,
   onAddPlace,
-  onShowBeyond,
   selectedId,
   onShowOnMap,
 }: MapPlacesProps & { onShowOnMap?: () => void }) {
   return (
-    <>
-      {list.query === "" && (
-        <BeyondChip
-          total={list.beyond.total}
-          edges={list.beyond.edges}
-          onShow={onShowBeyond}
-          className="mb-3"
-        />
-      )}
-      <PlaceList
-        places={list.places}
-        origin={origin}
-        title={list.title}
-        loading={list.loading}
-        failed={list.failed}
-        query={list.query}
-        globalSearch={list.globalSearch}
-        selectedId={selectedId}
-        ranks={list.ranks}
-        onOpen={onOpen}
-        onAddPlace={onAddPlace}
-        onSearchEverywhere={() => list.setGlobalSearch(true)}
-        onShowOnMap={onShowOnMap}
-        emptyList={
-          list.bar !== null && list.bar.count === 0
-            ? { href: listAddHref(list.bar.id) }
-            : null
-        }
-        clustered={list.clustered}
-      />
-    </>
+    <PlaceList
+      places={list.places}
+      origin={origin}
+      title={list.title}
+      loading={list.loading}
+      failed={list.failed}
+      query={list.query}
+      globalSearch={list.globalSearch}
+      selectedId={selectedId}
+      ranks={list.ranks}
+      onOpen={onOpen}
+      onAddPlace={onAddPlace}
+      onSearchEverywhere={() => list.setGlobalSearch(true)}
+      onShowOnMap={onShowOnMap}
+      emptyList={
+        list.bar !== null && list.bar.count === 0
+          ? { href: listAddHref(list.bar.id) }
+          : null
+      }
+      clustered={list.clustered}
+    />
   );
 }
 
@@ -319,8 +309,13 @@ export function MapPlacesDock({
   const firstLoad =
     list.loading && !searching && list.places.length === 0 && !list.failed;
   const status = list.failed ? "failed" : firstLoad ? "loading" : null;
+  // H5-156: the town chips row under the top bar, while the map shows.
+  const towns =
+    !emptyList && detent !== "full" && list.towns.length > 0
+      ? list.towns
+      : null;
   const top =
-    list.bar !== null || status !== null ? (
+    list.bar !== null || status !== null || towns !== null ? (
       <>
         {list.bar !== null && (
           <MapListBar
@@ -333,6 +328,9 @@ export function MapPlacesDock({
               />
             }
           />
+        )}
+        {towns !== null && (
+          <TownChips chips={towns} onShow={props.onShowPoints} />
         )}
         {status !== null && (
           <div className="flex justify-center">

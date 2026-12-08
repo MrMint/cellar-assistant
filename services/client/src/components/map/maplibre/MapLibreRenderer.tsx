@@ -75,6 +75,7 @@ import {
 } from "./opening-view";
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { type MapTheme, mapPalette } from "./palette";
+import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import {
   placeFromTile,
@@ -84,6 +85,8 @@ import {
 } from "./tile-view";
 import { UserLocationLayer } from "./UserLocationLayer";
 import { MAPLIBRE_WORKER_URL } from "./workerUrl";
+
+const NO_HITS: readonly PlaceResult[] = [];
 
 interface MapLibreRendererProps {
   userId: string;
@@ -718,7 +721,7 @@ export function MapLibreRenderer({
       if (place) openPlace(place);
     },
     onAddPlace: handleAddPlace,
-    onShowBeyond: () => showPoints(list.beyond.points),
+    onShowPoints: showPoints,
   };
 
   // Desktop: the open place, and its neighbours in the list.
@@ -788,6 +791,16 @@ export function MapLibreRenderer({
             photoUrls={photoUrls}
             onView={setTileView}
           />
+
+          {mapReady && (
+            // Map board `search-map` (H5-90): a search's hits as named pins.
+            <SearchHitsLayer
+              hits={list.query === "" ? NO_HITS : list.places}
+              ranks={list.ranks}
+              selectedId={mapUI.selectedPlace?.id ?? null}
+              palette={palette}
+            />
+          )}
 
           {mapReady && (
             <SelectedPlaceLayer

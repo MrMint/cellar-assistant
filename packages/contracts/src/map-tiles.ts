@@ -72,6 +72,59 @@ export type MapInViewInput = {
 };
 
 /**
+ * `MapActor.ranks` (H5-90 / F-148): the viewer's rank for each place asked,
+ * on the pins' rule (`ranksSql`): `fromListId` when it is one of the viewer's
+ * own place lists holding the place, else their biggest. Nobody else's list
+ * ever ranks a place. At most {@link MAP_RANKS_MAX_IDS} ids per call.
+ */
+export type MapRanksInput = {
+  readonly placeIds: readonly string[];
+  readonly fromListId?: string | null;
+};
+
+/** How many place ids one `MapActor.ranks` call may ask about. */
+export const MAP_RANKS_MAX_IDS = 200;
+
+/**
+ * `MapActor.towns` (H5-156 / F-144): the places on the viewer's chosen lists
+ * (`tierListIds`, through the privacy gate), wherever they are, each with its
+ * town, for the map's town chips. No lists reads nothing.
+ */
+export type MapTownsInput = {
+  readonly tierListIds: readonly string[];
+};
+
+/** How many lists one `MapActor.towns` call may name. */
+export const MAP_TOWNS_MAX_LISTS = 50;
+
+/** The most rows one `MapActor.towns` call answers. */
+export const MAP_TOWN_POINTS_CAP = 2000;
+
+export type MapTownPoint = {
+  readonly placeId: string;
+  readonly lng: number;
+  readonly lat: number;
+  /** `places.locality`; null when the place has none. */
+  readonly town: string | null;
+  /** `places.primary_category` and `categories`, for the kind chips. */
+  readonly primaryCategory: string | null;
+  readonly categories: readonly string[];
+};
+
+/** One ranked place; a place on none of the viewer's lists has no row. */
+export type MapPlaceRank = {
+  readonly placeId: string;
+  /** 1-based, band desc then position, on `listId`. */
+  readonly rank: number;
+  /** The band on `fromListId` when honoured, else the best across the viewer's lists. */
+  readonly band: number;
+  readonly listId: string;
+  readonly listName: string;
+  /** How many entries `listId` holds. */
+  readonly of: number;
+};
+
+/**
  * A `places` point feature's properties. `band` is the viewer's own best band
  * (0–5) across the tier lists they created, or the band on the list a
  * one-list `tierListIds` filter names when that list is the viewer's own.

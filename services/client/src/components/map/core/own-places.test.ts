@@ -6,8 +6,103 @@ import {
   extentOf,
   firstView,
   listChip,
+  NO_TOWN,
+  type OwnPoint,
   pointsFrom,
+  townChips,
 } from "./own-places";
+
+describe("the town chips (H5-156 / F-144, Map board places)", () => {
+  // The view sits on Hometown; Hometown runs past its east edge, Northtown
+  // lies due north, Westtown further off to the west.
+  const view = { north: 43.1, south: 43.0, east: -89.3, west: -89.5 };
+  const at = (
+    id: string,
+    lng: number,
+    lat: number,
+    town: string | null,
+    kind: OwnPoint["kind"] = "bar",
+  ): OwnPoint => ({ id, lng, lat, count: 1, town, kind });
+  const points: OwnPoint[] = [
+    at("h1", -89.4, 43.05, "Hometown"),
+    at("h2", -89.2, 43.05, "Hometown"),
+    at("h3", -89.25, 43.06, "Hometown", "coffee"),
+    at("n1", -89.4, 43.6, "Northtown"),
+    at("w1", -91.0, 43.05, "Westtown"),
+    at("w2", -91.1, 43.05, "Westtown", "coffee"),
+    at("x1", -89.4, 42.0, null),
+  ];
+  const chips = (over: Partial<Parameters<typeof townChips>[0]> = {}) =>
+    townChips({ points, view, kinds: [], onlyIds: null, ...over });
+
+  test("groups the places beyond the view by town, nearest first", () => {
+    assert.deepEqual(
+      chips().map((chip) => [chip.town, chip.count]),
+      [
+        ["Hometown", 2],
+        ["Northtown", 1],
+        [NO_TOWN, 1],
+        ["Westtown", 2],
+      ],
+    );
+  });
+
+  test("a town partly in view says +N and fits the whole town", () => {
+    const home = chips()[0];
+    assert.equal(home?.fit, true);
+    assert.equal(home?.label, "+2");
+    assert.equal(home?.aria, "2 places more in Hometown, fit them all in view");
+    assert.deepEqual(home?.points.map((p) => p.id).sort(), ["h1", "h2", "h3"]);
+  });
+
+  test("any other town points its way and moves the map to it", () => {
+    const byTown = new Map(chips().map((chip) => [chip.town, chip]));
+    const north = byTown.get("Northtown");
+    assert.equal(north?.fit, false);
+    assert.equal(north?.label, "1");
+    assert.equal(north?.turn, 0);
+    assert.equal(north?.aria, "1 place in Northtown, move the map there");
+    assert.equal(byTown.get("Westtown")?.turn, -90);
+    assert.equal(byTown.get(NO_TOWN)?.turn, 180);
+    assert.deepEqual(
+      byTown.get("Westtown")?.points.map((p) => p.id),
+      ["w1", "w2"],
+    );
+  });
+
+  test("the counts follow the kind chips and a search's hits", () => {
+    assert.deepEqual(
+      chips({ kinds: ["coffee"] }).map((chip) => [chip.town, chip.count]),
+      [
+        ["Hometown", 1],
+        ["Westtown", 1],
+      ],
+    );
+    assert.deepEqual(
+      chips({ onlyIds: new Set(["n1", "w1"]) }).map((c) => [c.town, c.count]),
+      [
+        ["Northtown", 1],
+        ["Westtown", 1],
+      ],
+    );
+  });
+
+  test("groups thousands the same on server and client", () => {
+    const many = Array.from({ length: 1234 }, (_, i) =>
+      at(`m${i}`, -95, 43.05, "Bigtown"),
+    );
+    const big = chips({ points: many })[0];
+    assert.equal(big?.label, "1,234");
+    assert.equal(big?.aria, "1,234 places in Bigtown, move the map there");
+  });
+
+  test("nothing beyond the view, no chips", () => {
+    assert.deepEqual(
+      chips({ view: { north: 90, south: -90, east: 180, west: -180 } }),
+      [],
+    );
+  });
+});
 
 const place = (id: string, lng: number, lat: number): PlaceResult => ({
   id,
