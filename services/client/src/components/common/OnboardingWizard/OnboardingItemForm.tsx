@@ -60,6 +60,7 @@ import {
   openFloorPaths,
   saveOnboardingDraft,
 } from "./draft-save";
+import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
 
@@ -340,16 +341,7 @@ export const OnboardingItemForm = ({
     });
   };
 
-  const guessedLine = layout
-    .flatMap((entry) =>
-      entry.kind === "description"
-        ? [entryPath(entry), "brandName"]
-        : [entryPath(entry)],
-    )
-    .filter((path) => guessed.has(path))
-    .map((path) => baseline[path] ?? "")
-    .filter((value) => value.trim() !== "")
-    .join(" · ");
+  const guessedLine = guessedLineOf(layout, guessed, baseline);
   // W1-10: one noun with the draft sheet and To finish ("Add a bottle").
   const verb = cellarId === null ? "Add to catalog" : "Add a bottle";
   // F-60: typed in (nothing read), the primary counts the open floor fields

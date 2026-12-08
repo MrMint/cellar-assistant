@@ -147,7 +147,9 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
   await expect(
     page.getByText("Taken back out · back on To finish"),
   ).toBeVisible();
-  await page.goto("/to-finish");
+  // F-212: Undo itself lands on To finish, where the draft now is (no
+  // navigation here), and the row is back.
+  await expect(page).toHaveURL(/\/to-finish(\?|$)/);
   await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
   await expect(row).toBeVisible();
 
