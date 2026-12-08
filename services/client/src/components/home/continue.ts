@@ -49,6 +49,8 @@ export type OpenBottle = {
   readonly form: string | null;
   /** The owner's own score (`myReview`), or null when not rated yet. */
   readonly rating: number | null;
+  /** HOM-55: the item is one of the owner's favorites (the tile's heart). */
+  readonly favorite: boolean;
   /** The primary brand, the tile's maker line. */
   readonly maker: string | null;
 };
@@ -136,6 +138,7 @@ export const openBottleFromNode = (node: BottleNode): OpenBottle | null => {
     styleName: style ? styleLabel(style) : null,
     form: item.__typename === "Tea" ? (item.form ?? null) : null,
     rating: item.myReview?.score ?? null,
+    favorite: item.isFavorite ?? false,
     maker: makerOf(item.brands?.edges.map((edge) => edge.node) ?? []),
   };
 };
