@@ -203,12 +203,34 @@ describe("Your bottles' Pour (X09 + X03)", () => {
     assert.equal(status(), "No bags");
     assert.ok(buttonNamed("Check in"), "an unowned item keeps Check in");
     assert.equal(document.querySelector('[data-slot="your-bottle"]'), null);
+    // F-125 / H5-150: with no cellar the act is still Add a bag; the sheet
+    // it opens is the door to New cellar.
     assert.match(
       document.querySelector('[data-slot="your-bottles-empty"]')?.textContent ??
         "",
-      /Make a cellar/,
+      /Add a bag/,
     );
     assert.equal(pourSheet(), undefined);
+  });
+
+  test("H5-150: with no cellar, Add a bag opens the add sheet at its New cellar door (F-125)", async () => {
+    await render([]);
+    const add = buttonNamed("Add a bag");
+    assert.ok(add, "no Add a bag with no cellar");
+    assert.equal(add.getAttribute("aria-haspopup"), "dialog");
+    assert.equal(document.querySelector('a[href="/cellars"]'), null);
+    await act(async () => {
+      add.click();
+      await settle();
+    });
+    const sheet = [...document.querySelectorAll('[role="dialog"]')].find((el) =>
+      /No cellar yet/.test(el.textContent ?? ""),
+    );
+    assert.ok(sheet, "Add a bag opened no sheet");
+    assert.ok(
+      sheet.querySelector('a[href="/cellars/add"]'),
+      "the sheet's door to New cellar",
+    );
   });
 });
 

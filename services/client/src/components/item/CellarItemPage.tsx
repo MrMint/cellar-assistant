@@ -56,6 +56,8 @@ export async function CellarItemPage({
   id,
   from = null,
   sort = null,
+  fromListId = null,
+  startPhoto = false,
 }: {
   type: ApiItemType;
   cellarId: string;
@@ -63,6 +65,10 @@ export async function CellarItemPage({
   /** MC-pager: the shelf a tile opened this from, and its order. */
   from?: string | null;
   sort?: string | null;
+  /** The list this was opened from (`?list=`, FR-16), else null. */
+  fromListId?: string | null;
+  /** `?photo=1` (H5-164): the plate's camera opens on arrival. */
+  startPhoto?: boolean;
 }) {
   const data = await loadCellarItemPage(cellarId, id);
   const cellarResult = unwrapResult(data.cellar, "Cellar");
@@ -109,6 +115,8 @@ export async function CellarItemPage({
       parent={`/cellars/${cellarId}/items`}
       from={from}
       sort={sort}
+      fromListId={fromListId}
+      startPhoto={startPhoto}
       selected={{
         id: bottle.id,
         cellarId,

@@ -22,10 +22,17 @@ interface ItemImageWithCaptureClientProps {
   fallback?: ReactNode;
   itemId: string;
   itemType: ApiItemType;
-  cellarId: string;
-  cellarItemId: string;
+  /**
+   * Your bottle the photo also becomes the display photo of. Null (the
+   * `none` page: you hold none of it, F-106): the photo is the item's
+   * public picture alone.
+   */
+  cellarId: string | null;
+  cellarItemId: string | null;
   /** Passed to `ItemImage`: the tile's shape. */
   className?: string;
+  /** Passed to `ItemImage`: open the camera on mount (`?photo=1`). */
+  startOpen?: boolean;
 }
 
 /**
@@ -65,6 +72,7 @@ export function ItemImageWithCaptureClient({
   cellarId,
   cellarItemId,
   className,
+  startOpen = false,
 }: ItemImageWithCaptureClientProps) {
   const client = useClient();
   const router = useRouter();
@@ -93,6 +101,10 @@ export function ItemImageWithCaptureClient({
         "ItemImage",
       );
       if (!attached.ok) throw new Error(attached.error.message);
+      if (cellarId === null || cellarItemId === null) {
+        router.refresh();
+        return;
+      }
 
       const updated = unwrapResult(
         (
@@ -126,6 +138,7 @@ export function ItemImageWithCaptureClient({
       fallback={fallback ?? <AddPhotoPlate type={itemType} />}
       onCaptureImage={handleCaptureImage}
       className={className}
+      startOpen={startOpen}
     />
   );
 }

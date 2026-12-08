@@ -482,6 +482,14 @@ export function LogDrinkForm({
 type Picker = "who" | "when" | "where" | "photo";
 
 /** One of the four: glyph and what it holds now; on (sel) once it is set. */
+/**
+ * A Check in chip's accessible name (H5-146): "Where: Lark" once set, but an
+ * unset chip whose text is its own label is named once ("Where"), not
+ * "Where: Where".
+ */
+export const pickerName = (label: string, value: string): string =>
+  value === label ? label : `${label}: ${value}`;
+
 function PickerButton({
   picker,
   shown,
@@ -503,7 +511,7 @@ function PickerButton({
     <Button
       variant="outline"
       aria-expanded={shown === picker}
-      aria-label={`${label}: ${children}`}
+      aria-label={pickerName(label, children)}
       onClick={() => onToggle(picker)}
       className={cn(
         "min-w-0 justify-start",

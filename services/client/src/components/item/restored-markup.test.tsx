@@ -180,19 +180,19 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, /aria-label="Favorite Dragonwell"/);
   });
 
-  test("CEL-70: the heart ends the stars row, Want to try is labelled", () => {
+  test("CEL-70: the heart ends the stars row; no Want to try (F-106, FR-12)", () => {
     const verdict = html.slice(html.indexOf('data-slot="item-verdict"'));
     assert.ok(
       verdict.indexOf('id="your-review"') <
         verdict.indexOf('data-slot="item-heart"'),
     );
     assert.match(verdict, /aria-label="Favorite Dragonwell"/);
-    assert.match(verdict, /aria-pressed="false"[^>]*>.*Want to try<\/button>/s);
-    // Rated (or held), Want to try has nothing left to say.
-    const rated = page({
-      item: { ...tea, myReview: { id: "r", score: 4, text: null } },
-    });
-    assert.doesNotMatch(rated, />Want to try</);
+    // No item board draws Want to try: not on the none page, not saved.
+    assert.doesNotMatch(html, /Want to try/);
+    assert.doesNotMatch(
+      page({ item: { ...tea, isWantToTry: true } }),
+      /Want to try/,
+    );
   });
 
   test("CEL-78: the description is the hero's, folded past three lines with More", () => {
@@ -311,8 +311,9 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, />Tea-Smoked Duck</);
     assert.doesNotMatch(html, />Tea Punch</);
     assert.match(html, /2 tbsp of Dragonwell/);
-    assert.match(html, />Located in</);
-    assert.match(html, /Not in any cellar you can see\./);
+    // F-106 (FR-12): no board draws a Located in card.
+    assert.doesNotMatch(html, />Located in</);
+    assert.doesNotMatch(html, /Not in any cellar you can see\./);
     assert.match(html, />Your rank</);
     // ITM-54 / CC-3: the rank row waits on whose lists they are, so a
     // static render holds its place rather than naming a list as yours.
@@ -323,8 +324,8 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, /aria-label="Rate it"/);
     assert.match(html, />Add a note</);
     assert.match(html, /id="your-log"/);
-    // The creator's one-tap maker change (D8).
-    assert.match(html, />Wrong maker\? Change it</);
+    // F-105/F-106: the maker change lives in Edit details' Maker row now.
+    assert.doesNotMatch(html, /Wrong maker/);
   });
 
   test("the menu disc, and no bottom ActionBar (Cellars-Bottles)", () => {
@@ -342,21 +343,37 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(rank, />Add to a list</);
   });
 
-  test("no Add to cellar for a viewer with no cellar to add to", () => {
+  test("no cellar: Add a {noun} still opens the add sheet, its no-cellar door (F-125, H5-150)", () => {
     const none = page();
     assert.doesNotMatch(none, />Add to cellar</);
-    assert.match(none, />Make a cellar</);
+    // The sheet draws New cellar; the block never links away itself.
+    assert.doesNotMatch(none, />Make a cellar</);
+    const empty = none.slice(none.indexOf('data-slot="your-bottles-empty"'));
+    assert.match(
+      empty.slice(0, empty.indexOf("</div>")),
+      /aria-haspopup="dialog"[^>]*>Add a bag</,
+    );
   });
 
-  test("no image: no hero, the type's glyph beside the title, no words (CEL-67, D19)", () => {
+  test("F-120: the bottle block's state line is 26/30 at weight 300", () => {
+    const status = html.slice(html.indexOf('data-slot="bottle-status"'));
+    const cls = status.slice(0, status.indexOf(">"));
+    assert.match(cls, /text-\[26px\]/);
+    assert.match(cls, /leading-\[30px\]/);
+    assert.match(cls, /font-light/);
+    assert.doesNotMatch(cls, /t-title/);
+  });
+
+  test("no image, none of it held: the glyph over Add photo, the item's own picture (F-106)", () => {
     assert.match(html, /<header[^>]*data-bare=""/);
     assert.doesNotMatch(html, /data-slot="item-hero-picture"/);
-    const plate = html.slice(html.indexOf('data-slot="item-plate"'));
-    assert.match(plate.slice(0, plate.indexOf("</span>")), /data-type="TEA"/);
-    assert.doesNotMatch(plate.slice(0, plate.indexOf("</span>")), /Add photo/);
+    const plate = html.slice(html.indexOf('aria-label="Add a photo"'));
+    const tile = plate.slice(0, plate.indexOf("</button>"));
+    assert.match(tile, /data-type="TEA"/);
+    assert.match(tile, />Add photo</);
     // The board's plate is a raised fill with no outline.
-    assert.match(plate.slice(0, plate.indexOf(">")), /bg-raised/);
-    assert.doesNotMatch(plate.slice(0, plate.indexOf(">")), /border/);
+    assert.match(tile, /bg-raised/);
+    assert.doesNotMatch(html, /data-slot="item-plate"/);
     const hero = html.slice(
       html.indexOf('data-testid="item-hero"'),
       html.indexOf("</header>", html.indexOf('data-testid="item-hero"')),
@@ -630,7 +647,7 @@ describe("RA-11's check card (ADD-68)", () => {
 describe("lists the API stops at 100 rows say so (gap #8)", () => {
   const user = { id: "me", displayName: "Me", avatarUrl: "" };
 
-  test("Located in, On tier lists and Your bottles name what was held back", () => {
+  test("Your bottles names what was held back (Located in is gone, F-106)", () => {
     const cellars = Array.from({ length: 100 }, (_, index) => ({
       id: `c${index}`,
       name: `Cellar ${index}`,
@@ -647,7 +664,7 @@ describe("lists the API stops at 100 rows say so (gap #8)", () => {
       bottles: [bottle()],
       bottlesTotal: 60,
     });
-    assert.match(html, /Showing the first 100 of 140 cellars\./);
+    assert.doesNotMatch(html, /of 140 cellars/);
     // ITM-54: "Your rank" is one row (the list it reports), not every list.
     assert.match(html, /Showing the first 1 of 60 bags\./);
   });
@@ -714,5 +731,60 @@ describe("taste header: friend average once (FS-5, F-151)", () => {
     const header = same.slice(same.indexOf('data-testid="taste-header"'));
     assert.match(header, /aria-label="Friends: rated 4.3/);
     assert.doesNotMatch(header, /aria-label="Everyone:/);
+  });
+});
+
+describe("follow-ups (fix-fu-item)", () => {
+  test("H5-143: Delete takes the URL's bottle when yours, else the next-up one", async () => {
+    const { menuDeleteBottle } = await import("./parts/ItemMenu");
+    const mine = {
+      id: "b1",
+      cellarId: "c",
+      isOwner: true,
+      openAt: null,
+      emptyAt: null,
+      percentageRemaining: 100,
+    };
+    const next = { ...mine, id: "b2" };
+    assert.equal(menuDeleteBottle(mine, next)?.id, "b1");
+    assert.equal(menuDeleteBottle(null, next)?.id, "b2");
+    assert.equal(menuDeleteBottle(null, null), null);
+    // Someone else's bottle on the URL: nothing of yours to delete there.
+    assert.equal(menuDeleteBottle({ ...mine, isOwner: false }, next), null);
+  });
+
+  test("H5-145: a friend's row ends in a chevron, a row to their page", async () => {
+    const { FriendRatingLink } = await import("./friends/FriendsRatingsSheet");
+    const row = render(
+      <ul>
+        <FriendRatingLink
+          row={{
+            id: "u1",
+            name: "Sam",
+            avatarUrl: null,
+            score: 4,
+            href: "/users/u1",
+          }}
+        />
+      </ul>,
+    );
+    assert.match(row, /href="\/users\/u1"/);
+    const tail = row.slice(row.lastIndexOf("4.0") + 1);
+    assert.match(tail, /<svg[^>]*lucide-chevron-right/);
+  });
+
+  test("H5-146: an unset Check in chip is named once, a set one names its value", async () => {
+    const { pickerName } = await import("@/components/drink-log/LogDrinkSheet");
+    assert.equal(pickerName("Where", "Where"), "Where");
+    assert.equal(pickerName("Photo", "Photo"), "Photo");
+    assert.equal(pickerName("Where", "Lark"), "Where: Lark");
+    assert.equal(pickerName("Photo", "1 photo"), "Photo: 1 photo");
+  });
+
+  test("H5-161: the add sheet's cellar row counts bottles, never items", async () => {
+    const { itemsLine } = await import("./AddToCellarActions");
+    assert.equal(itemsLine(29), "29 bottles");
+    assert.equal(itemsLine(1), "1 bottle");
+    assert.equal(itemsLine(null), null);
   });
 });
