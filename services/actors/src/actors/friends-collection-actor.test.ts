@@ -708,6 +708,91 @@ describe.skipIf(skip)("FriendsCollectionActor", () => {
       });
     });
 
+    it("narrows to one person and one day: never past who the viewer may see (H5-29)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const friend = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, viewer, friend);
+        type Wine = Awaited<ReturnType<typeof seedWine>>;
+        const wines: Wine[] = [];
+        for (const name of ["Day a", "Day b", "Day c", "Day d"]) {
+          wines.push(await seedWine(db, viewer, name));
+        }
+        const [a, b, c, d] = wines as [Wine, Wine, Wine, Wine];
+        // The day is [2026-12-07T08:00Z, 2026-12-08T08:00Z): a local day.
+        const at = async (user: string, wine: Wine, iso: string) => {
+          await seedItemReview(db, user, wine, 4);
+          await db.execute(sql`
+            update public.item_reviews set created_at = ${iso}::timestamptz
+            where user_id = ${user}::uuid and wine_id = ${wine.id}::uuid
+          `);
+        };
+        await at(friend, a, "2026-12-07T09:00:00.000Z"); // in
+        await at(friend, b, "2026-12-07T07:59:59.999Z"); // the day before
+        await at(friend, c, "2026-12-08T08:00:00.000Z"); // `until`: out
+        await at(viewer, d, "2026-12-07T12:00:00.000Z"); // someone else
+        await at(stranger, d, "2026-12-07T12:00:00.000Z");
+        const actor = await activate(
+          createActor(FriendsCollectionActor, viewer, db),
+        );
+        const during = {
+          from: "2026-12-07T08:00:00.000Z",
+          until: "2026-12-08T08:00:00.000Z",
+        };
+        const read = (filter: Partial<FriendsFeedFilter>, first = 10) =>
+          actor.friendsFeed(
+            userCtx(viewer, "r"),
+            { kinds: [], ...filter },
+            pageArgs({ first }),
+          );
+        const day = await read({ authors: "ALL", authorId: friend, during });
+        expect(day.entries.map((e) => e.node.item?.id)).toEqual([a.id]);
+        expect(day.hasNextPage).toBe(false);
+        // The viewer's own day, under ALL.
+        const mine = await read({ authors: "ALL", authorId: viewer, during });
+        expect(mine.entries.map((e) => e.node.userId)).toEqual([viewer]);
+        // A stranger's id, or the viewer's under FRIENDS, reads nothing.
+        for (const filter of [
+          { authors: "ALL" as const, authorId: stranger, during },
+          { authorId: viewer },
+        ]) {
+          expect((await read(filter)).entries).toEqual([]);
+        }
+        // A day with more rows than the page pages on inside the day.
+        await at(friend, d, "2026-12-07T10:00:00.000Z");
+        const first = await read({ authorId: friend, during }, 1);
+        expect(first.entries.map((e) => e.node.item?.id)).toEqual([d.id]);
+        expect(first.hasNextPage).toBe(true);
+        const rest = await actor.friendsFeed(
+          userCtx(viewer, "r"),
+          { kinds: [], authorId: friend, during },
+          pageArgs({ first: 1, after: first.entries[0]?.cursor ?? null }),
+        );
+        expect(rest.entries.map((e) => e.node.item?.id)).toEqual([a.id]);
+        expect(rest.hasNextPage).toBe(false);
+        // Malformed narrowings are refused before any read.
+        for (const bad of [
+          { kinds: [], authorId: "not-a-uuid" },
+          { kinds: [], during: { from: during.until, until: during.from } },
+          {
+            kinds: [],
+            during: { from: "2026-12-01T00:00:00.000Z", until: during.until },
+          },
+          { kinds: [], during: { from: "yesterday", until: during.until } },
+        ]) {
+          await expect(
+            actor.friendsFeed(
+              userCtx(viewer, "r"),
+              bad as unknown as FriendsFeedFilter,
+              pageArgs({ first: 5 }),
+            ),
+            JSON.stringify(bad),
+          ).rejects.toBeInstanceOf(ValidationError);
+        }
+      });
+    });
+
     it("walks every row exactly once across pages, kinds interleaved and tied", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);

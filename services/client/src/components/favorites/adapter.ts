@@ -4,21 +4,33 @@
  */
 
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { itemCardFromFragment } from "@/components/item/ItemCard/adapter";
+import {
+  itemCardFromFragment,
+  primaryBrandName,
+} from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import type { ItemCardItem } from "@/components/item/ItemCard/types";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import { FAVORITES_PAGE_SIZE } from "./fragments";
 
-export type FavoriteGridRow = { item: ItemCardItem; type: ApiItemType };
+export type FavoriteGridRow = {
+  item: ItemCardItem;
+  type: ApiItemType;
+  /** The primary maker, for the row's "Kind · Maker" (pin-favorites). */
+  maker?: string;
+};
 
-/** One favourited item → one card, keyed and linked by the item's id. */
+/** One favourited item → one row, keyed and linked by the item's id. */
 export const favoriteRowFromNode = (
   node: FragmentOf<typeof ItemCardFragment>,
-): FavoriteGridRow => ({
-  type: readFragment(ItemCardFragment, node).type,
-  item: itemCardFromFragment(node),
-});
+): FavoriteGridRow => {
+  const item = readFragment(ItemCardFragment, node);
+  return {
+    type: item.type,
+    item: itemCardFromFragment(node),
+    maker: primaryBrandName(item),
+  };
+};
 
 /**
  * The variables for one page. No filter (or every type, which the old hook
@@ -35,8 +47,3 @@ export const favoritesVariables = (
       ? null
       : [...types],
 });
-
-/** The old grid's cache key, so scroll restore stays per filter. */
-export const favoritesCacheKey = (
-  types: readonly string[] | null | undefined,
-): string => `favorites-${types?.join(",") || "all"}`;

@@ -6,7 +6,10 @@ import { BottomSheet } from "@/components/app/BottomSheet";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import {
+  type ApiItemType,
+  itemTypeLabel,
+} from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +19,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
+import { AskHead, whichOneSub } from "./AskHead";
 import {
   type AddBottle,
   answerNone,
@@ -41,6 +45,11 @@ export type WhichOneSheetProps = {
   cellarName?: string;
   /** The photo as taken, when the page still has it. */
   photo?: string;
+  /**
+   * F-27: what the strip already says of the read (its kind, maker and
+   * name), for the head while the server's read has none or is loading.
+   */
+  read?: { itemType?: ApiItemType; maker?: string; name?: string };
   /**
    * Added: the camera puts it on its strip. Absent, a toast says so, with
    * View to the item.
@@ -76,6 +85,7 @@ export function WhichOneSheet({
   cellarId,
   cellarName,
   photo,
+  read,
   onAdded,
   onNoneOfThese,
   onAnswered,
@@ -107,6 +117,15 @@ export function WhichOneSheet({
       ? `In ${cellarName} already`
       : "Which one?";
   const shownPhoto = photo ?? onboarding?.imageUrl ?? undefined;
+  const readKind = (onboarding?.itemType ?? read?.itemType) as
+    | ApiItemType
+    | null
+    | undefined;
+  const sub = whichOneSub({
+    kind: readKind == null ? undefined : itemTypeLabel(readKind),
+    maker: onboarding?.displayMaker || read?.maker,
+    name: onboarding?.displayName || read?.name,
+  });
 
   const add: AddBottle = (variables) => addBottle(variables);
   const resolve: ResolveCandidate = (variables) => resolveCandidate(variables);
@@ -184,6 +203,7 @@ export function WhichOneSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={title}
+      hideTitle
       footer={
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -200,28 +220,12 @@ export function WhichOneSheet({
       }
     >
       <div data-slot="which-one" className="flex flex-col gap-3 pb-2">
-        {(shownPhoto !== undefined || onboarding?.displayName) && (
-          <div className="flex items-center gap-3">
-            {shownPhoto !== undefined && (
-              // biome-ignore lint/performance/noImgElement: the capture (a data URL) or its presigned file URL.
-              <img
-                src={shownPhoto}
-                alt="As shot"
-                className="h-16 w-12 shrink-0 rounded-[4px] object-cover"
-              />
-            )}
-            {onboarding !== null && (
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="t-cap text-ink-2">The label reads</p>
-                <p className="text-[16.5px] leading-[22px] text-ink">
-                  {[onboarding.displayMaker, onboarding.displayName]
-                    .filter((part) => part !== null && part !== "")
-                    .join(" · ") || "No name read"}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
+        <AskHead
+          photo={shownPhoto}
+          title={title}
+          sub={sub}
+          from="Read from the label"
+        />
         {problem !== null && (
           <p role="alert" className="t-cap text-danger">
             {problem}

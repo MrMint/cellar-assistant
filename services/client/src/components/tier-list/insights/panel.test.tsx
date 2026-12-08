@@ -142,7 +142,6 @@ describe("J-29 Insights", () => {
       "Top of each kind",
       "Try this next",
       "Kinds you rank highestIn your top two bands",
-      "More from the AI",
     ]);
     assert.match(text(), /7of 12Bar/);
     assert.match(text(), /Your taste profile/);
@@ -210,5 +209,62 @@ describe("J-29 Insights", () => {
       ),
       undefined,
     );
+  });
+
+  test("FI3-7 / F-95: no More from the AI card; the owner's READY card offers Rewrite", async () => {
+    await renderPanel({
+      aiInsights: {
+        ...ready.aiInsights,
+        archetypeDescription: "Bars, mostly.",
+        blindSpots: "Cafes.",
+        recommendation: "A wine bar.",
+      },
+    });
+    assert.doesNotMatch(
+      text(),
+      /More from the AI|Hot take|To explore|A style to explore/,
+    );
+    assert.ok(
+      Array.from(document.querySelectorAll("button")).some(
+        (b) => b.textContent?.trim() === "Rewrite",
+      ),
+    );
+  });
+
+  test("W3-10 / F-97: a failed update under a standing read shows the read alone, with one quiet line", async () => {
+    await renderPanel({ status: "FAILED", failureReason: null });
+    assert.match(text(), /Bars on top/);
+    assert.match(text(), /The last update didn't finish/);
+    assert.doesNotMatch(text(), /Couldn't generate insights/);
+    assert.equal(document.querySelector('[role="alert"]'), null);
+  });
+});
+
+describe("W3-11 / F-98: the working card never outlives its polls", () => {
+  test("after the last poll, the skeleton gives way to a quiet line", async () => {
+    const realSetInterval = globalThis.setInterval;
+    const ticks: (() => void)[] = [];
+    globalThis.setInterval = ((fn: () => void) => {
+      ticks.push(fn);
+      return 0 as never;
+    }) as never;
+    try {
+      await renderPanel({
+        aiInsights: null,
+        status: "PENDING",
+        retryAt: null,
+      });
+      assert.ok(document.querySelector('[aria-label="Writing insights"]'));
+      const tick = ticks.at(-1);
+      assert.ok(tick, "no poll started");
+      for (let i = 0; i <= 8; i += 1) await act(async () => tick());
+      assert.equal(
+        document.querySelector('[aria-label="Writing insights"]'),
+        null,
+      );
+      assert.match(text(), /Still writing these/);
+    } finally {
+      globalThis.setInterval = realSetInterval;
+    }
   });
 });
