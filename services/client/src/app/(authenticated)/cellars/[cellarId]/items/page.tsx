@@ -17,12 +17,13 @@ import {
   loadNeedsDetailsCount,
   loadWholeCellar,
 } from "@/components/cellar/list/load";
-import { listSortOf } from "@/components/cellar/list/model";
+import { kindsHeld, listSortOf } from "@/components/cellar/list/model";
 import { readFragment } from "@/lib/api/graphql";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getTimeZoneFromCookie } from "@/lib/time-zone/server";
 import { getViewerId } from "@/utilities/auth-server";
+import { CellarOpenCountQuery } from "../edit/query";
 import {
   itemsSearchParamsCache,
   parseCellarStatus,
@@ -80,19 +81,30 @@ export default async function CellarItemsPage({
   const searching = search.trim() !== "";
   const finished = status === "finished";
 
-  const [info, viewerId, whole, needsDetails, timeZone] = await Promise.all([
-    loadCellarInfo(cellarId),
-    getViewerId(),
-    finished
-      ? null
-      : loadWholeCellar(cellarId, {
-          search,
-          status,
-          sort: listSortOf(parsed.sort),
-        }),
-    loadNeedsDetailsCount(cellarId),
-    getTimeZoneFromCookie(),
-  ]);
+  const [info, viewerId, whole, needsDetails, timeZone, open] =
+    await Promise.all([
+      loadCellarInfo(cellarId),
+      getViewerId(),
+      finished
+        ? null
+        : loadWholeCellar(cellarId, {
+            search,
+            status,
+            sort: listSortOf(parsed.sort),
+          }),
+      loadNeedsDetailsCount(cellarId),
+      getTimeZoneFromCookie(),
+      // W2-11: a search's tiles are only the matches; the summary's open
+      // count is the cellar's. A failed read leaves "· N open" out.
+      searching && !finished
+        ? apiServerQuery(CellarOpenCountQuery, { cellarId }).catch(() => null)
+        : null,
+    ]);
+  const openCell = open?.cellar;
+  const openCount =
+    openCell?.__typename === "Cellar"
+      ? (openCell.open?.bottleCount ?? null)
+      : null;
 
   const result = unwrapResult(info.cellar, "Cellar");
   if (!result.ok) {
@@ -149,6 +161,8 @@ export default async function CellarItemsPage({
       canEdit={canAdd}
       ownerName={cellar.createdBy?.displayName ?? null}
       empty={empty}
+      kinds={kindsHeld(cellar.itemCounts)}
+      openCount={openCount}
       body={body}
       elsewhere={
         searching ? (

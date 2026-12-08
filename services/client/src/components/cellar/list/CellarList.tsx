@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid } from "lucide-react";
+import { Factory, LayoutGrid } from "lucide-react";
 import Image from "next/image";
 import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import {
@@ -11,7 +11,12 @@ import {
   useState,
   useTransition,
 } from "react";
-import { ChevronLeft, Close, ListView } from "@/components/app/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Close,
+  ListView,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useAppKey } from "@/components/app/overlays/app-keys";
 import { DesktopPane } from "@/components/app/overlays/DesktopPane";
@@ -60,12 +65,14 @@ import {
   addedTodayOf,
   arrange,
   bottleTotal,
+  cellarNoun,
   filterBottles,
   type ListBottle,
   type ListFilter,
   type ListSection,
   letterOf,
   lettersOf,
+  makerHitOf,
   noMatchTitle,
   parseArrangement,
   parseListFilter,
@@ -73,6 +80,7 @@ import {
   shelfItemHref,
   shelvesOf,
   stripCounts,
+  withoutViewerNotes,
 } from "./model";
 import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
 import { Shelves } from "./Shelves";
@@ -102,6 +110,13 @@ export type CellarListProps = {
   body?: React.ReactNode;
   /** "Lagavulin is in Bar Cart" under a search. */
   elsewhere?: React.ReactNode;
+  /** The kinds the cellar holds: its count's noun (F-161) and no-match words. */
+  kinds?: readonly ApiItemType[];
+  /**
+   * The whole cellar's open bottles, read beside a search (whose tiles are
+   * only the matches), so the summary keeps "· N open" (W2-11).
+   */
+  openCount?: number | null;
 };
 
 const VIEWS = [
@@ -141,7 +156,7 @@ const splitByMatch = (sections: ListSection[]): ListSection[] =>
  * The desktop pane for one bottle (MC-panes). It reads the item itself and
  * hands the read to both the pane's body and its glass `⋯` (H-115).
  */
-function BottlePane({
+export function BottlePane({
   bottle,
   cellarId,
   open,
@@ -181,7 +196,8 @@ function BottlePane({
       onPrevious={onPrevious}
       onNext={onNext}
       onExpand={onExpand}
-      more={<ItemPaneMenu source={source} />}
+      // H5-151: the menu's add opens on the cellar the pane opened from.
+      more={<ItemPaneMenu source={source} cellarId={cellarId} />}
     >
       <ItemPane
         itemId={bottle.itemId}
@@ -216,11 +232,19 @@ export function CellarList({
   empty: cellarEmpty = false,
   body,
   elsewhere,
+  kinds = [],
+  openCount = null,
 }: CellarListProps) {
   const desktop = useMediaQuery(breakpointUp("md"));
   const navigate = useNavigate();
+  // H5-111: a friend's shelf never shows the viewer's own notes as the
+  // owner's.
+  const read = useMemo(
+    () => (canEdit ? given : withoutViewerNotes(given)),
+    [canEdit, given],
+  );
   // The page's bottles with the keys' writes drawn before the server answers.
-  const overlay = useListOverlay(given);
+  const overlay = useListOverlay(read);
   const bottles = overlay.bottles;
   const { set: overlaySet, settle: overlaySettle, drop: overlayDrop } = overlay;
   const overlayWrites = useMemo(
@@ -446,15 +470,34 @@ export function CellarList({
   const empty = order.length === 0;
   const statusLabel =
     CELLAR_STATUSES.find((entry) => entry.value === status)?.label ?? "";
+  // F-158: "· N match" while a search or a filter narrows the shelf (the
+  // tiles found by name; "Similar" ones are not matches).
+  const matched =
+    body !== undefined
+      ? null
+      : searching
+        ? shown.filter((b) => b.match !== "MEANING").length
+        : filter !== null && shown.length !== bottles.length
+          ? shown.length
+          : null;
   const countLine = cellarEmpty
     ? null
     : shelfCountLine({
         count: bottleCount,
-        open: searching ? null : counts.open.count,
+        // W2-11: a search keeps the cellar's own summary.
+        open: searching ? openCount : counts.open.count,
         status,
         owner: canEdit ? null : ownerName,
         capped,
+        noun: cellarNoun(kinds),
+        match: matched,
       });
+  // F-158: a search naming one maker leads with the maker's row.
+  const makerHit =
+    searching && canEdit && arrangement !== "maker" && body === undefined
+      ? makerHitOf(bottles, search)
+      : null;
+  const finishedView = status === "finished";
   const [editOpen, setEditOpen] = useState(false);
   // The compact bar (Add-bottle cellar-scrolled): once the title row has
   // scrolled away, a one-line bar holds the name and the count.
@@ -548,15 +591,20 @@ export function CellarList({
                       }
                       statusCounts={statusCounts}
                       onJump={openJump}
-                      searching={searching}
+                      // F-156/F-157 (W2-10, Q-21): a search keeps the
+                      // shelf's sort and its name; it never flips to Match.
+                      searching={false}
                     />
-                    <SegmentedControl
-                      aria-label="View"
-                      value={view}
-                      onValueChange={setView}
-                      options={VIEWS}
-                      className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
-                    />
+                    {/* FI2-23: the Finished diary has no tiles to toggle. */}
+                    {!finishedView && (
+                      <SegmentedControl
+                        aria-label="View"
+                        value={view}
+                        onValueChange={setView}
+                        options={VIEWS}
+                        className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
+                      />
+                    )}
                   </div>
                 )}
                 {!cellarEmpty && status !== "in-cellar" && (
@@ -575,23 +623,51 @@ export function CellarList({
                     <Close aria-hidden className="size-4" />
                   </button>
                 )}
-                {!cellarEmpty && body === undefined && (
-                  <CountFilters<"OPEN" | ApiItemType>
-                    aria-label="Show only"
-                    lead={counts.open}
-                    all={{ label: "All", count: bottleTotal(bottles) }}
-                    cells={counts.kinds}
-                    value={filter}
-                    onValueChange={setFilter}
-                    className="md:min-w-0"
-                  />
-                )}
+                {/* Cellars-Shelves `no-match`: a search that finds nothing
+                    here draws no strip (there is nothing to narrow). */}
+                {!cellarEmpty &&
+                  body === undefined &&
+                  !(searching && empty) && (
+                    <CountFilters<"OPEN" | ApiItemType>
+                      aria-label="Show only"
+                      lead={counts.open}
+                      all={{ label: "All", count: bottleTotal(bottles) }}
+                      cells={counts.kinds}
+                      value={filter}
+                      onValueChange={setFilter}
+                      className="md:min-w-0"
+                    />
+                  )}
               </header>
 
-              <ToFinishRow
-                count={needsDetails}
-                href={`/to-finish?cellar=${cellarId}`}
-              />
+              {/* FI2-23 (Add-bottle `fin.has`: not while filtering): the
+                  row is the shelf's, not a search's or the diary's. */}
+              {!searching && !finishedView && filter === null && (
+                <ToFinishRow
+                  count={needsDetails}
+                  href={`/to-finish?cellar=${cellarId}`}
+                />
+              )}
+
+              {makerHit !== null && (
+                <Link
+                  href={makerHit.href}
+                  data-slot="cellar-search-maker"
+                  className="flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                >
+                  <Factory aria-hidden className="size-5 shrink-0 text-ink-2" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-head line-clamp-1">{makerHit.name}</span>
+                    <span className="t-cap tabular text-ink-2">
+                      {makerHit.line}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    aria-hidden
+                    className="size-4 shrink-0 text-ink-3"
+                  />
+                </Link>
+              )}
 
               {body !== undefined ? (
                 body
@@ -605,7 +681,7 @@ export function CellarList({
                   >
                     {elsewhere}
                     <NoMatch
-                      title={noMatchTitle(search)}
+                      title={noMatchTitle(search, kinds)}
                       description={
                         canEdit ? "Check the spelling, or add it." : undefined
                       }

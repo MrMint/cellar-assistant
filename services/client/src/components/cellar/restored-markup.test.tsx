@@ -199,8 +199,8 @@ describe("Delete cellar: refused while it holds bottles", async () => {
 describe("Edit cellar's head (CEL-17) and primary (D20)", async () => {
   const { cellarCountLine, cellarPrimaryLabel } = await import("./CellarForm");
   test("the count under the title", () => {
-    assert.equal(cellarCountLine(27), "27 items");
-    assert.equal(cellarCountLine(1), "1 item");
+    assert.equal(cellarCountLine(27), "27 bottles");
+    assert.equal(cellarCountLine(1), "1 bottle");
     assert.equal(cellarCountLine(0), "Empty");
   });
   test("busy reads Saving, new or edit", () => {
