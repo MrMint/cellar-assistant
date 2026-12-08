@@ -29,7 +29,7 @@
  */
 
 import type { CountryCode } from "libphonenumber-js";
-
+import { ShoppingBag } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -46,7 +46,7 @@ import {
 import PhoneInput from "react-phone-number-input/input";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
-import { Check, Close, Place } from "@/components/app/icons";
+import { Add, Check, Close, ICON_STROKE, Place } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
@@ -105,6 +105,12 @@ const CATEGORY_OPTIONS: CategoryOption<UserPlaceCategory>[] = [
 ];
 
 /** The six kinds' categories (the chips), apart from the rest. */
+/**
+ * The kind chips' glyphs (F-71, FI1-26): the capture sheet's, but Shop is the
+ * board's bag, not a storefront.
+ */
+export const FORM_KIND_ICON = { ...KIND_ICON, Shop: ShoppingBag } as const;
+
 const KIND_SLUGS: ReadonlySet<string> = new Set(
   NEW_PLACE_KINDS.map((kind) => kind.category),
 );
@@ -708,7 +714,7 @@ export function CreatePlaceForm({
               const on = categoriesValue.some(
                 (option) => option.value === kind.category,
               );
-              const Glyph = KIND_ICON[kind.label];
+              const Glyph = FORM_KIND_ICON[kind.label];
               return (
                 <button
                   key={kind.category}
@@ -731,6 +737,25 @@ export function CreatePlaceForm({
               );
             })}
           </fieldset>
+          {/* F-71 (H5-69, Places-Place `create`): the rest of the kinds,
+              under the six — the categories field, opened and focused. */}
+          {!detailsOpen && (
+            <Button
+              type="button"
+              variant="quiet"
+              data-slot="more-kinds"
+              className="self-start"
+              onClick={() => {
+                setDetailsOpen(true);
+                requestAnimationFrame(() =>
+                  document.getElementById(idOf("categories"))?.focus(),
+                );
+              }}
+            >
+              <Add aria-hidden strokeWidth={ICON_STROKE} />
+              More kinds
+            </Button>
+          )}
           {errors.categories && !detailsOpen && (
             <p className="t-cap m-0 text-danger">{errors.categories.message}</p>
           )}

@@ -476,7 +476,7 @@ describe("fix-b29: desktop pane and kit parts", () => {
 });
 
 describe("F-34: the map's attribution on a phone", () => {
-  test("sits at the top left, clear of Me's avatar (top right) and the dock (foot)", async () => {
+  test("sits at the bottom left on the dock's edge, clear of Me's avatar and the list's bar (F-67)", async () => {
     const { ATTRIBUTION_POSITION } = await import(
       "@/components/map/maplibre/MapLibreRenderer"
     );
@@ -485,7 +485,7 @@ describe("F-34: the map's attribution on a phone", () => {
     );
     // The avatar holds the canvas's top right on a phone (F-1).
     assert.match(renderToStaticMarkup(<MapMeAvatar />), /top-2 right-2/);
-    assert.equal(ATTRIBUTION_POSITION.phone, "top-left");
+    assert.equal(ATTRIBUTION_POSITION.phone, "bottom-left");
     assert.equal(ATTRIBUTION_POSITION.desktop, "bottom-right");
   });
 });
