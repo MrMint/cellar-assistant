@@ -18,9 +18,9 @@ import {
   WHERE_PICK_KEY,
   WHERE_PLACE_WITHIN_METERS,
   type WhereCellarNode,
-  wherePickOf,
   type WhereStorage,
   whereCellar,
+  wherePickOf,
   writableCellars,
 } from "../where";
 
@@ -225,7 +225,12 @@ describe("F-206: no clock read without a pick", () => {
   });
 
   test("a stored pick is read against the clock", () => {
-    const raw = JSON.stringify({ kind: "place", id: "p1", name: "C", at: 1000 });
+    const raw = JSON.stringify({
+      kind: "place",
+      id: "p1",
+      name: "C",
+      at: 1000,
+    });
     expect(wherePickOf(raw, () => 2000)).toEqual({
       kind: "place",
       id: "p1",

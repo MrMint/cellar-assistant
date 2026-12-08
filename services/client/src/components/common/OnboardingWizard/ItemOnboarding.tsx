@@ -28,6 +28,7 @@ import {
   CellarPicker,
 } from "@/components/capture/CellarPicker";
 import { captureDrafts } from "@/components/capture/drafts";
+import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import { CaptureFileUrlQuery } from "@/components/capture/queries";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { addNew } from "@/components/capture/which-one/add-new";
@@ -64,7 +65,6 @@ import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
 import { opensBackLabel } from "@/lib/capture/back-label";
 import { useOpenBackLabel } from "@/lib/capture/back-label-intent";
-import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import {
   defaultItemType,
   readCapturePrefs,

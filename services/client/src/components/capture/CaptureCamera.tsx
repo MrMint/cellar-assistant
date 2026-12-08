@@ -756,31 +756,31 @@ export function CaptureCamera({
         {noShutter ? (
           <div data-slot="shutter-slot" className="size-[76px]" />
         ) : (
-        <button
-          type="button"
-          aria-label={shutterLabel}
-          aria-disabled={shutterOff || undefined}
-          onClick={() => {
-            if (!shutterOff) shoot();
-          }}
-          data-slot="shutter"
-          data-off={shutterOff || undefined}
-          className={cn(
-            "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
-            // D15: a dimmed shutter is a raised disc in an ink-3 ring,
-            // never an opacity, and never the `disabled` attribute (RA-4).
-            shutterOff
-              ? "border-[3px] border-ink-3"
-              : "border-4 border-ink active:scale-95",
-          )}
-        >
-          <span
+          <button
+            type="button"
+            aria-label={shutterLabel}
+            aria-disabled={shutterOff || undefined}
+            onClick={() => {
+              if (!shutterOff) shoot();
+            }}
+            data-slot="shutter"
+            data-off={shutterOff || undefined}
             className={cn(
-              "size-[60px] rounded-full",
-              shutterOff ? "bg-raised" : "bg-act",
+              "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
+              // D15: a dimmed shutter is a raised disc in an ink-3 ring,
+              // never an opacity, and never the `disabled` attribute (RA-4).
+              shutterOff
+                ? "border-[3px] border-ink-3"
+                : "border-4 border-ink active:scale-95",
             )}
-          />
-        </button>
+          >
+            <span
+              className={cn(
+                "size-[60px] rounded-full",
+                shutterOff ? "bg-raised" : "bg-act",
+              )}
+            />
+          </button>
         )}
         <div className="size-16" />
         <div className="flex min-h-16 items-center justify-center">
