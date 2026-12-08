@@ -92,16 +92,18 @@ export function DrinkSoonPanel({
       data-slot="drink-soon"
       className="flex flex-col gap-3"
     >
-      <div className="flex min-h-11 items-baseline gap-2">
-        <h2 id="drink-soon-heading" className={CELLARS_SECTION_HEAD}>
-          Drink soon
-        </h2>
-        <span className="t-cap tabular text-ink-3">{count}</span>
+      <div className="flex min-h-11 items-center gap-2 pt-2">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 id="drink-soon-heading" className={CELLARS_SECTION_HEAD}>
+            Drink soon
+          </h2>
+          <span className="t-cap tabular text-ink-3">{count}</span>
+        </div>
         {count > rows.length && (
           <PressLink
             href="/cellars/drink-soon"
             aria-label={seeAllLabel(count)}
-            className="t-head ml-auto flex min-h-11 items-center gap-1 self-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            className="t-head ml-auto flex min-h-11 items-center gap-1 rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
           >
             See all
             <ChevronRight

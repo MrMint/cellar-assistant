@@ -20,7 +20,7 @@ const SOON_ROWS = ["w-[64%]", "w-[52%]", "w-[70%]"];
  */
 export function CellarsShell() {
   return (
-    <LoadingShell label="cellars" className="flex flex-col gap-4">
+    <LoadingShell label="your cellars" className="flex flex-col gap-4">
       <div className="flex min-h-11 items-center gap-3">
         <p className="t-large m-0 min-w-0 flex-1 text-ink">Cellars</p>
         <Button asChild variant="outline" className="pr-3.5 pl-2.5">

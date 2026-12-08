@@ -13,6 +13,7 @@ import { DrinkSoonPanel } from "./DrinkSoonPanel";
 import {
   CellarsDrinkSoonQuery,
   DRINK_SOON_PANEL_ROWS,
+  DRINK_SOON_READ,
   soonRowsFromNodes,
 } from "./drink-soon";
 
@@ -50,7 +51,7 @@ async function sectionSeed(section: SectionKey): Promise<CellarSectionSeed> {
  * leaves the panel out: it is the index's extra, and the cellars still load.
  */
 const readDrinkSoon = () =>
-  apiServerQuery(CellarsDrinkSoonQuery, { first: DRINK_SOON_PANEL_ROWS }).catch(
+  apiServerQuery(CellarsDrinkSoonQuery, { first: DRINK_SOON_READ }).catch(
     () => null,
   );
 
@@ -76,7 +77,10 @@ export default async function CellarsPage() {
       userId={viewerId}
       sections={sections}
       drinkSoon={
-        <DrinkSoonPanel rows={rows} total={drinkSoon?.totalCount ?? 0} />
+        <DrinkSoonPanel
+          rows={rows.slice(0, DRINK_SOON_PANEL_ROWS)}
+          total={rows.length}
+        />
       }
     />
   );

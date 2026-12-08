@@ -1,9 +1,11 @@
 /**
  * Drink soon on the Cellars index (RA-18 (4), CEL-1, WALK-5): the viewer's
- * bottles past or near the end of their window, read from the server's own
- * list (`me.drinkSoon`: opened bottles past their style's open life, most
- * overdue first, then sealed ones whose window closes within three months,
- * soonest first). Owner-only on the server: nobody else's bottle is in it.
+ * sealed bottles whose window has ended or closes within three months,
+ * soonest first, read from the server's own list (`me.drinkSoon`, which
+ * lists the opened bottles past their style's open life first). The opened
+ * ones stay Home's: "past-its-best bottles still lead Home's Open rail"
+ * (RA-18 (4)), and the board's rows are all sealed. Owner-only on the
+ * server: nobody else's bottle is in it.
  *
  * Each row is a page row to the bottle page (RA-17 (8), WALK-6): nothing on
  * it opens, pours or changes the bottle.
@@ -23,8 +25,11 @@ import { displayItemName } from "@/utilities/smart-title-case";
 
 /** The index's panel: three rows at most (Cellars-Shelves `index`). */
 export const DRINK_SOON_PANEL_ROWS = 3;
-/** The See all page: the most one page of `me.drinkSoon` holds. */
-export const DRINK_SOON_PAGE_ROWS = 100;
+/**
+ * How many rows the index and See all read: the most one page holds, since
+ * the opened rows come first and only the sealed ones after them are drawn.
+ */
+export const DRINK_SOON_READ = 100;
 
 export const CellarsDrinkSoonQuery = graphql(`
   query CellarsDrinkSoon($first: Int!) {
@@ -109,8 +114,12 @@ const isApiItemType = (value: string): value is ApiItemType =>
   (ITEM_TYPES as readonly string[]).includes(value);
 
 /** The row's second line, or null for a row with nothing to say why. */
-const metaLine = (node: RowNode, today: string): string | null => {
-  if (node.reason === "OPENED") {
+const metaLine = (
+  node: RowNode,
+  today: string,
+  opened: boolean,
+): string | null => {
+  if (node.reason === "OPENED" && opened) {
     const open =
       node.openDays === null || node.openDays === undefined
         ? "Open"
@@ -124,6 +133,7 @@ const metaLine = (node: RowNode, today: string): string | null => {
       ? open
       : `${open} · keeps ${formatSpan({ minDays: from, maxDays: until, label: "" })}`;
   }
+  if (node.reason !== "SEALED") return null;
   const date = node.window?.until as string | null | undefined;
   if (date === null || date === undefined) return null;
   if (node.window?.untilSource === "USER") {
@@ -135,19 +145,21 @@ const metaLine = (node: RowNode, today: string): string | null => {
 
 /**
  * `me.drinkSoon` nodes → the rows, in the server's order. A row whose item
- * is gone or of no known kind, or which has no reason to show, is dropped.
+ * is gone or of no known kind, or which has no reason to show, is dropped,
+ * and so is an opened bottle unless `opened` (Home's Open rail has those).
  * `today` is the viewer's day, "YYYY-MM-DD".
  */
 export const soonRowsFromNodes = (
   nodes: readonly RowNode[],
   today: string,
+  { opened = false }: { opened?: boolean } = {},
 ): SoonRow[] =>
   nodes.flatMap((node): SoonRow[] => {
     const item = node.bottle.item;
     if (item === null || item === undefined || !isApiItemType(item.type)) {
       return [];
     }
-    const meta = metaLine(node, today);
+    const meta = metaLine(node, today, opened);
     if (meta === null) return [];
     const name = displayItemName(item.name);
     const vintage =

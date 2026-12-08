@@ -8,7 +8,7 @@ import { now } from "@/lib/clock";
 import { DrinkSoonRows } from "../DrinkSoonPanel";
 import {
   CellarsDrinkSoonQuery,
-  DRINK_SOON_PAGE_ROWS,
+  DRINK_SOON_READ,
   soonRowsFromNodes,
 } from "../drink-soon";
 
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Drink soon" };
  */
 export default async function DrinkSoonPage() {
   const data = await apiServerQuery(CellarsDrinkSoonQuery, {
-    first: DRINK_SOON_PAGE_ROWS,
+    first: DRINK_SOON_READ,
   });
   const rows = soonRowsFromNodes(
     data?.me?.drinkSoon.edges.map((edge) => edge.node) ?? [],

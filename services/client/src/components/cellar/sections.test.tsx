@@ -483,7 +483,7 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
     ...over,
   });
 
-  test("each row says why: ended, ends, your date, or how long it has been open", async () => {
+  test("each row says why: ended, ends, your date (or how long it has been open, off the index)", async () => {
     const { soonRowsFromNodes } = await import(
       "@/app/(authenticated)/cellars/(list)/drink-soon"
     );
@@ -509,6 +509,7 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
         node("e", { window: null }),
       ] as never,
       "2026-12-08",
+      { opened: true },
     );
     assert.deepEqual(
       rows.map((row) => row.meta),
@@ -521,6 +522,16 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
     );
     // Each row goes to the bottle's page.
     assert.equal(rows[0]?.href, "/cellars/c1/beers/a");
+    // The index lists sealed bottles only: the opened stay on Home's Open
+    // rail (RA-18 (4)).
+    const sealed = soonRowsFromNodes(
+      [node("a"), node("d", { reason: "OPENED", window: null })] as never,
+      "2026-12-08",
+    );
+    assert.deepEqual(
+      sealed.map((row) => row.id),
+      ["a"],
+    );
   });
 
   test("the panel: three rows, links with a chevron and no action; See all with how many", async () => {

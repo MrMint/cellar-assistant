@@ -95,6 +95,8 @@ describe("the route shells", () => {
   test("Cellars: the bar's title, a live New cellar link, Drink soon's band, then the cards (A29)", () => {
     const out = html(<CellarsShell />);
     assert.match(out, /t-large[^"]*"[^>]*>Cellars</);
+    // index-loading's status and, if it stalls, index-error's words.
+    assert.match(out, /Loading your cellars…/);
     assert.match(out, /<a[^>]*href="\/cellars\/add"[^>]*>.*New cellar/);
     // A29: Drink soon's three rows stand in above the card skeletons.
     const soon = out.indexOf('data-slot="drink-soon-skeleton"');
