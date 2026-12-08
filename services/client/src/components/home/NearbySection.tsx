@@ -15,6 +15,7 @@ import { ShowMore } from "@/components/app/ShowMore";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
+import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
@@ -114,8 +115,8 @@ export function NearbySection({
  * counts; the nearest {@link NEAR_ROWS} as rows in one card, and Show more
  * growing the list in place. The server's first read (from the location
  * cookie) draws first; the client then reads {@link NEAR_READ} from the live
- * position. A failed read draws what was there, or nothing: the section is
- * optional.
+ * position. A failed read draws what was there, or, with nothing there,
+ * the one "Couldn't load places" row with Try again (Landing "offline").
  */
 function NearList({
   initialPlaces,
@@ -133,7 +134,7 @@ function NearList({
     latitude != null && longitude != null
       ? { lat: latitude, lng: longitude }
       : null;
-  const [result] = useQuery({
+  const [result, reread] = useQuery({
     query: HomeNearbyPlacesQuery,
     variables: {
       location: point ?? { lat: 0, lng: 0 },
@@ -155,7 +156,22 @@ function NearList({
   const places = fetched ?? initialPlaces ?? [];
   const chips = useMemo(() => nearChips(places), [places]);
 
-  if (point === null || places.length === 0) return null;
+  if (point === null) return null;
+  // Landing "offline" (F-37): a failed read with nothing to show keeps the
+  // section, one row: "Couldn't load places", "You're offline", Try again.
+  if (places.length === 0) {
+    if (result.error === undefined) return null;
+    return (
+      <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
+        <SectionHead id="nearby-heading" title="Near you" />
+        <LoadErrorRow
+          what="places"
+          onRetry={() => reread({ requestPolicy: "network-only" })}
+          className="rounded-md bg-card px-3"
+        />
+      </section>
+    );
+  }
 
   const at = placeYouAreAt(places, point);
   const picked =

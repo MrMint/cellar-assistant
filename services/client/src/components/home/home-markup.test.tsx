@@ -611,6 +611,66 @@ describe("NearbySection (D14)", () => {
     );
   });
 
+  test("offline with nothing read: Near keeps one row, Couldn't load places, Try again (F-37)", async () => {
+    const { createRequest, ssrExchange } = await import("urql");
+    const { HomeNearbyPlacesQuery } = await import("./queries");
+    const { NEAR_READ } = await import("./NearbySection");
+    // The browser's read failed for want of a connection: urql's restore
+    // path hands the hook that failure on its first render.
+    const { key } = createRequest(HomeNearbyPlacesQuery, {
+      location: { lat: 43.0, lng: -89.0 },
+      categories: null,
+      limit: NEAR_READ,
+      first: NEAR_READ,
+    });
+    const failing = new Client({
+      url: "http://test.invalid/graphql",
+      exchanges: [
+        ssrExchange({
+          isClient: true,
+          initialState: {
+            [key]: {
+              hasNext: false,
+              error: { graphQLErrors: [], networkError: "offline" },
+            },
+          },
+        }),
+      ],
+    });
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    const html = stripStyleBlocks(
+      renderToStaticMarkup(
+        <Provider value={failing}>
+          <NearbySection
+            cachedLocation={
+              { latitude: 43.0, longitude: -89.0 } as Parameters<
+                typeof NearbySection
+              >[0]["cachedLocation"]
+            }
+          />
+        </Provider>,
+      ),
+    );
+    assert.match(html, /data-slot="load-error-row"/);
+    assert.match(text(html), /Couldn(&#x27;|.)t load places/);
+    assert.match(text(html), /Try again/);
+    // A read that answered with no places still draws nothing.
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    assert.equal(
+      render(
+        <NearbySection
+          initialPlaces={[]}
+          cachedLocation={
+            { latitude: 43.0, longitude: -89.0 } as Parameters<
+              typeof NearbySection
+            >[0]["cachedLocation"]
+          }
+        />,
+      ),
+      "",
+    );
+  });
+
   test("refused: nothing", () => {
     geo = { ...geo, permission: "denied", error: "denied" };
     assert.equal(render(<NearbySection />), "");
