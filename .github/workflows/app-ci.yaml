@@ -131,7 +131,7 @@ concurrency:
 # rather than leaving a comment asking someone to remember.
 env:
   BUN_VERSION: "1.4.5"
-  BIOME_VERSION: "2.6.9"
+  BIOME_VERSION: "2.6.10"
 
 jobs:
   check:

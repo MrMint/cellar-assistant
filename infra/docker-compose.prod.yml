@@ -427,7 +427,7 @@ services:
     # The pinned default is the base file's tag; see the UPGRADE CHECKLIST on
     # the base service before overriding it — ./grafana/otel-lgtm/prometheus.yaml
     # is a copy of that tag's file and has to move with it.
-    image: ${OTEL_LGTM_IMAGE:-grafana/otel-lgtm:0.41.1}
+    image: ${OTEL_LGTM_IMAGE:-grafana/otel-lgtm:0.42.0}
     # Changes when infra/grafana/** changes (provisioning, dashboards, alert
     # rules, the Prometheus override), so a deploy recreates this container
     # exactly then — Grafana reads alerting provisioning only at startup, and
@@ -461,7 +461,7 @@ services:
       # So infra/grafana/provisioning must carry its own copies. Dump the
       # originals to start from (same tag as `image:` above):
       #
-      #   id=$(docker create grafana/otel-lgtm:0.41.1)
+      #   id=$(docker create grafana/otel-lgtm:0.42.0)
       #   docker cp "$id:/otel-lgtm/grafana/conf/provisioning/." infra/grafana/provisioning
       #   docker rm "$id"
       #
