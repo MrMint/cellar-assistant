@@ -35,7 +35,10 @@ describe("the untouched place (F-168 add-place-saved)", () => {
     // The cast holds only places `me` reaches, so the manifest names this one by its fixture id.
     const manifest = readFileSync(
       fileURLToPath(
-        new URL("../../../../../docs/design/boards/manifest.json", import.meta.url),
+        new URL(
+          "../../../../../docs/design/boards/manifest.json",
+          import.meta.url,
+        ),
       ),
       "utf8",
     );
