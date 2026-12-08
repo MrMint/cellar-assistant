@@ -1314,6 +1314,11 @@ type Cellar {
     """
     types: [ItemType!]
   ): CellarItemConnection!
+
+  """
+  F-208 (Cellars-Pour `visitor`): this cellar's live bottles of one item, open first, then sealed — so a link carrying a catalog item id into someone else's cellar can open one of its bottles when `bottleFor` has no single answer. Gated on the cellar's visibility.
+  """
+  liveBottlesFor(itemId: ID!, type: ItemType!): [CellarItem!]!
   name: String!
   privacy: PermissionType!
   updatedAt: DateTime!

@@ -4,6 +4,7 @@ import { ITEM_FORM_RULES } from "@/components/item-api/itemFormRules";
 import {
   addableCellars,
   brandFromNode,
+  cellarBottleForId,
   cellarFromNode,
   cellarItemRedirect,
   checkInFromNode,
@@ -381,6 +382,35 @@ describe("permissions", () => {
   test("isCellarOwner: creator or co-owner", () => {
     assert.equal(isCellarOwner(cellars[1] ?? cellars[0], "me"), true);
     assert.equal(isCellarOwner(cellars[2] ?? cellars[0], "me"), false);
+  });
+});
+
+describe("cellarBottleForId (F-208)", () => {
+  const cellar = {
+    createdById: "owner",
+    coOwnerIds: ["co"],
+    bottleFor: null,
+    liveBottlesFor: [{ id: "b-open" }, { id: "b-sealed" }],
+  };
+  test("the one bottle wins for anyone", () => {
+    assert.equal(
+      cellarBottleForId({ ...cellar, bottleFor: { id: "only" } }, "owner"),
+      "only",
+    );
+  });
+  test("a visitor opens the first live bottle when there are several", () => {
+    assert.equal(cellarBottleForId(cellar, "friend"), "b-open");
+    assert.equal(cellarBottleForId(cellar, null), "b-open");
+  });
+  test("the owners still go to the item page", () => {
+    assert.equal(cellarBottleForId(cellar, "owner"), null);
+    assert.equal(cellarBottleForId(cellar, "co"), null);
+  });
+  test("none live: the item page", () => {
+    assert.equal(
+      cellarBottleForId({ ...cellar, liveBottlesFor: [] }, "friend"),
+      null,
+    );
   });
 });
 

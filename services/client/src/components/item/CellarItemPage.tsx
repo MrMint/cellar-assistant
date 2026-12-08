@@ -5,7 +5,11 @@ import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
-import { cellarItemRedirect, isCellarOwner } from "./adapter";
+import {
+  cellarBottleForId,
+  cellarItemRedirect,
+  isCellarOwner,
+} from "./adapter";
 import { CellarBottleForQuery, CellarItemPageQuery } from "./fragments";
 import { ItemPage, itemPageMetadata } from "./ItemPage";
 
@@ -91,7 +95,9 @@ export async function CellarItemPage({
       type,
     });
     const found = unwrapResult(lookup.cellar, "Cellar");
-    bottleForId = found.ok ? (found.data.bottleFor?.id ?? null) : null;
+    bottleForId = found.ok
+      ? cellarBottleForId(found.data, data.me?.id ?? null)
+      : null;
   }
 
   const target = cellarItemRedirect({

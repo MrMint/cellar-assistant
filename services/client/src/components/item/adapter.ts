@@ -648,6 +648,27 @@ export const isCellarOwner = (
   viewerId !== null &&
   (cellar.createdById === viewerId || cellar.coOwnerIds.includes(viewerId));
 
+/**
+ * Which bottle a cellar URL carrying a catalog item id opens: the cellar's
+ * one bottle of it (`bottleFor`, UI parity decision 1); else, for a visitor,
+ * its first live one (F-208, Cellars-Pour `visitor`: open first, then
+ * sealed), because a visitor's item page has no "Your bottles" and the
+ * bottle's card counts the rest. Else null: the owner goes to the item page.
+ */
+export const cellarBottleForId = (
+  cellar: {
+    createdById: string;
+    coOwnerIds: readonly string[];
+    bottleFor?: { id: string } | null;
+    liveBottlesFor: readonly { id: string }[];
+  },
+  viewerId: string | null,
+): string | null =>
+  cellar.bottleFor?.id ??
+  (isCellarOwner(cellar, viewerId)
+    ? null
+    : (cellar.liveBottlesFor[0]?.id ?? null));
+
 /* -------------------------------------------------------------------------- */
 /* Whole pages                                                                 */
 /* -------------------------------------------------------------------------- */

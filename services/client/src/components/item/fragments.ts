@@ -430,6 +430,12 @@ export const CellarBottleForQuery = graphql(
           __typename
           id
         }
+        createdById
+        coOwnerIds
+        liveBottlesFor(itemId: $itemId, type: $type) {
+          __typename
+          id
+        }
       }
       ...ActorErrorFields
     }

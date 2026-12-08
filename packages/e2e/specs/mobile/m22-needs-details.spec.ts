@@ -128,9 +128,7 @@ test("To finish lists the draft, and Add a bottle lands it with an Undo", async 
 
   // Landed, it leaves To finish.
   await page.goto("/to-finish");
-  await expect(
-    page.getByRole("heading", { name: "To finish" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
   await expect(row).toHaveCount(0);
 
   const overflow = await page.evaluate(
