@@ -1,14 +1,17 @@
 /**
- * Render tests for `/rankings` ("Top rated"): the scope control N15 put in
- * place of the old two toggles, and the restored type chips.
+ * Render tests for `/rankings` ("Top rated", Social-Lists `pin-top`, F-42):
+ * Back and the title with "n rated", the type strip with its counts, and the
+ * rows grouped under the owner's stars in inset cards. No scope control, no
+ * kind chips, no rank numerals or crown: the board draws none.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Client, Provider } from "urql";
+import { Client, createRequest, Provider, ssrExchange } from "urql";
 import { stripStyleBlocks } from "@/test-support/markup";
+import type { RankingGridRow } from "./adapter";
 
 mock.module("next/image", () => ({
   default: (props: { alt: string }) => (
@@ -18,66 +21,106 @@ mock.module("next/image", () => ({
 mock.module("next/navigation", () => ({
   useRouter: () => ({ replace: () => {}, push: () => {}, refresh: () => {} }),
   usePathname: () => "/rankings",
-  useSearchParams: () => new URLSearchParams('scope=friends&types=["WINE"]'),
+  useSearchParams: () => new URLSearchParams('types=["WINE"]'),
 }));
 
-const { RankingsClient, RankNumeral } = await import("./RankingsClient");
+const { RankingsClient, TopRatedGroups } = await import("./RankingsClient");
+const { GetRankingCountsQuery } = await import("./fragments");
 
+const connection = (totalCount: number) => ({
+  __typename: "RankingsConnection",
+  totalCount,
+});
+
+/** Answers GetRankingCounts for Me at once: 190 rated, no coffee. */
 const client = new Client({
   url: "http://test.invalid/graphql",
-  exchanges: [],
+  exchanges: [
+    ssrExchange({
+      isClient: true,
+      initialState: {
+        [createRequest(GetRankingCountsQuery, { scope: "ME" }).key]: {
+          data: JSON.stringify({
+            all: connection(190),
+            beer: connection(65),
+            wine: connection(59),
+            spirit: connection(30),
+            coffee: connection(0),
+            tea: connection(11),
+            sake: connection(25),
+          }),
+        },
+      },
+    }),
+  ],
 });
 const render = (node: ReactNode) =>
   stripStyleBlocks(
     renderToStaticMarkup(<Provider value={client}>{node}</Provider>),
   );
 
-describe("RankingsClient", () => {
-  test("Top rated, the labelled scope control from the URL, the kind chips", () => {
+const row = (
+  id: string,
+  type: RankingGridRow["type"],
+  score: number,
+  maker?: string,
+): RankingGridRow => ({
+  type,
+  maker,
+  item: { id, itemId: id, name: `Item ${id}`, score },
+});
+
+describe("RankingsClient (pin-top)", () => {
+  test("Back to Lists, the title with n rated, the strip; no scope control or chips", () => {
     const html = render(<RankingsClient />);
-    assert.match(html, />Top rated</);
-    assert.match(html, /href="\/tier-lists"/);
-    assert.match(html, /role="radiogroup"[^>]*aria-label="Whose scores"/);
-    const segments = [
-      ...html.matchAll(/role="radio"[^>]*>(?:<[^>]+>)*([^<]+)</g),
-    ].map((m) => m[1]);
-    assert.deepEqual(segments, ["Me", "Friends", "Everyone"]);
-    // `?scope=friends` reaches the control.
-    assert.match(
-      html,
-      /aria-checked="true"[^>]*>(?:<[^>]+>)*Friends<|data-state="on"[^>]*>(?:<[^>]+>)*Friends</,
-    );
-    const chips = [
+    assert.match(html, /<h1[^>]*>Top rated<\/h1>/);
+    assert.match(html, /aria-label="Back to Lists"/);
+    assert.match(html, />190 rated</);
+    assert.doesNotMatch(html, /Whose scores/);
+    assert.doesNotMatch(html, /role="radiogroup"/);
+    assert.doesNotMatch(html, /data-slot="filter-chip"/);
+    assert.doesNotMatch(html, /href="\/tier-lists"[^>]*aria-label="Lists"/);
+    // Count over word, All first, kinds in board order, none-kinds hidden.
+    const cells = [
       ...html.matchAll(
-        /data-slot="filter-chip"[^>]*>(?:<[^>]+>)*<span class="t-head">([^<]+)</g,
+        /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([0-9]+)<\/span><\/span><span class="t-micro">([^<]+)</g,
       ),
-    ].map((m) => m[1]);
-    assert.deepEqual(chips, [
-      "All",
-      "Beer",
-      "Wine",
-      "Spirit",
-      "Coffee",
-      "Tea",
-      "Sake",
+    ].map((m) => `${m[2]} ${m[3]}${m[1] === "true" ? " *" : ""}`);
+    assert.deepEqual(cells, [
+      "190 All",
+      "65 Beer",
+      "59 Wine *",
+      "30 Spirit",
+      "11 Tea",
+      "25 Sake",
     ]);
-    // `?types=["WINE"]` lights Wine, and only Wine: one kind at a time.
-    const pressed = [
-      ...html.matchAll(
-        /aria-pressed="true"[^>]*>(?:<[^>]+>)*<span class="t-head">([^<]+)</g,
-      ),
-    ].map((m) => m[1]);
-    assert.deepEqual(pressed, ["Wine"]);
   });
 });
 
-describe("RankNumeral", () => {
-  test("says Rank N to assistive tech, a plain numeral, crowned only when told", () => {
-    const first = renderToStaticMarkup(<RankNumeral rank={1} crown />);
-    assert.match(first, /<span class="sr-only">Rank <\/span>1/);
-    assert.match(first, /<svg/);
-    const plain = renderToStaticMarkup(<RankNumeral rank={1} />);
-    assert.doesNotMatch(plain, /<svg/);
-    assert.match(plain, /\bt-head\b/);
+describe("TopRatedGroups", () => {
+  test("rows grouped under their stars, best first, with a count; Kind · Maker; no rank numerals", () => {
+    const html = render(
+      <TopRatedGroups
+        rows={[
+          row("a", "BEER", 5, "Quiet Barn"),
+          row("b", "WINE", 4.5),
+          row("c", "SPIRIT", 5, "Black Heron"),
+        ]}
+      />,
+    );
+    const heads = [
+      ...html.matchAll(
+        /data-slot="star-head"[^>]*><span class="tabular">([^<]+)<\/span>.*?<span class="t-cap tabular text-ink-2">(\d+)</g,
+      ),
+    ].map((m) => `${m[1]} ${m[2]}`);
+    assert.deepEqual(heads, ["5.0 2", "4.5 1"]);
+    const names = [...html.matchAll(/data-key="(\w)"/g)].map((m) => m[1]);
+    assert.deepEqual(names, ["a", "c", "b"]);
+    assert.match(html, />Beer · Quiet Barn</);
+    assert.match(html, />Wine</);
+    assert.match(html, /href="\/beers\/a"/);
+    assert.doesNotMatch(html, /rank-numeral|Rank /);
+    // One inset card per group.
+    assert.equal(html.match(/data-slot="inset-section"/g)?.length, 2);
   });
 });
