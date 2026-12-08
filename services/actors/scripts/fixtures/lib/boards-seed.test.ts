@@ -82,7 +82,7 @@ describe("recastMode", () => {
   });
   it("refuses a mode it does not know, rather than running everything", () => {
     expect(() => recastMode(["--only", "everything"])).toThrow(
-      /takes unfriend or befriend/,
+      /takes unfriend, befriend/,
     );
     expect(() => recastMode(["--only"])).toThrow();
   });

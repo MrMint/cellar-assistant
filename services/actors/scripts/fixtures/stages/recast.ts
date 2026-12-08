@@ -52,7 +52,9 @@ import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import {
   normalizeReviewNotes,
   type RidgeMode,
+  seedDiscoverLists,
   seedListPhotos,
+  seedReadyInsights,
   setRidgeBottle,
 } from "../lib/seed-5b.ts";
 import type { StageInfo } from "../types.ts";
@@ -431,6 +433,8 @@ async function main(): Promise<void> {
   console.log("[recast] Ridge variety: an AI guess to check");
   console.log(`[recast] notes made readable: ${await normalizeReviewNotes()}`);
   console.log(`[recast] list photos: ${(await seedListPhotos(ME)).join(", ")}`);
+  console.log(`[recast] Discover lists: ${await seedDiscoverLists(ME)}`);
+  console.log(`[recast] ready insights: ${await seedReadyInsights(ME)}`);
 }
 
 if (import.meta.main) await runStage("recast", main);

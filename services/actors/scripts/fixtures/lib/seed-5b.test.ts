@@ -5,12 +5,17 @@
  */
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { FRIENDSHIPS, RECIPES, USERS } from "../../demo-seed-data.ts";
+import { EXTRA_USERS } from "../corpus/words.ts";
 import { resolveRuns } from "../registry.ts";
 import { recastMode } from "../stages/recast.ts";
 import {
+  DISCOVER_LISTS,
+  DISCOVER_PAGE,
   legacyNote,
   PHOTO_COUNT,
   PHOTO_TINTS,
+  READY_INSIGHTS,
   RIDGE_MODES,
   tintedPng,
   topOf,
@@ -92,5 +97,52 @@ describe("Ridge's bottle", () => {
     expect(() => recastMode(["--only", "ridge-full"])).toThrow(
       /takes unfriend, befriend, ridge-sealed, ridge-empty/,
     );
+  });
+});
+
+describe("Discover lists (H5-70)", () => {
+  const key = (email: string) =>
+    [...USERS, ...EXTRA_USERS].find((u) => u.email === email)?.key;
+  it("are one more than Discover's page, so Show more appears", () => {
+    expect(DISCOVER_LISTS.length).toBe(DISCOVER_PAGE + 1);
+  });
+  it("belong to seeded users who are not me and not my friends", () => {
+    const mine = new Set<string>(
+      FRIENDSHIPS.filter((f) => f.includes("me")).flatMap((f) => [...f]),
+    );
+    for (const list of DISCOVER_LISTS) {
+      const owner = key(list.owner);
+      expect(owner, list.owner).toBeDefined();
+      expect(mine.has(owner ?? "me"), list.owner).toBe(false);
+    }
+  });
+  it("have distinct names, so their fixture ids don't collide", () => {
+    expect(new Set(DISCOVER_LISTS.map((l) => l.name)).size).toBe(
+      DISCOVER_LISTS.length,
+    );
+  });
+});
+
+describe("READY_INSIGHTS (H5-74)", () => {
+  it("fills every heading the panel draws, palateProfile first since the panel needs it", () => {
+    for (const v of Object.values(READY_INSIGHTS))
+      expect(v.length).toBeGreaterThan(0);
+    expect(Object.keys(READY_INSIGHTS)).toEqual([
+      "palateProfile",
+      "archetype",
+      "archetypeDescription",
+      "hotTake",
+      "blindSpots",
+      "recommendation",
+    ]);
+  });
+});
+
+describe("recipes named for whiskey (H5-54)", () => {
+  it("give a name match, since recipe search reads names only without embeddings", () => {
+    const named = RECIPES.filter(
+      (r) => r.privacy === "PUBLIC" && /whiskey/i.test(r.name),
+    );
+    expect(named.length).toBeGreaterThanOrEqual(2);
   });
 });

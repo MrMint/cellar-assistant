@@ -252,3 +252,90 @@ export async function setRidgeBottle(
   }
   return `${OPENED_BOTTLE.wine}: ${mode}`;
 }
+
+/* ── Discover lists (H5-70) ─────────────────────────────────────────────────────────── */
+
+/** Discover pages six at a time, so seven lists make its `Show more in Discover`. */
+export const DISCOVER_PAGE = 6;
+
+/**
+ * Public place lists by people `me` is not friends with: /tier-lists shows them under
+ * Discover only when the owner is neither `me` nor a friend (collection-sections.ts).
+ */
+export const DISCOVER_LISTS: readonly { owner: string; name: string }[] = [
+  { owner: "lena.okafor@demo.test", name: "Patios worth the drive" },
+  { owner: "lena.okafor@demo.test", name: "Late-night spots" },
+  { owner: "lena.okafor@demo.test", name: "Where I take visitors" },
+  { owner: "lena.okafor@demo.test", name: "Quiet bars for a weeknight" },
+  { owner: "theo.lindqvist@demo.test", name: "Taprooms, ranked" },
+  { owner: "theo.lindqvist@demo.test", name: "Best bottle shops" },
+  { owner: "theo.lindqvist@demo.test", name: "Coffee before the hike" },
+];
+
+/** H5-70: DISCOVER_LISTS, three places each; refuses an owner who is `me` or a friend. */
+export async function seedDiscoverLists(email: string): Promise<number> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const places = await db().execute<{ id: string }>(sql`
+    select id from places order by name, id limit 9
+  `);
+  if (places.rows.length < 3) throw new Error("Discover lists need places");
+  for (const [n, list] of DISCOVER_LISTS.entries()) {
+    const owner = await userIdFor(list.owner, "run `bun run dev:seed` first");
+    const friend = await one<{ n: number }>(sql`
+      select count(*)::int n from friends
+       where (user_id = ${me}::uuid and friend_id = ${owner}::uuid)
+          or (user_id = ${owner}::uuid and friend_id = ${me}::uuid)
+    `);
+    if (owner === me || (friend?.n ?? 0) > 0)
+      throw new Error(
+        `${list.owner} is ${email} or a friend: not a Discover list`,
+      );
+    const listId = fixtureId(`discover:${list.name}`);
+    await db().execute(sql`
+      insert into tier_lists (id, name, created_by_id, privacy, list_type)
+      values (${listId}::uuid, ${list.name}, ${owner}::uuid, 'PUBLIC', 'place')
+      on conflict (id) do nothing
+    `);
+    for (let i = 0; i < 3; i++) {
+      const place = places.rows[(n + i * 3) % places.rows.length];
+      if (place === undefined) continue;
+      await db().execute(sql`
+        insert into tier_list_items (id, tier_list_id, band, position, place_id)
+        values (${fixtureId(`discover:${list.name}:${i}`)}::uuid, ${listId}::uuid,
+          ${5 - i}, 0, ${place.id}::uuid)
+        on conflict (id) do nothing
+      `);
+    }
+  }
+  return DISCOVER_LISTS.length;
+}
+
+/* ── Ready insights (H5-74) ─────────────────────────────────────────────────────────── */
+
+/** The insights panel's payload (tier-list adapter `aiInsightsFromJson`); every heading shows. */
+export const READY_INSIGHTS = {
+  palateProfile:
+    "You rank rooms by the glass in front of you: lively taps and a short, sharp cocktail list beat a long menu.",
+  archetype: "The Taproom Regular",
+  archetypeDescription:
+    "Your top places pour what they make, and you go back to the ones that change the board.",
+  hotTake: "A great patio cannot save a flat pint.",
+  blindSpots: "Wine bars and coffee roasters barely show up in your top half.",
+  recommendation: "Try a natural-wine bar with a by-the-glass list.",
+} as const;
+
+/** H5-74: READY insights on `me`'s PHOTO_LIST, so no AI call is needed to show them. */
+export async function seedReadyInsights(email: string): Promise<string> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const done = await db().execute<{ id: string }>(sql`
+    update tier_lists
+       set ai_insights = ${JSON.stringify({ ...READY_INSIGHTS, generatedAt: new Date().toISOString() })}::jsonb,
+           insights_generated_at = now(), insights_requested_at = null,
+           insights_failure = null, insights_failed_at = null, insights_retry_at = null
+     where created_by_id = ${me}::uuid and name = ${PHOTO_LIST}
+     returning id
+  `);
+  if (done.rows.length !== 1)
+    throw new Error(`no list “${PHOTO_LIST}” of ${email}`);
+  return PHOTO_LIST;
+}
