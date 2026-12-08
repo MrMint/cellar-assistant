@@ -14,7 +14,7 @@ import { ItemActionsProvider } from "./ItemActions";
 import { shownItemBrand } from "./ItemBrands";
 import { type ItemCellar, ItemCellars } from "./ItemCellars";
 import { ItemFacts } from "./ItemFacts";
-import { CheckCard, heroMetaLine, ItemHero } from "./ItemHero";
+import { CheckCard, ItemHero } from "./ItemHero";
 import { ItemImage } from "./ItemImage";
 import { ItemImageWithCaptureClient } from "./ItemImageWithCaptureClient";
 import { type ItemRecipeIngredient, ItemRecipes } from "./ItemRecipes";
@@ -23,6 +23,7 @@ import { type ItemTierListEntry, ItemTierLists } from "./ItemTierLists";
 import {
   cookingRecipes,
   defaultLogBottle,
+  heroMetaLine,
   makerLink,
   tasteCells,
   type YourBottle,

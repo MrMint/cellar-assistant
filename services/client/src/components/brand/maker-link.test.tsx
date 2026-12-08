@@ -6,8 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ItemFacts } from "@/components/item/ItemFacts";
-import { heroMetaLine } from "@/components/item/ItemHero";
-import { makerLink } from "@/components/item/item-page-model";
+import { heroMetaLine, makerLink } from "@/components/item/item-page-model";
 
 describe("the item page's maker link", () => {
   test("About's Maker row opens /makers/[id]", () => {

@@ -573,3 +573,22 @@ export const shelfOrigin = (
     typeof value === "string" && value !== "" ? value : null;
   return { from: one(params.from), sort: one(params.sort) };
 };
+
+/**
+ * The hero's one meta line (CEL-69, ITM-65): "2019 · Zinfandel · 14.5% ·
+ * Ridge" — year, style and strength first, the maker last. Country and region
+ * are About's. Blank phrases and a maker the phrases already name drop out.
+ */
+export const heroMetaLine = (
+  phrases: readonly (string | null | undefined)[],
+  maker: string | null,
+): string => {
+  const shown = phrases.filter(
+    (phrase): phrase is string =>
+      phrase !== null &&
+      phrase !== undefined &&
+      phrase.trim() !== "" &&
+      phrase !== maker,
+  );
+  return (maker === null ? shown : [...shown, maker]).join(" · ");
+};

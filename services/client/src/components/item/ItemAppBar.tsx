@@ -141,7 +141,7 @@ export function ItemAppBar({
             aria-hidden
             data-slot="item-bar-surface"
             className={cn(
-              "pointer-events-none absolute inset-x-0 top-0 h-[calc(env(safe-area-inset-top)+44px)] bg-[color-mix(in_srgb,var(--color-background)_92%,transparent)] backdrop-blur-[20px] transition-opacity duration-(--ca-dur-short) ease-standard",
+              "pointer-events-none absolute inset-x-0 top-0 h-[calc(env(safe-area-inset-top)+44px)] bg-background/92 backdrop-blur-[20px] transition-opacity duration-(--ca-dur-short) ease-standard",
               compact ? "opacity-100" : "opacity-0",
             )}
           />
