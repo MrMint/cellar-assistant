@@ -9,16 +9,17 @@ import {
   allResultsHref,
   SEARCH_SECTIONS,
   SECTION_LABELS,
-  type SearchSection,
+  type SearchKind,
   scopeHref,
 } from "../universal-search";
 
 /**
- * The scope chips under the field (Recipes-Search 08, 15, 26): All, then
- * the six sections; the lit one is where you are looking. Each is a link,
- * so a scope can be shared and Back undoes it; 44 tall (KIT § 2 chips), the
- * rail scrolls sideways on a phone and keeps the lit chip in view. Desktop
- * adds each section's total after its name (desk-03) when it is known.
+ * The kind chips under the field (Shell-Home "Search results", HOM-40): All,
+ * then each kind that found something with its count ("Items 5"); the lit
+ * one is where you are looking. Each is a link, so a scope can be shared and
+ * Back undoes it; 44 tall (KIT § 2 chips). On a phone the rail scrolls
+ * sideways from the 16 pt gutter, and keeps the lit chip in view inside it
+ * (CEL-60: scroll padding, so the first chip is never cut at the edge).
  */
 export function ScopeRail({
   query,
@@ -27,8 +28,8 @@ export function ScopeRail({
   className,
 }: {
   query: string;
-  focus: SearchSection | null;
-  counts?: readonly { section: SearchSection; label: string }[];
+  focus: SearchKind | null;
+  counts?: readonly { section: SearchKind; label: string }[];
   className?: string;
 }) {
   const lit = useRef<HTMLAnchorElement>(null);
@@ -59,7 +60,7 @@ export function ScopeRail({
       aria-label="Look in"
       data-search-scopes
       className={cn(
-        "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0",
+        "-mx-4 flex scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:scroll-px-0 md:px-0",
         className,
       )}
     >
@@ -89,7 +90,7 @@ export function ScopeRail({
           >
             {SECTION_LABELS[section]}
             {count !== undefined && (
-              <span className="t-cap tabular hidden text-ink-2 md:inline">
+              <span className="tabular font-normal text-ink-2">
                 {count.label}
               </span>
             )}

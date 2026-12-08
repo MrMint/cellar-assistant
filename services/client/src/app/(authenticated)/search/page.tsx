@@ -6,6 +6,7 @@ import {
   searchStateFromParams,
 } from "@/components/search/adapter";
 import { SearchPageLayout } from "@/components/search/SearchPageLayout";
+import { SearchRecents } from "@/components/search/SearchRecents";
 import {
   SearchResultsSkeleton,
   SearchSectionsSkeleton,
@@ -17,14 +18,14 @@ import {
   ServerImageResults,
 } from "@/components/search/ServerImageResults";
 import { scanModeFromParam } from "@/components/search/search-navigation";
-import { LookIn } from "@/components/search/sections/LookIn";
 import { ScopeRail } from "@/components/search/sections/ScopeRail";
 import { UniversalSearchResults } from "@/components/search/UniversalSearchResults";
 import { sectionFromParam } from "@/components/search/universal-search";
 
 /**
- * `/search` (Recipes-Search, phone and desktop): the field in a sticky bar,
- * then "Look in" and its six tiles, or the results. Home is `/` ("Today").
+ * `/search` (Shell-Home "Search", phone and desktop): the field and Cancel
+ * in a sticky bar, then Recent (HOM-27: the things you last opened from a
+ * search, with Clear), or the results. Home is `/` ("Today").
  * The board keeps the tab bar here, and the shell shows it (FR-2), so the
  * page has no Close: its h1 is for screen readers only (F-103). The URL
  * works on its own — links, `?q=`, `?barcode=`, `?image=`.
@@ -87,7 +88,11 @@ export default async function Search({ searchParams }: SearchPageProps) {
         openWith={openWith}
       >
         {!hasActiveSearch &&
-          (focus === null ? <LookIn /> : <ScopeRail query="" focus={focus} />)}
+          (focus === null ? (
+            <SearchRecents />
+          ) : (
+            <ScopeRail query="" focus={focus} />
+          ))}
 
         {hasActiveSearch && (
           <div className="flex flex-col gap-6 pb-6">
@@ -105,8 +110,8 @@ export default async function Search({ searchParams }: SearchPageProps) {
               </Suspense>
             )}
 
-            {/* X12 (D9, D10): one page of sections — Your bottles · Drinks ·
-                Places · Recipes · People · Brands — or the one "See all"
+            {/* X12, HOM-40: one page of kinds — Items · Places · Lists ·
+                Recipes · People · Makers · Cellars — or the one "See all"
                 opened. The box above is the same element throughout (N01). */}
             {/* Unkeyed: a search navigation is a transition, so the results
                 on screen stay (dimmed) until the next ones arrive instead of

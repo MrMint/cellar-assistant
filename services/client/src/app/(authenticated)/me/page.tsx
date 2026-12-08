@@ -18,13 +18,12 @@ import { MeBack } from "./MeBack";
 
 export const metadata: Metadata = { title: "Me" };
 /**
- * `/me` — the Me tab's hub (Shell-Me): Lists (Loved, Want to try, your
- * tier lists, Top rated, Taste profile), People (requests to answer,
- * Friends, Add a friend), then Settings. The viewer comes from the session
- * the group's layout has already checked; the pinned lists and the badge,
- * the header's counts (X18) and the hub's extras are three reads side by
- * side, and the hub still renders — with plain rows, or without the count
- * row — if any fails.
+ * `/me` — the Me hub (Shell-Home Me, RA-18): pushed from the avatar. The
+ * header and the stat strip, Friends (requests to answer, Friends, Invite a
+ * friend), Your taste, Account, Sign out. The viewer comes from the session
+ * the group's layout has already checked; the pending-request count, the
+ * strip's counts (X18) and the hub's extras are three reads side by side,
+ * and the hub still renders, with plain rows or no strip, if any fails.
  */
 export default async function MePage() {
   const [user, hub, counts, extras] = await Promise.all([

@@ -6,9 +6,9 @@ import { Gql, visibleOnly } from "../../fixtures/test.ts";
 /**
  * X18 · the Me hub and a friend's profile, at 390×844 with a thumb.
  *
- * - Me: the number tiles, Lists, People and the Settings row — every tile and
- *   row inside the screen, no sideways scroll; Edit profile and Sign out are
- *   on Settings, one tap away.
+ * - Me (Shell-Home Me): the stat strip, Friends, Your taste and Account —
+ *   every cell and row inside the screen, no sideways scroll; Sign out at
+ *   the foot (HOM-38); Settings one tap away.
  * - Loved has a Recipes half, and the segment is the URL.
  * - Friends → a friend's row → their profile: their FRIENDS tier list and the
  *   drink they logged are there; their PRIVATE list is not.
@@ -141,7 +141,7 @@ const noSidewaysScroll = async (page: import("@playwright/test").Page) => {
   expect(overflow).toBeLessThanOrEqual(0);
 };
 
-test("Me: numbers, Lists, People and Settings fit the phone", async ({
+test("Me: numbers, Friends, Your taste and Account fit the phone", async ({
   page,
   noise,
 }) => {
@@ -158,15 +158,15 @@ test("Me: numbers, Lists, People and Settings fit the phone", async ({
   expect(edges.left).toBeGreaterThanOrEqual(0);
   expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
   // Lists, not tier lists (phase 5A copy: "lists").
-  await expect(row).toContainText(/\d\s*Lists?\b/);
+  await expect(row).toContainText(/\d\s*lists?\b/i);
 
-  await expect(page.getByRole("heading", { name: "Lists" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Favorites/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Friends/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your taste" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await noSidewaysScroll(page);
 
-  // The last row and the gear both open Settings, which holds Edit profile
-  // and Sign out.
+  // Account's first row opens Settings, which holds Edit profile.
   await page.getByRole("link", { name: "Settings" }).last().click();
   await expect(page).toHaveURL(/\/me\/settings$/);
   await expect(
@@ -175,7 +175,6 @@ test("Me: numbers, Lists, People and Settings fit the phone", async ({
   await expect(
     page.getByRole("button", { name: /^Edit profile/ }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await noSidewaysScroll(page);
   expect(noise.pageErrors).toEqual([]);
 });
@@ -184,8 +183,8 @@ test("Favorites has a Recipes half, and the segment is the URL", async ({
   page,
   noise,
 }) => {
-  await page.goto("/me");
-  await page.getByRole("link", { name: /^Favorites/ }).click();
+  // J-31: Favorites is pinned in Lists, no longer a Me row.
+  await page.goto("/favorites");
   await expect(page).toHaveURL(/\/favorites$/);
   const show = page.getByRole("radiogroup", { name: "Show" });
   await show.getByRole("radio", { name: "Recipes" }).click();
