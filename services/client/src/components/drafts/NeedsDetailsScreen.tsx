@@ -9,6 +9,7 @@ import { Add, ErrorIcon, Keyboard, Success } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { Page } from "@/components/app/Page";
+import { useNavigate } from "@/components/app/useNavigate";
 import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { captureDrafts } from "@/components/capture/drafts";
@@ -132,6 +133,7 @@ export function NeedsDetailsScreen({
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const router = useRouter();
+  const navigate = useNavigate();
   // A ref: a new router object must not re-run the leave-the-page effect.
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -418,7 +420,7 @@ export function NeedsDetailsScreen({
     void runDiscard({ onboardingId: row.draft.id });
     setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
     setCount((n) => Math.max(0, n - 1));
-    router.push(cameraHref(row.draft.cellarId));
+    navigate.push(cameraHref(row.draft.cellarId));
   };
 
   const [morePage] = useQuery({
