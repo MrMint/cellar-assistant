@@ -112,7 +112,9 @@ export type StoredFlavourAxes = Readonly<
 
 /**
  * One `score` question per axis, worded as P11 measured it
- * (`eval/models/p11-flavour-profile.ts`).
+ * (`eval/models/p11-flavour-profile.ts`). An axis's decider wording
+ * (`prompt`/`promptLevels`, tea's in lexicon v2, L48) replaces its display
+ * `label` and `levels`; the answer still maps to the axis id and level index.
  */
 export const flavourQuestions = (
   type: ItemType,
@@ -123,10 +125,10 @@ export const flavourQuestions = (
       {
         type: "score",
         instructions:
-          `${axis.label} of this ${type.toLowerCase()}, as it usually tastes. ` +
+          `${axis.prompt ?? axis.label} of this ${type.toLowerCase()}, as it usually tastes. ` +
           "Answer from what is known about this product or its style; if you " +
           "do not know this product and nothing here tells you, spread your answer.",
-        levels: [...axis.levels],
+        levels: [...(axis.promptLevels ?? axis.levels)],
       } satisfies DecisionQuestion,
     ]),
   );
