@@ -105,6 +105,7 @@ import {
   BrandRegistryActorDescriptor,
   barcodeActorId,
   CATALOG_CANDIDATES_KEY,
+  CHOSEN_ITEM_TYPE_KEY,
   CONFIRMED_FIELDS_MAX,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
@@ -1020,13 +1021,26 @@ export class ItemOnboardingActor
     // yourself — "None of these" — so a stored lookup becomes `[]` and the
     // row stops asking "Which one?" (`resolveOnboardingCandidate` with no
     // item lands here). A row that never had a lookup keeps none.
-    const answeredNone =
-      storedCandidatesOf(row.defaults) === null
+    // C-1 (FR-18): a chosen kind is recorded beside the read, so the row
+    // stops asking "What is it?" (`toFinishReasonOf` reads it); the read's
+    // own `raw_defaults` keeps what the model said.
+    const stored =
+      typeof row.defaults === "object" &&
+      row.defaults !== null &&
+      !Array.isArray(row.defaults)
+        ? (row.defaults as Record<string, unknown>)
+        : {};
+    const answeredNone = storedCandidatesOf(row.defaults) !== null;
+    const defaults =
+      !answeredNone && itemType === null
         ? {}
         : {
             defaults: {
-              ...(row.defaults as Record<string, unknown>),
-              [CATALOG_CANDIDATES_KEY]: [],
+              ...stored,
+              ...(answeredNone ? { [CATALOG_CANDIDATES_KEY]: [] } : {}),
+              ...(itemType === null
+                ? {}
+                : { [CHOSEN_ITEM_TYPE_KEY]: itemType }),
             },
           };
 
@@ -1035,7 +1049,7 @@ export class ItemOnboardingActor
         .update(itemOnboardings)
         .set({
           status,
-          ...answeredNone,
+          ...defaults,
           ...(itemType === null ? {} : { itemType }),
           cellarId,
           confirmedFields,
