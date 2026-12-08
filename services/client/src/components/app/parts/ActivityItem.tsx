@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "../UserAvatar";
 
@@ -50,4 +50,99 @@ export function ActivityItem({
 /** The person's name inside an activity sentence. */
 export function ActivityName({ children }: { children: ReactNode }) {
   return <strong className="t-head">{children}</strong>;
+}
+
+/**
+ * Shell-Home "Feed" / Landing "end" (J-7, RA-17): one row of the Activity
+ * list, inside a card list (`ActivityList`). A 56 thumb (the photo, or the
+ * kind's glyph flat on raised) with what happened as a badge on its corner;
+ * the eyebrow ("Maya Chen checked in"); the name on up to two lines; the
+ * meta line (verdict, day, where); and one end mark, the chevron or a
+ * friend's bookmark. Put an `app/Link` with `overlay` in `title` and the
+ * whole row presses to a full-row fill; the separator is inset to the text.
+ */
+export function ActivityRow({
+  thumb,
+  badge,
+  eyebrow,
+  title,
+  meta,
+  trailing,
+  className,
+}: {
+  thumb: ReactNode;
+  /** The verb's glyph, aria-hidden: the row's name says it. */
+  badge?: ReactNode;
+  eyebrow: ReactNode;
+  title: ReactNode;
+  meta?: ReactNode;
+  trailing?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="activity-row"
+      className={cn(
+        "relative flex w-full items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised has-[button[data-slot=link]:active]:bg-raised",
+        className,
+      )}
+    >
+      <span className="relative my-3 flex size-14 shrink-0 self-start">
+        <span className="relative flex size-14 items-center justify-center overflow-hidden rounded-sm bg-raised">
+          {thumb}
+        </span>
+        {badge !== undefined && (
+          <span
+            aria-hidden
+            data-slot="activity-badge"
+            className="absolute -right-1.5 -bottom-1.5 flex size-6 items-center justify-center rounded-disc bg-card text-ink ring-1 ring-ink-3 [&_svg]:size-3.5"
+          >
+            {badge}
+          </span>
+        )}
+      </span>
+      <div
+        data-slot="activity-body"
+        className="flex min-h-20 min-w-0 flex-1 items-center gap-1 self-stretch border-rule py-2.5 pr-1"
+      >
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="t-cap truncate text-ink-2">{eyebrow}</span>
+          <span className="t-head line-clamp-2 text-ink">{title}</span>
+          {meta !== undefined && (
+            <span className="t-cap flex min-w-0 items-center gap-1.5 text-ink-2">
+              {meta}
+            </span>
+          )}
+        </div>
+        {trailing !== undefined && (
+          <span className="relative z-10 flex shrink-0 items-center">
+            {trailing}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The card the Activity rows sit in: a tonal surface, no outline (Shell-Home
+ * round 8: "fewer outlines"), separators inset to the text column.
+ */
+export function ActivityList({
+  children,
+  className,
+  ...props
+}: ComponentProps<"ul">) {
+  return (
+    <ul
+      data-slot="activity-list"
+      className={cn(
+        "m-0 flex list-none flex-col overflow-hidden rounded-md bg-card p-0 [&>li+li_[data-slot=activity-body]]:border-t",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </ul>
+  );
 }

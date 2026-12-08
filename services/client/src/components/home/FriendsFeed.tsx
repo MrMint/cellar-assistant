@@ -1,25 +1,39 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
-import { ICON_STROKE, People, Place, Recipe } from "@/components/app/icons";
-import { ActivityItem } from "@/components/app/parts/ActivityItem";
-import { SegmentedControl } from "@/components/app/SegmentedControl";
+import {
+  Add,
+  Check,
+  ChevronRight,
+  ICON_STROKE,
+  People,
+  PersonAdd,
+  Place,
+  Ranked,
+  Recipe,
+  Star,
+} from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { ActivityList, ActivityRow } from "@/components/app/parts/ActivityItem";
+import { RankChip } from "@/components/app/parts/Rank";
+import { Stars } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { InviteFriendButton } from "@/components/friend/InviteFriendButton";
+import { InviteSheet } from "@/components/share/InviteFriendsCard";
+import { LoadError, LoadErrorRow } from "@/components/shell/ShellMessage";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
 import type { ApiFailure, ApiResult } from "@/lib/api/result";
-import { formatDistance } from "@/lib/items/distance";
-import { distance, tween } from "@/lib/motion";
+import { now as clockNow } from "@/lib/clock";
+import { feedback, HapticOverlay } from "@/lib/feedback";
 import type { Page } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
-import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import {
   ACTIVITY_CHIPS,
@@ -27,17 +41,20 @@ import {
   AUTHOR_CHIPS,
   AUTHORS_OF_CHIP,
   type AuthorChip,
-  FEED_FILTERS,
+  dayWord,
   FEED_RESET,
   type FeedAuthors,
-  type FeedBurst,
-  type FeedFilter,
   type FeedKind,
   type FeedNode,
+  type FeedRow,
+  type FeedVerb,
   feedEntriesFromNodes,
-  filterBursts,
-  groupBursts,
+  groupRows,
+  HOME_FEED_ROWS,
   KINDS_OF_CHIP,
+  localDay,
+  rowLabel,
+  utcDay,
 } from "./feed";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
 import { PressLink } from "./PressLink";
@@ -55,16 +72,31 @@ const NO_FEED: ApiFailure = {
 const isItemType = (type: string): type is ApiItemType =>
   Object.hasOwn(itemTypeTokens, type);
 
-/** "3 days ago", once mounted (a relative time is a hydration mismatch). */
-const useAgo = () => {
+/**
+ * The clock, once mounted: a day word ("Today") and a local calendar day are
+ * a hydration mismatch, so the server render and the first client pass use
+ * UTC days and print no day; the browser's own follow.
+ */
+const useMountedNow = (): number | null => {
   const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
-  return (iso: string): string | null => {
-    if (now === null) return null;
-    const text = formatDistance(iso, now);
-    return text === "" ? null : `${text} ago`;
-  };
+  useEffect(() => setNow(clockNow()), []);
+  return now;
 };
+
+/** The rows for what is loaded, grouped by the right day for this pass. */
+const useRows = (
+  nodes: readonly FeedNode[],
+  viewerId: string,
+  now: number | null,
+) =>
+  useMemo(
+    () =>
+      groupRows(
+        feedEntriesFromNodes(nodes, viewerId),
+        now === null ? utcDay : localDay,
+      ),
+    [nodes, viewerId, now],
+  );
 
 /** What one read of `me.friendsFeed` asks for (MC-feed). */
 type FeedArgs = {
@@ -115,22 +147,45 @@ const useFeed = ({
     initialArgs,
   });
 
-const AUTHOR_OPTIONS = AUTHOR_CHIPS.map((label) => ({
-  value: label,
-  label,
-}));
+/**
+ * The whose chips (O-5, L47): All, You, Friends, 44 tall, one picked. Home
+ * and `/activity` draw the same row.
+ */
+function AuthorChips({
+  value,
+  onChange,
+}: {
+  value: AuthorChip;
+  onChange: (next: AuthorChip) => void;
+}) {
+  return (
+    <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+      <legend className="sr-only">Whose activity</legend>
+      {AUTHOR_CHIPS.map((name) => (
+        <FilterChip
+          key={name}
+          selected={value === name}
+          onClick={() => {
+            if (name !== value) onChange(name);
+          }}
+        >
+          {name}
+        </FilterChip>
+      ))}
+    </fieldset>
+  );
+}
 
 /**
- * Home's feed (X10, RA-19(2): Home's feed is Activity's All): the viewer's
- * and their friends' activity (`authors: ALL`) as kit activity cards, bursts
- * folded into one (`feed.ts`), a page at a time — "Show more" reads the next
- * page and the bursts regroup over everything loaded, so a burst a page cut
- * in two joins up. All / You / Friends (O-5) re-read the feed for those
- * authors; the kind chips (All, Rated, Ranked, Added) narrow what is loaded.
- * "See all" opens `/activity`.
+ * Home's Activity (J-7; Landing "end", HOM-67, RA-19(2)): the same events as
+ * `/activity`'s All, the viewer's and their friends', newest first, the
+ * first {@link HOME_FEED_ROWS} rows and See all. Home keeps the whose chips
+ * (L47: All / You / Friends only, never the kind chips) and no Show more:
+ * the rest is one tap away.
  *
- * With no friends and nothing of the viewer's it is the kit's empty state:
- * glyph, one line, Invite.
+ * With no friends the invite row sits under the viewer's own rows (HOM-19,
+ * Landing "no-friends"); with no friends and nothing of the viewer's, it is
+ * the whole section.
  */
 export function FriendsFeed({
   initialNodes,
@@ -153,42 +208,28 @@ export function FriendsFeed({
     initialArgs: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
   });
   const [author, setAuthor] = useState<AuthorChip>("All");
-  const [filter, setFilter] = useState<FeedFilter>("All");
-
-  const bursts = useMemo(
-    () => groupBursts(feedEntriesFromNodes(feed.rows, viewerId)),
-    [feed.rows, viewerId],
-  );
-  const shown = filterBursts(bursts, filter);
+  const now = useMountedNow();
+  const rows = useRows(feed.rows, viewerId, now);
   const resetting = feed.status === "resetting";
-  const invite = (
-    <div className="rounded-md border border-edge bg-card">
-      <EmptyState
-        illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
-        title="Taste is better compared"
-        description="Friends see what you rate and rank, and you see theirs"
-        action={<InviteFriendButton />}
-        className="px-2 py-6"
-      />
-    </div>
-  );
 
-  if (bursts.length === 0 && author === "All" && !resetting) {
-    if (friendCount !== 0) return null;
+  if (rows.length === 0 && author === "All" && !resetting) {
+    if (friendCount !== 0 || feed.failure !== null) return null;
     return (
       <section
         aria-labelledby="friends-heading"
         className="flex flex-col gap-2"
       >
         <SectionHead id="friends-heading" title="Activity" />
-        {invite}
+        <InviteRow />
       </section>
     );
   }
 
+  const read = (next: AuthorChip) =>
+    feed.reset({ authors: AUTHORS_OF_CHIP[next], kinds: [] }, FEED_RESET);
   const changeAuthor = (next: AuthorChip) => {
     setAuthor(next);
-    void feed.reset({ authors: AUTHORS_OF_CHIP[next], kinds: [] }, FEED_RESET);
+    void read(next);
   };
 
   return (
@@ -202,58 +243,72 @@ export function FriendsFeed({
           </PressLink>
         }
       />
-      <SegmentedControl
-        aria-label="Whose"
-        size="sm"
-        value={author}
-        onValueChange={changeAuthor}
-        options={AUTHOR_OPTIONS}
-      />
-      <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 border-0 py-0 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
-        <legend className="sr-only">Show</legend>
-        {FEED_FILTERS.map((name) => (
-          <FilterChip
-            key={name}
-            selected={filter === name}
-            onClick={() => setFilter(name)}
-          >
-            {name}
-          </FilterChip>
-        ))}
-      </fieldset>
-      {author === "Friends" && friendCount === 0 && bursts.length === 0 ? (
-        invite
+      <AuthorChips value={author} onChange={changeAuthor} />
+      {rows.length === 0 && feed.failure !== null && !resetting ? (
+        <LoadErrorRow what="activity" onRetry={() => read(author)} />
+      ) : author === "Friends" && friendCount === 0 && rows.length === 0 ? (
+        <InviteRow />
       ) : (
-        <BurstList
-          bursts={shown}
+        <FeedRows
+          rows={rows.slice(0, HOME_FEED_ROWS)}
           busy={resetting}
+          now={now}
           empty={
             author === "You"
-              ? "Nothing like that from you yet"
-              : "Nothing like that yet"
+              ? "Nothing from you yet"
+              : author === "Friends"
+                ? "Nothing from friends yet"
+                : "Nothing here yet"
           }
         />
       )}
-      <FeedFooter feed={feed} />
-      {friendCount === 0 && bursts.length > 0 && author !== "Friends" && (
-        // HOM-19: no friends yet, under the viewer's own rows. 5B's J-7
-        // gives the row its look.
-        <div className="flex min-h-11 items-center justify-between gap-2">
-          <p className="t-cap m-0 text-ink-2">
-            See what your friends drink and rank
-          </p>
-          <InviteFriendButton />
-        </div>
+      {friendCount === 0 && rows.length > 0 && author !== "Friends" && (
+        <InviteRow />
       )}
     </section>
   );
 }
 
 /**
- * `/activity` (J-7 back end, HOM-19, PAR-1): the mixed feed (`authors: ALL`),
- * paged, under the kind chips (O-5 over HOM-21: All, Rated, Ranked, Had,
- * Added), each a server-side `kinds` filter so it pages with the feed. The
- * cards are Home's (`BurstItem`); 5B's J-7 gives the page its look.
+ * HOM-19 (Landing "no-friends"): "Invite a friend · See what they drink and
+ * rank", a card-wide button that opens the invite sheet. No chevron: it
+ * opens a sheet, not a page.
+ */
+function InviteRow() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        data-slot="invite-row"
+        onClick={() => {
+          feedback("press");
+          setOpen(true);
+        }}
+        className="relative flex min-h-16 w-full items-center gap-3 rounded-md bg-card px-3 py-2.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
+      >
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-raised text-glyph">
+          <PersonAdd aria-hidden strokeWidth={ICON_STROKE} className="size-5" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-head text-ink">Invite a friend</span>
+          <span className="t-cap text-ink-2">See what they drink and rank</span>
+        </span>
+        <HapticOverlay />
+      </button>
+      <InviteSheet open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/**
+ * `/activity` (J-7; Shell-Home "Feed"): the whole feed, the viewer's and
+ * their friends', newest first and paged. The whose chips are the board's
+ * (All · You · Friends); the kind chips under them (All, Rated, Ranked, Had,
+ * Added) live here alone (L47), each a server-side `kinds` filter so it
+ * pages with the feed. Friends with nothing to show is the board's "Feed,
+ * empty": "Nothing from friends yet", See friends.
  */
 export function ActivityFeed({
   initialNodes,
@@ -272,24 +327,36 @@ export function ActivityFeed({
     initialHasMore,
     initialArgs: { authors: "ALL", kinds: [] },
   });
+  const [author, setAuthor] = useState<AuthorChip>("All");
   const [chip, setChip] = useState<ActivityChip>("All");
-  const bursts = useMemo(
-    () => groupBursts(feedEntriesFromNodes(feed.rows, viewerId)),
-    [feed.rows, viewerId],
-  );
+  const now = useMountedNow();
+  const rows = useRows(feed.rows, viewerId, now);
   const resetting = feed.status === "resetting";
 
-  const changeChip = (next: ActivityChip) => {
-    if (next === chip) return;
+  const read = (nextAuthor: AuthorChip, nextChip: ActivityChip) =>
+    feed.reset(
+      { authors: AUTHORS_OF_CHIP[nextAuthor], kinds: KINDS_OF_CHIP[nextChip] },
+      FEED_RESET,
+    );
+  const changeAuthor = (next: AuthorChip) => {
+    setAuthor(next);
+    void read(next, chip);
+  };
+  // The kind chips narrow the whose chip's feed: none picked is every kind,
+  // so the page has one "All" (the whose row's), not two.
+  const changeChip = (name: ActivityChip) => {
+    const next = chip === name ? "All" : name;
     setChip(next);
-    void feed.reset({ authors: "ALL", kinds: KINDS_OF_CHIP[next] }, FEED_RESET);
+    void read(author, next);
   };
 
+  const empty = rows.length === 0 && !resetting;
   return (
     <div className="flex flex-col gap-3">
-      <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 border-0 py-0 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
-        <legend className="sr-only">Show</legend>
-        {ACTIVITY_CHIPS.map((name) => (
+      <AuthorChips value={author} onChange={changeAuthor} />
+      <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
+        <legend className="sr-only">Kind of activity</legend>
+        {ACTIVITY_CHIPS.filter((name) => name !== "All").map((name) => (
           <FilterChip
             key={name}
             selected={chip === name}
@@ -299,82 +366,122 @@ export function ActivityFeed({
           </FilterChip>
         ))}
       </fieldset>
-      {bursts.length === 0 && !resetting && feed.failure === null ? (
+      {empty && feed.failure !== null ? (
+        <LoadError what="activity" onRetry={() => read(author, chip)} />
+      ) : empty && author === "Friends" && chip === "All" ? (
+        <EmptyState
+          illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
+          title="Nothing from friends yet"
+          description="Their check-ins and rankings land here."
+          action={
+            <Button asChild>
+              <Link href="/friends" underline="none">
+                See friends
+              </Link>
+            </Button>
+          }
+        />
+      ) : empty ? (
         <EmptyState
           illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
           title={chip === "All" ? "Nothing here yet" : "Nothing like that yet"}
-          description="What you and your friends rate, rank, have and add shows here"
-          action={<InviteFriendButton />}
+          description="What you and your friends rate, rank, have and add shows here."
         />
       ) : (
-        <BurstList bursts={bursts} busy={resetting} empty="" />
+        <FeedRows rows={rows} busy={resetting} now={now} empty="" />
       )}
-      <FeedFooter feed={feed} />
+      {!empty && <FeedFooter feed={feed} />}
     </div>
   );
 }
 
-/** The cards, newest first; `empty` when a chip leaves none. */
-function BurstList({
-  bursts,
+/** The rows in their card, newest first; `empty` when a chip leaves none. */
+function FeedRows({
+  rows,
   busy,
+  now,
   empty,
 }: {
-  bursts: readonly FeedBurst[];
+  rows: readonly FeedRow[];
   busy: boolean;
+  now: number | null;
   empty: string;
 }) {
-  const ago = useAgo();
-  const reduced = useReducedMotion();
-  if (bursts.length === 0) {
-    if (busy) {
-      return (
-        <div
-          role="status"
-          aria-label="Loading activity"
-          className="flex flex-col gap-2"
-        >
-          {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-20 w-full rounded-md" />
-          ))}
-        </div>
-      );
-    }
+  if (rows.length === 0) {
+    if (busy) return <FeedSkeleton />;
     return empty === "" ? null : (
       <p className="t-cap m-0 py-4 text-center text-ink-3">{empty}</p>
     );
   }
   return (
-    <ul
-      aria-busy={busy || undefined}
-      className="m-0 flex list-none flex-col gap-2 p-0"
-    >
-      <AnimatePresence initial={false}>
-        {bursts.map((burst) => (
-          <motion.li
-            key={burst.id}
-            initial={reduced ? false : { opacity: 0, y: distance.list }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={tween("short", "enter")}
-          >
-            <BurstItem burst={burst} ago={ago(burst.timestamp)} />
-          </motion.li>
-        ))}
-      </AnimatePresence>
-    </ul>
+    <ActivityList aria-busy={busy || undefined}>
+      {rows.map((row) => (
+        <li key={row.id}>
+          <FeedRowItem
+            row={row}
+            day={now === null ? "" : dayWord(row.timestamp, now)}
+          />
+        </li>
+      ))}
+    </ActivityList>
   );
 }
 
-/** The load-more failure line and "Show more". */
+/**
+ * Landing "feed-error" (for the page owner to compose when Home's first read
+ * of the feed fails): the Activity head and the shared error frame, "Couldn't
+ * load activity" with Try again, which reads the page again.
+ */
+export function ActivityLoadError() {
+  const router = useRouter();
+  return (
+    <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
+      <SectionHead id="friends-heading" title="Activity" />
+      <LoadError what="activity" boxed onRetry={() => router.refresh()} />
+    </section>
+  );
+}
+
+/** Landing "feed-loading": the Activity head over skeleton rows. */
+export function ActivityLoading() {
+  return (
+    <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
+      <SectionHead id="friends-heading" title="Activity" />
+      <FeedSkeleton />
+    </section>
+  );
+}
+
+/** Skeleton rows in the card. */
+function FeedSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading activity"
+      className="flex flex-col overflow-hidden rounded-md bg-card"
+    >
+      {[0, 1, 2].map((n) => (
+        <div key={n} className="flex items-center gap-3 px-3 py-3">
+          <Skeleton className="size-14 shrink-0 rounded-sm" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-3 w-1/3" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/4" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The load-more failure line and "Show more" (`/activity` only). */
 function FeedFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   return (
     <>
       {feed.failure !== null && (
-        <p role="alert" className="t-cap m-0 text-danger">
-          More couldn't be loaded. Try again.
-        </p>
+        <LoadErrorRow what="more activity" onRetry={() => feed.loadMore()} />
       )}
-      {feed.hasNextPage && (
+      {feed.hasNextPage && feed.failure === null && (
         <ShowMore
           pending={feed.status === "loadingMore"}
           disabled={!feed.canLoadMore}
@@ -385,10 +492,30 @@ function FeedFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   );
 }
 
-/** A 44 thumb: the thing's photo, else its kind's glyph flat on raised. */
-function Thumb({ burst }: { burst: FeedBurst }) {
-  const [first] = burst.entries;
+const VERB_GLYPH = {
+  "checked-in": Check,
+  rated: Star,
+  added: Add,
+  ranked: Ranked,
+} as const satisfies Record<FeedVerb, unknown>;
+
+/** The thumb: the newest thing's photo, else its kind's glyph. */
+function Thumb({ row }: { row: FeedRow }) {
+  const [first] = row.entries;
   if (first === undefined) return null;
+  if (first.itemImageUrl) {
+    return (
+      <Image
+        src={first.itemImageUrl}
+        alt=""
+        fill
+        sizes="56px"
+        placeholder={getNextPlaceholder(first.itemPlaceholder)}
+        className="object-cover"
+      />
+    );
+  }
+  // A Made-it log (L08): the recipe stands for the item (H-13).
   const Glyph = isItemType(first.itemType)
     ? itemTypeTokens[first.itemType].glyph
     : first.itemType === "RECIPE"
@@ -400,91 +527,89 @@ function Thumb({ burst }: { burst: FeedBurst }) {
       ? "recipe"
       : "place";
   return (
-    <span
-      data-thumb={first.itemImageUrl ? undefined : kind}
-      className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised"
-    >
-      {first.itemImageUrl ? (
-        <Image
-          src={first.itemImageUrl}
-          alt=""
-          fill
-          sizes="44px"
-          placeholder={getNextPlaceholder(first.itemPlaceholder)}
-          className="object-cover"
-        />
-      ) : (
-        // A Made-it log (L08): the recipe stands for the item (H-13).
-        <Glyph
-          aria-hidden
-          strokeWidth={ICON_STROKE}
-          className="size-5 text-glyph"
-        />
-      )}
-      {burst.entries.length > 1 && (
-        <span className="t-micro tabular absolute right-0.5 bottom-0.5 rounded-sm bg-card px-1 text-ink">
-          {burst.entries.length}
-        </span>
-      )}
-    </span>
+    <Glyph
+      aria-hidden
+      data-thumb={kind}
+      strokeWidth={ICON_STROKE}
+      className="size-6 text-glyph"
+    />
   );
 }
 
-function BurstItem({ burst, ago }: { burst: FeedBurst; ago: string | null }) {
-  const [first] = burst.entries;
-  const single = burst.entries.length === 1 ? first : undefined;
-  // The token that goes where the row goes stretches over the card (the
-  // stretched-link pattern); any other link sits above it.
-  const overlayAt = burst.sentence.findIndex(
-    (token) => token.href === burst.href,
+/** The meta line: the verdict, the day, where. */
+function Meta({ row, day }: { row: FeedRow; day: string }) {
+  const { verdict } = row;
+  const facts = [day, row.where].filter(
+    (part): part is string => part !== null && part !== "",
   );
+  if (verdict === null && facts.length === 0) return null;
   return (
-    <ActivityItem
-      who={burst.userName}
-      avatarUrl={burst.userAvatar}
-      time={ago ?? ""}
-      sentence={burst.sentence.map((token, index) =>
-        token.href !== undefined ? (
-          <PressLink
-            // biome-ignore lint/suspicious/noArrayIndexKey: tokens are positional and never reorder.
-            key={index}
-            href={token.href}
-            overlay={index === overlayAt}
-            className={cn(
-              "t-head text-ink",
-              index !== overlayAt && "relative z-10",
-            )}
-          >
-            {token.text}
-          </PressLink>
-        ) : (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: as above.
-            key={index}
-            className={cn(token.strong && "t-head text-ink")}
-          >
-            {token.text}
-          </span>
-        ),
+    <>
+      {verdict?.kind === "stars" && (
+        <Stars
+          value={verdict.value}
+          size="sm"
+          tone={verdict.own ? "owner" : "other"}
+          className="shrink-0"
+        />
       )}
-      detail={
-        <>
-          <Thumb burst={burst} />
-          {burst.detail !== null && (
-            <span className="t-cap line-clamp-2 min-w-0 flex-1 text-ink-2">
-              {burst.detail}
-            </span>
-          )}
-          {single?.save != null && (
-            <WantToTryButton
-              target={single.save.target}
-              saved={single.save.saved}
-              name={single.itemName}
-              size="sm"
-              className="relative z-10 ml-auto"
-            />
-          )}
-        </>
+      {verdict?.kind === "rank" &&
+        (verdict.band === null ? (
+          <span className="t-head tabular shrink-0 text-ink">
+            #{verdict.rank}
+          </span>
+        ) : (
+          <RankChip rank={verdict.rank} band={verdict.band} />
+        ))}
+      {facts.length > 0 && (
+        <span className="tabular min-w-0 truncate">{facts.join(" · ")}</span>
+      )}
+    </>
+  );
+}
+
+/**
+ * One row: the whole row is the link to the thing (or, for a day's
+ * check-ins, to the newest of them, until the day view exists); a friend's
+ * single row ends in the bookmark, every other in a chevron.
+ */
+function FeedRowItem({ row, day }: { row: FeedRow; day: string }) {
+  const Verb = VERB_GLYPH[row.verb];
+  const [single] = row.entries.length === 1 ? row.entries : [];
+  return (
+    <ActivityRow
+      thumb={<Thumb row={row} />}
+      badge={<Verb aria-hidden strokeWidth={ICON_STROKE} />}
+      eyebrow={row.eyebrow}
+      title={
+        row.href === "" ? (
+          row.title
+        ) : (
+          <PressLink
+            href={row.href}
+            overlay
+            aria-label={rowLabel(row, day)}
+            className="text-ink"
+          >
+            {row.title}
+          </PressLink>
+        )
+      }
+      meta={<Meta row={row} day={day} />}
+      trailing={
+        row.save !== null && single !== undefined ? (
+          <WantToTryButton
+            target={row.save.target}
+            saved={row.save.saved}
+            name={single.itemName}
+          />
+        ) : row.href === "" ? undefined : (
+          <ChevronRight
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="mr-2 size-5 text-glyph"
+          />
+        )
       }
     />
   );
