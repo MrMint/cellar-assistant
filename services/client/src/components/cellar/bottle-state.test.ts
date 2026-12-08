@@ -122,6 +122,26 @@ describe("rows and their one act (ITM-2, ITM-3, ITM-29)", () => {
     assert.equal(row?.date?.label, "Finished");
   });
 
+  test("a bottle added today is its own row, not under the oldest's date (F-205)", () => {
+    const added = (id: string, createdAt: string): BlockBottle => ({
+      ...sealed(id),
+      createdAt,
+    });
+    const block = bottleBlock("WINE", [
+      added("b-1", "2025-10-08T18:00:00Z"),
+      added("b-2", "2025-10-08T19:00:00Z"),
+      added("b-3", "2026-12-08T09:00:00Z"),
+    ]);
+    assert.deepEqual(
+      block.rows.map((row) => [row.title, row.bottles[0]?.id, row.act]),
+      [
+        ["2 bottles", "b-1", "open"],
+        ["This bottle", "b-3", null],
+      ],
+    );
+    assert.equal(block.status, "3 sealed");
+  });
+
   test("sealed bottles in two cellars are two rows that name their cellar", () => {
     const block = bottleBlock("WINE", [sealed("b-1"), sealed("b-2", "c-2")]);
     assert.deepEqual(

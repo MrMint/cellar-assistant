@@ -144,7 +144,17 @@ export type BlockBottle = {
   readonly openAt: string | null;
   readonly emptyAt: string | null;
   readonly percentageRemaining: number;
+  /** When it was added: sealed bottles share a row only with their day. */
+  readonly createdAt?: string | null;
 };
+
+/**
+ * The day a sealed bottle joins a row by (F-205; Cellars-Bottles S13 groups
+ * identical sealed bottles by the day they were added). The ISO day, so the
+ * server and the browser draw the same rows.
+ */
+const addedDay = (bottle: BlockBottle): string =>
+  bottle.createdAt?.slice(0, 10) ?? "";
 
 /** The one act a row offers, as a ghost button (Round 8 lead corrections). */
 export type RowAct = "open" | "pour" | "putBack" | null;
@@ -196,7 +206,8 @@ export type BottleBlock = {
  *   when nothing is open ("2 sealed", ITM-32).
  * - An open lead at 0% asks "Finished it?" in the status (ITM-28), unless
  *   `notYet` (the person said Not yet).
- * - Identical sealed bottles in one cellar are one row ("2 bottles"). Open
+ * - Identical sealed bottles in one cellar, added the same day, are one row
+ *   ("2 bottles" over "Added Nov 3"; F-205). Open
  *   and finished bottles are a row each.
  * - Acts: a sealed row offers Open one only while nothing is open (the board
  *   draws the second bottle of `open-bottle` without one); an open row
@@ -238,13 +249,14 @@ export const bottleBlock = (
   for (const bottle of bottles) {
     const state = stateOf(bottle);
     if (state.kind === "sealed") {
-      const group = sealedRow.get(bottle.cellarId);
+      const key = `${bottle.cellarId}\u0000${addedDay(bottle)}`;
+      const group = sealedRow.get(key);
       if (group !== undefined) {
         group.push(bottle);
         continue;
       }
       const fresh = [bottle];
-      sealedRow.set(bottle.cellarId, fresh);
+      sealedRow.set(key, fresh);
       rows.push({
         bottles: fresh,
         kind: "sealed",
@@ -271,10 +283,16 @@ export const bottleBlock = (
           : "pour",
     });
   }
+  // Open one sits on a cellar's first sealed row only (the board offers it
+  // on the first group of the day-split rows).
+  const offeredOpen = new Set<string>();
   const filled = rows.map((row): BlockRow => {
     if (row.kind !== "sealed") return row;
     const first = row.bottles[0];
     const count = row.bottles.length;
+    const cellarId = first?.cellarId ?? "";
+    const offers = open.length === 0 && !offeredOpen.has(cellarId);
+    if (offers) offeredOpen.add(cellarId);
     return {
       ...row,
       title: count === 1 ? `This ${noun.one}` : countOf(noun, count),
@@ -282,7 +300,7 @@ export const bottleBlock = (
         severalCellars && first?.cellarName
           ? `Sealed · ${first.cellarName}`
           : "Sealed",
-      act: open.length === 0 ? "open" : null,
+      act: offers ? "open" : null,
     };
   });
 

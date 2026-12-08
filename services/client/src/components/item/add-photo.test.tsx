@@ -182,15 +182,16 @@ describe("Add to cellar sheet words (add-to-cellar.ts)", () => {
     assert.equal(vintageYear("NV"), null);
   });
 
-  test("the page's cellar first, then the remembered one, then the first (ITM-14, ITM-19)", async () => {
+  test("the page's cellar first, then your home cellar, then the first (ITM-14, FR-27, F-205)", async () => {
     const { initialCellarId } = await import("./add-to-cellar");
-    const cellars = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    assert.equal(initialCellarId("c", { cellarId: "b" }, cellars), "c");
-    assert.equal(initialCellarId(null, { cellarId: "b" }, cellars), "b");
+    const cellars = [{ id: "a" }, { id: "b", home: true }, { id: "c" }];
+    assert.equal(initialCellarId("c", cellars), "c");
+    // Never the cellar used last: home, as Home's where block names it.
+    assert.equal(initialCellarId(null, cellars), "b");
     // A page cellar you cannot add to is not the answer.
-    assert.equal(initialCellarId("zzz", { cellarId: "b" }, cellars), "b");
-    assert.equal(initialCellarId(undefined, {}, cellars), "a");
-    assert.equal(initialCellarId("a", {}, []), null);
+    assert.equal(initialCellarId("zzz", cellars), "b");
+    assert.equal(initialCellarId(undefined, [{ id: "a" }, { id: "c" }]), "a");
+    assert.equal(initialCellarId("a", []), null);
   });
 
   test("the toast counts in the item's noun", async () => {

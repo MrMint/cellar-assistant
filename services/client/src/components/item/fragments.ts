@@ -298,6 +298,7 @@ export const ItemPageQuery = graphql(
             createdById
             coOwnerIds
             itemCount
+            createdAt
           }
         }
       }
@@ -565,6 +566,7 @@ export const AddableCellarsPageQuery = graphql(
             createdById
             coOwnerIds
             itemCount
+            createdAt
           }
         }
       }

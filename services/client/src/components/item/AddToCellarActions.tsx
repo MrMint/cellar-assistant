@@ -30,10 +30,7 @@ import {
   ItemSummaryQuery,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
-import {
-  readCapturePrefs,
-  rememberCapturePrefs,
-} from "@/lib/capture/capture-prefs";
+import { rememberCapturePrefs } from "@/lib/capture/capture-prefs";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import {
   addButtonLabel,
@@ -154,7 +151,7 @@ export const AddToCellarSheet = ({
   const refresh = useBackgroundRefresh();
   const navigate = useNavigate();
   const [cellarId, setCellarId] = useState<string | null>(
-    initialCellarId(pageCellarId, {}, cellars ?? []),
+    initialCellarId(pageCellarId, cellars ?? []),
   );
   const [picking, setPicking] = useState(false);
   const [quantity, setQuantity] = useState(1);
@@ -192,7 +189,7 @@ export const AddToCellarSheet = ({
   // read after mount.
   useEffect(() => {
     if (!open || cellars === undefined) return;
-    setCellarId(initialCellarId(pageCellarId, readCapturePrefs(), cellars));
+    setCellarId(initialCellarId(pageCellarId, cellars));
     setPicking(false);
     setQuantity(1);
     setAlreadyOpen(false);

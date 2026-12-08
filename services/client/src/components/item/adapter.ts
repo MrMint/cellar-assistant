@@ -608,21 +608,35 @@ export const addableCellars = (
     coOwnerIds: readonly string[];
     /** Bottles still in it, for the add sheet's "29 items" (H5-40). */
     itemCount?: number | null;
+    /** When it was made: the home cellar is the oldest you made. */
+    createdAt?: string | null;
   }[],
   viewerId: string | null,
-): { id: string; name: string; itemCount?: number | null }[] =>
-  viewerId === null
-    ? []
-    : nodes
-        .filter(
-          (node) =>
-            node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
-        )
-        .map((node) =>
-          node.itemCount === undefined
-            ? { id: node.id, name: node.name }
-            : { id: node.id, name: node.name, itemCount: node.itemCount },
-        );
+): {
+  id: string;
+  name: string;
+  itemCount?: number | null;
+  /** The viewer's home cellar, as Home's where block names it (FR-27). */
+  home?: boolean;
+}[] => {
+  if (viewerId === null) return [];
+  const mine = nodes.filter(
+    (node) =>
+      node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
+  );
+  // As `writableCellars` (capture/where.ts) decides it: the oldest cellar
+  // you made that holds anything, else the oldest you made.
+  const own = mine
+    .filter((node) => node.createdById === viewerId && node.createdAt != null)
+    .sort((a, b) => ((a.createdAt ?? "") < (b.createdAt ?? "") ? -1 : 1));
+  const home = own.find((node) => (node.itemCount ?? 0) > 0) ?? own[0];
+  return mine.map((node) => ({
+    id: node.id,
+    name: node.name,
+    ...(node.itemCount === undefined ? {} : { itemCount: node.itemCount }),
+    ...(node === home ? { home: true } : {}),
+  }));
+};
 
 /** The old `getIsCellarOwner`: creator or co-owner. */
 export const isCellarOwner = (

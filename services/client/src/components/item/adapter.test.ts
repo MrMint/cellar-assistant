@@ -350,6 +350,30 @@ describe("permissions", () => {
     assert.deepEqual(addableCellars(cellars, null), []);
   });
 
+  test("marks the home cellar: the oldest you made that holds anything (FR-27)", () => {
+    const made = (id: string, createdAt: string, itemCount: number) => ({
+      id,
+      name: id,
+      createdById: "me",
+      coOwnerIds: [],
+      createdAt,
+      itemCount,
+    });
+    const home = addableCellars(
+      [
+        made("basement", "2026-05-01T00:00:00Z", 13),
+        made("starter", "2025-01-01T00:00:00Z", 0),
+        made("home", "2025-02-01T00:00:00Z", 27),
+        { ...made("co", "2024-01-01T00:00:00Z", 5), createdById: "x", coOwnerIds: ["me"] },
+      ],
+      "me",
+    ).filter((cellar) => cellar.home === true);
+    assert.deepEqual(
+      home.map((cellar) => cellar.id),
+      ["home"],
+    );
+  });
+
   test("isCellarOwner: creator or co-owner", () => {
     assert.equal(isCellarOwner(cellars[1] ?? cellars[0], "me"), true);
     assert.equal(isCellarOwner(cellars[2] ?? cellars[0], "me"), false);

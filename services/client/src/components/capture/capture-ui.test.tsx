@@ -394,13 +394,14 @@ describe("TypePicker (X05: the person says the type)", () => {
 describe("Add to Cellar sheet (N21)", () => {
   const cellars = [
     { id: "recent", name: "Bar Cart" },
-    { id: "home", name: "Home Cellar" },
+    { id: "home", name: "Home Cellar", home: true },
   ];
 
-  test("opens on the remembered cellar; files N bottles, the first open; Undo removes them", async () => {
+  test("opens on the home cellar; files N bottles, the first open; Undo removes them", async () => {
+    // The cellar used last never wins over home (FR-27, F-205).
     window.localStorage.setItem(
       CAPTURE_PREFS_KEY,
-      JSON.stringify({ cellarId: "home" }),
+      JSON.stringify({ cellarId: "recent" }),
     );
     await render(
       <>
@@ -413,7 +414,7 @@ describe("Add to Cellar sheet (N21)", () => {
     assert.equal(
       cellarRow()?.textContent?.trim(),
       "Home Cellar",
-      "no page cellar: the remembered one is chosen, as one row",
+      "no page cellar: the home cellar is chosen, as one row",
     );
     await click(button("One more"));
     await click(button("One more"));
