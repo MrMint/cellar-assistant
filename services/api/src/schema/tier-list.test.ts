@@ -272,6 +272,39 @@ describe("reorderTierListBand", () => {
       method: "reorderBand",
       args: [expect.anything(), 2, [items[0]?.id, items[1]?.id]],
     });
+    expect(calls[0]?.args).toHaveLength(3);
+  });
+
+  it("H5-131: passes movedId to the actor so Undo names the moved row", async () => {
+    const ids = [
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    ];
+    const { invoke, calls } = stubSidecar({
+      "TierListActor.reorderBand": () => [],
+    });
+    const mutate = (movedId: string) =>
+      run(
+        `mutation {
+          reorderTierListBand(
+            tierListId: "${tierListDto.id}"
+            band: 2
+            orderedIds: ["${ids[1]}", "${ids[0]}"]
+            movedId: "${movedId}"
+          ) { __typename }
+        }`,
+        testContext(invoke, viewer),
+      );
+    expect((await mutate(ids[0] ?? "")).errors).toBeUndefined();
+    expect(calls[0]).toMatchObject({
+      method: "reorderBand",
+      args: [expect.anything(), 2, [ids[1], ids[0]], ids[0]],
+    });
+    // An id the call doesn't place names nothing: the actor keeps its guess.
+    expect(
+      (await mutate("cccccccc-cccc-4ccc-8ccc-cccccccccccc")).errors,
+    ).toBeUndefined();
+    expect(calls[1]?.args).toHaveLength(3);
   });
 });
 

@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, ICON_STROKE, Lists, Offline } from "@/components/app/icons";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { MeAvatar } from "@/components/app/TabBar";
-import { useNavigate } from "@/components/app/useNavigate";
 import {
   SECTION_TITLES,
   type SectionKey,
@@ -185,6 +184,41 @@ function ListsSection({
 }
 
 /**
+ * New list's open state. Closing drops `?new=1`, so a reload or Back does
+ * not reopen it; it waits for the sheet's Back, or that Back lands on
+ * `?new=1` (F-81). The drop rewrites the address in place
+ * (`history.replaceState`, which Next keeps in step), never a router
+ * navigation: Create closes the sheet and then pushes the new list, and a
+ * router replace queued on that close raced the push and kept the index
+ * (H5-126).
+ */
+export function useNewListOpen(
+  startNew: boolean,
+): readonly [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(startNew);
+  const onOpenChange = useCallback(
+    (next: boolean) => {
+      setOpen(next);
+      if (!next && startNew) {
+        afterHistorySettles(() => {
+          const url = new URL(window.location.href);
+          if (url.pathname !== "/tier-lists") return;
+          if (!url.searchParams.has("new")) return;
+          url.searchParams.delete("new");
+          window.history.replaceState(
+            null,
+            "",
+            `${url.pathname}${url.search}${url.hash}`,
+          );
+        });
+      }
+    },
+    [startNew],
+  );
+  return [open, onOpenChange] as const;
+}
+
+/**
  * `/tier-lists` (Social-Lists 01): "Lists" with an outlined New list (the
  * teal primary belongs to the content), the pinned Top rated / Favorites /
  * Want to try, then Yours (most recently changed first, Q-80: the server's
@@ -205,19 +239,8 @@ export function TierListsPage({
 }) {
   // Back from a list lands where the index was: the shell restores it
   // (`app/scroll-restore.ts`).
-  const navigate = useNavigate();
-  const [newOpen, setNewOpen] = useState(startNew);
-  const onNewOpenChange = (open: boolean) => {
-    setNewOpen(open);
-    // Closing drops `?new=1`, so a reload or Back does not reopen it. It
-    // waits for the sheet's Back, or that Back lands on `?new=1` (F-81).
-    if (!open && startNew) {
-      afterHistorySettles(() =>
-        navigate.replace("/tier-lists", { scroll: false }),
-      );
-    }
-  };
-  const openNew = () => setNewOpen(true);
+  const [newOpen, onNewOpenChange] = useNewListOpen(startNew);
+  const openNew = () => onNewOpenChange(true);
   // FI3-25: the compact bar once the large title has scrolled away.
   const headerRef = useRef<HTMLElement | null>(null);
   const compact = useScrolledAway(headerRef);

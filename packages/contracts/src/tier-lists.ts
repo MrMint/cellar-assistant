@@ -553,11 +553,15 @@ export type TierListActorInterface = {
    * member this way is renumbered too, in the same transaction, which is
    * what "batch-renumbers the affected band(s)" (§6 B7) means: a cross-band
    * drag is one call, not two.
+   *
+   * `movedId` names the row the caller moved (H5-49): when two neighbours
+   * swap, the history's Undo label names that row rather than guessing.
    */
   reorderBand(
     ctx: Ctx,
     band: number,
     orderedIds: readonly string[],
+    movedId?: string,
   ): Promise<readonly TierListItemDto[]>;
 
   /**

@@ -1,5 +1,6 @@
 "use client";
 
+import NextImage from "next/image";
 import {
   type FormEvent,
   type ReactNode,
@@ -736,7 +737,10 @@ export function CandidateRow({
         busy && !onList && "opacity-60",
       )}
     >
-      <CandidateThumb entityType={row.entityType} />
+      <CandidateThumb
+        entityType={row.entityType}
+        photoUrl={(row as PhotoCandidate).photoUrl ?? null}
+      />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-head truncate text-ink">{row.name}</span>
         {detail !== "" && (
@@ -774,20 +778,33 @@ export function CandidateRow({
   );
 }
 
+/**
+ * A candidate with its photo. The pickers' reads and `AddEntryCandidate`
+ * carry it once `queries.ts` / `add-entry.ts` fetch the image (H5-50's
+ * hand-off); until then every row draws the glyph.
+ */
+type PhotoCandidate = AddEntryCandidate & { photoUrl?: string | null };
+
 const isRankedBand = (band: number): band is RankedBand =>
   band >= 1 && band <= 5;
 
 /**
- * LST-86: the row's leading tile. The pickers read no photo yet, so it is
- * the kind's glyph on a raised tile — the board's tile for an entry with no
- * photo.
+ * LST-86 / H5-50: the row's leading tile — the entry's photo over the
+ * kind's glyph on a raised tile (Tier-list add `.rph`: the glyph shows
+ * until the photo loads, and when there is none).
  */
-function CandidateThumb({ entityType }: { entityType: TierListEntityType }) {
+export function CandidateThumb({
+  entityType,
+  photoUrl = null,
+}: {
+  entityType: TierListEntityType;
+  photoUrl?: string | null;
+}) {
   return (
     <span
       aria-hidden
       data-slot="candidate-thumb"
-      className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-glyph"
+      className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-glyph"
     >
       {entityType === "place" ? (
         <Place strokeWidth={ICON_STROKE} className="size-5" />
@@ -795,6 +812,16 @@ function CandidateThumb({ entityType }: { entityType: TierListEntityType }) {
         <TypeGlyph
           type={entryTypeOf(entityType) as ApiItemType}
           className="size-5 text-glyph"
+        />
+      )}
+      {photoUrl !== null && photoUrl !== "" && (
+        <NextImage
+          src={photoUrl}
+          alt=""
+          fill
+          sizes="40px"
+          draggable={false}
+          className="object-cover"
         />
       )}
     </span>

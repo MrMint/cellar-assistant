@@ -4643,9 +4643,9 @@ type Mutation {
   removeTierListItem(tierListId: ID!, tierListItemId: ID!): RemoveTierListItemResult!
 
   """
-  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction.
+  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, so the edit history's Undo names it (a swap of neighbours is otherwise ambiguous); it must be one of orderedIds.
   """
-  reorderTierListBand(band: Int!, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
+  reorderTierListBand(band: Int!, movedId: ID, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
 
   """
   D8 “Wrong brand? Change it”: `brandId` (from `resolveBrand`) becomes the item's primary brand and `replacesBrandId` — the brand the page showed — is unlinked, in one turn. The creator only. Repeating it is a no-op, so an Undo is the same call with the two swapped. A `brandId` that names no brand is a `NotFoundError`.

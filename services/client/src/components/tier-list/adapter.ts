@@ -40,6 +40,10 @@ import type {
 /** The unmasked `TierListItem` fragment, as the page reads it. */
 export type TierListItemNode = {
   id: string;
+  /** The list it is on: its href carries it (`?list=`, H5-152). */
+  tierListId?: string | null;
+  /** When it joined the list (H5-104, Added by month). */
+  createdAt?: string | null;
   band: number;
   position: number;
   entryType: string;
@@ -189,13 +193,26 @@ export function itemEntrySubtitle(item: EntryItemFields): string {
   }
 }
 
-/** `/wines/<id>`, `/places/<id>`, … — the old `getItemHref`. */
+/**
+ * `/wines/<id>?list=<tierListId>`, `/places/<id>?list=…` — the old
+ * `getItemHref`. The `?list=` tells the page which list it was opened from
+ * (H5-152); {@link hrefPath} drops it where only the entry matters.
+ */
 export function entryHref(node: TierListItemNode): string {
-  if (node.place !== null) return `/places/${node.place.id}`;
+  const list =
+    node.tierListId === undefined ||
+    node.tierListId === null ||
+    node.tierListId === ""
+      ? ""
+      : `?list=${encodeURIComponent(node.tierListId)}`;
+  if (node.place !== null) return `/places/${node.place.id}${list}`;
   if (node.item !== null)
-    return `/${node.item.type.toLowerCase()}s/${node.item.id}`;
+    return `/${node.item.type.toLowerCase()}s/${node.item.id}${list}`;
   return "#";
 }
+
+/** An href without its query or hash: the entry's page alone. */
+export const hrefPath = (href: string): string => href.replace(/[?#].*$/, "");
 
 const NO_FACETS: EntryFacets = {
   kind: null,
@@ -248,7 +265,7 @@ function itemFacets(
 export function itemDisplayFromNode(
   node: TierListItemNode,
   viewerIsOwner = true,
-): TierListItemDisplay {
+): TierListItemDisplay & { addedAt: string | null } {
   let name = "Unknown item";
   let subtitle = "";
   let ownerScore: number | null = null;
@@ -307,6 +324,9 @@ export function itemDisplayFromNode(
     photoUrl,
     facets,
     location,
+    // H5-104: when the entry joined the list, for Insights' Added by month
+    // (`insights-facts.ts` reads it off the row).
+    addedAt: node.createdAt ?? null,
   };
 }
 
@@ -581,7 +601,7 @@ export const entryTypeOf = (
 
 /**
  * The board href a picker candidate would get once added — `entryHref`'s
- * rule, from the candidate's side — so the picker can tell what is already
+ * rule, from the candidate's side, without the `?list=` — so the picker can tell what is already
  * on the list without a second query.
  */
 export const candidateHref = (candidate: {
@@ -595,7 +615,7 @@ export const candidateHref = (candidate: {
 /** The hrefs of everything on the board, for {@link candidateHref}. */
 export const onListHrefs = (
   items: readonly Pick<TierListItemDisplay, "href">[],
-): ReadonlySet<string> => new Set(items.map((item) => item.href));
+): ReadonlySet<string> => new Set(items.map((item) => hrefPath(item.href)));
 
 /**
  * What the in-page add says when `addTierListItem` refuses. Never the actor's
