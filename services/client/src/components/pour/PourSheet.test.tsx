@@ -374,11 +374,10 @@ describe("PourSheet", () => {
       "40% left, pouring 20%",
     );
     assert.ok(button("Pour 150 ml"), "the button names the glass");
-    // The container under the level, and the pour in its unit.
-    assert.equal(
-      document.querySelector('[data-slot="pour-container"]')?.textContent,
-      "750\u202fml bottle",
-    );
+    // Q-63: a slider that reads as a number, not a bottle picture.
+    assert.equal(slider().getAttribute("aria-label"), "Level after this pour");
+    assert.equal(document.querySelector('[data-slot="pour-container"]'), null);
+    // The pour in its unit.
     assert.match(document.body.textContent ?? "", /left · pouring 150 ml/);
     assert.equal(
       document

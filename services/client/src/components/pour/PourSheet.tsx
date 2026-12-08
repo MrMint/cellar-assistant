@@ -43,7 +43,6 @@ import {
   bandMoveOrder,
   canPourTo,
   clampLevel,
-  containerLabel,
   crossesStop,
   defaultPour,
   GLASS_PRESETS,
@@ -385,41 +384,29 @@ export function PourSheet({
         }
       >
         {open && step === "pour" && (
-          <div className="flex flex-col gap-5 pb-2" data-slot="pour-sheet">
-            <div className="flex gap-4">
-              <div className="flex shrink-0 flex-col items-center gap-2">
-                <PourLevel
-                  type={type}
-                  from={from}
-                  value={level}
-                  onChange={moveLevel}
-                />
-                <span
-                  className="t-cap tabular font-semibold text-ink-2"
-                  data-slot="pour-container"
-                >
-                  {containerLabel(type)}
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                <p className="m-0 flex flex-col" aria-live="polite">
-                  <span className="t-score text-ink">{level}%</span>
-                  <span className="t-cap text-ink-2">
-                    {from === 0
-                      ? "left · the last of it"
-                      : level >= from
-                        ? "left · drag the level down"
-                        : `left · ${verb === "Steep" ? "steeping" : "pouring"} ${pourAmount(type, from, level)}`}
-                  </span>
-                </p>
-                <GlassPresets
-                  type={type}
-                  from={from}
-                  level={level}
-                  onPick={setLevel}
-                />
-              </div>
-            </div>
+          <div className="flex flex-col gap-4 pb-2" data-slot="pour-sheet">
+            <p className="m-0 flex flex-col" aria-live="polite">
+              <span className="t-score tabular text-ink">{level}%</span>
+              <span className="t-cap text-ink-2">
+                {from === 0
+                  ? "left · the last of it"
+                  : level >= from
+                    ? "left · slide the level down"
+                    : `left · ${verb === "Steep" ? "steeping" : "pouring"} ${pourAmount(type, from, level)}`}
+              </span>
+            </p>
+            <PourLevel
+              type={type}
+              from={from}
+              value={level}
+              onChange={moveLevel}
+            />
+            <GlassPresets
+              type={type}
+              from={from}
+              level={level}
+              onPick={setLevel}
+            />
 
             {error !== null &&
               (pouredAt !== null ? (
