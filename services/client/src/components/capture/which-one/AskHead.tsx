@@ -28,7 +28,13 @@ export function AskHead({
         )}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1.5">
-        <p aria-hidden className="t-title text-ink">
+        {/* F-189: a sheet's title is light (the board's `.sheet .t-title`,
+            24/28 at the light weight), like every other sheet title. */}
+        <p
+          aria-hidden
+          data-slot="ask-title"
+          className="t-title font-light tracking-[-0.015em] text-ink"
+        >
           {title}
         </p>
         {sub !== undefined && sub !== "" && (

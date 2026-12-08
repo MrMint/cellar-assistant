@@ -14,9 +14,12 @@ import { CAMERA_HELP_STEPS } from "./camera-words";
 export function CameraHelpSheet({
   open,
   onOpenChange,
+  steps = CAMERA_HELP_STEPS,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The surface's own board's steps (F-202: Add photo's are Bottles'). */
+  steps?: readonly string[];
 }) {
   return (
     <BottomSheet
@@ -36,7 +39,7 @@ export function CameraHelpSheet({
       }
     >
       <ol data-slot="camera-help-steps" className="flex flex-col gap-3 py-2">
-        {CAMERA_HELP_STEPS.map((step, index) => (
+        {steps.map((step, index) => (
           <li key={step} className="flex items-center gap-3">
             <span
               aria-hidden

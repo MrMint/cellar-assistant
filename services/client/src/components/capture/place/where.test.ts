@@ -18,6 +18,7 @@ import {
   WHERE_PICK_KEY,
   WHERE_PLACE_WITHIN_METERS,
   type WhereCellarNode,
+  wherePickOf,
   type WhereStorage,
   whereCellar,
   writableCellars,
@@ -207,6 +208,30 @@ describe("MC-where: the cellars you keep", () => {
     expect(cellarNoun({ ...NONE, wine: 6 })).toBe("bottles");
     expect(cellarNoun({ ...NONE, coffee: 2, tea: 1 })).toBe("bags");
     expect(cellarNoun({ ...NONE, wine: 2, beer: 1 })).toBe("items");
+  });
+});
+
+describe("F-206: no clock read without a pick", () => {
+  test("the server's null snapshot never reads the clock", () => {
+    let reads = 0;
+    const clock = () => {
+      reads += 1;
+      return 2000;
+    };
+    expect(wherePickOf(null, clock)).toBeUndefined();
+    expect(wherePickOf(undefined, clock)).toBeUndefined();
+    expect(wherePickOf("", clock)).toBeUndefined();
+    expect(reads).toBe(0);
+  });
+
+  test("a stored pick is read against the clock", () => {
+    const raw = JSON.stringify({ kind: "place", id: "p1", name: "C", at: 1000 });
+    expect(wherePickOf(raw, () => 2000)).toEqual({
+      kind: "place",
+      id: "p1",
+      name: "C",
+      at: 1000,
+    });
   });
 });
 

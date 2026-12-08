@@ -159,6 +159,39 @@ describe("no-feed pages (J-22)", () => {
     assert.ok(button("How to turn it on"));
   });
 
+  test("F-202: Add photo's denied frame has no shutter and Bottles' steps", async () => {
+    setPermission("granted");
+    failure = { name: "NotAllowedError" };
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        library={false}
+        libraryWords={{
+          word: "From photos",
+          body: "Choose one from your photos.",
+        }}
+      />,
+    );
+    assert.equal(document.querySelector('[data-slot="shutter"]'), null);
+    await act(async () => button("How to turn it on")?.click());
+    const sheet = document.querySelector('[data-slot="camera-help-steps"]');
+    assert.deepEqual(
+      [...(sheet?.querySelectorAll("li") ?? [])].map((li) =>
+        li.textContent?.replace(/^\d/, ""),
+      ),
+      ["Open Settings on this phone", "Apps › Safari › Camera", "Choose Allow"],
+    );
+  });
+
+  test("a scan camera's blocked frame keeps the dimmed shutter", async () => {
+    setPermission("granted");
+    failure = { name: "NotAllowedError" };
+    await mount(<CaptureCamera onCapture={() => {}} />);
+    const shutter = document.querySelector('[data-slot="shutter"]');
+    assert.ok(shutter);
+    assert.equal(shutter?.getAttribute("aria-disabled"), "true");
+  });
+
   test("no camera, and a busy one: the board's words, retry is an outline", async () => {
     setPermission("granted");
     failure = { name: "NotFoundError" };

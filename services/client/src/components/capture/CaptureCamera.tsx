@@ -44,6 +44,7 @@ import {
   firstAskWords,
   type NoFeedAction,
   type NoFeedWords,
+  PHOTO_HELP_STEPS,
 } from "./add/camera-words";
 import { DockSlot } from "./add/DockSlot";
 import { NoFeedFrame, type NoFeedFrameProps } from "./add/NoFeedFrame";
@@ -455,6 +456,12 @@ export function CaptureCamera({
     skip: () => onNotNow?.(),
   };
   const shutterOff = !live || dimShutter || off;
+  // F-202 (Cellars-Bottles `photo-denied`): a page with its own library
+  // words is Add photo, whose board draws no shutter under "Camera is off"
+  // and its own help steps. The scan cameras keep the dimmed shutter
+  // (Capture-Camera `blocked`).
+  const photoPage = libraryWords !== undefined;
+  const noShutter = photoPage && failed?.reason === "blocked";
 
   const light =
     torchSupported && failed === null && !off ? (
@@ -746,6 +753,9 @@ export function CaptureCamera({
         <div className="flex min-h-16 items-center justify-center">
           {leftAction}
         </div>
+        {noShutter ? (
+          <div data-slot="shutter-slot" className="size-[76px]" />
+        ) : (
         <button
           type="button"
           aria-label={shutterLabel}
@@ -771,6 +781,7 @@ export function CaptureCamera({
             )}
           />
         </button>
+        )}
         <div className="size-16" />
         <div className="flex min-h-16 items-center justify-center">
           {rightAction}
@@ -778,7 +789,11 @@ export function CaptureCamera({
       </div>
 
       {light !== null && lightSlot !== null && createPortal(light, lightSlot)}
-      <CameraHelpSheet open={helpOpen} onOpenChange={setHelpOpen} />
+      <CameraHelpSheet
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        {...(photoPage ? { steps: PHOTO_HELP_STEPS } : {})}
+      />
     </CaptureScope>
   );
 }

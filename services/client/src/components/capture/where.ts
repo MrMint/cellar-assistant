@@ -588,10 +588,21 @@ const HERE_CHECKS = 3;
 
 const pickRawNow = (): string | null => readWherePickRaw();
 
+/**
+ * F-206: the pick a snapshot holds, reading the clock only when there is one.
+ * The server's snapshot is null, and a clock read there leaves a prerender
+ * hole under Cache Components (at Add, in the rail and the tab bar).
+ */
+export const wherePickOf = (
+  raw: string | null | undefined,
+  clock: () => number = now,
+): WherePick | undefined =>
+  raw == null || raw === "" ? undefined : parseWherePick(raw, clock());
+
 /** The sheet's fresh pick, if any. Settles after mount. */
 export function useWherePick(): WherePick | undefined {
   const raw = useSyncExternalStore(subscribeLastCellar, pickRawNow, onServer);
-  return useMemo(() => parseWherePick(raw, now()), [raw]);
+  return useMemo(() => wherePickOf(raw), [raw]);
 }
 
 /**
