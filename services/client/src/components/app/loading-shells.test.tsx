@@ -113,12 +113,13 @@ describe("the route shells", () => {
     assert.match(out, /<a[^>]*href="\/recipes"[^>]*>Recipes</);
   });
 
-  test("Cellar home (X04): the shelf with its Pour buttons, four tiles, the trend, then the grid", () => {
+  test("Cellar shelf (Cellar-flow loading): head, toolbar, strip, then 173 by 300 tiles", () => {
     const out = html(<CellarHomeShell />);
     assert.match(out, /Loading cellar…/);
-    assert.equal(out.match(/flex w-34 shrink-0/g)?.length, 3);
-    assert.equal(out.match(/h-24 rounded-lg/g)?.length, 4);
-    assert.match(out, /h-40 rounded-lg/);
+    assert.match(out, /data-slot="cellar-shell-head"/);
+    assert.match(out, /data-slot="cellar-shell-toolbar"/);
+    assert.match(out, /data-slot="cellar-shell-strip"/);
+    assert.equal(out.match(/aspect-\[173\/300\]/g)?.length, 4);
   });
 
   test("Map: the canvas surface and the search pill, no full-screen message", () => {

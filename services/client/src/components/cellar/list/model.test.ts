@@ -5,21 +5,26 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  addedTodayOf,
   arrange,
   bottlesLabel,
   filterBottles,
   type ListBottle,
   letterOf,
   lettersOf,
+  listSortOf,
   needsDetailsLabel,
   noMatchTitle,
   OTHERS,
   openBadge,
   parseArrangement,
   parseListFilter,
+  shelfCountLine,
+  shelfItemHref,
   shelvesOf,
   sortBottles,
   stripCounts,
+  withoutMaker,
 } from "./model";
 
 let n = 0;
@@ -31,6 +36,8 @@ const bottle = (over: Partial<ListBottle>): ListBottle => {
     type: "BEER",
     name: `Bottle ${n}`,
     maker: null,
+    year: null,
+    makerId: null,
     style: null,
     photoUrl: null,
     photoPlaceholder: null,
@@ -206,6 +213,76 @@ describe("words", () => {
     assert.equal(openBadge(bottle({})), null);
     assert.equal(needsDetailsLabel(1), "1 to finish");
     assert.equal(needsDetailsLabel(3), "3 to finish");
-    assert.equal(noMatchTitle(" ipa "), "No bottle matches “ipa”");
+    assert.equal(noMatchTitle(" ipa "), "No item matches “ipa”");
+  });
+
+  test("the shelf's count line (D18, CEL-31, CEL-42, CEL-38)", () => {
+    const line = (over: Partial<Parameters<typeof shelfCountLine>[0]>) =>
+      shelfCountLine({ count: 27, open: 5, status: "in-cellar", ...over });
+    assert.equal(line({}), "27 bottles · 5 open");
+    assert.equal(line({ open: 0 }), "27 bottles");
+    assert.equal(line({ open: null }), "27 bottles");
+    assert.equal(
+      line({ owner: "Test Two", count: 10 }),
+      "Test Two · 10 bottles",
+    );
+    assert.equal(line({ status: "finished", count: 2 }), "2 finished");
+    assert.equal(line({ count: 0, open: 0 }), null);
+  });
+
+  test("Activity keeps the server's order; the shelf link carries it (CEL-26, MC-pager)", () => {
+    const a = bottle({ name: "Zed" });
+    const b = bottle({ name: "Alpha" });
+    assert.deepEqual(
+      sortBottles([a, b], "activity").map((x) => x.name),
+      ["Zed", "Alpha"],
+    );
+    assert.equal(parseArrangement("activity"), "activity");
+    assert.equal(listSortOf("activity"), "ACTIVITY_DESC");
+    assert.equal(listSortOf("rating"), "NAME_ASC");
+    assert.equal(listSortOf(null), "NAME_ASC");
+    assert.equal(
+      shelfItemHref("/cellars/c1/wines/x", "c1", "a-z"),
+      "/cellars/c1/wines/x?from=c1&sort=a-z",
+    );
+  });
+
+  test("by maker: names lose the maker, Others has no average (CEL-29, CEL-30)", () => {
+    const a = bottle({
+      name: "Weingut Lindenhof Alte Reben",
+      maker: "Weingut Lindenhof",
+      makerId: "m9",
+      rating: 5,
+    });
+    const b = bottle({
+      name: "Kabinett trocken",
+      maker: "Weingut Lindenhof",
+      rating: 3,
+    });
+    const c = bottle({ name: "Solo", maker: "Lone Maker", rating: 4 });
+    const [lindenhof, others] = arrange([a, b, c], "maker");
+    assert.deepEqual(
+      lindenhof?.bottles.map((x) => x.name),
+      ["Alte Reben", "Kabinett trocken"],
+    );
+    assert.equal(lindenhof?.href, "/makers/m9");
+    assert.equal(others?.title, "Others");
+    assert.equal(others?.average, null);
+    assert.equal(withoutMaker("Ridge", "Ridge"), "Ridge");
+    assert.equal(withoutMaker("Ridgeline Red", "Ridge"), "Ridgeline Red");
+  });
+
+  test("Added today: bottles added on the local day, newest first (ADD-67)", () => {
+    const now = new Date(2026, 11, 8, 15, 0).getTime();
+    const at = (h: number, day = 8) =>
+      new Date(2026, 11, day, h, 0).toISOString();
+    const a = bottle({ name: "Morning", addedAt: at(9) });
+    const b = bottle({ name: "Noon", addedAt: at(12) });
+    const c = bottle({ name: "Yesterday", addedAt: at(12, 7) });
+    const d = bottle({ name: "Never", addedAt: null });
+    assert.deepEqual(
+      addedTodayOf([a, b, c, d], now).map((x) => x.name),
+      ["Noon", "Morning"],
+    );
   });
 });

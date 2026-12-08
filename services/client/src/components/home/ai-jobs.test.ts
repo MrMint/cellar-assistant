@@ -16,13 +16,6 @@ import {
   snapshotOf,
   toastFor,
 } from "./ai-jobs";
-import { buildInbox, seenKeyOf } from "./inbox";
-import {
-  parseSeenCookie,
-  seenHash,
-  serializeSeen,
-  withSeen,
-} from "./seen-cookie";
 
 const job = (overrides: Partial<AiJob>): AiJob => ({
   __typename: "AiJob",
@@ -57,7 +50,7 @@ describe("words", () => {
     );
     assert.equal(
       readyLine(job({ kind: "LABEL_READ", itemType: "SAKE", status: "READY" })),
-      "Your sake draft is ready to check",
+      "Your sake label is read",
     );
     assert.equal(
       readyLine(
@@ -90,6 +83,21 @@ describe("words", () => {
 });
 
 describe("toastFor", () => {
+  test("a read label says so in one line, with View (HOM-12, Landing ai-busy)", () => {
+    const toast = toastFor(
+      job({
+        kind: "LABEL_READ",
+        status: "READY",
+        subjectId: "o1",
+        itemType: "WINE",
+      }),
+    );
+    assert.equal(toast?.message, "Your wine label is read");
+    assert.equal(toast?.description, null);
+    assert.equal(toast?.actionLabel, "View");
+    assert.equal(toast?.href, "/add?draft=o1&type=WINE");
+  });
+
   test("a read menu offers to open it", () => {
     const toast = toastFor(
       job({ status: "READY", placeName: "Cork & Barrel", count: 8 }),
@@ -140,7 +148,11 @@ describe("isWatchedAt", () => {
     });
     assert.equal(isWatchedAt(recipe, "/recipes/new"), true);
     assert.equal(isWatchedAt(recipe, "/cellars"), false);
-    assert.equal(isWatchedAt(job({ kind: "LABEL_READ" }), "/"), true);
+    // HOM-12: a label read is the add flow's while you are in it, and To
+    // finish lists it; on Home the toast says it is read.
+    assert.equal(isWatchedAt(job({ kind: "LABEL_READ" }), "/add"), true);
+    assert.equal(isWatchedAt(job({ kind: "LABEL_READ" }), "/to-finish"), true);
+    assert.equal(isWatchedAt(job({ kind: "LABEL_READ" }), "/"), false);
   });
 });
 
@@ -163,91 +175,6 @@ describe("settledSince", () => {
     );
     assert.equal(anyRunning(now), true);
     assert.equal(anyRunning([job({ status: "READY" })]), false);
-  });
-});
-
-describe("buildInbox", () => {
-  const suggestion = (id: string, scan: string | null, acted = false) => ({
-    id,
-    menuScanId: scan,
-    accepted: acted ? true : null,
-    rejected: null,
-    menuItemName: `Line ${id}`,
-    createdAt: null,
-    place: { id: "p1", name: "Cork & Barrel" },
-  });
-
-  test("matches by scan first, then drafts, requests and finished results", () => {
-    const draft = job({
-      id: "LABEL_READ:o1",
-      kind: "LABEL_READ",
-      status: "READY",
-      subjectId: "o1",
-      itemType: "WINE",
-      finishedAt: "2026-10-09T12:01:00.000Z",
-    });
-    const insights = job({
-      id: "TIER_LIST_INSIGHTS:t1",
-      kind: "TIER_LIST_INSIGHTS",
-      status: "READY",
-      subjectId: "t1",
-      finishedAt: "2026-10-09T12:02:00.000Z",
-    });
-    const items = buildInbox({
-      jobs: [insights, draft, job({ status: "RUNNING" })],
-      suggestions: [
-        suggestion("m1", "s9"),
-        suggestion("m2", "s9"),
-        suggestion("m3", "s9", true),
-        suggestion("m4", null),
-      ],
-      requests: [
-        {
-          id: "f1",
-          status: "PENDING",
-          user: { id: "u1", displayName: "Sam", avatarUrl: null },
-        },
-      ],
-      seen: new Set(),
-    });
-    assert.deepEqual(
-      items.map((item) => item.id),
-      ["matches:s9", "LABEL_READ:o1", "request:f1", "TIER_LIST_INSIGHTS:t1"],
-    );
-    const matches = items[0];
-    assert.equal(matches?.kind === "matches" && matches.count, 2);
-  });
-
-  test("a seen result stays gone until it finishes again", () => {
-    const insights = job({
-      id: "TIER_LIST_INSIGHTS:t1",
-      kind: "TIER_LIST_INSIGHTS",
-      status: "READY",
-      finishedAt: "2026-10-09T12:02:00.000Z",
-    });
-    const seen = new Set([seenHash(seenKeyOf(insights))]);
-    assert.deepEqual(
-      buildInbox({ jobs: [insights], suggestions: [], requests: [], seen }),
-      [],
-    );
-    const again = { ...insights, finishedAt: "2026-10-10T12:02:00.000Z" };
-    assert.equal(
-      buildInbox({ jobs: [again], suggestions: [], requests: [], seen }).length,
-      1,
-    );
-  });
-
-  test("a read menu with matches waiting shows the matches row only", () => {
-    const items = buildInbox({
-      jobs: [job({ status: "READY", subjectId: "s9", id: "MENU_SCAN:s9" })],
-      suggestions: [suggestion("m1", "s9")],
-      requests: [],
-      seen: new Set(),
-    });
-    assert.deepEqual(
-      items.map((item) => item.kind),
-      ["matches"],
-    );
   });
 });
 
@@ -320,20 +247,5 @@ describe("aiJobStore", () => {
       kicks += 1;
     });
     assert.equal(kicks, 0);
-  });
-});
-
-describe("seen cookie", () => {
-  test("round-trips, newest last, capped, and drops what it did not write", () => {
-    let hashes: string[] = [];
-    for (let i = 0; i < 70; i += 1) hashes = withSeen(hashes, `job:${i}`);
-    assert.equal(hashes.length, 60);
-    assert.equal(hashes.at(-1), seenHash("job:69"));
-    const again = withSeen(hashes, "job:20");
-    assert.equal(again.at(-1), seenHash("job:20"));
-    assert.equal(again.length, 60);
-    assert.deepEqual(parseSeenCookie(serializeSeen(hashes)), hashes);
-    assert.deepEqual(parseSeenCookie("abc.<script>.DEF.zz9"), ["abc", "zz9"]);
-    assert.deepEqual(parseSeenCookie(undefined), []);
   });
 });

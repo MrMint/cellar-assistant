@@ -58,6 +58,7 @@ import {
   validate,
 } from "graphql";
 import ts from "typescript";
+import * as homeTop from "@/app/(authenticated)/(home)/queries";
 import * as drinkSoon from "@/app/(authenticated)/cellars/(list)/drink-soon";
 import * as cellarEditQuery from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
 import * as barQueries from "@/components/bar/queries";
@@ -120,6 +121,7 @@ const SCHEMA_PATH = fileURLToPath(
 /** Every module that defines documents, by its path under `src/`. */
 const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "app/(authenticated)/cellars/[cellarId]/edit/query.ts": cellarEditQuery,
+  "app/(authenticated)/(home)/queries.ts": homeTop,
   "app/(authenticated)/cellars/(list)/drink-soon.ts": drinkSoon,
   "components/bar/queries.ts": barQueries,
   "components/brand/queries.ts": brandQueries,
