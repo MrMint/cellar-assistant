@@ -26,6 +26,7 @@ import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { AddToTierListModal } from "../../tier-list/AddToTierListModal";
+import { useEscapeOnTop } from "../hooks/useEscapeOnTop";
 import { usePlaceRanks } from "../hooks/usePlaceRanks";
 import {
   type PlaceInteractionPatch,
@@ -328,8 +329,10 @@ export function PlaceQuickLook({
   const row = places[shown];
   const showing = open && row !== undefined;
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
-  // Escape and Back close the card; a sheet opened from it closes first.
-  useOverlayLayer(showing, close, { escape: true });
+  // Escape and Back close the card; a sheet opened from it closes first, and
+  // the Escape that closes the list picker leaves the card open (F-211).
+  const closeOnEscape = useEscapeOnTop(listOpen, close);
+  useOverlayLayer(showing, closeOnEscape, { escape: true });
   const cardRef = useRef<HTMLElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   // Focus moves into the card when it opens and back to the pin's opener
