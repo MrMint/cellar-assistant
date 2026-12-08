@@ -301,7 +301,12 @@ export function PlaceList({
         ),
       )}
       {clustered > 0 && (
-        <p data-slot="map-list-clustered" className="t-cap m-0 text-ink-2">
+        // F-68 (FI3-13): the line stays whole at the foot of the dock's
+        // scroll, over the cut row, never sliced at the dock's edge.
+        <p
+          data-slot="map-list-clustered"
+          className="t-cap sticky bottom-0 m-0 border-hair border-t bg-surface-1 py-2 text-ink-2"
+        >
           {clusteredWords(clustered, places.length)}
         </p>
       )}
