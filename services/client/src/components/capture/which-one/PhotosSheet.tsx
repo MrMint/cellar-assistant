@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { ChevronRight } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -75,7 +75,9 @@ export function PhotosSheet({
         <div className="flex items-center gap-2">
           {earlier > 0 && (
             <Button asChild variant="ghost" className="flex-1">
-              <Link href="/to-finish">{earlier} earlier to finish</Link>
+              <Link href="/to-finish" underline="none">
+                {earlier} earlier to finish
+              </Link>
             </Button>
           )}
           <Button
@@ -141,6 +143,7 @@ export function PhotosSheet({
               ) : entry.status === "added" && entry.href !== undefined ? (
                 <Link
                   href={entry.href}
+                  underline="none"
                   aria-label={label}
                   className="flex min-h-16 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
                 >

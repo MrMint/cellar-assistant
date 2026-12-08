@@ -386,6 +386,7 @@ const ItemOnboardingRun = ({
   onUndoFiled?: (filed: Filed) => void;
 }) => {
   const urqlClient = useClient();
+  const [, saveDraft] = useMutation(SaveDraftMutation);
   const navigate = useNavigate();
   const pathname = usePathname();
   const capabilities = useAiCapabilities();
@@ -678,8 +679,7 @@ const ItemOnboardingRun = ({
       // UNKNOWN_KIND lists on To finish as a saved draft: keep it, in its
       // own (unknown) kind, so Finish later and Done leave it waiting there.
       void saveOnboardingDraft({
-        save: (variables) =>
-          urqlClient.mutation(SaveDraftMutation, variables).toPromise(),
+        save: (variables) => saveDraft(variables),
         type: itemType,
         onboardingId: context.itemOnboardingId,
         cellarId: context.cellarId ?? null,
@@ -703,7 +703,7 @@ const ItemOnboardingRun = ({
     context.cellarId,
     cellarName,
     itemType,
-    urqlClient,
+    saveDraft,
     onResult,
     onRestart,
   ]);
