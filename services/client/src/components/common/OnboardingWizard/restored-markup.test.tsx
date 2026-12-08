@@ -196,6 +196,26 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     assert.doesNotMatch(text(html), /Read from label/);
   });
 
+  test("F-32 (W1-10): 'Add a bottle', and the footer sticks to the scroller's foot", () => {
+    const html = render(
+      <OnboardingItemForm
+        type="WINE"
+        itemOnboardingId="o"
+        defaultValues={wine}
+        onCreated={noop}
+        cellarId="c1"
+      />,
+    );
+    assert.match(text(html), /Add a bottle/);
+    assert.doesNotMatch(text(html), /Add bottle/);
+    const footer = html.match(/<div[^>]*data-slot="draft-footer"[^>]*>/)?.[0];
+    assert.ok(footer !== undefined, "the footer renders");
+    // The main scroller is p-4: a sticky bottom-0 box keeps clear of that
+    // padding, so a field showed under the footer.
+    assert.match(footer, /\bsticky\b/);
+    assert.match(footer, /-bottom-4/);
+  });
+
   test("a scanned code pre-fills the Barcode field as printed", () => {
     const html = render(
       <OnboardingItemForm
