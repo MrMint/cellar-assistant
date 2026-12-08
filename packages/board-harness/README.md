@@ -52,6 +52,13 @@ Setup verbs: `tap <name>`, `hold <name>`, `fill <label> = <text>`, `select <labe
 mutation. A name is exact, `~contains`, `/regex/`, or any of those with a `role:` prefix. A miss
 names the closest name on the page.
 
+With no `camera` setup, the page has a camera (L72): every browser board-shot launches runs
+Chromium's fake media-stream device on `assets/fake-camera.y4m` (a generated still: a grey field,
+a dark bottle, a pale label; never a photo), and every route context is granted `camera`. So `/add`
+shows a live feed and a shutter tap captures that still. `src/fake-camera.ts` holds the flags and
+the generator; `node src/fake-camera.ts --write` regenerates the file, and the suite fails while
+the two differ.
+
 The stub verbs (`src/stubs.ts`) install before the page's own scripts and reload the page, since
 the app reads them at mount. Put them first in a setup, before the tap that opens the camera:
 
