@@ -3,15 +3,14 @@ import { LabelPlate } from "@/components/app/LabelPlate";
 import { Page } from "@/components/app/Page";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { ItemCocktails } from "@/components/bar/ItemCocktails";
+import { blockNoun, bottleBlock } from "@/components/cellar/bottle-state";
 import { YourLog } from "@/components/drink-log/YourLog";
 import { AddReview } from "@/components/review/AddReview";
-import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
 import type { ItemView } from "./adapter";
 import { BrewGuideSection } from "./BrewGuideSection";
-import { ChangeBrand } from "./ChangeBrand";
 import { ItemActionsProvider } from "./ItemActions";
 import { shownItemBrand } from "./ItemBrands";
-import { type ItemCellar, ItemCellars } from "./ItemCellars";
+import type { ItemCellar } from "./ItemCellars";
 import { ItemFacts } from "./ItemFacts";
 import { CheckCard, ItemHero } from "./ItemHero";
 import { ItemImage } from "./ItemImage";
@@ -51,10 +50,15 @@ export type ItemPageViewProps = {
   selected?: SelectedBottle | null;
   /** Where Back goes on a cold deep link. */
   parent: string;
-  /** "Located in" — cellars you may see holding a bottle (G9). */
-  cellars: ItemCellar[];
-  /** Exact counts where the API stops a list at 100 rows (null: unknown). */
+  /**
+   * Cellars you may see holding a bottle (G9). The page no longer draws them:
+   * no board draws a "Located in" card (F-106, FR-12); your own cellars are
+   * the bottle block's cellar rows. Kept for the loader's shape.
+   */
+  cellars?: ItemCellar[];
   cellarsTotal?: number | null;
+  /** `?photo=1` (H5-164): open the plate's camera on arrival. */
+  startPhoto?: boolean;
   tierLists: ItemTierListEntry[];
   tierListsTotal?: number | null;
   recipes: ItemRecipeIngredient[];
@@ -118,8 +122,7 @@ export function ItemPageView({
   bottlesTotal,
   selected = null,
   parent,
-  cellars,
-  cellarsTotal,
+  startPhoto = false,
   tierLists,
   tierListsTotal,
   recipes,
@@ -141,6 +144,23 @@ export function ItemPageView({
   const logBottle = defaultLogBottle(shownBottles, owned ? selected.id : null);
   // What you hold: the bottles still in a cellar, not the finished rows.
   const held = bottles.filter((bottle) => bottle.emptyAt === null).length;
+  // The menu's Delete with no bottle of yours on the URL: the block's lead,
+  // the next-up bottle (H5-46, H5-143).
+  const lead = owned ? null : bottleBlock(item.type, shownBottles).lead;
+  const nextUp =
+    lead === null
+      ? null
+      : {
+          id: lead.id,
+          cellarId: lead.cellarId,
+          isOwner: true,
+          openAt: lead.openAt,
+          emptyAt: lead.emptyAt,
+          percentageRemaining: lead.percentageRemaining,
+          createdAt:
+            shownBottles.find((bottle) => bottle.id === lead.id)?.createdAt ??
+            null,
+        };
 
   const photoUrl = selected?.displayImage?.url ?? item.image?.url ?? null;
   const photoPlaceholder =
@@ -182,12 +202,14 @@ export function ItemPageView({
         className={heroShape}
       />
     );
+  // The board's plate, the type's glyph over "Add photo": on your bottle,
+  // and on the `none` page too (F-106), where the photo is the item's own
+  // public picture. Only someone else's bottle draws the glyph alone (D19).
   const plate =
-    photoBottle !== null ? (
+    photoBottle !== null || selected === null ? (
       <ItemImageWithCaptureClient
         url={null}
         fallback={
-          // The board's plate: the type's glyph over "Add photo".
           <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised">
             <TypeGlyph type={item.type} className="size-7 text-glyph" />
             <span className="t-micro text-act-ink">Add photo</span>
@@ -195,12 +217,14 @@ export function ItemPageView({
         }
         itemId={item.itemId}
         itemType={item.type}
-        cellarId={photoBottle.cellarId}
-        cellarItemId={photoBottle.id}
+        cellarId={photoBottle?.cellarId ?? null}
+        cellarItemId={photoBottle?.id ?? null}
         className="h-24 w-[72px] shrink-0 rounded-lg"
+        // A list's "Add a photo" link (`?photo=1`, H5-164).
+        startOpen={startPhoto}
       />
     ) : (
-      // D19: no photo and not yours to photograph — the glyph, no words.
+      // D19: someone else's bottle, no photo — the glyph, no words.
       <span
         data-slot="item-plate"
         className="flex h-24 w-[72px] shrink-0 items-center justify-center rounded-lg bg-raised"
@@ -210,11 +234,6 @@ export function ItemPageView({
     );
 
   const checks = item.checks ?? [];
-  // X08's Want to try, labelled (CEL-70), only while it means something:
-  // saved, or nothing yet says you have tried it.
-  const offerWantToTry =
-    item.isWantToTry ||
-    (held === 0 && item.myReview === null && selected === null);
 
   const Body = pane ? PaneBody : PageBody;
 
@@ -276,6 +295,8 @@ export function ItemPageView({
                   createdAt: selected.createdAt ?? null,
                 }
           }
+          nextUp={nextUp}
+          noun={blockNoun(item.type).one}
           myReview={item.myReview}
         />
         <ItemHero
@@ -336,19 +357,6 @@ export function ItemPageView({
               />
             </div>
           </div>
-          {offerWantToTry && (
-            <WantToTryButton
-              target={{
-                kind: "ITEM",
-                itemType: item.type,
-                itemId: item.itemId,
-              }}
-              saved={item.isWantToTry}
-              name={item.name}
-              variant="button"
-              className="self-start"
-            />
-          )}
         </div>
         {rankLeads && rank}
 
@@ -362,6 +370,7 @@ export function ItemPageView({
             itemName={item.name}
             bottles={shownBottles}
             addableCellars={addableCellars}
+            cellarId={selected?.cellarId ?? cellarId}
             total={bottlesTotal ?? null}
             selectedId={owned ? selected.id : null}
           />
@@ -391,17 +400,6 @@ export function ItemPageView({
           maker={makerLink(producer)}
           editHref={editHref}
         />
-        {editHref !== null && (
-          // D8: the creator corrects the maker in one tap (the Maker row
-          // above opens the maker's page).
-          <ChangeBrand
-            type={item.type}
-            itemId={item.itemId}
-            itemName={item.name}
-            shown={producer}
-            linkedBrandIds={item.brands.map((link) => link.brand.id)}
-          />
-        )}
         {(item.type === "TEA" || item.type === "COFFEE") && (
           <BrewGuideSection item={item} />
         )}
@@ -415,7 +413,6 @@ export function ItemPageView({
           // totalCount (every recipe) is not this list's total.
           total={null}
         />
-        <ItemCellars cellars={cellars} total={cellarsTotal} />
         {foot}
       </Body>
     </ItemActionsProvider>

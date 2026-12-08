@@ -92,8 +92,28 @@ export type ItemMenuProps = {
   /** How many of your bottles of it the page holds. */
   held: number;
   selected: MenuBottle | null;
+  /**
+   * Your next-up bottle here (the bottle block's lead), when the URL names
+   * none of yours: Delete takes it, as the board's menu does
+   * (Cellars-Bottles `delete` selects `nextUp`, H5-46).
+   */
+  nextUp?: MenuBottle | null;
+  /** The kind's word for one: "bottle", "bag", "beer" (`blockNoun`). */
+  noun?: string;
   myReview: MyReview | null;
 };
+
+/**
+ * The bottle Delete removes (H5-143): the URL's own bottle when it is yours,
+ * else the next-up bottle you hold here, else none (no Delete row).
+ */
+export function menuDeleteBottle(
+  selected: MenuBottle | null,
+  nextUp: MenuBottle | null,
+): MenuBottle | null {
+  if (selected !== null) return selected.isOwner ? selected : null;
+  return nextUp?.isOwner === true ? nextUp : null;
+}
 
 function MenuRow({
   icon: Icon,
@@ -154,6 +174,8 @@ export function ItemMenu({
   addableCellars,
   held,
   selected,
+  nextUp = null,
+  noun = "bottle",
   myReview,
   cellarId = null,
 }: ItemMenuProps) {
@@ -169,6 +191,7 @@ export function ItemMenu({
 
   const ownedBottle = selected?.isOwner === true;
   const ownsBottle = held > 0 || ownedBottle;
+  const doomed = menuDeleteBottle(selected, nextUp);
   const targets =
     selected === null ? [] : moveTargets(addableCellars, selected.cellarId);
   const pageCellarId = selected?.cellarId ?? cellarId;
@@ -176,6 +199,8 @@ export function ItemMenu({
     addLabel: addLabel(addableCellars, held, pageCellarId),
     editHref,
     ownedBottle,
+    heldBottle: doomed !== null,
+    noun,
     canMove: targets.length > 0,
     canRemoveRating: canRemoveMyRating({ myReview, ownsBottle }),
     canAddPhoto: ownsBottle,
@@ -361,35 +386,35 @@ export function ItemMenu({
         itemType={itemType}
         itemName={itemName}
       />
+      {doomed !== null && (
+        <DeleteBottleDialog
+          open={sheet === "delete"}
+          onOpenChange={close}
+          itemType={itemType}
+          itemName={itemName}
+          cellarId={doomed.cellarId}
+          bottleId={doomed.id}
+          bottle={doomed}
+        />
+      )}
       {selected !== null && ownedBottle && (
-        <>
-          <DeleteBottleDialog
-            open={sheet === "delete"}
-            onOpenChange={close}
-            itemType={itemType}
-            itemName={itemName}
-            cellarId={selected.cellarId}
-            bottleId={selected.id}
-            bottle={selected}
-          />
-          <BottomSheet
-            open={sheet === "move"}
-            onOpenChange={close}
-            title="Move to"
-            description="Its shelf spot clears; your logs stay."
-          >
-            <ul data-testid="move-targets" className="flex flex-col pb-2">
-              {targets.map((target) => (
-                <MenuRow
-                  key={target.id}
-                  icon={Cellar}
-                  label={target.name}
-                  onSelect={() => void move(target)}
-                />
-              ))}
-            </ul>
-          </BottomSheet>
-        </>
+        <BottomSheet
+          open={sheet === "move"}
+          onOpenChange={close}
+          title="Move to"
+          description="Its shelf spot clears; your logs stay."
+        >
+          <ul data-testid="move-targets" className="flex flex-col pb-2">
+            {targets.map((target) => (
+              <MenuRow
+                key={target.id}
+                icon={Cellar}
+                label={target.name}
+                onSelect={() => void move(target)}
+              />
+            ))}
+          </ul>
+        </BottomSheet>
       )}
     </>
   );

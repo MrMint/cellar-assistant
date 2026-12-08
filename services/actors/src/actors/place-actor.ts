@@ -269,6 +269,7 @@ import {
   files,
   menuItemRecipes,
   menuScans,
+  outbox,
   placeBrands,
   placeGoogleEnrichments,
   placeGooglePhotos,
@@ -368,6 +369,13 @@ export const ENRICHMENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Today's default in `enrichPlaceFromGoogle`, preserved. */
 export const DEFAULT_MAX_PHOTOS = 3;
+
+/**
+ * H5-140: how long a removed place photo's file waits before it is deleted.
+ * The place page's "Photo removed" toast offers Undo, which re-attaches the
+ * same file; re-attaching cancels the queued delete. Well past any toast.
+ */
+export const REMOVED_PLACE_PHOTO_GRACE_MS = 60 * 60 * 1000;
 const MAX_MAX_PHOTOS = 10;
 
 /** `places.first_cached_reason` for a row the bulk reload created (C4b). */
@@ -468,6 +476,27 @@ export const daprPlacePhotoStore =
 /* -------------------------------------------------------------------------- */
 
 /** The refusal for a method the outbox or a job delivers (admin: the repair path). */
+/**
+ * H5-140: drops a `FileActor.delete` that a photo's removal queued and that
+ * has not run yet, when the same file is attached again (the toast's Undo).
+ */
+const cancelQueuedFileDelete = async (
+  tx: DbOrTx,
+  fileId: string,
+): Promise<void> => {
+  const target = OUTBOX_TARGETS["FileActor.delete"];
+  await tx
+    .delete(outbox)
+    .where(
+      and(
+        eq(outbox.targetActor, target.actorType),
+        eq(outbox.method, target.method),
+        eq(outbox.targetId, fileId),
+        eq(outbox.status, "pending"),
+      ),
+    );
+};
+
 const deliveredOnly = (method: string): string =>
   `PlaceActor.${method} is delivered by the outbox or a job; a request ` +
   "may never call it directly";
@@ -926,13 +955,17 @@ export class PlaceActor
     }
     await requireVerifiedFile(this.#verifyFile, ctx, fileId, "a place photo");
 
-    const inserted = await this.tx(async (tx) =>
-      tx
+    const inserted = await this.tx(async (tx) => {
+      const rows = await tx
         .insert(placeUserPhotos)
         .values({ placeId: this.key, userId: viewer, fileId })
         .onConflictDoNothing({ target: placeUserPhotos.fileId })
-        .returning(),
-    );
+        .returning();
+      // H5-140: an Undo re-attaches a removed photo's file; the delete its
+      // removal queued must not run against the photo now shown again.
+      if (rows.length > 0) await cancelQueuedFileDelete(tx, fileId);
+      return rows;
+    });
     const row =
       inserted[0] ??
       (
@@ -956,8 +989,10 @@ export class PlaceActor
 
   /**
    * F-75: remove a photo the viewer added. Anyone else's photo, or one of
-   * another place, is NotFound and nothing is deleted. The file itself stays
-   * the uploader's (readable by them alone once no row names it).
+   * another place, is NotFound and nothing is deleted. H5-140: the file goes
+   * too, through a `FileActor.delete` queued in the same transaction after
+   * {@link REMOVED_PLACE_PHOTO_GRACE_MS}, so the toast's Undo can still
+   * re-attach it (and cancels the delete).
    */
   async removeUserPhoto(
     ctx: Ctx,
@@ -965,8 +1000,8 @@ export class PlaceActor
   ): Promise<{ readonly removed: boolean }> {
     const viewer = requireViewer(ctx, "remove a photo");
     const photoId = requireUuid(input?.photoId, "photoId");
-    const removed = await this.tx(async (tx) =>
-      tx
+    const removed = await this.tx(async (tx) => {
+      const rows = await tx
         .delete(placeUserPhotos)
         .where(
           and(
@@ -975,8 +1010,17 @@ export class PlaceActor
             eq(placeUserPhotos.userId, viewer),
           ),
         )
-        .returning({ id: placeUserPhotos.id }),
-    );
+        .returning({ id: placeUserPhotos.id, fileId: placeUserPhotos.fileId });
+      for (const row of rows) {
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["FileActor.delete"],
+          { targetId: row.fileId, delayMs: REMOVED_PLACE_PHOTO_GRACE_MS },
+          { attributeTo: ctx },
+        );
+      }
+      return rows;
+    });
     if (removed.length === 0) {
       throw new NotFoundError(`photo ${photoId} not found`);
     }

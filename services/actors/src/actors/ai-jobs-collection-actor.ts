@@ -47,6 +47,7 @@ import {
   AI_JOB_SETTLED_WINDOW_MS,
   AiJobsCollectionActorDescriptor,
   isItemType,
+  MENU_SCAN_STOPPED,
   parseStoredFailure,
   RECIPE_PHOTO_JOB_KIND,
 } from "@cellar-assistant/contracts";
@@ -237,6 +238,9 @@ export class AiJobsCollectionActor
         on p.id = ${placeId}
        and ${placeRefVisibleToSql(viewer, sql`p.id`)}
       where s.user_id = ${viewer}::uuid
+        -- H5-139: a scan its owner stopped (H5-86) is failed with this
+        -- error; it is no failure to report, so it leaves the tray.
+        and s.processing_error is distinct from ${MENU_SCAN_STOPPED}
         and (
           (s.processing_status in ('pending', 'processing')
             and coalesce(s.scanned_at, s.created_at)

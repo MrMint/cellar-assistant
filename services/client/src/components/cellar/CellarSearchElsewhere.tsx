@@ -109,7 +109,9 @@ export async function CellarSearchElsewhere({
             </h2>
             <span className="t-cap tabular text-ink-3">{group.count}</span>
           </div>
-          <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card">
+          {/* FI2-23 (H5-160): the board's `.rows`, a filled card with
+              hairlines and no outline, as the Finished diary draws it. */}
+          <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-lg bg-card">
             {group.hits.map(({ cellar, cell, count }) => {
               const mine = cell.item.myScore;
               const meta = elsewhereMeta({

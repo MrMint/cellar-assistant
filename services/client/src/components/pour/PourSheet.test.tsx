@@ -625,6 +625,8 @@ describe("PourSheet", () => {
       tierListId: "t1",
       band: 5,
       orderedIds: ["e4", "e5", "e1"],
+      // H5-165: the row that moved, so the list's Undo names it.
+      movedId: "e1",
     });
 
     // Its Undo names the move it made (D4's expectedSeq), read back from the

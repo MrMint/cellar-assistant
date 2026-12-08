@@ -8,11 +8,56 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+let answer: unknown = null;
 mock.module("@/lib/api/urql-server", () => ({
-  apiServerQuery: async () => ({ data: null }),
+  apiServerQuery: async () => answer,
 }));
 
-const { ElsewhereMeta } = await import("./CellarSearchElsewhere");
+const { CellarSearchElsewhere, ElsewhereMeta } = await import(
+  "./CellarSearchElsewhere"
+);
+
+describe("CellarSearchElsewhere rows (FI2-23 3, H5-160)", () => {
+  test("each cellar's rows sit on a filled card, not an outlined one", async () => {
+    answer = {
+      cellarSearchElsewhere: {
+        __typename: "CellarSearchElsewhereConnection",
+        edges: [
+          {
+            node: {
+              cellar: { id: "c-2", name: "Fridge" },
+              group: {
+                count: 1,
+                openCount: 0,
+                match: "NAME",
+                lead: {
+                  id: "b-1",
+                  item: { id: "i-1", type: "BEER", name: "Demo Amber" },
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
+    const node = await CellarSearchElsewhere({
+      cellarId: "c-1",
+      search: "amber",
+    });
+    const out = renderToStaticMarkup(node);
+    // The board's `.rows`: card fill, 8 px corners, hairlines, no border
+    // (the same panel as the Finished diary).
+    const card = out.match(
+      /data-slot="cellar-search-elsewhere-group"[\s\S]*?<div class="([^"]*bg-card[^"]*)"/,
+    );
+    assert.ok(card, "the rows have a card");
+    const classes = card[1].split(" ");
+    assert.ok(classes.includes("rounded-lg"));
+    assert.ok(classes.includes("divide-y"));
+    assert.ok(!classes.includes("border"), "no outline round the rows");
+    assert.match(out, />Demo Amber</);
+  });
+});
 
 /** The line as read with the rating image left out. */
 const shownText = (html: string) =>

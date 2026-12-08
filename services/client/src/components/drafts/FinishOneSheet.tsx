@@ -12,6 +12,7 @@ import { useReferenceOptions } from "@/components/item-api/useReferenceOptions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { backLabelHref } from "@/lib/capture/back-label";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
@@ -38,6 +39,13 @@ export const resumeHref = (row: DraftRow): string => {
   });
   return `/add?${query.toString()}`;
 };
+
+/**
+ * H5-5 / H5-107: `Back label` reopens the draft with its back-label camera
+ * already open (`back=1`), so the shutter is one tap away.
+ */
+export const backLabelResumeHref = (row: DraftRow): string =>
+  backLabelHref({ draftId: row.draft.id, itemType: row.draft.itemType });
 
 /**
  * The fields the sheet asks (FI1-7, Add-bottle `resume`): always the Name
@@ -319,7 +327,7 @@ function SheetFor({
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" asChild>
             <Link
-              href={resumeHref(row)}
+              href={backLabelResumeHref(row)}
               underline="none"
               onClick={() => feedback("press")}
             >

@@ -23,7 +23,13 @@
  */
 
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useQuery } from "urql";
 import { AppBar, type AppBarOverflowItem } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
@@ -199,6 +205,16 @@ export function PlaceDetails({
     setInteraction,
   });
   const photos = usePlacePhotos({ placeId, onChanged: refetch });
+  // H5-164: a list's "Add a photo" link (`?photo=1`) opens the camera once,
+  // on arrival; the person asked for it with that tap.
+  const askedForPhoto = useSearchParams()?.get("photo") === "1";
+  const photoAsked = useRef(false);
+  const { openAdd } = photos;
+  useEffect(() => {
+    if (!askedForPhoto || photoAsked.current) return;
+    photoAsked.current = true;
+    openAdd();
+  }, [askedForPhoto, openAdd]);
   const distanceMeters = useDistanceMeters(
     placeData?.location.coordinates[1] ?? 0,
     placeData?.location.coordinates[0] ?? 0,

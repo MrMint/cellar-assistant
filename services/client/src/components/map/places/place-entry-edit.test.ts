@@ -30,7 +30,8 @@ describe("Change the band from the place's More sheet (F-201)", () => {
   test("moves my entry to the end of the chosen band, one call on my list", () => {
     assert.deepEqual(planBandChange(own, "e1", rows, 5), {
       tierListId: "my-list",
-      call: { band: 5, orderedIds: ["a", "e1"] },
+      // H5-165: the moved row rides along, so the list's Undo names it.
+      call: { band: 5, orderedIds: ["a", "e1"], movedId: "e1" },
       band: 5,
       rank: 2,
     });

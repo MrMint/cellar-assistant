@@ -316,6 +316,22 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls.slice(4), [`redo tl-1 #${edit.seq}`, "refresh"]);
   });
 
+  test("F-154 (FI3-22): Filter's primary is an outlined Done until a pick, then a solid Show n", async () => {
+    await render();
+    await click(button("Filter"));
+    const sheet = document.querySelector('[role="dialog"]');
+    assert.ok(sheet, "the Filter sheet opens");
+    const done = button("Done");
+    assert.equal(done.getAttribute("data-variant"), "outline");
+    const chip = sheet.querySelector<HTMLButtonElement>(
+      'fieldset button[aria-pressed="false"]',
+    );
+    assert.ok(chip, "the sheet offers a chip");
+    await click(chip);
+    const show = button(/^Show \d+ /);
+    assert.equal(show.getAttribute("data-variant"), "default");
+  });
+
   test("H5-92: ?add=1 opens the add sheet, once", async () => {
     addParam = "1";
     await render();

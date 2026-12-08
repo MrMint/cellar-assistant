@@ -490,7 +490,8 @@ export function moveEntry(
   move: EntryMove,
 ): {
   after: BandMap;
-  call: { band: number; orderedIds: string[] };
+  /** `movedId` names the moved row for the history's Undo (H5-131/165). */
+  call: { band: number; orderedIds: string[]; movedId: string };
   band: number;
   rank: number;
 } | null {
@@ -527,7 +528,9 @@ export function moveEntry(
   const call = reorderCallFor(before, after, from, to);
   const rank = rankOf(after, id);
   if (call === null || rank === null) return null;
-  return { after, call, band: to, rank };
+  // Every caller (the board, the item and place planners) sends the row it
+  // moved, so the list's Undo names it, not a neighbour a swap moved too.
+  return { after, call: { ...call, movedId: id }, band: to, rank };
 }
 
 export function bandMapOf(

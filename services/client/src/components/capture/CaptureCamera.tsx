@@ -129,13 +129,31 @@ export type CaptureCameraProps = {
    */
   subject?: "bottle" | "page";
   /**
-   * @deprecated Ignored. FI1-3 / FR-12: no capture board draws a background
-   * pill over the camera; the strip and To finish carry that work. Kept so
-   * the callers still passing it compile; remove it with them.
+   * H5-114: a page's own words where a failed camera leads with the photo
+   * library. Add photo's `photo-denied` (RSH-12) reads "From photos" and
+   * "Choose one from your photos." where a scan says "Use a photo".
    */
-  showBackground?: boolean;
+  libraryWords?: LibraryWords;
   className?: string;
 };
+
+export type LibraryWords = { word: string; body: string };
+
+/**
+ * A no-feed page in a caller's words: only a frame whose lead action opens
+ * the library takes them; a retry or an ask keeps the board's own.
+ */
+export const withLibraryWords = (
+  words: NoFeedWords,
+  library: LibraryWords | undefined,
+): NoFeedWords =>
+  library === undefined || words.main.does !== "library"
+    ? words
+    : {
+        ...words,
+        body: library.body,
+        main: { ...words.main, word: library.word },
+      };
 
 /**
  * **One camera** (X05): the live picture reads a barcode while you frame the
@@ -161,6 +179,7 @@ export function CaptureCamera({
   onNotNow,
   unavailable,
   readingOff,
+  libraryWords,
   className,
 }: CaptureCameraProps) {
   // The first time, the app says what the camera is for before the
@@ -424,7 +443,7 @@ export function CaptureCamera({
   const words: NoFeedWords | null = off
     ? null
     : failed !== null
-      ? failureWords(failed.reason)
+      ? withLibraryWords(failureWords(failed.reason), libraryWords)
       : asking
         ? firstAskWords(subject, onNotNow !== undefined)
         : null;

@@ -65,6 +65,7 @@ import {
   type AddEntrySection,
   addButtonLabel,
   candidateKey,
+  firstPhotoOf,
   isUnratedPick,
   type Picks,
   picksSummary,
@@ -231,6 +232,7 @@ export function AddEntryModal({
               name: place.displayName ?? place.name,
               subtitle: placeEntrySubtitle(place),
               myScore: place.myInteraction?.rating ?? null,
+              photoUrl: firstPhotoOf(place.photos),
             };
           }),
         );
@@ -268,6 +270,7 @@ export function AddEntryModal({
           name: displayItemName(edge.node.name),
           subtitle: itemEntrySubtitle(edge.node.item),
           myScore: edge.node.item.myReview?.score ?? null,
+          photoUrl: firstPhotoOf(edge.node.item.images),
         })),
       );
     },
@@ -739,7 +742,7 @@ export function CandidateRow({
     >
       <CandidateThumb
         entityType={row.entityType}
-        photoUrl={(row as PhotoCandidate).photoUrl ?? null}
+        photoUrl={row.photoUrl ?? null}
       />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-head truncate text-ink">{row.name}</span>
@@ -777,13 +780,6 @@ export function CandidateRow({
     </button>
   );
 }
-
-/**
- * A candidate with its photo. The pickers' reads and `AddEntryCandidate`
- * carry it once `queries.ts` / `add-entry.ts` fetch the image (H5-50's
- * hand-off); until then every row draws the glyph.
- */
-type PhotoCandidate = AddEntryCandidate & { photoUrl?: string | null };
 
 const isRankedBand = (band: number): band is RankedBand =>
   band >= 1 && band <= 5;

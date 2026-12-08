@@ -63,6 +63,7 @@ import {
   GOOGLE_PLACES_SERVICE,
   unconfiguredGooglePlacesClient,
 } from "../lib/google-places.ts";
+import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { seedItemOfType, seedRecipe } from "../lib/search-testing.ts";
 import {
   activate,
@@ -76,7 +77,7 @@ import {
 } from "../lib/testing.ts";
 import { BudgetActor } from "./budget-actor.ts";
 import type { PlacePhotoStore } from "./place-actor.ts";
-import { PlaceActor } from "./place-actor.ts";
+import { PlaceActor, REMOVED_PLACE_PHOTO_GRACE_MS } from "./place-actor.ts";
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                    */
@@ -2595,6 +2596,43 @@ describe.skipIf(skip)("PlaceActor user photos (F-75)", () => {
         }),
       ).toEqual({ removed: true });
       expect(await photoRows(db, placeId)).toEqual([]);
+    });
+  });
+
+  it("H5-140: removing a photo queues its file's delete past the Undo; Undo cancels it", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const fileId = await seedUpload(db, owner);
+      const actor = await activate(newPlaceActor(placeId, db));
+      const queued = () =>
+        db
+          .select({ runAfter: outbox.runAfter, status: outbox.status })
+          .from(outbox)
+          .where(
+            and(
+              eq(
+                outbox.targetActor,
+                OUTBOX_TARGETS["FileActor.delete"].actorType,
+              ),
+              eq(outbox.method, "delete"),
+              eq(outbox.targetId, fileId),
+            ),
+          );
+
+      const photo = await actor.addUserPhoto(userCtx(owner, "r1"), { fileId });
+      await actor.removeUserPhoto(userCtx(owner, "r2"), { photoId: photo.id });
+      const rows = await queued();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe("pending");
+      expect(rows[0]?.runAfter.getTime()).toBeGreaterThan(
+        Date.now() + REMOVED_PLACE_PHOTO_GRACE_MS - 60_000,
+      );
+
+      // Undo: the same file again; the delete never runs.
+      await actor.addUserPhoto(userCtx(owner, "r3"), { fileId });
+      expect(await queued()).toEqual([]);
+      expect(await photoRows(db, placeId)).toHaveLength(1);
     });
   });
 });
