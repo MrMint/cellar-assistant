@@ -205,7 +205,7 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     assert.doesNotMatch(html, /href="\/tier-lists\/tl-1\/edit"/);
     // "Ranked", not "Rankings" (J-29 reads the same word).
     // The board's segments: a group "Show" of pressed buttons.
-    assert.match(html, /<fieldset aria-label="Show"/);
+    assert.match(html, /<fieldset[^>]*><legend class="sr-only">Show<\/legend>/);
     assert.match(
       html,
       /<button type="button" aria-pressed="true"[^>]*>Ranked</,

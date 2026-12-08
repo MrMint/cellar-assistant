@@ -699,10 +699,8 @@ export function TierListViewPage({
       <Tabs value={tab} className="gap-3">
         <div id="list-tabs" className="flex items-center gap-2">
           {/* The board's segments: a group "Show" of two pressed buttons. */}
-          <fieldset
-            aria-label="Show"
-            className="m-0 flex h-[46px] min-w-0 flex-1 rounded-md border border-edge-2 bg-card p-0"
-          >
+          <fieldset className="m-0 flex h-[46px] min-w-0 flex-1 rounded-md border border-edge-2 bg-card p-0">
+            <legend className="sr-only">Show</legend>
             {(
               [
                 ["rankings", "Ranked"],
@@ -743,10 +741,8 @@ export function TierListViewPage({
         <TabsContent value="rankings" className="flex flex-col gap-3">
           {!isArranging && chips.length > 0 && (
             // RSH-21: what is on, and how many it leaves.
-            <fieldset
-              aria-label="Filters on"
-              className="-mx-4 m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 px-4 py-0.5"
-            >
+            <fieldset className="-mx-4 m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 px-4 py-0.5">
+              <legend className="sr-only">Filters on</legend>
               <span className="t-cap tabular shrink-0 text-ink-2">
                 {shownCount} of {data.items.length}
               </span>
@@ -1037,11 +1033,11 @@ export function TierListViewPage({
             </Button>
           )}
           {isPlaceList && (
-            <fieldset
-              aria-label="Near me"
-              className="m-0 flex flex-col gap-2 border-0 p-0"
-            >
-              <h3 className="t-cap m-0 text-ink-2">Near me</h3>
+            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend className="sr-only">Near me</legend>
+              <p aria-hidden className="t-cap m-0 text-ink-2">
+                Near me
+              </p>
               {origin === null ? (
                 <Button
                   variant="outline"
@@ -1080,10 +1076,12 @@ export function TierListViewPage({
             return (
               <fieldset
                 key={key}
-                aria-label={FACET_TITLES[key]}
                 className="m-0 flex flex-col gap-2 border-0 p-0"
               >
-                <h3 className="t-cap m-0 text-ink-2">{FACET_TITLES[key]}</h3>
+                <legend className="sr-only">{FACET_TITLES[key]}</legend>
+                <p aria-hidden className="t-cap m-0 text-ink-2">
+                  {FACET_TITLES[key]}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {shown.map((option) => {
                     const on = picked.includes(option.value);
