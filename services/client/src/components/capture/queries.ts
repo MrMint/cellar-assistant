@@ -24,6 +24,7 @@ export const CaptureCellarsQuery = graphql(
             __typename
             id
             name
+            createdAt
             createdById
             coOwnerIds
           }

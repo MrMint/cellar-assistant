@@ -92,5 +92,15 @@ export const CAMERA_HELP_STEPS = [
   "Choose Allow",
 ] as const;
 
+/**
+ * F-202 (Cellars-Bottles `photo-denied-help`): Add photo's own steps. Where
+ * two boards draw the steps, each surface follows its own board (FR-13).
+ */
+export const PHOTO_HELP_STEPS = [
+  "Open Settings on this phone",
+  "Apps › Safari › Camera",
+  "Choose Allow",
+] as const;
+
 /** Reading that is not available here is "isn’t set up" (Capture-Camera rules). */
 export const LABEL_READING_OFF = "Label reading isn’t set up";

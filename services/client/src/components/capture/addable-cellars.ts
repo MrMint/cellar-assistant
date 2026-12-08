@@ -2,6 +2,7 @@ import { allAddableCellars } from "@/components/item/page-lists";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import type { AddableCellar } from "./CellarPicker";
+import { homeCellarIdOf } from "./home-cellar";
 import { CaptureCellarCountsQuery } from "./place/queries";
 import { CaptureCellarsQuery } from "./queries";
 
@@ -94,10 +95,25 @@ export async function loadAddableCellars(): Promise<AddableCellar[]> {
   ]);
   const first = unwrapResult(data.myCellars, "CellarConnection");
   if (!first.ok) return [];
-  const cellars = await allAddableCellars(
-    apiServerQuery,
-    first.data,
-    data.me?.id ?? null,
+  const viewerId = data.me?.id ?? null;
+  const cellars = await allAddableCellars(apiServerQuery, first.data, viewerId);
+  return withHome(
+    withCounts(cellars, counts),
+    homeCellarIdOf(
+      first.data.edges.map(({ node }) => ({
+        ...node,
+        itemCount: counts.get(node.id)?.itemCount ?? null,
+      })),
+      viewerId,
+    ),
   );
-  return withCounts(cellars, counts);
 }
+
+/** FR-27: the home cellar marked, so capture defaults to it. */
+export const withHome = (
+  cellars: readonly AddableCellar[],
+  homeId: string | undefined,
+): AddableCellar[] =>
+  cellars.map((cellar) =>
+    cellar.id === homeId ? { ...cellar, home: true } : cellar,
+  );

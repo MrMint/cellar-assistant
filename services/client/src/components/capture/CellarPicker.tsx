@@ -24,6 +24,8 @@ export type AddableCellar = {
   readonly noun?: "items" | "bottles" | "bags";
   /** Opened and not finished (`Cellar.dashboard.openCount`). */
   readonly openCount?: number;
+  /** The viewer's home cellar (`home-cellar.ts`): capture's default (FR-27). */
+  readonly home?: boolean;
 };
 
 const SINGULAR = { items: "item", bottles: "bottle", bags: "bag" } as const;
