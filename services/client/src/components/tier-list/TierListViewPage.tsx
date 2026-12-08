@@ -1062,7 +1062,10 @@ export function TierListViewPage({
         title="Filter"
         snapPoints={["full"]}
         footer={
+          // F-154 (FI3-22): solid "Show n places" once something is
+          // picked; with nothing picked, an outlined "Done".
           <Button
+            variant={filters > 0 ? "default" : "outline"}
             className="w-full"
             onClick={() => {
               feedback("primary");
