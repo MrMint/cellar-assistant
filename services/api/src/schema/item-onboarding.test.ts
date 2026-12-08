@@ -568,6 +568,35 @@ describe("ItemOnboarding.detectedItemType (F-77)", () => {
   });
 });
 
+describe("reopenDraft (F-209)", () => {
+  it("sends the reopen to the onboarding's own actor and answers the row", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.reopenDraft": () => ({
+        ...draft,
+        status: "NEEDS_DETAILS",
+      }),
+    });
+    const result = await run(
+      `mutation {
+         reopenDraft(onboardingId: "${ONBOARDING_ID}") {
+           __typename
+           ... on ItemOnboarding { id status }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls.map((c) => [c.actorType, c.actorId, c.method])).toEqual([
+      ["ItemOnboardingActor", ONBOARDING_ID, "reopenDraft"],
+    ]);
+    expect(result.data?.reopenDraft).toEqual({
+      __typename: "ItemOnboarding",
+      id: ONBOARDING_ID,
+      status: "NEEDS_DETAILS",
+    });
+  });
+});
+
 describe("discardDraft (H-133, F-65)", () => {
   it("sends the delete to the onboarding's own actor and answers the row", async () => {
     const { invoke, calls } = stubSidecar({

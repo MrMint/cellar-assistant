@@ -9,7 +9,9 @@ import {
   type FiledBottle,
   filedBottleOf,
   type RemoveFromCellar,
+  type ReopenDraft,
   undoFiledBottle,
+  undoFinish,
 } from "./undo-file";
 
 const stub = (answerId?: string) => {
@@ -71,6 +73,92 @@ describe("undoFiledBottle", () => {
     await assert.rejects(
       undoFiledBottle(remove, { cellarId: "c", cellarItemId: "b" }),
       /not found/,
+    );
+  });
+});
+
+describe("undoFinish (F-209: a finished To finish draft)", () => {
+  const reopenStub = (typename = "ItemOnboarding") => {
+    const sent: string[] = [];
+    const reopen: ReopenDraft = async ({ onboardingId }) => {
+      sent.push(String(onboardingId));
+      return {
+        data: {
+          reopenDraft:
+            typename === "ItemOnboarding"
+              ? {
+                  __typename: "ItemOnboarding",
+                  id: onboardingId,
+                  status: "NEEDS_DETAILS",
+                }
+              : {
+                  __typename: typename,
+                  code: "CONFLICT",
+                  reason: null,
+                  retryAt: null,
+                  message: "not finished",
+                },
+        } as never,
+      };
+    };
+    return { reopen, sent };
+  };
+
+  test("takes the bottle out and puts the resumed draft back on To finish", async () => {
+    const { remove, sent: removed } = stub();
+    const { reopen, sent: reopened } = reopenStub();
+    const filed = filedBottleOf({
+      cellarId: "cellar-mine",
+      cellarItemId: "bottle-just-added",
+      resumed: true,
+      itemOnboardingId: "draft-1",
+    });
+    assert.ok(filed !== undefined);
+    await undoFinish(remove, reopen, filed);
+    assert.deepEqual(removed, [
+      { cellarId: "cellar-mine", cellarItemId: "bottle-just-added" },
+    ]);
+    assert.deepEqual(reopened, ["draft-1"]);
+  });
+
+  test("a fresh capture has no draft to bring back", async () => {
+    const { remove } = stub();
+    const { reopen, sent } = reopenStub();
+    const filed = filedBottleOf({
+      cellarId: "c",
+      cellarItemId: "b",
+      resumed: false,
+      itemOnboardingId: "session-1",
+    });
+    assert.ok(filed !== undefined);
+    assert.equal(filed.draftId, undefined);
+    await undoFinish(remove, reopen, filed);
+    assert.deepEqual(sent, []);
+  });
+
+  test("a bottle that stays in leaves the draft finished", async () => {
+    const { remove } = stub("bottle-earlier");
+    const { reopen, sent } = reopenStub();
+    await assert.rejects(
+      undoFinish(remove, reopen, {
+        cellarId: "c",
+        cellarItemId: "b",
+        draftId: "draft-1",
+      }),
+    );
+    assert.deepEqual(sent, []);
+  });
+
+  test("a refused reopen is an error that says the bottle is out", async () => {
+    const { remove } = stub();
+    const { reopen } = reopenStub("ConflictError");
+    await assert.rejects(
+      undoFinish(remove, reopen, {
+        cellarId: "c",
+        cellarItemId: "b",
+        draftId: "draft-1",
+      }),
+      /bottle is out, but the draft did not come back/,
     );
   });
 });

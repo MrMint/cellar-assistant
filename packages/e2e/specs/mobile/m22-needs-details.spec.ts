@@ -7,7 +7,8 @@ import { Gql, visibleOnly } from "../../fixtures/test.ts";
  * draft is listed as one row with its reason, the row opens the draft sheet,
  * whose Add a bottle refuses while the style is missing and names Edit
  * details; there the style and No vintage are answered, Add a bottle lands
- * it with an Undo, and it leaves the list (tofinish #836: the field chips
+ * it with an Undo, it leaves the list, and Undo puts it back (F-209)
+ * (tofinish #836: the field chips
  * and the old Save form are gone; H5-193: Style and No vintage live behind
  * Edit details).
  *
@@ -67,7 +68,7 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-test("To finish lists the draft, and Add a bottle lands it with an Undo", async ({
+test("To finish lists the draft, Add a bottle lands it, and Undo brings it back", async ({
   page,
   noise,
 }) => {
@@ -124,12 +125,31 @@ test("To finish lists the draft, and Add a bottle lands it with an Undo", async 
   const done = page.getByRole("dialog").filter({ hasText: "+1 bottle" });
   await expect(done).toBeVisible();
   await expect(done).toContainText(name);
-  await expect(done.getByRole("button", { name: "Undo" })).toBeVisible();
+  const undo = done.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
 
-  // Landed, it leaves To finish.
+  // Landed, it leaves To finish (asked of the API: the done sheet stays up).
+  const listed = async () => {
+    const data = await api.query(
+      `query { toFinish(first: 100) {
+         ... on ToFinishConnection { edges { node { displayName } } }
+       } }`,
+    );
+    return (
+      (data.toFinish?.edges ?? []) as { node: { displayName: string | null } }[]
+    ).some((edge) => edge.node.displayName === name);
+  };
+  await expect.poll(listed).toBe(false);
+
+  // F-209: Undo reverses the whole finish: the bottle comes out and the
+  // draft is back on To finish, as it was.
+  await undo.click();
+  await expect(
+    page.getByText("Taken back out · back on To finish"),
+  ).toBeVisible();
   await page.goto("/to-finish");
   await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
-  await expect(row).toHaveCount(0);
+  await expect(row).toBeVisible();
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

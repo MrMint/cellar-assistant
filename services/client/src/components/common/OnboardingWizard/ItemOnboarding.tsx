@@ -65,6 +65,7 @@ import { useOnHide } from "@/hooks/useOnHide";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
+import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { opensBackLabel } from "@/lib/capture/back-label";
 import { useOpenBackLabel } from "@/lib/capture/back-label-intent";
@@ -99,7 +100,12 @@ import { OnboardingMachine } from "./machines";
 import { OnboardingItemForm } from "./OnboardingItemForm";
 import { SaveDraftMutation } from "./queries";
 import { stripAskOf } from "./strip-ask";
-import { type FiledBottle, filedBottleOf, undoFiledBottle } from "./undo-file";
+import {
+  type FiledBottle,
+  filedBottleOf,
+  undoFiledBottle,
+  undoFinish,
+} from "./undo-file";
 
 export type ItemOnboardingProps = {
   /** The type to read the label as: the route's, or the first default. */
@@ -226,16 +232,23 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     });
   }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
+  const [, reopenDraft] = useMutation(ReopenDraftMutation);
   const undoFiled = useCallback(
     async (filed: Filed) => {
       if (filed.bottle === undefined) return;
       try {
-        await undoFiledBottle(
+        // F-209: a finished To finish draft comes back with its bottle gone.
+        await undoFinish(
           (variables) => removeFromCellar(variables),
+          (variables) => reopenDraft(variables),
           filed.bottle,
         );
         feedback("success");
-        notify("Taken back out");
+        notify(
+          filed.bottle.draftId === undefined
+            ? "Taken back out"
+            : "Taken back out · back on To finish",
+        );
       } catch (error) {
         feedback("refuse");
         notify(
@@ -244,7 +257,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         );
       }
     },
-    [removeFromCellar],
+    [removeFromCellar, reopenDraft],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
   // it); only a refusal is told, since the bottle stayed in.

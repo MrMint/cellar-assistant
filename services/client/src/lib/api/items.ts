@@ -553,6 +553,26 @@ export const CloseItemOnboardingMutation = graphql(
 );
 
 /**
+ * F-209: Undo on a finished To finish draft puts the session back to
+ * `NEEDS_DETAILS`, after the bottle is taken out (`undo-file.ts`).
+ */
+export const ReopenDraftMutation = graphql(
+  `
+  mutation ReopenDraft($onboardingId: ID!) {
+    reopenDraft(onboardingId: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * Turn an accepted proposal into an item, a brand link and a cellar item.
  *
  * **`item` is deliberately not selected.** The schema says it is "null until
