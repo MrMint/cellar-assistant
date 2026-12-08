@@ -501,6 +501,14 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .df .err{margin-top:-2px}
 .mode{height:44px;padding:0 14px;display:flex;align-items:center;border-radius:8px;color:var(--ink-3)}
 .mode.on{color:var(--ink)}
+.mode .ic{margin-right:4px;color:var(--ink-2)}
+.mode.on .ic{color:var(--ink)}
+.modes.four{gap:0}
+.modes.four .mode{padding:0 12px}
+.qth .qwell,.hit-ph .qwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.kgrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kgrid.two .kbig{height:56px;flex-direction:row;gap:8px}
+.ksep{height:1px;background:var(--rule,var(--edge));margin:4px 0}
 .shoot{position:relative;flex:none;height:128px;display:grid;grid-template-columns:64px 64px minmax(0,1fr) 64px 64px;align-items:center;padding:0 16px 20px}
 .side{position:relative;justify-self:center;width:64px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;color:var(--ink);text-align:center}
 .done{justify-self:center;width:64px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:8px;color:var(--ink)}
@@ -533,8 +541,6 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .hit-ph{position:relative;display:block;width:56px;height:56px;flex:none;border-radius:6px;overflow:hidden;background:var(--sel)}
 .hit-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .hit-go{flex:none;padding:0 4px 0 0;color:var(--act-ink)}
-.likely{display:flex;align-items:center;gap:4px;color:var(--ink);font-weight:600}
-.hit-ph .qwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
 .bo-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .bopt .lead,.way .lead{color:var(--act-ink)}
 .bopt .glyph{color:var(--glyph)}
@@ -616,7 +622,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .qlast .btn{flex:none;height:44px;margin-right:6px;padding:0 14px}
 .qrail-b{display:flex;align-items:center;gap:8px;min-height:44px;padding-right:6px;color:var(--ink-2);text-align:left}
 .qlast-m:active,.qrail-b:active{opacity:.6}
-.qrail{flex:1;min-width:0;display:flex;gap:5px}
+.qrail{flex:1;min-width:0;display:flex;gap:5px;overflow:hidden}
 .qsum{flex:none;color:var(--ink)}
 .qth{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised);color:var(--ink-2)}
 .qth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
@@ -653,7 +659,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .qst .ic{display:inline-block;vertical-align:-2px;margin-right:4px}
 .qrow .tbtn{padding:0 10px}
 .qrow .shim i{background:var(--ink-3)}
-.qrow .shim{left:76px;right:16px;bottom:14px;border-radius:1px}   /* A57: in the text column, under `Reading`, so it never reads as a divider */
+.qrow .shim{left:76px;right:16px;bottom:8px;border-radius:1px}   /* A57: in the text column, under `Reading`, so it never reads as a divider */
 /* the type, asked for only when the photo could not say (N-20): six plain choices, none preselected */
 .kgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .kbig{height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--raised);border:1px solid var(--edge);border-radius:8px;color:var(--ink);text-align:center}
@@ -885,6 +891,30 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .btn.busy{gap:10px}
 .btn.busy .bl{visibility:visible}
 .btn.busy .spin{position:static;margin:0;order:-1}
+/* critic round (2026-12-07): status as a badge on the photo, the strip's lead photo, 44 hit areas, the correctable sort */
+.bdg{position:absolute;right:2px;bottom:2px;width:20px;height:20px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--ink);border:1px solid var(--edge-2)}
+.bdg.bad{color:var(--dng)}
+.qlead{position:relative;width:40px;height:40px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised)}
+.qlead img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.qlead .bdg{width:18px;height:18px;right:1px;bottom:1px}
+.qrow .tbtn,.qlast .tbtn{min-width:44px;justify-content:center}
+.qlast-t .sub .ic,.qst .ic.spk{display:inline-block;vertical-align:-2px;margin-right:3px}
+.dph .qwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.kgrid.one{grid-template-columns:1fr}
+.kgrid.one .kbig{height:56px;flex-direction:row;gap:8px}
+.vf-pill .fixb{display:inline-flex;align-items:center;height:30px;margin-left:6px;padding:0 10px;border:1px solid var(--on-glass);border-radius:6px;font-weight:600}
+.hit-t .nm2{display:block;height:auto;white-space:normal;max-height:44px;overflow:hidden}
+/* Add-bottle-duplicate · the sure path's card (Accept / Edit / Not this), the likelihood word, a no-photo row */
+.kn{display:flex;align-items:center;gap:12px;padding:12px;border-radius:8px;background:var(--raised)}
+.kn-ph{position:relative;width:64px;height:64px;flex:none;border-radius:6px;overflow:hidden;background:var(--sel)}
+.kn-ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.kn-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.kn-t .clamp2{white-space:normal}
+.yr{font-weight:600;color:var(--ink)}
+.acts3{display:flex;align-items:center;gap:8px}
+.acts3 .btn{flex:none;height:48px;padding:0 16px}
+.acts3 .btn.solid{flex:1}
+.likely{display:flex;align-items:center;gap:4px;color:var(--ink);font-weight:600}
 </style>
 </helmet>
 
@@ -952,6 +982,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <span class="night {{vf.nightCls}}" aria-hidden="true"></span>
 <span class="brk {{vf.brkCls}}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 <sc-if value="{{vf.hasPill}}" hint-placeholder-val="{{false}}"><span class="vf-pill t-cap" role="status"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{vf.pillGlyph}}"></path></svg>{{vf.pill}}</span></sc-if>
+<sc-if value="{{vf.hasFix}}" hint-placeholder-val="{{false}}"><button class="vf-pill t-cap" aria-label="{{vf.fixAria}}" aria-haspopup="dialog" onClick="{{vf.fix}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{vf.fixText}}<span class="fixb">{{vf.fixBtn}}</span></button></sc-if>
 <sc-if value="{{vf.hasPillBtn}}" hint-placeholder-val="{{false}}"><button class="vf-pill t-cap" onClick="{{vf.pillTap}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg>{{vf.pillBtn}}</button></sc-if>
 <sc-if value="{{vf.hasAt}}" hint-placeholder-val="{{false}}"><div class="atp" role="status"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span class="t-cap line1">{{vf.atText}}</span><button class="tbtn t-head" onClick="{{vf.change}}">Change</button></div></sc-if>
 
@@ -972,11 +1003,11 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <sc-if value="{{q.show}}" hint-placeholder-val="{{false}}">
 <div class="qbar {{q.cls}}">
 <div class="qlast" role="status">
-<button class="qlast-m" aria-label="{{q.aria}}" onClick="{{q.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg><span class="qlast-t"><span class="t-head line1">{{q.title}}</span><sc-if value="{{q.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{q.sub}}</span></sc-if></span></button>
+<button class="qlast-m" aria-label="{{q.leadAria}}" onClick="{{q.leadOpen}}"><sc-if value="{{q.hasLeadPh}}" hint-placeholder-val="{{false}}"><span class="qlead" aria-hidden="true"><img src="{{q.leadPh}}" alt="" draggable="false"><sc-if value="{{q.leadBdg}}" hint-placeholder-val="{{false}}"><span class="bdg"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{q.leadBdgG}}"></path></svg></span></sc-if></span></sc-if><sc-if value="{{q.noLeadPh}}" hint-placeholder-val="{{true}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg></sc-if><span class="qlast-t"><span class="t-head line1">{{q.title}}</span><sc-if value="{{q.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num"><sc-if value="{{q.spk}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg></sc-if>{{q.sub}}</span></sc-if></span></button>
 <sc-if value="{{q.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{q.actAria}}" onClick="{{q.act}}">{{q.actText}}</button></sc-if>
 <sc-if value="{{q.hasBtn}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head {{q.busyCls}}" aria-label="{{q.actAria}}" aria-busy="{{q.busy}}" onClick="{{q.act}}"><span class="spin" aria-hidden="true"></span><span class="bl">{{q.actText}}</span></button></sc-if>
 </div>
-<button class="qrail-b" aria-label="{{q.aria}}" onClick="{{q.open}}"><span class="qrail" aria-hidden="true"><sc-for list="{{q.thumbs}}" as="t" hint-placeholder-count="6"><span class="qth {{t.cls}}"><img src="{{t.photo}}" alt="" draggable="false"><sc-if value="{{t.hasMark}}" hint-placeholder-val="{{false}}"><span class="qmk"><svg class="ic s24" viewBox="0 0 24 24"><path d="{{t.mark}}"></path></svg></span></sc-if></span></sc-for><sc-if value="{{q.hasMore}}" hint-placeholder-val="{{false}}"><span class="qth t-micro num">{{q.more}}</span></sc-if></span><sc-if value="{{q.hasSum}}" hint-placeholder-val="{{true}}"><span class="t-cap num qsum">{{q.sum}}</span></sc-if><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button>
+<sc-if value="{{q.hasRail}}" hint-placeholder-val="{{true}}"><button class="qrail-b" aria-label="{{q.aria}}" onClick="{{q.open}}"><span class="qrail" aria-hidden="true"><sc-for list="{{q.thumbs}}" as="t" hint-placeholder-count="6"><span class="qth {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{t.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{t.hasMark}}" hint-placeholder-val="{{false}}"><span class="qmk"><svg class="ic s24" viewBox="0 0 24 24"><path d="{{t.mark}}"></path></svg></span></sc-if></span></sc-for><sc-if value="{{q.hasMore}}" hint-placeholder-val="{{false}}"><span class="qth t-micro num">{{q.more}}</span></sc-if></span><sc-if value="{{q.hasSum}}" hint-placeholder-val="{{true}}"><span class="t-cap num qsum">{{q.sum}}</span></sc-if><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button></sc-if>
 <sc-if value="{{q.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
 </div>
 </sc-if>
@@ -1009,7 +1040,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 </div>
 
 <div class="modes {{md.cls}}" role="group" aria-label="What to capture">
-<sc-for list="{{md.list}}" as="m" hint-placeholder-count="3"><button class="mode t-head {{m.cls}}" aria-pressed="{{m.on}}" onClick="{{m.pick}}">{{m.word}}</button></sc-for>
+<sc-for list="{{md.list}}" as="m" hint-placeholder-count="3"><button class="mode t-head {{m.cls}}" aria-pressed="{{m.on}}" aria-label="{{m.aria}}" onClick="{{m.pick}}"><sc-if value="{{m.spark}}" hint-placeholder-val="{{false}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg></sc-if>{{m.word}}</button></sc-for>
 
 </div>
 
@@ -1077,7 +1108,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="qrows">
 <sc-for list="{{qs.rows}}" as="r" hint-placeholder-count="6">
 <div class="qrow {{r.cls}}">
-<button class="qmain" aria-label="{{r.aria}}" aria-haspopup="{{r.popup}}" onClick="{{r.open}}"><span class="hit-ph {{r.phCls}}"><img src="{{r.photo}}" alt=""></span><span class="qrow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{r.meta}}</span></sc-if><sc-if value="{{r.hasStatus}}" hint-placeholder-val="{{true}}"><span class="t-cap qst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{alertG}}"></path></svg></sc-if>{{r.status}}</span></sc-if></span></button>
+<button class="qmain" aria-label="{{r.aria}}" aria-haspopup="{{r.popup}}" onClick="{{r.open}}"><span class="hit-ph {{r.phCls}}"><img src="{{r.photo}}" alt=""><sc-if value="{{r.hasBadge}}" hint-placeholder-val="{{false}}"><span class="bdg {{r.bdgCls}}" aria-hidden="true"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{r.badge}}"></path></svg></span></sc-if></span><span class="qrow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{r.meta}}</span></sc-if><sc-if value="{{r.hasStatus}}" hint-placeholder-val="{{true}}"><span class="t-cap qst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{alertG}}"></path></svg></sc-if><sc-if value="{{r.spk}}" hint-placeholder-val="{{false}}"><svg class="ic s14 spk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg></sc-if>{{r.status}}</span></sc-if></span></button>
 <sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{r.actAria}}" onClick="{{r.act}}">{{r.actText}}</button></sc-if>
 <sc-if value="{{r.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
 </div>
@@ -1096,18 +1127,41 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <sc-if value="{{hasAsk}}" hint-placeholder-val="{{false}}">
 <div class="scrim {{scrimCls}}">
 <button class="scrim-x" aria-label="Finish later" onClick="{{ak.later}}"></button>
-<section class="sheet" role="dialog" aria-label="{{ak.title}}">
+<section class="sheet" role="dialog" aria-label="Which one?">
 <span class="grab" aria-hidden="true"></span>
 <div class="sheet-in">
 <div class="dhead">
 <span class="dph"><img src="{{ak.photo}}" alt="Your photo"></span>
-<div class="dt"><h2 class="t-title">{{ak.title}}</h2><p class="t-cap sub line1 num">{{ak.meta}}</p><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Read from the label</p></div>
+<div class="dt"><h2 class="t-title">Which one?</h2><p class="t-cap sub line1 num">{{ak.meta}}</p><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Read from the label</p></div>
 </div>
 <div class="hits">
-<sc-for list="{{ak.hits}}" as="h" hint-placeholder-count="2"><button class="hit" aria-label="{{h.aria}}" onClick="{{h.pick}}"><span class="hit-ph"><sc-if value="{{h.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{h.photo}}" alt=""></sc-if><sc-if value="{{h.noPhoto}}" hint-placeholder-val="{{false}}"><span class="qwell"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{h.glyph}}"></path></svg></span></sc-if></span><span class="hit-t"><sc-if value="{{h.likely}}" hint-placeholder-val="{{false}}"><span class="t-micro likely"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Most likely</span></sc-if><span class="t-head line1">{{h.title}}</span><span class="t-cap sub line1 num">{{h.sub}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap muted line1 num">{{h.have}}</span></sc-if></span><span class="hit-go t-head">{{h.go}}</span></button></sc-for>
+<sc-for list="{{ak.hits}}" as="h" hint-placeholder-count="2"><button class="hit" aria-label="{{h.aria}}" onClick="{{h.pick}}"><span class="hit-ph"><sc-if value="{{h.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{h.photo}}" alt=""></sc-if><sc-if value="{{h.noPhoto}}" hint-placeholder-val="{{false}}"><span class="qwell"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{h.glyph}}"></path></svg></span></sc-if></span><span class="hit-t"><sc-if value="{{h.likely}}" hint-placeholder-val="{{false}}"><span class="t-micro likely"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Likely</span></sc-if><span class="t-head nm2">{{h.title}}</span><span class="t-cap sub line1 num">{{h.sub}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap muted line1 num">{{h.have}}</span></sc-if></span><span class="hit-go t-head">{{h.go}}</span></button></sc-for>
 </div>
 </div>
-<div class="sheet-f q2"><button class="tbtn t-head q" onClick="{{ak.later}}">Finish later</button><button class="tbtn t-head q" onClick="{{ak.edit}}">{{ak.noText}}</button></div>
+<div class="sheet-f q2"><button class="tbtn t-head q" onClick="{{ak.later}}">Finish later</button><button class="tbtn t-head q" onClick="{{ak.edit}}">None of these</button></div>
+</section>
+</div>
+</sc-if>
+
+<!-- Add-bottle-duplicate · the sure path (part G): one catalog item at p ≥ 0.9 for a read that is not an exact match.
+     The direction's one Accept / Edit / Not this row; nothing is added until the person taps. -->
+<sc-if value="{{hasSame}}" hint-placeholder-val="{{false}}">
+<div class="scrim {{scrimCls}}">
+<button class="scrim-x" aria-label="Finish later" onClick="{{sm.later}}"></button>
+<section class="sheet" role="dialog" aria-label="Is this it?">
+<span class="grab" aria-hidden="true"></span>
+<div class="sheet-in">
+<div class="dhead">
+<span class="dph"><img src="{{sm.photo}}" alt="Your photo"></span>
+<div class="dt"><h2 class="t-title">Is this it?</h2><p class="t-cap sub line1 num"><span class="yr">{{sm.readYear}}</span>{{sm.readRest}}</p><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Read from the label</p></div>
+</div>
+<div class="kn" role="group" aria-label="{{sm.cardAria}}">
+<span class="kn-ph"><img src="{{sm.cPhoto}}" alt=""></span>
+<div class="kn-t"><p class="t-head clamp2">{{sm.name}}</p><p class="t-cap sub line1 num"><span class="yr">{{sm.cYear}}</span>{{sm.cRest}}</p><p class="t-cap sub num">{{sm.have}}</p></div>
+</div>
+<div class="acts3"><button class="tbtn t-head q" onClick="{{sm.no}}">Not this</button><button class="btn ghost t-head" onClick="{{sm.edit}}">Edit</button><button class="btn solid t-head" aria-label="{{sm.goAria}}" onClick="{{sm.go}}">{{sm.goText}}</button></div>
+<button class="tbtn t-head q" style="align-self: center" onClick="{{sm.later}}">Finish later</button>
+</div>
 </section>
 </div>
 </sc-if>
@@ -1120,11 +1174,12 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <span class="grab" aria-hidden="true"></span>
 <div class="sheet-in">
 <div class="dhead">
-<span class="dph"><img src="{{kd.photo}}" alt="Your photo"></span>
-<div class="dt"><h2 class="t-title">What is it?</h2><p class="t-cap sub line1">{{kd.name}}</p><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Couldn’t tell from the label</p></div>
+<span class="dph"><sc-if value="{{kd.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{kd.photo}}" alt="Your photo"></sc-if><sc-if value="{{kd.noPhoto}}" hint-placeholder-val="{{false}}"><span class="qwell"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{kd.glyph}}"></path></svg></span></sc-if></span>
+<div class="dt"><h2 class="t-title">What is it?</h2><sc-if value="{{kd.hasName}}" hint-placeholder-val="{{true}}"><p class="t-cap sub line1">{{kd.name}}</p></sc-if><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{kd.from}}</p></div>
 </div>
 <div class="kgrid" role="group" aria-label="Kind"><sc-for list="{{kd.kinds}}" as="c" hint-placeholder-count="6"><button class="kbig t-head" onClick="{{c.pick}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg>{{c.word}}</button></sc-for></div>
-<button class="tbtn t-head q" style="align-self: center" onClick="{{kd.later}}">Finish later</button>
+<sc-if value="{{kd.hasPaper}}" hint-placeholder-val="{{false}}"><div class="kgrid two {{kd.paperCls}}" role="group" aria-label="Or"><sc-for list="{{kd.papers}}" as="c" hint-placeholder-count="2"><button class="kbig t-head" onClick="{{c.pick}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg>{{c.word}}</button></sc-for></div></sc-if>
+<button class="tbtn t-head q" style="align-self: center" onClick="{{kd.later}}">{{kd.laterText}}</button>
 </div>
 </section>
 </div>
@@ -1178,7 +1233,8 @@ const TIME = {
   slow: 5200,    // simulated: a slow label read, end to end
   locate: 1400,  // simulated: finding the place from the phone's location
   send: 1800,    // simulated: sending the menu's pages
-  stop: 500      // simulated: a stopped recipe read winding down
+  stop: 500,     // simulated: a stopped recipe read winding down
+  route: 1200    // simulated: the router's answer (classifyCapturePhoto), after the upload
 };
 // Fettle's names, as on the kit. Each pulse at most 40 ms, each pattern at most 400 ms.
 const HAPTIC = {
@@ -1209,6 +1265,8 @@ const G = {
   alert: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01',
   menu: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h4',
   glass: 'M6 4h12l-1.5 16h-9zM6.6 10h10.8',
+  // a recipe is a chef's hat (lucide chef-hat), so it never reads as Sake's cup
+  recipe: 'M10 11v5M14 11v5M6 12.65c0-.457-.316-.844-.727-1.041A4 4 0 017.52 4.034a1.53 1.53 0 001.367-.547 4 4 0 016.225 0 1.53 1.53 0 001.367.547 4 4 0 012.248 7.575c-.411.197-.727.584-.727 1.04V19a2 2 0 01-2 2H8a2 2 0 01-2-2zM6 16h12',
   pin: 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   pinOff: 'M12 21s-7-6-7-11c0-1.3.3-2.5 1-3.5M8.6 4A7 7 0 0 1 19 10c0 1.7-.8 3.6-1.9 5.4M14.8 18.3C13.3 20 12 21 12 21M3 3l18 18',
   cellar: 'M4 20V9l8-5 8 5v11h-5v-6H9v6z',
@@ -1224,7 +1282,7 @@ const G = {
 // CAST:begin full
 // Generated by E4-Capture-Camera.mjs from the full cast (every step's fixture).
 const PHOTO = { slow: '../photos/x_w004.jpg', code: '../photos/x_s003.jpg', blur: '../photos/x_b003.jpg', dark: '../photos/x_b005.jpg' };
-const AIMS = { bottle: [{ id: 'slow', cap: 'Slow read', photo: PHOTO.slow, alt: 'Norton Reserva Malbec, Bodega Norton', kind: 'wine', read: 'slow' }, { id: 'code', cap: 'Barcode', photo: PHOTO.code, alt: 'Ron Zacapa Centenario XO', kind: 'spirit', code: 'one', read: 'ok' }, { id: 'blur', cap: 'Blurry', photo: PHOTO.blur, alt: 'A blurred beer label', kind: 'beer', code: 'miss', read: 'fail', blur: true }, { id: 'menu', cap: 'A menu', paper: 'menu1', alt: 'A drinks menu', kind: 'menu', read: 'menu' }, { id: 'dark', cap: 'Dark', photo: PHOTO.dark, alt: 'Rothaus Hefe Weizen Zäpfle, Badische Staatsbrauerei Rothaus, in the dark', kind: 'beer', read: 'dark', dark: true }], menu: [{ id: 'p1', cap: 'Page 1', paper: 'menu1', alt: 'The draft page' }, { id: 'p2', cap: 'Page 2', paper: 'menu2', alt: 'The bottles and cocktails page' }], recipe: [{ id: 'card', cap: 'Card', paper: 'recipe', alt: 'A recipe card: Negroni', read: 'ok' }, { id: 'rblur', cap: 'Blurry', paper: 'recipe', alt: 'A blurred recipe card', read: 'fail', blur: true }] };
+const AIMS = { bottle: [{ id: 'slow', cap: 'Slow read', photo: PHOTO.slow, alt: 'Norton Reserva Malbec, Bodega Norton', kind: 'wine', read: 'slow' }, { id: 'code', cap: 'Barcode', photo: PHOTO.code, alt: 'Ron Zacapa Centenario XO', kind: 'spirit', code: 'one', read: 'ok' }, { id: 'blur', cap: 'Blurry', photo: PHOTO.blur, alt: 'A blurred beer label', kind: 'beer', code: 'miss', read: 'fail', blur: true }, { id: 'menu', cap: 'A menu', paper: 'menu1', alt: 'A drinks menu', kind: 'menu', read: 'menu' }, { id: 'dark', cap: 'Dark', photo: PHOTO.dark, alt: 'Rothaus Hefe Weizen Zäpfle, Badische Staatsbrauerei Rothaus, in the dark', kind: 'beer', read: 'dark', dark: true }, { id: 'rcard', cap: 'A recipe', paper: 'recipe', alt: 'A recipe card: Negroni', kind: 'recipe', read: 'recipe' }, { id: 'leaves', cap: 'Leaves', photo: '../photos/x_t008.jpg', alt: 'Loose tea leaves, no label', kind: 'tea', read: 'unsure' }], menu: [{ id: 'p1', cap: 'Page 1', paper: 'menu1', alt: 'The draft page' }, { id: 'p2', cap: 'Page 2', paper: 'menu2', alt: 'The bottles and cocktails page' }], recipe: [{ id: 'card', cap: 'Card', paper: 'recipe', alt: 'A recipe card: Negroni', read: 'ok' }, { id: 'rblur', cap: 'Blurry', paper: 'recipe', alt: 'A blurred recipe card', read: 'fail', blur: true }] };
 const MATCHES = [];
 const HERE = { name: 'Lakeside Tap House', sub: 'Beer bar · 402 W Gorman St' };
 const MENU = { menu1: [{ head: 'Draft', lines: [{ name: 'Pliny the Elder', price: '9', hasDesc: true, desc: 'Double IPA, 8%' }, { name: 'Spotted Cow', price: '6', hasDesc: true, desc: 'Farmhouse cream ale' }, { name: 'Guinness', price: '7', hasDesc: true, desc: 'Nitro stout' }, { name: 'Two Hearted', price: '7', hasDesc: false, desc: '' }, { name: 'Zombie Dust (guest tap)', price: '8', hasDesc: false, desc: '' }, { name: 'House Kölsch', price: '6', hasDesc: true, desc: 'Brewed for us by Hollow Oak' }, { name: 'Hollow Oak Fresh Hop Pale', price: '8', hasDesc: true, desc: 'Seasonal' }] }], menu2: [{ head: 'Bottles', lines: [{ name: 'Saison Dupont', price: '12', hasDesc: true, desc: 'Belgian farmhouse ale, 750ml' }, { name: 'Orval', price: '11', hasDesc: true, desc: 'Trappist pale ale' }, { name: 'Celebrator', price: '9', hasDesc: true, desc: 'Doppelbock' }] }, { head: 'Cocktails', lines: [{ name: 'Lakeside Old Fashioned', price: '12', hasDesc: true, desc: 'Bourbon, demerara, house bitters' }] }] };
@@ -1246,7 +1304,10 @@ const SHOTS = {
   boon: { t: 'beer', name: 'Boon Oude Geuze Mariage Parfait', maker: 'Boon', style: 'Geuze', photo: '../photos/x_b051.jpg', fresh: true },
   rothaus: { t: 'beer', name: 'Rothaus Hefe Weizen Zäpfle', maker: 'Badische Staatsbrauerei Rothaus', style: 'Hefeweizen', photo: PHOTO.dark },
   vanilla: { t: 'coffee', name: 'Gold Emblem French Vanilla', maker: 'Gold Emblem', roast: 'Light', photo: '../photos/x_c009.jpg' },
-  // Add-bottle-duplicate · two more catalog tequilas the full cast holds (generated, no photo): name-close look-alikes
+  // Add-bottle-duplicate · the read of a Grão Vasco Dão label says 2010; the catalog row the cellar holds is the 2012 (full cast photo x_w006)
+  grao: { t: 'wine', name: 'Grão Vasco Dão', maker: 'Grão Vasco', vintage: '2010', style: 'Red', photo: '../photos/x_w006.jpg' },
+  graoCat: { t: 'wine', name: 'Grão Vasco Dão', maker: 'Grão Vasco', vintage: '2012', style: 'Red', photo: '../photos/x_w006.jpg', have: 1 },
+  // two more catalog tequilas the full cast holds (generated, no photo): name-close look-alikes
   tres: { t: 'spirit', name: 'Tres Cerros Tequila Reposado', maker: 'Tres Cerros', type: 'Tequila', photo: '' },
   valdefrio: { t: 'spirit', name: 'Casa Valdefrío Tequila Añejo', maker: 'Casa Valdefrío', type: 'Tequila', photo: '' }
 };
@@ -1256,6 +1317,9 @@ const QUEUE = [['norton', 'added'], ['zacapa', 'added'], ['reposado', 'needs', {
 // Needs seed: what To finish already held before this session (Add-bottle draws them: a new read to check, a typed
 // name with no kind). The list links to them; it does not redraw them.
 const EARLIER = 2;
+// Capture-Scan · a burst of nine in Auto, oldest first. `type` is the router's item type for a label (p ≥ 0.9);
+// `route` is a photo the router could not place, so it asks. Every photo is a cast row's.
+const BURST = [['vanilla', 'added'], ['zacapa', 'added'], ['norton', 'added', { plus: true, n: 2 }], ['reposado', 'needs', { why: 'which', hits: ['reposado', 'blanco'] }], ['aero', 'failed', { why: 'blur' }], ['blanco', 'added', { plus: true, n: 2 }], ['oolong', 'needs', { why: 'route' }], ['boon', 'reading', { type: 'beer' }], ['rothaus', 'routing']];
 // CAST:end
 // A58: your cellars, as the full cast holds them (the same rows kit-rules' CAST.cellars carries, `mine` only, in its
 // order), so the title's picker lists all eight. Needs the generator to emit it inside the CAST block.
@@ -1267,7 +1331,7 @@ const KGLYPH = { b: G.beer, w: G.wine, s: G.spirit, c: G.coffee, t: G.tea, k: G.
 const MAKER = { b: 'Brewery', w: 'Winery', s: 'Distillery', c: 'Roaster', t: 'Tea maker', k: 'Brewery' };
 const WSTYLE = ['Red', 'White', 'Rosé', 'Sparkling'];
 const KT = { b: 'beer', w: 'wine', s: 'spirit', c: 'coffee', t: 'tea', k: 'sake' };
-const AIM_SHOT = { slow: 'norton', code: 'zacapa', blur: 'aero', dark: 'rothaus' };   // what each simulated aim photographs
+const AIM_SHOT = { slow: 'norton', code: 'zacapa', blur: 'aero', dark: 'rothaus', leaves: 'oolong' };   // what each simulated aim photographs
 
 // ==== kit rule 1 · the meta line =================================================================
 // One line of plain text. Facts joined by " · ". No glyph, no chip and no avatar inside it.
@@ -1353,7 +1417,9 @@ class Component extends DCLogic {
       cam: 'live', aim: { bottle: 0, menu: 0, recipe: 0 }, torch: false, codeAt: '',
       read: null, runs: [], lastRun: '', bc: null, point: '', ask: '', offline: false, tray: [], pages: 0, place: '', carry: false, flash: false, noAI: false,
       sheet: '', sheetOut: false, draft: { kind: 'w', name: '', maker: '', style: '', year: '', abv: '', origin: '' },
-      toast: null, toastOut: false, door: '', nudge: '', busy: '', pressed: -1
+      toast: null, toastOut: false, door: '', nudge: '', busy: '', pressed: -1,
+      // Capture-Scan · auto: the Auto tab is lit (one shutter); router: photoRouting is on; routed: the tab the router chose
+      auto: true, router: true, routed: ''
     };
   }
 
@@ -1383,11 +1449,12 @@ class Component extends DCLogic {
     this.clearAll();
     const S = this.base();
     const run = (shot, x, o) => Object.assign({ id: 'r' + (++this.seq), shot, st: x, why: '', plus: x === 'added' && !!SHOTS[shot].have }, o || {});
-    // Add-bottle-duplicate · the burst Capture-Camera draws, with its newest photo read as a near match of one catalog item.
-    // `same`: exactly one candidate at p ≥ 0.9 (the sure path, part G). It is offered; nothing is added until the person taps.
-    // `which`: the look-alikes, ordered by how likely each is the same item; the first carries "Most likely" when it is.
-    const burst = [['vanilla', 'added'], ['zacapa', 'added'], ['reposado', 'needs', { why: 'which', hits: ['reposado', 'blanco', 'tres', 'valdefrio'], likely: true }], ['aero', 'failed', { why: 'blur' }], ['oolong', 'reading'], ['norton', 'needs', { why: 'same', cand: 'norton' }]];
-    S.point = 'norton'; S.runs = burst.map(([k, x, o]) => run(k, x, o));
+    // Add-bottle-duplicate · a burst in Auto. Exact matches land (RA-2); the newest photo is a near match: its label says 2010,
+    // the cellar holds the 2012 of the same wine. Exactly one candidate at p ≥ 0.9 (part G): it is offered, never merged (L6).
+    // `which`: several look-alikes, ordered by how likely each is the same item; the first carries "Likely" when it is.
+    const burst = [['vanilla', 'added'], ['zacapa', 'added'], ['reposado', 'needs', { why: 'which', hits: ['reposado', 'blanco', 'tres', 'valdefrio'], likely: true }], ['aero', 'failed', { why: 'blur' }], ['oolong', 'reading', { type: 'tea' }], ['grao', 'needs', { why: 'same', cand: 'graoCat' }]];
+    S.point = 'grao'; S.runs = burst.map(([k, x, o]) => run(k, x, o));
+    S.auto = false; S.routed = 'bottle';
     S.lastRun = S.runs[S.runs.length - 1].id;
     if (st === 'is-this-sheet') { S.ask = S.lastRun; S.sheet = 'same'; }
     if (st === 'which-one') { S.point = 'reposado'; S.ask = S.runs[2].id; S.sheet = 'ask'; }
@@ -1466,9 +1533,16 @@ class Component extends DCLogic {
   // Typed entry (/add/<kind>) is bottles only: no menu to point at.
   aimsFor(s, mode) { return s.fixed && mode === 'bottle' ? AIMS.bottle.filter((x) => x.kind !== 'menu') : AIMS[mode]; }
   aimOf(s, mode) { const list = this.aimsFor(s, mode); return list[s.aim[mode]] || list[0]; }
-  pickMode(m) {
+  pickMode(k) {
     const s = this.state;
-    if (m === s.mode) return;
+    const m = k === 'auto' ? 'bottle' : k;
+    const auto = k === 'auto';
+    if (m === s.mode && auto === s.auto && !s.routed) return;
+    if (m === s.mode) { this.buzz('detent'); this.setState({ auto, routed: '' }); return; }
+    // a routed menu page the person moves to Label or Auto becomes a label run (the correction, one tap)
+    const carry = s.routed === 'menu' && s.pages > 0 && m === 'bottle';
+    this.setState({ auto: m === 'bottle' ? auto : false, routed: '' });
+    if (carry) this.after(10, () => this.enqueue('norton', 'ok'));
     this.buzz('detent');
     this.cancelLock();
     if (s.read && !s.read.out) this.cancel(s.read.id);
@@ -1522,6 +1596,7 @@ class Component extends DCLogic {
     if (s.toast) this.hideToast();
     // Pointed at a menu in Label mode: that one read stops and says so. Every other label photo is a run in the
     // queue, and the shutter is live again at once (round A · N-19, N-28).
+    if (s.router && (s.auto || s.routed === 'bottle')) { this.routePhoto(a); return; }
     if (!s.point && a.read === 'menu') { this.startRead('label', { plan: 'menu', kind: a.kind, photo: a.photo }); return; }
     // shooting again is the retake: the photo that just failed goes (rc-add 25)
     const was = s.runs.filter((r) => r.id === s.lastRun)[0];
@@ -1716,6 +1791,35 @@ class Component extends DCLogic {
     this.buzz(st === 'added' ? 'success' : (st === 'needs' ? 'detent' : 'refuse'));
   }
   addNew(id) { this.endRun(id, 'added'); }
+  // Capture-Scan · one shutter. The photo is uploaded and routed (classifyCapturePhoto). A label stays a run in the
+  // strip; a menu or a recipe moves the camera into that flow with the photo; anything else asks, from the strip.
+  routePhoto(a) {
+    const s = this.state;
+    const shot = s.point || AIM_SHOT[a.id] || 'norton';
+    const r = { id: 'r' + (++this.seq), shot, st: 'routing', why: '', plus: false };
+    this.setState((x) => ({ runs: x.runs.concat([r]), lastRun: r.id, codeAt: '', auto: true, routed: '' }));
+    this.at(r.id, TIME.route, () => {
+      if (a.kind === 'menu') { this.dropRun(r.id); this.buzz('detent'); this.setState({ mode: 'menu', last: 'menu', auto: false, routed: 'menu', pages: 1, place: this.state.place || 'pre' }); return; }
+      if (a.kind === 'recipe') { this.dropRun(r.id); this.buzz('detent'); this.setState({ mode: 'recipe', last: 'recipe', auto: false, routed: 'recipe' }); this.startRead('recipe', { plan: 'ok' }); return; }
+      if (a.read === 'unsure') { this.endRun(r.id, 'needs', 'route'); return; }
+      this.setRun(r.id, { st: 'reading', type: SHOTS[shot].t });
+      this.setState({ auto: false, routed: 'bottle' });
+      const plan = s.point ? 'ok' : a.read;
+      if (plan === 'dark' && !this.state.torch) { this.at(r.id, 1500, () => this.endRun(r.id, 'failed', 'dark')); return; }
+      if (plan === 'fail') { this.at(r.id, 2600, () => this.endRun(r.id, 'failed', 'blur')); return; }
+      this.at(r.id, plan === 'slow' ? TIME.slow : 2200, () => (SHOTS[shot].fresh ? this.endRun(r.id, 'needs', 'new') : this.endRun(r.id, 'added')));
+    });
+  }
+  // the person names what the router could not: a kind reads it as a label; Menu or Recipe moves into that flow
+  pickPaper(k) {
+    const id = this.state.ask;
+    this.buzz('detent');
+    this.closeSheet(() => {
+      this.dropRun(id);
+      if (k === 'menu') this.setState({ mode: 'menu', last: 'menu', auto: false, routed: '', pages: 1, place: this.state.place || 'pre' });
+      else { this.setState({ mode: 'recipe', last: 'recipe', auto: false, routed: '' }); this.startRead('recipe', { plan: 'ok' }); }
+    });
+  }
   // A barcode that matches one catalog item is the surest read there is: one tap, or the shutter, adds it.
   // how many of it the cellar holds, counting what this session added
   haveOf(shot) { return (SHOTS[shot].have || 0) + this.state.runs.filter((r) => r.st === 'added' && r.shot === shot).length; }
@@ -1743,7 +1847,7 @@ class Component extends DCLogic {
   pickKind() {
     const id = this.state.ask;
     this.buzz('detent');
-    this.closeSheet(() => { this.setRun(id, { st: 'reading', why: '' }); this.at(id, TIME.step, () => this.endRun(id, 'added')); });
+    this.closeSheet(() => { this.setRun(id, { st: 'reading', why: '', type: KT[arguments[0]] || '' }); this.at(id, TIME.step, () => this.endRun(id, 'added')); });
   }
 
   // ---- what the template reads --------------------------------------------------------------
@@ -1790,7 +1894,9 @@ class Component extends DCLogic {
     const paper = carryPic || pt ? '' : (a.paper || '');
     const codeLock = s.codeAt === 'look' || s.codeAt === 'found' || s.codeAt === 'new';
     const pills = { look: ['Looking it up', G.code], new: ['New barcode · snap the label', G.code], snap: ['Snap the label', G.cam] };
-    const pill = !rd && !s.carry && !s.bc && showPic && mode === 'bottle' ? pills[s.codeAt] : null;
+    const routedPill = null;
+    const fixPill = !!s.routed && s.routed !== 'bottle' && mode === s.routed && !s.sheet;
+    const pill = routedPill || (!rd && !s.carry && !s.bc && showPic && mode === 'bottle' ? pills[s.codeAt] : null);
     const placeOpen = mode === 'menu' && !noRead && live && s.place !== 'yes' && !rd;
     const bottomBusy = !!rd || s.carry || placeOpen;
     const vf = {
@@ -1803,6 +1909,8 @@ class Component extends DCLogic {
       nightCls: showPic && !carryPic && !pt && mode === 'bottle' && a.dark ? (s.torch ? 'on lit' : 'on') : '',
       brkCls: !showPic || s.carry || rd ? 'dim' : (codeLock || s.bc ? 'lock' : (placeOpen ? 'p' : '')),
       hasPill: !!pill, pill: pill ? pill[0] : '', pillGlyph: pill ? pill[1] : '',
+      hasFix: fixPill, fixText: 'Looks like ' + article(s.routed || 'menu'), fixBtn: 'Not ' + article(s.routed || 'menu') + '?',
+      fixAria: 'Looks like ' + article(s.routed || 'menu') + '. Not ' + article(s.routed || 'menu') + '? Say what it is', fix: () => { this.buzz('tick'); this.setState({ sheet: 'fix', sheetOut: false }); },
       hasPillBtn: !rd && !s.carry && mode === 'bottle' && s.codeAt === 'found' && !s.sheet && live,
       pillBtn: '2 matches', pillTap: () => this.openSheet('which'),
       hasAt: mode === 'menu' && !noRead && live && s.place === 'yes' && !rd, atText: 'At ' + HERE.name,
@@ -1843,7 +1951,7 @@ class Component extends DCLogic {
       }
       if (rd.what === 'recipe') {
         const R = RSTEPS[rd.step] || RSTEPS[0];
-        if (!rd.out) Object.assign(st, { text: R[0], hasPct: true, pct: Math.round(R[1] * 100) + '%', hasBar: true, barT: 'scaleX(' + R[1] + ')',
+        if (!rd.out) Object.assign(st, { text: R[0], hasPct: false, pct: '', hasBar: true, barT: 'scaleX(' + R[1] + ')',
           hasSide: true, sideText: 'Stop', side: () => this.stopRecipe() });
         if (rd.out === 'stopping') Object.assign(st, { text: 'Stopping', hasBar: true, barT: 'scaleX(' + R[1] + ')' });
         if (rd.out === 'fail') err('The recipe wasn’t read', 'Try again', () => this.tryAgain(), 'Retake', () => this.retake());
@@ -1852,7 +1960,7 @@ class Component extends DCLogic {
 
     // the place card
     const PL = {
-      pre: { glyph: G.pin, title: 'Where’s this menu from?', sub: 'Your location finds the place.', a1Text: 'Use location', a1: () => this.locate(), a2Text: 'Pick it', a2: () => this.door('Place picker · Capture-Place board') },
+      pre: { glyph: G.pin, title: 'Where’s this menu from?', sub: '', a1Text: 'Use location', a1: () => this.locate(), a2Text: 'Pick it', a2: () => this.door('Place picker · Capture-Place board') },
       finding: { glyph: G.pin, title: 'Finding the place', sub: '', shim: true },
       ask: { glyph: G.pin, title: 'At ' + HERE.name + '?', sub: HERE.sub, a1Text: 'I’m here', a1: () => this.here(), a2Text: 'Somewhere else', a2: () => this.door('Place picker · Capture-Place board') },
       off: { glyph: G.pinOff, title: 'Location is off', sub: 'Pick where this menu is from.', a1Text: 'Pick the place', a1: () => this.door('Place picker · Capture-Place board') }
@@ -1884,15 +1992,21 @@ class Component extends DCLogic {
 
     // modes and the shoot row
     const md = {
-      cls: s.fixed ? 'none' : (going || (rd && rd.what === 'menu') ? 'gone' : ''),
+      cls: (s.fixed ? 'none' : (going && !s.routed || (rd && rd.what === 'menu') ? 'gone' : '')) + (s.router ? ' four' : ''),
       // typed entry (/add/<kind>) is bottles only: no Menu or Recipe
-      list: (s.fixed ? [] : [['bottle', 'Label'], ['menu', 'Menu'], ['recipe', 'Recipe']]).map(([k, w]) => ({ word: w, on: mode === k, cls: mode === k ? 'on' : '', pick: () => this.pickMode(k) }))
+      // Capture-Scan · with photoRouting on, Auto leads the row and is lit by default; without it the row is today's.
+      // The tab the router chose carries the sparkle (the AI's mark, never a colour) until the person picks a tab.
+      list: (s.fixed ? [] : (s.router ? [['auto', 'Auto']] : []).concat([['bottle', 'Label'], ['menu', 'Menu'], ['recipe', 'Recipe']])).map(([k, w]) => {
+        const on = k === 'auto' ? mode === 'bottle' && s.auto : (k === 'bottle' ? mode === 'bottle' && !(s.router && s.auto) : mode === k);
+        const spark = s.routed === k;
+        return { word: w, on, cls: on ? 'on' : '', spark, aria: spark ? w + ', chosen from the photo' : w, pick: () => this.pickMode(k) };
+      })
     };
     const trayMenu = mode === 'menu' && s.pages > 0 && !noRead;
     const hasDone = mode === 'bottle' && (runs.length > 0 || s.tray.length > 0);
     const sh = {
       hasSide: mode !== 'menu', noSide: mode === 'menu',
-      sideText: mode === 'recipe' ? 'Paste it' : 'Type it', sideGlyph: mode === 'recipe' ? G.paste : G.type,
+      sideText: 'Type it', sideGlyph: G.type,
       side: mode === 'recipe' ? () => this.door('Composer · Recipes-Page board') : () => this.typeIt(),
       hasLib: !noRead, noLib: noRead, lib: () => this.library(),
       aria: mode === 'menu' ? 'Shoot this page' : 'Take the photo',
@@ -1972,44 +2086,45 @@ class Component extends DCLogic {
     // "to finish" counts what waits on the person (an ask or a failed photo) and nothing still reading.
     const nOf = (x) => runs.filter((r) => r.st === x).length;
     const nFin = nOf('needs') + nOf('failed');
-    const nGoing = nOf('reading') + nOf('matched');
+    const nGoing = nOf('reading') + nOf('matched') + nOf('routing');
     const nAdded = nOf('added');
     const nWait = nOf('waiting');
     const qLine = s.offline
       ? facts(['Offline', nWait ? nWait + ' waiting' : ''])
       : facts([nFin ? nFin + ' to finish' : '', nGoing ? nGoing + ' reading' : '', nAdded ? nAdded + ' added' : '']);
-    const MARK = { needs: G.ask, failed: G.bang, reading: G.spk, matched: G.spk, waiting: G.clock };
-    const LEAD = { added: G.check, needs: G.ask, failed: G.alert, reading: G.spk, matched: G.spk, waiting: G.offline };
-    const ORDER = { needs: 0, failed: 1, waiting: 2, reading: 3, matched: 3, added: 4 };
+    const MARK = { needs: G.ask, failed: G.bang, reading: G.spk, matched: G.spk, waiting: G.clock, routing: G.spk };
+    const LEAD = { added: G.check, needs: G.ask, failed: G.alert, reading: G.spk, matched: G.spk, waiting: G.offline, routing: G.spk };
+    const ORDER = { needs: 0, failed: 1, waiting: 2, reading: 3, matched: 3, routing: 3, added: 4 };
     const newest = runs.slice().reverse();
     const byNeed = newest.slice().sort((x, y) => ORDER[x.st] - ORDER[y.st]);   // what needs you first, in the strip and in the list
     const wordsOf = (r) => {
       const it = SHOTS[r.shot];
       const meta = facts([yearOf(it), styleFact(it), it.maker]);
-      if (r.st === 'reading' || r.st === 'matched') return { title: 'Reading the label', row: 'Reading', meta: '', status: '', sub: '', going: true };
+      if (r.st === 'routing') return { title: 'Reading the photo', row: 'Reading the photo', meta: '', status: '', sub: '', going: true };
+      if (r.st === 'reading' || r.st === 'matched') return { title: 'Reading the label', row: 'Reading the label', meta: r.type ? KIND_WORD[r.type][0].replace(/^./, (c) => c.toUpperCase()) : '', status: '', sub: r.type ? cap(r.type) : '', going: true };
+      if (r.st === 'needs' && r.why === 'route') return { title: 'What is it?', meta: '', status: 'Couldn’t tell', sub: 'Couldn’t tell', spk: true, solid: true, actText: 'Finish', actAria: 'Finish: what is this photo?', act: () => this.openAsk(r.id) };
       if (r.st === 'waiting') return { title: 'Waiting to send', meta: '', status: '', sub: 'Offline' };
       if (r.st === 'failed') {
         const dark = r.why === 'dark';
         return { title: dark ? 'Too dark to read' : 'Too blurry to read', meta: '', status: 'Failed', sub: dark ? 'Turn the light on' : 'Shoot it again', bad: true,
-          actText: 'Retake', actAria: 'Retake this photo', act: () => this.retakeRun(r.id),
+          rowStatus: '', actText: 'Retake', actAria: 'Retake this photo', act: () => this.retakeRun(r.id),
           // on the camera the shutter is the retake, so the line offers only what the shutter cannot do
           lineText: dark ? 'Light on' : '', lineAct: () => { this.setState({ torch: true }); this.retakeRun(r.id); } };
       }
-      if (r.st === 'needs' && r.why === 'same') {
-        const c = SHOTS[r.cand];
-        const have = this.haveOf(r.cand);
-        return { title: c.name, meta: facts([yearOf(c), styleFact(c), c.maker]), status: 'Is this it?', sub: facts(['Is this it?', have ? count(have, UNIT[c.t]) + ' in ' + HQ.name : '']), solid: true,
-          actText: have ? 'Add one more' : 'Add', actAria: (have ? 'Add one more: ' : 'Add: ') + c.name, act: () => this.endRun(r.id, 'added', '', r.cand) };
-      }
       if (r.st === 'needs' && r.why === 'new') return { title: it.name, meta, status: 'New', sub: facts(['New', styleFact(it), it.maker]), solid: true,
         actText: 'Add new', actAria: 'Add new · ' + it.name, act: () => this.addNew(r.id) };
+      if (r.st === 'needs' && r.why === 'same') {
+        const c = SHOTS[r.cand];
+        return { title: 'Is this it?', row: c.name, meta: facts([yearOf(c), styleFact(c)]), status: 'Is this it?', sub: c.name, solid: true,
+          actText: 'Finish', actAria: 'Finish: is this ' + c.name + '?', act: () => this.openAsk(r.id) };
+      }
       if (r.st === 'needs') {
         const kind = r.why === 'kind';
         return { title: kind ? it.name : (it.maker || it.name), meta: kind ? '' : styleFact(it), status: kind ? 'What is it?' : 'Which one?', sub: kind ? 'What is it?' : 'Which one?',
-          actText: 'Finish', actAria: 'Finish ' + it.name, act: () => this.openAsk(r.id) };
+          solid: true, actText: 'Finish', actAria: 'Finish ' + it.name, act: () => this.openAsk(r.id) };
       }
       const added = r.plus ? facts(['Added', count(r.n || (it.have || 0) + 1, UNIT[it.t]) + ' now']) : '';
-      return { title: it.name, meta, status: added || 'Added', sub: added || 'Added to ' + intoWord,
+      return { title: it.name, meta, status: added || 'Added', sub: added || 'Added to ' + intoWord, rowMeta: '', rowStatus: r.plus ? count(r.n || (it.have || 0) + 1, UNIT[it.t]) + ' now' : '',
         actText: 'Undo', actAria: 'Undo adding ' + it.name, act: () => this.undoRun(r.id) };
     };
     const lastR = runs.filter((r) => r.id === s.lastRun)[0] || newest[0] || null;
@@ -2018,7 +2133,12 @@ class Component extends DCLogic {
     const qShow = mode === 'bottle' && live && !rd && !s.carry && runs.length > 0;
     if (qShow && !vf.brkCls) vf.brkCls = 'q';
     if (bc.show) { if (qShow) bc.cls = 'up'; else if (!vf.brkCls) vf.brkCls = 'q'; }   // A55: the card docks where the strip lives
+    // an ask leads with its photo and a "?" badge (the sure path: the catalog item's photo); the whole line opens the ask
+    const askLead = !!(lastR && lastR.st === 'needs' && lastR.why !== 'new');
+    const lead = askLead ? (lastR.why === 'same' ? [SHOTS[lastR.cand].photo, false] : [SHOTS[lastR.shot].photo, true]) : null;
     const q = {
+      hasLeadPh: !!lead, noLeadPh: !lead, leadPh: lead ? lead[0] : '', leadBdg: !!(lead && lead[1]), leadBdgG: G.ask, spk: !!(lw && lw.spk), hasRail: runs.length > 1,
+      leadAria: askLead ? lw.actAria : 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', leadOpen: askLead ? lw.act : () => this.openSheet('queue'),
       show: qShow, cls: lw && lw.bad ? 'bad' : (lw && lw.solid ? 'ask' : ''), going: !!(lw && lw.going),
       glyph: lastR ? (lastR.st === 'needs' && lastR.why === 'new' ? G.plus : LEAD[lastR.st]) : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
       hasAct: !!lineText && !(lw && lw.solid), hasBtn: !!lineText && !!(lw && lw.solid), actText: lastR && s.busy === lastR.id && /^Add/.test(lineText) ? 'Adding' : lineText, actAria: lw ? (lastR.st === 'failed' ? lineText : lw.actAria || '') : '',
@@ -2026,7 +2146,7 @@ class Component extends DCLogic {
       busy: !!(lastR && s.busy === lastR.id), busyCls: lastR && s.busy === lastR.id ? 'busy' : '',
       aria: 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', open: () => this.openSheet('queue'),
       thumbs: byNeed.slice(0, runs.length > 6 ? 5 : 6).map((r) => ({
-        photo: SHOTS[r.shot].photo, cls: r.st + (r.st === 'failed' && r.why === 'blur' ? ' blur' : ''), hasMark: !!MARK[r.st], mark: r.st === 'needs' && r.why === 'new' ? G.plus : (MARK[r.st] || '')
+        photo: SHOTS[r.shot].photo, hasPhoto: true, cls: (r.st === 'routing' ? 'reading' : r.st) + (r.st === 'failed' && r.why === 'blur' ? ' blur' : ''), hasMark: !!MARK[r.st] && r.why !== 'same', mark: r.st === 'needs' && r.why === 'new' ? G.plus : (MARK[r.st] || '')
       })),
       hasMore: runs.length > 6, more: '+' + (runs.length - 5),
       hasSum: runs.length > 1, sum: s.offline ? nWait + ' waiting' : (nFin ? nFin + ' to finish' : (nGoing ? nGoing + ' reading' : nAdded + ' added'))
@@ -2035,9 +2155,10 @@ class Component extends DCLogic {
       const it = SHOTS[r.shot];
       const w = wordsOf(r);
       const title = w.row || w.title;
-      return { cls: r.st + (s.pressed === i ? ' prs' : ''), popup: r.st === 'needs' && r.why !== 'new' ? 'dialog' : 'false', photo: it.photo, phCls: r.st === 'failed' && r.why === 'blur' ? 'blur' : '', title, hasMeta: !!w.meta, meta: w.meta,
-        hasStatus: !!w.status, status: w.status, bad: !!w.bad, hasAct: !!w.actText, actText: w.actText || '', actAria: w.actAria || '', act: w.act || n,
-        going: !!w.going, aria: 'Photo ' + (i + 1) + ' of ' + runs.length + ', ' + (w.going ? 'reading' : facts([title, w.status]).replace(/ · /g, ', ')),
+      const bd = r.st === 'added' ? [G.check, ''] : (r.st === 'failed' ? [G.bang, 'bad'] : (r.st === 'needs' && r.why !== 'new' && r.why !== 'same' ? [G.ask, ''] : null));
+      return { hasBadge: !!bd, badge: bd ? bd[0] : '', bdgCls: bd ? bd[1] : '', spk: !!w.spk, cls: (r.st === 'routing' ? 'reading' : r.st) + (s.pressed === i ? ' prs' : ''), popup: r.st === 'needs' ? 'dialog' : 'false', photo: it.photo, phCls: r.st === 'failed' && r.why === 'blur' ? 'blur' : '', title, hasMeta: !!(w.rowMeta ?? w.meta), meta: w.rowMeta ?? w.meta,
+        hasStatus: !!(w.rowStatus ?? w.status), status: w.rowStatus ?? w.status, bad: !!w.bad, hasAct: !!w.actText, actText: w.actText || '', actAria: w.actAria || '', act: w.act || n,
+        going: !!w.going, aria: 'Photo ' + (i + 1) + ' of ' + runs.length + ', ' + (w.going ? facts([title, w.meta]).replace(/ · /g, ', ').toLowerCase() : facts([title, w.status]).replace(/ · /g, ', ')),
         // the row itself opens what its action opens; an added row opens the item; a new read opens every field, to correct it
         open: r.st === 'added' ? () => this.door('The item · Add-bottle board')
           : (r.st === 'needs' && r.why === 'new' ? () => this.door('The read, every field · Add-bottle board')
@@ -2045,31 +2166,50 @@ class Component extends DCLogic {
     };
     const allIn = runs.length > 0 && nAdded === runs.length;
     const qs = {
-      n: String(runs.length), line: allIn ? qLine + ' to ' + HQ.name : qLine,
+      n: String(runs.length), line: allIn ? qLine + ' to ' + HQ.name : (nFin ? nFin + ' to finish' : qLine),
       rows: byNeed.map(rowOf),
       hasEarlier: EARLIER > 0, earlier: EARLIER + ' earlier to finish', earlierGo: () => this.door('To finish · Add-bottle board'),
       close: () => this.closeSheet(), done: () => this.close()
     };
     const askRun = runs.filter((r) => r.id === s.ask)[0] || null;
     const askIt = askRun ? SHOTS[askRun.shot] : null;
-    const same = !!(askRun && askRun.why === 'same');
     const ak = {
-      photo: askIt ? askIt.photo : '', title: same ? 'Is this it?' : 'Which one?', noText: same ? 'Add new' : 'None of these',
+      photo: askIt ? askIt.photo : '',
       // what the read is sure of: the kind of thing and who made it
       meta: askIt ? facts([styleFact(askIt), askIt.maker]) : '',
-      // part G: ordered by how likely each is the same item, never a number; one candidate on the sure path
-      hits: (askRun ? (same ? [askRun.cand] : (askRun.hits || [])) : []).map((k, j) => {
+      // part G: ordered by how likely each is the same item, never a number
+      hits: (askRun && askRun.hits ? askRun.hits : []).map((k, j) => {
         const h = SHOTS[k];
         const have = h.have ? count(h.have, UNIT[h.t]) + ' in ' + HQ.name : '';
-        return { photo: h.photo, hasPhoto: !!h.photo, noPhoto: !h.photo, glyph: G[h.t], likely: !same && j === 0 && !!askRun.likely,
-          title: h.name, sub: facts([yearOf(h), styleFact(h), h.maker === askIt.maker && !same ? '' : h.maker]), hasHave: !!have, have, go: h.have ? 'Add one more' : 'Add',
-          aria: (h.have ? 'Add one more: ' : 'Add: ') + h.name + (!same && j === 0 && askRun.likely ? ', most likely' : ''), pick: () => this.pickHit(k) };
+        const likely = j === 0 && !!askRun.likely;
+        return { photo: h.photo, hasPhoto: !!h.photo, noPhoto: !h.photo, glyph: G[h.t], likely,
+          title: h.name, sub: facts([yearOf(h), styleFact(h), h.maker === askIt.maker ? '' : h.maker]), hasHave: !!have, have, go: h.have ? 'Add one more' : 'Add',
+          aria: (h.have ? 'Add one more: ' : 'Add: ') + h.name + (likely ? ', likely' : ''), pick: () => this.pickHit(k) };
       }),
-      later: () => this.closeSheet(), edit: same ? () => this.closeSheet(() => this.addNew(s.ask)) : () => this.closeSheet(() => this.door('The draft, every field · Add-bottle board'))
+      later: () => this.closeSheet(), edit: () => this.closeSheet(() => this.door('The draft, every field · Add-bottle board'))
     };
+    // the sure path's sheet
+    const smC = askRun && askRun.why === 'same' ? SHOTS[askRun.cand] : null;
+    const smHave = smC ? this.haveOf(askRun.cand) : 0;
+    const sm = smC ? {
+      photo: askIt.photo, readYear: yearOf(askIt), readRest: ' · ' + facts([styleFact(askIt), askIt.maker]),
+      cPhoto: smC.photo, name: smC.name, cYear: yearOf(smC), cRest: ' · ' + styleFact(smC), have: smHave ? count(smHave, UNIT[smC.t]) + ' in ' + HQ.name : '',
+      cardAria: smC.name + ', ' + yearOf(smC) + ', ' + (smHave ? count(smHave, UNIT[smC.t]) + ' in ' + HQ.name : ''),
+      goText: 'Add the ' + yearOf(askIt), goAria: 'Yes: add the ' + yearOf(askIt) + ' ' + smC.name,
+      go: () => this.closeSheet(() => this.endRun(askRun.id, 'added', '', askRun.cand)),
+      edit: () => this.closeSheet(() => this.door('The draft, every field, from this read · Add-bottle board')),
+      no: () => this.closeSheet(() => this.setRun(askRun.id, { why: 'new' })), later: () => this.closeSheet()
+    } : { photo: '', readYear: '', readRest: '', cPhoto: '', name: '', cYear: '', cRest: '', have: '', cardAria: '', goText: '', goAria: '', go: n, edit: n, no: n, later: n };
+    const routeAsk = !!(askRun && askRun.why === 'route');
+    // `fix`: the person corrects the sort from the pill; the menu page stays behind the sheet, so the head is the glyph
+    const fixK = s.sheet === 'fix' ? (s.routed || mode) : '';
     const kd = {
-      photo: askIt ? askIt.photo : '', name: askIt ? askIt.name : '', later: () => this.closeSheet(),
-      kinds: KORDER.map((x) => ({ word: KWORD[x], glyph: KGLYPH[x], pick: () => this.pickKind(x) }))
+      photo: askIt && !fixK ? askIt.photo : '', hasPhoto: !!(askIt && !fixK), noPhoto: !!fixK, glyph: fixK === 'recipe' ? G.recipe : G.menu,
+      name: askIt ? askIt.name : '', hasName: !routeAsk && !fixK, later: () => this.closeSheet(), laterText: fixK ? 'It’s ' + article(fixK) : 'Finish later',
+      from: fixK ? 'Looks like ' + article(fixK) : (routeAsk ? 'Couldn’t tell from the photo' : 'Couldn’t tell from the label'),
+      kinds: KORDER.map((x) => ({ word: KWORD[x], glyph: KGLYPH[x], pick: fixK ? () => this.closeSheet(() => this.pickMode('bottle')) : () => this.pickKind(x) })),
+      hasPaper: routeAsk || !!fixK, paperCls: fixK ? 'one' : '',
+      papers: [['menu', 'Menu', G.menu], ['recipe', 'Recipe', G.recipe]].filter(([k]) => k !== fixK).map(([k, w, g]) => ({ word: w, glyph: g, pick: () => this.pickPaper(k) }))
     };
 
     const t = s.toast;
@@ -2078,7 +2218,7 @@ class Component extends DCLogic {
     const hp = { close: () => this.closeSheet(), steps: [['1', 'Open Settings, then Apps'], ['2', 'Tap Safari, then Camera'], ['3', 'Choose Allow']].map(([n1, x]) => ({ n: n1, t: x })) };
     return {
       spk: G.spk, sb, hp, hasHelp: s.sheet === 'help', alertG: G.alert, q, qs, ak, kd, bc,
-      hasQueue: s.sheet === 'queue', hasAsk: (s.sheet === 'ask' || s.sheet === 'same') && !!askIt, hasKind: s.sheet === 'kind' && !!askIt,
+      hasQueue: s.sheet === 'queue', hasSame: s.sheet === 'same' && !!smC, sm, hasAsk: s.sheet === 'ask' && !!askIt, hasKind: (s.sheet === 'kind' && !!askIt) || s.sheet === 'fix',
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
       hasDoor: !!s.door, doorText: s.door,
       isBehind: s.view === 'behind', isCam: s.view === 'cam',

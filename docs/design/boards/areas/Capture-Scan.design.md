@@ -1,4 +1,4 @@
-# Capture-Scan · design note (decisions, part 1 · 2026-12-07)
+# Capture-Scan · design note (decisions, part 1 · 2026-12-07, revised after the critic round)
 
 The one-shutter sibling of Capture-Camera. With the photo router on (plan D.3, `CAPTURE_PHOTO_KINDS`
 LABEL · MENU · RECIPE · OTHER), the person shoots anything and the app decides where the photo
@@ -37,19 +37,22 @@ Tapping another mode corrects the router. A menu page moved to `Label` or `Auto`
 |---|---|
 | `scan` | Auto lit, no photos yet. Empty is this frame. |
 | `routing` | One photo on the strip: `Reading the photo`, a thin bar. Loading is this frame. |
-| `to-label` | The router found a label: `Reading the label · Wine`. It goes on as Capture-Camera's `sure`. |
-| `to-menu` | Moved into Menu, page 1 carried, `Looks like a menu`, Menu tab with the sparkle. |
-| `to-recipe` | Moved into Recipe, the recipe read running, `Looks like a recipe`. |
-| `cant-tell` | Strip: `What is it?` · `Finish`. |
-| `cant-tell-sheet` | The ask-kind sheet with `Couldn’t tell from the photo`, the six kinds, then `Menu` · `Recipe`. |
+| `to-label` | The router found a label: `Reading the label · Wine`, and the segment moves to `✦ Label`, as Menu and Recipe do. It goes on as Capture-Camera's `sure`. |
+| `to-menu` | Moved into Menu, page 1 carried, `✦ Menu`. The pill `✦ Looks like a menu` carries `Not a menu?`. |
+| `to-recipe` | Moved into Recipe, the recipe read running (a bar and `Writing down ingredients`, no number), `✦ Looks like a recipe` with `Not a recipe?`. The side button is `Type it`. |
+| `not-menu` | The correction: `Not a menu?` opens the kind sheet, from-line `✦ Looks like a menu`, the six kinds and `Recipe`, footer `It’s a menu`. A kind sends the photo to that label read. |
+| `cant-tell` | Strip: the photo with a `?` badge, `What is it?` on its own line, `✦ Couldn’t tell` below, an outlined `Finish`. The whole line opens the sheet. |
+| `cant-tell-sheet` | The ask-kind sheet: `What is it?`, `✦ Couldn’t tell`, the six kinds, then `Menu` · `Recipe` (a chef's hat, so it never reads as Sake's cup). |
 | `scan-burst` | Nine photos mixed: added, which-one, failed, can't-tell, reading, routing. `3 to finish`. Overflowing is this frame. |
-| `scan-burst-sheet` | The same nine as Photos rows. |
+| `scan-burst-sheet` | The same nine as Photos rows. State is a badge on the thumb (`✓` added, `!` failed, `?` to answer); added rows drop `Added` and say only `2 bottles now` when it is a +1. Norton Reserva Malbec lands here as an exact match (RA-2). Header `3 to finish`. |
 | `routing-off` | Today's modes, no Auto. Identical to Capture-Camera `add`. |
 
 Error is Capture-Camera's: `bad-photo`, the failed row, and the no-feed pages. A failed router call
 is drawn as can't-tell, not as a failed read (flagged to the lead).
 
 ## Doors
+
+- `Not a menu?` / `Not a recipe?` on the pill → `not-menu`. `It’s a menu` keeps it in Menu.
 
 - Strip `Finish` on a can't-tell photo → the kind sheet. A kind → that label read. `Menu` → Menu
   with the photo as page 1. `Recipe` → Recipe with the photo. `Finish later` → closes; the photo
@@ -72,6 +75,19 @@ is drawn as can't-tell, not as a failed read (flagged to the lead).
 - **`Scan` as the fourth tab.** It names the act, not the choice; `Auto` says the app picks.
 - **Moving the camera for a label.** A burst of labels must not leave Auto.
 - **A coloured routed tab.** The sparkle marks what the AI did; teal is action only.
+
+## The critic round (2026-12-07)
+
+- **A sparkled tab is the router's choice and still sorts the next photo.** A tab the person taps is
+  theirs and does not: `to-label`, `to-menu` and `to-recipe` light `✦ Label` / `✦ Menu` /
+  `✦ Recipe`, and the shutter keeps routing; a tapped `Label` stops the sorting until `Auto` is tapped again.
+- **Every sort claim carries the sparkle**: `✦ Looks like a menu`, `✦ Looks like a recipe`,
+  `✦ Couldn’t tell`, on the pill, the strip, the rows and the sheets.
+- **Trailing actions, per platform.** Phone: teal text with a 44 × 44 hit area, or the outlined
+  `Finish` on the strip's ask line. Desktop: an outlined small button. One wording per row on both,
+  except the failed row's verb (`Retake` on the phone, `Replace photo` on desktop, RA-20).
+- **The strip is one target when it asks:** the lead photo, its badge, the question and `Finish`.
+  The thumb rail shows only when there is more than one photo.
 
 ## Rules sibling boards keep
 

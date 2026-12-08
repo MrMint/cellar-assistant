@@ -622,7 +622,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .qlast .btn{flex:none;height:44px;margin-right:6px;padding:0 14px}
 .qrail-b{display:flex;align-items:center;gap:8px;min-height:44px;padding-right:6px;color:var(--ink-2);text-align:left}
 .qlast-m:active,.qrail-b:active{opacity:.6}
-.qrail{flex:1;min-width:0;display:flex;gap:5px}
+.qrail{flex:1;min-width:0;display:flex;gap:5px;overflow:hidden}
 .qsum{flex:none;color:var(--ink)}
 .qth{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised);color:var(--ink-2)}
 .qth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
@@ -891,6 +891,19 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .btn.busy{gap:10px}
 .btn.busy .bl{visibility:visible}
 .btn.busy .spin{position:static;margin:0;order:-1}
+/* critic round (2026-12-07): status as a badge on the photo, the strip's lead photo, 44 hit areas, the correctable sort */
+.bdg{position:absolute;right:2px;bottom:2px;width:20px;height:20px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--ink);border:1px solid var(--edge-2)}
+.bdg.bad{color:var(--dng)}
+.qlead{position:relative;width:40px;height:40px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised)}
+.qlead img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.qlead .bdg{width:18px;height:18px;right:1px;bottom:1px}
+.qrow .tbtn,.qlast .tbtn{min-width:44px;justify-content:center}
+.qlast-t .sub .ic,.qst .ic.spk{display:inline-block;vertical-align:-2px;margin-right:3px}
+.dph .qwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.kgrid.one{grid-template-columns:1fr}
+.kgrid.one .kbig{height:56px;flex-direction:row;gap:8px}
+.vf-pill .fixb{display:inline-flex;align-items:center;height:30px;margin-left:6px;padding:0 10px;border:1px solid var(--on-glass);border-radius:6px;font-weight:600}
+.hit-t .nm2{display:block;height:auto;white-space:normal;max-height:44px;overflow:hidden}
 </style>
 </helmet>
 
@@ -958,6 +971,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <span class="night {{vf.nightCls}}" aria-hidden="true"></span>
 <span class="brk {{vf.brkCls}}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 <sc-if value="{{vf.hasPill}}" hint-placeholder-val="{{false}}"><span class="vf-pill t-cap" role="status"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{vf.pillGlyph}}"></path></svg>{{vf.pill}}</span></sc-if>
+<sc-if value="{{vf.hasFix}}" hint-placeholder-val="{{false}}"><button class="vf-pill t-cap" aria-label="{{vf.fixAria}}" aria-haspopup="dialog" onClick="{{vf.fix}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{vf.fixText}}<span class="fixb">{{vf.fixBtn}}</span></button></sc-if>
 <sc-if value="{{vf.hasPillBtn}}" hint-placeholder-val="{{false}}"><button class="vf-pill t-cap" onClick="{{vf.pillTap}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg>{{vf.pillBtn}}</button></sc-if>
 <sc-if value="{{vf.hasAt}}" hint-placeholder-val="{{false}}"><div class="atp" role="status"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span class="t-cap line1">{{vf.atText}}</span><button class="tbtn t-head" onClick="{{vf.change}}">Change</button></div></sc-if>
 
@@ -978,11 +992,11 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <sc-if value="{{q.show}}" hint-placeholder-val="{{false}}">
 <div class="qbar {{q.cls}}">
 <div class="qlast" role="status">
-<button class="qlast-m" aria-label="{{q.aria}}" onClick="{{q.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg><span class="qlast-t"><span class="t-head line1">{{q.title}}</span><sc-if value="{{q.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{q.sub}}</span></sc-if></span></button>
+<button class="qlast-m" aria-label="{{q.leadAria}}" onClick="{{q.leadOpen}}"><sc-if value="{{q.hasLeadPh}}" hint-placeholder-val="{{false}}"><span class="qlead" aria-hidden="true"><img src="{{q.leadPh}}" alt="" draggable="false"><sc-if value="{{q.leadBdg}}" hint-placeholder-val="{{false}}"><span class="bdg"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{q.leadBdgG}}"></path></svg></span></sc-if></span></sc-if><sc-if value="{{q.noLeadPh}}" hint-placeholder-val="{{true}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{q.glyph}}"></path></svg></sc-if><span class="qlast-t"><span class="t-head line1">{{q.title}}</span><sc-if value="{{q.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num"><sc-if value="{{q.spk}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg></sc-if>{{q.sub}}</span></sc-if></span></button>
 <sc-if value="{{q.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{q.actAria}}" onClick="{{q.act}}">{{q.actText}}</button></sc-if>
 <sc-if value="{{q.hasBtn}}" hint-placeholder-val="{{false}}"><button class="btn ghost t-head {{q.busyCls}}" aria-label="{{q.actAria}}" aria-busy="{{q.busy}}" onClick="{{q.act}}"><span class="spin" aria-hidden="true"></span><span class="bl">{{q.actText}}</span></button></sc-if>
 </div>
-<button class="qrail-b" aria-label="{{q.aria}}" onClick="{{q.open}}"><span class="qrail" aria-hidden="true"><sc-for list="{{q.thumbs}}" as="t" hint-placeholder-count="6"><span class="qth {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{t.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{t.hasMark}}" hint-placeholder-val="{{false}}"><span class="qmk"><svg class="ic s24" viewBox="0 0 24 24"><path d="{{t.mark}}"></path></svg></span></sc-if></span></sc-for><sc-if value="{{q.hasMore}}" hint-placeholder-val="{{false}}"><span class="qth t-micro num">{{q.more}}</span></sc-if></span><sc-if value="{{q.hasSum}}" hint-placeholder-val="{{true}}"><span class="t-cap num qsum">{{q.sum}}</span></sc-if><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button>
+<sc-if value="{{q.hasRail}}" hint-placeholder-val="{{true}}"><button class="qrail-b" aria-label="{{q.aria}}" onClick="{{q.open}}"><span class="qrail" aria-hidden="true"><sc-for list="{{q.thumbs}}" as="t" hint-placeholder-count="6"><span class="qth {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{t.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{t.hasMark}}" hint-placeholder-val="{{false}}"><span class="qmk"><svg class="ic s24" viewBox="0 0 24 24"><path d="{{t.mark}}"></path></svg></span></sc-if></span></sc-for><sc-if value="{{q.hasMore}}" hint-placeholder-val="{{false}}"><span class="qth t-micro num">{{q.more}}</span></sc-if></span><sc-if value="{{q.hasSum}}" hint-placeholder-val="{{true}}"><span class="t-cap num qsum">{{q.sum}}</span></sc-if><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button></sc-if>
 <sc-if value="{{q.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
 </div>
 </sc-if>
@@ -1083,7 +1097,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="qrows">
 <sc-for list="{{qs.rows}}" as="r" hint-placeholder-count="6">
 <div class="qrow {{r.cls}}">
-<button class="qmain" aria-label="{{r.aria}}" aria-haspopup="{{r.popup}}" onClick="{{r.open}}"><span class="hit-ph {{r.phCls}}"><img src="{{r.photo}}" alt=""></span><span class="qrow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{r.meta}}</span></sc-if><sc-if value="{{r.hasStatus}}" hint-placeholder-val="{{true}}"><span class="t-cap qst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{alertG}}"></path></svg></sc-if>{{r.status}}</span></sc-if></span></button>
+<button class="qmain" aria-label="{{r.aria}}" aria-haspopup="{{r.popup}}" onClick="{{r.open}}"><span class="hit-ph {{r.phCls}}"><img src="{{r.photo}}" alt=""><sc-if value="{{r.hasBadge}}" hint-placeholder-val="{{false}}"><span class="bdg {{r.bdgCls}}" aria-hidden="true"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{r.badge}}"></path></svg></span></sc-if></span><span class="qrow-t"><span class="t-head line1">{{r.title}}</span><sc-if value="{{r.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1 num">{{r.meta}}</span></sc-if><sc-if value="{{r.hasStatus}}" hint-placeholder-val="{{true}}"><span class="t-cap qst num line1"><sc-if value="{{r.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{alertG}}"></path></svg></sc-if><sc-if value="{{r.spk}}" hint-placeholder-val="{{false}}"><svg class="ic s14 spk" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg></sc-if>{{r.status}}</span></sc-if></span></button>
 <sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><button class="tbtn t-head" aria-label="{{r.actAria}}" onClick="{{r.act}}">{{r.actText}}</button></sc-if>
 <sc-if value="{{r.going}}" hint-placeholder-val="{{false}}"><span class="shim" aria-hidden="true"><i></i></span></sc-if>
 </div>
@@ -1110,7 +1124,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <div class="dt"><h2 class="t-title">Which one?</h2><p class="t-cap sub line1 num">{{ak.meta}}</p><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>Read from the label</p></div>
 </div>
 <div class="hits">
-<sc-for list="{{ak.hits}}" as="h" hint-placeholder-count="2"><button class="hit" aria-label="{{h.aria}}" onClick="{{h.pick}}"><span class="hit-ph"><img src="{{h.photo}}" alt=""></span><span class="hit-t"><span class="t-head line1">{{h.title}}</span><span class="t-cap sub line1 num">{{h.sub}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap muted line1 num">{{h.have}}</span></sc-if></span><span class="hit-go t-head">{{h.go}}</span></button></sc-for>
+<sc-for list="{{ak.hits}}" as="h" hint-placeholder-count="2"><button class="hit" aria-label="{{h.aria}}" onClick="{{h.pick}}"><span class="hit-ph"><img src="{{h.photo}}" alt=""></span><span class="hit-t"><span class="t-head nm2">{{h.title}}</span><span class="t-cap sub line1 num">{{h.sub}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap muted line1 num">{{h.have}}</span></sc-if></span><span class="hit-go t-head">{{h.go}}</span></button></sc-for>
 </div>
 </div>
 <div class="sheet-f q2"><button class="tbtn t-head q" onClick="{{ak.later}}">Finish later</button><button class="tbtn t-head q" onClick="{{ak.edit}}">None of these</button></div>
@@ -1126,12 +1140,12 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <span class="grab" aria-hidden="true"></span>
 <div class="sheet-in">
 <div class="dhead">
-<span class="dph"><img src="{{kd.photo}}" alt="Your photo"></span>
+<span class="dph"><sc-if value="{{kd.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{kd.photo}}" alt="Your photo"></sc-if><sc-if value="{{kd.noPhoto}}" hint-placeholder-val="{{false}}"><span class="qwell"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{kd.glyph}}"></path></svg></span></sc-if></span>
 <div class="dt"><h2 class="t-title">What is it?</h2><sc-if value="{{kd.hasName}}" hint-placeholder-val="{{true}}"><p class="t-cap sub line1">{{kd.name}}</p></sc-if><p class="from t-micro"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{kd.from}}</p></div>
 </div>
 <div class="kgrid" role="group" aria-label="Kind"><sc-for list="{{kd.kinds}}" as="c" hint-placeholder-count="6"><button class="kbig t-head" onClick="{{c.pick}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg>{{c.word}}</button></sc-for></div>
-<sc-if value="{{kd.hasPaper}}" hint-placeholder-val="{{false}}"><div class="kgrid two" role="group" aria-label="Or"><sc-for list="{{kd.papers}}" as="c" hint-placeholder-count="2"><button class="kbig t-head" onClick="{{c.pick}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg>{{c.word}}</button></sc-for></div></sc-if>
-<button class="tbtn t-head q" style="align-self: center" onClick="{{kd.later}}">Finish later</button>
+<sc-if value="{{kd.hasPaper}}" hint-placeholder-val="{{false}}"><div class="kgrid two {{kd.paperCls}}" role="group" aria-label="Or"><sc-for list="{{kd.papers}}" as="c" hint-placeholder-count="2"><button class="kbig t-head" onClick="{{c.pick}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{c.glyph}}"></path></svg>{{c.word}}</button></sc-for></div></sc-if>
+<button class="tbtn t-head q" style="align-self: center" onClick="{{kd.later}}">{{kd.laterText}}</button>
 </div>
 </section>
 </div>
@@ -1169,7 +1183,7 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 <span class="hind {{sb.hiCls}}" aria-hidden="true"></span>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["scan","routing","to-label","to-menu","to-recipe","cant-tell","cant-tell-sheet","scan-burst","scan-burst-sheet","routing-off"],"default":"scan"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["scan","routing","to-label","to-menu","not-menu","to-recipe","cant-tell","cant-tell-sheet","scan-burst","scan-burst-sheet","routing-off"],"default":"scan"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement and every buzz on this board is named here. Values are the kit's (KIT.md) and the
 // motion study's (DP/motion/SPEC.md); the CSS reads the same numbers from the kit's --d-* and
 // --e-* variables. Only transform and opacity move; with reduce motion on, nothing slides.
@@ -1217,6 +1231,8 @@ const G = {
   alert: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01',
   menu: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h4',
   glass: 'M6 4h12l-1.5 16h-9zM6.6 10h10.8',
+  // a recipe is a chef's hat (lucide chef-hat), so it never reads as Sake's cup
+  recipe: 'M10 11v5M14 11v5M6 12.65c0-.457-.316-.844-.727-1.041A4 4 0 017.52 4.034a1.53 1.53 0 001.367-.547 4 4 0 016.225 0 1.53 1.53 0 001.367.547 4 4 0 012.248 7.575c-.411.197-.727.584-.727 1.04V19a2 2 0 01-2 2H8a2 2 0 01-2-2zM6 16h12',
   pin: 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   pinOff: 'M12 21s-7-6-7-11c0-1.3.3-2.5 1-3.5M8.6 4A7 7 0 0 1 19 10c0 1.7-.8 3.6-1.9 5.4M14.8 18.3C13.3 20 12 21 12 21M3 3l18 18',
   cellar: 'M4 20V9l8-5 8 5v11h-5v-6H9v6z',
@@ -1351,8 +1367,8 @@ class Component extends DCLogic {
     this.state = Object.assign({}, this.state, this.base());
   }
 
-  componentDidMount() { this.applyStart(this.props.start ?? 'add'); }
-  componentDidUpdate(prev) { if ((prev.start ?? 'add') !== (this.props.start ?? 'add')) this.applyStart(this.props.start ?? 'add'); }
+  componentDidMount() { this.applyStart(this.props.start ?? 'scan'); }
+  componentDidUpdate(prev) { if ((prev.start ?? 'scan') !== (this.props.start ?? 'scan')) this.applyStart(this.props.start ?? 'scan'); }
   componentWillUnmount() { this.clearAll(); }
 
   base() {
@@ -1398,9 +1414,11 @@ class Component extends DCLogic {
     // the shutter has just fired in Auto: the photo is uploading and the router has not answered
     if (st === 'routing') { S.point = 'norton'; S.runs = [run('norton', 'routing')]; }
     // the router said LABEL (and wine): the run reads the label as Label mode does; Auto stays lit
-    if (st === 'to-label') { S.point = 'norton'; S.runs = [run('norton', 'reading', { type: 'wine' })]; }
+    if (st === 'to-label') { S.point = 'norton'; S.runs = [run('norton', 'reading', { type: 'wine' })]; S.auto = false; S.routed = 'bottle'; }
     // the router said MENU: the camera moves into Menu with the photo as page 1; the router's tab carries the sparkle
-    if (st === 'to-menu') { S.mode = 'menu'; S.last = 'menu'; S.auto = false; S.routed = 'menu'; S.place = 'pre'; S.pages = 1; }
+    if (st === 'to-menu' || st === 'not-menu') { S.mode = 'menu'; S.last = 'menu'; S.auto = false; S.routed = 'menu'; S.place = 'pre'; S.pages = 1; }
+    // the person corrects the sort from the pill: What is it?, with the other paper and the six kinds
+    if (st === 'not-menu') S.sheet = 'fix';
     // the router said RECIPE: the recipe read starts at once, as Recipe mode's does
     if (st === 'to-recipe') {
       S.mode = 'recipe'; S.last = 'recipe'; S.auto = false; S.routed = 'recipe';
@@ -1493,7 +1511,7 @@ class Component extends DCLogic {
     const s = this.state;
     const m = k === 'auto' ? 'bottle' : k;
     const auto = k === 'auto';
-    if (m === s.mode && auto === s.auto) return;
+    if (m === s.mode && auto === s.auto && !s.routed) return;
     if (m === s.mode) { this.buzz('detent'); this.setState({ auto, routed: '' }); return; }
     // a routed menu page the person moves to Label or Auto becomes a label run (the correction, one tap)
     const carry = s.routed === 'menu' && s.pages > 0 && m === 'bottle';
@@ -1552,7 +1570,7 @@ class Component extends DCLogic {
     if (s.toast) this.hideToast();
     // Pointed at a menu in Label mode: that one read stops and says so. Every other label photo is a run in the
     // queue, and the shutter is live again at once (round A · N-19, N-28).
-    if (s.auto && s.router) { this.routePhoto(a); return; }
+    if (s.router && (s.auto || s.routed === 'bottle')) { this.routePhoto(a); return; }
     if (!s.point && a.read === 'menu') { this.startRead('label', { plan: 'menu', kind: a.kind, photo: a.photo }); return; }
     // shooting again is the retake: the photo that just failed goes (rc-add 25)
     const was = s.runs.filter((r) => r.id === s.lastRun)[0];
@@ -1753,12 +1771,13 @@ class Component extends DCLogic {
     const s = this.state;
     const shot = s.point || AIM_SHOT[a.id] || 'norton';
     const r = { id: 'r' + (++this.seq), shot, st: 'routing', why: '', plus: false };
-    this.setState((x) => ({ runs: x.runs.concat([r]), lastRun: r.id, codeAt: '' }));
+    this.setState((x) => ({ runs: x.runs.concat([r]), lastRun: r.id, codeAt: '', auto: true, routed: '' }));
     this.at(r.id, TIME.route, () => {
       if (a.kind === 'menu') { this.dropRun(r.id); this.buzz('detent'); this.setState({ mode: 'menu', last: 'menu', auto: false, routed: 'menu', pages: 1, place: this.state.place || 'pre' }); return; }
       if (a.kind === 'recipe') { this.dropRun(r.id); this.buzz('detent'); this.setState({ mode: 'recipe', last: 'recipe', auto: false, routed: 'recipe' }); this.startRead('recipe', { plan: 'ok' }); return; }
       if (a.read === 'unsure') { this.endRun(r.id, 'needs', 'route'); return; }
       this.setRun(r.id, { st: 'reading', type: SHOTS[shot].t });
+      this.setState({ auto: false, routed: 'bottle' });
       const plan = s.point ? 'ok' : a.read;
       if (plan === 'dark' && !this.state.torch) { this.at(r.id, 1500, () => this.endRun(r.id, 'failed', 'dark')); return; }
       if (plan === 'fail') { this.at(r.id, 2600, () => this.endRun(r.id, 'failed', 'blur')); return; }
@@ -1849,7 +1868,8 @@ class Component extends DCLogic {
     const paper = carryPic || pt ? '' : (a.paper || '');
     const codeLock = s.codeAt === 'look' || s.codeAt === 'found' || s.codeAt === 'new';
     const pills = { look: ['Looking it up', G.code], new: ['New barcode · snap the label', G.code], snap: ['Snap the label', G.cam] };
-    const routedPill = s.routed && mode === s.routed ? ['Looks like ' + article(s.routed), G.spk] : null;
+    const routedPill = null;
+    const fixPill = !!s.routed && s.routed !== 'bottle' && mode === s.routed && !s.sheet;
     const pill = routedPill || (!rd && !s.carry && !s.bc && showPic && mode === 'bottle' ? pills[s.codeAt] : null);
     const placeOpen = mode === 'menu' && !noRead && live && s.place !== 'yes' && !rd;
     const bottomBusy = !!rd || s.carry || placeOpen;
@@ -1863,6 +1883,8 @@ class Component extends DCLogic {
       nightCls: showPic && !carryPic && !pt && mode === 'bottle' && a.dark ? (s.torch ? 'on lit' : 'on') : '',
       brkCls: !showPic || s.carry || rd ? 'dim' : (codeLock || s.bc ? 'lock' : (placeOpen ? 'p' : '')),
       hasPill: !!pill, pill: pill ? pill[0] : '', pillGlyph: pill ? pill[1] : '',
+      hasFix: fixPill, fixText: 'Looks like ' + article(s.routed || 'menu'), fixBtn: 'Not ' + article(s.routed || 'menu') + '?',
+      fixAria: 'Looks like ' + article(s.routed || 'menu') + '. Not ' + article(s.routed || 'menu') + '? Say what it is', fix: () => { this.buzz('tick'); this.setState({ sheet: 'fix', sheetOut: false }); },
       hasPillBtn: !rd && !s.carry && mode === 'bottle' && s.codeAt === 'found' && !s.sheet && live,
       pillBtn: '2 matches', pillTap: () => this.openSheet('which'),
       hasAt: mode === 'menu' && !noRead && live && s.place === 'yes' && !rd, atText: 'At ' + HERE.name,
@@ -1903,7 +1925,7 @@ class Component extends DCLogic {
       }
       if (rd.what === 'recipe') {
         const R = RSTEPS[rd.step] || RSTEPS[0];
-        if (!rd.out) Object.assign(st, { text: R[0], hasPct: true, pct: Math.round(R[1] * 100) + '%', hasBar: true, barT: 'scaleX(' + R[1] + ')',
+        if (!rd.out) Object.assign(st, { text: R[0], hasPct: false, pct: '', hasBar: true, barT: 'scaleX(' + R[1] + ')',
           hasSide: true, sideText: 'Stop', side: () => this.stopRecipe() });
         if (rd.out === 'stopping') Object.assign(st, { text: 'Stopping', hasBar: true, barT: 'scaleX(' + R[1] + ')' });
         if (rd.out === 'fail') err('The recipe wasn’t read', 'Try again', () => this.tryAgain(), 'Retake', () => this.retake());
@@ -1912,7 +1934,7 @@ class Component extends DCLogic {
 
     // the place card
     const PL = {
-      pre: { glyph: G.pin, title: 'Where’s this menu from?', sub: 'Your location finds the place.', a1Text: 'Use location', a1: () => this.locate(), a2Text: 'Pick it', a2: () => this.door('Place picker · Capture-Place board') },
+      pre: { glyph: G.pin, title: 'Where’s this menu from?', sub: '', a1Text: 'Use location', a1: () => this.locate(), a2Text: 'Pick it', a2: () => this.door('Place picker · Capture-Place board') },
       finding: { glyph: G.pin, title: 'Finding the place', sub: '', shim: true },
       ask: { glyph: G.pin, title: 'At ' + HERE.name + '?', sub: HERE.sub, a1Text: 'I’m here', a1: () => this.here(), a2Text: 'Somewhere else', a2: () => this.door('Place picker · Capture-Place board') },
       off: { glyph: G.pinOff, title: 'Location is off', sub: 'Pick where this menu is from.', a1Text: 'Pick the place', a1: () => this.door('Place picker · Capture-Place board') }
@@ -1958,7 +1980,7 @@ class Component extends DCLogic {
     const hasDone = mode === 'bottle' && (runs.length > 0 || s.tray.length > 0);
     const sh = {
       hasSide: mode !== 'menu', noSide: mode === 'menu',
-      sideText: mode === 'recipe' ? 'Paste it' : 'Type it', sideGlyph: mode === 'recipe' ? G.paste : G.type,
+      sideText: 'Type it', sideGlyph: G.type,
       side: mode === 'recipe' ? () => this.door('Composer · Recipes-Page board') : () => this.typeIt(),
       hasLib: !noRead, noLib: noRead, lib: () => this.library(),
       aria: mode === 'menu' ? 'Shoot this page' : 'Take the photo',
@@ -2054,12 +2076,12 @@ class Component extends DCLogic {
       const meta = facts([yearOf(it), styleFact(it), it.maker]);
       if (r.st === 'routing') return { title: 'Reading the photo', row: 'Reading the photo', meta: '', status: '', sub: '', going: true };
       if (r.st === 'reading' || r.st === 'matched') return { title: 'Reading the label', row: 'Reading the label', meta: r.type ? KIND_WORD[r.type][0].replace(/^./, (c) => c.toUpperCase()) : '', status: '', sub: r.type ? cap(r.type) : '', going: true };
-      if (r.st === 'needs' && r.why === 'route') return { title: 'What is it?', row: 'Couldn’t tell', meta: '', status: 'What is it?', sub: '', actText: 'Finish', actAria: 'Finish: what is this photo?', act: () => this.openAsk(r.id) };
+      if (r.st === 'needs' && r.why === 'route') return { title: 'What is it?', meta: '', status: 'Couldn’t tell', sub: 'Couldn’t tell', spk: true, solid: true, actText: 'Finish', actAria: 'Finish: what is this photo?', act: () => this.openAsk(r.id) };
       if (r.st === 'waiting') return { title: 'Waiting to send', meta: '', status: '', sub: 'Offline' };
       if (r.st === 'failed') {
         const dark = r.why === 'dark';
         return { title: dark ? 'Too dark to read' : 'Too blurry to read', meta: '', status: 'Failed', sub: dark ? 'Turn the light on' : 'Shoot it again', bad: true,
-          actText: 'Retake', actAria: 'Retake this photo', act: () => this.retakeRun(r.id),
+          rowStatus: '', actText: 'Retake', actAria: 'Retake this photo', act: () => this.retakeRun(r.id),
           // on the camera the shutter is the retake, so the line offers only what the shutter cannot do
           lineText: dark ? 'Light on' : '', lineAct: () => { this.setState({ torch: true }); this.retakeRun(r.id); } };
       }
@@ -2068,10 +2090,10 @@ class Component extends DCLogic {
       if (r.st === 'needs') {
         const kind = r.why === 'kind';
         return { title: kind ? it.name : (it.maker || it.name), meta: kind ? '' : styleFact(it), status: kind ? 'What is it?' : 'Which one?', sub: kind ? 'What is it?' : 'Which one?',
-          actText: 'Finish', actAria: 'Finish ' + it.name, act: () => this.openAsk(r.id) };
+          solid: true, actText: 'Finish', actAria: 'Finish ' + it.name, act: () => this.openAsk(r.id) };
       }
       const added = r.plus ? facts(['Added', count(r.n || (it.have || 0) + 1, UNIT[it.t]) + ' now']) : '';
-      return { title: it.name, meta, status: added || 'Added', sub: added || 'Added to ' + intoWord,
+      return { title: it.name, meta, status: added || 'Added', sub: added || 'Added to ' + intoWord, rowMeta: '', rowStatus: r.plus ? count(r.n || (it.have || 0) + 1, UNIT[it.t]) + ' now' : '',
         actText: 'Undo', actAria: 'Undo adding ' + it.name, act: () => this.undoRun(r.id) };
     };
     const lastR = runs.filter((r) => r.id === s.lastRun)[0] || newest[0] || null;
@@ -2080,7 +2102,12 @@ class Component extends DCLogic {
     const qShow = mode === 'bottle' && live && !rd && !s.carry && runs.length > 0;
     if (qShow && !vf.brkCls) vf.brkCls = 'q';
     if (bc.show) { if (qShow) bc.cls = 'up'; else if (!vf.brkCls) vf.brkCls = 'q'; }   // A55: the card docks where the strip lives
+    // an ask leads with its photo and a "?" badge (the sure path: the catalog item's photo); the whole line opens the ask
+    const askLead = !!(lastR && lastR.st === 'needs' && lastR.why !== 'new');
+    const lead = askLead ? (lastR.why === 'same' ? [SHOTS[lastR.cand].photo, false] : [SHOTS[lastR.shot].photo, true]) : null;
     const q = {
+      hasLeadPh: !!lead, noLeadPh: !lead, leadPh: lead ? lead[0] : '', leadBdg: !!(lead && lead[1]), leadBdgG: G.ask, spk: !!(lw && lw.spk), hasRail: runs.length > 1,
+      leadAria: askLead ? lw.actAria : 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', leadOpen: askLead ? lw.act : () => this.openSheet('queue'),
       show: qShow, cls: lw && lw.bad ? 'bad' : (lw && lw.solid ? 'ask' : ''), going: !!(lw && lw.going),
       glyph: lastR ? (lastR.st === 'needs' && lastR.why === 'new' ? G.plus : LEAD[lastR.st]) : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
       hasAct: !!lineText && !(lw && lw.solid), hasBtn: !!lineText && !!(lw && lw.solid), actText: lastR && s.busy === lastR.id && /^Add/.test(lineText) ? 'Adding' : lineText, actAria: lw ? (lastR.st === 'failed' ? lineText : lw.actAria || '') : '',
@@ -2097,8 +2124,9 @@ class Component extends DCLogic {
       const it = SHOTS[r.shot];
       const w = wordsOf(r);
       const title = w.row || w.title;
-      return { cls: (r.st === 'routing' ? 'reading' : r.st) + (s.pressed === i ? ' prs' : ''), popup: r.st === 'needs' ? 'dialog' : 'false', photo: it.photo, phCls: r.st === 'failed' && r.why === 'blur' ? 'blur' : '', title, hasMeta: !!w.meta, meta: w.meta,
-        hasStatus: !!w.status, status: w.status, bad: !!w.bad, hasAct: !!w.actText, actText: w.actText || '', actAria: w.actAria || '', act: w.act || n,
+      const bd = r.st === 'added' ? [G.check, ''] : (r.st === 'failed' ? [G.bang, 'bad'] : (r.st === 'needs' && r.why !== 'new' ? [G.ask, ''] : null));
+      return { hasBadge: !!bd, badge: bd ? bd[0] : '', bdgCls: bd ? bd[1] : '', spk: !!w.spk, cls: (r.st === 'routing' ? 'reading' : r.st) + (s.pressed === i ? ' prs' : ''), popup: r.st === 'needs' ? 'dialog' : 'false', photo: it.photo, phCls: r.st === 'failed' && r.why === 'blur' ? 'blur' : '', title, hasMeta: !!(w.rowMeta ?? w.meta), meta: w.rowMeta ?? w.meta,
+        hasStatus: !!(w.rowStatus ?? w.status), status: w.rowStatus ?? w.status, bad: !!w.bad, hasAct: !!w.actText, actText: w.actText || '', actAria: w.actAria || '', act: w.act || n,
         going: !!w.going, aria: 'Photo ' + (i + 1) + ' of ' + runs.length + ', ' + (w.going ? facts([title, w.meta]).replace(/ · /g, ', ').toLowerCase() : facts([title, w.status]).replace(/ · /g, ', ')),
         // the row itself opens what its action opens; an added row opens the item; a new read opens every field, to correct it
         open: r.st === 'added' ? () => this.door('The item · Add-bottle board')
@@ -2107,7 +2135,7 @@ class Component extends DCLogic {
     };
     const allIn = runs.length > 0 && nAdded === runs.length;
     const qs = {
-      n: String(runs.length), line: allIn ? qLine + ' to ' + HQ.name : qLine,
+      n: String(runs.length), line: allIn ? qLine + ' to ' + HQ.name : (nFin ? nFin + ' to finish' : qLine),
       rows: byNeed.map(rowOf),
       hasEarlier: EARLIER > 0, earlier: EARLIER + ' earlier to finish', earlierGo: () => this.door('To finish · Add-bottle board'),
       close: () => this.closeSheet(), done: () => this.close()
@@ -2127,11 +2155,15 @@ class Component extends DCLogic {
       later: () => this.closeSheet(), edit: () => this.closeSheet(() => this.door('The draft, every field · Add-bottle board'))
     };
     const routeAsk = !!(askRun && askRun.why === 'route');
+    // `fix`: the person corrects the sort from the pill; the menu page stays behind the sheet, so the head is the glyph
+    const fixK = s.sheet === 'fix' ? (s.routed || mode) : '';
     const kd = {
-      photo: askIt ? askIt.photo : '', name: askIt ? askIt.name : '', hasName: !routeAsk, later: () => this.closeSheet(),
-      from: routeAsk ? 'Couldn’t tell from the photo' : 'Couldn’t tell from the label',
-      kinds: KORDER.map((x) => ({ word: KWORD[x], glyph: KGLYPH[x], pick: () => this.pickKind(x) })),
-      hasPaper: routeAsk, papers: [['menu', 'Menu', G.menu], ['recipe', 'Recipe', G.glass]].map(([k, w, g]) => ({ word: w, glyph: g, pick: () => this.pickPaper(k) }))
+      photo: askIt && !fixK ? askIt.photo : '', hasPhoto: !!(askIt && !fixK), noPhoto: !!fixK, glyph: fixK === 'recipe' ? G.recipe : G.menu,
+      name: askIt ? askIt.name : '', hasName: !routeAsk && !fixK, later: () => this.closeSheet(), laterText: fixK ? 'It’s ' + article(fixK) : 'Finish later',
+      from: fixK ? 'Looks like ' + article(fixK) : (routeAsk ? 'Couldn’t tell from the photo' : 'Couldn’t tell from the label'),
+      kinds: KORDER.map((x) => ({ word: KWORD[x], glyph: KGLYPH[x], pick: fixK ? () => this.closeSheet(() => this.pickMode('bottle')) : () => this.pickKind(x) })),
+      hasPaper: routeAsk || !!fixK, paperCls: fixK ? 'one' : '',
+      papers: [['menu', 'Menu', G.menu], ['recipe', 'Recipe', G.recipe]].filter(([k]) => k !== fixK).map(([k, w, g]) => ({ word: w, glyph: g, pick: () => this.pickPaper(k) }))
     };
 
     const t = s.toast;
@@ -2140,7 +2172,7 @@ class Component extends DCLogic {
     const hp = { close: () => this.closeSheet(), steps: [['1', 'Open Settings, then Apps'], ['2', 'Tap Safari, then Camera'], ['3', 'Choose Allow']].map(([n1, x]) => ({ n: n1, t: x })) };
     return {
       spk: G.spk, sb, hp, hasHelp: s.sheet === 'help', alertG: G.alert, q, qs, ak, kd, bc,
-      hasQueue: s.sheet === 'queue', hasAsk: s.sheet === 'ask' && !!askIt, hasKind: s.sheet === 'kind' && !!askIt,
+      hasQueue: s.sheet === 'queue', hasAsk: s.sheet === 'ask' && !!askIt, hasKind: (s.sheet === 'kind' && !!askIt) || s.sheet === 'fix',
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
       hasDoor: !!s.door, doorText: s.door,
       isBehind: s.view === 'behind', isCam: s.view === 'cam',

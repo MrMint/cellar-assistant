@@ -3829,6 +3829,30 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "not-menu",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-which",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-is-this",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
     }
   ]
 }
