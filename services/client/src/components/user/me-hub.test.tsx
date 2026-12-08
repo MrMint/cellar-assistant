@@ -301,6 +301,39 @@ describe("Me's Stamps page (HOM-35, LST-22)", async () => {
     assert.ok(textOf(markup).includes("Palate Passport"));
     assert.ok(textOf(markup).includes("Badges"));
   });
+
+  test("W3-4: the passport's numbers are real at first paint, plural-right, and say they count places", async () => {
+    const { TooltipProvider } = await import("@/components/ui/tooltip");
+    const place = (id: string, region: string) => ({
+      id,
+      band: 4,
+      name: id,
+      countryCode: "US",
+      region,
+      primaryCategory: "bar",
+    });
+    const markup = render(
+      <TooltipProvider>
+        <MeStampsView
+          stamps={null}
+          passport={[place("p1", "CA"), place("p2", "CA")]}
+        />
+      </TooltipProvider>,
+    );
+    const tile = (key: string) =>
+      textOf(
+        markup.match(
+          new RegExp(`data-passport="${key}"[^>]*>([\\s\\S]*?)</div></div>`),
+        )?.[1] ?? "",
+      ).replace(/\s+/g, " ");
+    // Not a count-up from 0: the static render already says 1.
+    assert.match(tile("countries"), /1\s*country/);
+    assert.match(tile("countries"), /Most visited: United States/);
+    assert.match(tile("regions"), /1\s*region\b/);
+    assert.ok(!/Regions|Countries/.test(textOf(markup)));
+    assert.match(tile("kinds"), /1\s*kind of place/);
+    assert.ok(textOf(markup).includes("The places on your lists"));
+  });
 });
 
 // H-121 / F-93: the invite sheet (share-pages.test.tsx is another stream's;
