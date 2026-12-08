@@ -51,7 +51,7 @@ export const capabilitiesForInstalledProvider = (input: {
 export const FEATURE_SHIPPED: Readonly<
   Record<"photoRouting" | "flavourProfiles" | "duplicateCheck", boolean>
 > = {
-  photoRouting: false,
+  photoRouting: true,
   flavourProfiles: false,
   duplicateCheck: false,
 };

@@ -750,7 +750,7 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
     // L38: installed, but nothing has shipped yet.
     expect(m.capabilities.aiCapabilities()).toMatchObject({
       menuScan: true,
-      photoRouting: false,
+      photoRouting: true, // labelread ships it (L38, L47)
       flavourProfiles: false,
       duplicateCheck: false,
     });
@@ -821,7 +821,7 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
     ).toBe("AI_UNCONFIGURED");
     expect(m.capabilities.aiCapabilities()).toEqual({
       ...NO_AI_CAPABILITIES,
-      photoRouting: false,
+      photoRouting: true, // labelread ships it (L38, L47)
       flavourProfiles: false,
       duplicateCheck: false,
     });
