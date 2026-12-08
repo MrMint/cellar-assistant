@@ -75,6 +75,9 @@ export default async function AddPage({
       resumeCellarId={one(params.cellar)}
       photoToken={photoTokenFrom(params.photo)}
       contextPlace={place}
+      // A failed read's stored label (To finish's `Try again`); the server
+      // reads only a file the viewer may use.
+      retryFileId={draftIdFrom(one(params.retry))}
     />
   );
 }

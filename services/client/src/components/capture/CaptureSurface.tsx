@@ -38,6 +38,8 @@ export type CaptureSurfaceProps = {
    * label camera's title shows it as `At <place> ×` until it is cleared.
    */
   contextPlace?: { id: string; name: string };
+  /** `?retry=<file id>`: read a failed draft's stored label again. */
+  retryFileId?: string;
 };
 
 type Resolved = { mode: CaptureMode; photo?: string };
@@ -72,6 +74,7 @@ export function CaptureSurface({
   resumeCellarId,
   photoToken,
   contextPlace,
+  retryFileId,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
   // HOM-52: the `At <place>` chip's ×, for this visit (every mode).
@@ -84,14 +87,15 @@ export function CaptureSurface({
     const photo =
       photoToken === undefined ? undefined : photoHandoff.take(photoToken);
     setResolved({
-      // A draft to resume is a bottle's, whatever was used last.
+      // A draft to resume (or a label to read again) is a bottle's,
+      // whatever was used last.
       mode:
-        resumeId !== undefined
+        resumeId !== undefined || retryFileId !== undefined
           ? "bottle"
           : defaultCaptureMode(explicitMode, readCapturePrefs()),
       ...(photo === undefined ? {} : { photo }),
     });
-  }, [resolved, photoToken, resumeId, explicitMode]);
+  }, [resolved, photoToken, resumeId, retryFileId, explicitMode]);
 
   const switchTo = (mode: CaptureMode, photo?: string) => {
     rememberCapturePrefs({ mode });
@@ -141,6 +145,7 @@ export function CaptureSurface({
               cellars={cellars}
               resumeId={run === 0 ? resumeId : undefined}
               resumeCellarId={run === 0 ? resumeCellarId : undefined}
+              retryFileId={run === 0 ? retryFileId : undefined}
               leading={leading}
               modeRow={modeRow}
               initialPhoto={resolved.photo}

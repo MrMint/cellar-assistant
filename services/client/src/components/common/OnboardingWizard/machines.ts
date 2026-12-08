@@ -139,6 +139,11 @@ export const OnboardingMachine = createMachine(
         resumeId?: string;
         /** The resumed draft's photo, when the page still has it. */
         resumePhoto?: string;
+        /**
+         * Capture-Place `resume-failed`'s `Try again`: read this stored label
+         * file again, in a new session (the failed one counts as retried).
+         */
+        retryFileId?: string;
         /** "Snap another": start over in place. Default: `addAnotherHref`. */
         onRestart?: () => void;
       };
@@ -310,6 +315,12 @@ export const OnboardingMachine = createMachine(
       cellarPinned: input.cellarId !== undefined && input.cellarId !== null,
       frontLabel: input.resumePhoto,
       displayImageDataUrl: input.resumePhoto,
+      ...(input.resumeId === undefined && input.retryFileId !== undefined
+        ? {
+            frontLabelFileId: input.retryFileId,
+            displayImageFileId: input.retryFileId,
+          }
+        : {}),
       onRestart: input.onRestart,
       candidateCount: 0,
       unknownKind: false,
@@ -341,6 +352,12 @@ export const OnboardingMachine = createMachine(
       init: {
         always: [
           { guard: ({ context }) => context.resumed, target: "analyze" },
+          // `Try again` on a failed read: the stored photo, read afresh.
+          {
+            guard: ({ context }) => isNotNil(context.frontLabelFileId),
+            actions: "startImageSearch",
+            target: "analyze",
+          },
           { target: "wizard" },
         ],
       },

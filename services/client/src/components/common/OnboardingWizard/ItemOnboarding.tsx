@@ -139,6 +139,11 @@ export type ItemOnboardingProps = {
    */
   contextPlace?: { id: string; name: string };
   onClearPlace?: () => void;
+  /**
+   * `?retry=<file id>` (Capture-Place `resume-failed`, `Try again`): read a
+   * failed draft's stored label again, in a new session.
+   */
+  retryFileId?: string;
 };
 
 /**
@@ -351,6 +356,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onClearInto={() => setIntoCleared(true)}
         // A carried photo is the first bottle's; "Snap another" is a new one.
         initialPhoto={run === 0 ? props.initialPhoto : undefined}
+        retryFileId={run === 0 ? props.retryFileId : undefined}
         onRestart={restart}
         strip={strip}
         shotCount={entries.length}
@@ -448,6 +454,7 @@ const ItemOnboardingRun = ({
   contextPlace,
   onClearPlace,
   onClearInto,
+  retryFileId,
 }: ItemOnboardingProps & {
   onRestart: () => void;
   /** The `Into <cellar> ×` chip's ×. */
@@ -492,6 +499,7 @@ const ItemOnboardingRun = ({
         resumeId === undefined
           ? undefined
           : captureDrafts.get(resumeId)?.meta.photo,
+      retryFileId,
       onRestart,
     },
   });
