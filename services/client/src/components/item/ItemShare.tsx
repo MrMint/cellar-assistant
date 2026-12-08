@@ -1,10 +1,42 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
-import { ShareSheet } from "@/components/app/overlays/ShareSheet";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useQuery } from "urql";
+import {
+  type AppIcon,
+  Barcode,
+  CopyLink,
+  Photo,
+  ShareOut,
+} from "@/components/app/icons";
+import { PRESS_CLASS, pressFeedback } from "@/components/app/overlays/press";
+import { QrCode } from "@/components/app/overlays/QrCode";
+import { copyLink, useCanShare } from "@/components/app/overlays/ShareSheet";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { readFragment } from "@/lib/api/graphql";
+import { ItemCorrectionQuery } from "@/lib/api/item-correction";
+import {
+  ItemAttributesFragment,
+  ItemCoreFragment,
+  ItemSummaryQuery,
+} from "@/lib/api/items";
+import { unwrapResult } from "@/lib/api/result";
+import { feedback, HapticOverlay } from "@/lib/feedback";
 import { useShareLink } from "@/lib/share/use-share-link";
+import { cn } from "@/lib/utils";
+import {
+  formatBeerStyle,
+  formatCountry,
+  formatEnum,
+  formatSpiritType,
+  formatWineStyle,
+  formatWineVariety,
+} from "@/utilities/formatters";
+import { displayItemName } from "@/utilities/smart-title-case";
 import { itemShareUrl } from "./adapter";
+import { shownBrandOf } from "./shown-brand";
 
 export type ItemShareProps = {
   itemId: string;
@@ -46,9 +78,143 @@ export function useItemShare({ itemId, itemType, itemName }: ItemShareProps) {
 }
 
 /**
- * The item's Share (L14, L34): F2a's ShareSheet with a real QR code for the
- * item's own page, then Copy link and More ways (the system share sheet,
- * where there is one). "Anyone with the link": the item page is public.
+ * The share card's facts line (Cellars-Bottles `share`): the item's kind
+ * within its type — a wine's variety (else its style), a beer's style — then
+ * its country. Plain words only; blanks are left out.
+ */
+export const shareFacts = (
+  attributes: Readonly<Record<string, unknown>>,
+  country: string | null | undefined,
+): string => {
+  const text = (key: string): string | null => {
+    const value = attributes[key];
+    return typeof value === "string" && value.trim() !== ""
+      ? value.trim()
+      : null;
+  };
+  // Reference values arrive as enums (`ZINFANDEL`, `UNITED_STATES`): read
+  // them the way the item page does.
+  const variety = text("variety");
+  const wineStyle = text("wineStyle");
+  const beerStyle = text("beerStyle");
+  const spiritType = text("spiritType");
+  const other =
+    text("spiritStyle") ??
+    text("sakeType") ??
+    text("roastLevel") ??
+    text("category");
+  const kind =
+    (variety && formatWineVariety(variety)) ??
+    (wineStyle && formatWineStyle(wineStyle)) ??
+    (beerStyle && formatBeerStyle(beerStyle)) ??
+    (spiritType && formatSpiritType(spiritType)) ??
+    (other && formatEnum(other)) ??
+    null;
+  const place = country?.trim()
+    ? (formatCountry(country.trim()) ?? null)
+    : null;
+  return [kind || null, place]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+};
+
+function ShareRow({
+  icon: Icon,
+  label,
+  onSelect,
+}: {
+  icon: AppIcon;
+  label: string;
+  onSelect: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        {...pressFeedback()}
+        onClick={() => {
+          feedback("tick");
+          onSelect();
+        }}
+        className={cn(
+          "t-body relative flex min-h-13 w-full items-center gap-4 rounded-md px-1 text-left text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring",
+          PRESS_CLASS,
+        )}
+      >
+        <Icon aria-hidden className="size-5 shrink-0 text-act-ink" />
+        <span>{label}</span>
+        <HapticOverlay />
+      </button>
+    </li>
+  );
+}
+
+/** What the share card shows: the item as a stranger opening the link sees it. */
+function ShareCard({
+  itemId,
+  itemType,
+  itemName,
+}: {
+  itemId: string;
+  itemType: ApiItemType;
+  itemName: string;
+}) {
+  const [summary] = useQuery({
+    query: ItemSummaryQuery,
+    variables: { itemId, type: itemType },
+  });
+  const [extras] = useQuery({
+    query: ItemCorrectionQuery,
+    variables: { itemId, type: itemType },
+  });
+  const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
+  const core = read.ok ? readFragment(ItemCoreFragment, read.data.data) : null;
+  const attributes = read.ok
+    ? (readFragment(
+        ItemAttributesFragment,
+        read.data.data,
+      ) as unknown as Record<string, unknown>)
+    : {};
+  const brands = unwrapResult(extras.data?.item, "QueryItemSuccess");
+  const maker = brands.ok
+    ? (shownBrandOf(brands.data.data.brands.edges.map((edge) => edge.node))
+        ?.name ?? null)
+    : null;
+  const facts = shareFacts(attributes, core?.country);
+  const average = core?.score?.average ?? null;
+  const count = core?.score?.count ?? 0;
+  const name = core === null ? itemName : displayItemName(core.name);
+  return (
+    <figure
+      data-slot="share-card"
+      aria-label={`Preview: ${name}${maker === null ? "" : `, ${maker}`}`}
+      className="m-0 flex flex-col gap-1 rounded-lg bg-card p-4"
+    >
+      <span className="t-micro text-ink-2">
+        {itemTypeTokens[itemType].label}
+      </span>
+      <span className="t-title wrap-break-word text-ink">{name}</span>
+      {maker !== null && <span className="t-body text-ink-2">{maker}</span>}
+      {facts !== "" && <span className="t-cap text-ink-2">{facts}</span>}
+      {average !== null && count > 0 && (
+        <span className="t-cap tabular text-ink-2">
+          Everyone {average.toFixed(1)} · {count}{" "}
+          {count === 1 ? "rating" : "ratings"}
+        </span>
+      )}
+      <figcaption className="t-micro mt-2 text-ink-3">
+        Cellar Assistant
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
+ * The item's Share (L14, ITM-35, Cellars-Bottles `share` / `share-code`):
+ * "Share · Anyone with the link", a preview of the card the link opens
+ * first, then Copy link, Show code (the QR code in the card's place, and
+ * Show preview back) and More ways (the system share sheet, where there is
+ * one). The URL is the item's own public page.
  */
 export function ItemShareSheet({
   open,
@@ -62,13 +228,61 @@ export function ItemShareSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const origin = useOrigin();
+  const canShare = useCanShare();
+  const [code, setCode] = useState(false);
+  useEffect(() => {
+    if (open) setCode(false);
+  }, [open]);
+  const url = itemShareUrl(origin, itemType, itemId);
   return (
-    <ShareSheet
+    <ResponsiveDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={itemName}
-      subtitle="Share · anyone with the link"
-      url={itemShareUrl(origin, itemType, itemId)}
-    />
+      title="Share"
+      description="Anyone with the link"
+    >
+      <div data-slot="share-sheet" className="flex flex-col gap-4 pb-2">
+        {code ? (
+          <QrCode
+            value={url}
+            label={`QR code for ${itemName}`}
+            className="mx-auto w-54 max-w-full"
+          />
+        ) : (
+          open && (
+            <ShareCard
+              itemId={itemId}
+              itemType={itemType}
+              itemName={itemName}
+            />
+          )
+        )}
+        <ul className="flex flex-col">
+          <ShareRow
+            icon={CopyLink}
+            label="Copy link"
+            onSelect={() => {
+              void copyLink(url);
+            }}
+          />
+          <ShareRow
+            icon={code ? Photo : Barcode}
+            label={code ? "Show preview" : "Show code"}
+            onSelect={() => setCode((shown) => !shown)}
+          />
+          {canShare && (
+            <ShareRow
+              icon={ShareOut}
+              label="More ways"
+              onSelect={() => {
+                navigator.share({ title: itemName, url }).catch(() => {
+                  /* The person closed the system sheet: nothing to say. */
+                });
+              }}
+            />
+          )}
+        </ul>
+      </div>
+    </ResponsiveDialog>
   );
 }

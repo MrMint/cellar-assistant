@@ -35,7 +35,7 @@ export function VisitorBottle({
     <section
       data-testid="visitor-bottle"
       aria-label={thisContainerLabel(itemType)}
-      className="flex flex-col gap-3 rounded-lg border border-edge bg-card p-4"
+      className="flex flex-col gap-3 rounded-lg bg-card p-4"
     >
       <h2 className="t-cap text-ink-2">{thisContainerLabel(itemType)}</h2>
       <div className="relative flex min-h-11 items-center gap-3">

@@ -110,3 +110,204 @@ export const bottleState = (
     level,
   };
 };
+
+/* -------------------------------------------------------------------------- */
+/* The item page's bottle block (RA-14, Cellars-Pour)                          */
+/* -------------------------------------------------------------------------- */
+
+/** The block's noun for one of an item: "bottle", "beer", "bag" (kit). */
+export type BlockNoun = { readonly one: string; readonly many: string };
+
+const NOUNS: Readonly<Record<string, BlockNoun>> = {
+  BEER: { one: "beer", many: "beers" },
+  TEA: { one: "bag", many: "bags" },
+  COFFEE: { one: "bag", many: "bags" },
+};
+const BOTTLE_NOUN: BlockNoun = { one: "bottle", many: "bottles" };
+
+/**
+ * The board's nouns (Cellars-Bottles: "This beer", "1 beer", "No beers";
+ * Cellars-Pour tea: "This bag", "1 bag", ITM-64). Wine, spirit and sake are
+ * bottles.
+ */
+export const blockNoun = (type: string): BlockNoun =>
+  NOUNS[type] ?? BOTTLE_NOUN;
+
+export const countOf = (noun: BlockNoun, count: number): string =>
+  `${count} ${count === 1 ? noun.one : noun.many}`;
+
+/** One of your bottles, as the block reads it. */
+export type BlockBottle = {
+  readonly id: string;
+  readonly cellarId: string;
+  readonly cellarName: string | null;
+  readonly openAt: string | null;
+  readonly emptyAt: string | null;
+  readonly percentageRemaining: number;
+};
+
+/** The one act a row offers, as a ghost button (Round 8 lead corrections). */
+export type RowAct = "open" | "pour" | "putBack" | null;
+
+export type BlockRow = {
+  /** The row's bottles: one, or identical sealed ones in one cellar. */
+  readonly bottles: readonly BlockBottle[];
+  readonly kind: BottleKind;
+  /** "This bottle", "2 bottles". */
+  readonly title: string;
+  /** Which date the sub-line shows: opened, finished, or none (sealed). */
+  readonly date: {
+    readonly label: "Opened" | "Finished";
+    readonly at: string;
+  } | null;
+  /** Sealed rows: "Sealed", or "Sealed · Garage" when cellars differ. */
+  readonly note: string | null;
+  readonly act: RowAct;
+};
+
+export type BlockCellar = {
+  readonly id: string;
+  readonly name: string;
+  /** "1 bottle", "2 beers": this item's count there, never the cellar's. */
+  readonly count: string;
+};
+
+export type BottleBlock = {
+  /** "Sealed", "2 sealed", "70% left", "Finished it?", "Finished", "No beers". */
+  readonly status: string;
+  /** The bottle Check in logs from, and the status speaks for; null = none. */
+  readonly lead: BlockBottle | null;
+  /** The level the read-only gauge shows (an open lead), else null. */
+  readonly level: number | null;
+  /** The lead is open at 0% and not yet finished: ask inline. */
+  readonly asking: boolean;
+  readonly rows: readonly BlockRow[];
+  readonly cellars: readonly BlockCellar[];
+};
+
+/**
+ * The block's model (Cellars-Pour Revision + Round 8; Cellars-Bottles
+ * `open-bottle`, `finish-ask`, `finished`, `many`, `none`), pure so each
+ * state is tested without a DOM.
+ *
+ * - The lead is the first bottle still in the cellar, in the order given
+ *   (the page puts the URL's bottle first, then open before sealed); the
+ *   status is its level alone, one line (W-14, ITM-25), or the sealed count
+ *   when nothing is open ("2 sealed", ITM-32).
+ * - An open lead at 0% asks "Finished it?" in the status (ITM-28), unless
+ *   `notYet` (the person said Not yet).
+ * - Identical sealed bottles in one cellar are one row ("2 bottles"). Open
+ *   and finished bottles are a row each.
+ * - Acts: a sealed row offers Open one only while nothing is open (the board
+ *   draws the second bottle of `open-bottle` without one); an open row
+ *   offers Pour… (none for a single-serve beer, none at 0%); a finished row
+ *   offers Put back (ITM-29).
+ * - The cellar rows count bottles still in each cellar.
+ */
+export const bottleBlock = (
+  type: string,
+  bottles: readonly BlockBottle[],
+  { notYet = false }: { notYet?: boolean } = {},
+): BottleBlock => {
+  const noun = blockNoun(type);
+  const stateOf = (bottle: BlockBottle) => bottleState(bottle, null);
+  const live = bottles.filter((bottle) => stateOf(bottle).kind !== "finished");
+  const open = live.filter((bottle) => stateOf(bottle).kind === "open");
+  const sealed = live.filter((bottle) => stateOf(bottle).kind === "sealed");
+  const lead = open[0] ?? live[0] ?? null;
+  const leadState = lead === null ? null : stateOf(lead);
+  const asking =
+    leadState !== null &&
+    leadState.kind === "open" &&
+    Math.round(leadState.level) === 0 &&
+    !notYet;
+
+  let status: string;
+  if (bottles.length === 0) status = `No ${noun.many}`;
+  else if (lead === null || leadState === null) status = "Finished";
+  else if (asking) status = "Finished it?";
+  else if (leadState.kind === "open")
+    status = `${Math.round(leadState.level)}% left`;
+  else status = sealed.length === 1 ? "Sealed" : `${sealed.length} sealed`;
+
+  const cellarIds = Array.from(new Set(live.map((bottle) => bottle.cellarId)));
+  const severalCellars = cellarIds.length > 1;
+
+  const rows: BlockRow[] = [];
+  const sealedRow = new Map<string, BlockBottle[]>();
+  for (const bottle of bottles) {
+    const state = stateOf(bottle);
+    if (state.kind === "sealed") {
+      const group = sealedRow.get(bottle.cellarId);
+      if (group !== undefined) {
+        group.push(bottle);
+        continue;
+      }
+      const fresh = [bottle];
+      sealedRow.set(bottle.cellarId, fresh);
+      rows.push({
+        bottles: fresh,
+        kind: "sealed",
+        title: "",
+        date: null,
+        note: null,
+        act: null,
+      });
+      continue;
+    }
+    const finished = state.kind === "finished";
+    const at = finished ? bottle.emptyAt : bottle.openAt;
+    rows.push({
+      bottles: [bottle],
+      kind: state.kind,
+      title: `This ${noun.one}`,
+      date:
+        at === null ? null : { label: finished ? "Finished" : "Opened", at },
+      note: null,
+      act: finished
+        ? "putBack"
+        : type === "BEER" || Math.round(state.level) === 0
+          ? null
+          : "pour",
+    });
+  }
+  const filled = rows.map((row): BlockRow => {
+    if (row.kind !== "sealed") return row;
+    const first = row.bottles[0];
+    const count = row.bottles.length;
+    return {
+      ...row,
+      title: count === 1 ? `This ${noun.one}` : countOf(noun, count),
+      note:
+        severalCellars && first?.cellarName
+          ? `Sealed · ${first.cellarName}`
+          : "Sealed",
+      act: open.length === 0 ? "open" : null,
+    };
+  });
+
+  const cellars: BlockCellar[] = cellarIds.map((id) => {
+    const here = live.filter((bottle) => bottle.cellarId === id);
+    return {
+      id,
+      name: here[0]?.cellarName ?? "Your cellar",
+      count: countOf(noun, here.length),
+    };
+  });
+
+  return {
+    status,
+    lead,
+    level:
+      leadState !== null && leadState.kind === "open"
+        ? Math.round(leadState.level)
+        : null,
+    asking,
+    rows: filled,
+    cellars,
+  };
+};
+
+/** The ten-cell gauge's lit cells: 70% → 7; any level above 0 lights one. */
+export const gaugeCells = (level: number): number =>
+  level <= 0 ? 0 : Math.max(1, Math.min(10, Math.round(level / 10)));

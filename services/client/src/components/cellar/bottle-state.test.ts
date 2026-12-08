@@ -1,0 +1,164 @@
+/**
+ * The item page's bottle block (RA-14): the status, the rows and their one
+ * act each, and the cellar rows, state by state as Cellars-Bottles and
+ * Cellars-Pour draw them.
+ */
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+  type BlockBottle,
+  blockNoun,
+  bottleBlock,
+  gaugeCells,
+} from "./bottle-state";
+
+const sealed = (id: string, cellarId = "c-1"): BlockBottle => ({
+  id,
+  cellarId,
+  cellarName: cellarId === "c-1" ? "Home" : "Garage",
+  openAt: null,
+  emptyAt: null,
+  percentageRemaining: 100,
+});
+const opened = (id: string, level = 70): BlockBottle => ({
+  ...sealed(id),
+  openAt: "2026-12-02T18:00:00Z",
+  percentageRemaining: level,
+});
+const finished = (id: string): BlockBottle => ({
+  ...sealed(id),
+  openAt: "2026-11-30T18:00:00Z",
+  emptyAt: "2026-12-01T18:00:00Z",
+  percentageRemaining: 0,
+});
+
+describe("the status line (ITM-25, ITM-32)", () => {
+  test("an open bottle's status is its level alone, never Open · …", () => {
+    const block = bottleBlock("WINE", [opened("b-1"), sealed("b-2")]);
+    assert.equal(block.status, "70% left");
+    assert.equal(block.level, 70);
+    assert.equal(block.lead?.id, "b-1");
+  });
+
+  test("sealed bottles are counted: Sealed, 2 sealed", () => {
+    assert.equal(bottleBlock("WINE", [sealed("b-1")]).status, "Sealed");
+    const two = bottleBlock("WINE", [sealed("b-1"), sealed("b-2")]);
+    assert.equal(two.status, "2 sealed");
+    assert.equal(two.level, null, "no gauge while nothing is open");
+  });
+
+  test("none: No beers, no rows, no cellar rows (ITM-37, ITM-38)", () => {
+    const block = bottleBlock("BEER", []);
+    assert.equal(block.status, "No beers");
+    assert.deepEqual(block.rows, []);
+    assert.deepEqual(block.cellars, []);
+    assert.equal(block.lead, null);
+  });
+
+  test("the finished bottle the URL names does not lead: the live one does", () => {
+    const block = bottleBlock("WINE", [finished("b-9"), opened("b-1")]);
+    assert.equal(block.status, "70% left");
+    assert.equal(block.lead?.id, "b-1");
+  });
+
+  test("only a finished bottle: Finished, nothing to log from", () => {
+    const block = bottleBlock("WINE", [finished("b-9")]);
+    assert.equal(block.status, "Finished");
+    assert.equal(block.lead, null);
+  });
+});
+
+describe("Finished it? (ITM-28)", () => {
+  test("an open lead at 0% asks in the status", () => {
+    const block = bottleBlock("WINE", [opened("b-1", 0), sealed("b-2")]);
+    assert.equal(block.status, "Finished it?");
+    assert.equal(block.asking, true);
+    assert.equal(block.rows[0]?.act, null, "no Pour… at 0%");
+  });
+
+  test("Not yet leaves it at 0% left", () => {
+    const block = bottleBlock("WINE", [opened("b-1", 0)], { notYet: true });
+    assert.equal(block.status, "0% left");
+    assert.equal(block.asking, false);
+  });
+});
+
+describe("rows and their one act (ITM-2, ITM-3, ITM-29)", () => {
+  test("identical sealed bottles share a row, which offers Open one", () => {
+    const block = bottleBlock("WINE", [sealed("b-1"), sealed("b-2")]);
+    assert.equal(block.rows.length, 1);
+    assert.equal(block.rows[0]?.title, "2 bottles");
+    assert.equal(block.rows[0]?.note, "Sealed");
+    assert.equal(block.rows[0]?.act, "open");
+  });
+
+  test("a sealed bottle never offers Pour…", () => {
+    const block = bottleBlock("WINE", [sealed("b-1")]);
+    assert.notEqual(block.rows[0]?.act, "pour");
+  });
+
+  test("with a bottle open, the open row pours and the sealed one waits", () => {
+    const block = bottleBlock("WINE", [opened("b-1"), sealed("b-2")]);
+    assert.deepEqual(
+      block.rows.map((row) => [row.title, row.act]),
+      [
+        ["This bottle", "pour"],
+        ["This bottle", null],
+      ],
+    );
+    assert.equal(block.rows[0]?.date?.label, "Opened");
+  });
+
+  test("an open single-serve beer has no verb: Check in finishes it", () => {
+    const block = bottleBlock("BEER", [opened("b-1")]);
+    assert.equal(block.rows[0]?.title, "This beer");
+    assert.equal(block.rows[0]?.act, null);
+  });
+
+  test("a finished bottle stays as a row with Put back", () => {
+    const block = bottleBlock("WINE", [opened("b-1"), finished("b-9")]);
+    const row = block.rows.find((r) => r.kind === "finished");
+    assert.equal(row?.act, "putBack");
+    assert.equal(row?.date?.label, "Finished");
+  });
+
+  test("sealed bottles in two cellars are two rows that name their cellar", () => {
+    const block = bottleBlock("WINE", [sealed("b-1"), sealed("b-2", "c-2")]);
+    assert.deepEqual(
+      block.rows.map((row) => row.note),
+      ["Sealed · Home", "Sealed · Garage"],
+    );
+  });
+});
+
+describe("cellar rows", () => {
+  test("each cellar counts this item's bottles still in it, in the type's noun", () => {
+    const block = bottleBlock("TEA", [
+      opened("b-1"),
+      sealed("b-2"),
+      sealed("b-3", "c-2"),
+      finished("b-9"),
+    ]);
+    assert.deepEqual(block.cellars, [
+      { id: "c-1", name: "Home", count: "2 bags" },
+      { id: "c-2", name: "Garage", count: "1 bag" },
+    ]);
+  });
+});
+
+describe("nouns (ITM-64)", () => {
+  test("tea is a bag, beer a beer, wine a bottle", () => {
+    assert.equal(blockNoun("TEA").one, "bag");
+    assert.equal(blockNoun("BEER").many, "beers");
+    assert.equal(blockNoun("WINE").one, "bottle");
+  });
+});
+
+describe("the ten-cell gauge", () => {
+  test("70% lights seven; a drop lights one; empty lights none", () => {
+    assert.equal(gaugeCells(70), 7);
+    assert.equal(gaugeCells(3), 1);
+    assert.equal(gaugeCells(0), 0);
+    assert.equal(gaugeCells(100), 10);
+  });
+});

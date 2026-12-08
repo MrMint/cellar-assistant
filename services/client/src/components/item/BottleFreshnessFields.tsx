@@ -1,14 +1,13 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
-import { InsetSection, ListRow } from "@/components/app/Page";
+import { ChevronRight, Home } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import {
-  thisContainerLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
+import { typeWords } from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,26 +18,19 @@ import {
 } from "@/lib/api/cellars";
 import { type ResultOf, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
-import { cn } from "@/lib/utils";
 import {
   draftOf,
   type FreshnessBottle,
   type FreshnessDraft,
   type FreshnessItem,
-  type FreshnessModel,
-  type FreshnessStatus,
-  freshnessModel,
   freshnessPatch,
-  localDay,
 } from "./freshness";
+import { LoadingButton } from "./LoadingButton";
 
 type Data = ResultOf<typeof BottleFreshnessQuery>;
 type BottleItem = NonNullable<
   Extract<NonNullable<Data["cellar"]>, { __typename: "Cellar" }>["item"]
 >["item"];
-
-const FOOTNOTE =
-  "Everything here is optional. Dates and price are yours and stay private.";
 
 /** The item's keys into the shelf-life table (D29), per type. */
 export const freshnessItemOf = (item: BottleItem): FreshnessItem | null => {
@@ -88,291 +80,192 @@ export const freshnessItemOf = (item: BottleItem): FreshnessItem | null => {
   }
 };
 
-const TONE: Record<FreshnessStatus["tone"], string> = {
-  good: "bg-success/15 text-success",
-  soon: "bg-gold/15 text-gold",
-  wait: "bg-sel text-ink-2",
-  past: "bg-danger/10 text-danger",
-};
-
-/** The board's "Drinking window" card. Renders nothing without a window. */
-export function DrinkingWindowCard({ model }: { model: FreshnessModel }) {
-  if (model.heading === null) return null;
-  const { bar, status } = model;
-  return (
-    <InsetSection label="Drinking window" data-slot="drinking-window">
-      <div className="flex flex-col gap-3 px-4 py-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="t-title tabular text-ink">{model.heading}</span>
-          {status !== null && (
-            <span
-              data-tone={status.tone}
-              className={cn(
-                "t-cap text-ink-3 shrink-0 rounded-full px-2.5 py-0.5 font-medium",
-                TONE[status.tone],
-              )}
-            >
-              {status.label}
-            </span>
-          )}
-        </div>
-        {bar !== null && (
-          <div aria-hidden className="flex flex-col gap-1">
-            <div className="relative h-2 rounded-full bg-sel">
-              <div
-                className="absolute inset-y-0 rounded-full bg-success/60"
-                style={{ left: `${bar.start}%`, width: `${bar.width}%` }}
-              />
-              <div
-                data-slot="today-marker"
-                className="absolute -top-1 h-4 w-0.5 rounded-full bg-ink"
-                style={{ left: `${bar.today}%` }}
-              />
-            </div>
-            <div className="t-cap tabular flex justify-between text-ink-3">
-              <span>{bar.axisFrom}</span>
-              <span>Today</span>
-              <span>{bar.axisTo}</span>
-            </div>
-          </div>
-        )}
-        {model.sourceLine !== null && (
-          <p className="t-cap text-ink-2">{model.sourceLine}</p>
-        )}
-      </div>
-    </InsetSection>
-  );
-}
-
-/** The sheet's date fields, in the type's words (W-20). */
+/** The sheet's date fields, in the type's words (W-20): Added, Opened, then
+ * the window (Cellars-Pour `freshness`; Bottled is not on the board). */
 const fieldsFor = (
   type: string,
 ): readonly {
-  key: keyof FreshnessDraft;
+  key: "acquiredOn" | "openedOn" | "drinkFrom" | "drinkUntil";
   label: string;
-  type: "date" | "text";
 }[] => {
   const words = typeWords(type);
   return [
-    { key: "acquiredOn", label: "Bought", type: "date" },
-    { key: "packagedOn", label: words.packaged, type: "date" },
-    { key: "drinkFrom", label: words.windowFrom, type: "date" },
-    { key: "drinkUntil", label: words.windowUntil, type: "date" },
+    { key: "acquiredOn", label: "Added" },
+    { key: "openedOn", label: "Opened" },
+    { key: "drinkFrom", label: words.windowFrom },
+    { key: "drinkUntil", label: words.windowUntil },
   ];
 };
 
-function EditSheet({
-  open,
-  onOpenChange,
+/** The fields, once the bottle has been read. */
+function ThisBottleForm({
   bottle,
   itemType,
   cellarId,
   cellarItemId,
+  cellarName,
+  formId,
+  onSaved,
+  onPending,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   bottle: FreshnessBottle;
   itemType: string;
   cellarId: string;
   cellarItemId: string;
+  cellarName: string | null;
+  formId: string;
+  onSaved: () => void;
+  onPending: (pending: boolean) => void;
 }) {
   const [draft, setDraft] = useState<FreshnessDraft>(() => draftOf(bottle));
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
   const [, update] = useMutation(UpdateCellarItemMutation);
   const set = (key: keyof FreshnessDraft) => (value: string) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
-  const save = () => {
+  const save = async () => {
     const result = freshnessPatch(bottle, draft);
     if (!result.ok) {
       setError(result.error);
       return;
     }
     if (Object.keys(result.patch).length === 0) {
-      onOpenChange(false);
+      onSaved();
       return;
     }
-    startTransition(async () => {
-      setError(null);
-      const response = (
-        await update({ cellarId, cellarItemId, input: result.patch })
-      ).data?.updateCellarItem;
-      const unwrapped = unwrapResult(response, "CellarItem");
-      if (!unwrapped.ok) {
-        setError(unwrapped.error.message);
-        return;
-      }
-      onOpenChange(false);
-    });
+    onPending(true);
+    setError(null);
+    const response = (
+      await update({ cellarId, cellarItemId, input: result.patch })
+    ).data?.updateCellarItem;
+    onPending(false);
+    const unwrapped = unwrapResult(response, "CellarItem");
+    if (!unwrapped.ok) {
+      setError(unwrapped.error.message);
+      return;
+    }
+    onSaved();
   };
 
   return (
-    <BottomSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title={thisContainerLabel(itemType)}
-      footer={
-        // CROSS-LOT form-sheet footer: the quiet way out left, primary right.
-        <div className="flex w-full items-center gap-3">
-          <Button
-            variant="quiet"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="min-w-0 flex-1"
-            onClick={save}
-            disabled={pending}
-            aria-busy={pending || undefined}
-          >
-            Save
-          </Button>
-        </div>
-      }
+    <form
+      id={formId}
+      className="flex flex-col gap-4 px-4 pb-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
     >
-      <form
-        className="flex flex-col gap-4 px-4 pb-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+        {fieldsFor(itemType).map((field) => (
+          <div key={field.key} className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={`fresh-${field.key}`}>{field.label}</Label>
+            <Input
+              id={`fresh-${field.key}`}
+              type="date"
+              value={draft[field.key]}
+              onChange={(e) => set(field.key)(e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+      {/* The cellar row: a door to that shelf (Cellars-Pour `freshness`). */}
+      <Link
+        href={`/cellars/${cellarId}`}
+        underline="none"
+        className="-mx-4 flex min-h-12 items-center gap-3 px-4 py-1 text-ink active:bg-raised"
       >
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-          {fieldsFor(itemType).map((field) => (
-            <div key={field.key} className="flex min-w-0 flex-col gap-1.5">
-              <Label htmlFor={`fresh-${field.key}`}>{field.label}</Label>
-              <Input
-                id={`fresh-${field.key}`}
-                type={field.type}
-                value={draft[field.key]}
-                onChange={(e) => set(field.key)(e.target.value)}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="flex gap-3">
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Label htmlFor="fresh-price">Price</Label>
-            <Input
-              id="fresh-price"
-              inputMode="decimal"
-              value={draft.price}
-              onChange={(e) => set("price")(e.target.value)}
-            />
-          </div>
-          <div className="flex w-28 flex-col gap-1.5">
-            <Label htmlFor="fresh-currency">Currency</Label>
-            <Input
-              id="fresh-currency"
-              maxLength={3}
-              placeholder="EUR"
-              autoCapitalize="characters"
-              value={draft.currency}
-              onChange={(e) => set("currency")(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="fresh-location">Where it lives</Label>
+        <span
+          aria-hidden
+          className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2"
+        >
+          <Home className="size-5" />
+        </span>
+        <span className="t-body min-w-0 flex-1 truncate">
+          In {cellarName ?? "your cellar"}
+        </span>
+        <ChevronRight aria-hidden className="size-5 text-ink-3" />
+      </Link>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="fresh-location">Where it lives</Label>
+        <Input
+          id="fresh-location"
+          maxLength={80}
+          placeholder="Rack B, row 3"
+          value={draft.location}
+          onChange={(e) => set("location")(e.target.value)}
+        />
+      </div>
+      <div className="flex gap-3">
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Label htmlFor="fresh-price">Price</Label>
           <Input
-            id="fresh-location"
-            maxLength={80}
-            placeholder="Rack B, row 3"
-            value={draft.location}
-            onChange={(e) => set("location")(e.target.value)}
+            id="fresh-price"
+            inputMode="decimal"
+            value={draft.price}
+            onChange={(e) => set("price")(e.target.value)}
           />
         </div>
-        {error !== null && (
-          <p role="alert" className="t-cap text-danger">
-            {error}
-          </p>
-        )}
-        <p className="t-cap text-ink-3">Only you see these.</p>
-      </form>
-    </BottomSheet>
-  );
-}
-
-/** The board's "This bottle" list: each row's value, or "Add". */
-export function ThisBottleRows({
-  model,
-  onEdit,
-  itemType = "WINE",
-}: {
-  model: FreshnessModel;
-  onEdit: () => void;
-  /** W-20: "This tin", "This bag". */
-  itemType?: string;
-}) {
-  return (
-    <InsetSection
-      label={thisContainerLabel(itemType)}
-      data-slot="this-bottle"
-      action={
-        <Button size="sm" variant="ghost" className="min-h-11" onClick={onEdit}>
-          Edit
-        </Button>
-      }
-    >
-      {model.rows.map((row) => (
-        <ListRow
-          key={row.field}
-          title={row.label}
-          trailing={
-            row.value === null ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="min-h-11 text-gold"
-                onClick={onEdit}
-                aria-label={`Add ${row.label.toLowerCase()}`}
-              >
-                Add
-              </Button>
-            ) : (
-              <span
-                className={cn(
-                  "t-body tabular",
-                  row.source === "typical" ? "text-ink-3" : "text-ink",
-                )}
-              >
-                {row.value}
-              </span>
-            )
-          }
-        />
-      ))}
-      <p className="t-cap px-4 py-2.5 text-ink-3">{FOOTNOTE}</p>
-    </InsetSection>
+        <div className="flex w-28 flex-col gap-1.5">
+          <Label htmlFor="fresh-currency">Currency</Label>
+          <Input
+            id="fresh-currency"
+            maxLength={3}
+            placeholder="EUR"
+            autoCapitalize="characters"
+            value={draft.currency}
+            onChange={(e) => set("currency")(e.target.value)}
+          />
+        </div>
+      </div>
+      {error !== null && (
+        <p role="alert" className="t-cap text-danger">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 
 /**
- * L02 — the bottle page's freshness: the drinking window (the owner's dates,
- * else "typical for <style>", else nothing) and the bottle's own dates, price
- * and place, editable in one sheet. Fetches its own data, like SeenAtSection.
+ * "This bottle" (Cellars-Pour `freshness`, ITM-74): the sheet a bottle row
+ * opens — Added, Opened, the drinking window, the cellar row, where it
+ * lives and the price, then Cancel and Save. Only what changed is sent.
+ * Reads the bottle when it opens; the block above holds no freshness card
+ * (ITM-26) and no prose.
  */
-export function BottleFreshnessFields({
+export function ThisBottleSheet({
+  open,
+  onOpenChange,
   cellarId,
   cellarItemId,
+  cellarName,
+  itemType,
+  onSaved,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   cellarId: string;
   cellarItemId: string;
+  cellarName: string | null;
+  itemType: string;
+  /** After a save that wrote something: the page re-reads. */
+  onSaved?: () => void;
 }) {
-  const [{ data }] = useQuery({
+  const [{ data, error }] = useQuery({
     query: BottleFreshnessQuery,
     variables: { cellarId, cellarItemId },
+    pause: !open,
   });
-  const [editing, setEditing] = useState(false);
+  const [pending, setPending] = useState(false);
   // A fresh draft each time it opens; the sheet stays mounted to animate out.
   const [opened, setOpened] = useState(0);
-  const edit = () => {
-    setOpened((n) => n + 1);
-    setEditing(true);
-  };
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpened((n) => n + 1);
+  }
+  const formId = `this-bottle-${cellarItemId}`;
   const cellar = data?.cellar?.__typename === "Cellar" ? data.cellar : null;
   const node = cellar?.item ?? null;
   const bottle: FreshnessBottle | null =
@@ -392,25 +285,57 @@ export function BottleFreshnessFields({
             location: f.location ?? null,
           };
         })();
-  const item = node === null ? null : freshnessItemOf(node.item);
-  // The person's own day, not UTC's (CR-12).
-  const today = useMemo(() => localDay(new Date()), []);
-  if (bottle === null || item === null) return null;
-  const model = freshnessModel(bottle, item, today);
+  const noun = blockNoun(itemType);
 
   return (
-    <div data-slot="bottle-freshness" className="flex flex-col gap-6 pt-4">
-      <DrinkingWindowCard model={model} />
-      <ThisBottleRows model={model} onEdit={edit} itemType={item.type} />
-      <EditSheet
-        key={opened}
-        open={editing}
-        onOpenChange={setEditing}
-        bottle={bottle}
-        itemType={item.type}
-        cellarId={cellarId}
-        cellarItemId={cellarItemId}
-      />
-    </div>
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`This ${noun.one}`}
+      footer={
+        // CROSS-LOT form-sheet footer: the quiet way out left, primary right.
+        <div className="flex w-full items-center gap-3">
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <LoadingButton
+            type="submit"
+            form={formId}
+            className="min-w-0 flex-1"
+            loading={pending}
+            disabled={bottle === null}
+          >
+            {pending ? "Saving" : "Save"}
+          </LoadingButton>
+        </div>
+      }
+    >
+      {bottle !== null ? (
+        <ThisBottleForm
+          key={opened}
+          bottle={bottle}
+          itemType={itemType}
+          cellarId={cellarId}
+          cellarItemId={cellarItemId}
+          cellarName={cellarName}
+          formId={formId}
+          onPending={setPending}
+          onSaved={() => {
+            onOpenChange(false);
+            onSaved?.();
+          }}
+        />
+      ) : error !== undefined ? (
+        <p role="alert" className="t-body px-4 pb-4 text-ink-2">
+          Couldn’t load this {noun.one}. Close the sheet and try again.
+        </p>
+      ) : (
+        <div aria-busy className="h-64" />
+      )}
+    </BottomSheet>
   );
 }
