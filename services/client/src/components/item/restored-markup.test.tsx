@@ -257,9 +257,9 @@ describe("ItemPageView (X09: one item page)", () => {
   test("the menu disc, and no bottom ActionBar (Cellars-Bottles)", () => {
     assert.match(html, /<button[^>]*aria-label="More actions"/);
     assert.doesNotMatch(html, /data-testid="item-action-bar"/);
-    // No bottles yet: the card says so, with Add to cellar as its action.
-    assert.match(html, />None in your cellar</);
-    assert.match(html, />Add to cellar</);
+    // No bottles yet: the block says so (RA-14), with Add a bag as its act.
+    assert.match(html, />No bags</);
+    assert.match(html, />Add a bag</);
   });
 
   test("Your rank: Not ranked with Add to a list", () => {
@@ -292,7 +292,7 @@ describe("ItemPageView (X09: one item page)", () => {
 });
 
 describe("Your bottles (X09)", () => {
-  test("each bottle: its cellar, its state, Pour and Log", () => {
+  test("RA-14: the lead's status on one line, one row per bottle, the cellar rows, Check in and no Log", () => {
     const html = page({
       bottles: [
         bottle({
@@ -304,16 +304,15 @@ describe("Your bottles (X09)", () => {
       ],
       bottlesTotal: 2,
     });
-    // W-20: a tea's bottles are tins.
-    assert.match(html, />Your tins</);
-    assert.match(html, />2 tins</);
-    assert.match(html, />Open · 40% left</);
-    assert.match(html, />Sealed</);
-    assert.match(html, /href="\/cellars\/c\/teas\/b1"/);
-    assert.match(html, /aria-label="Steep from Home"/);
-    // The next bottle is open in place: Check in, Pour… and Log….
+    // A tea's bottles are bags (RA-14's nouns).
+    assert.match(html, /aria-label="In your cellar"/);
+    assert.match(html, /data-slot="bottle-status"[^>]*>40% left</);
+    assert.match(html, />Steep…</);
+    // The sealed one can't be opened while another is open.
+    assert.doesNotMatch(html, />Open one</);
+    assert.match(html, /href="\/cellars\/c"/);
     assert.match(html, />Check in</);
-    assert.match(html, /aria-label="Log a drink from Home"/);
+    assert.doesNotMatch(html, />Log…</);
     // Nothing is selected on the item's own URL (the breadcrumbs' own
     // aria-current is the page's, not a bottle's).
     assert.doesNotMatch(html, /aria-current="page"[^>]*>Home</);
@@ -330,35 +329,18 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
     ...over,
   });
 
-  test("yours, sealed: marked, Pour (whose first pour opens it), Mark as opened inline, the photo tile, the hero line", () => {
+  test("yours, sealed: Sealed with Open one, the photo tile, the hero line", () => {
     const html = page({
       selected: selected(),
       bottles: [bottle()],
       parent: "/cellars/c/items",
     });
-    assert.match(html, /aria-current="page"[^>]*>Sealed</);
-    // X03: a sealed bottle is poured (the first pour opens it); opening
-    // without pouring is the quiet "Mark as opened".
-    assert.match(html, /aria-label="Steep from Home"/);
-    assert.match(html, />Mark as opened</);
-    assert.doesNotMatch(html, />Open it!</);
+    // RA-14: a sealed bottle's verb is Open one; no Mark as opened.
+    assert.match(html, /data-slot="bottle-status"[^>]*>Sealed</);
+    assert.match(html, />Open one</);
+    assert.doesNotMatch(html, />Mark as opened</);
     assert.match(html, /<button[^>]*aria-label="Add a photo"/);
     assert.match(html, /This tin · Home · Sealed/);
-  });
-
-  test("the selected bottle leads Your bottles, the rest keep their order", () => {
-    const html = page({
-      selected: selected({ id: "b2", cellarName: "Garage" }),
-      bottles: [
-        bottle({ id: "b1", openAt: "2026-01-01T00:00:00Z" }),
-        bottle({ id: "b2", cellarName: "Garage" }),
-        bottle({ id: "b3", cellarName: "Attic" }),
-      ],
-    });
-    const order = [...html.matchAll(/href="\/cellars\/c\/teas\/(b\d)"/g)].map(
-      (match) => match[1],
-    );
-    assert.deepEqual(order, ["b2", "b1", "b3"]);
   });
 
   test("yours, opened: the level inline", () => {
@@ -371,7 +353,11 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
         bottle({ openAt: "2026-01-01T00:00:00Z", percentageRemaining: 40 }),
       ],
     });
-    assert.match(html, /Remaining: 40%/);
+    assert.match(html, /data-slot="bottle-status"[^>]*>40% left</);
+    assert.match(
+      html,
+      /role="img"[^>]*aria-label="40% left"|aria-label="40% left"[^>]*role="img"/,
+    );
     assert.doesNotMatch(html, />Mark as opened</);
   });
 
@@ -525,7 +511,7 @@ describe("lists the API stops at 100 rows say so (gap #8)", () => {
     });
     assert.match(html, /Showing the first 100 of 140 cellars\./);
     // ITM-54: "Your rank" is one row (the list it reports), not every list.
-    assert.match(html, /Showing the first 1 of 60 tins\./);
+    assert.match(html, /Showing the first 1 of 60 bags\./);
   });
 
   test("a whole list carries no note", () => {

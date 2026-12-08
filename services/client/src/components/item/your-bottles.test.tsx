@@ -1,6 +1,10 @@
 /**
- * X09 "Your bottles": Pour is X03's Pour sheet, and it outlives the row it
- * was opened from.
+ * The item page's bottle block (RA-14): the status on one line with one
+ * Check in, the read-only level, a row per bottle with one act (Open one,
+ * Steep…, Put back), the inline Finished it?, the cellar row, and the This
+ * bottle sheet a row opens.
+ *
+ * X09: Pour is X03's Pour sheet, and it outlives the row it was opened from.
  *
  * The last pour finishes a bottle, which takes it out of `myBottles` (bottles
  * still in the cellar) on the refresh that follows. The sheet must stay
@@ -43,6 +47,8 @@ mock.module("urql", () => ({
         data: {
           updateCellarItem: { __typename: "CellarItem", id: "b-1" },
           checkIn: { __typename: "CheckIn", id: "k-1" },
+          openCellarItem: { __typename: "CellarItem", id: "b-1" },
+          emptyCellarItem: { __typename: "CellarItem", id: "b-1" },
           setCellarItemPercentage: undefined,
           removeItemFromCellar: { __typename: "RemovedCellarItem", id: "b-1" },
         },
@@ -99,7 +105,15 @@ afterEach(async () => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-const open = {
+const open: {
+  id: string;
+  cellarId: string;
+  cellarName: string;
+  openAt: string | null;
+  emptyAt: string | null;
+  percentageRemaining: number;
+  levelBeforeEmpty?: number | null;
+} = {
   id: "b-1",
   cellarId: "c-1",
   cellarName: "Garage",
@@ -131,19 +145,47 @@ const pourSheet = () =>
   [...document.querySelectorAll('[role="dialog"]')].find((el) =>
     /Pour|Steep/.test(el.textContent ?? ""),
   );
+const buttonNamed = (name: string | RegExp) =>
+  [...document.querySelectorAll("button")].find((b) =>
+    typeof name === "string"
+      ? b.textContent?.trim() === name
+      : name.test(b.textContent ?? ""),
+  );
+const status = () =>
+  document.querySelector('[data-slot="bottle-status"]')?.textContent ?? "";
+const click = async (el: HTMLElement | undefined | null) => {
+  assert.ok(el, "nothing to click");
+  await act(async () => {
+    el.click();
+    await settle();
+  });
+};
+
+describe("the block's status and level (RA-14, ITM-25, A11Y-14)", () => {
+  test("an open bottle: its level alone, a read-only ten-cell gauge, no slider", async () => {
+    await render([open]);
+    assert.equal(status(), "60% left");
+    const level = document.querySelector('[data-slot="bottle-level"]');
+    assert.equal(level?.getAttribute("role"), "img");
+    assert.equal(level?.getAttribute("aria-label"), "60% left");
+    assert.equal(document.querySelector('[role="slider"]'), null);
+    // ITM-26: no drinking-window card in the block.
+    assert.equal(document.querySelector('[data-slot="drinking-window"]'), null);
+  });
+
+  test("no heading: the block is named, and has no Your bottles title", async () => {
+    await render([open]);
+    const block = document.querySelector('[data-slot="your-bottles"]');
+    assert.equal(block?.getAttribute("aria-label"), "In your cellar");
+    assert.equal(block?.querySelector("h2"), null);
+  });
+});
 
 describe("Your bottles' Pour (X09 + X03)", () => {
-  test("Pour opens X03's sheet, which outlives the bottle leaving the list", async () => {
+  test("Steep… opens X03's sheet, which outlives the bottle leaving the list", async () => {
     await render([open]);
-    const pour = document.querySelector<HTMLButtonElement>(
-      // W-20: a tea is steeped.
-      'button[aria-label="Steep from Garage"]',
-    );
-    assert.ok(pour, "no Pour button");
-    await act(async () => {
-      pour.click();
-      await settle();
-    });
+    // W-20: a tea is steeped.
+    await click(buttonNamed("Steep…"));
     const sheet = pourSheet();
     assert.ok(sheet, "no Pour sheet");
     // X03's sheet: the glass presets, and the pour button itself.
@@ -153,60 +195,99 @@ describe("Your bottles' Pour (X09 + X03)", () => {
     // The refresh after the last pour finished it no longer lists it.
     await render([]);
     assert.ok(pourSheet(), "the Pour sheet went with the last row");
-    // And no section of bottles is drawn for an empty list.
     assert.equal(document.querySelector('[data-slot="your-bottle"]'), null);
   });
 
-  test("no bottles: no rows, the empty card, and no sheet open", async () => {
+  test("none (ITM-37, ITM-38): No bags, Check in stays, no rows, no sheet open", async () => {
     await render([]);
+    assert.equal(status(), "No bags");
+    assert.ok(buttonNamed("Check in"), "an unowned item keeps Check in");
     assert.equal(document.querySelector('[data-slot="your-bottle"]'), null);
     assert.match(
       document.querySelector('[data-slot="your-bottles-empty"]')?.textContent ??
         "",
-      /None in your cellar/,
+      /Make a cellar/,
     );
     assert.equal(pourSheet(), undefined);
   });
 });
 
-describe("Check in (Cellars-Bottles 03)", () => {
-  test("the next bottle's Check in writes one check-in for it, then a toast with Undo", async () => {
+describe("Check in (ITM-4, O-1)", () => {
+  test("one solid Check in, and no second logging verb", async () => {
     await render([open, { ...open, id: "b-2", openAt: null }]);
     const buttons = [...document.querySelectorAll("button")].filter(
       (b) => b.textContent === "Check in",
     );
-    // One primary on the card: on the next bottle only.
     assert.equal(buttons.length, 1);
-    await act(async () => {
-      buttons[0]?.click();
-      await settle();
+    assert.equal(buttonNamed(/^Log/), undefined, "no Log… beside Check in");
+  });
+
+  test("Check in opens the Check in sheet and writes nothing yet", async () => {
+    await render([open]);
+    await click(buttonNamed("Check in"));
+    assert.ok(document.querySelector('[role="dialog"]'), "no sheet opened");
+    assert.equal(updates.length, 0);
+  });
+});
+
+describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
+  test("two sealed: 2 sealed, one row of 2 bags, Open one opens one with Undo", async () => {
+    const sealed = { ...open, openAt: null, percentageRemaining: 100 };
+    await render([sealed, { ...sealed, id: "b-2" }]);
+    assert.equal(status(), "2 sealed");
+    const rows = document.querySelectorAll('[data-slot="your-bottle"]');
+    assert.equal(rows.length, 1);
+    assert.match(rows[0]?.textContent ?? "", /2 bags/);
+    assert.equal(buttonNamed("Steep…"), undefined, "no Pour on sealed");
+    await click(buttonNamed("Open one"));
+    assert.deepEqual(updates, [{ cellarId: "c-1", cellarItemId: "b-1" }]);
+    assert.deepEqual(toasts, ["Opened Sencha"]);
+  });
+
+  test("a finished bottle stays as a row with Put back, which puts it back", async () => {
+    const finished = {
+      ...open,
+      id: "b-9",
+      emptyAt: "2026-10-02T00:00:00Z",
+      percentageRemaining: 0,
+      levelBeforeEmpty: 40,
+    };
+    await render([finished, open], "b-9");
+    assert.equal(status(), "60% left", "the live bottle leads");
+    await click(buttonNamed("Put back"));
+    assert.deepEqual(updates.at(-1), {
+      cellarId: "c-1",
+      cellarItemId: "b-9",
+      input: { emptyAt: null, percentageRemaining: 40 },
     });
-    assert.equal(updates.length, 1);
-    const sent = updates[0] as { cellarId: string; cellarItemId: string };
-    assert.equal(sent.cellarId, "c-1");
-    assert.equal(sent.cellarItemId, "b-1");
-    assert.deepEqual(toasts, ["Checked in"]);
   });
 
-  test("the header counts only bottles still in the cellar (F-152)", async () => {
-    const countLine = () =>
-      document.querySelector('[data-slot="your-bottles"] h2 + span')
-        ?.textContent ?? "";
-    const finished = { ...open, id: "b-2", emptyAt: "2026-10-02T00:00:00Z" };
-    await render([finished], "b-2");
-    assert.equal(countLine(), "");
-    await render([open, finished], "b-2");
-    assert.equal(countLine(), "1 in Garage");
-  });
-
-  test("a finished bottle offers no Check in", async () => {
-    await render([{ ...open, emptyAt: "2026-10-02T00:00:00Z" }]);
-    assert.equal(
-      [...document.querySelectorAll("button")].some(
-        (b) => b.textContent === "Check in",
-      ),
-      false,
+  test("the cellar row counts this item there and opens that shelf", async () => {
+    await render([open, { ...open, id: "b-2", openAt: null }]);
+    const cellar = document.querySelector<HTMLAnchorElement>(
+      '[data-slot="bottle-cellar"]',
     );
+    assert.equal(cellar?.getAttribute("href"), "/cellars/c-1");
+    assert.match(cellar?.textContent ?? "", /Garage.*2 bags/);
+  });
+});
+
+describe("Finished it? in the block (ITM-28)", () => {
+  const empty = { ...open, percentageRemaining: 0 };
+
+  test("at 0%: the status asks, Check in steps aside; Not yet leaves it at 0%", async () => {
+    await render([empty]);
+    assert.equal(status(), "Finished it?");
+    assert.equal(buttonNamed("Check in"), undefined);
+    await click(buttonNamed("Not yet"));
+    assert.equal(status(), "0% left");
+    assert.equal(updates.length, 0);
+  });
+
+  test("Finished finishes that bottle, with Undo", async () => {
+    await render([empty]);
+    await click(buttonNamed("Finished"));
+    assert.deepEqual(updates, [{ cellarId: "c-1", cellarItemId: "b-1" }]);
   });
 });
 
@@ -246,54 +327,39 @@ const typeInto = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-describe("the selected bottle's freshness (L02)", () => {
-  test("its window, labelled typical, and its rows with Add", async () => {
-    queryData = sealedRed;
-    await render([{ ...open, openAt: null }], "b-1");
-    const card = document.querySelector('[data-slot="drinking-window"]');
-    assert.ok(card, "no drinking window");
-    assert.match(card.textContent ?? "", /2022 – 2030/);
-    assert.match(card.textContent ?? "", /typical for red wine/);
-    const rows = document.querySelector('[data-slot="this-bottle"]');
-    assert.match(rows?.textContent ?? "", /BoughtJan 10(, 2026)?Bottled/);
-    assert.ok(document.querySelector('button[aria-label="Add price"]'));
-    assert.match(rows?.textContent ?? "", /stay private/);
-  });
+describe("This bottle (ITM-74)", () => {
+  const rowButton = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-slot="your-bottle"] button[aria-haspopup="dialog"]',
+    );
 
-  test("an unselected bottle draws none", async () => {
+  test("the row opens the sheet: Added, Opened, the window, the cellar row", async () => {
     queryData = sealedRed;
-    await render([open]);
+    await render([{ ...open, openAt: null }]);
+    await click(rowButton());
+    const sheet = document.querySelector('[role="dialog"]');
+    assert.match(sheet?.textContent ?? "", /This bag/);
+    for (const label of ["Added", "Opened", "Best from", "Best by"]) {
+      assert.match(sheet?.textContent ?? "", new RegExp(label));
+    }
+    assert.match(sheet?.textContent ?? "", /In Garage/);
     assert.equal(
-      document.querySelector('[data-slot="bottle-freshness"]'),
-      null,
+      (document.querySelector("#fresh-acquiredOn") as HTMLInputElement).value,
+      "2026-01-10",
     );
   });
 
-  test("Edit saves only what changed", async () => {
+  test("Save sends only what changed", async () => {
     queryData = sealedRed;
-    await render([{ ...open, openAt: null }], "b-1");
-    const add = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Add where it lives"]',
-    );
-    assert.ok(add);
-    await act(async () => {
-      add.click();
-      await settle();
-    });
+    await render([{ ...open, openAt: null }]);
+    await click(rowButton());
     const where = document.querySelector<HTMLInputElement>("#fresh-location");
     assert.ok(where, "no sheet");
     await act(async () => {
       typeInto(where, "Rack B");
       await settle();
     });
-    const save = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "Save",
-    );
-    assert.ok(save);
-    await act(async () => {
-      save.click();
-      await settle();
-    });
+    await click(buttonNamed("Save"));
     assert.deepEqual(updates, [
       { cellarId: "c-1", cellarItemId: "b-1", input: { location: "Rack B" } },
     ]);
@@ -326,6 +392,40 @@ describe("Delete this bottle (Cellars-Bottles 22)", () => {
     });
     assert.deepEqual(updates.at(-1), { cellarId: "c-1", cellarItemId: "b-1" });
     assert.deepEqual(toasts, ["Bottle deleted"]);
+  });
+});
+
+describe("Delete confirm sub-line (ITM-34)", () => {
+  const sublineText = async (createdAt?: string): Promise<string | null> => {
+    const { deleteSubline } = await import("./DeleteBottleDialog");
+    await act(async () => {
+      root.render(
+        <p>
+          {deleteSubline({
+            openAt: null,
+            emptyAt: null,
+            percentageRemaining: 100,
+            createdAt,
+          })}
+        </p>,
+      );
+      await settle();
+    });
+    return container.textContent;
+  };
+
+  test("the state and the day it was added, with the year when not this year", async () => {
+    const thisYear = new Date().getFullYear();
+    assert.equal(
+      await sublineText(new Date(2025, 9, 9, 12).toISOString()),
+      "Sealed · Oct 9, 2025",
+    );
+    assert.equal(
+      await sublineText(new Date(thisYear, 1, 3, 12).toISOString()),
+      "Sealed · Feb 3",
+    );
+    // No date read: the state alone, never a blank fact.
+    assert.equal(await sublineText(), "Sealed");
   });
 });
 

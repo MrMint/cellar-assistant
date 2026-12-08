@@ -63,7 +63,40 @@ describe("itemMenu (Cellars-Pour's menu, CROSS-LOT)", () => {
   });
 });
 
+describe("Add photo (ITM-96)", () => {
+  const base = {
+    addLabel: "Add to Home",
+    editHref: "/x/edit",
+    ownedBottle: true,
+    canMove: false,
+    canRemoveRating: false,
+  };
+  test("holding a bottle: Add photo after Share, before Edit details (the board's order)", () => {
+    assert.deepEqual(actions(itemMenu({ ...base, canAddPhoto: true })), [
+      "list",
+      "add",
+      "share",
+      "photo",
+      "edit",
+      "delete",
+    ]);
+  });
+  test("no bottle of it: no Add photo", () => {
+    assert.ok(!actions(itemMenu(base)).includes("photo"));
+  });
+});
+
 describe("addLabel", () => {
+  test("several cellars on a bottle's page: names the page's cellar (ITM-19)", () => {
+    const two = [
+      { id: "a", name: "Home Cellar" },
+      { id: "b", name: "Garage" },
+    ];
+    assert.equal(addLabel(two, 2, "b"), "Add another to Garage");
+    assert.equal(addLabel(two, 0, "a"), "Add to Home Cellar");
+    // A page cellar you cannot add to names nothing.
+    assert.equal(addLabel(two, 1, "zzz"), "Add another bottle");
+  });
   test("names the one cellar, and says another when you hold one", () => {
     assert.equal(addLabel([{ id: "c", name: "Home" }], 0), "Add to Home");
     assert.equal(

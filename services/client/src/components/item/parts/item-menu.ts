@@ -2,8 +2,11 @@
  * What the item page's menu disc holds (Cellars-Pour's menu, CROSS-LOT "Item
  * ⋯ menu"). A plain module so the rules are testable without a sheet:
  *
- * - **Add to a list**, the **add** ("Add another to Home") and **Share** for
- *   everyone; the add is left out when you have no cellar to add to.
+ * - **Add to a list**, the **add** ("Add another to Home Cellar") and
+ *   **Share** for everyone; the add is left out when you have no cellar to
+ *   add to.
+ * - **Add photo** when you hold a bottle of it (Cellars-Bottles `menu`,
+ *   ITM-96: the photo of your bottle is asked for here, not after an add).
  * - **Move to another cellar** for your own bottle on its URL, when you have
  *   another cellar (MC-move, L13).
  * - **Edit details** for the item's creator (D7): `updateItem` refuses anyone
@@ -16,6 +19,7 @@ export type ItemMenuAction =
   | "list"
   | "add"
   | "share"
+  | "photo"
   | "move"
   | "edit"
   | "delete"
@@ -29,15 +33,23 @@ export type ItemMenuEntry = {
   destructive?: true;
 };
 
-/** The add's words: the one cellar by name, or the plain verb for several. */
+/**
+ * The add's words: the cellar it will open on by name — the page's own, or
+ * the only one — else the plain verb for several (Cellars-Bottles `menu`:
+ * "Add another to Home Cellar").
+ */
 export function addLabel(
   cellars: readonly { id: string; name: string }[],
   held: number,
+  pageCellarId?: string | null,
 ): string | null {
   const [only, ...rest] = cellars;
   if (only === undefined) return null;
-  if (rest.length === 0) {
-    return held > 0 ? `Add another to ${only.name}` : `Add to ${only.name}`;
+  const named =
+    cellars.find((cellar) => cellar.id === pageCellarId) ??
+    (rest.length === 0 ? only : undefined);
+  if (named !== undefined) {
+    return held > 0 ? `Add another to ${named.name}` : `Add to ${named.name}`;
   }
   return held > 0 ? "Add another bottle" : "Add to cellar";
 }
@@ -48,6 +60,7 @@ export function itemMenu({
   ownedBottle,
   canMove,
   canRemoveRating,
+  canAddPhoto = false,
 }: {
   addLabel: string | null;
   editHref: string | null;
@@ -56,10 +69,13 @@ export function itemMenu({
   /** You have a cellar other than the bottle's. */
   canMove: boolean;
   canRemoveRating: boolean;
+  /** You hold a bottle of it: a private photo of yours. */
+  canAddPhoto?: boolean;
 }): ItemMenuEntry[] {
   const entries: ItemMenuEntry[] = [{ action: "list", label: "Add to a list" }];
   if (add !== null) entries.push({ action: "add", label: add });
   entries.push({ action: "share", label: "Share" });
+  if (canAddPhoto) entries.push({ action: "photo", label: "Add photo" });
   if (ownedBottle && canMove) {
     entries.push({ action: "move", label: "Move to another cellar" });
   }

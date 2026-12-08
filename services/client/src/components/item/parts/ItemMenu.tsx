@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useMutation } from "urql";
+import { useClient, useMutation } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import {
   Add,
@@ -10,6 +10,7 @@ import {
   Delete,
   Edit,
   Lists,
+  Photo,
   ShareOut,
   Star,
 } from "@/components/app/icons";
@@ -20,15 +21,20 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import type { TierListEntityType } from "@/components/tier-list/constants";
 import { UpdateCellarItemMutation } from "@/lib/api/cellars";
+import { UploadRejectedError, uploadFile } from "@/lib/api/files";
 import {
   AddItemReviewMutation,
+  AttachItemImageMutation,
   DeleteItemReviewMutation,
 } from "@/lib/api/items";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { AddPhotoModal } from "../AddPhoto";
 import { AddToCellarSheet } from "../AddToCellarActions";
 import { bottleHref } from "../adapter";
 import { DeleteBottleDialog } from "../DeleteBottleDialog";
+import { ItemEditSheet } from "../ItemForm";
 import { ItemShareSheet } from "../ItemShare";
 import { addLabel, type ItemMenuAction, itemMenu } from "./item-menu";
 import {
@@ -45,6 +51,7 @@ const ICON = {
   list: Lists,
   add: Add,
   share: ShareOut,
+  photo: Photo,
   move: Cellar,
   edit: Edit,
   delete: Delete,
@@ -59,6 +66,8 @@ export type MenuBottle = {
   openAt: string | null;
   emptyAt: string | null;
   percentageRemaining: number;
+  /** When it was added: the delete confirm's "Sealed · Oct 9, 2025" (ITM-34). */
+  createdAt?: string | null;
 };
 
 export type ItemMenuProps = {
@@ -67,8 +76,17 @@ export type ItemMenuProps = {
   itemId: string;
   itemType: ApiItemType;
   itemName: string;
-  /** The creator's edit page (D7), or null. */
+  /**
+   * The creator's edit page (D7), or null. Non-null offers Edit details,
+   * which opens the "Edit item" sheet over the page (D24); the route stays
+   * for a cold load.
+   */
   editHref: string | null;
+  /**
+   * The cellar the page is in, when no bottle is selected (a pane opened from
+   * a shelf): the add opens on it (ITM-14). A selected bottle's cellar wins.
+   */
+  cellarId?: string | null;
   /** Your cellars (and co-owned) that "Add" and "Move" may use. */
   addableCellars: readonly MoveTarget[];
   /** How many of your bottles of it the page holds. */
@@ -137,6 +155,7 @@ export function ItemMenu({
   held,
   selected,
   myReview,
+  cellarId = null,
 }: ItemMenuProps) {
   const refreshAfterWrite = useRefreshAfterWrite();
   const navigate = useNavigate();
@@ -145,18 +164,54 @@ export function ItemMenu({
   const [, deleteReview] = useMutation(DeleteItemReviewMutation);
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateBottle] = useMutation(UpdateCellarItemMutation);
+  const [, attachImage] = useMutation(AttachItemImageMutation);
+  const client = useClient();
 
   const ownedBottle = selected?.isOwner === true;
   const ownsBottle = held > 0 || ownedBottle;
   const targets =
     selected === null ? [] : moveTargets(addableCellars, selected.cellarId);
+  const pageCellarId = selected?.cellarId ?? cellarId;
   const entries = itemMenu({
-    addLabel: addLabel(addableCellars, held),
+    addLabel: addLabel(addableCellars, held, pageCellarId),
     editHref,
     ownedBottle,
     canMove: targets.length > 0,
     canRemoveRating: canRemoveMyRating({ myReview, ownsBottle }),
+    canAddPhoto: ownsBottle,
   });
+
+  /**
+   * Add photo (ITM-96): a photo of your bottle — its label or a receipt —
+   * kept as a private image of the item (CR-8): it is yours, and not the
+   * item's display image. A failure stays in the camera sheet.
+   */
+  const savePhoto = async (image: File) => {
+    let fileId: string;
+    try {
+      fileId = await uploadFile(client, image, "item-image");
+    } catch (cause) {
+      if (cause instanceof UploadRejectedError) {
+        throw new Error(cause.failure.message);
+      }
+      throw cause;
+    }
+    const attached = unwrapResult(
+      (
+        await attachImage({
+          itemId,
+          type: itemType,
+          // Never on the item's public gallery.
+          input: { fileId, isPublic: false },
+        })
+      ).data?.attachItemImage,
+      "ItemImage",
+    );
+    if (!attached.ok) throw new Error(attached.error.message);
+    setSheet(null);
+    refreshAfterWrite();
+    notify("Photo saved to your photos", { tone: "success" });
+  };
 
   const removeRating = async () => {
     const result = await removeMyRating(
@@ -223,9 +278,6 @@ export function ItemMenu({
 
   const run = (action: ItemMenuAction) => {
     switch (action) {
-      case "edit":
-        if (editHref !== null) navigate.push(editHref);
-        return;
       case "removeRating":
         void removeRating();
         return;
@@ -279,7 +331,22 @@ export function ItemMenu({
         itemId={itemId}
         itemType={itemType}
         cellars={[...addableCellars]}
+        cellarId={pageCellarId}
       />
+      <AddPhotoModal
+        open={sheet === "photo"}
+        onClose={() => setSheet(null)}
+        onCapture={savePhoto}
+        title="Photo of this bottle"
+      />
+      {editHref !== null && (
+        <ItemEditSheet
+          open={sheet === "edit"}
+          onOpenChange={close}
+          itemId={itemId}
+          type={itemType}
+        />
+      )}
       <AddToTierListModal
         open={sheet === "list"}
         onClose={() => setSheet(null)}
