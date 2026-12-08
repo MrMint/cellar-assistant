@@ -1,5 +1,5 @@
 /**
- * The "Log a drink" sheet's state, as pure functions (X02).
+ * The Check in sheet's state, as pure functions (X02).
  *
  * Kept out of the component so every rule here is a unit test rather than a
  * click: what a tag becomes, which suggestions are still worth showing, what

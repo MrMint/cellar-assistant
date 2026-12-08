@@ -139,7 +139,7 @@ export function YourLog({
   const rows = connection?.edges.map((edge) => drinkLogRow(edge.node)) ?? [];
   const total = connection?.totalCount ?? rows.length;
 
-  // X09: on the item page one "Log a drink" sheet serves the whole page —
+  // X09: on the item page one Check in sheet serves the whole page —
   // the ActionBar, the bottle rows and this section — and says when a log
   // landed, so this list re-reads whichever of them wrote it.
   const actions = useItemActions();

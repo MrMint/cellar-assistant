@@ -1,5 +1,5 @@
 /**
- * The "Log a drink" sheet's rules (X02), without a browser: what a tag
+ * The Check in sheet's rules (X02), without a browser: what a tag
  * becomes, when a note is worth asking about, which suggestions still show,
  * what `logDrink` / `updateDrinkLog` are sent, and how an entry reads.
  */
