@@ -50,10 +50,13 @@ import {
 } from "../lib/boards-seed.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import {
+  NO_CELLAR_VIEWER,
   normalizeReviewNotes,
   type RidgeMode,
+  seedCheckDetailsGuess,
   seedDiscoverLists,
   seedListPhotos,
+  seedNoCellarViewer,
   seedReadyInsights,
   setRidgeBottle,
 } from "../lib/seed-5b.ts";
@@ -64,7 +67,10 @@ const ME = "test@test.com";
 export const stage = {
   name: "recast",
   line: "on top of scale: an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan",
-  users: [{ key: "me", email: ME }],
+  users: [
+    { key: "me", email: ME },
+    { key: NO_CELLAR_VIEWER.key, email: NO_CELLAR_VIEWER.email },
+  ],
 } as const satisfies StageInfo;
 
 /** What this stage makes, by stable key; tests read it. */
@@ -435,6 +441,12 @@ async function main(): Promise<void> {
   console.log(`[recast] list photos: ${(await seedListPhotos(ME)).join(", ")}`);
   console.log(`[recast] Discover lists: ${await seedDiscoverLists(ME)}`);
   console.log(`[recast] ready insights: ${await seedReadyInsights(ME)}`);
+  console.log(
+    `[recast] check-details guess: ${await seedCheckDetailsGuess(ME)} style`,
+  );
+  console.log(
+    `[recast] no-cellar viewer: deleted ${await seedNoCellarViewer()} starter cellar(s)`,
+  );
 }
 
 if (import.meta.main) await runStage("recast", main);

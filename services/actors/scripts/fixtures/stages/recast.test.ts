@@ -18,7 +18,10 @@ describe("stage recast", () => {
     expect(resolveRuns("drafts-waiting").map((r) => r.stage)).not.toContain(
       "recast",
     );
-    expect(stage.users).toEqual([{ key: "me", email: "test@test.com" }]);
+    expect(stage.users).toEqual([
+      { key: "me", email: "test@test.com" },
+      { key: "newcomer", email: "nell.newcomer@demo.test" },
+    ]);
   });
 
   it("makes a closed, a rejected and an addressless place, three different ones", () => {

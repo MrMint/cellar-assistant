@@ -48,6 +48,10 @@
 //   api hold | api fail    every GraphQL query the browser sends waits unanswered (loading) or
 //                          answers 503 (error); the page reloads. Mutations pass (H5-19)
 //   network offline        the browser goes offline where it stands, no reload (H5-19)
+//   storage <key> = <value>  localStorage[key] = value (placeholders filled), then the page
+//                          reloads: state the app keeps per browser, like the last cellar (H5-82)
+//   cookie <name> = <value>  a cookie on the app's origin (placeholders filled), then the page
+//                          reloads: e.g. `user_location = <lat>,<lng>`, a position the map saved
 //
 // Top level, beside `steps`: `fixtureClock`, an ISO local date-time (default
 // 2026-12-02T18:00:00, the boards' day, L13). `board-shot routes` sets the `ca-fixture-now` cookie
@@ -118,6 +122,8 @@ export const SETUP_VERBS = [
   "ai",
   "api",
   "network",
+  "storage",
+  "cookie",
 ] as const;
 
 /** Fettle's health-only verbs: an entry using one is an error naming it (L13). */
@@ -245,6 +251,13 @@ export function setupProblem(action: unknown): string | null {
       return rest.trim() === "offline"
         ? null
         : `setup "${action}": network takes offline`;
+    case "storage":
+    case "cookie": {
+      const { label: key } = parseAction(action);
+      if (value === undefined || key === "")
+        return `setup "${action}": write ${verb} <${verb === "cookie" ? "name" : "key"}> = <value>`;
+      return placeholderProblem(value);
+    }
     default:
       return null;
   }
