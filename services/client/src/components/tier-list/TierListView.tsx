@@ -127,6 +127,7 @@ import {
 import { type BoardParts, STATIC_BOARD_PARTS } from "./board-parts";
 import { BAND_LABELS, BANDS, entryNoun } from "./constants";
 import { undoToastOptions } from "./history";
+import { keepRowInView } from "./keep-in-view";
 import type { TierListItemDisplay } from "./types";
 import { UnratedBandSheet } from "./UnratedBandSheet";
 
@@ -1509,6 +1510,13 @@ export function TierListView({
     setPickedId((current) => (current === id ? null : id));
   }, []);
 
+  // F-214 (V3-5): wherever a move, its Undo or a pick leaves the picked
+  // row, it stays in sight: under the band head, over the dock.
+  useLayoutEffect(() => {
+    if (pickedId === null || bandMap === null) return;
+    keepRowInView(pickedId);
+  }, [pickedId, bandMap]);
+
   // ---------------------------------------------------------------------------
   // What is drawn
   // ---------------------------------------------------------------------------
@@ -1798,7 +1806,13 @@ export function TierListView({
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
-        <div ref={boardRef} data-slot="tier-board" className="flex gap-1">
+        {/* F-214: no rows as the browser's scroll anchor, so a reordered
+            row never drags the view with it; keepRowInView scrolls. */}
+        <div
+          ref={boardRef}
+          data-slot="tier-board"
+          className="flex gap-1 [overflow-anchor:none]"
+        >
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             {sections.map((section) =>
               // Bands never collapse; under a filter, only bands with rows.

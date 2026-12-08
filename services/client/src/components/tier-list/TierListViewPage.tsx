@@ -128,6 +128,9 @@ const GROUP_CHIPS = 6;
 /** A pull this far past the top reveals the search (LST-6). */
 const PULL_TO_SEARCH_PX = 56;
 
+/** The compact bar's height: an AppBar (44px) and its hairline (F-215). */
+const COMPACT_BAR_PX = 45;
+
 /** The orders the Arrange sheet offers for a list of this type. */
 const ordersFor = (listType: string): readonly BoardOrder[] =>
   listType === "place" ? ["rank", "near", "city", "crowd"] : ["rank", "crowd"];
@@ -578,9 +581,22 @@ export function TierListViewPage({
   useEffect(() => {
     const title = titleRef.current;
     if (title === null || typeof IntersectionObserver === "undefined") return;
+    // F-215 (V3-6): measured against the scroller, less the compact bar's
+    // own height, so the bar folds in only once the title has slid under
+    // it. Against the viewport less 64px, a title at rest (16–54px) already
+    // counted as gone and the bar drew over it on every open. A title not
+    // laid out yet (zero height, mid route transition) is not folded.
     const observer = new IntersectionObserver(
-      ([entry]) => setFolded(entry !== undefined && !entry.isIntersecting),
-      { rootMargin: "-64px 0px 0px 0px" },
+      ([entry]) =>
+        setFolded(
+          entry !== undefined &&
+            !entry.isIntersecting &&
+            entry.boundingClientRect.height > 0,
+        ),
+      {
+        root: title.closest<HTMLElement>("[data-app-scroller]"),
+        rootMargin: `-${COMPACT_BAR_PX}px 0px 0px 0px`,
+      },
     );
     observer.observe(title);
     return () => observer.disconnect();
