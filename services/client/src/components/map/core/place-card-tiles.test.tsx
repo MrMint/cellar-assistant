@@ -12,7 +12,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { PlaceLookExtra } = await import("./PlaceQuickLook");
+const { PlaceLookExtra, PlaceQuickCard } = await import("./PlaceQuickLook");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -43,11 +43,88 @@ const extra = (
       place={place}
       origin={null}
       rank={null}
-      href="/places/p1"
       viewer={viewer}
       onChanged={() => {}}
+      onAddToList={() => {}}
     />,
   );
+
+const ranked = {
+  rank: 3,
+  band: 4 as const,
+  listId: "l1",
+  listName: "Bars",
+  of: 12,
+};
+
+const card = (rank: typeof ranked | null) =>
+  render(
+    <PlaceQuickCard
+      place={place}
+      origin={null}
+      rank={rank}
+      viewer={{ isFavorite: false, isVisited: false, wantToTry: false }}
+      href="/places/p1"
+      position={2}
+      total={5}
+      onStep={() => {}}
+      onClose={() => {}}
+      onChanged={() => {}}
+      onAddToList={() => {}}
+    />,
+  );
+
+/** The `data-variant` of the element whose text is `label`. */
+const variantOf = (html: string, label: string): string | null =>
+  html.match(
+    new RegExp(
+      `data-variant="([a-z]+)"[^>]*>(?:(?!</(?:a|button)>)[\\s\\S])*${label}`,
+    ),
+  )?.[1] ?? null;
+
+describe("the map's quick card (Map board place, F-180)", () => {
+  test("a bottom card over the live map: no modal, no scrim", () => {
+    const html = card(null);
+    assert.match(html, /data-slot="place-quick-card"/);
+    assert.match(html, /aria-modal="false"/);
+    assert.match(html, /fixed inset-x-0 bottom-/);
+    assert.doesNotMatch(html, /backdrop-blur|bg-scrim/);
+  });
+
+  test("the pager, the counter and Close; the name row opens the page", () => {
+    const html = card(null);
+    assert.match(html, /aria-label="Previous place"/);
+    assert.match(html, /aria-label="Next place"/);
+    assert.match(html, />2 of 5</);
+    assert.match(html, /aria-label="Close"/);
+    assert.match(
+      html,
+      /href="\/places\/p1"[^>]*aria-label="Open Corner Taproom"|aria-label="Open Corner Taproom"[^>]*href="\/places\/p1"/,
+    );
+  });
+
+  test("ranked and away: Directions is the one solid", () => {
+    const html = card(ranked);
+    assert.equal(variantOf(html, "Directions"), "default");
+    assert.equal(html.match(/data-variant="default"/g)?.length, 1);
+  });
+
+  test("not ranked: a solid Add to a list opens the picker, Directions outlined", () => {
+    const html = card(null);
+    assert.match(
+      html,
+      /<button[^>]*aria-haspopup="dialog"[^>]*data-variant="default"[^>]*>Add to a list<\/button>|<button[^>]*data-variant="default"[^>]*aria-haspopup="dialog"[^>]*>Add to a list<\/button>/,
+    );
+    // It is a button that opens the list picker, not a link to the page.
+    assert.doesNotMatch(html, /<a[^>]*>Add to a list</);
+    assert.equal(variantOf(html, "Directions"), "outline");
+  });
+
+  test("the tiles' labels are the board's micro size, so Want to try fits", () => {
+    const html = card(null);
+    assert.match(html, /class="t-micro[^"]*"[^>]*>[\s\S]*?Want to try/);
+  });
+});
 
 /** The labels of the card's action tiles, in slot order. */
 const tiles = (html: string): string[] => {

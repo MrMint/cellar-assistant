@@ -464,7 +464,7 @@ function ActionTile({
       aria-describedby={disabledWhy ?? lockedWhy}
       onClick={disabled || locked ? undefined : onPress}
       className={cn(
-        "t-cap flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border-2 border-edge-2 px-1 py-2 text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100",
+        "t-micro flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border-2 border-edge-2 px-1 py-2 text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100",
         on === true && "border-ink bg-sel",
         disabled && "cursor-not-allowed opacity-50 active:scale-100",
       )}

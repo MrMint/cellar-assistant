@@ -1,29 +1,38 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery } from "urql";
-import { Directions, ICON_STROKE } from "@/components/app/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Close,
+  Directions,
+  ICON_STROKE,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import {
-  QuickLook,
-  type QuickLookItem,
-} from "@/components/app/overlays/QuickLook";
+import { useOverlayLayer } from "@/components/app/overlays/layers";
+import { counterLabel, stepLabels } from "@/components/app/overlays/QuickLook";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
+import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { AddToTierListModal } from "../../tier-list/AddToTierListModal";
 import { usePlaceRanks } from "../hooks/usePlaceRanks";
 import {
   type PlaceInteractionPatch,
   usePlaceToggles,
 } from "../hooks/usePlaceToggles";
 import { PlaceAddPhotoDialog, usePlacePhotos } from "../places/PlacePhotos";
-import {
-  PlaceActionsRow,
-  placePrimary,
-  rankLine,
-} from "../places/PlaceSections";
+import { PlaceActionsRow, rankLine } from "../places/PlaceSections";
 import { PlaceCardQuery, RecordPlaceInteractionMutation } from "../queries";
 import type { PlaceResult, UserLocation } from "../types";
 import {
@@ -46,16 +55,14 @@ export function fromYouWords(meters: number | null): string | null {
  * tile, the band and "of 113 · <list>" (O-2), the list being the one the map
  * came from when it holds the place (H-29, H-30: read per place and list,
  * never from a card cached for another list); not ranked, "Not ranked" and
- * "Add to a list", which opens the place's page where the list picker is.
+ * a solid "Add to a list" that opens the list picker over the map (F-180).
  */
 function Verdict({
   rank,
-  addHref,
-  addSolid,
+  onAddToList,
 }: {
   rank: PlaceRank | null;
-  addHref: string;
-  addSolid: boolean;
+  onAddToList: () => void;
 }) {
   if (rank?.band) {
     return (
@@ -82,14 +89,33 @@ function Verdict({
   return (
     <div
       data-slot="quick-verdict"
-      className="flex min-h-14 items-center justify-between gap-3"
+      className="flex min-h-11 items-center justify-between gap-3"
     >
       <span className="t-body text-ink-2">Not ranked</span>
-      <Button asChild variant={addSolid ? "default" : "outline"}>
-        <Link href={addHref}>Add to a list</Link>
+      <Button
+        type="button"
+        aria-haspopup="dialog"
+        className="px-5"
+        onClick={onAddToList}
+      >
+        Add to a list
       </Button>
     </div>
   );
+}
+
+/**
+ * The card's one solid (Map board `place`, D10): "Add to a list" on a place
+ * not ranked yet, else Directions, unless you are at the door (under 50 m).
+ */
+export function quickCardDirectionsSolid({
+  ranked,
+  distanceMeters,
+}: {
+  ranked: boolean;
+  distanceMeters: number | null;
+}): boolean {
+  return ranked && !(distanceMeters !== null && distanceMeters < 50);
 }
 
 /** The viewer's half of the card the four tiles read (F-149). */
@@ -184,32 +210,30 @@ export function PlaceLookExtra({
   place,
   origin,
   rank,
-  href,
   viewer,
   onChanged,
+  onAddToList,
 }: {
   place: PlaceResult;
   origin: UserLocation | null;
   rank: PlaceRank | null;
-  href: string;
   /** The card's viewer half once it has answered for this place. */
   viewer: PlaceCardViewer | null;
   onChanged: () => void;
+  onAddToList: () => void;
 }) {
   const directions = directionsOf(place);
-  const primary = placePrimary({
+  const solid = quickCardDirectionsSolid({
     ranked: Boolean(rank?.band),
-    closed: false,
     distanceMeters: distanceTo(place, origin),
-    review: place.review_status ?? "APPROVED",
   });
   return (
-    <div className="mt-2 flex flex-col gap-3">
-      <Verdict rank={rank} addHref={href} addSolid={primary === "add"} />
+    <div className="flex flex-col gap-3">
+      <Verdict rank={rank} onAddToList={onAddToList} />
       {/* One order on card and page: verdict, then Directions, full width. */}
       <Button
         asChild
-        variant={primary === "directions" ? "default" : "outline"}
+        variant={solid ? "default" : "outline"}
         className="w-full"
       >
         <a href={directions.href} target="_blank" rel="noopener noreferrer">
@@ -300,47 +324,185 @@ export function PlaceQuickLook({
   );
   const placeIds = useMemo(() => places.map((place) => place.id), [places]);
   const ranks = usePlaceRanks({ placeIds, fromListId, active: open });
-  const items: QuickLookItem[] = useMemo(
-    () =>
-      places
-        .map((row) => withCard(row, card))
-        .map((place) => {
-          const away = distanceTo(place, origin);
-          return {
-            id: place.id,
-            title: place.name,
-            // "Cocktail bar · 118 King St · 502 m"
-            meta: [
-              categoryWords(place.primary_category),
-              place.street_address,
-              away === null ? null : distanceWords(away),
-            ]
-              .filter(Boolean)
-              .join(" · "),
-            extra: (
-              <PlaceLookExtra
-                place={place}
-                origin={origin}
-                rank={ranks.get(place.id) ?? null}
-                href={hrefFor(place)}
-                viewer={card?.id === place.id ? card : null}
-                onChanged={onChanged}
-              />
-            ),
-            href: hrefFor(place),
-          };
-        }),
-    [places, card, origin, hrefFor, ranks, onChanged],
-  );
+  const [listOpen, setListOpen] = useState(false);
+  const row = places[shown];
+  const showing = open && row !== undefined;
+  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  // Escape and Back close the card; a sheet opened from it closes first.
+  useOverlayLayer(showing, close, { escape: true });
+  const cardRef = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  // Focus moves into the card when it opens and back to the pin's opener
+  // when it closes; the map behind stays live (no scrim, no focus trap).
+  useEffect(() => {
+    if (!showing) return;
+    const active = document.activeElement;
+    opener.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+    cardRef.current?.focus({ preventScroll: true });
+    return () => {
+      const back = opener.current;
+      opener.current = null;
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    };
+  }, [showing]);
+  if (row === undefined) return null;
+  const place = withCard(row, card);
   return (
-    <QuickLook
-      open={open && items.length > 0}
-      onOpenChange={onOpenChange}
-      items={items}
-      index={shown}
-      onIndexChange={onIndexChange}
-      stepNoun="place"
-      openQuiet
-    />
+    <>
+      {showing && (
+        <PlaceQuickCard
+          ref={cardRef}
+          place={place}
+          origin={origin}
+          rank={ranks.get(place.id) ?? null}
+          viewer={card?.id === place.id ? card : null}
+          href={hrefFor(place)}
+          position={shown + 1}
+          total={places.length}
+          onStep={(by) => {
+            const next = shown + by;
+            if (next < 0 || next >= places.length) return;
+            feedback("tick");
+            onIndexChange(next);
+          }}
+          onClose={close}
+          onChanged={onChanged}
+          onAddToList={() => setListOpen(true)}
+        />
+      )}
+      <AddToTierListModal
+        open={listOpen}
+        onClose={() => {
+          setListOpen(false);
+          onChanged();
+        }}
+        entityId={place.id}
+        entityType="place"
+        entityName={place.name}
+      />
+    </>
   );
 }
+
+/** The card's pager and Close: 44 px outlined squares (Map board `.qc-a`). */
+const STEP_CLASS =
+  "relative flex size-11 shrink-0 items-center justify-center rounded-md border border-edge-2 text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 [&_svg]:size-6";
+
+/**
+ * Map board `place` (`.qc` in the dock, F-180): the place's card docked at
+ * the bottom over the live map, above the tab bar. Top to bottom: the pager
+ * ("2 of 14", Previous place / Next place) and Close; the name and its line,
+ * the whole row opening the place's page (FR-14); the verdict with its "Add
+ * to a list"; Directions; the four action tiles. Not modal: no scrim, the
+ * map behind still pans and its pins still answer a tap.
+ */
+export const PlaceQuickCard = forwardRef<
+  HTMLElement,
+  {
+    place: PlaceResult;
+    origin: UserLocation | null;
+    rank: PlaceRank | null;
+    viewer: PlaceCardViewer | null;
+    href: string;
+    position: number;
+    total: number;
+    onStep: (by: -1 | 1) => void;
+    onClose: () => void;
+    onChanged: () => void;
+    onAddToList: () => void;
+  }
+>(function PlaceQuickCard(
+  {
+    place,
+    origin,
+    rank,
+    viewer,
+    href,
+    position,
+    total,
+    onStep,
+    onClose,
+    onChanged,
+    onAddToList,
+  },
+  ref,
+) {
+  const labels = stepLabels("place");
+  const away = distanceTo(place, origin);
+  // "Cocktail bar · 118 King St · 502 m"
+  const meta = [
+    categoryWords(place.primary_category),
+    place.street_address,
+    away === null ? null : distanceWords(away),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <section
+      ref={ref}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="false"
+      aria-label={place.name}
+      data-slot="place-quick-card"
+      className="fixed inset-x-0 bottom-[calc(var(--ca-tabbar-h)+env(safe-area-inset-bottom))] z-40 flex max-h-[70dvh] flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-2xl border-edge border-t bg-surface-1 px-5 pt-3 pb-4 text-ink shadow-dlg outline-none"
+    >
+      <div className="flex h-11 shrink-0 items-center gap-2">
+        <button
+          type="button"
+          aria-label={labels.previous}
+          disabled={position <= 1}
+          onClick={() => onStep(-1)}
+          className={STEP_CLASS}
+        >
+          <ChevronLeft aria-hidden />
+        </button>
+        <span data-slot="quick-counter" className="t-cap tabular text-ink-2">
+          {counterLabel(position, total)}
+        </span>
+        <button
+          type="button"
+          aria-label={labels.next}
+          disabled={position >= total}
+          onClick={() => onStep(1)}
+          className={STEP_CLASS}
+        >
+          <ChevronRight aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          // FR-1: the board's bare X keeps its outline here.
+          className={cn(STEP_CLASS, "ml-auto")}
+        >
+          <Close aria-hidden />
+        </button>
+      </div>
+      <Link
+        href={href}
+        underline="none"
+        aria-label={`Open ${place.name}`}
+        data-slot="quick-open"
+        className="flex min-h-11 items-center gap-2 rounded-md text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 className="t-title m-0 line-clamp-2">{place.name}</h2>
+          {meta !== "" && (
+            <span className="t-cap truncate text-ink-2">{meta}</span>
+          )}
+        </span>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-glyph" />
+      </Link>
+      <PlaceLookExtra
+        place={place}
+        origin={origin}
+        rank={rank}
+        viewer={viewer}
+        onChanged={onChanged}
+        onAddToList={onAddToList}
+      />
+    </section>
+  );
+});
