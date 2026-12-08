@@ -6,7 +6,7 @@ Fettle's `tools/review-harness/` and `tools/board-manifest.ts` (node-red-config)
 names its Fettle source in its first line.
 
 It runs as TypeScript source under Node 26 (`.nvmrc`), with no build step. Playwright is pinned to
-1.65.1. Don't run `playwright install` at another version, because the browser cache is shared by
+1.65.2. Don't run `playwright install` at another version, because the browser cache is shared by
 every worktree.
 
 ## The manifest
