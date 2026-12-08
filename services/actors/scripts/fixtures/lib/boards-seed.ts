@@ -474,6 +474,62 @@ export async function seedVisitedUnranked(email: string): Promise<string[]> {
   return VISITED_UNRANKED.map((p) => p.name);
 }
 
+/**
+ * Social-Lists add-place-saved (F-168): an approved place `me` has never touched (not visited,
+ * saved or ranked), so its page offers Want to try. A friend adds it, so it is on the map and in
+ * the cast through their visit.
+ */
+export const UNVISITED_PLACE = {
+  key: "place:bluestem-untouched",
+  by: "test2@test.com",
+  name: "Bluestem Wine Bar",
+  categories: ["wine_bar"],
+  street: "731 Williamson St",
+  postcode: "53703",
+  lat: 43.0786,
+  lng: -89.3712,
+} as const;
+
+/** UNVISITED_PLACE made (once) by its friend and approved; throws if `me` has touched it. */
+export async function seedUnvisitedPlace(email: string): Promise<string> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const p = UNVISITED_PLACE;
+  const id = fixtureId(p.key);
+  if (!(await exists(sql`select 1 from places where id = ${id}::uuid`)))
+    await run(
+      p.by,
+      CREATE_VISITED_PLACE,
+      {
+        input: {
+          placeId: id,
+          name: p.name,
+          categories: p.categories,
+          location: { lat: p.lat, lng: p.lng },
+          streetAddress: p.street,
+          locality: "Madison",
+          region: "WI",
+          postcode: p.postcode,
+          countryCode: "US",
+        },
+      },
+      "CreatePlacePayload",
+    );
+  await db().execute(sql`
+    update places
+       set review_status = 'approved', reviewed_at = coalesce(reviewed_at, now()), updated_at = now()
+     where id = ${id}::uuid and review_status is distinct from 'approved'
+  `);
+  const touched = await exists(sql`
+    select 1 from user_place_interactions
+     where place_id = ${id}::uuid and user_id = ${me}::uuid
+    union all
+    select 1 from tier_list_items i join tier_lists l on l.id = i.tier_list_id
+     where i.place_id = ${id}::uuid and l.created_by_id = ${me}::uuid
+  `);
+  if (touched) throw new Error(`${p.name} must be untouched by ${email}`);
+  return p.name;
+}
+
 /** H-31: one Ridge bottle in `me`'s Home Cellar opened on the fixture day, 100% left. */
 export async function seedOpenedBottle(email: string): Promise<string> {
   const me = await userIdFor(email, "run `bun run dev:seed` first");

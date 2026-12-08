@@ -1170,7 +1170,7 @@
       "step": "recipe-draft",
       "route": "/recipes/{recipe:Espresso Martini}",
       "viewport": "phone",
-      "fixture": "full",
+      "fixture": "recipe-draft",
       "owner": "E1",
       "setup": ["tap More actions", "tap Share"]
     },
@@ -1179,7 +1179,7 @@
       "step": "recipe-private",
       "route": "/recipes/{recipe:Espresso Martini}",
       "viewport": "phone",
-      "fixture": "full",
+      "fixture": "recipe-private",
       "owner": "E1",
       "setup": ["tap More actions", "tap Share"]
     },
@@ -2167,7 +2167,7 @@
     {
       "board": "Social-Lists",
       "step": "add-place-saved",
-      "route": "/places/{place:Tamarack Taproom}",
+      "route": "/places/{place:Bluestem Wine Bar}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",

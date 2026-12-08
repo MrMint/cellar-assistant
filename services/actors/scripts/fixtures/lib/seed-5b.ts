@@ -294,6 +294,42 @@ export async function setRidgeBottle(
   return `${OPENED_BOTTLE.wine}: ${mode}`;
 }
 
+/* ── A recipe's share states (F-168) ────────────────────────────────────────────────── */
+
+/**
+ * Cellars-Bottles' `recipe-draft` and `recipe-private` share the published recipe's page, so each
+ * gets its own fixture that turns the one recipe into that state, leaving `full` as the other
+ * boards draw it. A draft is AI output its author has not reviewed (private first, D22); the API
+ * cannot make a published recipe a draft again, so both are written to the row.
+ */
+export const RECIPE_STATE_RECIPE = "Espresso Martini";
+export const RECIPE_FIXTURES = ["recipe-draft", "recipe-private"] as const;
+export type RecipeMode = (typeof RECIPE_FIXTURES)[number];
+export const RECIPE_MODES = {
+  "recipe-draft": { privacy: "PRIVATE", isDraft: true },
+  "recipe-private": { privacy: "PRIVATE", isDraft: false },
+} as const satisfies Record<
+  RecipeMode,
+  { privacy: "PRIVATE"; isDraft: boolean }
+>;
+
+/** `email`'s Espresso Martini as `mode` says; throws when they have no such recipe. */
+export async function setRecipeState(
+  email: string,
+  mode: RecipeMode,
+): Promise<string> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const { privacy, isDraft } = RECIPE_MODES[mode];
+  const hit = await db().execute<{ id: string }>(sql`
+    update recipes set privacy = ${privacy}, is_draft = ${isDraft}
+     where created_by_id = ${me}::uuid and name = ${RECIPE_STATE_RECIPE}
+    returning id
+  `);
+  if (hit.rows.length === 0)
+    throw new Error(`${email} has no recipe named ${RECIPE_STATE_RECIPE}`);
+  return `${RECIPE_STATE_RECIPE}: ${mode}`;
+}
+
 /* ── Discover lists (H5-70) ─────────────────────────────────────────────────────────── */
 
 /** Discover pages six at a time, so seven lists make its `Show more in Discover`. */

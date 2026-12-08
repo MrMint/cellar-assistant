@@ -7,7 +7,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { FRIENDSHIPS, RECIPES, USERS } from "../../demo-seed-data.ts";
+import {
+  FAVORITES,
+  FRIENDSHIPS,
+  RECIPES,
+  USERS,
+} from "../../demo-seed-data.ts";
 import { LABELLED } from "../corpus/labelled.ts";
 import { EXTRA_USERS } from "../corpus/words.ts";
 import { resolveRuns } from "../registry.ts";
@@ -21,6 +26,9 @@ import {
   PHOTO_COUNT,
   PHOTO_TINTS,
   READY_INSIGHTS,
+  RECIPE_FIXTURES,
+  RECIPE_MODES,
+  RECIPE_STATE_RECIPE,
   RIDGE_FIXTURES,
   RIDGE_MODES,
   tintedPng,
@@ -101,7 +109,7 @@ describe("Ridge's bottle", () => {
       expect(recastMode(runs.at(-1)?.args ?? [])).toBe(mode);
     }
     expect(() => recastMode(["--only", "ridge-full"])).toThrow(
-      /takes unfriend, befriend, ridge-open, ridge-empty, ridge-sealed, ridge-guess/,
+      /takes unfriend, befriend, ridge-open, ridge-empty, ridge-sealed, ridge-guess, recipe-draft, recipe-private/,
     );
   });
 
@@ -114,6 +122,68 @@ describe("Ridge's bottle", () => {
     const all = main.slice(main.indexOf('if (mode !== "all")'));
     const fullRun = all.slice(all.indexOf("return;\n  }") + 1);
     expect(fullRun).not.toMatch(/seedOpenedBottle|seedAiGuess|setRidgeBottle/);
+  });
+});
+
+describe("favourites (H5-99)", () => {
+  it("gives test@test.com the four pin-favorites draws, written oldest first", () => {
+    expect(FAVORITES.me).toEqual([
+      "w_ridge",
+      "b_dupont",
+      "s_lagavulin",
+      "c_kochere",
+    ]);
+  });
+});
+
+describe("a recipe's share states (F-168)", () => {
+  it("turns test@test.com's own published Espresso Martini, which full leaves public", () => {
+    const r = RECIPES.find((x) => x.name === RECIPE_STATE_RECIPE);
+    expect(r?.owner).toBe("me");
+    expect(r?.privacy).toBe("PUBLIC");
+  });
+
+  it("makes a private draft, or a private published recipe", () => {
+    expect(RECIPE_MODES["recipe-draft"]).toEqual({
+      privacy: "PRIVATE",
+      isDraft: true,
+    });
+    expect(RECIPE_MODES["recipe-private"]).toEqual({
+      privacy: "PRIVATE",
+      isDraft: false,
+    });
+  });
+
+  it("is a fixture on top of full, each a recast --only mode that full never runs", () => {
+    for (const mode of RECIPE_FIXTURES) {
+      const runs = resolveRuns(mode);
+      expect(runs.map((r) => r.stage)).toEqual([
+        "demo",
+        "scale",
+        "recast",
+        "recast",
+      ]);
+      expect(recastMode(runs.at(-1)?.args ?? [])).toBe(mode);
+    }
+    const src = readFileSync(
+      fileURLToPath(new URL("../stages/recast.ts", import.meta.url)),
+      "utf8",
+    );
+    const main = src.slice(src.indexOf("async function main()"));
+    const fullRun = main.slice(main.indexOf("const me = await userIdFor"));
+    expect(fullRun).not.toMatch(/setRecipeState/);
+  });
+
+  it("writes only the named recipe of the signed-in author", () => {
+    const src = readFileSync(
+      fileURLToPath(new URL("./seed-5b.ts", import.meta.url)),
+      "utf8",
+    );
+    const fn = src.slice(src.indexOf("async function setRecipeState"));
+    const update = fn.slice(0, fn.indexOf("returning id"));
+    expect(update).toMatch(
+      /where created_by_id = \$\{me\}::uuid and name = \$\{RECIPE_STATE_RECIPE\}/,
+    );
   });
 });
 
