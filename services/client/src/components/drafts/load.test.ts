@@ -72,5 +72,7 @@ describe("loadNeedsDetails", () => {
     assert.equal(load.count, 30);
     assert.equal(load.failed, false);
     assert.equal(load.drafts[0]?.reason, "UNFINISHED");
+    // The status line's "when" (J-8).
+    assert.equal(load.drafts[0]?.updatedAt, "2026-11-27T00:00:00Z");
   });
 });

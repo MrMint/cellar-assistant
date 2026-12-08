@@ -11,17 +11,18 @@ import { REQUIRED_ITEM_ATTRIBUTES } from "@cellar-assistant/contracts/items";
 import { buildSchema, type DocumentNode, Kind, validate } from "graphql";
 import { queryCostRule } from "../../../../api/src/limits.ts";
 import {
-  bottlesLine,
-  chipWord,
   confirmInput,
+  countLine,
   type Draft,
   finishPlan,
+  hasEdits,
+  kindOf,
   kindSpec,
-  needCounts,
   needsOf,
+  orderRows,
   restoreInput,
   rowOf,
-  STRENGTH_KEY,
+  whenLabel,
 } from "./needs";
 import * as queries from "./queries";
 
@@ -65,51 +66,30 @@ const COFFEE: Draft = {
   imageId: null,
 };
 
-describe("needs", () => {
-  test("the seed's wines: what each misses, in the row's words", () => {
-    const garnacha = rowOf(GARNACHA);
-    assert.deepEqual(garnacha.needs, ["style", "strength", "vintage"]);
-    assert.equal(garnacha.needLine, "Needs style, strength and vintage");
-    assert.equal(garnacha.detail, "Demo Valley Cellars");
-
-    const rose = rowOf(ROSE);
-    assert.deepEqual(rose.needs, ["maker", "strength", "vintage"]);
-    assert.equal(rose.needLine, "Needs winery, strength and vintage");
-    assert.match(rose.detail, /Ros/);
+describe("needs: only what blocks landing (RA-11)", () => {
+  test("a wine needs its style and vintage answer; maker and strength never queue", () => {
+    assert.deepEqual(rowOf(GARNACHA).needs, ["style", "vintage"]);
+    assert.deepEqual(rowOf(ROSE).needs, ["vintage"]);
   });
 
-  test("coffee and tea need origin, never strength or vintage", () => {
-    const row = rowOf(COFFEE);
-    assert.deepEqual(row.needs, ["maker", "origin"]);
-    assert.equal(row.needLine, "Needs roaster and origin");
-    assert.deepEqual(
-      needsOf("TEA", { name: "x", brandName: "y" }, "UNANSWERED"),
-      ["style", "origin"],
-    );
+  test("a named coffee, tea, beer or sake needs nothing: it can land", () => {
+    assert.deepEqual(rowOf(COFFEE).needs, []);
+    for (const type of ["TEA", "BEER", "SAKE"] as const) {
+      assert.deepEqual(needsOf(type, { name: "x" }, "UNANSWERED"), []);
+    }
+    assert.deepEqual(needsOf("SPIRIT", { name: "x" }, "UNANSWERED"), ["style"]);
   });
 
-  test("a beer is never asked for a vintage", () => {
-    assert.deepEqual(
-      needsOf(
-        "BEER",
-        {
-          name: "x",
-          brandName: "y",
-          attributes: { style: "IPA", [STRENGTH_KEY]: 6 },
-        },
-        "UNANSWERED",
-      ),
-      [],
-    );
-  });
-
-  test("a draft without a name is still a row", () => {
+  test("a draft without a name is still a row, titled by its kind", () => {
     const row = rowOf({ ...COFFEE, draftFields: {}, displayName: null });
-    assert.equal(row.title, "Unnamed coffee");
-    assert.equal(row.needs[0], "name");
+    assert.equal(row.title, "New coffee");
+    assert.deepEqual(row.needs, ["name"]);
+    assert.equal(row.kind, "what");
+    assert.equal(row.status, "What is it?");
+    assert.equal(row.verb, "Finish");
   });
 
-  test("the server's floor is inside the needs: no needs left means it confirms", () => {
+  test("the needs are exactly the server's floor: none left means it confirms", () => {
     for (const type of [
       "WINE",
       "BEER",
@@ -119,66 +99,132 @@ describe("needs", () => {
       "TEA",
     ] as const) {
       const spec = kindSpec(type);
-      for (const required of REQUIRED_ITEM_ATTRIBUTES[type]) {
+      const required = REQUIRED_ITEM_ATTRIBUTES[type].map((r) => r.field);
+      assert.equal(
+        spec.styleRequired,
+        required.includes(spec.style.key),
+        `${type}: style is a need exactly when the server requires it`,
+      );
+      // A wine's vintage answer is checked beside the list
+      // (`requireItemAttributes`: a year, or null for NV).
+      assert.equal(spec.vintage, type === "WINE", type);
+      for (const field of required) {
         assert.ok(
-          required.field === spec.style.key || required.field === STRENGTH_KEY,
-          `${type}.${required.field} is a need`,
+          field === spec.style.key || field === "vintage",
+          `${type}.${field} is a need`,
         );
       }
     }
   });
+});
 
-  test("chip counts: the chips' fixed order whatever the counts, zeros hidden (F-22)", () => {
-    const rows = [GARNACHA, ROSE, COFFEE].map(rowOf);
-    // Name, Maker, Style, Strength, Origin, Vintage: a save that changes a
-    // count never moves a chip.
-    assert.deepEqual(needCounts(rows), [
-      { need: "maker", count: 2 },
-      { need: "style", count: 1 },
-      { need: "strength", count: 2 },
-      { need: "origin", count: 1 },
-      { need: "vintage", count: 2 },
-    ]);
-    assert.equal(bottlesLine(1), "1 bottle");
-    assert.equal(bottlesLine(50), "50 bottles");
+describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
+  test("each reason reads as the board's status", () => {
+    assert.equal(kindOf("WHICH_ONE", []), "which");
+    assert.equal(kindOf("FAILED_PHOTO", ["name"]), "failed");
+    assert.equal(kindOf("UNKNOWN_KIND", []), "what");
+    assert.equal(kindOf("UNFINISHED", ["name"]), "what");
+    assert.equal(kindOf("UNFINISHED", ["vintage"]), "new");
+    assert.equal(kindOf(null, []), "new");
+  });
+
+  test("a New row that can land says Add new; one that cannot says Finish", () => {
+    const coffee = rowOf({ ...COFFEE, reason: "UNFINISHED" });
+    assert.equal(coffee.status, "New");
+    assert.equal(coffee.verb, "Add new");
+    const rose = rowOf({ ...ROSE, reason: "UNFINISHED" });
+    assert.equal(rose.status, "New");
+    assert.equal(rose.verb, "Finish");
+  });
+
+  test("a failed photo is titled by what went wrong, and retakes", () => {
+    const row = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
+    assert.equal(row.title, "Too blurry to read");
+    assert.equal(row.status, "Failed");
+    assert.equal(row.verb, "Retake");
+    assert.equal(row.detail, "");
+  });
+
+  test("the meta line is style · maker; a name read but unconfirmed is in question", () => {
+    assert.match(rowOf(ROSE).detail, /^Ros/);
+    assert.equal(rowOf(GARNACHA).detail, "Demo Valley Cellars");
+    assert.equal(rowOf(GARNACHA).nameInQuestion, false);
+    assert.equal(rowOf(COFFEE).nameInQuestion, true);
+  });
+
+  test("order: Which one?, then drafts newest first, then failed (W-8: stable)", () => {
+    const rows = [
+      rowOf({ ...ROSE, id: "a", reason: "FAILED_PHOTO" }),
+      rowOf({ ...COFFEE, id: "b", reason: "UNFINISHED" }),
+      rowOf({ ...GARNACHA, id: "c", reason: "WHICH_ONE" }),
+      rowOf({ ...COFFEE, id: "d", reason: "UNKNOWN_KIND" }),
+    ];
+    assert.deepEqual(
+      orderRows(rows).map((row) => row.draft.id),
+      ["c", "b", "d", "a"],
+    );
+  });
+
+  test("the count line, and when", () => {
+    assert.equal(countLine(5, 1), "5 to finish · 1 reading");
+    assert.equal(countLine(1, 0), "1 to finish");
+    const now = new Date(Date.UTC(2026, 11, 7, 15)).getTime();
+    assert.equal(
+      whenLabel(new Date(Date.UTC(2026, 11, 7, 1)).toISOString(), now),
+      "Today",
+    );
+    assert.equal(
+      whenLabel(new Date(Date.UTC(2026, 11, 6, 23)).toISOString(), now),
+      "Yesterday",
+    );
+    assert.equal(
+      whenLabel(new Date(Date.UTC(2026, 11, 5, 9)).toISOString(), now),
+      "2 days ago",
+    );
+    assert.equal(
+      whenLabel(new Date(Date.UTC(2026, 10, 24)).toISOString(), now),
+      "Nov 24",
+    );
+    assert.equal(
+      whenLabel(new Date(Date.UTC(2025, 10, 24)).toISOString(), now),
+      "Nov 24, 2025",
+    );
+    assert.equal(whenLabel(null, now), "Today");
   });
 });
 
 describe("finishPlan", () => {
-  test("filling one need of several keeps the draft listed", () => {
-    const plan = finishPlan(ROSE, { maker: "Demo Valley Cellars" });
+  test("a style without the vintage keeps the wine waiting", () => {
+    const plan = finishPlan(GARNACHA, { style: "RED" });
     assert.equal(plan.complete, false);
-    assert.deepEqual(plan.needs, ["strength", "vintage"]);
-    assert.equal(plan.save.fields.brandName, "Demo Valley Cellars");
-    assert.ok(plan.save.confirmedFields.includes("brandName"));
+    assert.deepEqual(plan.needs, ["vintage"]);
+    assert.ok(plan.save.confirmedFields.includes("style"));
   });
 
   test("filling every need completes it; NV is an explicit null vintage", () => {
-    const plan = finishPlan(ROSE, {
-      maker: "Demo Valley Cellars",
-      strength: 12.5,
-      vintage: "NV",
-    });
+    const plan = finishPlan(ROSE, { vintage: "NV" });
     assert.equal(plan.complete, true);
     assert.equal(plan.save.vintageAnswer, "NON_VINTAGE");
     const input = confirmInput(plan);
     assert.equal(input.name, "Dockside Rosé");
     assert.equal(input.attributes.vintage, null);
-    assert.equal(input.attributes[STRENGTH_KEY], 12.5);
   });
 
-  test("blank edits change nothing and confirm nothing", () => {
-    const plan = finishPlan(COFFEE, { maker: "  ", origin: "" });
+  test("blank edits change nothing, confirm nothing, and are not edits", () => {
+    const plan = finishPlan(COFFEE, { name: "  ", style: "" });
     assert.deepEqual(plan.save.fields, COFFEE.draftFields);
     assert.deepEqual(plan.save.confirmedFields, []);
+    assert.equal(hasEdits({ name: "  ", style: "" }), false);
+    assert.equal(hasEdits({ vintage: "NV" }), true);
+  });
+
+  test("an accepted name is marked confirmed", () => {
+    const plan = finishPlan(COFFEE, { name: "Morning Field" });
+    assert.deepEqual(plan.save.confirmedFields, ["name"]);
   });
 
   test("writes stay on the draft's own cellar: the save names it, the confirm names none", () => {
-    const plan = finishPlan(GARNACHA, {
-      style: "RED",
-      strength: 14,
-      vintage: 2019,
-    });
+    const plan = finishPlan(GARNACHA, { style: "RED", vintage: 2019 });
     assert.equal(plan.save.cellarId, "c-home");
     assert.equal(plan.complete, true);
     const input = confirmInput(plan) as Record<string, unknown>;
@@ -233,13 +279,4 @@ describe("drafts documents stay under the API's row limit", () => {
       );
     });
   }
-});
-
-describe("chipWord: the kind's own word for the Maker chip", () => {
-  test("rows of one kind use that kind's word; mixed kinds keep Maker", () => {
-    assert.equal(chipWord("maker", [rowOf(GARNACHA), rowOf(ROSE)]), "Winery");
-    assert.equal(chipWord("maker", [rowOf(COFFEE)]), "Roaster");
-    assert.equal(chipWord("maker", [rowOf(GARNACHA), rowOf(COFFEE)]), "Maker");
-    assert.equal(chipWord("style", [rowOf(GARNACHA)]), "Style");
-  });
 });

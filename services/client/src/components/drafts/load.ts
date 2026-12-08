@@ -68,6 +68,7 @@ export async function loadNeedsDetails(
       imageId: node.imageId ?? null,
       imageUrl: node.imageUrl ?? null,
       reason: node.toFinishReason ?? null,
+      updatedAt: node.updatedAt,
     })),
     endCursor: page.data.pageInfo.hasNextPage
       ? (page.data.pageInfo.endCursor ?? null)
