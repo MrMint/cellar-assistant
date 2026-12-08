@@ -30,7 +30,7 @@ type Row = {
   answer?: Record<string, unknown> | null;
 };
 
-const norm = (s: unknown): string =>
+export const norm = (s: unknown): string =>
   String(s ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -38,9 +38,9 @@ const norm = (s: unknown): string =>
     .replace(/[^a-z0-9.]+/g, " ")
     .trim();
 
-const filled = (v: unknown) => v !== undefined && v !== null && v !== "";
+export const filled = (v: unknown) => v !== undefined && v !== null && v !== "";
 
-const get = (
+export const get = (
   a: Record<string, unknown>,
   type: ItemType,
   f: string,
@@ -54,7 +54,7 @@ const get = (
 };
 
 /** Two values say the same thing (also used against the answer key). */
-const same = (f: string, x: unknown, y: unknown): boolean => {
+export const same = (f: string, x: unknown, y: unknown): boolean => {
   if (!filled(x) || !filled(y)) return false;
   if (f === "vintage") return String(x).slice(0, 4) === String(y).slice(0, 4);
   if (f === "alcoholContentPercentage") {
@@ -200,4 +200,4 @@ const main = () => {
   );
 };
 
-main();
+if (import.meta.main) main();
