@@ -108,6 +108,51 @@ describe("ActorErrorCode", () => {
   );
 });
 
+describe("NotFoundError.message (W1-15)", () => {
+  const refuse = async (message: string) => {
+    const { invoke } = stubSidecar({
+      "PingActor.ping": () => {
+        throw actorErrorForCode("NOT_FOUND", message);
+      },
+    });
+    const result = await execute({
+      schema,
+      document: parse(
+        `mutation { ping { __typename ... on Error { message } } }`,
+      ),
+      contextValue: testContext(invoke, viewer),
+    });
+    expect(result.errors).toBeUndefined();
+    const ping = result.data?.ping as { message: string } | undefined;
+    return ping?.message;
+  };
+
+  it("never names an actor class or a raw key", async () => {
+    const key = "44e0e65f-0000-4000-8000-000000000000";
+    const message = await refuse(`CellarActor(${key}) has no row`);
+    expect(message).toBe(
+      "That cellar doesn't exist, or it isn't shared with you.",
+    );
+    expect(message).not.toMatch(/Actor|has no row|44e0e65f/);
+    expect(await refuse("TierListActor(x) has no row")).toBe(
+      "That tier list doesn't exist, or it isn't shared with you.",
+    );
+  });
+
+  it("answers an absent and a hidden row with the same bytes (D24)", async () => {
+    // Both arms raise `absentRow`; only the key differs.
+    expect(await refuse("CellarActor(not-a-uuid) has no row")).toBe(
+      await refuse(`CellarActor(${crypto.randomUUID()}) has no row`),
+    );
+  });
+
+  it("passes any other message through", async () => {
+    expect(await refuse("brew prefs for tea x not found")).toBe(
+      "brew prefs for tea x not found",
+    );
+  });
+});
+
 describe("ActorError.retryAt (N07)", () => {
   it("serialises a budget refusal's reason and retry time, and null otherwise", async () => {
     const { invoke } = stubSidecar({

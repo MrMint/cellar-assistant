@@ -66,6 +66,18 @@ export type ItemPageViewProps = {
   pane?: boolean;
   /** The page's foot: the shelf's Previous / Next (RSH-10), when opened from one. */
   foot?: ReactNode;
+  /**
+   * The cellar the page was opened in when no bottle is selected (a pane
+   * opened from a shelf, F-123): the menu's add opens on it.
+   */
+  cellarId?: string | null;
+  /**
+   * The list the page was opened from (`?list=`, H5-47, F-124): its rank
+   * leads Your rank, and the rank sits right under the rating, as the list's
+   * subject page draws it (Social-Lists `add-drink`, F-122). Undefined: Your
+   * rank reads `?list=` itself after mount, in its usual place.
+   */
+  fromListId?: string | null;
 };
 
 function PageBody({ children }: { children: ReactNode }) {
@@ -115,6 +127,8 @@ export function ItemPageView({
   editHref,
   pane = false,
   foot = null,
+  cellarId = null,
+  fromListId,
 }: ItemPageViewProps) {
   const producer = shownItemBrand(item.brands);
   const owned = selected?.isOwner;
@@ -204,6 +218,25 @@ export function ItemPageView({
 
   const Body = pane ? PaneBody : PageBody;
 
+  // Your rank (O-2): after the bottle block (Cellars-Pour), or right under
+  // the rating when the page was opened from a list (F-122).
+  const rankLeads = fromListId != null && fromListId !== "";
+  const rank = (
+    <ItemTierLists
+      entries={tierLists}
+      total={tierListsTotal}
+      itemName={item.name}
+      fromListId={fromListId}
+      add={
+        <AddToListButton
+          itemId={item.itemId}
+          itemType={item.type}
+          itemName={item.name}
+        />
+      }
+    />
+  );
+
   return (
     <ItemActionsProvider
       subject={{
@@ -227,7 +260,7 @@ export function ItemPageView({
           itemType={item.type}
           itemName={item.name}
           editHref={editHref}
-          cellarId={selected?.cellarId ?? null}
+          cellarId={selected?.cellarId ?? cellarId}
           addableCellars={addableCellars}
           held={held}
           selected={
@@ -269,7 +302,12 @@ export function ItemPageView({
         {/* The verdict: "Your rating · Nov 5" and the figures to compare
             it with, then your stars with the heart at their end (CEL-70)
             and your note. */}
-        <div data-slot="item-verdict" className="-mt-2 flex flex-col gap-1.5">
+        <div
+          data-slot="item-verdict"
+          // F-120 (FI2-10): the score beside your stars is the board's hero
+          // numeral, 64/60 at the thin weight, not the kit's bold t-score.
+          className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:font-extralight [&_.t-score]:text-[64px] [&_.t-score]:leading-[60px] [&_.t-score]:tracking-[-0.04em]"
+        >
           <TasteHeader
             itemId={item.itemId}
             itemType={item.type}
@@ -312,6 +350,7 @@ export function ItemPageView({
             />
           )}
         </div>
+        {rankLeads && rank}
 
         {selected !== null && !selected.isOwner && (
           <VisitorBottle itemType={item.type} bottle={selected} />
@@ -327,18 +366,7 @@ export function ItemPageView({
             selectedId={owned ? selected.id : null}
           />
         )}
-        <ItemTierLists
-          entries={tierLists}
-          total={tierListsTotal}
-          itemName={item.name}
-          add={
-            <AddToListButton
-              itemId={item.itemId}
-              itemType={item.type}
-              itemName={item.name}
-            />
-          }
-        />
+        {!rankLeads && rank}
         <ItemReviews
           reviews={item.reviews}
           itemId={item.itemId}

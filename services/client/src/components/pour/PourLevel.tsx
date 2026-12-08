@@ -2,22 +2,19 @@
 
 import { Slider as SliderPrimitive } from "radix-ui";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { cn } from "@/lib/utils";
 import { levelValueText } from "./pour-plan";
 
 /**
- * The range's colour: the type's text-safe hue (BottleCard's level bar uses
- * the same, for the same 3:1 against the track). Written out so Tailwind
- * sees each class.
+ * The board's slider (Cellars-Pour `.ltrack`/`.lthumb`, FI2-26): a 12 px
+ * `sel` track with an `ink-2` fill — never the type's hue — and a 24 px
+ * white thumb with a hairline ring and a soft shadow.
  */
-const RANGE_FILL: Readonly<Record<ApiItemType, string>> = {
-  WINE: "bg-type-wine-text",
-  BEER: "bg-type-beer-text",
-  SPIRIT: "bg-type-spirit-text",
-  SAKE: "bg-type-sake-text",
-  COFFEE: "bg-type-coffee-text",
-  TEA: "bg-type-tea-text",
-};
+export const POUR_LEVEL_CLASSES = {
+  track: "relative h-3 grow overflow-hidden rounded-full bg-sel",
+  range: "absolute h-full bg-ink-2",
+  thumb:
+    "block size-6 rounded-full bg-on-glass shadow-[0_0_0_1px_var(--color-edge-2),0_1px_4px_var(--color-scrim-pk)] outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2",
+} as const;
 
 export type PourLevelProps = {
   type: ApiItemType;
@@ -35,7 +32,7 @@ export type PourLevelProps = {
  * 10, Home empties it, End puts it back; `data-vaul-no-drag` so a drag along
  * it does not pull the sheet.
  */
-export function PourLevel({ type, from, value, onChange }: PourLevelProps) {
+export function PourLevel({ from, value, onChange }: PourLevelProps) {
   return (
     <SliderPrimitive.Root
       value={[value]}
@@ -48,15 +45,13 @@ export function PourLevel({ type, from, value, onChange }: PourLevelProps) {
       data-slot="pour-level"
       data-vaul-no-drag=""
     >
-      <SliderPrimitive.Track className="relative h-2 grow overflow-hidden rounded-full bg-sel">
-        <SliderPrimitive.Range
-          className={cn("absolute h-full", RANGE_FILL[type])}
-        />
+      <SliderPrimitive.Track className={POUR_LEVEL_CLASSES.track}>
+        <SliderPrimitive.Range className={POUR_LEVEL_CLASSES.range} />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
         aria-label="Level after this pour"
         aria-valuetext={levelValueText(from, value)}
-        className="block size-7 rounded-full bg-ink shadow-sm outline-none ring-ring/50 focus-visible:ring-4"
+        className={POUR_LEVEL_CLASSES.thumb}
       />
     </SliderPrimitive.Root>
   );

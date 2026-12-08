@@ -260,6 +260,72 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
       cellarItemId: "b-9",
       input: { emptyAt: null, percentageRemaining: 40 },
     });
+    assert.deepEqual(toasts, ["Put back · 40% left"]);
+  });
+
+  test("Put back on a bottle poured to 0 brings a drop back, never full, and toasts (W2-14)", async () => {
+    const finished = {
+      ...open,
+      id: "b-9",
+      emptyAt: "2026-10-02T00:00:00Z",
+      percentageRemaining: 0,
+      levelBeforeEmpty: 0,
+    };
+    await render([finished]);
+    await click(buttonNamed("Put back"));
+    assert.deepEqual(updates, [
+      {
+        cellarId: "c-1",
+        cellarItemId: "b-9",
+        input: { emptyAt: null, percentageRemaining: 5 },
+      },
+    ]);
+    assert.deepEqual(toasts, ["Put back · a drop left"]);
+  });
+
+  test("a row is named as the board writes it: title, sub-line, hint (W2-15, H5-89)", async () => {
+    await render([
+      { ...open, location: "Rack A" } as typeof open,
+      {
+        ...open,
+        id: "b-2",
+        openAt: null,
+        percentageRemaining: 100,
+        createdAt: "2025-10-09T12:00:00Z",
+      } as typeof open,
+    ]);
+    const [opened, sealed] = [
+      ...document.querySelectorAll('[data-slot="your-bottle"]'),
+    ];
+    const openedName =
+      opened?.querySelector("button")?.getAttribute("aria-label") ?? "";
+    assert.match(
+      openedName,
+      /^This bag, opened \S+ \d+(, \d{4})? · Rack A\. Dates, price, where it lives$/,
+    );
+    assert.doesNotMatch(openedName, / \./, "no stray ' .'");
+    // The open row leads, so only it names where the bottle lives.
+    assert.match(opened?.textContent ?? "", /Opened .* · Rack A/);
+    assert.match(sealed?.textContent ?? "", /Added /);
+    assert.doesNotMatch(sealed?.textContent ?? "", /Rack A/);
+    assert.match(
+      sealed?.querySelector("button")?.getAttribute("aria-label") ?? "",
+      /^This bag, added Oct 9, 2025\. Dates, price, where it lives$/,
+    );
+  });
+
+  test("a sealed bottle alone reads Added <date> · <location> (H5-89)", async () => {
+    await render([
+      {
+        ...open,
+        openAt: null,
+        percentageRemaining: 100,
+        createdAt: "2025-10-09T12:00:00Z",
+        location: "Rack A",
+      } as typeof open,
+    ]);
+    const row = document.querySelector('[data-slot="your-bottle"]');
+    assert.match(row?.textContent ?? "", /Added .*2025.* · Rack A/);
   });
 
   test("the cellar row counts this item there and opens that shelf", async () => {
@@ -275,19 +341,32 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
 describe("Finished it? in the block (ITM-28)", () => {
   const empty = { ...open, percentageRemaining: 0 };
 
-  test("at 0%: the status asks, Check in steps aside; Not yet leaves it at 0%", async () => {
+  test("at 0%: the status asks, Check in steps aside; Not yet keeps a drop of this bottle, with Undo", async () => {
     await render([empty]);
     assert.equal(status(), "Finished it?");
     assert.equal(buttonNamed("Check in"), undefined);
     await click(buttonNamed("Not yet"));
     assert.equal(status(), "0% left");
-    assert.equal(updates.length, 0);
+    assert.deepEqual(updates, [
+      {
+        cellarId: "c-1",
+        cellarItemId: "b-1",
+        input: { percentageRemaining: 5 },
+      },
+    ]);
+    assert.deepEqual(toasts, ["Kept · a drop left"]);
   });
 
-  test("Finished finishes that bottle, with Undo", async () => {
+  test("Finished finishes that bottle, then opens How was it? (FI2-7)", async () => {
     await render([empty]);
     await click(buttonNamed("Finished"));
-    assert.deepEqual(updates, [{ cellarId: "c-1", cellarItemId: "b-1" }]);
+    assert.deepEqual(updates[0], { cellarId: "c-1", cellarItemId: "b-1" });
+    assert.match(document.body.textContent ?? "", /How was it\?/);
+    assert.equal(
+      updates.some((u) => (u as { input?: unknown }).input !== undefined),
+      false,
+      "rating opens; no level is written",
+    );
   });
 });
 
@@ -347,6 +426,13 @@ describe("This bottle (ITM-74)", () => {
       (document.querySelector("#fresh-acquiredOn") as HTMLInputElement).value,
       "2026-01-10",
     );
+    // FI2-26: the fields read as the board writes a day, or Choose.
+    const days = [...document.querySelectorAll('[data-slot="day-field"]')].map(
+      (el) => el.textContent?.trim(),
+    );
+    assert.equal(days.length, 4);
+    assert.match(days[0] ?? "", /^Jan 10(, 2026)?$/);
+    assert.deepEqual(days.slice(1), ["Choose", "Choose", "Choose"]);
   });
 
   test("Save sends only what changed", async () => {
