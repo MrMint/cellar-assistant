@@ -1,35 +1,9 @@
 import { allAddableCellars } from "@/components/item/page-lists";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import type { AddableCellar } from "./CellarPicker";
+import { CaptureCellarCountsQuery } from "./place/queries";
 import { CaptureCellarsQuery } from "./queries";
-
-/**
- * The picker rows' count line (ADD-58, "27 items"): bottles still in each
- * of the viewer's cellars. Read beside `CaptureCellarsQuery`, in parallel.
- */
-export const CaptureCellarCountsQuery = graphql(
-  `
-  query CaptureCellarCounts {
-    myCellars(first: 100) {
-      __typename
-      ... on CellarConnection {
-        edges {
-          node {
-            __typename
-            id
-            itemCount
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
-);
 
 /** Each cellar with its count, where the count read has one. */
 export const withCounts = (

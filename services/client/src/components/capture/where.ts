@@ -9,11 +9,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type Client, Context as UrqlContext } from "urql";
-import { graphql } from "@/lib/api/graphql";
 import {
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
+import { WhereNearbyPlacesQuery } from "./place/queries";
 
 /**
  * MC-where: where the viewer is, as far as the app can tell without asking.
@@ -177,33 +177,6 @@ const readCookieLocation = (): string | null =>
 
 /** Few: only the nearest one within 150 m is ever used. */
 const NEARBY_LIMIT = 8;
-
-export const WhereNearbyPlacesQuery = graphql(`
-  query WhereNearbyPlaces($location: LngLatInput!, $limit: Int!) {
-    me {
-      __typename
-      id
-      nearbyPlaces(location: $location, limit: $limit, first: $limit) {
-        edges {
-          node {
-            __typename
-            distanceMeters
-            place {
-              __typename
-              id
-              name
-              createdById
-              myInteraction {
-                __typename
-                id
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-`);
 
 /**
  * MC-where's hook. Settles after mount (the last cellar and the cookie live
