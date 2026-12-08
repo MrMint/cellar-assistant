@@ -445,6 +445,38 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
+    it("the viewer's own places under review obey the same rule (F-210, H5-196)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const mine = (fx: number, reviewStatus: "pending" | "rejected") =>
+          seedPlace(db, {
+            name: `Mine ${fx}`,
+            ...at(BOX, fx, 0.3),
+            reviewStatus,
+            createdBy: viewer,
+          });
+        // A disc of two shared places, and one of mine just over its edge.
+        await seedAt(db, BOX, 0.245);
+        await seedAt(db, BOX, 0.246);
+        await mine(0.255, "pending");
+        // Two of mine on one spot, alone in their cell: a disc, not two pins.
+        await mine(0.6, "rejected");
+        await mine(0.6, "pending");
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count).sort()).toEqual([2, 3]);
+        expect(tile.places).toHaveLength(0);
+        expect(tile.drawn).toBe(5);
+        expect((await inViewOf(db, viewer)).total).toBe(5);
+        expectNoOverlap(tile);
+
+        // Nobody else sees them, in a pin or in a count.
+        const other = await seedUser(db);
+        const theirs = await tileOf(db, other);
+        expect(theirs.clusters.map((c) => c.props.count)).toEqual([2]);
+        expect(theirs.drawn).toBe(2);
+      });
+    });
+
     it("the fixture tile keeps its counts and draws no overlap", async () => {
       await withTestDb(async (db) => {
         const { viewer, ids } = await seedTile(db);
@@ -653,10 +685,10 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
   });
 
   describe("the viewer's own places under review (X27)", () => {
-    it("are points for their creator, never clustered, and invisible to others", async () => {
+    it("are drawn for their creator, clustered like any place, and invisible to others", async () => {
       await withTestDb(async (db) => {
         const { viewer, ids } = await seedTile(db);
-        // Inside Group A's cell: still a point, and the cluster stays at 5.
+        // Inside Group A's cell: counted in its disc (F-210), not a pin on it.
         const pending = await seedPlace(db, {
           name: "Mine pending",
           ...at(BOX, 0.201, 0.201),
@@ -664,12 +696,18 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           createdBy: viewer,
         });
         const own = await tileOf(db, viewer);
-        const point = own.places.find((p) => p.props.id === pending);
-        expect(point?.props).toMatchObject({
-          mine: true,
-          reviewStatus: "pending",
+        expect(own.places.find((p) => p.props.id === pending)).toBeUndefined();
+        expect(own.clusters.map((c) => c.props.count).sort()).toEqual([3, 6]);
+        // Above the cluster zoom it is a pin that says whose it is.
+        const scale = 2 ** (CLUSTER_MAX_ZOOM + 1 - Z);
+        const street = await tileOf(db, viewer, {
+          z: CLUSTER_MAX_ZOOM + 1,
+          x: TX * scale + Math.floor(0.201 * scale),
+          y: TY * scale + Math.floor(0.201 * scale),
         });
-        expect(own.clusters.map((c) => c.props.count).sort()).toEqual([3, 5]);
+        expect(
+          street.places.find((p) => p.props.id === pending)?.props,
+        ).toMatchObject({ mine: true, reviewStatus: "pending" });
         expect(own.drawn).toBe(ids.length + 1);
         expect((await inViewOf(db, viewer)).total).toBe(ids.length + 1);
 
