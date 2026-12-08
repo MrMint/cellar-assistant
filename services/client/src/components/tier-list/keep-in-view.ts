@@ -1,7 +1,7 @@
 /**
  * F-214 (V3-5): after a move or its Undo in Edit order, the picked row stays
- * in sight, below the sticky band head and above the dock, never under
- * either and never off screen.
+ * in sight, below the sticky band head and above the dock and its toast,
+ * never under either and never off screen.
  */
 
 /** A vertical span in viewport pixels. */
@@ -33,6 +33,9 @@ function px(value: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/** A move's toast over the dock: its 12px lift and one line's card (~68px). */
+export const MOVE_TOAST_PX = 80;
+
 /** The band head's `top-14`. */
 const BAND_HEAD_TOP = 56;
 
@@ -58,8 +61,11 @@ export function keepRowInView(id: string): void {
         px(getComputedStyle(head).top, BAND_HEAD_TOP) +
         head.getBoundingClientRect().height;
   const dock = scroller.querySelector('[data-slot="edit-bar"]');
+  // Every move's toast rises 12px over the dock, so the row clears it too.
   const dockTop =
-    dock === null ? frame.bottom : dock.getBoundingClientRect().top;
+    dock === null
+      ? frame.bottom
+      : dock.getBoundingClientRect().top - MOVE_TOAST_PX;
   const delta = revealDelta(shell.getBoundingClientRect(), {
     top: frame.top + headBottom,
     bottom: Math.min(frame.bottom, dockTop),

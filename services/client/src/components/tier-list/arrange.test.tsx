@@ -133,7 +133,7 @@ const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListViewPage } = await import("./TierListViewPage");
-const { KEEP_IN_VIEW_GAP } = await import("./keep-in-view");
+const { KEEP_IN_VIEW_GAP, MOVE_TOAST_PX } = await import("./keep-in-view");
 const { TierListInsightsPanel } = await import(
   "./insights/TierListInsightsPanel"
 );
@@ -1094,7 +1094,9 @@ describe("F-214 / F-215: geometry on a phone", () => {
   });
 
   test("F-214: after each move the picked row is scrolled clear of the band head and the dock", async () => {
-    // The clear view: under the band head (56 + 44) and over the dock (640).
+    // The clear view: under the band head (56 + 44) and over the dock (640)
+    // less the move's toast above it.
+    const clearBottom = 640 - MOVE_TOAST_PX;
     let rioja = rect(300, 364);
     rectOf = (el) => {
       if (el === container) return rect(0, 700);
@@ -1111,9 +1113,10 @@ describe("F-214 / F-215: geometry on a phone", () => {
     rioja = rect(70, 134);
     await click(button("Move down one"));
     assert.deepEqual(scrolls, [70 - 100 - KEEP_IN_VIEW_GAP]);
-    // …and one that leaves it behind the dock: each lands it in sight.
-    rioja = rect(620, 684);
+    // …and one that leaves it behind the toast and dock: each lands it in
+    // sight.
+    rioja = rect(540, 604);
     await click(button("Move up one"));
-    assert.deepEqual(scrolls.slice(1), [684 - 640 + KEEP_IN_VIEW_GAP]);
+    assert.deepEqual(scrolls.slice(1), [604 - clearBottom + KEEP_IN_VIEW_GAP]);
   });
 });
