@@ -562,9 +562,9 @@ describe("UI parity wave A: counts, filters, stats", () => {
       testContext(invoke, viewer),
     );
     expect(result.errors).toBeUndefined();
-    expect(calls.find((call) => call.method === "items")?.args[1]).toMatchObject(
-      { sort: "ACTIVITY_DESC" },
-    );
+    expect(
+      calls.find((call) => call.method === "items")?.args[1],
+    ).toMatchObject({ sort: "ACTIVITY_DESC" });
   });
 
   it("G2/G3: types, status and NAME_ASC reach the actor as given", async () => {

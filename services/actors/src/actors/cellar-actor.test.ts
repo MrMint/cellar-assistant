@@ -1422,7 +1422,11 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         await at(await log(albarino), "2 days");
         const order = async () =>
           (
-            await actor.items(ctx, { page, sort: "ACTIVITY_DESC", status: "ALL" })
+            await actor.items(ctx, {
+              page,
+              sort: "ACTIVITY_DESC",
+              status: "ALL",
+            })
           ).entries.map((entry) => entry.node.id);
         expect(await order()).toEqual([zinfandel.id, albarino.id, beer.id]);
         // A newer log moves its bottle to the front.
