@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
 import {
   type FieldPath,
   type SubmitHandler,
@@ -10,11 +10,16 @@ import {
 } from "react-hook-form";
 import { useMutation, useQuery } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
-import { AI, ArrowDown } from "@/components/app/icons";
+import {
+  AI,
+  ArrowDown,
+  ChevronRight,
+  ICON_STROKE,
+} from "@/components/app/icons";
 import { CheckTag } from "@/components/app/parts/Field";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
-import { BrandPicker } from "@/components/brand/BrandPicker";
+import { type MakerOption, MakerSheet } from "@/components/brand/MakerSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemUncheckedFieldsQuery } from "@/components/drink-log/queries";
 import {
@@ -28,6 +33,7 @@ import {
   staticOptionValues,
 } from "@/components/item-api/itemFormRules";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { readFragment } from "@/lib/api/graphql";
 import { ItemCorrectionQuery } from "@/lib/api/item-correction";
@@ -57,13 +63,16 @@ import {
   ItemCorrectionPanel,
 } from "./ItemCorrectionPanel";
 import { ItemFormField } from "./ItemFormField";
-import { PRODUCER_TITLE } from "./item-page-model";
 import {
-  checkPaths,
+  checkPathsIn,
   dateFromYear,
+  type EditSlot,
+  type EditSurface,
+  editEntries,
+  editLayout,
   entryPath,
-  formLayout,
   reviewGuessesLabel,
+  slotPath,
   yearFromDate,
 } from "./itemFormLayout";
 import { LoadingButton } from "./LoadingButton";
@@ -89,8 +98,12 @@ type ItemFormProps = {
    * the page under it) instead of navigating.
    */
   onSaved?: () => void;
-  /** Where the footer sticks: above the tab bar on a page, a sheet's foot. */
-  footerAt?: "page" | "sheet";
+  /**
+   * Which edit surface (F-103, F-104): the Edit details page (Cellars-Pour
+   * `edit`: the AI helpers, every field, the dock on the tab bar) or the Edit
+   * item sheet (Cellar-flow `edit`: Name, Maker, the key fields, Save).
+   */
+  surface?: EditSurface;
   /**
    * X19: the brand the item shows (primary, or first link) — the BrandPicker
    * starts from it, and a change is saved with `replaceItemBrand`. Omitted:
@@ -162,7 +175,7 @@ export const ItemForm = ({
   defaultValues,
   onSavedHref,
   onSaved,
-  footerAt = "page",
+  surface = "page",
   brand,
   correction,
   unconfirmed,
@@ -171,12 +184,16 @@ export const ItemForm = ({
   const navigate = useNavigate();
   const [, updateItem] = useMutation(UpdateItemMutation);
   const brands = useBrandChange(type, id);
-  const layout = formLayout(type);
   const withBrand = brand !== undefined;
+  // The surface's rows; no Maker row for a caller that does not know the
+  // item's brands.
+  const rows = editLayout(type, surface)
+    .map((row) => row.filter((slot) => withBrand || slot.kind !== "maker"))
+    .filter((row) => row.length > 0);
+  const layout = editEntries(rows);
+  const shownPaths = rows.flatMap((row) => row.map(slotPath));
   const shownBrand = brand ?? null;
   const [brandName, setBrandName] = useState(shownBrand?.name ?? "");
-  // BrandPicker keeps its own text; a used proposal remounts it with the new one.
-  const [brandKey, setBrandKey] = useState(0);
   const [proposals, setProposals] = useState<readonly CorrectionProposal[]>([]);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
 
@@ -218,7 +235,9 @@ export const ItemForm = ({
   /* C3 — "Check this"                                                   */
   /* ------------------------------------------------------------------ */
 
-  const checks = checkPaths(unconfirmed ?? [], layout, withBrand);
+  // The sheet draws no guesses (Cellar-flow `edit`); the page asks about them.
+  const checks =
+    surface === "page" ? checkPathsIn(unconfirmed ?? [], shownPaths) : [];
   /** What a path held when the form opened. */
   const initialAt = (path: string): string => {
     if (path === "brandName") return shownBrand?.name ?? "";
@@ -290,12 +309,7 @@ export const ItemForm = ({
   const fields = ITEM_FORM_RULES[type].attributes.map((field) =>
     field.kind === "date" ? { ...field, kind: "year" as const } : field,
   );
-  const order = new Map(
-    [
-      ...layout.map((entry) => entryPath(entry)),
-      ...(withBrand ? ["brandName"] : []),
-    ].map((path, index) => [path, index]),
-  );
+  const order = new Map(shownPaths.map((path, index) => [path, index]));
 
   const onAnswer = (
     answer: CorrectionAnswer & { abstained?: boolean },
@@ -369,7 +383,6 @@ export const ItemForm = ({
   const applyProposal = (proposal: CorrectionProposal) => {
     if (proposal.path === "brandName") {
       setBrandName(proposal.value);
-      setBrandKey((key) => key + 1);
     } else {
       setValue(proposal.path as FieldPath<ItemFormValues>, proposal.value, {
         shouldDirty: true,
@@ -492,65 +505,83 @@ export const ItemForm = ({
     });
   };
 
+  /** One place in a row: a field, or the Maker row. */
+  const slot = (one: EditSlot): ReactNode => {
+    if (one.kind === "maker") {
+      return checkMark(
+        "brandName",
+        one.label,
+        <AIDraftField {...draftProps("brandName", one.label)}>
+          <MakerField
+            label={one.label}
+            itemName={valueAt("name").trim() || defaultValues.name}
+            value={brandName}
+            shown={shownBrand}
+            disabled={isSubmitting}
+            onChange={setBrandName}
+          />
+        </AIDraftField>,
+      );
+    }
+    const path = entryPath(one);
+    return checkMark(
+      path,
+      one.label,
+      <AIDraftField {...draftProps(path, one.label)}>
+        <ItemFormField entry={one} control={control} disabled={isSubmitting} />
+      </AIDraftField>,
+    );
+  };
+
   return (
     <div className="flex w-full max-w-[600px] flex-col gap-6">
-      {correction !== undefined && correction !== null && (
-        <ItemCorrectionPanel
-          type={type}
-          itemId={id}
-          tools={correction}
-          emptySuggestible={emptySuggestible}
-          suggestInput={() => {
-            const values = getValues();
-            return {
-              name: values.name,
-              brandName: brandName.trim() === "" ? null : brandName.trim(),
-              country: values.country === "" ? null : values.country,
-              attributes: wireAttributes(values.attributes),
-            };
-          }}
-          onAnswer={onAnswer}
-        />
-      )}
+      {surface === "page" &&
+        correction !== undefined &&
+        correction !== null && (
+          <ItemCorrectionPanel
+            type={type}
+            itemId={id}
+            tools={correction}
+            emptySuggestible={emptySuggestible}
+            suggestInput={() => {
+              const values = getValues();
+              return {
+                name: values.name,
+                brandName: brandName.trim() === "" ? null : brandName.trim(),
+                country: values.country === "" ? null : values.country,
+                attributes: wireAttributes(values.attributes),
+              };
+            }}
+            onAnswer={onAnswer}
+          />
+        )}
       {/* noValidate: required fields carry a native `required`, and the
           browser's own check would cancel the submit before react-hook-form
           runs — so none of N03's messages would ever show. */}
       <form noValidate onSubmit={handleSubmit(onSubmit, onInvalid)}>
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-4">
-            {layout.map((entry) => (
-              <Fragment
-                key={entry.kind === "attribute" ? entry.field.key : entry.kind}
-              >
-                {checkMark(
-                  entryPath(entry),
-                  entry.label,
-                  <AIDraftField {...draftProps(entryPath(entry), entry.label)}>
-                    <ItemFormField
-                      entry={entry}
-                      control={control}
-                      disabled={isSubmitting}
-                    />
-                  </AIDraftField>,
-                )}
-                {withBrand &&
-                  entry.kind === "description" &&
-                  checkMark(
-                    "brandName",
-                    "Brand",
-                    <AIDraftField {...draftProps("brandName", "Brand")}>
-                      <BrandPicker
-                        key={brandKey}
-                        // H-55 (L19): the producer by its type's own name.
-                        label={PRODUCER_TITLE[type].one}
-                        value={brandName}
-                        onChange={setBrandName}
-                        disabled={isSubmitting}
-                      />
-                    </AIDraftField>,
-                  )}
-              </Fragment>
-            ))}
+            {rows.map((row) =>
+              row.length === 1 ? (
+                <Fragment key={slotPath(row[0] as EditSlot)}>
+                  {slot(row[0] as EditSlot)}
+                </Fragment>
+              ) : (
+                // Two fields side by side (Vintage · Strength, Variety ·
+                // Region), each half the row.
+                <div
+                  key={row.map(slotPath).join("|")}
+                  data-slot="item-form-pair"
+                  className="grid grid-cols-2 items-start gap-3"
+                >
+                  {row.map((one) => (
+                    <div key={slotPath(one)} className="min-w-0">
+                      {slot(one)}
+                    </div>
+                  ))}
+                </div>
+              ),
+            )}
           </div>
           {errors.root !== undefined && (
             <p role="alert" className="t-body text-danger">
@@ -559,13 +590,13 @@ export const ItemForm = ({
           )}
           {/* CROSS-LOT: the primary says its verb; "Review n guesses" beside
               it, naming what it does (ITM-84). ITM-80: the footer stays in
-              view — above the tab bar on a page, at a sheet's foot. */}
+              view at the scroller's foot. The page scrolls inside the shell's
+              <main>, whose foot is the tab bar's top edge, so the dock sits
+              on the tab bar (FI2-2), not a tab bar's height above it. */}
           <div
             className={cn(
-              "sticky z-10 -mx-4 flex gap-3 px-4 py-3",
-              footerAt === "page"
-                ? "bottom-[calc(var(--ca-tabbar-h)+env(safe-area-inset-bottom))] bg-background md:bottom-0"
-                : "bottom-0 bg-surface-1",
+              "sticky bottom-0 z-10 -mx-4 flex gap-3 px-4 py-3",
+              surface === "page" ? "bg-background" : "bg-surface-1",
             )}
             data-slot="item-form-footer"
           >
@@ -638,6 +669,94 @@ function CheckField({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The maker the picker shows as chosen: the one picked here, the item's own,
+ * or a name typed into "Add …" (not a maker yet — Save makes it).
+ */
+export const pickedMaker = (
+  value: string,
+  picked: MakerOption | null,
+  shown: ShownBrand | null,
+): MakerOption | null => {
+  if (value.trim() === "") return null;
+  if (picked !== null && picked.name === value) return picked;
+  if (shown !== null && shown.name === value) {
+    return { id: shown.brandId, name: shown.name };
+  }
+  return { id: `new:${value}`, name: value };
+};
+
+/**
+ * The Maker row (Cellars-Pour `edit`, Cellar-flow `edit`): a field-shaped
+ * button with a chevron that opens the maker picker (`MakerSheet`,
+ * Cellars-Shelves `maker`, `maker-new`). This is where the maker is changed
+ * (FR-12, FI2-17): the item page draws no "Wrong maker?" row. A pick only
+ * fills the row; Save writes it with the rest (`useBrandChange`).
+ */
+function MakerField({
+  label,
+  itemName,
+  value,
+  shown,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  itemName: string;
+  value: string;
+  shown: ShownBrand | null;
+  disabled: boolean;
+  onChange: (name: string) => void;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<MakerOption | null>(null);
+  return (
+    <Field className="gap-2 text-foreground">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <button
+        id={id}
+        type="button"
+        data-slot="maker-field"
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={() => {
+          feedback("press");
+          setOpen(true);
+        }}
+        className="t-body flex h-11 w-full min-w-0 items-center gap-2 rounded-md border border-edge-2 bg-card px-3 text-left text-ink outline-none focus-visible:border-act-ink disabled:opacity-40"
+      >
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            value === "" && "text-ink-3",
+          )}
+        >
+          {value === "" ? "No maker" : value}
+        </span>
+        <ChevronRight
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="size-5 shrink-0 text-ink-2"
+        />
+      </button>
+      <MakerSheet
+        open={open}
+        onOpenChange={setOpen}
+        itemName={itemName}
+        selected={pickedMaker(value, picked, shown)}
+        pending={null}
+        error={null}
+        onPick={(name, option) => {
+          setPicked(option);
+          onChange(name);
+          setOpen(false);
+        }}
+      />
+    </Field>
   );
 }
 
@@ -725,7 +844,7 @@ export function ItemEditSheet({
         key={opened}
         id={core.id}
         type={type}
-        footerAt="sheet"
+        surface="sheet"
         defaultValues={{
           name: core.name,
           description: core.description ?? "",

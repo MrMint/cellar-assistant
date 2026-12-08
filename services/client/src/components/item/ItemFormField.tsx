@@ -250,21 +250,35 @@ export const ItemFormField = ({
               {...errorAria(id, entry.label, fieldState)}
             />
           ) : (
-            <Input
-              id={id}
-              ref={ref}
-              required={required}
-              type={isYear || field.kind === "number" ? "number" : "text"}
-              disabled={disabled}
-              {...input}
-              value={input.value ?? ""}
-              {...errorAria(id, entry.label, fieldState)}
-              {...(isYear
-                ? { min: "1900", max: "2099", step: "1" }
-                : field.kind === "number"
-                  ? { step: "any" }
-                  : {})}
-            />
+            <div className="relative">
+              <Input
+                id={id}
+                ref={ref}
+                required={required}
+                type={isYear || field.kind === "number" ? "number" : "text"}
+                disabled={disabled}
+                {...input}
+                value={input.value ?? ""}
+                {...errorAria(id, entry.label, fieldState)}
+                {...(isYear
+                  ? { min: "1900", max: "2099", step: "1" }
+                  : field.kind === "number"
+                    ? { step: "any", inputMode: "decimal" as const }
+                    : {})}
+                className={entry.suffix === undefined ? undefined : "pr-16"}
+              />
+              {/* The unit inside the field's end ("% ABV", Cellars-Pour
+                  `edit`); the label names the field, so it is decoration. */}
+              {entry.suffix !== undefined && (
+                <span
+                  aria-hidden
+                  data-slot="field-suffix"
+                  className="t-body pointer-events-none absolute inset-y-0 right-3 flex items-center text-ink-2"
+                >
+                  {entry.suffix}
+                </span>
+              )}
+            </div>
           )}
         </FieldShell>
       )}

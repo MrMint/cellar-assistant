@@ -33,10 +33,18 @@ const isBarRoot = (path: string): boolean =>
   BAR_TABS.some((tab) => tab.href === path);
 
 /**
+ * Pages that light their own tab however they were reached: the makers list
+ * and a maker's page light Cellars (Cellars-Shelves § Makers, FI2-22: "the
+ * Cellars tab is current on the list and on a maker"), even from search.
+ */
+const OWN_TAB = /^\/makers(?:[/?#]|$)/;
+
+/**
  * The tab lit on `path` (WALK-2, RA-19 (8)), given the stack and origins as
  * they stood *before* `path` was recorded (or after; both answer the same):
  *
- * - a bar tab's own root lights that tab;
+ * - a bar tab's own root, or a page that owns its tab (`OWN_TAB`), lights
+ *   that tab;
  * - a page already in the stack (a reload, or Back to it) keeps the tab it
  *   was opened from;
  * - a push keeps the tab lit on the page it was pushed from — so an item
@@ -51,7 +59,7 @@ export function originTab(
   stack: readonly string[],
   origins: NavOrigins,
 ): TabKey | undefined {
-  if (isBarRoot(path)) return activeTab(path);
+  if (isBarRoot(path) || OWN_TAB.test(path)) return activeTab(path);
   if (stack.at(-1) === path || stack.at(-2) === path) {
     return origins[path] ?? activeTab(path);
   }

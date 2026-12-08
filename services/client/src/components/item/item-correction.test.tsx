@@ -163,11 +163,11 @@ describe("the edit form's correction loop (X19)", () => {
     await mount(wineForm(client));
     assert.ok(button("Suggest details"), "Suggest details is offered");
     assert.equal(button("Re-read label"), undefined, "no label kept");
-    // The brand is in the edit form now, starting from the item's.
-    const brand = document.querySelector<HTMLInputElement>(
-      'input[role="combobox"]',
+    // The maker is the form's Maker row now, starting from the item's.
+    const maker = document.querySelector<HTMLButtonElement>(
+      '[data-slot="maker-field"]',
     );
-    assert.equal(brand?.value, "Ridge");
+    assert.equal(maker?.textContent?.trim(), "Ridge");
   });
 
   test("a suggestion is a chip — the field changes only when it is tapped", async () => {
@@ -290,9 +290,9 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
   test("marks each shown field in unconfirmedFields, in form order, with the count beside Save", async () => {
     const { client } = clientAnswering({});
     // `style` is not a field this form shows by that name; `brandName`
-    // is the brand picker; unknown names are ignored.
+    // is the Maker row, last on the page (F-103); unknown names are ignored.
     await mount(checkForm(client, ["region", "brandName", "name", "nope"]));
-    assert.deepEqual(marked(), ["name", "brandName", "attributes.region"]);
+    assert.deepEqual(marked(), ["name", "attributes.region", "brandName"]);
     assert.equal(
       document.querySelectorAll('[data-slot="check-tag"]').length,
       3,
@@ -362,7 +362,7 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
         />
       </Provider>,
     );
-    await click(button("Alcohol Content looks right"));
+    await click(button("Strength looks right"));
     await typeInto(
       document.querySelector<HTMLInputElement>('input[name="name"]'),
       "Pliny the Elder",
@@ -563,6 +563,167 @@ describe("Wrong maker? Change it (D8, CEL-53, CEL-55)", () => {
       </Provider>,
     );
     assert.ok(button("Add the maker"));
+  });
+});
+
+describe("the Maker row of the edit surfaces (F-104, F-105, FI2-17)", () => {
+  const brandNode = (id: string, name: string) => ({
+    __typename: "Brand",
+    id,
+    name,
+    brandType: null,
+    firstItemType: null,
+    description: null,
+    logoUrl: null,
+    parentBrandId: null,
+    itemCount: 1,
+  });
+  const answers = {
+    BrandsList: {
+      brands: {
+        __typename: "BrandConnection",
+        totalCount: 2,
+        pageInfo: { hasNextPage: false, endCursor: null },
+        edges: [
+          { cursor: "c1", node: brandNode("b9", "Hoshizora Shuzo") },
+          { cursor: "c2", node: brandNode("b1", "Ridge") },
+        ],
+      },
+    },
+    UpdateItem: {
+      updateItem: {
+        __typename: "MutationUpdateItemSuccess",
+        data: { __typename: "Beer", id: "beer1" },
+      },
+    },
+    ResolveBrand: {
+      resolveBrand: { __typename: "Brand", id: "b9", name: "Hoshizora Shuzo" },
+    },
+    ReplaceItemBrand: {
+      replaceItemBrand: { __typename: "ItemBrand", id: "l9", isPrimary: true },
+    },
+  };
+  const brandWrites = (sent: Sent[]) =>
+    sent.filter((op) =>
+      ["ResolveBrand", "ReplaceItemBrand", "UnlinkItemBrand"].includes(
+        op.operationName ?? "",
+      ),
+    );
+  // A beer: no required select, so Save goes through with no options read.
+  const beerForm = (
+    client: ReturnType<typeof createClient>,
+    surface: "page" | "sheet",
+  ) => (
+    <Provider value={client}>
+      <ItemForm
+        id="beer1"
+        type="BEER"
+        surface={surface}
+        defaultValues={{
+          name: "Pliny",
+          description: "",
+          country: "",
+          attributes: { alcoholContentPercentage: "8" },
+        }}
+        onSaved={() => {}}
+        brand={{ brandId: "b1", name: "Ridge" }}
+        correction={{ canRereadLabel: true, canSuggestDetails: true }}
+        unconfirmed={["name"]}
+      />
+    </Provider>
+  );
+  const labels = () =>
+    [...document.querySelectorAll("label")].map((l) =>
+      l.textContent?.replace("*", "").trim(),
+    );
+
+  test("the field is labelled Maker, never the type's word (Winery)", async () => {
+    const { client } = clientAnswering({});
+    await mount(beerForm(client, "page"));
+    assert.ok(labels().includes("Maker"));
+    assert.ok(!labels().some((l) => /Winery|Brewery|Brand/.test(l ?? "")));
+  });
+
+  test("a pick only fills the row; Save writes it to this item, from the shown maker", async () => {
+    const { client, sent } = clientAnswering(answers);
+    await mount(beerForm(client, "page"));
+    const field = () =>
+      document.querySelector<HTMLButtonElement>('[data-slot="maker-field"]');
+    await click(field() ?? undefined);
+    await flush(60);
+    assert.ok(document.querySelector('[role="listbox"]'), "the Maker sheet");
+    await click(button("Hoshizora Shuzo"));
+    assert.deepEqual(brandWrites(sent), [], "a pick writes nothing yet");
+    assert.equal(field()?.textContent?.trim(), "Hoshizora Shuzo");
+
+    await click(button("Save"));
+    await flush(60);
+    const update = sent.find((op) => op.operationName === "UpdateItem");
+    assert.equal(update?.variables.itemId, "beer1");
+    const replace = sent.find((op) => op.operationName === "ReplaceItemBrand");
+    assert.ok(replace, "the maker is written on Save");
+    // The edited item, never another: the write names this item and the
+    // maker it showed (replaceItemBrand refuses anyone but the creator).
+    assert.equal(replace.variables.itemId, "beer1");
+    assert.equal(replace.variables.type, "BEER");
+    assert.equal(replace.variables.brandId, "b9");
+    assert.equal(replace.variables.replacesBrandId, "b1");
+  });
+
+  test("picking the maker it shows writes no maker change", async () => {
+    const { client, sent } = clientAnswering(answers);
+    await mount(beerForm(client, "page"));
+    await click(
+      document.querySelector<HTMLButtonElement>('[data-slot="maker-field"]') ??
+        undefined,
+    );
+    await flush(60);
+    await click(button("Ridge"));
+    await click(button("Save"));
+    await flush(60);
+    assert.deepEqual(brandWrites(sent), []);
+  });
+
+  test("the sheet (Cellar-flow edit): Name, Maker, Style, Strength % · Year, Country; no helpers or guesses", async () => {
+    const { client } = clientAnswering({});
+    await mount(beerForm(client, "sheet"));
+    assert.deepEqual(labels(), [
+      "Name",
+      "Maker",
+      "Style",
+      "Strength %",
+      "Year",
+      "Country",
+    ]);
+    assert.equal(button("Suggest details"), undefined);
+    assert.equal(button("Re-read label"), undefined);
+    assert.deepEqual(marked(), [], "the sheet asks about no guesses");
+    assert.equal(
+      document.querySelectorAll('[data-slot="item-form-pair"]').length,
+      1,
+      "Strength and Year side by side",
+    );
+  });
+
+  test("the page (Cellars-Pour edit): helpers on top, Vintage · Strength side by side, Maker last, the dock on the tab bar", async () => {
+    const { client } = clientAnswering({});
+    await mount(beerForm(client, "page"));
+    assert.deepEqual(labels(), [
+      "Name",
+      "Description",
+      "Vintage",
+      "Strength",
+      "Style",
+      "IBU",
+      "Country",
+      "Maker",
+    ]);
+    assert.ok(button("Suggest details"));
+    const pair = document.querySelector('[data-slot="item-form-pair"]');
+    assert.match(pair?.textContent ?? "", /Vintage.*Strength.*% ABV/);
+    const dock = document.querySelector('[data-slot="item-form-footer"]');
+    assert.match(dock?.className ?? "", /\bbottom-0\b/);
+    assert.doesNotMatch(dock?.className ?? "", /tabbar/);
   });
 });
 

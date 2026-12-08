@@ -92,6 +92,26 @@ describe("the tab a pushed page was opened from", () => {
     );
   });
 
+  test("a maker's page lights Cellars, even pushed from search (FI2-22)", async () => {
+    const { originTab } = await import("./nav-history");
+    // Cellars-Shelves `brand`: search → Ridge Vineyards lights Cellars.
+    assert.equal(
+      originTab("/makers/b1", ["/", "/search?in=brands&q=Ridge"], {
+        "/search?in=brands&q=Ridge": "home",
+      }),
+      "cellars",
+    );
+    assert.equal(originTab("/makers", ["/"], {}), "cellars");
+    // A page pushed from the maker keeps Cellars.
+    assert.equal(
+      originTab("/wines/w1", ["/search", "/makers/b1"], {
+        "/search": "home",
+        "/makers/b1": "cellars",
+      }),
+      "cellars",
+    );
+  });
+
   test("a cold open lights the route's own tab; Back keeps the record", async () => {
     const { originTab } = await import("./nav-history");
     assert.equal(originTab("/cellars/c1/items", [], {}), "cellars");
