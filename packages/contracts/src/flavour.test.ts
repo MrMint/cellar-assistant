@@ -18,6 +18,10 @@ describe("FLAVOUR_LEXICON_VERSION", () => {
     expect(Number.isInteger(FLAVOUR_LEXICON_VERSION)).toBe(true);
     expect(FLAVOUR_LEXICON_VERSION).toBeGreaterThan(0);
   });
+
+  it("is 2: tea's decider wording (L48)", () => {
+    expect(FLAVOUR_LEXICON_VERSION).toBe(2);
+  });
 });
 
 describe("FLAVOUR_AXES", () => {
@@ -48,6 +52,58 @@ describe("FLAVOUR_AXES", () => {
       }
     },
   );
+});
+
+describe("decider wording (lexicon v2, L48)", () => {
+  it.each(ITEM_TYPES)(
+    "%s prompt levels, where present, are five non-empty strings beside a prompt",
+    (type) => {
+      for (const axis of FLAVOUR_AXES[type]) {
+        if (axis.promptLevels === undefined) continue;
+        expect(axis.promptLevels).toHaveLength(5);
+        for (const level of axis.promptLevels) {
+          expect(level.trim()).not.toBe("");
+        }
+        expect(axis.prompt?.trim()).toBeTruthy();
+      }
+    },
+  );
+
+  it("gives every tea axis a prompt and prompt levels, and only tea", () => {
+    for (const type of ITEM_TYPES) {
+      for (const axis of FLAVOUR_AXES[type]) {
+        if (type === "TEA") {
+          expect(axis.prompt).toBeDefined();
+          expect(axis.promptLevels).toBeDefined();
+        } else {
+          expect(axis.prompt).toBeUndefined();
+          expect(axis.promptLevels).toBeUndefined();
+        }
+      }
+    }
+  });
+
+  it("keeps tea's display short: a word or two, levels at most 22 characters", () => {
+    for (const axis of FLAVOUR_AXES.TEA) {
+      expect(axis.label.split(" ").length).toBeLessThanOrEqual(2);
+      for (const level of axis.levels) {
+        expect(level.length).toBeLessThanOrEqual(22);
+      }
+    }
+  });
+
+  it("asks tea's strength in the teaprobe's tea1 words", () => {
+    const strength = FLAVOUR_AXES.TEA.find((a) => a.id === "strength");
+    expect(strength?.label).toBe("Strength");
+    expect(strength?.prompt).toBe("Strength and body of the brewed cup");
+    expect(strength?.promptLevels).toEqual([
+      "Very light and delicate",
+      "Light",
+      "Medium-bodied",
+      "Full and brisk",
+      "Very strong and malty",
+    ]);
+  });
 });
 
 describe("the lexicon ruling's overrides", () => {
@@ -105,6 +161,12 @@ describe("FLAVOUR_TAGS", () => {
       expect(new Set(tag.types).size).toBe(tag.types.length);
       for (const type of tag.types) expect(ITEM_TYPES).toContain(type);
     }
+  });
+
+  it("spells the savoury tag's label the US way; the id stays (RA-9)", () => {
+    expect(FLAVOUR_TAGS.find((tag) => tag.id === "savoury")?.label).toBe(
+      "Savory",
+    );
   });
 
   it.each(ITEM_TYPES)("offers %s at least 20 tags", (type) => {

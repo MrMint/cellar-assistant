@@ -117,10 +117,10 @@ export const questionsFor = (type: ItemType): Record<string, Question> =>
       {
         type: "score" as const,
         instructions:
-          `${axis.label} of this ${type.toLowerCase()}, as it usually tastes. ` +
+          `${axis.prompt ?? axis.label} of this ${type.toLowerCase()}, as it usually tastes. ` +
           "Answer from what is known about this product or its style; if you " +
           "do not know this product and nothing here tells you, spread your answer.",
-        criteria: [...axis.levels],
+        criteria: [...(axis.promptLevels ?? axis.levels)],
       },
     ]),
   );

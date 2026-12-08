@@ -9,8 +9,10 @@
  * "no lexicon yet", never "this type has no flavour".
  *
  * Axis names are plain words a casual drinker uses. Each axis's five `levels`
- * are what the decider's `score` question sends, lowest first, so every level
- * reads on its own ("Very bitter", not "4").
+ * read on their own, lowest first ("Very bitter", not "4"). The decider's
+ * `score` question sends them too, unless the axis carries its own `prompt`
+ * and `promptLevels` (lexicon v2: tea's seven axes, in a tea drinker's words,
+ * L48); the app always shows `label` and `levels`.
  */
 import type { ItemType } from "./items.ts";
 
@@ -23,8 +25,20 @@ export type FlavourAxis = {
   readonly low: string;
   /** What the highest level means, in a few words. */
   readonly high: string;
-  /** The five level texts the `score` question sends, lowest first (L36). */
+  /** The five level texts shown in the app, lowest first (L36). The `score`
+   * question sends them too when the axis has no `promptLevels`. */
   readonly levels: readonly [string, string, string, string, string];
+  /**
+   * The axis as the `score` question words it, in place of `label` (L48).
+   * Wording for the decider only: display never reads it.
+   */
+  readonly prompt?: string;
+  /**
+   * The five level texts the `score` question sends in place of `levels`,
+   * lowest first, each meaning the same as the display level at its index
+   * (L48). Wording for the decider only: display never reads them.
+   */
+  readonly promptLevels?: readonly [string, string, string, string, string];
 };
 
 export type FlavourTag = {
@@ -35,13 +49,20 @@ export type FlavourTag = {
 };
 
 /** Bumped on any axis or level wording change; a manual backfill recomputes (L44). */
-export const FLAVOUR_LEXICON_VERSION = 1;
+export const FLAVOUR_LEXICON_VERSION = 2;
 
 const axis = (
   id: string,
   label: string,
   levels: readonly [string, string, string, string, string],
 ): FlavourAxis => ({ id, label, low: levels[0], high: levels[4], levels });
+
+/** An axis with its decider wording (L48): `prompt`/`promptLevels`. */
+const prompted = (
+  base: FlavourAxis,
+  prompt: string,
+  promptLevels: readonly [string, string, string, string, string],
+): FlavourAxis => ({ ...base, prompt, promptLevels });
 
 // Axes shared by several types, worded so they read right for each.
 const sweetness = axis("sweetness", "Sweetness", [
@@ -206,38 +227,117 @@ export const FLAVOUR_AXES: Readonly<Record<ItemType, readonly FlavourAxis[]>> =
         "Deeply savory",
       ]),
     ],
+    // Lexicon v2 (L48): the decider asks tea in a tea drinker's words, the
+    // `tea1` block from the teaprobe (services/actors/src/eval/models/README.md,
+    // "P11 · tea") verbatim; the app keeps the short words.
     TEA: [
-      axis("strength", "Strength", [
-        "Very delicate",
-        "Light",
-        "Medium",
-        "Strong",
-        "Very strong",
-      ]),
-      bitterness,
-      plainSweetness,
-      axis("floral", "Floral", [
-        "Not floral",
-        "A hint of flowers",
-        "Some floral notes",
-        "Floral",
-        "Intensely floral",
-      ]),
-      axis("grassy", "Grassiness", [
-        "Not grassy",
-        "A hint of green",
-        "Somewhat grassy",
-        "Grassy",
-        "Very grassy and vegetal",
-      ]),
-      axis("earthy", "Earthiness", [
-        "Not earthy",
-        "A hint of earth",
-        "Somewhat earthy",
-        "Earthy",
-        "Deeply earthy",
-      ]),
-      roast,
+      prompted(
+        axis("strength", "Strength", [
+          "Very delicate",
+          "Light",
+          "Medium",
+          "Strong",
+          "Very strong",
+        ]),
+        "Strength and body of the brewed cup",
+        [
+          "Very light and delicate",
+          "Light",
+          "Medium-bodied",
+          "Full and brisk",
+          "Very strong and malty",
+        ],
+      ),
+      prompted(
+        axis("bitterness", "Bitterness", [
+          "Smooth",
+          "Slightly brisk",
+          "Brisk",
+          "Bitter, astringent",
+          "Very bitter, drying",
+        ]),
+        "Bitterness and astringency (the drying grip on the tongue)",
+        [
+          "Smooth, no bitterness or astringency",
+          "Slightly brisk",
+          "Noticeably brisk or astringent",
+          "Bitter and astringent",
+          "Very bitter and mouth-drying",
+        ],
+      ),
+      prompted(
+        plainSweetness,
+        "Natural sweetness in the cup (honey, fruit, sweet aftertaste)",
+        [
+          "Not sweet",
+          "A faint sweetness",
+          "Gently sweet",
+          "Sweet",
+          "Very sweet",
+        ],
+      ),
+      prompted(
+        axis("floral", "Floral", [
+          "Not floral",
+          "A hint of flowers",
+          "Some floral notes",
+          "Floral",
+          "Intensely floral",
+        ]),
+        "Floral or fragrant aroma (orchid, jasmine, muscatel, blossom)",
+        [
+          "No floral aroma",
+          "A faint floral note",
+          "Some floral fragrance",
+          "Clearly floral",
+          "Intensely perfumed",
+        ],
+      ),
+      prompted(
+        axis("grassy", "Grassiness", [
+          "Not grassy",
+          "A hint of green",
+          "Somewhat grassy",
+          "Grassy",
+          "Intensely grassy",
+        ]),
+        "Fresh green, vegetal taste (cut grass, spinach, seaweed, steamed greens)",
+        [
+          "Not vegetal at all",
+          "A hint of fresh green",
+          "Somewhat vegetal",
+          "Clearly grassy and vegetal",
+          "Intensely grassy, like seaweed or spinach",
+        ],
+      ),
+      prompted(
+        axis("earthy", "Earthiness", [
+          "Not earthy",
+          "A hint of earth",
+          "Somewhat earthy",
+          "Earthy",
+          "Deeply earthy",
+        ]),
+        "Earthy, woody or aged character (forest floor, damp wood, leather, mushroom)",
+        [
+          "Not earthy",
+          "A hint of wood or earth",
+          "Somewhat earthy or woody",
+          "Clearly earthy",
+          "Deeply earthy, like forest floor",
+        ],
+      ),
+      prompted(
+        roast,
+        "Roasted, toasty or smoky character from firing (charcoal, toasted grain, smoke)",
+        [
+          "Fresh, not roasted",
+          "A light toastiness",
+          "Toasty",
+          "Clearly roasted",
+          "Heavily roasted or smoky",
+        ],
+      ),
     ],
   };
 
@@ -384,7 +484,7 @@ export const FLAVOUR_TAGS: readonly FlavourTag[] = [
   tag("iodine", "Iodine", [S]),
   tag("medicinal", "Medicinal", [S]),
   // Savoury
-  tag("savoury", "Savoury", [W, B, S, K, T]),
+  tag("savoury", "Savory", [W, B, S, K, T]),
   tag("umami", "Umami", [K, T]),
   tag("soy", "Soy", [K]),
   // Dairy

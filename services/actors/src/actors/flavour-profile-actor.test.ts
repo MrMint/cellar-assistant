@@ -139,7 +139,7 @@ const profileActor = (
 const seedItem = async (
   db: DbOrTx,
   creator: string,
-  type: "BEER" | "SPIRIT" = "BEER",
+  type: "BEER" | "SPIRIT" | "TEA" = "BEER",
   name = `Flavour Fixture ${randomUUID().slice(0, 8)}`,
 ): Promise<ItemRef> => {
   const onboarding = randomUUID();
@@ -153,6 +153,10 @@ const seedItem = async (
     await db.execute(sql`
       insert into public.spirits (id, name, created_by_id, item_onboarding_id, type)
       values (${id}::uuid, ${name}, ${creator}::uuid, ${onboarding}::uuid, 'BOURBON')`);
+  } else if (type === "TEA") {
+    await db.execute(sql`
+      insert into public.teas (id, name, created_by_id, item_onboarding_id)
+      values (${id}::uuid, ${name}, ${creator}::uuid, ${onboarding}::uuid)`);
   } else {
     await db.execute(sql`
       insert into public.beers (id, name, created_by_id, item_onboarding_id)
@@ -184,7 +188,9 @@ const rowsFor = async (db: DbOrTx, ref: ItemRef) =>
     .where(
       ref.type === "BEER"
         ? eq(itemFlavourProfiles.beerId, ref.id)
-        : eq(itemFlavourProfiles.spiritId, ref.id),
+        : ref.type === "TEA"
+          ? eq(itemFlavourProfiles.teaId, ref.id)
+          : eq(itemFlavourProfiles.spiritId, ref.id),
     );
 
 const insertProfile = async (
@@ -217,6 +223,29 @@ describe("flavourQuestions / estimateProfileUsd (pure)", () => {
         const q = questions[axis.id];
         expect(q?.type).toBe("score");
         if (q?.type === "score") expect(q.levels).toEqual([...axis.levels]);
+      }
+    }
+  });
+
+  it("asks tea in its prompt wording (lexicon v2, L48), every other type in its display wording", () => {
+    const tea = flavourQuestions("TEA");
+    for (const axis of FLAVOUR_AXES.TEA) {
+      expect(axis.prompt).toBeDefined();
+      const q = tea[axis.id];
+      expect(q?.type).toBe("score");
+      expect(q?.instructions.startsWith(`${axis.prompt} of this tea,`)).toBe(
+        true,
+      );
+      if (q?.type === "score") expect(q.levels).toEqual(axis.promptLevels);
+    }
+    const strength = tea.strength;
+    expect(strength?.instructions).toContain(
+      "Strength and body of the brewed cup",
+    );
+    for (const type of ["WINE", "BEER", "SPIRIT", "COFFEE", "SAKE"] as const) {
+      for (const axis of FLAVOUR_AXES[type]) {
+        expect(axis.prompt).toBeUndefined();
+        expect(axis.promptLevels).toBeUndefined();
       }
     }
   });
@@ -306,6 +335,70 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
     });
   });
 
+  it("sends tea's prompt wording and beer's v1 wording; answers still map to axis id and level index", async () => {
+    await withTestDb(async (db) => {
+      const user = await seedUser(db);
+      const tea = await seedItem(db, user, "TEA", "Dragonwell");
+      const beer = await seedItem(db, user, "BEER", "Guinness Draught");
+      const fake = fakeDecider((axis) =>
+        axis === "grassy" ? scored(4, 0.7) : scored(1, 0.6),
+      );
+      await (await profileActor(db, tea, fake.decider)).compute(SYSTEM, {
+        reason: "create",
+      });
+      await (await profileActor(db, beer, fake.decider)).compute(SYSTEM, {
+        reason: "create",
+      });
+      expect(fake.requests).toHaveLength(2);
+      const [teaRequest, beerRequest] = fake.requests;
+
+      const grassy = teaRequest?.questions.grassy;
+      expect(grassy?.instructions).toMatch(
+        /^Fresh green, vegetal taste \(cut grass, spinach, seaweed, steamed greens\) of this tea,/,
+      );
+      expect(grassy?.type === "score" && grassy.levels).toEqual([
+        "Not vegetal at all",
+        "A hint of fresh green",
+        "Somewhat vegetal",
+        "Clearly grassy and vegetal",
+        "Intensely grassy, like seaweed or spinach",
+      ]);
+
+      const bitterness = beerRequest?.questions.bitterness;
+      expect(bitterness?.instructions).toMatch(/^Bitterness of this beer,/);
+      expect(bitterness?.type === "score" && bitterness.levels).toEqual([
+        "Not bitter at all",
+        "A little bitter",
+        "Moderately bitter",
+        "Very bitter",
+        "Intensely bitter",
+      ]);
+
+      const [teaRow] = await rowsFor(db, tea);
+      expect(teaRow?.lexiconVersion).toBe(2);
+      expect(teaRow?.axes).toMatchObject({
+        grassy: { level: 4, p: 0.7 },
+        strength: { level: 1, p: 0.6 },
+      });
+      // The read shows the axis ids; the app labels them with the short words.
+      expect(
+        await (await profileActor(db, tea, fake.decider)).profile(
+          userCtx(user, "r"),
+        ),
+      ).toEqual({
+        lexiconVersion: 2,
+        axes: FLAVOUR_AXES.TEA.map((axis) => ({
+          axis: axis.id,
+          level: axis.id === "grassy" ? 4 : 1,
+        })),
+      });
+    });
+  });
+
+  it("is lexicon version 2 (L48)", () => {
+    expect(FLAVOUR_LEXICON_VERSION).toBe(2);
+  });
+
   it("skips a row already at the current lexicon version, with no model call", async () => {
     await withTestDb(async (db) => {
       const user = await seedUser(db);
@@ -344,7 +437,8 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
     await withTestDb(async (db) => {
       const user = await seedUser(db);
       const ref = await seedItem(db, user);
-      await insertProfile(db, ref, FLAVOUR_LEXICON_VERSION - 1);
+      // Version 1: every row written before tea's v2 wording (L48).
+      await insertProfile(db, ref, 1);
       const fake = fakeDecider();
       const actor = await profileActor(db, ref, fake.decider);
       // An older profile is not shown.
