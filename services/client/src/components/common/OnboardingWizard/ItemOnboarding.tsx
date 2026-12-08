@@ -53,7 +53,10 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
-import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
+import {
+  ConfirmNeedsDetailsDraftMutation,
+  DiscardNeedsDetailsDraftMutation,
+} from "@/components/drafts/queries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -122,6 +125,12 @@ export type ItemOnboardingProps = {
    * `cellars`, or it is ignored.
    */
   resumeCellarId?: string;
+  /**
+   * `?replaces=<draft id>` (F-178, To finish's `Retake`): the failed draft
+   * this visit's shot replaces. It is discarded once a label shot is sent,
+   * never before, so leaving the camera without one keeps it.
+   */
+  replaces?: string;
   /** Before the title: the capture surface's Close (X06). */
   leading?: ReactNode;
   /**
@@ -204,6 +213,18 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       ),
     [],
   );
+  // F-178: the draft a Retake replaces goes once a shot is sent (each run's
+  // shutter, so it is held here). A failed discard is tried at the next shot.
+  const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const replacing = useRef(props.replaces);
+  const onShotSent = useCallback(() => {
+    const id = replacing.current;
+    if (id === undefined) return;
+    replacing.current = undefined;
+    void discardDraft({ onboardingId: id }).then((result) => {
+      if (result.error !== undefined) replacing.current = id;
+    });
+  }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
   const undoFiled = useCallback(
     async (filed: Filed) => {
@@ -393,6 +414,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         // A carried photo is the first bottle's; "Snap another" is a new one.
         initialPhoto={run === 0 ? props.initialPhoto : undefined}
         retryFileId={run === 0 ? props.retryFileId : undefined}
+        onShotSent={onShotSent}
         onRestart={restart}
         strip={strip}
         shotCount={entries.length}
@@ -501,8 +523,11 @@ const ItemOnboardingRun = ({
   online = true,
   queued,
   onTakeQueued,
+  onShotSent,
 }: ItemOnboardingProps & {
   onRestart: () => void;
+  /** F-178: a label shot was sent to be read. */
+  onShotSent?: () => void;
   /** ADD-53: the browser's connection; offline, a label shot waits. */
   online?: boolean;
   /** Online again: the first shot waiting, for this run to send. */
@@ -659,8 +684,17 @@ const ItemOnboardingRun = ({
         displayImageDataUrl,
         declinedItemIds,
       });
+      if (frontLabelDataUrl !== undefined) onShotSent?.();
     },
-    [send, context.itemType, context.cellarId, online, onResult, onRestart],
+    [
+      send,
+      context.itemType,
+      context.cellarId,
+      online,
+      onResult,
+      onRestart,
+      onShotSent,
+    ],
   );
 
   // ADD-53: back online, a run at the camera sends the first waiting shot

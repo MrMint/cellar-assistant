@@ -49,31 +49,23 @@ describe("back-label param (H5-5)", () => {
     expect(opensBackLabel({ ...at, hasBackLabel: true })).toBe(false);
   });
 
-  it("H5-107: the draft sheet's Back label opens the back-label camera", async () => {
-    const { backLabelResumeHref, resumeHref } = await import(
-      "@/components/drafts/FinishOneSheet"
-    );
+  it("F-177 (A-28): the draft sheet has no Back label; Edit details is the plain resume, which holds it", async () => {
+    const { resumeHref } = await import("@/components/drafts/FinishOneSheet");
     const row = {
       draft: { id: "d-2", itemType: "BEER" },
-    } as unknown as Parameters<typeof backLabelResumeHref>[0];
-    const url = new URL(backLabelResumeHref(row), "https://x.test");
+    } as unknown as Parameters<typeof resumeHref>[0];
+    const url = new URL(resumeHref(row), "https://x.test");
     expect(url.pathname).toBe("/add");
     expect(url.searchParams.get("draft")).toBe("d-2");
     expect(url.searchParams.get("type")).toBe("BEER");
-    expect(url.searchParams.get(BACK_LABEL_PARAM)).toBe("1");
-    // More fields stays the plain resume, with no camera.
-    expect(
-      new URL(resumeHref(row), "https://x.test").searchParams.has(
-        BACK_LABEL_PARAM,
-      ),
-    ).toBe(false);
-    // The sheet's Back label button uses it.
+    expect(url.searchParams.has(BACK_LABEL_PARAM)).toBe(false);
     const source = readFileSync(
       new URL("../../components/drafts/FinishOneSheet.tsx", import.meta.url),
       "utf8",
     );
+    expect(source).not.toMatch(/>\s*Back label\s*</);
     expect(source).toMatch(
-      /href=\{backLabelResumeHref\(row\)\}[\s\S]{0,200}Back label/,
+      /href=\{resumeHref\(shown\)\}[\s\S]{0,200}Edit details/,
     );
   });
 });
