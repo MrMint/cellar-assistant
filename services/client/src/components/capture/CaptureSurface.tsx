@@ -5,6 +5,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
+import { BackLabelIntent } from "@/lib/capture/back-label";
 import {
   type CaptureMode,
   defaultCaptureMode,
@@ -40,6 +41,11 @@ export type CaptureSurfaceProps = {
   contextPlace?: { id: string; name: string };
   /** `?retry=<file id>`: read a failed draft's stored label again. */
   retryFileId?: string;
+  /**
+   * `?back=1` beside `?draft=` (H5-5): the resumed draft opens with its
+   * back-label camera open. Without a draft to resume it asks nothing.
+   */
+  openBackLabel?: boolean;
 };
 
 type Resolved = { mode: CaptureMode; photo?: string };
@@ -75,6 +81,7 @@ export function CaptureSurface({
   photoToken,
   contextPlace,
   retryFileId,
+  openBackLabel = false,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
   // HOM-52: the `At <place>` chip's ×, for this visit (every mode).
@@ -137,26 +144,30 @@ export function CaptureSurface({
       <CameraStreamPool>
         <div className="mx-auto w-full max-w-[600px]">
           {resolved.mode === "bottle" ? (
-            <ItemOnboarding
-              key={run}
-              type={type}
-              typeExplicit={typeExplicit}
-              chooseType
-              cellars={cellars}
-              resumeId={run === 0 ? resumeId : undefined}
-              resumeCellarId={run === 0 ? resumeCellarId : undefined}
-              retryFileId={run === 0 ? retryFileId : undefined}
-              leading={leading}
-              modeRow={modeRow}
-              initialPhoto={resolved.photo}
-              onScanAsMenu={(photo) => switchTo("menu", photo)}
-              {...(place === undefined
-                ? {}
-                : {
-                    contextPlace: place,
-                    onClearPlace: () => setPlace(undefined),
-                  })}
-            />
+            <BackLabelIntent.Provider
+              value={openBackLabel && run === 0 && resumeId !== undefined}
+            >
+              <ItemOnboarding
+                key={run}
+                type={type}
+                typeExplicit={typeExplicit}
+                chooseType
+                cellars={cellars}
+                resumeId={run === 0 ? resumeId : undefined}
+                resumeCellarId={run === 0 ? resumeCellarId : undefined}
+                retryFileId={run === 0 ? retryFileId : undefined}
+                leading={leading}
+                modeRow={modeRow}
+                initialPhoto={resolved.photo}
+                onScanAsMenu={(photo) => switchTo("menu", photo)}
+                {...(place === undefined
+                  ? {}
+                  : {
+                      contextPlace: place,
+                      onClearPlace: () => setPlace(undefined),
+                    })}
+              />
+            </BackLabelIntent.Provider>
           ) : resolved.mode === "menu" ? (
             <MenuCapture
               key={run}

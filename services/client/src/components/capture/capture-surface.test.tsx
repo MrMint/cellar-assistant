@@ -526,3 +526,36 @@ describe("Capture-Camera frames in Menu and Recipe (J-22)", () => {
     assert.doesNotMatch(retry?.className ?? "", /bg-primary/);
   });
 });
+
+describe("CaptureSurface offline (W1-2, FR-5)", () => {
+  test("a label shot offline waits on the strip; the camera stays, nothing throws", async () => {
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener("error", onError);
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => false,
+    });
+    try {
+      const token = photoHandoff.put(PHOTO);
+      await render(
+        <CaptureSurface type="WINE" mode="bottle" photoToken={token} />,
+      );
+      await settle();
+      await click(button(/Read this label/));
+      await settle();
+      assert.deepEqual(errors, []);
+      const strip = document.querySelector('[data-slot="capture-strip"]');
+      assert.ok(strip, "the strip shows the shot");
+      assert.equal(strip.getAttribute("data-status"), "waiting");
+      assert.ok(document.querySelector('[data-slot="capture-camera"]'));
+    } finally {
+      window.removeEventListener("error", onError);
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        get: () => true,
+      });
+    }
+  });
+});
+

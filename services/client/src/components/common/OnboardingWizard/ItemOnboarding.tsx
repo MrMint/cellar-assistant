@@ -544,8 +544,11 @@ const ItemOnboardingRun = ({
   // visit clean. A resumed draft (`?draft=`) and a run past the shutter keep
   // what they have: that is the person's work.
   const atCamera = state.matches("wizard");
+  // W1-2: a run restarts once. An offline shot restarts it at the camera;
+  // its unmount must not restart the run that replaced it (React #185).
+  const restarted = useRef(false);
   useOnHide(() => {
-    if (atCamera && resumeId === undefined) onRestart();
+    if (atCamera && resumeId === undefined && !restarted.current) onRestart();
   });
   // The scanner's code, as read off the label — not a stored (canonical)
   // one, so it is shown and sent as printed.
@@ -617,6 +620,7 @@ const ItemOnboardingRun = ({
             cellarId: context.cellarId,
           }),
         );
+        restarted.current = true;
         onRestart();
         return;
       }
