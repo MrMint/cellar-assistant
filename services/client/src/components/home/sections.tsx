@@ -178,7 +178,18 @@ export async function ToFinishSection() {
     data.me?.aiJobs.edges.map((edge) =>
       readFragment(AiJobFieldsFragment, edge.node),
     ) ?? [];
-  return <HomeInbox initialJobs={jobs} toFinish={data.toFinishCount} />;
+  const matches = data.toFinishMenuMatches;
+  return (
+    <HomeInbox
+      initialJobs={jobs}
+      toFinish={data.toFinishCount}
+      menuMatches={
+        matches.__typename === "ToFinishMenuMatchConnection"
+          ? matches.edges.length
+          : 0
+      }
+    />
+  );
 }
 
 /**

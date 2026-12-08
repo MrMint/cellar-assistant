@@ -19,6 +19,7 @@ import {
 } from "@/components/home/sections";
 import { TodayHeader } from "@/components/home/TodayHeader";
 import { getServerUser, getViewerId } from "@/utilities/auth-server";
+import { HOME_HEAD_ID, HomeCompactBar } from "./HomeCompactBar";
 import { WhereBlockFallback } from "./WhereBlockFallback";
 
 export const metadata: Metadata = { title: "Home" };
@@ -63,9 +64,13 @@ export default async function Today() {
   );
   return (
     <Page wide className="pb-6">
-      <Suspense fallback={<TodayHeader />}>
-        <Greeting collectionLine={collectionLine} />
-      </Suspense>
+      <HomeCompactBar />
+      {/* A box of its own, not `contents`: the bar observes it. */}
+      <div id={HOME_HEAD_ID}>
+        <Suspense fallback={<TodayHeader />}>
+          <Greeting collectionLine={collectionLine} />
+        </Suspense>
+      </div>
       <Suspense fallback={<HomeRowsFallback />}>
         <NewPersonGate
           toFinish={toFinish}

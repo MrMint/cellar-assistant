@@ -26,9 +26,12 @@ class FakeObserver {
   constructor(
     private readonly callback: (entries: { isIntersecting: boolean }[]) => void,
   ) {}
-  observe() {
+  /** Only a watched header (it has an id); a link's prefetch is not one. */
+  observe(target: Element) {
+    if (target.id === "") return;
     report = (isIntersecting) => this.callback([{ isIntersecting }]);
   }
+  unobserve() {}
   disconnect() {
     report = null;
   }
@@ -62,6 +65,38 @@ describe("useScrolledPast (FI1-11)", () => {
     assert.equal(past, true);
     await act(async () => report?.(true));
     assert.equal(past, false);
+    await act(async () => root.unmount());
+    container.remove();
+    head.remove();
+  });
+});
+
+describe("Home's compact bar (FI1-11, H5-117)", () => {
+  test("unseen and inert under the header; 'Home' and Me once it has gone", async () => {
+    const { HomeCompactBar, HOME_HEAD_ID } = await import(
+      "@/app/(authenticated)/(home)/HomeCompactBar"
+    );
+    const still = renderToStaticMarkup(<HomeCompactBar />);
+    assert.match(
+      still,
+      /data-slot="home-compact-bar"[^>]*class="[^"]*\bfixed\b[^"]*\bopacity-0\b/,
+    );
+    assert.match(still, /\binert=""/);
+
+    const head = document.createElement("div");
+    head.id = HOME_HEAD_ID;
+    document.body.append(head);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(<HomeCompactBar />));
+    const bar = () => container.querySelector('[data-slot="home-compact-bar"]');
+    assert.equal(bar()?.hasAttribute("data-show"), false);
+    await act(async () => report?.(false));
+    assert.equal(bar()?.hasAttribute("data-show"), true);
+    assert.equal(bar()?.hasAttribute("inert"), false);
+    assert.equal(bar()?.textContent, "Home");
+    assert.ok(bar()?.querySelector('a[data-slot="me-avatar"][href="/me"]'));
     await act(async () => root.unmount());
     container.remove();
     head.remove();
