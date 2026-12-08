@@ -125,6 +125,11 @@ describe("suggestionReason", () => {
       suggestionReason({ section: "TASTED", logCount: 0 }, "wine"),
       "Rated",
     );
+    // LST-86: the board's "Rated 5.0" — the score moved off the row's end.
+    assert.equal(
+      suggestionReason({ section: "TASTED", logCount: 0, myScore: 5 }, "wine"),
+      "Rated 5.0",
+    );
     assert.equal(
       suggestionReason({ section: "TASTED", logCount: 1 }, "wine"),
       "Logged once",
