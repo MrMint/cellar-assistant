@@ -49,6 +49,7 @@ import {
   type UserKey,
 } from "../corpus/scale.ts";
 import {
+  boardDaysAgo,
   daysAgo,
   env,
   eventually,
@@ -408,10 +409,20 @@ async function stepBottles(c: ScaleCorpus): Promise<void> {
           acquiredOn: isoDate(acquired),
           ...(b.opened === undefined
             ? {}
-            : { openAt: daysAgo(b.opened, MIDDAY_UTC - 1).toISOString() }),
+            : {
+                openAt: daysAgo(
+                  boardDaysAgo(b.opened, "scaleOpened"),
+                  MIDDAY_UTC - 1,
+                ).toISOString(),
+              }),
           ...(b.emptied === undefined
             ? {}
-            : { emptyAt: daysAgo(b.emptied, MIDDAY_UTC + 1).toISOString() }),
+            : {
+                emptyAt: daysAgo(
+                  boardDaysAgo(b.emptied, "scaleEmptied"),
+                  MIDDAY_UTC + 1,
+                ).toISOString(),
+              }),
           ...(b.left === undefined ? {} : { percentageRemaining: b.left }),
           ...(b.drinkUntilIn === undefined
             ? {}

@@ -21,11 +21,14 @@ import {
   CHECK_DETAILS_GUESS,
   DISCOVER_LISTS,
   DISCOVER_PAGE,
+  FRIEND_PICKS,
   legacyNote,
   NO_CELLAR_VIEWER,
   PHOTO_COUNT,
   PHOTO_TINTS,
+  photoTargets,
   READY_INSIGHTS,
+  READY_INSIGHTS_AT,
   RECIPE_FIXTURES,
   RECIPE_MODES,
   RECIPE_STATE_RECIPE,
@@ -85,6 +88,23 @@ describe("place photos", () => {
       "d",
     ]);
     expect(PHOTO_TINTS).toHaveLength(PHOTO_COUNT);
+  });
+
+  it("photographs #2 to #5, never the list's #1 (F-190: ranked-top draws #1 on its map, no strip)", () => {
+    const rows = [
+      { name: "c", band: 4, position: 0 },
+      { name: "b", band: 5, position: 1 },
+      { name: "a", band: 5, position: 0 },
+      { name: "d", band: 4, position: 1 },
+      { name: "e", band: 3, position: 0 },
+      { name: "f", band: 3, position: 1 },
+    ];
+    expect(photoTargets(rows, PHOTO_COUNT).map((r) => r.name)).toEqual([
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
   });
 });
 
@@ -226,6 +246,36 @@ describe("READY_INSIGHTS (H5-74)", () => {
       "blindSpots",
       "recommendation",
     ]);
+  });
+
+  it("were written at a fixed moment before the fixture clock (H5-194 / F-192)", () => {
+    expect(READY_INSIGHTS_AT).toBe("2026-11-30T18:00:00.000Z");
+    expect(Date.parse(READY_INSIGHTS_AT)).toBeLessThan(
+      Date.parse("2026-12-02T18:00:00-06:00"),
+    );
+  });
+});
+
+describe("a friend's picks for Try this next (H5-195 / F-193)", () => {
+  const boards = fileURLToPath(
+    new URL("../../../../../docs/design/boards/", import.meta.url),
+  );
+  it("are ranked by a friend of me, in the top two bands", () => {
+    const owner = USERS.find((u) => u.email === FRIEND_PICKS.by)?.key;
+    expect(owner).toBeDefined();
+    expect(
+      FRIENDSHIPS.some((f) => f.includes("me") && f.includes(owner ?? "me")),
+    ).toBe(true);
+    for (const p of FRIEND_PICKS.places)
+      expect(p.band).toBeGreaterThanOrEqual(4);
+  });
+  it("are invented: no board names them", () => {
+    const listed = readFileSync(`${boards}manifest.json`, "utf8");
+    const tier = readFileSync(`${boards}screens/Tier-list.dc.html`, "utf8");
+    for (const p of FRIEND_PICKS.places) {
+      expect(listed.includes(p.name), p.name).toBe(false);
+      expect(tier.includes(p.name), p.name).toBe(false);
+    }
   });
 });
 

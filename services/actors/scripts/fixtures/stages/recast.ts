@@ -63,6 +63,7 @@ import {
   type RidgeMode,
   seedCheckDetailsGuess,
   seedDiscoverLists,
+  seedFriendPicks,
   seedListPhotos,
   seedNoCellarViewer,
   seedReadyInsights,
@@ -458,6 +459,9 @@ async function main(): Promise<void> {
   console.log(`[recast] notes made readable: ${await normalizeReviewNotes()}`);
   console.log(`[recast] list photos: ${(await seedListPhotos(ME)).join(", ")}`);
   console.log(`[recast] Discover lists: ${await seedDiscoverLists(ME)}`);
+  console.log(
+    `[recast] friend's picks: ${(await seedFriendPicks(ME)).join(", ")}`,
+  );
   console.log(`[recast] ready insights: ${await seedReadyInsights(ME)}`);
   console.log(
     `[recast] check-details guess: ${await seedCheckDetailsGuess(ME)} style`,
