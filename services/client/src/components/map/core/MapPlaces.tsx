@@ -283,15 +283,19 @@ export function MapPlacesDock({
         }}
       />
     ) : listMap && !searching ? (
-      <CountHead
-        title="In view"
-        count={
-          list.bar?.count != null
-            ? `${list.inView} of ${list.bar.count}`
-            : list.inView
-        }
-        onShowList={() => setDetent(detent === "peek" ? "rest" : "full")}
-      />
+      // The band chips ride in the head so peek shows them (list-map).
+      <div className="flex flex-col gap-2">
+        <CountHead
+          title="In view"
+          count={
+            list.bar?.count != null
+              ? `${list.inView} of ${list.bar.count}`
+              : list.inView
+          }
+          onShowList={() => setDetent(detent === "peek" ? "rest" : "full")}
+        />
+        <Filters {...props} variant="phone" />
+      </div>
     ) : (
       <SearchRow {...props} variant="phone" />
     );
@@ -306,7 +310,7 @@ export function MapPlacesDock({
       top={top}
       head={head}
     >
-      {!searching && <Filters {...props} variant="phone" />}
+      {!searching && !listMap && <Filters {...props} variant="phone" />}
       {!(listMap && !searching && detent === "peek") && (
         <Rows
           {...props}
