@@ -51,6 +51,11 @@ export type WhichOneSheetProps = {
    * hand. Absent, the draft opens on the capture page (`/add?draft=`).
    */
   onNoneOfThese?: () => void;
+  /**
+   * Either answer saved (added or None of these), beside the defaults: To
+   * finish takes the row off its list.
+   */
+  onAnswered?: () => void;
 };
 
 /**
@@ -73,6 +78,7 @@ export function WhichOneSheet({
   photo,
   onAdded,
   onNoneOfThese,
+  onAnswered,
 }: WhichOneSheetProps) {
   const navigate = useNavigate();
   const [{ data, fetching, error }, refetch] = useQuery({
@@ -120,6 +126,7 @@ export function WhichOneSheet({
         mintId: () => bottleId,
       });
       feedback("success");
+      onAnswered?.();
       // The answer first, then the close: a caller can tell a close that
       // answered from Finish later.
       if (onAdded !== undefined) onAdded(filed);
@@ -156,6 +163,7 @@ export function WhichOneSheet({
     try {
       await answerNone({ resolve, onboardingId });
       feedback("press");
+      onAnswered?.();
       if (onNoneOfThese !== undefined) onNoneOfThese();
       else navigate.push(`/add?draft=${onboardingId}`);
       onOpenChange(false);
