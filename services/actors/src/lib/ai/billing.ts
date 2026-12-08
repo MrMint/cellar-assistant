@@ -43,6 +43,8 @@ export const DEFAULT_OPENAI_COMPAT_ENDPOINT = "http://localhost:8000";
 /** Free whatever they point at: a daemon on hardware we own. */
 export const ALWAYS_FREE_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   "ollama",
+  // L74: the scripted provider makes no call at all (`./fixture.ts`).
+  "fixture",
 ]);
 
 export type FreeModelProviders = {

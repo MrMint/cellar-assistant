@@ -94,10 +94,23 @@ export function refusal(
   return null;
 }
 
+/**
+ * The environment `dev:fixture` runs in. L74: it restarts the lane's actor host, and the caller's
+ * environment outranks infra/.env there (`export_passthrough` in scripts/stack/stack.sh), so the
+ * board stack always comes back on the scripted AI provider: every read answers from
+ * fixture-answers.json under the step's `ai scenario`, never from whatever model infra/.env names.
+ */
+export function boardStackEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  return { ...env, AI_PROVIDER: "fixture" };
+}
+
 /** Runs `bun run dev:fixture …` at the worktree root; throws with its last line when it fails. */
 function devFixture(root: string, args: readonly string[]): string {
   const run = spawnSync("bun", ["run", "--silent", "dev:fixture", ...args], {
     cwd: root,
+    env: boardStackEnv(),
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });

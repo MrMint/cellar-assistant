@@ -48,7 +48,7 @@ of steps:
 
 Setup verbs: `tap <name>`, `hold <name>`, `fill <label> = <text>`, `select <label> = <option>`,
 `down <name>` (a hold that is never released, for a pressed state), `press <key>`, `scroll <text>`, `wait <ms>`, `until <text>`, `goto <path>`, `motion reduce`,
-`offline`, `camera <mode>`, `geolocation deny`, `ai off`, `api hold`, `api fail`, `network offline`, `storage` and `cookie`. `offline` drops the next GraphQL
+`offline`, `camera <mode>`, `geolocation deny`, `ai off`, `ai scenario <name>`, `api hold`, `api fail`, `network offline`, `storage` and `cookie`. `offline` drops the next GraphQL
 mutation. A name is exact, `~contains`, `/regex/`, or any of those with a `role:` prefix. A miss
 names the closest name on the page.
 
@@ -70,6 +70,7 @@ the app reads them at mount. Put them first in a setup, before the tap that open
 | `camera fake` | `getUserMedia` resolves a canvas stream (a grey frame with a bottle's outline) |
 | `geolocation deny` | `getCurrentPosition` / `watchPosition` fail `PERMISSION_DENIED`; the permission reads `denied` |
 | `ai off` | every `/api/graphql` answer carrying `aiCapabilities` has each flag false: the app's AI-off state (`lib/ai/capabilities.ts`). A server-rendered page that reads capabilities on the server is not reached |
+| `ai scenario <name>` | no stub: the stack's scripted AI provider (`AI_PROVIDER=fixture`, L74) answers from scenario `<name>` of `services/actors/src/lib/ai/fixture-answers.json` from here on (`sure`, `add-new`, `needs-you`, `ask-kind`, `bad-photo`, `queue`, …). Every step starts with no scenario, so a read without one answers "nothing here". Needs the lane booted with `AI_PROVIDER=fixture bun run dev:bootstrap`; put it before the shutter tap |
 | `api hold` | every GraphQL query the page sends waits unanswered: its loading state. Mutations pass |
 | `api fail` | every GraphQL query the page sends answers 503: its error state. Mutations pass |
 | `network offline` | the browser goes offline where it stands (no reload): the offline banner and offline sheets. End such a setup on anything but `wait`/`until`, which reload per theme |
