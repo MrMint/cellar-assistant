@@ -21,3 +21,9 @@ export const Bang = createLucideIcon("bang", [
   ["path", { d: "M12 6.5v7", key: "bar" }],
   ["path", { d: "M12 17.4h.01", key: "dot" }],
 ]);
+
+/** A shop on the place-kind tiles (Capture-Place `shop`, H5-94): a bag. */
+export const ShopBag = createLucideIcon("shop-bag", [
+  ["path", { d: "M5 8h14l-1 12H6z", key: "bag" }],
+  ["path", { d: "M9 8V6a3 3 0 0 1 6 0v2", key: "handle" }],
+]);
