@@ -49,7 +49,6 @@ import {
 } from "./fragments";
 import type { ItemBrand } from "./ItemBrands";
 import { plateStyleFields } from "./ItemCard/adapter";
-import type { ItemCellar, ItemCellarUser } from "./ItemCellars";
 import type { ItemRecipeIngredient } from "./ItemRecipes";
 import type { Review } from "./ItemReviews";
 import type { ItemTierListEntry } from "./ItemTierLists";
@@ -385,6 +384,21 @@ type Profile = {
   id: string;
   displayName: string;
   avatarUrl?: string | null;
+};
+
+/** A cellar owner as the item page holds it (from the old `ItemCellars`). */
+export type ItemCellarUser = {
+  id: string;
+  displayName: string;
+  avatarUrl: string;
+};
+
+/** A cellar the item is in, with its owners (from the old `ItemCellars`). */
+export type ItemCellar = {
+  id: string;
+  name: string;
+  createdBy: ItemCellarUser;
+  co_owners: ItemCellarUser[];
 };
 
 /**

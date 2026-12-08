@@ -18,7 +18,11 @@ import {
 import { execute, GraphQLObjectType, parse } from "graphql";
 import { describe, expect, it } from "vitest";
 import { stubSidecar, testContext } from "../testing.ts";
-import { distanceMeters, NEARBY_RADIUS_DEG } from "./discovery.ts";
+import {
+  distanceMeters,
+  NEARBY_CANDIDATES,
+  NEARBY_RADIUS_DEG,
+} from "./discovery.ts";
 import { schema } from "./index.ts";
 
 const run = (document: string, context: ReturnType<typeof testContext>) =>
@@ -467,7 +471,9 @@ describe("Viewer.nearbyPlaces (UI parity G31)", () => {
       categories: string[];
       limit: number;
     };
-    expect(input.limit).toBe(6);
+    // H5-180: a full page of candidates, so the distance sort sees them
+    // all; the strip's own limit is applied after it.
+    expect(input.limit).toBe(NEARBY_CANDIDATES);
     expect(input.categories).toEqual(["bar"]);
     expect(input.bounds.north - input.bounds.south).toBeCloseTo(
       2 * NEARBY_RADIUS_DEG,
@@ -535,6 +541,39 @@ describe("Viewer.nearbyPlaces (UI parity G31)", () => {
     const cards = calls.filter((c) => c.method === "card");
     expect(cards.map((c) => c.actorId)).toEqual([NEAREST]);
     expect(cards[0]?.args[1]).toEqual({ fromListId: null });
+  });
+
+  it("sorts by distance before it caps, so the nearest place is always kept (H5-180)", async () => {
+    // The actor answers in its own order (confidence, rating) and holds no
+    // more than the browse's `limit`, as `search_places_adaptive_cluster`
+    // does. Ten far places outrank the nearest one.
+    const far = Array.from({ length: 10 }, (_, i) =>
+      mapPlace(`far-${i}`, near(0.01 + i * 0.0005, 0.01)),
+    );
+    const { invoke } = stubSidecar({
+      "MapActor.browse": (_id, _ctx, input, args) =>
+        offsetPage(
+          [...far, mapPlace(NEAREST, near(0.0002, 0))].slice(
+            0,
+            (input as { limit: number }).limit,
+          ),
+          args as PageArgs,
+        ),
+      "PlaceActor.get": (id) => ({ id, name: `Place ${id}` }),
+    });
+    const result = await run(
+      `{ me { nearbyPlaces(location: { lng: ${HERE.lng}, lat: ${HERE.lat} }, limit: 3) {
+           edges { node { place { id } } }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const ids = (
+      result.data as {
+        me: { nearbyPlaces: { edges: { node: { place: { id: string } } }[] } };
+      }
+    ).me.nearbyPlaces.edges.map((e) => e.node.place.id);
+    expect(ids).toEqual([NEAREST, "far-0", "far-1"]);
   });
 
   it("refuses an out-of-range point or limit before addressing any actor", async () => {

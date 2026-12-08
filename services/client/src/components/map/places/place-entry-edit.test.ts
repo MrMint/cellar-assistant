@@ -37,6 +37,14 @@ describe("Change the band from the place's More sheet (F-201)", () => {
     });
   });
 
+  test("declares the moved row, so a caller can read it without a cast (H5-176)", () => {
+    // A type check as much as a run: `movedId` must be on the declared
+    // return type, not only on the object at run time.
+    const plan = planBandChange(own, "e1", rows, 5);
+    const movedId: string | undefined = plan?.call.movedId;
+    assert.equal(movedId, "e1");
+  });
+
   test("never writes to a list I don't own", () => {
     assert.equal(planBandChange(own, "e2", rows, 3), null);
   });

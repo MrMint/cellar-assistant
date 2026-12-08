@@ -53,8 +53,11 @@ import {
 import type { ExtractionValues } from "@/lib/items/extraction-merge";
 import { cn } from "@/lib/utils";
 import { smartTitleCase } from "@/utilities/smart-title-case";
-import { type ShownBrand, useBrandChange } from "./brand-change";
-import { brandChangeMessage } from "./ChangeBrand";
+import {
+  brandChangeMessage,
+  type ShownBrand,
+  useBrandChange,
+} from "./brand-change";
 import { requiredSummary } from "./form-errors";
 import {
   type CorrectionAnswer,

@@ -18,8 +18,10 @@
  *   sorted the six by distance in the browser, then fetched summaries.
  *   `Viewer.nearbyPlaces` is that, server-side: one `MapActor.browse` (the
  *   viewer's own map actor, as `mapBrowse` addresses it), clusters dropped,
- *   sorted by great-circle distance, each hit a `Place` for the summary
- *   fields.
+ *   sorted by great-circle distance, then capped, each hit a `Place` for the
+ *   summary fields. H5-180: the browse holds `NEARBY_CANDIDATES`, not
+ *   `limit`, because its SQL picks by confidence and rating; capping before
+ *   the sort (as the old strip did) could leave the nearest place out.
  *
  * Both hang off `Viewer` because both are the viewer's own view and there is
  * no argument for whose.
@@ -37,6 +39,7 @@ import {
   FriendsCollectionActorDescriptor,
   isMapCluster,
   itemActorId,
+  MAX_PAGE_SIZE,
   MapActorDescriptor,
   mapActorId,
   offsetPage,
@@ -285,6 +288,13 @@ export const NEARBY_RADIUS_DEG = 0.018;
 export const NEARBY_DEFAULT_LIMIT = 6;
 /** How many the actor may hold for this field. A strip, not a map. */
 export const NEARBY_MAX_LIMIT = 20;
+/**
+ * H5-180: how many places the browse holds before the distance sort, one
+ * full page. The SQL picks by confidence and rating, so a browse of `limit`
+ * could miss the nearest. In this ~4 km box the SQL clusters only past 100
+ * places, so a page of 100 is every place it would draw as a pin.
+ */
+export const NEARBY_CANDIDATES = MAX_PAGE_SIZE;
 
 const EARTH_RADIUS_M = 6371e3;
 
@@ -375,10 +385,11 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
       limit: t.arg.int({
         required: false,
         description:
-          `How many features the browse holds, 1 to ${NEARBY_MAX_LIMIT}; ` +
+          `How many places the strip holds, 1 to ${NEARBY_MAX_LIMIT}; ` +
           `defaults to ${NEARBY_DEFAULT_LIMIT}, the old strip's. Taken ` +
-          "before clusters are dropped and before the distance sort, as the " +
-          "old strip's was. Over the cap is a `VALIDATION` error.",
+          "after clusters are dropped and after the distance sort, so the " +
+          "nearest places in the box are the ones kept. Over the cap is a " +
+          "`VALIDATION` error.",
       }),
     },
     resolve: async (viewer, args, context) => {
@@ -415,9 +426,11 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
             minRating: null,
             visitStatus: null,
             tierListIds: null,
-            limit,
+            // H5-180: a full page of candidates, so the cap below keeps the
+            // nearest places rather than the best-rated.
+            limit: NEARBY_CANDIDATES,
           },
-          pageArgs({ first: limit }),
+          pageArgs({ first: NEARBY_CANDIDATES }),
         );
       const nearby = page.entries
         .map((entry) => entry.node)
@@ -439,7 +452,8 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
                 : node.myBand,
           }),
         )
-        .sort((a, b) => a.distanceMeters - b.distanceMeters);
+        .sort((a, b) => a.distanceMeters - b.distanceMeters)
+        .slice(0, limit);
       return connectionFromPage(offsetPage(nearby, toPageArgs(args)));
     },
   }),
