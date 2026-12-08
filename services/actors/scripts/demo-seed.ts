@@ -84,7 +84,12 @@ import {
   USERS,
   WANT_TO_TRY,
 } from "./demo-seed-data.ts";
-import { MIDDAY_UTC, seedNow } from "./fixtures/lib/api.ts";
+import {
+  boardDaysAgo,
+  dayBack,
+  MIDDAY_UTC,
+  seedNow,
+} from "./fixtures/lib/api.ts";
 
 /* -------------------------------------------------------------------------- */
 /* Configuration                                                               */
@@ -110,12 +115,9 @@ const ORIGIN =
 
 const DAY = 86_400_000;
 const NOW = seedNow(process.env.CELLAR_FIXTURE_TODAY);
-const daysAgo = (d: number, hourUtc = MIDDAY_UTC): Date => {
-  const at = new Date(NOW - d * DAY);
-  at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);
-  // Never in the future: logDrink refuses a drankAt past now.
-  return at.getTime() > NOW - 60_000 ? new Date(NOW - 2 * 3_600_000) : at;
-};
+// Never in the future: logDrink refuses a drankAt past now.
+const daysAgo = (d: number, hourUtc = MIDDAY_UTC): Date =>
+  dayBack(NOW, d, hourUtc, NOW);
 const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 /* -------------------------------------------------------------------------- */
@@ -970,7 +972,7 @@ const stepCellars = async (): Promise<void> => {
     const cellar = CELLARS.find((c) => c.key === bottle.cellar);
     if (cellar === undefined) throw new Error(`no cellar ${bottle.cellar}`);
     const i = item(bottle.item);
-    const acquired = daysAgo(bottle.acquired);
+    const acquired = daysAgo(boardDaysAgo(bottle.acquired, "demoAcquired"));
     await run(
       cellar.owner,
       ADD_ITEM_TO_CELLAR,
@@ -1111,7 +1113,10 @@ const planLogs = (): PlannedLog[] => {
         as: u.key,
         input: {
           item: { id: i.key, type: i.type },
-          drankAt: daysAgo(day, 18 + Math.floor(r() * 5)).toISOString(),
+          drankAt: daysAgo(
+            boardDaysAgo(day, "demoLog"),
+            18 + Math.floor(r() * 5),
+          ).toISOString(),
           ...(scored ? { score: clampScore(i.score + u.bias(i) + noise) } : {}),
           ...(tags === undefined ? {} : { tags }),
           ...(noted ? { note: pick(r, NOTES) } : {}),

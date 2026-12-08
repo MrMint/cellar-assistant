@@ -1330,7 +1330,7 @@
     {
       "board": "Cellars-Pour",
       "step": "visitor",
-      "route": "/wines/{item:Ridge Lytton Springs}",
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "user": "test2",
@@ -1637,6 +1637,7 @@
       "owner": "E2",
       "setup": [
         "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "cookie user_location = 43.07967,-89.37621",
         "scroll ~Near"
       ]
     },
@@ -1890,7 +1891,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": ["tap Insights", "scroll Palate profile"]
+      "setup": ["tap Insights", "scroll Top of each kind"]
     },
     {
       "board": "Tier-list",
@@ -1900,7 +1901,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": ["tap Insights", "scroll Hot take"]
+      "setup": ["tap Insights", "scroll Try this next"]
     },
     {
       "board": "Tier-list",
@@ -1910,7 +1911,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",
-      "setup": ["tap Insights", "scroll A style to explore"]
+      "setup": ["tap Insights", "scroll Cities you rank highest"]
     },
     {
       "board": "Tier-list",

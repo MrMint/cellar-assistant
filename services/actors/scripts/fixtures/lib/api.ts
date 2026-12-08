@@ -111,12 +111,47 @@ export const MIDDAY_UTC = 18;
  * `hourUtc` within a few hours of `MIDDAY_UTC`, or the row crosses midnight in some zone.
  */
 export function daysAgo(d: number, hourUtc = MIDDAY_UTC): Date {
-  const now = Date.now();
-  const base = env().today.getTime();
-  const at = new Date(base - d * DAY);
-  at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);
-  return at.getTime() > now - 60_000 ? new Date(now - 2 * 3_600_000) : at;
+  return dayBack(env().today.getTime(), d, hourUtc);
 }
+
+/**
+ * `daysAgo` from an explicit day: `d` days before `todayMs`'s UTC date at `hourUtc`, never later
+ * than `nowMs` (then two hours before it).
+ */
+export function dayBack(
+  todayMs: number,
+  d: number,
+  hourUtc = MIDDAY_UTC,
+  nowMs: number = Date.now(),
+): Date {
+  const at = new Date(todayMs - d * DAY);
+  at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);
+  return at.getTime() > nowMs - 60_000 ? new Date(nowMs - 2 * 3_600_000) : at;
+}
+
+/**
+ * F-201 (FI2-13, RV2-11): how many days later than its offset counts a row must sit to land on
+ * the day the boards draw. The boards' cast was exported, in a US zone, from a run whose demo
+ * stage counted from the wall clock (the day after the fixture's day, in UTC) and whose scale
+ * stage counted from the fixture's day, with opened, emptied and rating rows at 01:00–03:00 UTC.
+ * So the boards draw demo drink logs and bottle dates a day later than the fixture's day minus
+ * the offset, and scale's opened and emptied dates a day earlier. Every other row (demo's opened,
+ * emptied and ratings; scale's bottle dates and drink logs) lands on its offset. Measured against
+ * Cellars-Shelves' and Cellars-Pour's casts on a `full` applied at 2026-12-02: 44 of 44 demo
+ * bottles, 6 of 6 Ridge check-ins, 14 of 14 scale opened and 14 of 14 scale finished.
+ */
+export const BOARD_DAY_SHIFT = {
+  demoLog: 1,
+  demoAcquired: 1,
+  scaleOpened: -1,
+  scaleEmptied: -1,
+} as const;
+
+/** The offset to pass `daysAgo` so a row of `kind` lands on the boards' day. */
+export const boardDaysAgo = (
+  d: number,
+  kind: keyof typeof BOARD_DAY_SHIFT,
+): number => d - BOARD_DAY_SHIFT[kind];
 
 /** A uuid hashed from `key`, shaped as v5 so every uuid validator accepts it. */
 export function fixtureId(key: string): string {
