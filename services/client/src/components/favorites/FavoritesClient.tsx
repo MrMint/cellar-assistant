@@ -2,10 +2,11 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useMemo, useOptimistic } from "react";
-import { ChevronRight, Love, Recipe } from "@/components/app/icons";
+import { ChevronRight, Love } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { Page } from "@/components/app/Page";
 import { CountFilters } from "@/components/app/parts/CountStrip";
+import { TumblerGlyph } from "@/components/app/parts/glyphs";
 import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -77,7 +78,8 @@ export const recipePinnedRow = (row: LovedRecipeRow): PinnedRowModel => ({
   name: row.name,
   meta: row.description,
   photoUrl: row.imageUrl,
-  glyph: Recipe,
+  // The boards draw a recipe as the tumbler (pin-want).
+  glyph: TumblerGlyph,
 });
 
 /** A favourite drink → a row led by the owner's own stars (pin-favorites). */

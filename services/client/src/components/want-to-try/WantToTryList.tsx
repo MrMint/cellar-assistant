@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Place, Recipe, WantToTry } from "@/components/app/icons";
+import { Place, WantToTry } from "@/components/app/icons";
 import { Page } from "@/components/app/Page";
 import {
   type CountCell,
   CountFilters,
 } from "@/components/app/parts/CountStrip";
+import { TumblerGlyph } from "@/components/app/parts/glyphs";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import {
@@ -54,7 +55,7 @@ export const wantPinnedRow = (row: WantToTryRow): PinnedRowModel => ({
       ? itemTypeTokens[row.itemType].glyph
       : row.target.kind === "PLACE"
         ? Place
-        : Recipe,
+        : TumblerGlyph,
 });
 
 /**
