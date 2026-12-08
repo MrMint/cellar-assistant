@@ -2320,6 +2320,7 @@ export class UserActor
       logs: number | string;
       places: number | string;
       tier_lists: number | string;
+      ratings: number | string;
     }>(sql`
       select
         (select count(*)
@@ -2341,7 +2342,20 @@ export class UserActor
         ) as places,
         (select count(*) from public.tier_lists t
           where t.created_by_id = ${me}::uuid
-        ) as tier_lists
+        ) as tier_lists,
+        -- TasteActor's rule for its own viewer (H5-60): an item scored on a
+        -- review or a log counts once, whichever wrote it and however often.
+        (select count(*) from (
+           select ${ARCS.itemReviews.typeExpr("r")} as type,
+                  ${ARCS.itemReviews.idExpr("r")} as item_id
+             from public.item_reviews r where r.user_id = ${me}::uuid
+           union
+           select ${ARCS.checkIns.typeExpr("k")}, ${ARCS.checkIns.idExpr("k")}
+             from public.check_ins k
+            where k.user_id = ${me}::uuid and k.score is not null
+         ) rated
+         where rated.type is not null and rated.item_id is not null
+        ) as ratings
     `);
     const row = rows[0];
     return {
@@ -2349,6 +2363,7 @@ export class UserActor
       logs: Number(row?.logs ?? 0),
       places: Number(row?.places ?? 0),
       tierLists: Number(row?.tier_lists ?? 0),
+      ratings: Number(row?.ratings ?? 0),
     };
   }
 

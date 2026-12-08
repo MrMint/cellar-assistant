@@ -169,7 +169,9 @@ builder.queryField("brands", (t) =>
       "(L39; C3's " +
       "`BrandsCollectionActor`, §2.2). A **projection**, not ids: §1.5 names " +
       "the brand index as the catalog case, and a `BrandDto` is the whole " +
-      "row the card renders. Free text is `brandSearch`, not this.",
+      "row the card renders. Free text is `brandSearch`, not this. " +
+      "Without `parentBrandId` it lists only makers with at least one item, " +
+      "and `totalCount` counts the same rows (H5-53); with it, every child.",
     args: {
       ...t.arg.connectionArgs(),
       brandType: t.arg({ type: BrandTypeEnum, required: false }),
