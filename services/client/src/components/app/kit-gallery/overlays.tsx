@@ -224,6 +224,11 @@ export function OverlaysGallery() {
           onOpenChange={close}
           title="Sort"
           description="How the cellar is ordered."
+          headerAction={
+            <Button variant="quiet-outline" onClick={() => setOpen(null)}>
+              Clear
+            </Button>
+          }
         >
           <p className="t-body pb-4 text-ink-2">
             A–Z · Rating · Recently added
