@@ -14,14 +14,15 @@ endpoint per entry in `MODEL_SEAMS` (`src/actors/budget-actor.ts`):
 |---|---|---|
 | semantic search (`CellarActor.semanticQuery`, `recipeSearch(semanticQuery:)`, every `*SearchActor`) | `Embedder` | `src/lib/embeddings.ts` |
 | tier-list insights | `InsightsGenerator` | `src/actors/tier-list-actor.ts` |
-| item onboarding label defaults | `ItemDefaultsProvider` | `src/lib/item-defaults.ts` |
-| "Suggest details" on the item edit form (`suggestItemDetails`, X19) — text only, abstains rather than guess | `ItemSuggestionsProvider` | `src/lib/item-suggestions.ts` |
+| item onboarding label defaults; with `GOOGLE_AI_API_KEY` set, the type is read first (`photo_decision`) and the closed-vocabulary fields come from `gemini-decision-1` (`label_decision`) beside the generative reads, which keep the free fields and the readable/refused verdict | `ItemDefaultsProvider` | `src/lib/item-defaults.ts`, `src/lib/ai/decision/item-defaults.ts` |
+| "Suggest details" on the item edit form (`suggestItemDetails`, X19) — text only, abstains rather than guess; with `GOOGLE_AI_API_KEY` set, closed-vocabulary fields come from `gemini-decision-1` (`suggestion_decision`) and only free fields go to the generative call | `ItemSuggestionsProvider` | `src/lib/item-suggestions.ts`, `src/lib/ai/decision/item-suggestions.ts` |
 | menu extraction, ambiguous-match verification | `MenuExtractionProvider`, `MenuMatchVerifier` | `src/lib/menu-ai.ts` |
 | recipe-photo vision | `RecipePhotoExtractor` | `src/lib/recipe-photo-ai.ts` |
 | review of a user-submitted place | `PlaceReviewer` | `src/actors/place-creation-actor.ts` |
 | flavour chips from a drink log's note (`suggestFlavourTags`, X02) — text only, Ollama is fine | `FlavourTagSuggester` | `src/lib/flavour-tags.ts` |
 | image search (`itemSearch(imageFileId:)`), stored-photo vectors | `ImageEmbedder` (query and document slots) | `src/lib/image-embeddings.ts` |
 | the taste profile's one sentence (`tasteProfile.line`, L03; budget entry `taste_phrase`) — text only, never on thin data, abstains rather than guess | `TastePhraser` | `src/actors/taste-actor.ts` |
+| the photo router (`classifyCapturePhoto`, decisions D.3): label, menu, recipe or other, and a label's kind of drink, below 0.9 `null` so the client asks — decision-only, needs `GOOGLE_AI_API_KEY`, `AI_UNCONFIGURED` without it | `MeteredDecider` (`photo_decision`) | `src/actors/capture-photo-actor.ts` |
 
 **Image search needs an embedding that takes images**: `gemini-embedding-2`
 (`AI_PROVIDER=vertex-ai` or `google-ai`) when deployed, or locally
