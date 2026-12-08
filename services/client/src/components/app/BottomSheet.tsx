@@ -202,6 +202,13 @@ export type BottomSheetProps = {
    */
   title: string;
   hideTitle?: boolean;
+  /**
+   * The header's end slot (`.sheet-h .tbtn` on the boards): one action beside
+   * the title, such as a filter sheet's "Clear" or a "Jump to a letter". Pass
+   * a `Button variant="quiet-outline"` (FR-1); the slot pulls it into the
+   * title's line so the header keeps its height. Shown even with `hideTitle`.
+   */
+  headerAction?: ReactNode;
   description?: ReactNode;
   /**
    * Where the sheet may rest. Omit for a sheet sized to its content (most
@@ -248,6 +255,7 @@ export function BottomSheet({
   onOpenChange,
   title,
   hideTitle = false,
+  headerAction,
   description,
   snapPoints,
   initialSnap,
@@ -426,6 +434,11 @@ export function BottomSheet({
         ref={contentRef}
         data-slot="bottom-sheet"
         role={role}
+        // No description: say so to Radix (no warning) rather than leaving an
+        // empty paragraph in the tree for a reader to land on (walk-2).
+        {...(description === undefined
+          ? { "aria-describedby": undefined }
+          : {})}
         onCloseAutoFocus={returnFocus}
         onInteractOutside={keepOpenForToasts}
         className={cn(
@@ -452,22 +465,40 @@ export function BottomSheet({
           transition={spring.sheet}
         >
           <DrawerHeader
-            className={cn("px-4 pt-3 pb-2", hideTitle && "sr-only")}
+            className={cn(
+              "px-4 pt-3 pb-2",
+              hideTitle && headerAction === undefined && "sr-only",
+            )}
           >
-            <DrawerTitle className="t-large wrap-break-word text-left">
-              {title}
-            </DrawerTitle>
+            <div className="flex min-w-0 items-center gap-2">
+              <DrawerTitle
+                className={cn(
+                  "t-large min-w-0 flex-1 wrap-break-word text-left",
+                  hideTitle && "sr-only",
+                )}
+              >
+                {title}
+              </DrawerTitle>
+              {headerAction !== undefined && (
+                <div
+                  data-slot="bottom-sheet-header-action"
+                  className="-my-2.5 ml-auto flex shrink-0 items-center"
+                >
+                  {headerAction}
+                </div>
+              )}
+            </div>
             {description !== undefined && (
-              <DrawerDescription className="t-body text-left text-ink-2">
+              <DrawerDescription
+                className={cn(
+                  "t-body text-left text-ink-2",
+                  hideTitle && "sr-only",
+                )}
+              >
                 {description}
               </DrawerDescription>
             )}
           </DrawerHeader>
-          {description === undefined && (
-            // vaul (Radix Dialog) warns without a description; an empty one
-            // tells assistive tech there is none rather than leaving it unset.
-            <DrawerDescription className="sr-only" />
-          )}
           <div className="min-h-0 flex-1 overflow-y-auto px-4">{children}</div>
           {footer !== undefined && (
             <DrawerFooter className="px-4 pt-3 pb-0">{footer}</DrawerFooter>
