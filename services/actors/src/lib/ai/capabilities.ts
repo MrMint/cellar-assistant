@@ -51,7 +51,7 @@ export const capabilitiesForInstalledProvider = (input: {
 export const FEATURE_SHIPPED: Readonly<
   Record<"photoRouting" | "flavourProfiles" | "duplicateCheck", boolean>
 > = {
-  photoRouting: false,
+  photoRouting: true,
   // flavourbe ships it (L38): table, actor, triggers and backfill are in.
   flavourProfiles: true,
   duplicateCheck: false,

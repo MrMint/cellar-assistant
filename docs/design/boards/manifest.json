@@ -3693,6 +3693,166 @@
       "fixture": "full",
       "owner": "E1",
       "setup": ["tap More actions", "tap Edit details"]
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "scan",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "routing",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "to-label",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "to-menu",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "to-recipe",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "cant-tell",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "cant-tell-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "scan-burst",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "scan-burst-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "routing-off",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-sorting",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-mixed",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-what",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-bottle-duplicate",
+      "step": "is-this",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-bottle-duplicate",
+      "step": "is-this-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-bottle-duplicate",
+      "step": "which-one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "not-menu",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-which",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-is-this",
+      "route": "/add",
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
     }
   ]
 }

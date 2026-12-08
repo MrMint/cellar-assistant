@@ -50,6 +50,7 @@ import {
   BrandSearchActorDescriptor,
   BrandsCollectionActorDescriptor,
   BudgetActorDescriptor,
+  CapturePhotoActorDescriptor,
   CategoryVectorsActorDescriptor,
   CellarActorDescriptor,
   CellarItemSearchActorDescriptor,
@@ -108,6 +109,7 @@ import { BrandRegistryActor } from "./brand-registry-actor.ts";
 import { BrandSearchActor } from "./brand-search-actor.ts";
 import { BrandsCollectionActor } from "./brands-collection-actor.ts";
 import { BudgetActor } from "./budget-actor.ts";
+import { CapturePhotoActor } from "./capture-photo-actor.ts";
 import { CategoryVectorsActor } from "./category-vectors-actor.ts";
 import { CellarActor } from "./cellar-actor.ts";
 import { CellarItemSearchActor } from "./cellar-item-search-actor.ts";
@@ -382,6 +384,9 @@ export const ACTOR_REGISTRY: readonly RegistryEntry[] = [
   // counted per cellar, and `Item.unconfirmedFields`. Keyed by the viewer,
   // read-only, checked every turn.
   entry(DraftsCollectionActor, DraftsCollectionActorDescriptor),
+  // decisions D.3: the photo router, one `photo_decision` call per photo.
+  // Keyed by the viewer, read-only, checked every turn.
+  entry(CapturePhotoActor, CapturePhotoActorDescriptor),
   // Decisions build part F (L32): one item's flavour profile, keyed like ItemActor.
   entry(FlavourProfileActor, FlavourProfileActorDescriptor),
 ];
