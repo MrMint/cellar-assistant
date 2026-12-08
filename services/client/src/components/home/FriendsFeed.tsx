@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
@@ -424,7 +425,32 @@ function FeedRows({
   );
 }
 
-/** Landing "feed-loading": skeleton rows in the card. */
+/**
+ * Landing "feed-error" (for the page owner to compose when Home's first read
+ * of the feed fails): the Activity head and the shared error frame, "Couldn't
+ * load activity" with Try again, which reads the page again.
+ */
+export function ActivityLoadError() {
+  const router = useRouter();
+  return (
+    <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
+      <SectionHead id="friends-heading" title="Activity" />
+      <LoadError what="activity" boxed onRetry={() => router.refresh()} />
+    </section>
+  );
+}
+
+/** Landing "feed-loading": the Activity head over skeleton rows. */
+export function ActivityLoading() {
+  return (
+    <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
+      <SectionHead id="friends-heading" title="Activity" />
+      <FeedSkeleton />
+    </section>
+  );
+}
+
+/** Skeleton rows in the card. */
 function FeedSkeleton() {
   return (
     <div

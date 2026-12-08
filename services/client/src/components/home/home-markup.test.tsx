@@ -42,7 +42,9 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
 
 const { HomeInbox } = await import("./HomeInbox");
 const { ContinueSection } = await import("./ContinueShelf");
-const { FriendsFeed } = await import("./FriendsFeed");
+const { ActivityLoadError, ActivityLoading, FriendsFeed } = await import(
+  "./FriendsFeed"
+);
 const { NearbySection, HOME_LOCATION_COPY } = await import("./NearbySection");
 const { TodayHeader } = await import("./TodayHeader");
 const { NewPersonHero } = await import("./HomeLayout");
@@ -455,6 +457,13 @@ describe("FriendsFeed", () => {
     );
     assert.doesNotMatch(text(html), /Rated|Ranked|Added/);
     assert.match(text(html), /See all/);
+  });
+
+  test("the loading and failed frames Home composes (feed-loading, feed-error)", () => {
+    assert.match(render(<ActivityLoading />), /aria-label="Loading activity"/);
+    const failed = text(render(<ActivityLoadError />));
+    assert.match(failed, /Couldn.{1,6}t load activity/);
+    assert.match(failed, /Try again/);
   });
 
   test("Home shows six rows, then See all; no Show more (HOM-67)", () => {
