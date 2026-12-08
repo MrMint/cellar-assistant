@@ -1,13 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useClient } from "urql";
-import {
-  type PlaceRank,
-  type PlaceRankRow,
-  placeRanks,
-  rankIdBatches,
-} from "../core/place-ranks";
+import { useMemo, useRef } from "react";
+import { useQuery } from "urql";
+import { type PlaceRank, placeRanks, rankIdBatches } from "../core/place-ranks";
 import { MapPlaceRanksQuery } from "../queries";
 
 const NONE: ReadonlyMap<string, PlaceRank> = new Map();
@@ -18,9 +13,12 @@ const NONE: ReadonlyMap<string, PlaceRank> = new Map();
  * list link or a one-list filter. Only the viewer's own place lists count, as
  * the tiles count them: someone else's list never ranks a place.
  *
- * H5-90 / F-148: asks the server about the places shown (`myPlaceRanks`, in
- * calls of 200), so a place deep in a long list, or on the 41st list, is
- * ranked like any other. Ranks already known stay up while the next ask runs.
+ * H5-90 / F-148: asks the server about the places shown (`myPlaceRanks`), so
+ * a place deep in a long list, or on the 41st list, is ranked like any
+ * other. One call: the places shown are one `mapBrowse` page (at most
+ * `MAP_PAGE_SIZE`, 100) or a search's results (50), inside the field's 200;
+ * the ids are sorted so the same places ask the same question. Ranks already
+ * known stay up while the next ask runs.
  */
 export function usePlaceRanks({
   placeIds,
@@ -31,44 +29,21 @@ export function usePlaceRanks({
   fromListId: string | null;
   active: boolean;
 }): ReadonlyMap<string, PlaceRank> {
-  const client = useClient();
-  const batches = useMemo(() => rankIdBatches(placeIds), [placeIds]);
-  // One key per set of ids, so a re-render with the same places asks nothing.
-  const key = useMemo(
-    () => JSON.stringify([fromListId, batches]),
-    [fromListId, batches],
+  const ids = useMemo(
+    () => [...(rankIdBatches(placeIds)[0] ?? [])],
+    [placeIds],
   );
-  const [ranks, setRanks] = useState<{
-    key: string;
-    ranks: ReadonlyMap<string, PlaceRank>;
-  }>({ key: "", ranks: NONE });
-
-  useEffect(() => {
-    if (!active || batches.length === 0) return;
-    let current = true;
-    void Promise.all(
-      batches.map((ids) =>
-        client
-          .query(MapPlaceRanksQuery, {
-            placeIds: [...ids],
-            fromListId,
-          })
-          .toPromise(),
-      ),
-    ).then((results) => {
-      if (!current) return;
-      const rows: PlaceRankRow[] = results.flatMap((result) => {
-        const answer = result.data?.myPlaceRanks;
-        return answer?.__typename === "MapPlaceRankConnection"
-          ? answer.edges.map((edge) => edge.node)
-          : [];
-      });
-      setRanks({ key, ranks: placeRanks(rows) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, key, batches, fromListId, active]);
-
-  return active ? ranks.ranks : NONE;
+  const [{ data }] = useQuery({
+    query: MapPlaceRanksQuery,
+    variables: { placeIds: ids, fromListId },
+    pause: !active || ids.length === 0,
+  });
+  const answer = data?.myPlaceRanks;
+  const last = useRef<ReadonlyMap<string, PlaceRank>>(NONE);
+  const ranks = useMemo(() => {
+    if (answer?.__typename !== "MapPlaceRankConnection") return null;
+    return placeRanks(answer.edges.map((edge) => edge.node));
+  }, [answer]);
+  if (ranks !== null) last.current = ranks;
+  return active ? last.current : NONE;
 }

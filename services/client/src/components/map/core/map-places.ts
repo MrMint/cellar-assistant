@@ -29,12 +29,7 @@ const BEER = new Set([
 ]);
 
 /** The bars the Wine chip holds rather than Bar (Map board `PKIND.wine`). */
-const WINE = new Set([
-  "wine_bar",
-  "winery",
-  "wine_tasting_room",
-  "vineyard",
-]);
+const WINE = new Set(["wine_bar", "winery", "wine_tasting_room", "vineyard"]);
 
 /**
  * A category's chip: Beer and Wine take their own bars out of Bar (the

@@ -87,6 +87,15 @@ describe("the town chips (H5-156 / F-144, Map board places)", () => {
     );
   });
 
+  test("groups thousands the same on server and client", () => {
+    const many = Array.from({ length: 1234 }, (_, i) =>
+      at(`m${i}`, -95, 43.05, "Bigtown"),
+    );
+    const big = chips({ points: many })[0];
+    assert.equal(big?.label, "1,234");
+    assert.equal(big?.aria, "1,234 places in Bigtown, move the map there");
+  });
+
   test("nothing beyond the view, no chips", () => {
     assert.deepEqual(
       chips({ view: { north: 90, south: -90, east: 180, west: -180 } }),

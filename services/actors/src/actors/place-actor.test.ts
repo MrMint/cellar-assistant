@@ -2379,15 +2379,13 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
         [b, 5],
         [placeId, 0],
       ]);
-      await db
-        .insert(userPlaceInteractions)
-        .values({
-          userId: other,
-          placeId,
-          isFavorite: true,
-          isVisited: true,
-          wantToVisit: true,
-        });
+      await db.insert(userPlaceInteractions).values({
+        userId: other,
+        placeId,
+        isFavorite: true,
+        isVisited: true,
+        wantToVisit: true,
+      });
       const actor = await activate(newPlaceActor(placeId, db));
 
       const withNone = await actor.card(userCtx(viewer, "r"), {
@@ -2440,15 +2438,13 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
           displayOrder: 1,
         },
       ]);
-      await db
-        .insert(userPlaceInteractions)
-        .values({
-          userId: viewer,
-          placeId,
-          isFavorite: true,
-          isVisited: true,
-          wantToVisit: true,
-        });
+      await db.insert(userPlaceInteractions).values({
+        userId: viewer,
+        placeId,
+        isFavorite: true,
+        isVisited: true,
+        wantToVisit: true,
+      });
       const actor = await activate(newPlaceActor(placeId, db));
       const card = await actor.card(userCtx(viewer, "r"), {});
       expect(card).toMatchObject({

@@ -125,8 +125,12 @@ export type TownChip = {
   readonly aria: string;
 };
 
+/** 1234 → "1,234", the same on the server and in the browser (no toLocale*). */
+const grouped = (n: number): string =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
 const placesCount = (n: number): string =>
-  `${n.toLocaleString("en-US")} ${n === 1 ? "place" : "places"}`;
+  `${grouped(n)} ${n === 1 ? "place" : "places"}`;
 
 /**
  * The town chips row: your places beyond `view`, grouped by town, nearest
@@ -184,7 +188,7 @@ export function townChips({
         points: fit
           ? townPoints
           : townPoints.filter((point) => !inside(point, view)),
-        label: `${fit ? "+" : ""}${group.n.toLocaleString("en-US")}`,
+        label: `${fit ? "+" : ""}${grouped(group.n)}`,
         aria: fit
           ? `${placesCount(group.n)} more in ${town}, fit them all in view`
           : `${placesCount(group.n)} in ${town}, move the map there`,

@@ -145,7 +145,13 @@ describe("kindCounts and matchesKinds", () => {
   });
 
   it("has the board's five chips, Beer and Wine taking their bars from Bar (H5-90)", () => {
-    expect([...FILTER_KINDS]).toEqual(["coffee", "food", "bar", "beer", "wine"]);
+    expect([...FILTER_KINDS]).toEqual([
+      "coffee",
+      "food",
+      "bar",
+      "beer",
+      "wine",
+    ]);
     const brewery = place("d", "brewery", [0, 0]);
     const wineBar = place("e", "wine_bar", [0, 0]);
     const pub = place("f", "pub", [0, 0]);
