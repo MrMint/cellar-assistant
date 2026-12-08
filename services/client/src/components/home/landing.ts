@@ -1,6 +1,6 @@
 /**
  * Home's small decisions, pure (`landing.test.ts`): the count line, whether
- * this is a new person's Home, "Rate the n", and the 25 m rule that makes
+ * this is a new person's Home, and the 25 m rule that makes
  * the landing place-aware (DECISIONS 23; CROSS-LOT "Distance origin").
  */
 
@@ -36,10 +36,6 @@ export const itemCountLine = (stats: Stats): string => {
   if (total === 0) return NO_ITEMS_LINE;
   return `${COUNT.format(total)} ${total === 1 ? "item" : "items"}`;
 };
-
-/** "Rate the 15", or null when every open bottle has the owner's rating. */
-export const rateLabel = (unrated: number): string | null =>
-  unrated <= 0 ? null : unrated === 1 ? "Rate it" : `Rate the ${unrated}`;
 
 /** Within this, you are *at* the place, not near it (CROSS-LOT). */
 export const AT_PLACE_METRES = 25;

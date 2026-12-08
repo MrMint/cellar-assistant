@@ -77,9 +77,34 @@ describe("the list's count agrees with the pins (F-12, FR-6)", () => {
     expect(out).not.toContain("No places in view");
     expect(out).toMatch(/In view<\/h2><span[^>]*>26<\/span>/);
     expect(out).toContain("26 places in clusters on the map.");
+    // F-68: the line sticks to the foot of the dock's scroll, whole.
+    expect(out).toMatch(/data-slot="map-list-clustered"[^>]*sticky bottom-0/);
   });
 
   it("still says no places in view when the view is empty", () => {
     expect(listOf([], 0)).toContain("No places in view");
+  });
+});
+
+describe("a search that found nothing (F-69, Map board search-none)", () => {
+  it("draws Search Google Maps in ink with an ink-3 chevron", () => {
+    const out = renderToStaticMarkup(
+      <PlaceList
+        places={[]}
+        origin={null}
+        title="Places"
+        loading={false}
+        query="ramen"
+        globalSearch={false}
+        onOpen={() => {}}
+        onAddPlace={() => {}}
+        onSearchEverywhere={() => {}}
+      />,
+    );
+    const link = out.slice(out.indexOf('data-slot="map-search-google"') - 400);
+    const tag = link.slice(link.lastIndexOf("<a", 400), link.indexOf(">", 400));
+    expect(tag).toContain("text-ink");
+    expect(tag).not.toContain("text-act-ink");
+    expect(link).toMatch(/Search Google Maps<svg[^>]*text-ink-3/);
   });
 });

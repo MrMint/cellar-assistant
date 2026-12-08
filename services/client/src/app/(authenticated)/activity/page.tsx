@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AppBar } from "@/components/app/AppBar";
 import { Page } from "@/components/app/Page";
-import { ActivityFeed } from "@/components/home/FriendsFeed";
+import { ActivityFeed, DayActivityFeed } from "@/components/home/FriendsFeed";
 import {
   FEED_PAGE_SIZE,
   HomeFriendsFeedQuery,
@@ -21,7 +21,47 @@ export const metadata: Metadata = { title: "Activity" };
  * `me` is null for a session that ended between the `(authenticated)`
  * layout's check and this read: a message, not a throw (as `/want-to-try`).
  */
-export default async function ActivityPage() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `?person=<uuid>&day=yyyy-mm-dd`, or null when either is missing or malformed. */
+const dayViewOf = (params: {
+  person?: string | string[];
+  day?: string | string[];
+}): { person: string; day: string } | null => {
+  const { person, day } = params;
+  return typeof person === "string" &&
+    typeof day === "string" &&
+    UUID.test(person) &&
+    DAY.test(day)
+    ? { person, day }
+    : null;
+};
+
+export default async function ActivityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    person?: string | string[];
+    day?: string | string[];
+  }>;
+}) {
+  // H5-29: a grouped check-in row's day view. The day is the browser's, so
+  // the read happens on the client after mount.
+  const dayView = dayViewOf(await searchParams);
+  if (dayView !== null) {
+    const viewerId = await getViewerId();
+    return (
+      <Page>
+        <AppBar title="Activity" parent="/activity" />
+        <DayActivityFeed
+          person={dayView.person}
+          day={dayView.day}
+          viewerId={viewerId}
+        />
+      </Page>
+    );
+  }
   const [viewerId, data] = await Promise.all([
     getViewerId(),
     apiServerQuery(HomeFriendsFeedQuery, {

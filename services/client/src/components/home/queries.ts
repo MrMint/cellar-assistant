@@ -171,94 +171,6 @@ export const AiJobsQuery = graphql(
   [AiJobFieldsFragment],
 );
 
-/**
- * "Waiting on you" and the job tray: the AI work, menu matches to confirm
- * (the viewer's own scans, `myDiscoveries`), friend requests to answer, the
- * saved drafts that need details (MC-drafts, L41), the server's count of
- * bottles with a guessed field never checked ("n to check", sealed bottles
- * too; the open ones it names come from `HomeContinueQuery`'s page, not a
- * second `openBottles` read), and the AI and Places allowances, so "Limit
- * reached" can name which ran out and its reset (MC-quota, F-231).
- */
-export const HomeInboxQuery = graphql(
-  `
-  query HomeInbox {
-    me {
-      __typename
-      id
-      # F-123: "n to check" over every bottle, sealed ones too (F-76).
-      unconfirmedBottleCount
-      aiJobs(first: 30) {
-        edges {
-          node {
-            ...AiJobFields
-          }
-        }
-      }
-    }
-    needsDetailsCount
-    myAiQuota(first: 20) {
-      __typename
-      ... on AiQuotaConnection {
-        edges {
-          node {
-            __typename
-            kind
-            service
-            used
-            limit
-            resetsAt
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-    myDiscoveries(first: 50) {
-      __typename
-      ... on MatchSuggestionConnection {
-        edges {
-          node {
-            __typename
-            id
-            menuScanId
-            accepted
-            rejected
-            menuItemName
-            createdAt
-            place {
-              __typename
-              id
-              name
-            }
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-    myFriendRequests(direction: INCOMING, first: 20) {
-      __typename
-      ... on FriendRequestConnection {
-        edges {
-          node {
-            __typename
-            id
-            status
-            user {
-              __typename
-              id
-              displayName
-              avatarUrl
-            }
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [AiJobFieldsFragment, ActorErrorFieldsFragment],
-);
-
 /** Friends ranked (D1): friends' tier lists, most recently changed first. */
 export const HomeFriendsRankedQuery = graphql(
   `
@@ -304,6 +216,9 @@ export const HomeFriendsFeedQuery = graphql(
     $after: String
     $authors: FeedAuthors! = ALL
     $kinds: [ActivityKind!]
+    $authorId: ID
+    $from: DateTime
+    $until: DateTime
   ) {
     myFriends(first: 1) {
       __typename
@@ -319,6 +234,9 @@ export const HomeFriendsFeedQuery = graphql(
         first: $first
         after: $after
         authors: $authors
+        authorId: $authorId
+        from: $from
+        until: $until
         kinds: $kinds
       ) {
         pageInfo {
@@ -453,54 +371,62 @@ export const HomeFriendsFeedQuery = graphql(
 );
 
 /**
- * How many Drink soon rows Home reads (L02): the most a page holds, since the
- * server lists the opened bottles first and Home draws only the sealed ones
- * after them (F-128).
+ * Home's Near (Landing "near", H5-29): `/search`'s nearby read plus your band
+ * and rank per place, so a ranked row draws its rank tile ("#n").
  */
-export const DRINK_SOON_READ = 100;
-
-/**
- * L02: the sealed half of Drink soon, which the server computes from each
- * bottle's window (`me.drinkSoon`). The opened half stays client-side, from
- * `me.openBottles` above, so its "Open N days" ticks with the page clock.
- */
-export const HomeDrinkSoonQuery = graphql(`
-  query HomeDrinkSoon($first: Int!) {
+export const HomeNearbyPlacesQuery = graphql(`
+  query HomeNearbyPlaces(
+    $location: LngLatInput!
+    $categories: [String!]
+    $limit: Int!
+    $first: Int!
+  ) {
     me {
       __typename
       id
-      drinkSoon(first: $first) {
-        totalCount
+      nearbyPlaces(
+        location: $location
+        categories: $categories
+        limit: $limit
+        first: $first
+      ) {
         edges {
           node {
-            reason
-            urgency
-            typicalFor
-            window {
-              until
-              untilSource
-            }
-            bottle {
+            __typename
+            distanceMeters
+            band
+            rank
+            place {
               __typename
               id
-              cellarId
-              displayImage {
+              name
+              primaryCategory
+              rating
+              priceLevel
+              location {
                 __typename
-                id
-                placeholder
-                file {
-                  __typename
-                  id
-                  url
-                }
+                lng
+                lat
               }
-              item {
+              enrichment {
                 __typename
-                id
-                type
-                name
-                ... on Wine {
-                  vintage
+                placeId
+                googleOpeningHours
+                googlePriceLevel
+                googleRating
+                googleUserRatingsTotal
+              }
+              photos(first: 1) {
+                edges {
+                  node {
+                    __typename
+                    id
+                    file {
+                      __typename
+                      id
+                      url
+                    }
+                  }
                 }
               }
             }
