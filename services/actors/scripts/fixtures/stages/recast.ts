@@ -50,6 +50,7 @@ import {
   befriend,
   seedPlaceBrands,
   seedToFinish,
+  seedUnvisitedPlace,
   seedVisitedUnranked,
   unfriendAll,
 } from "../lib/boards-seed.ts";
@@ -57,6 +58,7 @@ import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import {
   NO_CELLAR_VIEWER,
   normalizeReviewNotes,
+  RECIPE_FIXTURES,
   RIDGE_FIXTURES,
   type RidgeMode,
   seedCheckDetailsGuess,
@@ -64,6 +66,7 @@ import {
   seedListPhotos,
   seedNoCellarViewer,
   seedReadyInsights,
+  setRecipeState,
   setRidgeBottle,
 } from "../lib/seed-5b.ts";
 import type { StageInfo } from "../types.ts";
@@ -397,9 +400,15 @@ async function placeNamed(name: string): Promise<{ placeId: string }> {
  * additions (To finish rows, makers with places) and the fix round's (visited-unranked places)
  * and 5B's (review notes the client reads, four photos on the place list's top four). Ridge stays
  * as the boards draw it, two sealed bottles and no AI guess (FR-2); `--only ridge-open`,
- * `ridge-empty`, `ridge-sealed` and `ridge-guess` give a step that needs more its own fixture.
+ * `ridge-empty`, `ridge-sealed` and `ridge-guess` give a step that needs more its own fixture;
+ * `recipe-draft` and `recipe-private` turn the Espresso Martini into that state (F-168).
  */
-export const ONLY_MODES = ["unfriend", "befriend", ...RIDGE_FIXTURES] as const;
+export const ONLY_MODES = [
+  "unfriend",
+  "befriend",
+  ...RIDGE_FIXTURES,
+  ...RECIPE_FIXTURES,
+] as const;
 export type RecastMode = "all" | (typeof ONLY_MODES)[number];
 
 export function recastMode(argv: readonly string[]): RecastMode {
@@ -424,6 +433,10 @@ async function main(): Promise<void> {
     console.log("[recast] test and test2 are friends");
     return;
   }
+  if (mode === "recipe-draft" || mode === "recipe-private") {
+    console.log(`[recast] ${await setRecipeState(ME, mode)}`);
+    return;
+  }
   if (mode !== "all") {
     console.log(
       `[recast] ${await setRidgeBottle(ME, mode satisfies RidgeMode)}`,
@@ -441,6 +454,7 @@ async function main(): Promise<void> {
   console.log(
     `[recast] visited, unranked: ${(await seedVisitedUnranked(ME)).join(", ")}`,
   );
+  console.log(`[recast] untouched place: ${await seedUnvisitedPlace(ME)}`);
   console.log(`[recast] notes made readable: ${await normalizeReviewNotes()}`);
   console.log(`[recast] list photos: ${(await seedListPhotos(ME)).join(", ")}`);
   console.log(`[recast] Discover lists: ${await seedDiscoverLists(ME)}`);

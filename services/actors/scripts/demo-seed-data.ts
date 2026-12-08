@@ -1213,17 +1213,8 @@ export const WANT_TO_TRY: Record<
 };
 
 export const FAVORITES: Record<DemoUserKey, readonly string[]> = {
-  // Eight: the Lists pins' Favorites count (H-49, DSB-44).
-  me: [
-    "w_ridge",
-    "b_dupont",
-    "s_lagavulin",
-    "c_kochere",
-    "w_musar",
-    "b_pliny",
-    "b_cantillon",
-    "t_castleton",
-  ],
+  // Four, oldest first: Social-Lists' pin-favorites draws these, newest first (H5-99).
+  me: ["w_ridge", "b_dupont", "s_lagavulin", "c_kochere"],
   test2: ["b_pliny"],
   maya: ["w_tempier"],
   omar: [],
@@ -1421,7 +1412,6 @@ export const RECIPES: readonly DemoRecipe[] = [
       "Express the orange peel over the top and drop it in.",
     ],
     made: [12, 40, 95, 200],
-    loved: true,
   },
   {
     key: "negroni",
@@ -1443,7 +1433,6 @@ export const RECIPES: readonly DemoRecipe[] = [
       "Garnish with orange.",
     ],
     made: [5, 60, 150],
-    loved: true,
   },
   {
     key: "mezcalnegroni",
