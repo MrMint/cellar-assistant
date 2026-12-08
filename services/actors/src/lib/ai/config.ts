@@ -184,11 +184,21 @@ export const EMBEDDING_INPUT_DIALECTS = [
 
 export type EmbeddingInputDialect = (typeof EMBEDDING_INPUT_DIALECTS)[number];
 
+/**
+ * L74 · the scripted provider (`./fixture.ts`): no endpoint, no credentials,
+ * and the model names are labels for the ledger only. Local and board stacks
+ * only — `readAIProviderConfig` refuses it under `NODE_ENV=production`.
+ */
+export type FixtureConfig = Common & {
+  readonly provider: "fixture";
+};
+
 export type AIProviderConfig =
   | OllamaConfig
   | GoogleAIConfig
   | VertexAIConfig
-  | OpenAICompatibleConfig;
+  | OpenAICompatibleConfig
+  | FixtureConfig;
 
 /**
  * What `AI_REQUEST_TIMEOUT_MS` is when nobody sets it.
@@ -455,6 +465,9 @@ export const readAIProviderConfig = (
       });
     }
 
+    case "fixture":
+      return fixtureConfig(env);
+
     case "google-ai":
       return {
         provider,
@@ -630,5 +643,36 @@ export const parseServiceAccountKey = (
     client_email: key.client_email ?? "",
     private_key: key.private_key ?? "",
     token_uri: key.token_uri,
+  };
+};
+
+/**
+ * L74 · `AI_PROVIDER=fixture`, or a throw when this process is production.
+ *
+ * There is no opt-in that lifts the refusal: scripted answers in a deployed
+ * host would file invented reads as real ones, so `NODE_ENV=production` (which
+ * the actors image sets, and `infra/docker-compose.prod.yml` pins again) stops
+ * the boot. A `ValidationError`, as for a provider name that is not one: this
+ * is a misconfiguration, never "run without a model".
+ */
+const fixtureConfig = (env: Env): FixtureConfig => {
+  if (read(env, "NODE_ENV") === "production") {
+    throw new ValidationError(
+      'AI_PROVIDER="fixture" is the scripted provider for the local and ' +
+        "board stacks, and this process runs with NODE_ENV=production. It " +
+        "refuses to load there: name a real provider, or unset AI_PROVIDER " +
+        "to run with no model.",
+    );
+  }
+  return {
+    provider: "fixture",
+    embeddingModel: "fixture-embedding",
+    embeddingDimensions: positiveInt(
+      env,
+      "AI_EMBEDDING_DIMENSIONS",
+      EMBEDDING_DIMENSIONS,
+    ),
+    models: { low: "fixture", medium: "fixture", high: "fixture" },
+    timeoutMs: aiRequestTimeoutMs(env),
   };
 };
