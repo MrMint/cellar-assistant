@@ -315,6 +315,9 @@ describe("ItemPageView (X09: one item page)", () => {
     const plate = html.slice(html.indexOf('data-slot="item-plate"'));
     assert.match(plate.slice(0, plate.indexOf("</span>")), /data-type="TEA"/);
     assert.doesNotMatch(plate.slice(0, plate.indexOf("</span>")), /Add photo/);
+    // The board's plate is a raised fill with no outline.
+    assert.match(plate.slice(0, plate.indexOf(">")), /bg-raised/);
+    assert.doesNotMatch(plate.slice(0, plate.indexOf(">")), /border/);
     const hero = html.slice(
       html.indexOf('data-testid="item-hero"'),
       html.indexOf("</header>", html.indexOf('data-testid="item-hero"')),

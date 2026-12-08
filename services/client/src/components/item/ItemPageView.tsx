@@ -189,7 +189,7 @@ export function ItemPageView({
       // D19: no photo and not yours to photograph — the glyph, no words.
       <span
         data-slot="item-plate"
-        className="flex h-24 w-[72px] shrink-0 items-center justify-center rounded-lg border border-edge bg-card"
+        className="flex h-24 w-[72px] shrink-0 items-center justify-center rounded-lg bg-raised"
       >
         <TypeGlyph type={item.type} className="size-7 text-glyph" />
       </span>
