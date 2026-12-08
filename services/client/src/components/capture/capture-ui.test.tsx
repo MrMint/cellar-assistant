@@ -457,6 +457,11 @@ describe("Add to Cellar sheet (N21)", () => {
     await click(button("One more"));
     assert.ok(button("Add 2 of 2019"));
     assert.match(document.body.textContent ?? "", /Already open/);
+    // The switch carries its own name, not just a wrapping label.
+    assert.equal(
+      document.querySelector('[role="switch"]')?.getAttribute("aria-label"),
+      "Already open",
+    );
     assert.doesNotMatch(
       document.body.textContent ?? "",
       /Already open\?|set the level/,

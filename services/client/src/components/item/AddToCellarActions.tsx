@@ -482,6 +482,7 @@ export const AddToCellarSheet = ({
           <span className="t-body text-ink">Already open</span>
           <Switch
             id={openId}
+            aria-label="Already open"
             checked={alreadyOpen}
             disabled={pending}
             onCheckedChange={setAlreadyOpen}
