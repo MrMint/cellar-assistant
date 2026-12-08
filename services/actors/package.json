@@ -11,7 +11,8 @@
     "lint": "biome lint .",
     "start": "bun src/index.ts",
     "start:node": "node src/index.ts",
-    "db:seed": "node scripts/seed.ts"
+    "db:seed": "node scripts/seed.ts",
+    "flavour:backfill": "bun scripts/flavour-backfill.ts"
   },
   "dependencies": {
     "@cellar-assistant/contracts": "workspace:*",

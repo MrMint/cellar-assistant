@@ -13,6 +13,9 @@ import {
   AGREEMENT_MIN_SHARED,
   BudgetExceededError,
   type Ctx,
+  FLAVOUR_AXES,
+  FLAVOUR_LEAN_MIN_ITEMS,
+  FLAVOUR_LEXICON_VERSION,
   ForbiddenError,
   type ItemRef,
   NotFoundError,
@@ -523,6 +526,77 @@ describe.skipIf(skip)("TasteActor", () => {
         expect(abstaining.calls).toHaveLength(1);
         expect(refused.seams).toEqual(["taste_phrase"]);
         expect(refused.calls).toEqual([]);
+      });
+    });
+  });
+
+  describe("profile.flavour (decisions build, part F.5)", () => {
+    /** A wine with every axis at `level`, stored at `version`, rated `score`. */
+    const ratedWithProfile = async (
+      db: DbOrTx,
+      viewer: string,
+      score: number,
+      level: number,
+      version = FLAVOUR_LEXICON_VERSION,
+    ): Promise<void> => {
+      const wine = await wineOf(db, viewer, "Nebbiolo");
+      const axes = Object.fromEntries(
+        FLAVOUR_AXES.WINE.map((axis) => [axis.id, { level, p: 0.9 }]),
+      );
+      await db.execute(sql`
+        insert into public.item_flavour_profiles (wine_id, axes, lexicon_version, model)
+        values (${wine.id}::uuid, ${JSON.stringify(axes)}::jsonb, ${version}, 'fake')`);
+      await seedItemReview(db, viewer, wine, score);
+    };
+
+    it("is null below 8 profiled items of a type, and makes no model call", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        for (let i = 0; i < FLAVOUR_LEAN_MIN_ITEMS - 1; i += 1) {
+          await ratedWithProfile(db, viewer, i % 2 === 0 ? 5 : 1, 4);
+        }
+        // Rated, but no profile: does not count toward the gate.
+        await seedItemReview(db, viewer, await wineOf(db, viewer, "Syrah"), 5);
+        const phraser = vi.fn<TastePhraser>(async () => null);
+        const profile = await (await newActor(viewer, db, phraser)).profile(
+          userCtx(viewer),
+        );
+        expect(profile.flavour).toBeNull();
+        expect(phraser).not.toHaveBeenCalled();
+      });
+    });
+
+    it("leans toward what you rate high, at 8 profiled items", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        for (let i = 0; i < 4; i += 1) {
+          await ratedWithProfile(db, viewer, 5, 4);
+          await ratedWithProfile(db, viewer, 1, 0);
+        }
+        const profile = await (await newActor(viewer, db)).profile(
+          userCtx(viewer),
+        );
+        expect(profile.flavour?.byType).toEqual([
+          {
+            type: "WINE",
+            items: 8,
+            axes: FLAVOUR_AXES.WINE.map((axis) => ({ axis: axis.id, lean: 1 })),
+          },
+        ]);
+      });
+    });
+
+    it("ignores a profile from an older lexicon version", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        for (let i = 0; i < 4; i += 1) {
+          await ratedWithProfile(db, viewer, 5, 4);
+          await ratedWithProfile(db, viewer, 1, 0, FLAVOUR_LEXICON_VERSION - 1);
+        }
+        const profile = await (await newActor(viewer, db)).profile(
+          userCtx(viewer),
+        );
+        expect(profile.flavour).toBeNull();
       });
     });
   });
