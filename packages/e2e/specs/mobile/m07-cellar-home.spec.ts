@@ -307,13 +307,13 @@ test("search narrows to the bottle, and says where else it is", async ({
     "a search orders by match",
   ).toContainText("Match");
 
-  // "Lapsang is in Cart": the other cellar's bottle, by name.
+  // The other cellar's bottle, by name, under that cellar.
   const elsewhere = page.locator('[data-slot="cellar-search-elsewhere"]');
-  await expect(elsewhere).toContainText("In your other cellars", {
-    timeout: 20_000,
-  });
-  await expect(elsewhere).toContainText(names.lapsang);
-  await expect(elsewhere).toContainText(`is in ${cartName}`);
+  // CEL-40 (shelfnav #843): grouped "In <cellar>" with a count, then
+  // rating-led rows.
+  const inCart = elsewhere.getByRole("region", { name: `In ${cartName}` });
+  await expect(inCart).toBeVisible({ timeout: 20_000 });
+  await expect(inCart).toContainText(names.lapsang);
   await elsewhere.getByRole("link", { name: names.lapsang }).click();
   await expect(page).toHaveURL(
     new RegExp(`/cellars/${cartId}/teas/[0-9a-f-]{36}`),

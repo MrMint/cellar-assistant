@@ -1,6 +1,6 @@
 import { eventually, unique } from "../../fixtures/data.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * Wave B hardening at 390x844 — what a retry and a stale tab may no longer do.
@@ -215,8 +215,8 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
 
   // This tab reads the history: its Undo names the last add.
   await page.goto(`/tier-lists/${tierListId}`);
-  await page.getByRole("button", { name: "Edit order", exact: true }).tap();
-  const bar = page.getByRole("toolbar", { name: "Arrange" });
+  await openEditOrder(page);
+  const bar = page.getByRole("region", { name: "Rearranging" });
   const staleUndo = bar.getByRole("button", { name: /^Undo: added / });
   await expect(staleUndo, "Undo does not name the last add").toBeEnabled({
     timeout: 20_000,
