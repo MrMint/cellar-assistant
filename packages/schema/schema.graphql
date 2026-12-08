@@ -195,6 +195,8 @@ union AddItemReviewResult = BudgetExceededError | ConflictError | ForbiddenError
 
 union AddItemToCellarResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
+union AddPlacePhotoResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceUserPhoto | ValidationError
+
 input AddRecipeReviewInput {
   """Mint it yourself to make the call idempotent (§8.4)."""
   reviewId: ID
@@ -4370,6 +4372,11 @@ type Mutation {
   addItemToCellar(cellarId: ID!, input: AddCellarItemInput!): AddItemToCellarResult!
 
   """
+  F-75 (H5-86): attach your own verified upload (kind `place-photo`) to a place you can see. Someone else's upload is NotFound, an unverified one a Conflict. Idempotent on the file.
+  """
+  addPlacePhoto(fileId: ID!, placeId: ID!): AddPlacePhotoResult!
+
+  """
   Any signed-in user, at most one review per recipe. Reviewing again is a `ConflictError` — use `updateRecipeReview`.
   """
   addRecipeReview(input: AddRecipeReviewInput!, recipeId: ID!): AddRecipeReviewResult!
@@ -4616,6 +4623,11 @@ type Mutation {
   Removes the bottle. Its check-ins are kept, detached from it: they are the drinkers' history, not the bottle's (X02).
   """
   removeItemFromCellar(cellarId: ID!, cellarItemId: ID!): RemoveItemFromCellarResult!
+
+  """
+  F-75: remove a photo you added to this place. Anyone else's photo is NotFound and stays.
+  """
+  removePlacePhoto(photoId: ID!, placeId: ID!): RemovePlacePhotoResult!
 
   """
   Withdraws **your own** vote. There is no argument by which another user's vote could be named.
@@ -5211,6 +5223,27 @@ type Place {
     last: Int
   ): TierListItemConnection!
   updatedAt: DateTime
+
+  """F-75: photos people added to this place (Add a photo), newest first."""
+  userPhotos(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): PlaceUserPhotoConnection!
   website: String
 }
 
@@ -5546,6 +5579,35 @@ type PlaceSearchResult {
   streetAddress: String
   textRank: Float!
   trigramSimilarity: Float!
+}
+
+"""
+A photo someone added to this place (Add a photo). Readable wherever the place is; only its uploader may remove it.
+"""
+type PlaceUserPhoto {
+  createdAt: DateTime!
+  fileId: ID!
+  id: ID!
+
+  """The viewer added it, so may remove it."""
+  mine: Boolean!
+  placeId: ID!
+
+  """A signed URL to draw it; null when the file can't be read now."""
+  url: String
+}
+
+type PlaceUserPhotoConnection {
+  edges: [PlaceUserPhotoEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type PlaceUserPhotoEdge {
+  cursor: String!
+  node: PlaceUserPhoto!
 }
 
 """A round trip through the Dapr sidecar into an actor turn."""
@@ -7515,6 +7577,8 @@ union RemoveFriendResult = BudgetExceededError | ConflictError | ForbiddenError 
 
 union RemoveItemFromCellarResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedCellarItem | ValidationError
 
+union RemovePlacePhotoResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedPlaceUserPhoto | ValidationError
+
 union RemoveRecipeVoteResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedRecipeVote | ValidationError
 
 union RemoveTierListItemResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedTierListItem | ValidationError
@@ -7522,6 +7586,10 @@ union RemoveTierListItemResult = BudgetExceededError | ConflictError | Forbidden
 """The id of a cellar item that is gone."""
 type RemovedCellarItem {
   id: ID!
+}
+
+type RemovedPlaceUserPhoto {
+  removed: Boolean!
 }
 
 """The vote that was withdrawn, and what it did to the group."""
