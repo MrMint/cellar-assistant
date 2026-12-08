@@ -519,6 +519,7 @@ export const GetCellarListQuery = graphql(
     $after: String
     $status: CellarItemStatus
     $search: String
+    $sort: CellarItemSort = NAME_ASC
   ) {
     cellar(id: $cellarId) {
       __typename
@@ -527,7 +528,7 @@ export const GetCellarListQuery = graphql(
         itemGroups(
           first: $first
           after: $after
-          sort: NAME_ASC
+          sort: $sort
           status: $status
           search: $search
         ) {
@@ -561,6 +562,7 @@ export const GetCellarListByOffsetQuery = graphql(
     $offset: Int!
     $status: CellarItemStatus
     $search: String
+    $sort: CellarItemSort = NAME_ASC
   ) {
     cellar(id: $cellarId) {
       __typename
@@ -569,7 +571,7 @@ export const GetCellarListByOffsetQuery = graphql(
         itemGroups(
           first: $first
           offset: $offset
-          sort: NAME_ASC
+          sort: $sort
           status: $status
           search: $search
         ) {

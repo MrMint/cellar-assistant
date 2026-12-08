@@ -50,3 +50,45 @@ describe("CellarTile — photo placeholder", () => {
     assert.doesNotMatch(tile(null), /background-image/);
   });
 });
+
+describe("CellarTile — anatomy (CEL-23, CEL-43, CEL-45)", () => {
+  const html = (over: Partial<Parameters<typeof CellarTile>[0]> = {}) =>
+    renderToStaticMarkup(
+      <CellarTile
+        name="Vigna Alta"
+        year="2016"
+        style="Barbera"
+        maker="Cascina Tessaro"
+        photoUrl="/p.jpg"
+        heart={<button type="button">heart</button>}
+        {...over}
+      />,
+    );
+
+  test("no outline; meta reads year · style, then the maker", () => {
+    const out = html({ rating: 4 });
+    assert.doesNotMatch(out, /<article[^>]*border-edge/);
+    assert.ok(out.indexOf("2016 · Barbera") < out.indexOf("Cascina Tessaro"));
+  });
+
+  test("the heart is the foot's last mark, after the stars and score", () => {
+    const out = html({ rating: 4 });
+    const foot = out.slice(out.indexOf('data-slot="cellar-tile-foot"'));
+    assert.ok(foot.indexOf("4.0") < foot.indexOf("heart"));
+  });
+
+  test("an unrated tile draws no stars: the foot holds just the heart", () => {
+    const out = html({ rating: null });
+    const foot = out.slice(out.indexOf('data-slot="cellar-tile-foot"'));
+    assert.doesNotMatch(foot, /role="img"|Not rated/);
+    assert.match(foot, /heart/);
+  });
+
+  test("a verdict slot stands in for the stars (H5-27)", () => {
+    const out = html({
+      rating: 4,
+      verdict: <button type="button">rate</button>,
+    });
+    assert.match(out, /<button type="button">rate<\/button>/);
+  });
+});

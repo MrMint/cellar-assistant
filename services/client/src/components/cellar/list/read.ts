@@ -4,6 +4,7 @@ import {
   richTextFromReviewText,
 } from "@/components/common/rich-text";
 import {
+  itemCardFromItem,
   primaryBrandName,
   subtitleDescriptor,
 } from "@/components/item/ItemCard/adapter";
@@ -49,6 +50,7 @@ export const listBottleFromNode = (
     type: cell.type,
     name: cell.item.name,
     maker: primaryBrandName(item) ?? null,
+    year: itemCardFromItem(item).vintage ?? null,
     style: styleWords(subtitleDescriptor(item)),
     photoUrl: cell.item.displayImageUrl ?? null,
     photoPlaceholder: cell.item.placeholder ?? null,

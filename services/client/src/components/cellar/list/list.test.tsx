@@ -60,6 +60,7 @@ const bottle = (over: Partial<Bottle>): Bottle => {
     type: "BEER",
     name: `Bottle ${n}`,
     maker: null,
+    year: null,
     style: null,
     photoUrl: null,
     photoPlaceholder: null,
@@ -248,5 +249,30 @@ describe("the cellar list", () => {
     }
     const none = render(<CellarList {...props({ needsDetails: 0 })} />);
     assert.doesNotMatch(none, /to-finish/);
+  });
+
+  test("tiles: rated stars open the rating sheet, unrated have none (H5-27, CEL-43)", () => {
+    const html = render(<CellarList {...props()} />);
+    const rate = [...html.matchAll(/data-slot="cellar-tile-rate"/g)];
+    assert.equal(rate.length, 1, "only the rated tile has a rate button");
+    assert.match(html, /aria-label="Your rating 4.0, change it"/);
+  });
+
+  test("a tile links to its page with the shelf and its order (MC-pager)", () => {
+    const html = render(<CellarList {...props()} />, "?sort=rating");
+    assert.match(
+      html,
+      /href="\/cellars\/c1\/beers\/b\d+\?from=c1&amp;sort=rating"/,
+    );
+  });
+
+  test("rows: your rating leads the meta, a chevron ends the row (CEL-34)", () => {
+    const html = render(<CellarList {...props()} />, "?view=rows");
+    const text = textOf(html);
+    assert.match(
+      text,
+      /Copper Kettle Amber\s*4\.0\s*your rating\s*·\s*Amber · Demo Brewing/,
+    );
+    assert.doesNotMatch(html, /data-slot="cellar-list-row"[^>]*border/);
   });
 });

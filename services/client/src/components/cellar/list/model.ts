@@ -25,6 +25,8 @@ export type ListBottle = {
   type: ApiItemType;
   name: string;
   maker: string | null;
+  /** "2016", "NV" for a non-vintage wine; null when it has none. */
+  year: string | null;
   style: string | null;
   photoUrl: string | null;
   /** The photo's stored placeholder, blurred while it loads. */
@@ -50,6 +52,26 @@ export type ListBottle = {
   href: string;
 };
 
+/**
+ * The API order a shelf reads in: by name, except Activity, which only the
+ * server can order (the latest check-in is not on the tile).
+ */
+export const listSortOf = (
+  sort: string | null | undefined,
+): "NAME_ASC" | "ACTIVITY_DESC" =>
+  parseArrangement(sort) === "activity" ? "ACTIVITY_DESC" : "NAME_ASC";
+
+/**
+ * MC-pager: a tile's link with the shelf it came from and its order, so the
+ * item page's Previous/Next walks the shelf (`?from=<cellarId>&sort=<sort>`).
+ */
+export const shelfItemHref = (
+  href: string,
+  cellarId: string,
+  arrangement: Arrangement,
+): string =>
+  `${href}${href.includes("?") ? "&" : "?"}from=${encodeURIComponent(cellarId)}&sort=${arrangement}`;
+
 /* ------------------------------------------------------------------ */
 /* Arrangements                                                        */
 /* ------------------------------------------------------------------ */
@@ -60,6 +82,12 @@ export const ARRANGEMENTS = [
   { value: "style", label: "By style", short: "Style", group: "order" },
   { value: "shelves", label: "Shelves", short: "Shelves", group: "order" },
   { value: "newest", label: "Newest first", short: "Newest", group: "sort" },
+  {
+    value: "activity",
+    label: "Latest activity first",
+    short: "Activity",
+    group: "sort",
+  },
   {
     value: "rating",
     label: "My rating, best first",
@@ -159,6 +187,10 @@ export const sortBottles = (
       );
     case "least-left":
       return list.sort((a, b) => a.percent - b.percent || byName(a, b));
+    case "activity":
+      // CEL-26: the server read the shelf by its latest check-in
+      // (ACTIVITY_DESC, never-logged last); keep that order.
+      return list;
     default:
       return list.sort(byName);
   }

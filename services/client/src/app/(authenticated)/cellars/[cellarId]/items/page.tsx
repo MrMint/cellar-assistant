@@ -17,6 +17,7 @@ import {
   loadNeedsDetailsCount,
   loadWholeCellar,
 } from "@/components/cellar/list/load";
+import { listSortOf } from "@/components/cellar/list/model";
 import { readFragment } from "@/lib/api/graphql";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
@@ -82,7 +83,13 @@ export default async function CellarItemsPage({
   const [info, viewerId, whole, needsDetails, timeZone] = await Promise.all([
     loadCellarInfo(cellarId),
     getViewerId(),
-    finished ? null : loadWholeCellar(cellarId, { search, status }),
+    finished
+      ? null
+      : loadWholeCellar(cellarId, {
+          search,
+          status,
+          sort: listSortOf(parsed.sort),
+        }),
     loadNeedsDetailsCount(cellarId),
     getTimeZoneFromCookie(),
   ]);

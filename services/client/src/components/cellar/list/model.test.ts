@@ -11,6 +11,7 @@ import {
   type ListBottle,
   letterOf,
   lettersOf,
+  listSortOf,
   needsDetailsLabel,
   noMatchTitle,
   OTHERS,
@@ -18,6 +19,7 @@ import {
   parseArrangement,
   parseListFilter,
   shelfCountLine,
+  shelfItemHref,
   shelvesOf,
   sortBottles,
   stripCounts,
@@ -32,6 +34,7 @@ const bottle = (over: Partial<ListBottle>): ListBottle => {
     type: "BEER",
     name: `Bottle ${n}`,
     maker: null,
+    year: null,
     style: null,
     photoUrl: null,
     photoPlaceholder: null,
@@ -222,5 +225,22 @@ describe("words", () => {
     );
     assert.equal(line({ status: "finished", count: 2 }), "2 finished");
     assert.equal(line({ count: 0, open: 0 }), null);
+  });
+
+  test("Activity keeps the server's order; the shelf link carries it (CEL-26, MC-pager)", () => {
+    const a = bottle({ name: "Zed" });
+    const b = bottle({ name: "Alpha" });
+    assert.deepEqual(
+      sortBottles([a, b], "activity").map((x) => x.name),
+      ["Zed", "Alpha"],
+    );
+    assert.equal(parseArrangement("activity"), "activity");
+    assert.equal(listSortOf("activity"), "ACTIVITY_DESC");
+    assert.equal(listSortOf("rating"), "NAME_ASC");
+    assert.equal(listSortOf(null), "NAME_ASC");
+    assert.equal(
+      shelfItemHref("/cellars/c1/wines/x", "c1", "a-z"),
+      "/cellars/c1/wines/x?from=c1&sort=a-z",
+    );
   });
 });

@@ -81,7 +81,7 @@ export function ListBody({
               ))}
             </div>
           ) : (
-            <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card">
+            <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md bg-card">
               {section.bottles.map((bottle) => (
                 <ListRow
                   key={bottle.key}
