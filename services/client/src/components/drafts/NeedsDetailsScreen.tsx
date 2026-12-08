@@ -12,6 +12,7 @@ import { Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { captureDrafts } from "@/components/capture/drafts";
+import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import { Button } from "@/components/ui/button";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -116,6 +117,8 @@ export function NeedsDetailsScreen({
   const [count, setCount] = useState(initialCount);
   const [reading, setReading] = useState<Reading[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
+  // H5-3: a `Which one?` row opens MC-whichone-sheet over the list.
+  const [whichId, setWhichId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(endCursor);
@@ -125,6 +128,7 @@ export function NeedsDetailsScreen({
   const pending = useRef(new Map<string, Pending>());
 
   const openRow = rows.find((row) => row.draft.id === openId) ?? null;
+  const whichRow = rows.find((row) => row.draft.id === whichId) ?? null;
 
   // Reads in flight on this device: listed after the rest, and gone once
   // they settle (a settled read is a draft the server lists after refresh).
@@ -441,7 +445,8 @@ export function NeedsDetailsScreen({
                   onOpen={() => {
                     feedback("press");
                     setError(null);
-                    setOpenId(row.draft.id);
+                    if (row.kind === "which") setWhichId(row.draft.id);
+                    else setOpenId(row.draft.id);
                   }}
                 />
                 {row.kind === "new" && row.verb === "Add new" && (
@@ -489,6 +494,26 @@ export function NeedsDetailsScreen({
             <ShowMore pending={loadingMore} onClick={loadMore} />
           )}
         </>
+      )}
+
+      {whichRow !== null && (
+        <WhichOneSheet
+          onboardingId={whichRow.draft.id}
+          open
+          onOpenChange={(open) => {
+            if (!open) setWhichId(null);
+          }}
+          cellarId={whichRow.draft.cellarId}
+          {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
+          onAnswered={() => {
+            // Answered rows leave the list: added, or gone to the capture
+            // page as a draft finished by hand.
+            setRows((current) =>
+              current.filter((r) => r.draft.id !== whichRow.draft.id),
+            );
+            setCount((n) => Math.max(0, n - 1));
+          }}
+        />
       )}
 
       <FinishOneSheet
@@ -586,11 +611,10 @@ function RowBody({
       </Link>
     );
   }
-  if (row.kind === "which" || row.draft.reason === "UNKNOWN_KIND") {
-    // MC-whichone-sheet: until capresult's WhichOneSheet merges, the capture
-    // sheet answers `Which one?`. A read that named no kind goes there too:
-    // `saveDraft` cannot change a draft's kind, so the draft sheet could
-    // only land it as the kind it was started with (no surprise actions).
+  if (row.kind !== "which" && row.draft.reason === "UNKNOWN_KIND") {
+    // A read that named no kind goes to the capture sheet (`What is it?`):
+    // the draft sheet could only land it as the kind it was started with
+    // (no surprise actions). `Which one?` opens MC-whichone-sheet (H5-3).
     return (
       <Link
         href={resumeHref(row)}

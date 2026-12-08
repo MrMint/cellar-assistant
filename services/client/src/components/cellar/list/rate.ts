@@ -59,7 +59,7 @@ type Field = "favorite" | "rating";
  */
 export const ListOverlayContext = createContext<Pick<
   ListOverlay,
-  "set" | "settle"
+  "set" | "settle" | "drop"
 > | null>(null);
 
 export type ListOverlay = {
@@ -176,6 +176,8 @@ export function useBottleKeyWrites(
 ): {
   favourite: (bottle: ListBottle) => void;
   rate: (bottle: ListBottle, score: number) => void;
+  /** The selected bottle's own review has been read: `rate` will write. */
+  ready: boolean;
 } {
   const refresh = useBackgroundRefresh();
   const [mine] = useQuery({
@@ -291,5 +293,8 @@ export function useBottleKeyWrites(
     [mine.data, set, settle, drop, addReview, updateReview, refresh],
   );
 
-  return { favourite, rate };
+  const read = unwrapResult(mine.data?.item, "QueryItemSuccess");
+  const ready =
+    selected !== undefined && read.ok && read.data.data.id === selected.itemId;
+  return { favourite, rate, ready };
 }
