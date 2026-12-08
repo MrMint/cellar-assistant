@@ -342,8 +342,10 @@ export function ActivityFeed({
     setAuthor(next);
     void read(next, chip);
   };
-  const changeChip = (next: ActivityChip) => {
-    if (next === chip) return;
+  // The kind chips narrow the whose chip's feed: none picked is every kind,
+  // so the page has one "All" (the whose row's), not two.
+  const changeChip = (name: ActivityChip) => {
+    const next = chip === name ? "All" : name;
     setChip(next);
     void read(author, next);
   };
@@ -354,7 +356,7 @@ export function ActivityFeed({
       <AuthorChips value={author} onChange={changeAuthor} />
       <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
         <legend className="sr-only">Kind of activity</legend>
-        {ACTIVITY_CHIPS.map((name) => (
+        {ACTIVITY_CHIPS.filter((name) => name !== "All").map((name) => (
           <FilterChip
             key={name}
             selected={chip === name}

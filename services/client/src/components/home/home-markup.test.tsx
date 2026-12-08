@@ -42,9 +42,8 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
 
 const { HomeInbox } = await import("./HomeInbox");
 const { ContinueSection } = await import("./ContinueShelf");
-const { ActivityLoadError, ActivityLoading, FriendsFeed } = await import(
-  "./FriendsFeed"
-);
+const { ActivityFeed, ActivityLoadError, ActivityLoading, FriendsFeed } =
+  await import("./FriendsFeed");
 const { NearbySection, HOME_LOCATION_COPY } = await import("./NearbySection");
 const { TodayHeader } = await import("./TodayHeader");
 const { NewPersonHero } = await import("./HomeLayout");
@@ -457,6 +456,34 @@ describe("FriendsFeed", () => {
     );
     assert.doesNotMatch(text(html), /Rated|Ranked|Added/);
     assert.match(text(html), /See all/);
+  });
+
+  test("/activity: the whose chips, then the kind chips with no second All (L47)", () => {
+    const html = render(
+      <ActivityFeed
+        initialNodes={[]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+      />,
+    );
+    assert.deepEqual(
+      [
+        ...html.matchAll(
+          /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g,
+        ),
+      ].map((m) => `${m[2]}:${m[1]}`),
+      [
+        "All:true",
+        "You:false",
+        "Friends:false",
+        "Rated:false",
+        "Ranked:false",
+        "Had:false",
+        "Added:false",
+      ],
+    );
+    assert.match(text(html), /Nothing here yet/);
   });
 
   test("the loading and failed frames Home composes (feed-loading, feed-error)", () => {
