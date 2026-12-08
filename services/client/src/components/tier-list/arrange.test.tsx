@@ -124,7 +124,7 @@ mock.module("@/components/tier-list/actions", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { Client, Provider } = await import("urql");
+const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListViewPage } = await import("./TierListViewPage");
 const { TierListInsightsPanel } = await import(
@@ -271,14 +271,14 @@ describe("Arrange (X23 / D4)", () => {
     assert.equal(document.querySelector('[aria-label="List actions"]'), null);
     assert.ok(button("Reorder Rioja"));
     assert.ok(button("Add a wine"));
-    assert.throws(() => button("Move up"), "nothing picked yet");
+    assert.throws(() => button("Move up one"), "nothing picked yet");
     assert.match(
       editBar()?.textContent ?? "",
       /Drag ≡ or tap a wine to move it/,
     );
 
     await click(row("Rioja"));
-    assert.ok(button("Move up"));
+    assert.ok(button("Move up one"));
     assert.throws(() => button("Add a wine"), "a pick swaps Add for the moves");
 
     await click(button("Done"));
@@ -300,7 +300,7 @@ describe("Arrange (X23 / D4)", () => {
     await render();
     await editOrder();
     await click(row("Rioja"));
-    await click(button("Move up"));
+    await click(button("Move up one"));
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
     // The refresh names the move (#8), newer than the session's start.
     await render({ ...data, history: { ...data.history, undo: move } });
@@ -443,20 +443,20 @@ describe("Arrange (X23 / D4)", () => {
     await click(row("Rioja"));
     assert.match(document.body.textContent ?? "", /#2 · Rioja · Good/);
     // Rioja tops Good: up crosses into the band above, even an empty one.
-    await click(button("Move up"));
+    await click(button("Move up one"));
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
     assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very Good");
     assert.ok(toasts.at(-1)?.options?.undo, "the move's toast offers Undo");
     // …then the end of Outstanding, after Barolo…
-    await click(button("Move up"));
+    await click(button("Move up one"));
     assert.deepEqual(calls.slice(2), ["reorder tl-1 5 row-0,row-1", "refresh"]);
     assert.equal(toasts.at(-1)?.message, "Moved to #2 · Outstanding");
     // …then past it: the owner's new #1.
-    await click(button("Move up"));
+    await click(button("Move up one"));
     assert.deepEqual(calls.slice(4), ["reorder tl-1 5 row-1,row-0", "refresh"]);
     assert.equal(toasts.at(-1)?.message, "New #1 · Rioja");
     // Already #1: nothing above it, nothing sent.
-    await click(button("Move up"));
+    await click(button("Move up one"));
     assert.equal(calls.length, 6);
     // H5-131: every move names the row it moved, so the history's Undo
     // names Rioja even for the swap with Barolo (which reads as either).
@@ -506,7 +506,7 @@ describe("Arrange (X23 / D4)", () => {
   test("a stranger's list is never written: no pick, no move, no removal", async () => {
     await render({ ...data, isOwner: false, history: null });
     for (const name of [
-      "Move up",
+      "Move up one",
       "Move to band…",
       "Reorder Rioja",
       "Edit order",
@@ -755,5 +755,169 @@ describe("H5-73 / F-94: the page hands Insights its rows, its add and the band d
       { ...few, status: "NOT_ENOUGH_ENTRIES" as never },
     );
     assert.throws(() => button("Add a wine"));
+  });
+});
+
+describe("Quick look (F-151 / F-152 / F-155)", () => {
+  /** What the stand-in server was asked, by operation. */
+  const asked: { operation: string; variables: Record<string, unknown> }[] = [];
+  const answering = new Client({
+    url: "http://test.invalid/graphql",
+    exchanges: [fetchExchange],
+    fetch: (async (url: unknown, init?: { body?: unknown }) => {
+      // urql sends a query as a GET (its variables in the URL), a mutation
+      // as a POST.
+      const params = new URL(String(url)).searchParams;
+      const body = (
+        init?.body === undefined || init.body === null
+          ? {
+              operationName: params.get("operationName") ?? undefined,
+              variables: JSON.parse(params.get("variables") ?? "{}"),
+            }
+          : JSON.parse(String(init.body))
+      ) as {
+        operationName?: string;
+        variables?: Record<string, unknown>;
+      };
+      const operation = body.operationName ?? "";
+      asked.push({ operation, variables: body.variables ?? {} });
+      const data =
+        operation === "QuickLookItemFavorite"
+          ? {
+              item: {
+                __typename: "QueryItemSuccess",
+                data: {
+                  __typename: "Wine",
+                  id: body.variables?.id,
+                  isFavorite: false,
+                },
+              },
+            }
+          : operation === "SetItemFavorite"
+            ? {
+                setFavorite: {
+                  __typename: "SetFavoritePayload",
+                  favorited: body.variables?.favorited,
+                  itemId: body.variables?.itemId,
+                  itemType: body.variables?.type,
+                },
+              }
+            : null;
+      return new Response(JSON.stringify({ data }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch,
+  });
+
+  const renderLook = async (pageData: typeof data = data) => {
+    asked.length = 0;
+    await act(async () =>
+      root.render(
+        <Provider value={answering}>
+          <TooltipProvider>
+            <TierListViewPage data={pageData} insightsData={insights} />
+          </TooltipProvider>
+        </Provider>,
+      ),
+    );
+  };
+
+  /** A hold on a row (its long-press, as the context menu). */
+  const holdRow = async (name: string) => {
+    const link = [...document.querySelectorAll("a")].find((a) =>
+      a.getAttribute("aria-label")?.startsWith(`${name}, #`),
+    );
+    assert.ok(link, `no row ${name}`);
+    await act(async () => {
+      link?.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  };
+
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+  const look = () =>
+    document.querySelector<HTMLElement>('[data-slot="quick-look"]');
+
+  test("a floating card over the scrim: counter and Close above, prev/next by the list's kind", async () => {
+    await renderLook();
+    await holdRow("Rioja");
+    const card = look();
+    assert.ok(card, "the hold opened no quick look");
+    assert.equal(card?.getAttribute("role"), "dialog");
+    assert.ok(
+      document.querySelector('[data-slot="quick-look-scrim"]'),
+      "no scrim",
+    );
+    assert.match(
+      card?.querySelector('[data-slot="quick-look-counter"]')?.textContent ??
+        "",
+      /^2 of 3/,
+    );
+    assert.ok(button("Close the quick look"));
+    // W3-8: a wine list says wine, never place.
+    assert.ok(button("Previous wine"));
+    assert.ok(button("Next wine"));
+    assert.throws(() => button("Previous place"));
+    // No photo: the kind's glyph and Add a photo, to the entry's page.
+    const add = [...(card?.querySelectorAll("a") ?? [])].find(
+      (a) => a.textContent?.trim() === "Add a photo",
+    );
+    assert.equal(add?.getAttribute("href"), "/wines/w-1?photo=1");
+  });
+
+  test("Favorite reads the viewer's heart, then writes that entry's", async () => {
+    await renderLook();
+    await holdRow("Rioja");
+    await settle();
+    assert.deepEqual(
+      asked.find((a) => a.operation === "QuickLookItemFavorite")?.variables,
+      { id: "w-1", type: "WINE" },
+    );
+    const heart = button("Favorite");
+    assert.equal(heart.getAttribute("aria-pressed"), "false");
+    assert.equal(heart.disabled, false, "the heart waits for its read");
+    await click(heart);
+    await settle();
+    assert.deepEqual(
+      asked.find((a) => a.operation === "SetItemFavorite")?.variables,
+      { itemId: "w-1", type: "WINE", favorited: true },
+    );
+    assert.equal(button("Favorite").getAttribute("aria-pressed"), "true");
+  });
+
+  test("the owner's band chip opens the bands and moves that row, naming it", async () => {
+    await renderLook();
+    await holdRow("Rioja");
+    await click(button("#2 in Good. Change band"));
+    const bands = document.querySelector(
+      '[role="radiogroup"][aria-label="Band"]',
+    );
+    assert.ok(bands, "the band chip opened no band sheet");
+    const veryGood = [
+      ...(bands?.querySelectorAll('[role="radio"]') ?? []),
+    ].find((el) => el.textContent?.includes("Very Good")) as
+      | HTMLElement
+      | undefined;
+    assert.ok(veryGood);
+    await click(veryGood as HTMLElement);
+    assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
+    assert.deepEqual(movedIds, ["row-1"]);
+    assert.ok(look(), "the quick look stays open after the move");
+  });
+
+  test("a stranger's quick look has no band chip, and nothing writes the list", async () => {
+    await renderLook({ ...data, isOwner: false, history: null });
+    await holdRow("Rioja");
+    assert.ok(look());
+    assert.throws(() => button(/Change band$/));
+    const chip = look()?.querySelector('[data-slot="quick-look-band"]');
+    assert.equal(chip?.tagName, "SPAN", "the band is shown, not a control");
+    assert.deepEqual(calls, []);
   });
 });

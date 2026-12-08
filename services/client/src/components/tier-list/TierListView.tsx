@@ -39,6 +39,7 @@ import type {
 import { motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   createContext,
   memo,
@@ -53,25 +54,28 @@ import {
   useRef,
   useState,
 } from "react";
+import { useMutation, useQuery } from "urql";
 import { ActionBar } from "@/components/app/ActionBar";
-import { BottomSheet } from "@/components/app/BottomSheet";
 import { EmptyState } from "@/components/app/EmptyState";
 import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
   type AppIcon,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Directions,
-  DragHandle,
   ICON_STROKE,
   NoResults,
+  People,
   Place,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { dismissNotification, notify } from "@/components/app/notify";
+import { GlassDisc } from "@/components/app/overlays/GlassDisc";
+import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { BandSheet } from "@/components/app/parts/BandSheet";
 import {
   BeerGlyph,
@@ -81,6 +85,7 @@ import {
   TeaGlyph,
   WineGlyph,
 } from "@/components/app/parts/glyphs";
+import { Heart } from "@/components/app/parts/Heart";
 import {
   BAND_FILL,
   BandMarker,
@@ -89,9 +94,14 @@ import {
 } from "@/components/app/parts/Rank";
 import { Scrubber, type ScrubberBand } from "@/components/app/parts/Scrubber";
 import { formatScore } from "@/components/app/Score";
+import { useReturnFocus } from "@/components/app/useReturnFocus";
 import { distanceWords } from "@/components/map/core/map-places";
+import { RecordPlaceInteractionMutation } from "@/components/map/queries";
 import type { UserLocation } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
+import { graphql } from "@/lib/api/graphql";
+import { SetFavoriteMutation } from "@/lib/api/items";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { gesture, hold, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -414,7 +424,8 @@ const EntryRow = memo(function EntryRow({
             "relative flex min-h-[64px] scroll-mt-32 items-center gap-3 bg-card pl-3 outline-none",
             !canEdit &&
               "transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 motion-reduce:has-[a[data-slot=link]:active]:scale-100",
-            picked && "z-[1] rounded-sm ring-2 ring-act-ink ring-inset",
+            // F-91: the picked row is the board's sel fill with an ink ring.
+            picked && "z-[1] rounded-sm bg-sel ring-1 ring-ink ring-inset",
             selected && !picked && "ring-2 ring-ring-select ring-inset",
           )}
         >
@@ -463,11 +474,7 @@ const EntryRow = memo(function EntryRow({
                 aria-label={`Reorder ${item.name}`}
                 className="relative z-[1] flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
               >
-                <DragHandle
-                  aria-hidden
-                  strokeWidth={ICON_STROKE}
-                  className="size-5 rotate-90"
-                />
+                <ReorderGlyph className="size-5" />
               </button>
             ) : (
               <ChevronRight
@@ -712,25 +719,190 @@ function DragOverlayRow({
 // The quick look (O-3)
 // =============================================================================
 
+/** The item kinds' paths, as `entryHref` writes them (`/wines/<id>`). */
+const ITEM_PATHS = {
+  wines: "WINE",
+  beers: "BEER",
+  spirits: "SPIRIT",
+  coffees: "COFFEE",
+  sakes: "SAKE",
+  teas: "TEA",
+} as const;
+
+type ItemTypeName = (typeof ITEM_PATHS)[keyof typeof ITEM_PATHS];
+
+/** What a row's page is: a place, or an item of a kind. */
+export type QuickLookEntry =
+  | { kind: "place"; id: string }
+  | { kind: "item"; type: ItemTypeName; id: string };
+
+/** A row's entry, read back from its page's path; null for anything else. */
+export function entryOfHref(href: string): QuickLookEntry | null {
+  const match = /^\/([a-z]+)\/([^/?#]+)$/.exec(href);
+  if (match === null) return null;
+  const [, path = "", id = ""] = match;
+  if (path === "places") return { kind: "place", id };
+  const type = (ITEM_PATHS as Readonly<Record<string, ItemTypeName>>)[path];
+  return type === undefined ? null : { kind: "item", type, id };
+}
+
+const QuickLookItemFavoriteQuery = graphql(`
+  query QuickLookItemFavorite($id: ID!, $type: ItemType!) {
+    item(id: $id, type: $type) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          isFavorite
+        }
+      }
+    }
+  }
+`);
+
+const QuickLookPlaceFavoriteQuery = graphql(`
+  query QuickLookPlaceFavorite($id: ID!) {
+    place(id: $id) {
+      __typename
+      ... on Place {
+        id
+        myInteraction {
+          id
+          isFavorite
+        }
+      }
+    }
+  }
+`);
+
 /**
- * A held row's quick look: where it stands, its photo, where it is, and the
- * way to its page, with Previous and Next through the rows as drawn.
+ * The viewer's own heart on a row's entry (H5-50): read when the quick look
+ * shows it, written with the entry's own mutation. It is the viewer's
+ * favourite, whoever's list this is; `known` stays false until the read
+ * lands, so the heart never writes from a guess.
+ */
+function useEntryFavorite(entry: QuickLookEntry | null) {
+  const itemEntry = entry?.kind === "item" ? entry : null;
+  const placeEntry = entry?.kind === "place" ? entry : null;
+  const [itemRead] = useQuery({
+    query: QuickLookItemFavoriteQuery,
+    variables: { id: itemEntry?.id ?? "", type: itemEntry?.type ?? "WINE" },
+    pause: itemEntry === null,
+  });
+  const [placeRead] = useQuery({
+    query: QuickLookPlaceFavoriteQuery,
+    variables: { id: placeEntry?.id ?? "" },
+    pause: placeEntry === null,
+  });
+  const [, setItemFavorite] = useMutation(SetFavoriteMutation);
+  const [, recordPlace] = useMutation(RecordPlaceInteractionMutation);
+  const key = entry === null ? null : `${entry.kind}:${entry.id}`;
+  const [written, setWritten] = useState<{ key: string; on: boolean } | null>(
+    null,
+  );
+  let read: boolean | null = null;
+  if (itemEntry !== null) {
+    const result = itemRead.data?.item;
+    if (result?.__typename === "QueryItemSuccess") {
+      read = result.data.id === itemEntry.id ? result.data.isFavorite : null;
+    }
+  } else if (placeEntry !== null) {
+    const result = placeRead.data?.place;
+    if (result?.__typename === "Place" && result.id === placeEntry.id) {
+      read = result.myInteraction?.isFavorite ?? false;
+    }
+  }
+  const mine = written !== null && written.key === key ? written.on : null;
+  const on = mine ?? read ?? false;
+  const known = entry !== null && (mine !== null || read !== null);
+  const toggle = async (next: boolean) => {
+    if (entry === null || key === null) return;
+    setWritten({ key, on: next });
+    const failed =
+      entry.kind === "item"
+        ? await setItemFavorite({
+            itemId: entry.id,
+            type: entry.type,
+            favorited: next,
+          }).then(
+            (response) =>
+              response.error !== undefined ||
+              !unwrapResult(
+                response.data?.setFavorite ?? undefined,
+                "SetFavoritePayload",
+              ).ok,
+          )
+        : await recordPlace({
+            input: { placeId: entry.id, isFavorite: next },
+          }).then(
+            (response) =>
+              response.error !== undefined ||
+              !unwrapResult(
+                response.data?.recordPlaceInteraction ?? undefined,
+                "PlaceInteraction",
+              ).ok,
+          );
+    if (failed) {
+      setWritten({ key, on: !next });
+      feedback("refuse");
+      notify("Couldn't save that just now.", { tone: "error" });
+    }
+  };
+  return { on, known, toggle };
+}
+
+/** The board's ≡ (Tier-list edit-order): three bars, not a grip. */
+function ReorderGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={ICON_STROKE}
+      strokeLinecap="round"
+      className={className}
+    >
+      <path d="M5 8h14M5 12h14M5 16h14" />
+    </svg>
+  );
+}
+
+/**
+ * A held row's quick look (Tier-list quick-look, FI3-23): a floating card
+ * over a deep scrim, the counter pill and Close above it; the photo, or the
+ * kind's glyph with "Add a photo"; the name light, its meta and the heart;
+ * the band chip (the owner's way to change the band, H5-50); the crowd's
+ * rating; Directions; then Previous, Open page and Next, named by the
+ * list's kind (W3-8).
  */
 function QuickLook({
   rows,
   id,
   orderLabel,
   glyph,
+  noun,
+  isOwner,
+  origin,
   onChange,
+  onChangeBand,
 }: {
   rows: readonly RankedRow[];
   id: string | null;
   orderLabel: string;
   glyph: AppIcon;
+  /** The list's kind, one ("place", "wine"). */
+  noun: string;
+  /** Only the list's owner changes a band. */
+  isOwner: boolean;
+  origin: UserLocation | null;
   onChange: (id: string | null) => void;
+  onChangeBand: (id: string) => void;
 }) {
   const at = id === null ? -1 : rows.findIndex((row) => row.item.id === id);
-  const row = at < 0 ? null : rows[at];
+  const row = at < 0 ? null : (rows[at] ?? null);
+  const open = row !== null;
   const Glyph = glyph;
   const go = (delta: number) => {
     const next = rows[at + delta];
@@ -738,96 +910,219 @@ function QuickLook({
     feedback("tick");
     onChange(next.item.id);
   };
+  const returnFocus = useReturnFocus(open);
+  useOverlayLayer(open, () => onChange(null));
+  const entry = row === null ? null : entryOfHref(row.item.href);
+  const favorite = useEntryFavorite(entry);
   const point = row?.item.location ?? null;
-  return (
-    <BottomSheet
-      open={row !== null && row !== undefined}
-      onOpenChange={(open) => {
-        if (!open) onChange(null);
-      }}
-      title={row?.item.name ?? "Quick look"}
-      hideTitle
+  const meters = row === null ? null : distanceFrom(row.item, origin);
+  const bandWord =
+    row === null ? "" : (BAND_LABELS[row.item.band] ?? "Unrated");
+  const crowd = row?.item.publicRating ?? null;
+  const crowdCount = row?.item.publicRatingCount ?? null;
+  const close = (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={ICON_STROKE}
+      strokeLinecap="round"
+      className="size-6"
     >
-      {row !== null && row !== undefined && (
-        <div className="flex flex-col gap-3 pb-2" data-slot="quick-look">
-          <p className="t-cap tabular m-0 text-ink-2">
-            {at + 1} of {rows.length} · {orderLabel}
-          </p>
-          <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-md bg-raised">
-            {row.item.photoUrl ? (
-              <Image
-                src={row.item.photoUrl}
-                alt=""
-                fill
-                sizes="(min-width: 600px) 560px, 100vw"
-                className="object-cover"
-              />
-            ) : (
-              <Glyph
-                aria-hidden
-                strokeWidth={1.25}
-                className="size-10 text-glyph"
-              />
-            )}
-          </div>
-          <div className="flex items-start gap-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <h2 className="t-title m-0 break-words text-ink">
-                {row.item.name}
-              </h2>
-              {row.item.subtitle !== "" && (
-                <p className="t-cap m-0 text-ink-2">
-                  {[row.item.subtitle, row.item.facets?.state ?? null]
-                    .filter((part): part is string => part !== null)
-                    .join(", ")}
-                </p>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+  return (
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onChange(null);
+      }}
+    >
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          data-slot="quick-look-scrim"
+          className="fixed inset-0 z-50 bg-scrim-pk data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        />
+        {row !== null && (
+          <DialogPrimitive.Content
+            data-slot="quick-look"
+            aria-describedby={undefined}
+            onCloseAutoFocus={returnFocus}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") go(1);
+              else if (event.key === "ArrowLeft") go(-1);
+            }}
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-dvh w-full max-w-md flex-col overflow-y-auto px-4 pt-[calc(env(safe-area-inset-top)+8px)] pb-[calc(env(safe-area-inset-bottom)+16px)] outline-none"
+          >
+            <div className="flex h-13 shrink-0 items-center justify-between pl-0.5 text-on-glass">
+              <span
+                data-slot="quick-look-counter"
+                className="t-cap tabular flex h-8 items-center truncate rounded-disc bg-glass px-3 backdrop-blur-md"
+              >
+                {at + 1} of {rows.length} · {orderLabel}
+              </span>
+              <DialogPrimitive.Close asChild>
+                <GlassDisc aria-label="Close the quick look">{close}</GlassDisc>
+              </DialogPrimitive.Close>
+            </div>
+            <div
+              data-slot="quick-look-photo"
+              className="relative flex h-[min(335px,40dvh)] shrink-0 items-center justify-center overflow-hidden rounded-t-lg bg-raised"
+            >
+              {row.item.photoUrl ? (
+                <Image
+                  src={row.item.photoUrl}
+                  alt=""
+                  fill
+                  sizes="(min-width: 600px) 448px, 100vw"
+                  className="object-cover"
+                />
+              ) : (
+                <span className="flex flex-col items-center gap-3">
+                  <Glyph
+                    aria-hidden
+                    strokeWidth={1.25}
+                    className="size-12 text-glyph"
+                  />
+                  <Button variant="outline" asChild>
+                    <Link href={`${row.item.href}?photo=1`} underline="none">
+                      <Camera aria-hidden strokeWidth={ICON_STROKE} />
+                      Add a photo
+                    </Link>
+                  </Button>
+                </span>
               )}
             </div>
-            <RankTile rank={row.rank} band={row.item.band} crown={false} />
-          </div>
-          <p className="t-cap m-0 text-ink-2">
-            #{row.rank} · {BAND_LABELS[row.item.band] ?? "Unrated"}
-          </p>
-          <div className="flex items-center gap-2">
-            {point !== null && (
-              <Button variant="outline" asChild className="flex-1">
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${point.latitude},${point.longitude}`}
-                  target="_blank"
-                  rel="noreferrer"
+            <div className="flex flex-col gap-3 rounded-b-lg border border-edge border-t-0 bg-card px-3.5 pt-3 pb-3.5">
+              <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <DialogPrimitive.Title className="t-title m-0 line-clamp-2 break-words font-light text-ink">
+                    {row.item.name}
+                  </DialogPrimitive.Title>
+                  {row.item.subtitle !== "" && (
+                    <p className="t-cap tabular m-0 truncate text-ink-2">
+                      {[row.item.subtitle, row.item.facets?.state ?? null]
+                        .filter((part): part is string => part !== null)
+                        .join(", ")}
+                    </p>
+                  )}
+                </div>
+                <Heart
+                  size="page"
+                  on={favorite.on}
+                  disabled={!favorite.known}
+                  onToggle={(next) => void favorite.toggle(next)}
+                />
+              </div>
+              <div className="flex min-h-11 items-center gap-3">
+                {isOwner ? (
+                  <button
+                    type="button"
+                    data-slot="quick-look-band"
+                    aria-label={`#${row.rank} in ${bandWord}. Change band`}
+                    onClick={() => {
+                      feedback("tick");
+                      onChangeBand(row.item.id);
+                    }}
+                    className="-ml-1 flex min-h-11 items-center gap-2 rounded-md border border-edge py-1 pr-2 pl-1 text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <RankTile
+                      rank={row.rank}
+                      band={row.item.band}
+                      crown={false}
+                    />
+                    <span className="t-head truncate">{bandWord}</span>
+                    <ChevronDown
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="size-5 text-glyph"
+                    />
+                  </button>
+                ) : (
+                  <span
+                    data-slot="quick-look-band"
+                    className="flex min-h-11 items-center gap-2 text-ink"
+                  >
+                    <RankTile
+                      rank={row.rank}
+                      band={row.item.band}
+                      crown={false}
+                    />
+                    <span className="sr-only">#{row.rank} in </span>
+                    <span className="t-head truncate">{bandWord}</span>
+                  </span>
+                )}
+                {crowd !== null && (
+                  <span className="flex items-center gap-1.5 text-ink-2">
+                    <People
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="size-4"
+                    />
+                    <span className="t-head tabular text-ink">
+                      {formatScore(crowd)}
+                    </span>
+                    {crowdCount !== null && (
+                      <span className="t-cap tabular truncate">
+                        ({crowdCount})
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+              {(point !== null || meters !== null) && (
+                <div className="flex items-center gap-3">
+                  {meters !== null && (
+                    <span className="t-body tabular min-w-0 flex-1 truncate text-ink-2">
+                      {distanceWords(meters)} away
+                    </span>
+                  )}
+                  {point !== null && (
+                    <Button variant="outline" asChild className="flex-none">
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${point.latitude},${point.longitude}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Directions aria-hidden strokeWidth={ICON_STROKE} />
+                        Directions
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <IconButton
+                  variant="outline"
+                  className="rounded-md"
+                  aria-label={`Previous ${noun}`}
+                  disabled={at <= 0}
+                  onClick={() => go(-1)}
                 >
-                  <Directions aria-hidden strokeWidth={ICON_STROKE} />
-                  Directions
-                </a>
-              </Button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <IconButton
-              variant="outline"
-              aria-label="Previous place"
-              disabled={at <= 0}
-              onClick={() => go(-1)}
-            >
-              <ChevronLeft />
-            </IconButton>
-            <Button asChild className="min-w-0 flex-1">
-              <Link href={row.item.href} underline="none">
-                Open page
-              </Link>
-            </Button>
-            <IconButton
-              variant="outline"
-              aria-label="Next place"
-              disabled={at >= rows.length - 1}
-              onClick={() => go(1)}
-            >
-              <ChevronRight />
-            </IconButton>
-          </div>
-        </div>
-      )}
-    </BottomSheet>
+                  <ChevronLeft />
+                </IconButton>
+                <Button asChild className="min-w-0 flex-1">
+                  <Link href={row.item.href} underline="none">
+                    Open page
+                  </Link>
+                </Button>
+                <IconButton
+                  variant="outline"
+                  className="rounded-md"
+                  aria-label={`Next ${noun}`}
+                  disabled={at >= rows.length - 1}
+                  onClick={() => go(1)}
+                >
+                  <ChevronRight />
+                </IconButton>
+              </div>
+            </div>
+          </DialogPrimitive.Content>
+        )}
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
@@ -1111,7 +1406,9 @@ export function TierListView({
    */
   const applyMove = useCallback(
     async (id: string, move: EntryMove) => {
-      if (!canEdit || movingRef.current) return;
+      // The owner's only. Up and down live in Edit order; a band move also
+      // comes from the quick look's band chip (H5-50).
+      if (!isOwner || movingRef.current) return;
       const before = bandMapRef.current;
       const next = moveEntry(before, id, move);
       if (next === null) {
@@ -1134,7 +1431,7 @@ export function TierListView({
       );
       movingRef.current = false;
     },
-    [canEdit, isOwner, itemMap, persist],
+    [isOwner, itemMap, persist],
   );
 
   /**
@@ -1143,7 +1440,8 @@ export function TierListView({
    */
   const handleRemove = useCallback(
     async (itemId: string) => {
-      if (!canEdit) return;
+      // The owner's only: Edit order's band sheet, or the quick look's.
+      if (!isOwner) return;
       const name = itemMap.get(itemId)?.name ?? "";
       const rollbackMap = cloneBandMap(bandMapRef.current);
       setPickedId(null);
@@ -1177,7 +1475,7 @@ export function TierListView({
         });
       }
     },
-    [canEdit, itemMap, tierListId, router, removeItemFromTierListAction],
+    [isOwner, itemMap, tierListId, router, removeItemFromTierListAction],
   );
 
   const handlePick = useCallback((id: string) => {
@@ -1189,6 +1487,14 @@ export function TierListView({
   // ---------------------------------------------------------------------------
 
   const [quickLookId, setQuickLookId] = useState<string | null>(null);
+  /** The quick look's band chip opened the band sheet for this row. */
+  const [lookBandId, setLookBandId] = useState<string | null>(null);
+  const openBandSheetFor = useCallback(
+    (id: string) => {
+      if (isOwner) setLookBandId(id);
+    },
+    [isOwner],
+  );
   const filtered = filterCount(filter) > 0;
   const filtering = !canEdit && (query.trim() !== "" || filtered);
   const visible = useCallback(
@@ -1306,13 +1612,80 @@ export function TierListView({
       ? null
       : (BANDS.find((band) => bandMap[band]?.includes(pickedId)) ?? null);
 
+  // The band sheet serves the pick in Edit order, or the quick look's band
+  // chip (H5-50: one band move, no Edit order needed; the owner's only).
+  const sheetId = lookBandId ?? pickedId;
+  const sheetRow = sheetId === null ? null : (itemMap.get(sheetId) ?? null);
+  const sheetRank = sheetId === null ? null : rankOf(bandMap, sheetId);
+  const sheetBand =
+    sheetId === null
+      ? null
+      : (BANDS.find((band) => bandMap[band]?.includes(sheetId)) ?? null);
+  const sheetOpen = lookBandId !== null || bandSheetOpen;
+  const setSheetOpen = (open: boolean) => {
+    if (open) {
+      setBandSheetOpen(true);
+      return;
+    }
+    setLookBandId(null);
+    setBandSheetOpen(false);
+  };
+  const sheetCounts = Object.fromEntries(
+    RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
+  );
+  const bandSheets =
+    sheetRow !== null && sheetRank !== null && sheetBand !== null ? (
+      isRanked(sheetBand) ? (
+        <BandSheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          subject={sheetRow.name}
+          rank={sheetRank}
+          band={sheetBand}
+          listName={listName}
+          counts={sheetCounts}
+          onChoose={(band) => {
+            setSheetOpen(false);
+            void applyMove(sheetRow.id, { kind: "band", band });
+          }}
+          onRemove={() => {
+            setSheetOpen(false);
+            if (quickLookId === sheetRow.id) setQuickLookId(null);
+            void handleRemove(sheetRow.id);
+          }}
+        />
+      ) : (
+        <UnratedBandSheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          subject={sheetRow.name}
+          rank={sheetRank}
+          listName={listName}
+          counts={sheetCounts}
+          onChoose={(band) => {
+            setSheetOpen(false);
+            void applyMove(sheetRow.id, { kind: "band", band });
+          }}
+          onRemove={() => {
+            setSheetOpen(false);
+            if (quickLookId === sheetRow.id) setQuickLookId(null);
+            void handleRemove(sheetRow.id);
+          }}
+        />
+      )
+    ) : null;
+
   const quickLook = (
     <QuickLook
       rows={rankedRows}
       id={quickLookId}
       orderLabel={ORDER_LABELS[order]}
       glyph={glyph}
+      noun={noun(1)}
+      isOwner={isOwner}
+      origin={origin}
       onChange={setQuickLookId}
+      onChangeBand={openBandSheetFor}
     />
   );
   const footer = (
@@ -1375,6 +1748,7 @@ export function TierListView({
           );
         })}
         {footer}
+        {bandSheets}
         {quickLook}
       </div>
     );
@@ -1445,10 +1819,13 @@ export function TierListView({
         {canEdit && (
           // LST-39 / LST-40: an opaque bar. Nothing picked: the caption, Add
           // and Done. A row picked: where it stands, and the ways to move it.
+          // F-91: the dock's treatment, flush and full width with a
+          // hairline top (Tier-list edit-order `.ebar`), not a floating bar.
           <ActionBar
             role="region"
             aria-label="Rearranging"
-            className="mt-3 flex-col items-stretch gap-2"
+            data-slot="edit-bar"
+            className="sticky -bottom-4 -mx-4 -mb-4 mt-3 w-auto max-w-none flex-col items-stretch gap-2 rounded-none border-edge border-t bg-card! px-4 pt-2 pb-2.5"
           >
             <div className="flex min-h-11 items-center gap-1">
               <p
@@ -1475,9 +1852,12 @@ export function TierListView({
                 )
               ) : (
                 <>
+                  {/* F-91: square, 52 wide, named as the board names them. */}
                   <IconButton
                     variant="outline"
-                    aria-label="Move up"
+                    data-shape="square"
+                    className="h-11 w-13 rounded-md"
+                    aria-label="Move up one"
                     onClick={() =>
                       pickedId && void applyMove(pickedId, { kind: "up" })
                     }
@@ -1486,7 +1866,9 @@ export function TierListView({
                   </IconButton>
                   <IconButton
                     variant="outline"
-                    aria-label="Move down"
+                    data-shape="square"
+                    className="h-11 w-13 rounded-md"
+                    aria-label="Move down one"
                     onClick={() =>
                       pickedId && void applyMove(pickedId, { kind: "down" })
                     }
@@ -1512,53 +1894,7 @@ export function TierListView({
           </ActionBar>
         )}
 
-        {picked !== null &&
-          pickedRank !== null &&
-          pickedBand !== null &&
-          isRanked(pickedBand) && (
-            <BandSheet
-              open={bandSheetOpen}
-              onOpenChange={setBandSheetOpen}
-              subject={picked.name}
-              rank={pickedRank}
-              band={pickedBand}
-              listName={listName}
-              counts={Object.fromEntries(
-                RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
-              )}
-              onChoose={(band) => {
-                setBandSheetOpen(false);
-                void applyMove(picked.id, { kind: "band", band });
-              }}
-              onRemove={() => {
-                setBandSheetOpen(false);
-                void handleRemove(picked.id);
-              }}
-            />
-          )}
-        {picked !== null &&
-          pickedRank !== null &&
-          pickedBand !== null &&
-          !isRanked(pickedBand) && (
-            <UnratedBandSheet
-              open={bandSheetOpen}
-              onOpenChange={setBandSheetOpen}
-              subject={picked.name}
-              rank={pickedRank}
-              listName={listName}
-              counts={Object.fromEntries(
-                RANKED.map((band) => [band, bandMap[band]?.length ?? 0]),
-              )}
-              onChoose={(band) => {
-                setBandSheetOpen(false);
-                void applyMove(picked.id, { kind: "band", band });
-              }}
-              onRemove={() => {
-                setBandSheetOpen(false);
-                void handleRemove(picked.id);
-              }}
-            />
-          )}
+        {bandSheets}
         {quickLook}
       </parts.Board>
     </BoardPartsContext.Provider>
