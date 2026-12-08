@@ -166,3 +166,203 @@ five folds; mostly beer, ratings 0.5–5, most between 3 and 4.5):
 Both models are only a little better than "the average of that style": the
 signal in one person's ratings is mostly style. Decision 1 ranks a 38-item
 fold in 0.3 s for 0.1¢ (Flash-Lite 2–7 s, 0.4¢).
+
+## 2026-12-07: wave-2 gate probes (decisions build, part C)
+
+One script per probe, each with `--dry-run` (no key, prints the request and
+an estimate), `--seed` (default 20261207), `--max-usd` (a hard stop), and
+`--out` for the per-case rows. Shared plumbing is `probe-lib.ts`. Sets the
+probes generate or record are committed under
+`scripts/fixtures/probe-sets/`; photos are Wikimedia Commons files listed in
+`fixtures/probe-images.json` (credits in `fixtures/ATTRIBUTION.md`), fetched
+into the gitignored `probe-images/` by `fetch-probe-images.ts`. The decider is
+`gemini-decision-1` through `decisions.ts`; "today" is the production prompt
+and schema on the production tier, on Vertex.
+
+**Latency under concurrency.** The decider's p50 grows from ~0.2 s
+single-flight to ~2.2–2.4 s with four requests in flight (P3, P6: timing is
+per attempt, so it is not retries). Single-flight numbers are given next to
+each run's. A seam that fans out a batch (menu lines) will see the second
+figure.
+
+Spend for the whole set: AI Studio $0.08 of the $2 cap; Vertex baselines and
+set generation about $1.6.
+
+### P3 · menu-match verifier (`p3-menu-match.ts`)
+
+- **Set.** 138 synthetic menu lines from the demo catalogue
+  (`demo-seed-data.ts`, seed 20261207): the name abbreviated or cut, a wine
+  with its own vintage, a wine with another vintage, the producer plus an
+  expression the catalogue lacks, products not in the catalogue, and the
+  demo cocktails as menus print them. `--record` ran each through the real
+  path (`routeFor` → `ItemSearchActor`/`RecipeSearchActor` →
+  `planCandidates`) on this worktree's stack: 65 went auto, **73 landed in the
+  verify band** and are kept with their candidate sets in
+  `p3-candidates.jsonl` (21 with the product among the candidates, 52 where
+  the answer is none). Embeddings: `gemini-embedding-2@768`, demo items
+  re-embedded through `VectorReembedJobActor`; a 429 on the query embed is
+  retried, never left to degrade to name-only ranking.
+- **Baseline.** `buildMenuMatchPrompt` + `menuMatchSchema` on
+  `gemini-3.5-flash-lite` (production's medium tier); accepts its
+  `acceptedKey` as production does.
+- **Decider.** One `choice` over the candidates' names plus none, given the
+  line and its description (L24: no similarities).
+
+| Who | Floor | Accept rate | Right accepts | Wrong-accept rate | Exact (incl. none) |
+|---|---|---|---|---|---|
+| today | — | 21.9% | 13/21 | 4.1% (3) | 84.9% |
+| decider | 0.5 | 23.3% | 13/21 | 5.5% (4) | 83.6% |
+| decider | 0.6 | 20.5% | 12/21 | 4.1% (3) | 83.6% |
+| decider | 0.7 | 16.4% | 10/21 | 2.7% (2) | 82.2% |
+| decider | 0.8 | 15.1% | 10/21 | 1.4% (1) | 83.6% |
+| decider | 0.9 | 9.6% | 7/21 | 0.0% (0) | 80.8% |
+
+Both miss most abbreviations (today 6/13, decider 5/13) and get every
+sibling, absent and cocktail line right. Cost: decider $0.0023 for 73 lines,
+today $0.029. p50: today 4.6 s; decider 2.4 s at four in flight, **157 ms
+single-flight** (30 lines).
+
+**Gate: not met** on accuracy, narrowly: no floor gives an accept rate of at
+least 21.9% with a wrong-accept rate of at most 4.1% (0.6 matches the wrong
+rate with one fewer right accept; 0.5 accepts as many right ones with one
+more wrong). Latency met single-flight, not at four in flight.
+
+### P5 · flavour tags from a note (`p5-flavour-tags.ts`)
+
+- **Set.** `p5-notes.jsonl`: 66 notes written by `gemini-3.5-flash` (thinking
+  LOW) in a casual register with misspellings, 10 per type from 2–4 hidden
+  lexicon tags, plus 6 notes with no taste words (seed 20261207, lexicon v1
+  after the lead's ruling). 64 scored (2 baseline timeouts).
+- **Baseline.** Today's seam: `buildFlavourTagsPrompt` on
+  `gemini-3.1-flash-lite`, then `groundFlavourTags`, then each tag mapped to
+  the lexicon (a tag that maps nowhere counts wrong).
+- **Decider.** One `noul` per lexicon tag in the note's type mask.
+
+| Policy | Precision | Recall | No-taste notes given tags |
+|---|---|---|---|
+| today, grounded, mapped (unmapped = wrong) | 99.4% (172/173) | 98.9% | 0/6 |
+| decider, p ≥ 0.5 | 95.1% (174/183) | 100% | 0/6 |
+| decider, p ≥ 0.9 | 96.6% (171/177) | 98.3% | 0/6 |
+| decider, p ≥ 0.5, then `mostSpecific` | **100% (174/174)** | **100%** | 0/6 |
+| decider, p ≥ 0.9, then `mostSpecific` | 100% (171/171) | 98.3% | 0/6 |
+
+Every decider false positive is a parent beside its child: "chocolate" with
+"milk chocolate", "apple" with "green apple", "orange" with "orange
+blossom". `mostSpecific` drops a picked tag whose words all appear in another
+picked tag. Coverage: the lexicon holds 99.4% of today's 173 suggested tags
+(only "roasted almond" is missing). p50: today 4.0 s, decider 264 ms (four in
+flight). Cost: decider $0.037, today $0.015, set generation $0.18 (plus a
+first attempt whose output was lost).
+
+The notes name their tags in the lexicon's own words, which favours recall
+for both sides; the set measures precision and the parent/child failure
+more than paraphrase.
+
+**Gate: not met by the raw floor** (96.6% < 99.4%); **met with
+`mostSpecific` after the floor** (100% at recall 100%); coverage met.
+
+### P6 · place review (`p6-place-review.ts`)
+
+- **Set.** 76 synthetic submissions (seed 20261207): 40 real public venues
+  with known categories, and 36 negatives, 6 each of spam, fictional,
+  inappropriate, low-quality, duplicate-suspected and unrelated.
+- **Baseline.** `buildPlaceReviewPrompt` + `PLACE_REVIEW_SCHEMA` on
+  `gemini-3.1-flash-lite` (production's low tier); its `approved`.
+- **Decider.** `approve` (`noul`), `category` (`choice` over the place
+  categories), `problem` (`choice`).
+
+| Policy | Accuracy | Genuine approved | Negatives approved |
+|---|---|---|---|
+| today | 100% | 40/40 | 0/36 |
+| decider, p ≥ 0.5 | 94.7% | 40/40 | 4/36 |
+| decider, p ≥ 0.7 | 98.7% | 40/40 | 1/36 |
+| decider, p ≥ 0.8–0.95 | 97.4% | 39/40 | 1/36 |
+
+The negative approved at every floor is a duplicate-suspected listing
+("Delirium Café - second listing, ignore"). Category F1: decider (the
+person's picks plus its choice at p ≥ 0.5) 85.5 against today's 79.5 (picks
+alone 79.3). The decider names the problem right on 23 of 36 negatives (0/6
+low-quality). p50: today 5.6 s; decider 2.2 s at four in flight, **198 ms
+single-flight** (20 submissions). Cost: decider $0.0049 + $0.0013, today
+$0.027.
+
+**Gate: not met**: accuracy below today's at every floor, and a negative is
+approved at every floor. Category F1 met.
+
+### P8 · duplicate check (`p8-duplicate.ts`)
+
+- **Set.** The 49 legible fixture labels, each twice (seed 20261207):
+  **present** (the true item plus 1–3 siblings of the same producer: another
+  vintage, expression or variety) and **absent** (siblings only). Run 1 was
+  discarded: siblings could repeat the item's own style ("ÆRØ India IPA" for
+  an India pale ale); run 2 excludes the item's own descriptors.
+- **Baseline.** No duplicate check exists; the nearest seam's shape:
+  `gemini-3.5-flash-lite` shown the photo with the menu-match rules and an
+  enum of keys plus none.
+- **Decider.** One `choice` over the candidates' names plus none, the photo
+  at `medium`.
+
+| Who | Top-1 when present | None when absent | At p ≥ 0.9 |
+|---|---|---|---|
+| decider | 95.9% (47/49) | 100% (49/49) | 66/98 answered, 100% right |
+| baseline | 98.0% | 83.7% | 9 wrong |
+
+The decider makes no wrong answer at 0.8 or above (2 at 0.5). p50: decider
+356 ms (six in flight), baseline 4.0 s. Cost: decider $0.0072 per run,
+baseline $0.089.
+
+**Gate: met.**
+
+### P10 · recipe closed fields (`p10-recipe.ts`)
+
+- **Set.** 40 synthetic recipe texts (seed 20261207): cocktails, mocktails,
+  punches and shots built from pools with a known spirit and role on every
+  line, plus foods, each rendered in one of three styles; 36 scored before
+  the baseline's $0.70 Vertex cap.
+- **Baseline.** Today's single extraction: `buildRecipeTextPrompt` +
+  `RECIPE_PHOTO_SCHEMA` on `gemini-3.5-flash` (the high tier).
+- **Decider.** `recipe_type`, `category`, and `spirit_i`/`role_i` asked on
+  the extraction's own ingredient lines (matched to the truth by word
+  overlap).
+
+| Field | Today | Decider |
+|---|---|---|
+| recipe type | 100% | 100% |
+| category | 3.3% | 100% |
+| spirit per line (202) | 100% | 100% |
+| role per line (170) | 97.1% | 97.6% |
+| all closed fields | 92.2% | **99.1%** |
+
+Today fills `groupCategory` only with a `groupName`, which is nearly never,
+hence 3.3%; without category the gain is +0.3 points. p50: extraction
+12.6 s, decider 209 ms. Cost: extraction $0.78 (~$0.02 a recipe), decider
+$0.0082.
+
+**Gate: met on all closed fields (+6.9 points), carried entirely by
+category**; on type, spirits and roles alone the gain (+0.3) is under 3
+points.
+
+### P11 · flavour profiles (`p11-flavour-profile.ts`)
+
+- **Set.** The 58 demo catalogue items (`demo-seed-data.ts`; beers carry
+  their IBU) plus 12 fictional items, each asked twice (seed 20261207),
+  lexicon v1 after the lead's ruling.
+- **Decider.** One `score` per axis of the item's type, five levels; the
+  level is the argmax, null when its probability is below the floor. No
+  baseline: the coherence checks of L12 are the measure. `--from` rescores a
+  stored run at other floors with no calls.
+
+| Check (L12) | floor 0.5 (L12's rule) | floor 0.4 | floor 0.3 |
+|---|---|---|---|
+| 1. stouts > lagers (roast), IPAs > wheat (bitterness), Islay > bourbon (smoke), dark > light roast | **fails**: lagers and bourbon all null | passes, all four | passes |
+| 2. bitterness vs IBU (Spearman) | ρ 1.00 over 4 beers (17 null) | **ρ 0.92 over 18 beers** | ρ 0.91 over 21 |
+| 3. repeat agreement | 100% of 370 | 100% | 100% |
+| 4. fictional items null | 96.1% of 76 axes | **89.5%** | 19.7%: fails |
+| real items null | 70.3% | 22.7% | 0.3% |
+
+Cost $0.0104 for 140 profiles; p50 169 ms.
+
+**Gate: not met at L12's 0.5 null floor** (check 1 cannot be computed: the
+low end of each pair is all null). **All four checks pass at a 0.4 floor**;
+0.3 fails check 4. On a five-level scale the top level rarely holds half the
+probability for a real item.
