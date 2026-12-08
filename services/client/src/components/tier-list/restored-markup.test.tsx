@@ -1,6 +1,6 @@
 /**
- * Render tests for the restored tier-list components, asserting the **old**
- * markup (`82450ad1:src/components/tier-list/*`).
+ * Render tests for the tier-list page and board (J-26): the header, tabs,
+ * dock, band heads and rows, and the Add entry rows.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -44,7 +44,7 @@ const items = Array.from({ length: 12 }, (_, i) => ({
   band: i < 11 ? 5 : 0,
   position: i,
   name: `Entry ${i + 1}`,
-  subtitle: i === 0 ? "Wine Bar · Austin · US" : "",
+  subtitle: i === 0 ? "Wine bar · Austin" : "",
   href: `/places/p-${i}`,
   ownerScore: i === 0 ? 4 : null,
   viewerScore: i === 0 ? 4 : i === 1 ? 2.5 : null,
@@ -70,7 +70,7 @@ describe("TierListView (rows and scrubber)", () => {
     const html = render(
       <TierListView tierListId="tl-1" items={items} isOwner arranging />,
     );
-    // Bands never collapse: the empty ones say so.
+    // Bands never collapse: the empty ones say so (J-26, light band titles).
     for (const label of [
       "Outstanding",
       "Very Good",
@@ -78,27 +78,41 @@ describe("TierListView (rows and scrubber)", () => {
       "Mediocre",
       "Bad",
     ]) {
-      assert.match(html, new RegExp(`<h3[^>]*>${label}</h3>`));
+      assert.match(html, new RegExp(`<h3[^>]*font-light[^>]*>${label}</h3>`));
     }
     assert.match(html, />Nothing in Very Good yet</);
-    // Unrated: drawn because something sits in it.
+    // A band's region is named by the band alone (the board outline).
+    assert.match(html, /<section aria-label="Very Good"/);
+    // Unrated: drawn because something sits in it; one rank is not a range.
     assert.match(html, /<h3[^>]*>Unrated<\/h3>/);
+    assert.match(html, /<section aria-label="Unrated"/);
+    assert.match(html, /<section aria-label="Outstanding"/);
+    assert.match(html, />1 · #12</);
     assert.match(html, />11 · #1–11</);
-    // One crown, on the owner's #1; every row's chip says its rank.
+    // One crown, on the owner's #1; every row's tile says its rank.
     assert.equal(html.match(/data-slot="crown"/g)?.length, 1);
-    assert.match(html, />#11<[\s\S]*?, Outstanding/);
-    assert.match(html, />4\.6/);
+    assert.match(html, /data-slot="rank-tile"[^>]*>#11</);
+    assert.match(
+      html,
+      /aria-label="Entry 1, #1 in Outstanding, Wine bar · Austin, rated 4\.6, tap to pick up"/,
+    );
     assert.match(html, /<button[^>]*aria-label="Reorder Entry 1"/);
     // Removal lives in the band sheet, not on the row.
     assert.doesNotMatch(html, /aria-label="Remove /);
     // Arranging, a row is not a link: a stray tap must not navigate away.
     assert.doesNotMatch(html, /href="\/places\/p-0"/);
-    // The dock: pick, move, Done.
-    assert.match(html, />Tap a row to move it</);
-    assert.match(html, /aria-label="Move up"/);
-    assert.match(html, />Move to band…</);
-    // The scrubber, left of the rows.
-    assert.match(html, /data-slot="scrubber"[\s\S]*data-slot="band-bar"/);
+    // The edit bar: what to do, then Done. Moves wait for a pick.
+    assert.match(html, /role="region" aria-label="Rearranging"/);
+    assert.match(html, />Drag ≡ or tap a place to move it</);
+    assert.match(html, />Done<\/button>/);
+    assert.doesNotMatch(html, /aria-label="Move up"/);
+    // The scrubber: drawn left of the rows, read after the bands (the
+    // board's order); a grip, no number on it (LST-5).
+    assert.match(
+      html,
+      /data-slot="band-bar"[\s\S]*-order-1[^>]*>[\s\S]*?data-slot="scrubber"/,
+    );
+    assert.match(html, /role="slider"[^>]*aria-label="Move through the list"/);
   });
 
   test("read-only by default — the owner's too — and every row opens its entry", () => {
@@ -118,7 +132,9 @@ describe("TierListView (rows and scrubber)", () => {
       assert.doesNotMatch(html, /aria-label="(Remove|Reorder) /);
       assert.doesNotMatch(html, /aria-label="Move up"/);
       assert.doesNotMatch(html, /aria-roledescription="sortable"/);
-      assert.match(html, /href="\/places\/p-0"[^>]*>Entry 1</);
+      assert.doesNotMatch(html, /aria-label="Rearranging"/);
+      assert.match(html, /href="\/places\/p-0"/);
+      assert.match(html, />Entry 1</);
     }
   });
 
@@ -135,14 +151,15 @@ describe("TierListView (rows and scrubber)", () => {
     assert.doesNotMatch(own, />You \d/);
   });
 
-  test("search and Show only narrow the rows; no match says so and offers Clear", () => {
+  test("search and the Filter sheet narrow the rows; no match says so and offers a way back", () => {
     const one = render(
       <TierListView tierListId="tl-1" items={items} isOwner query="entry 12" />,
     );
     assert.match(one, />Entry 12</);
     assert.doesNotMatch(one, />Entry 1</);
-    // Ranks survive the filter.
+    // Ranks survive the narrowing; the region counts what is shown.
     assert.match(one, /<h3[^>]*>Unrated<\/h3>/);
+    assert.match(one, />1 of 12 places</);
     const none = render(
       <TierListView
         tierListId="tl-1"
@@ -159,15 +176,16 @@ describe("TierListView (rows and scrubber)", () => {
         tierListId="tl-1"
         items={items}
         isOwner
-        only={new Set([1])}
-        onClearSearch={() => {}}
+        filter={{ near: null, picked: { band: ["1"] } }}
+        onClearFilters={() => {}}
       />,
     );
-    assert.match(onlyBad, /No places in these bands/);
+    assert.match(onlyBad, />No places match</);
+    assert.match(onlyBad, />Clear filters</);
   });
 });
 
-describe("TierListViewPage (restored header and tabs)", () => {
+describe("TierListViewPage (header, tabs and dock — J-26)", () => {
   const insights = {
     items: [],
     aiInsights: null,
@@ -175,24 +193,37 @@ describe("TierListViewPage (restored header and tabs)", () => {
     showPlaceStats: true,
   };
 
-  test("owner of a place list: Edit order and Add in the dock, Map to /map?list=, share, details; tabs", () => {
+  test("owner of a place list: the name, who sees it, Ranked, Arrange, and the dock", () => {
     const html = render(
       <TierListViewPage data={data} insightsData={insights} />,
     );
-    assert.match(html, /<h1[^>]*>Best Bars</);
-    assert.match(html, />Friends</);
-    assert.match(html, />12 places</);
-    assert.match(html, /<button[^>]*>.*Edit order<\/button>/);
-    assert.match(html, /<button[^>]*>.*Add a place<\/button>/);
-    // L40: the place list's Map opens the map filtered to it.
-    assert.match(html, /href="\/map\?list=tl-1"[^>]*>(<svg.*?<\/svg>)?Map</);
+    assert.match(html, /<h1[^>]*t-large[^>]*>Best Bars</);
+    assert.match(html, />Friends · 12 places</);
+    // LST-1: map, share and details live behind one ⋯, not in the header.
+    assert.match(html, /aria-label="More for this list: map, share, details"/);
     assert.doesNotMatch(html, /tierLists=/);
-    // F-22: Details opens L2's sheet on the page, not the edit route.
-    assert.match(html, /<button[^>]*>(<svg.*?<\/svg>)?Details<\/button>/);
     assert.doesNotMatch(html, /href="\/tier-lists\/tl-1\/edit"/);
-    assert.match(html, />Rankings</);
+    // "Ranked", not "Rankings" (J-29 reads the same word).
+    // The board's segments: a group "Show" of pressed buttons.
+    assert.match(html, /<fieldset[^>]*><legend class="sr-only">Show<\/legend>/);
+    assert.match(
+      html,
+      /<button type="button" aria-pressed="true"[^>]*>Ranked</,
+    );
+    assert.match(html, /aria-pressed="false"[^>]*>Insights</);
+    assert.doesNotMatch(html, />Rankings</);
     assert.match(html, />Insights</);
-    assert.match(html, /placeholder="Search this list"/);
+    // LST-26: the order is one button; Edit order sits in its sheet.
+    assert.match(html, /aria-label="Arrange: By rank"[^>]*>By rank</);
+    assert.doesNotMatch(html, />Edit order</);
+    // LST-6: search waits for a pull, so no field sits in the header.
+    assert.doesNotMatch(html, /placeholder="Search this list"/);
+    // LST-3: the dock — Filter, Near me, and the one primary, Add.
+    assert.match(html, /role="toolbar" aria-label="List actions"/);
+    assert.match(html, /aria-label="Filter" aria-pressed="false"/);
+    assert.match(html, /aria-label="Near me: asks for your location"/);
+    assert.match(html, />Add a place<\/button>/);
+    assert.match(html, /href="#list-actions"[^>]*>Skip to the list actions</);
     // Moving and removing live in Edit order (DECISIONS 41).
     assert.doesNotMatch(html, /aria-label="(Lock|Unlock) editing"/);
     assert.doesNotMatch(html, /aria-label="(Remove|Reorder) /);
@@ -205,9 +236,15 @@ describe("TierListViewPage (restored header and tabs)", () => {
         insightsData={insights}
       />,
     );
-    assert.match(html, />Nothing ranked yet\.</);
-    assert.match(html, />Add from what you&#x27;ve tasted</);
-    assert.doesNotMatch(html, /Edit order/);
+    assert.match(html, />Nothing ranked yet</);
+    assert.match(html, />Add a place</);
+    assert.match(html, />Add from what you’ve tasted</);
+    // No count at zero, and no dock or Arrange with nothing to arrange.
+    assert.match(html, />Friends<\/p>/);
+    assert.doesNotMatch(
+      html,
+      /aria-label="List actions"|aria-label="Arrange: /,
+    );
   });
 
   test("not the owner, private, item list: none of the owner controls", () => {
@@ -218,9 +255,11 @@ describe("TierListViewPage (restored header and tabs)", () => {
       />,
     );
     assert.doesNotMatch(html, /Add a wine|Edit order/);
+    assert.doesNotMatch(html, /Near me/);
     assert.doesNotMatch(html, /tierLists=/);
     assert.doesNotMatch(html, /\/edit"/);
-    assert.match(html, />Private</);
+    assert.match(html, />Only me · 12 wines</);
+    assert.match(html, /aria-label="Filter"/);
   });
 });
 

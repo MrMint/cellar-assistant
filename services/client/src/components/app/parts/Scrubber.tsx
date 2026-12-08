@@ -41,8 +41,8 @@ export function indexAtFraction(total: number, fraction: number): number {
 
 /**
  * KIT § 2 / § 4: the tier list's scrubber, on the left, never moving. A rail
- * of the bands in proportion (k5 at the top), with a thumb at the current
- * rank. Dragging or tapping jumps the list; crossing into another band is a
+ * of the bands in proportion (k5 at the top), with a round thumb at the
+ * current rank (LST-5: a grip, never a number). Dragging or tapping jumps the list; crossing into another band is a
  * detent (haptic and sound). A slider to assistive tech: arrows step one
  * rank, Page Up / Page Down jump a band, Home / End the ends.
  */
@@ -153,13 +153,16 @@ export function Scrubber({
             />
           ))}
         {total > 0 && (
+          // LST-5: a round thumb with a grip, no number: the rank is the
+          // slider's value text, and the row it points at shows it.
           <span
             aria-hidden
             data-slot="scrubber-thumb"
-            className="t-micro tabular absolute left-1/2 flex h-6 min-w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm border border-edge-2 bg-card px-1 text-ink shadow-pop"
+            className="absolute left-1/2 flex size-6 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-[3px] rounded-full bg-ink shadow-pop ring-1 ring-edge-2"
             style={{ top: `${thumbTop}%` }}
           >
-            {value + 1}
+            <span className="h-0.5 w-2.5 rounded-full bg-background" />
+            <span className="h-0.5 w-2.5 rounded-full bg-background" />
           </span>
         )}
       </div>

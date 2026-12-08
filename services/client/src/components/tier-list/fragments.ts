@@ -76,6 +76,10 @@ export const TierListItemFragment = graphql(`
       locality
       region
       countryCode
+      location {
+        lat
+        lng
+      }
       myInteraction {
         id
         rating
@@ -104,6 +108,18 @@ export const TierListItemFragment = graphql(`
       type
       name
       country
+      brands(first: 3) {
+        edges {
+          node {
+            id
+            isPrimary
+            brand {
+              id
+              name
+            }
+          }
+        }
+      }
       myReview {
         id
         score
