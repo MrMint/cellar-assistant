@@ -43,14 +43,21 @@ export default async function AddItemTypePage({
   const cellars = await loadAddableCellars();
 
   return (
-    <div className="mx-auto w-full max-w-[600px]">
-      <ItemOnboarding
-        type={type}
-        cellars={cellars}
-        resumeId={typeof draft === "string" ? draft : undefined}
-        resumeCellarId={typeof cellar === "string" ? cellar : undefined}
-        leading={<CaptureClose />}
-      />
+    // ADD-29: the camera keeps the screen dark in both themes, down to the
+    // viewport's foot (no light band under the dock), as `/add` does.
+    <div
+      data-slot="capture-type-page"
+      className="keep-dark -m-4 min-h-dvh bg-background p-4 text-ink"
+    >
+      <div className="mx-auto w-full max-w-[600px]">
+        <ItemOnboarding
+          type={type}
+          cellars={cellars}
+          resumeId={typeof draft === "string" ? draft : undefined}
+          resumeCellarId={typeof cellar === "string" ? cellar : undefined}
+          leading={<CaptureClose />}
+        />
+      </div>
     </div>
   );
 }

@@ -306,6 +306,49 @@ describe("create place (restored)", () => {
     );
     assert.match(html, /value="Copper Lantern"/);
   });
+
+  test("PLC-59: Add here is dim (aria-disabled, not disabled) on the empty form", () => {
+    const html = render(<CreatePlaceForm latitude={43.07} longitude={-89.4} />);
+    const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
+    assert.match(submit, /aria-disabled="true"/);
+    assert.doesNotMatch(submit, /\sdisabled=""/);
+    // The pin's line wraps to two lines rather than cutting the address.
+    const pin = html.match(/<span[^>]*data-slot="pin-line"[^>]*>/)?.[0] ?? "";
+    assert.match(pin, /line-clamp-2/);
+    // The board's off primary: raised, ink-2, with why above it.
+    assert.match(submit, /bg-raised/);
+    assert.doesNotMatch(submit, /bg-primary/);
+    assert.match(html, /data-slot="add-hint"[^>]*>Name it to add it</);
+    assert.doesNotMatch(pin, /\btruncate\b/);
+  });
+
+  test("PLC-59: with a name and a kind, Add here is solid", () => {
+    const html = render(
+      <CreatePlaceForm
+        latitude={43.07}
+        longitude={-89.4}
+        edit={{
+          placeId: "p1",
+          reviewStatus: "PENDING",
+          rejectionReason: null,
+          values: {
+            name: "Copper Lantern",
+            categories: ["bar"],
+            street_address: "",
+            locality: "",
+            region: "",
+            postcode: "",
+            country_code: "",
+            phone: "",
+            website: "",
+            description: "",
+          },
+        }}
+      />,
+    );
+    const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
+    assert.doesNotMatch(submit, /aria-disabled="/);
+  });
 });
 
 describe("drawer content (restored)", () => {
