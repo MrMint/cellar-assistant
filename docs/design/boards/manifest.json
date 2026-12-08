@@ -167,7 +167,7 @@
     {
       "board": "Capture-Camera",
       "step": "not-yours",
-      "route": "/cellars/{cellar:maya/Maya's Wine Rack}/wines/add",
+      "route": "/cellars/{cellar:maya/Maya's Wine Rack}/items/add",
       "viewport": "phone",
       "fixture": "full",
       "owner": "E4"
@@ -1478,7 +1478,8 @@
       "route": "/",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E2"
+      "owner": "E2",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"]
     },
     {
       "board": "Landing",
@@ -1486,7 +1487,8 @@
       "route": "/",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E2"
+      "owner": "E2",
+      "setup": ["cookie user_location = 43.0762,-89.3849"]
     },
     {
       "board": "Landing",
@@ -1494,7 +1496,8 @@
       "route": "/",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "E2"
+      "owner": "E2",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"]
     },
     {
       "board": "Landing",
@@ -1528,7 +1531,10 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2",
-      "setup": ["scroll ~Near"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "scroll ~Near"
+      ]
     },
     {
       "board": "Landing",
@@ -1537,7 +1543,10 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E2",
-      "setup": ["scroll Activity"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "scroll Activity"
+      ]
     },
     {
       "board": "Landing",
@@ -1546,7 +1555,10 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "home",
-      "setup": ["scroll Activity"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "scroll Activity"
+      ]
     },
     {
       "board": "Landing",
@@ -1570,7 +1582,11 @@
       "route": "/",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "tap ~You're at"
+      ]
     },
     {
       "board": "Landing",
@@ -1628,7 +1644,10 @@
       "viewport": "phone",
       "fixture": "home-no-friends",
       "owner": "E2",
-      "setup": ["scroll Activity"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "scroll Activity"
+      ]
     },
     {
       "board": "Tier-list",

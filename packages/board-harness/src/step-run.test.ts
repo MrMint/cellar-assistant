@@ -326,6 +326,46 @@ describe("api and network (H5-19)", () => {
     await context.close();
   });
 
+  it("storage sets a localStorage key, placeholders filled, then reloads", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["storage ca-where-last-cellar = {cellar:me/Home Cellar}"]),
+      {
+        base,
+        route: "/api-probe",
+        fill: (p) => p.replace("{cellar:me/Home Cellar}", "cellar-1"),
+      },
+    );
+    assert.equal(
+      await at.page.evaluate(() =>
+        window.localStorage.getItem("ca-where-last-cellar"),
+      ),
+      "cellar-1",
+    );
+    assert.equal(new URL(at.page.url()).pathname, "/api-probe");
+    await context.close();
+  });
+
+  it("cookie sets a cookie on the page's origin, then reloads", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["cookie user_location = 43.0762,-89.3849"]),
+      { base, route: "/api-probe" },
+    );
+    const cookies = await context.cookies(base);
+    assert.equal(
+      cookies.find((c) => c.name === "user_location")?.value,
+      "43.0762,-89.3849",
+    );
+    assert.match(
+      await at.page.evaluate(() => document.cookie),
+      /user_location=43\.0762,-89\.3849/,
+    );
+    await context.close();
+  });
+
   it("refuses an api or network mode it does not know", async () => {
     const context = await browser.newContext();
     await assert.rejects(

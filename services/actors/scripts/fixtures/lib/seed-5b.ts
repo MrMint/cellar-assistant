@@ -14,9 +14,9 @@
  *    block asks "Finished it?" (finish-ask).
  */
 import { deflateSync } from "node:zlib";
-import { fixtureId, gql, run, signUp } from "./api.ts";
+import { eventually, fixtureId, gql, run, signUp } from "./api.ts";
 import { OPENED_BOTTLE, ownCellar, withGuess } from "./boards-seed.ts";
-import { db, one, sql, userIdFor } from "./db.ts";
+import { db, exists, one, sql, userIdFor } from "./db.ts";
 
 /* ── notes ──────────────────────────────────────────────────────────────────────────── */
 
@@ -364,8 +364,19 @@ const DELETE_CELLAR = gql`
 
 /** H5-77: NO_CELLAR_VIEWER with no cellar of their own and none shared; returns how many it deleted. */
 export async function seedNoCellarViewer(): Promise<number> {
+  const before = await one<{ id: string }>(
+    sql`select id from "user" where email = ${NO_CELLAR_VIEWER.email}`,
+  );
   await signUp(NO_CELLAR_VIEWER);
   const id = await userIdFor(NO_CELLAR_VIEWER.email, "sign-up did not land");
+  // The starter cellar is made a moment after sign-up (the outbox): wait for it on a new account,
+  // or the delete below finds nothing and the cellar lands after.
+  if (before === undefined)
+    await eventually(
+      () =>
+        exists(sql`select 1 from cellars where created_by_id = ${id}::uuid`),
+      `${NO_CELLAR_VIEWER.email}'s starter cellar`,
+    );
   const owned = await db().execute<{ id: string; n: number }>(sql`
     select c.id, (select count(*)::int from cellar_items ci where ci.cellar_id = c.id) n
       from cellars c where c.created_by_id = ${id}::uuid
