@@ -1,3 +1,8 @@
+import type {
+  WhereCellar as KeptCellar,
+  WherePick,
+} from "@/components/capture/where";
+
 /**
  * Home's where-block (HOM-3) as data: what "You're at" says, from MC-where
  * (`useWhere()`), the viewer's cellars, and the last pick made in the where
@@ -6,27 +11,26 @@
  * A pick in the sheet is the person saying where they are, so it wins over
  * what the app guessed (the last cellar visited, a place within 150 m) for a
  * few hours, then the guess takes over again. A cellar pick also becomes the
- * last cellar visited (`rememberLastCellar`), so ＋ takes its "Into …" from
- * it; a place pick lives here only (hand-off: MC-where has no place setter).
+ * last cellar visited, and a place pick is where ＋ files next: MC-where
+ * keeps the pick (`rememberWherePick`), so ＋ and this block agree.
  */
 
-export type WhereCellar = {
-  readonly id: string;
-  readonly name: string;
-  readonly itemCount: number;
-};
+export type { WherePick } from "@/components/capture/where";
+
+/**
+ * A cellar as the block and sheet use it: MC-where's kept cellar
+ * (`useWhereCellars`), whose noun, people and home mark are optional so a
+ * bare `{ id, name, itemCount }` still reads.
+ */
+export type WhereCellar = Pick<KeptCellar, "id" | "name" | "itemCount"> &
+  Partial<Pick<KeptCellar, "noun" | "with" | "home">>;
+export {
+  PICK_TTL_MS,
+  parseWherePick,
+  WHERE_PICK_KEY,
+} from "@/components/capture/where";
 
 export type WherePlace = { readonly id: string; readonly name: string };
-
-/** What the sheet remembers, with when it was picked (ms). */
-export type WherePick =
-  | { readonly kind: "cellar"; readonly id: string; readonly at: number }
-  | {
-      readonly kind: "place";
-      readonly id: string;
-      readonly name: string;
-      readonly at: number;
-    };
 
 /** What the block draws. */
 export type WhereState =
@@ -35,53 +39,18 @@ export type WhereState =
   /** "Where are you?", with "At <fallback>" when the viewer has a cellar. */
   | { readonly kind: "unknown"; readonly fallback: WhereCellar | null };
 
-/** How long a pick outweighs the app's own guess. */
-export const PICK_TTL_MS = 3 * 60 * 60 * 1000;
-
-/** The localStorage key holding the sheet's last pick. */
-export const WHERE_PICK_KEY = "ca-home-where-pick";
-
-/** A stored pick, or undefined when absent, unreadable or stale. */
-export const parseWherePick = (
-  raw: string | null | undefined,
-  now: number,
-): WherePick | undefined => {
-  if (raw == null || raw === "") return undefined;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (typeof value !== "object" || value === null) return undefined;
-  const pick = value as Record<string, unknown>;
-  if (typeof pick.id !== "string" || pick.id === "") return undefined;
-  if (typeof pick.at !== "number" || !Number.isFinite(pick.at)) {
-    return undefined;
-  }
-  if (pick.at > now || now - pick.at > PICK_TTL_MS) return undefined;
-  if (pick.kind === "cellar") {
-    return { kind: "cellar", id: pick.id, at: pick.at };
-  }
-  if (pick.kind === "place" && typeof pick.name === "string") {
-    return { kind: "place", id: pick.id, name: pick.name, at: pick.at };
-  }
-  return undefined;
-};
-
 /** The viewer's cellars A to Z, as the sheet lists them. */
 export const cellarsAtoZ = (cellars: readonly WhereCellar[]): WhereCellar[] =>
   [...cellars].sort((a, b) =>
     a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
   );
 
-/** "Where are you?"'s one-tap guess: the cellar holding the most. */
-const biggestCellar = (cellars: readonly WhereCellar[]): WhereCellar | null =>
-  cellars.reduce<WhereCellar | null>(
-    (best, cellar) =>
-      best === null || cellar.itemCount > best.itemCount ? cellar : best,
-    null,
-  );
+/**
+ * "Where are you?"'s one-tap guess (FI1-9): the viewer's home cellar, the
+ * first one they made; else the first they keep.
+ */
+const homeCellar = (cellars: readonly WhereCellar[]): WhereCellar | null =>
+  cellars.find((cellar) => cellar.home === true) ?? cellars[0] ?? null;
 
 /**
  * What the block says. A fresh pick first; then a place you are at; then the
@@ -107,14 +76,38 @@ export const whereState = ({
   if (where.place !== undefined) return { kind: "place", place: where.place };
   const guessed = cellarById(where.cellarId);
   if (guessed !== undefined) return { kind: "cellar", cellar: guessed };
-  return { kind: "unknown", fallback: biggestCellar(cellars) };
+  return { kind: "unknown", fallback: homeCellar(cellars) };
 };
 
-/** A cellar's line in the sheet: "27 items", "1 item", "Empty". */
-export const cellarCountLine = (itemCount: number): string =>
-  itemCount <= 0
-    ? "Empty"
-    : `${itemCount} ${itemCount === 1 ? "item" : "items"}`;
+const ONE: Record<KeptCellar["noun"], string> = {
+  items: "item",
+  bottles: "bottle",
+  bags: "bag",
+};
+
+/** "With Sam", "With Sam and Alex", "With Sam and 2 more". */
+export const withLine = (people: readonly string[]): string | null => {
+  if (people.length === 0) return null;
+  if (people.length === 1) return `With ${people[0]}`;
+  if (people.length === 2) return `With ${people[0]} and ${people[1]}`;
+  return `With ${people[0]} and ${people.length - 1} more`;
+};
+
+/**
+ * A cellar's line in the sheet (Landing where-sheet): "27 bottles",
+ * "3 bags", "12 items · With Sam", "Empty".
+ */
+export const cellarCountLine = (
+  cellar: Pick<WhereCellar, "itemCount" | "noun" | "with">,
+): string => {
+  const noun = cellar.noun ?? "items";
+  const count =
+    cellar.itemCount <= 0
+      ? "Empty"
+      : `${cellar.itemCount} ${cellar.itemCount === 1 ? ONE[noun] : noun}`;
+  const people = withLine(cellar.with ?? []);
+  return people === null ? count : `${count} · ${people}`;
+};
 
 /** A place's distance in the sheet: "35 m", "1.2 km". */
 export const distanceLine = (metres: number): string =>

@@ -1,4 +1,6 @@
+import { forgetWhere } from "@/components/capture/where";
 import { forgetRememberedCompanions } from "@/components/pour/remembered-companions";
+import { forgetSearchRecents } from "@/components/search/search-recents";
 import { MAP_TILES_CACHE, WASM_CACHE } from "./cache-names";
 
 /**
@@ -46,6 +48,17 @@ export const cachesToPurge = (names: readonly string[]): string[] =>
   );
 
 /**
+ * What one viewer left in this browser's localStorage: the pour's
+ * remembered companions, search's Recent (H5-55) and where they were — the
+ * last cellar and the where sheet's pick (C-6). Each forget never throws.
+ */
+const forgetBrowserState = (): void => {
+  forgetRememberedCompanions();
+  forgetSearchRecents();
+  forgetWhere();
+};
+
+/**
  * Delete every viewer-specific cache. Returns the names it deleted.
  *
  * Runs in the page, not the worker: `CacheStorage` is shared between a
@@ -59,7 +72,7 @@ export async function purgeUserCaches(
     | Pick<CacheStorage, "keys" | "delete">
     | undefined = globalThis.caches,
 ): Promise<string[]> {
-  forgetRememberedCompanions();
+  forgetBrowserState();
   if (storage === undefined) return [];
   try {
     const doomed = cachesToPurge(await storage.keys());
