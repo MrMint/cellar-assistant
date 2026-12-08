@@ -352,6 +352,20 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "duplicateCheck",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "flavourProfiles",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
             name: "imageSearch",
             type: {
               kind: "NON_NULL",
@@ -367,6 +381,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
           {
             name: "menuScan",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "photoRouting",
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
@@ -814,6 +835,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "favoriteCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
           },
           {
             name: "friendsReviews",
@@ -1358,6 +1383,29 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "RecipePhotoJob" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
+      },
+      {
+        kind: "OBJECT",
+        name: "CapturePhotoClassification",
+        fields: [
+          { name: "itemType", type: { kind: "ENUM", name: "ItemType" } },
+          {
+            name: "itemTypeConfidence",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+          { name: "kind", type: { kind: "ENUM", name: "CapturePhotoKind" } },
+          {
+            name: "kindConfidence",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+        ],
+        interfaces: [],
       },
       {
         kind: "OBJECT",
@@ -2045,6 +2093,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "ClassifyCapturePhotoResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "CapturePhotoClassification" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "CloneTierListResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -2118,6 +2178,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "favoriteCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
           },
           {
             name: "friendsReviews",
@@ -3080,6 +3144,182 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "FlavourAxisLevel",
+        fields: [
+          {
+            name: "axis",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "high",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "label",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          { name: "level", type: { kind: "SCALAR", name: "Int" } },
+          {
+            name: "low",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "FlavourAxisLevelConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "FlavourAxisLevelEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "FlavourAxisLevelEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "FlavourAxisLevel" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "FlavourLean",
+        fields: [
+          {
+            name: "axis",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "high",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "label",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "lean",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+          {
+            name: "low",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "FlavourLeanConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "FlavourLeanEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "FlavourLeanEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "FlavourLean" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "FlavourTagSuggestion",
         fields: [
           {
@@ -3813,6 +4053,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
+          },
+          {
             name: "friendsReviews",
             type: {
               kind: "NON_NULL",
@@ -4290,6 +4534,24 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "INTERFACE", name: "Item" },
             },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ItemFlavourProfile",
+        fields: [
+          {
+            name: "axes",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "FlavourAxisLevelConnection" },
+            },
+          },
+          {
+            name: "lexiconVersion",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
         ],
         interfaces: [],
@@ -5564,6 +5826,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "classifyCapturePhoto",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "ClassifyCapturePhotoResult" },
+            },
+          },
+          {
             name: "cloneTierList",
             type: {
               kind: "NON_NULL",
@@ -6390,6 +6659,20 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           { name: "startCursor", type: { kind: "SCALAR", name: "String" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "PersonFlavourProfile",
+        fields: [
+          {
+            name: "byType",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "TypeFlavourLeanConnection" },
+            },
+          },
         ],
         interfaces: [],
       },
@@ -10391,6 +10674,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
+          },
+          {
             name: "friendsReviews",
             type: {
               kind: "NON_NULL",
@@ -11310,6 +11597,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
+          },
+          {
             name: "friendsReviews",
             type: {
               kind: "NON_NULL",
@@ -11796,6 +12087,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "OBJECT", name: "TasteArchetype" },
           },
           {
+            name: "flavour",
+            type: { kind: "OBJECT", name: "PersonFlavourProfile" },
+          },
+          {
             name: "friends",
             type: {
               kind: "NON_NULL",
@@ -12045,6 +12340,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           { name: "flavorProfile", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
+          },
           { name: "form", type: { kind: "SCALAR", name: "String" } },
           {
             name: "friendsReviews",
@@ -12782,6 +13081,80 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "OBJECT", name: "ItemOnboarding" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "TypeFlavourLean",
+        fields: [
+          {
+            name: "axes",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "FlavourLeanConnection" },
+            },
+          },
+          {
+            name: "items",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "type",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "ItemType" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "TypeFlavourLeanConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "TypeFlavourLeanEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "TypeFlavourLeanEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "TypeFlavourLean" },
             },
           },
         ],
@@ -13572,6 +13945,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "favoriteCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "flavourProfile",
+            type: { kind: "OBJECT", name: "ItemFlavourProfile" },
           },
           {
             name: "friendsReviews",

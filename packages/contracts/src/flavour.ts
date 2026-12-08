@@ -198,12 +198,12 @@ export const FLAVOUR_AXES: Readonly<Record<ItemType, readonly FlavourAxis[]>> =
         "Fruity",
         "Very fruity and fragrant",
       ]),
-      axis("savoury", "Savouriness", [
-        "Not savoury",
-        "A hint of savoury",
-        "Some savoury depth",
-        "Savoury",
-        "Deeply savoury",
+      axis("savory", "Savoriness", [
+        "Not savory",
+        "A hint of savory",
+        "Some savory depth",
+        "Savory",
+        "Deeply savory",
       ]),
     ],
     TEA: [
