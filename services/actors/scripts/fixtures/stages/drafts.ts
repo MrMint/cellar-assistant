@@ -17,9 +17,9 @@
  */
 import { CATALOG_CANDIDATES_KEY } from "@cellar-assistant/contracts";
 import { eventually, fixtureId, gql, run } from "../lib/api.ts";
+import { blankPng } from "../lib/blank-png.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import type { StageInfo } from "../types.ts";
-import { blankPng } from "./recast.ts";
 
 export const stage = {
   name: "drafts",
