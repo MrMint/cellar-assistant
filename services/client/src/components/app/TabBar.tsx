@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { type MouseEvent, useEffect, useState } from "react";
+import { captureHrefFor, useWhere } from "@/components/capture/where";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { Link, type LinkProps } from "./Link";
@@ -128,7 +129,9 @@ function TabLink({
  * with an `ink` glyph, `sel` while pressed; teal on a page always means that
  * page's one primary, and ＋ is not it. 52 × 44 in the bar, 48 × 44 on the
  * rail (A11Y-11). A link straight into the full-screen capture surface (X06),
- * prefetched at pointerdown like every tab (X24).
+ * prefetched at pointerdown like every tab (X24). It carries where you are
+ * (MC-where): the cellar you are in or last visited, and the place you are
+ * at, so Add opens there rather than in the first cellar (WALK-8, ADD-17).
  */
 export function CaptureButton({
   className,
@@ -137,10 +140,11 @@ export function CaptureButton({
 }: Omit<LinkProps, "href"> & {
   variant?: "tab" | "rail";
 }) {
+  const where = useWhere();
   return (
     <Link
       {...rest}
-      href={CAPTURE_HREF}
+      href={captureHrefFor(where, CAPTURE_HREF)}
       underline="none"
       aria-label="Add"
       data-slot="capture-button"
