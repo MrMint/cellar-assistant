@@ -21,9 +21,6 @@ const { PlaceReviewBadge } = await import("./PlaceReviewBadge");
 const { PlaceReviewPanel } = await import("./PlaceReviewPanel");
 const { PlaceDetailsContent } = await import("./PlaceDetailsContent");
 const { CreatePlaceForm } = await import("./CreatePlaceForm");
-const { transformToGeoJSON, REJECTED_PIN_OPACITY } = await import(
-  "../maplibre/utils/geoJsonTransform"
-);
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -213,46 +210,5 @@ describe("Edit & resubmit", () => {
     );
     // A category outside the form's list is kept, not dropped on resubmit.
     assert.match(html, /Speakeasy/);
-  });
-});
-
-describe("the pin", () => {
-  const place = (review_status?: "PENDING" | "APPROVED" | "REJECTED") => ({
-    id: `p-${review_status ?? "none"}`,
-    name: "Copper Lantern",
-    primary_category: "bar",
-    categories: ["bar"],
-    location: { coordinates: [-89.4, 43.07] as [number, number] },
-    review_status,
-    overallRelevance: 10,
-  });
-
-  test("the creator's own place under review carries a second label line; a shared pin does not", () => {
-    const collection = transformToGeoJSON([
-      place("PENDING"),
-      place("REJECTED"),
-      place("APPROVED"),
-      place(),
-    ]);
-    const labels = collection.features.map((f) =>
-      "reviewLabel" in f.properties ? f.properties.reviewLabel : undefined,
-    );
-    assert.deepEqual(labels, ["Under review", "Not approved", null, null]);
-  });
-
-  test("a rejected pin is dimmed; a pending one is drawn at full strength whatever the filters", () => {
-    const collection = transformToGeoJSON(
-      [place("PENDING"), place("REJECTED")],
-      {
-        selectedItemTypes: ["wine"],
-        searchQuery: "",
-        minRating: 0,
-      } as never,
-    );
-    const opacities = collection.features.map((f) =>
-      "opacity" in f.properties ? f.properties.opacity : undefined,
-    );
-    assert.equal(opacities[1], REJECTED_PIN_OPACITY);
-    assert.ok((opacities[0] ?? 0) > (opacities[1] ?? 0));
   });
 });

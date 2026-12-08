@@ -553,6 +553,20 @@ describe("UI parity wave A: counts, filters, stats", () => {
     });
   });
 
+  it("CEL-26: the Activity sort, ACTIVITY_DESC, reaches the actor", async () => {
+    const { invoke, calls } = cellarSidecar();
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+           items(first: 5, sort: ACTIVITY_DESC) { totalCount }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(
+      calls.find((call) => call.method === "items")?.args[1],
+    ).toMatchObject({ sort: "ACTIVITY_DESC" });
+  });
+
   it("G2/G3: types, status and NAME_ASC reach the actor as given", async () => {
     const { invoke, calls } = cellarSidecar();
     const result = await run(

@@ -1000,6 +1000,15 @@ export class ItemOnboardingActor
     if (cellarId !== null) {
       await this.#requireCellarWriteAccess(cellarId, row.userId);
     }
+    // H5-4: the kind the person chose for an `UNKNOWN_KIND` draft; `confirm`
+    // creates the item from `item_type`, so this is what it is finished as.
+    const itemType =
+      input.itemType === undefined || input.itemType === null
+        ? null
+        : input.itemType;
+    if (itemType !== null && !isItemType(itemType)) {
+      throw new ValidationError(`"${itemType}" is not an item type`);
+    }
     const fields = draftFieldsOf(input.fields);
     const confirmedFields = confirmedFieldsOf(input.confirmedFields);
     // FR-1: every draft set aside is listed until it is finished or deleted,
@@ -1027,6 +1036,7 @@ export class ItemOnboardingActor
         .set({
           status,
           ...answeredNone,
+          ...(itemType === null ? {} : { itemType }),
           cellarId,
           confirmedFields,
           vintageAnswer: input.vintageAnswer,

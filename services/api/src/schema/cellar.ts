@@ -571,7 +571,9 @@ export const CellarType = builder
           "`cellar_owners`, excluding the creator — they own it by creating it.",
       }),
       itemCount: t.exposeInt("itemCount", {
-        description: "Every bottle, emptied ones included.",
+        description:
+          "Bottles still in the cellar: `itemCounts.total`, the shelf " +
+          "header's number (CEL-18). Emptied ones are `finishedCount`.",
       }),
       finishedCount: t.exposeInt("finishedCount", {
         description:

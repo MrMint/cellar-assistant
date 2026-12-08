@@ -158,19 +158,35 @@ let documentRecorded = false;
  * document was loaded at while nothing has been recorded in it yet, `null`
  * after: a cold load is the landing page itself — typed, a deep link, a
  * cold-opened PWA — unless it is the stack's top, which is a reload and keeps
- * its record. Every later page was pushed (or popped) inside this document.
+ * its record, or the document was loaded from the stack's top (`from`, the
+ * same-origin referrer's path): a full-document navigation out of the app,
+ * which is what Next does for a URL no route matches, so the 404 keeps the
+ * tab it was opened from (CEL-50). Every later page was pushed (or popped)
+ * inside this document.
  */
 export function isColdLoad(
   path: string,
   stack: readonly string[],
   landing: string | null,
+  from: string | null = null,
 ): boolean {
-  return landing === path && stack.at(-1) !== path;
+  if (landing !== path || stack.at(-1) === path) return false;
+  return from === null || from !== stack.at(-1);
 }
 
 /** The landing path while this document has recorded nothing, else `null`. */
 const landingPath = (): string | null =>
   documentRecorded ? null : window.location.pathname;
+
+/** The path of the page that loaded this document, if it was this app's. */
+const referrerPath = (): string | null => {
+  try {
+    const url = new URL(document.referrer);
+    return url.origin === window.location.origin ? url.pathname : null;
+  } catch {
+    return null;
+  }
+};
 
 /** Set whether this document has recorded a page (tests only). */
 export function setDocumentRecordedForTests(recorded: boolean): void {
@@ -184,7 +200,7 @@ export function setDocumentRecordedForTests(recorded: boolean): void {
  */
 export function recordNavigation(path: string): void {
   const stored = read();
-  const cold = isColdLoad(path, stored, landingPath());
+  const cold = isColdLoad(path, stored, landingPath(), referrerPath());
   documentRecorded = true;
   const stack = cold ? [] : stored;
   writeOrigins(nextNavOrigins(stack, cold ? {} : readOrigins(), path));
@@ -198,7 +214,9 @@ export function recordNavigation(path: string): void {
 export function litTabFor(path: string): TabKey | undefined {
   if (typeof window === "undefined") return litTab(path);
   const stack = read();
-  if (isColdLoad(path, stack, landingPath())) return litTab(path);
+  if (isColdLoad(path, stack, landingPath(), referrerPath())) {
+    return litTab(path);
+  }
   return originTab(path, stack, readOrigins());
 }
 

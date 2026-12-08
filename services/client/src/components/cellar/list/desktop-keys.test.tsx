@@ -174,7 +174,6 @@ const press = async (key: string) => {
       {
         navigate: () => {},
         openKeys: () => {},
-        openMore: () => {},
         focusSearch: () => false,
       },
       { armed: false },

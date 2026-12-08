@@ -1745,6 +1745,55 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     });
   });
 
+  it("H5-4: finishes the draft as the kind chosen in the sheet, and refuses a non-kind", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      const kindOf = async () =>
+        (
+          await db.execute<{ itemType: string }>(sql`
+            select item_type as "itemType" from public.item_onboardings
+            where id = ${onboardingId}::uuid
+          `)
+        ).rows[0]?.itemType;
+      await expect(
+        actor.saveDraft(ctx, {
+          itemType: "CIDER" as never,
+          fields: { name: "Demo" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(await kindOf()).toBe("WINE");
+      const saved = await actor.saveDraft(ctx, {
+        itemType: "BEER",
+        fields: { name: "Demo Märzen" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED",
+      });
+      expect(saved.itemType).toBe("BEER");
+      expect(await kindOf()).toBe("BEER");
+      // Omitted keeps the kind already chosen.
+      await actor.saveDraft(ctx, {
+        fields: { name: "Demo Märzen" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED",
+      });
+      expect(await kindOf()).toBe("BEER");
+      // Someone else cannot change it.
+      const stranger = await seedUser(db);
+      await expect(
+        actor.saveDraft(userCtx(stranger, "r"), {
+          itemType: "SAKE",
+          fields: { name: "Mine now" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(await kindOf()).toBe("BEER");
+    });
+  });
+
   it("refuses another person's draft, as absent, and writes nothing", async () => {
     await withOnboardingDb(async (db) => {
       const { onboardingId, actor } = await openWineDraft(db);
