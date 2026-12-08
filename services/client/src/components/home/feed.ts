@@ -179,10 +179,12 @@ export const dayWord = (iso: string, now: number): string => {
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
-  return date.toLocaleDateString(
+  // Only ever called with a `now` read after mount (see the doc above), so
+  // the browser's locale never meets the server's render.
+  return new Intl.DateTimeFormat(
     undefined,
     dateFactOptions(date, new Date(now)),
-  );
+  ).format(date);
 };
 
 const verbOf = (entry: FeedEntry): FeedVerb => {
