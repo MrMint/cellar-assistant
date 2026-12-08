@@ -853,7 +853,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": ["down ~Home Cellar"]
+      "setup": ["down ~Clos Floridène Graves"]
     },
     {
       "board": "Cellars-Shelves",
@@ -877,7 +877,8 @@
       "route": "/brands",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "cellars"
+      "owner": "cellars",
+      "setup": ["down ~Black Heron"]
     },
     {
       "board": "Cellars-Shelves",
@@ -1130,9 +1131,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "user": "newcomer",
-      "setup": ["tap ~Add to cellar"],
-      "frame": "full"
+      "user": "newcomer"
     },
     {
       "board": "Cellars-Bottles",
@@ -1386,7 +1385,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": ["tap ~Your rank", "tap Remove from list"],
+      "setup": ["tap ~Your rank", "tap Remove from list", "tap Remove"],
       "writes": true
     },
     {
@@ -1443,7 +1442,8 @@
       "route": "/activity",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": ["scroll Show more"]
     },
     {
       "board": "Shell-Home",
@@ -1467,7 +1467,8 @@
       "route": "/activity",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": ["down ~Buffalo Trace Kentucky Straight Bourbon"]
     },
     {
       "board": "Shell-Home",
@@ -2413,7 +2414,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": ["fill Search places = bar", "wait 800", "tap Show on map"]
+      "setup": ["fill Search places = bar", "wait 800", "tap Show the map"]
     },
     {
       "board": "Map",
@@ -2666,7 +2667,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": ["fill Name = Night Heron", "wait 1200"]
+      "setup": ["fill Name = Copper Still", "wait 1200"]
     },
     {
       "board": "Places-Place",
@@ -2780,7 +2781,12 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["camera fake", "tap Menu", "tap Add a place"],
+      "setup": [
+        "camera fake",
+        "tap Menu",
+        "tap Pick the place",
+        "tap Add a place"
+      ],
       "owner": "E2"
     },
     {
@@ -2809,6 +2815,7 @@
       "setup": [
         "camera fake",
         "tap Menu",
+        "tap Pick the place",
         "tap Add a place",
         "fill Name = Quillfeather Bar",
         "press Escape",
