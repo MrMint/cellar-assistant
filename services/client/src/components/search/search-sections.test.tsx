@@ -125,6 +125,23 @@ describe("SearchSections", () => {
     assert.match(html, /href="\/search\?q=red"/);
   });
 
+  test("FI1-15: a picked scope keeps the chips' counts and adds no empty kind", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="red"
+        sections={[items, brands]}
+        focus="brands"
+        semanticSearch={true}
+      />,
+    );
+    const rail = textOf(
+      html.slice(html.indexOf("data-search-scopes"), html.indexOf("</nav>")),
+    ).replace(/\s+/g, " ");
+    assert.match(rail, /Items\s*200\+/);
+    assert.match(rail, /Makers\s*2/);
+    assert.doesNotMatch(rail, /Lists|Places|Recipes|People|Cellars/);
+  });
+
   test("opened Places offers the map", () => {
     const html = renderToStaticMarkup(
       <SearchSections
@@ -168,9 +185,12 @@ describe("SearchSections", () => {
       />,
     );
     const text = textOf(html);
-    // HOM-46: the board's words, its line, and "Add it" as the primary.
+    // HOM-46, FI1-15: the board's words, no sub-line, "Add it" as the
+    // primary; the glyph is the kit's (48 on the 96 disc), not shrunk.
     assert.match(text, /Nothing called “sotol”/);
-    assert.match(text, /Not in your items, places or lists\./);
+    assert.ok(!text.includes("Not in your items"));
+    assert.ok(!html.includes("size-9"));
+    assert.equal(html.match(/data-slot="empty-disc"/g)?.length, 1);
     assert.match(text, /Add it/);
     assert.match(html, /href="\/add\?name=sotol"/);
     assert.equal(html.match(/<a /g)?.length, 1);
