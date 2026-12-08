@@ -11,12 +11,26 @@ import {
   PICK_TTL_MS,
   parseWherePick,
   placeAddHref,
+  placeFactsLine,
   whereState,
 } from "./where-pick";
 
-const home = { id: "c-home", name: "Home Cellar", itemCount: 27 };
-const bar = { id: "c-bar", name: "bar cart", itemCount: 40 };
-const empty = { id: "c-empty", name: "Attic", itemCount: 0 };
+const cellar = (
+  id: string,
+  name: string,
+  itemCount: number,
+  extra: { home?: boolean } = {},
+) => ({
+  id,
+  name,
+  itemCount,
+  noun: "items" as const,
+  with: [] as string[],
+  home: extra.home ?? false,
+});
+const home = cellar("c-home", "Home Cellar", 27, { home: true });
+const bar = cellar("c-bar", "bar cart with a very long name", 40);
+const empty = cellar("c-empty", "Attic", 0);
 const cellars = [home, bar, empty];
 const NOW = 1_800_000_000_000;
 
@@ -95,7 +109,7 @@ describe("whereState", () => {
   test("someone else's cellar id is never drawn as yours", () => {
     assert.deepEqual(
       whereState({ where: { cellarId: "c-friend" }, pick: undefined, cellars }),
-      { kind: "unknown", fallback: bar },
+      { kind: "unknown", fallback: home },
     );
     assert.deepEqual(
       whereState({
@@ -103,6 +117,16 @@ describe("whereState", () => {
         pick: { kind: "cellar", id: "c-friend", at: NOW },
         cellars,
       }),
+      { kind: "unknown", fallback: home },
+    );
+  });
+
+  test("Where are you?'s guess is the home cellar, not the biggest (FI1-9)", () => {
+    const state = whereState({ where: {}, pick: undefined, cellars });
+    assert.deepEqual(state, { kind: "unknown", fallback: home });
+    // No home cellar among them (only co-owned ones): the first one kept.
+    assert.deepEqual(
+      whereState({ where: {}, pick: undefined, cellars: [bar, empty] }),
       { kind: "unknown", fallback: bar },
     );
   });
@@ -119,16 +143,41 @@ describe("the sheet's words", () => {
   test("cellars A to Z, case aside", () => {
     assert.deepEqual(
       cellarsAtoZ(cellars).map((cellar) => cellar.name),
-      ["Attic", "bar cart", "Home Cellar"],
+      ["Attic", "bar cart with a very long name", "Home Cellar"],
     );
   });
 
   test("counts and distances", () => {
-    assert.equal(cellarCountLine(0), "Empty");
-    assert.equal(cellarCountLine(1), "1 item");
-    assert.equal(cellarCountLine(27), "27 items");
+    const line = (
+      itemCount: number,
+      noun: "items" | "bottles" | "bags",
+      people: string[] = [],
+    ) => cellarCountLine({ itemCount, noun, with: people });
+    assert.equal(line(0, "items"), "Empty");
+    assert.equal(line(1, "items"), "1 item");
+    assert.equal(line(27, "items"), "27 items");
+    // FI1-13: the cellar's own noun, and who keeps it with you.
+    assert.equal(line(6, "bottles"), "6 bottles");
+    assert.equal(line(1, "bags"), "1 bag");
+    assert.equal(line(12, "items", ["Sam"]), "12 items · With Sam");
+    assert.equal(line(0, "bags", ["Sam", "Alex"]), "Empty · With Sam and Alex");
+    assert.equal(
+      line(3, "bottles", ["Sam", "Alex", "Kim"]),
+      "3 bottles · With Sam and 2 more",
+    );
     assert.equal(distanceLine(35.4), "35 m");
     assert.equal(distanceLine(1240), "1.2 km");
+  });
+
+  test("the place block's line: kind, city, rank (FI1-1)", () => {
+    assert.equal(
+      placeFactsLine({ kind: "Cocktail bar", city: "Madison", rank: null }),
+      "Cocktail bar · Madison · Not ranked",
+    );
+    assert.equal(
+      placeFactsLine({ kind: "Brewery", city: null, rank: 48 }),
+      "Brewery · #48",
+    );
   });
 
   test("Rate a drink here and Scan menu open Add at the place", () => {
