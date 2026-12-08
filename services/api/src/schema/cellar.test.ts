@@ -177,7 +177,7 @@ describe("Query.cellar (B1)", () => {
     expect(result.data?.cellar).toEqual({
       __typename: "NotFoundError",
       code: "NOT_FOUND",
-      message: "CellarActor(x) has no row",
+      message: "That cellar doesn't exist, or it isn't shared with you.",
     });
   });
 });
