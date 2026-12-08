@@ -322,6 +322,27 @@ describe("the place page's parts (J-36)", () => {
     assert.match(both, /aria-describedby="place-ranked-visited-why"/);
   });
 
+  test("slot 1 turns to Add photo once visited, ranked or yours (F-75)", () => {
+    const add = { onAddPhoto: () => {} };
+    // Not yet visited: still Want to try.
+    assert.equal(words(tiles(add))[0], "Want to try");
+    const visited = { on: true, pending: false, toggle: () => {} };
+    for (const extra of [{ visited }, { ranked: true }, { mine: true }]) {
+      assert.deepEqual(words(tiles({ ...add, ...extra })), [
+        "Add photo",
+        "Visited",
+        "Favorite",
+        "Share",
+      ]);
+    }
+    // Add photo opens the camera: an action, not a toggle.
+    const button =
+      tiles({ ...add, visited })
+        .match(/<button(?:(?!<\/button>).)*?<\/button>/g)
+        ?.find((b) => b.includes(">Add photo<")) ?? "";
+    assert.doesNotMatch(button, /aria-pressed/);
+  });
+
   test("not ranked: Visited toggles freely, pressed only when visited", () => {
     const html = tiles({
       visited: { on: true, pending: false, toggle: () => {} },

@@ -58,6 +58,11 @@ import { PlaceEntryEdit, type PlaceEntryEditMode } from "./PlaceEntryEdit";
 import { PlaceHero } from "./PlaceHero";
 import { PlaceMenuSection } from "./PlaceMenuItems";
 import {
+  PlaceAddPhotoDialog,
+  placeHeroPhoto,
+  usePlacePhotos,
+} from "./PlacePhotos";
+import {
   PlaceDeleteSheet,
   PlaceReviewPanel,
   PlaceSuggestions,
@@ -173,6 +178,7 @@ export function PlaceDetails({
     loadMoreMenuItems,
     enrichment,
     googlePhotos,
+    userPhotos,
     tierListEntries: visibleListEntries,
     fetching,
     failure,
@@ -192,6 +198,7 @@ export function PlaceDetails({
     wantToTry: userInteraction?.want_to_visit === true,
     setInteraction,
   });
+  const photos = usePlacePhotos({ placeId, onChanged: refetch });
   const distanceMeters = useDistanceMeters(
     placeData?.location.coordinates[1] ?? 0,
     placeData?.location.coordinates[0] ?? 0,
@@ -263,7 +270,20 @@ export function PlaceDetails({
       : `${window.location.origin}/places/${placeData.id}`;
 
   const openList = () => setListModalOpen(true);
+  // F-75: the hero is the viewer's own photo, else Google's, else another's.
+  const heroPhoto = placeHeroPhoto({ googlePhotos, userPhotos });
+  const ownHeroPhoto = heroPhoto?.own ?? null;
   const overflow: AppBarOverflowItem[] = [
+    { label: "Add a photo", onSelect: photos.openAdd },
+    ...(ownHeroPhoto
+      ? [
+          {
+            label: "Remove your photo",
+            onSelect: () => void photos.remove(ownHeroPhoto),
+            destructive: true,
+          },
+        ]
+      : []),
     ...(mine
       ? [
           {
@@ -311,7 +331,7 @@ export function PlaceDetails({
         name={placeData.name}
         category={heroCategory}
         categoryLabel={meta}
-        photoUrl={googlePhotos[0]?.url}
+        photoUrl={heroPhoto?.url}
         location={{
           lat: placeData.location.coordinates[1],
           lng: placeData.location.coordinates[0],
@@ -385,6 +405,7 @@ export function PlaceDetails({
       closed={closedForGood}
       shareable={!mine}
       mine={mine}
+      onAddPhoto={photos.openAdd}
     />
   );
 
@@ -415,7 +436,7 @@ export function PlaceDetails({
     // The Places terms require Google's blocks wherever its data shows.
     <GoogleAttribution
       enrichment={enrichment}
-      photos={googlePhotos.slice(0, 1)}
+      photos={heroPhoto?.google ? [heroPhoto.google] : []}
       className="mb-0 text-center"
     />
   );
@@ -442,6 +463,11 @@ export function PlaceDetails({
         mode={entryMode}
         onModeChange={setEntryMode}
         onChanged={refetch}
+      />
+      <PlaceAddPhotoDialog
+        open={photos.adding}
+        onClose={photos.closeAdd}
+        onCapture={photos.add}
       />
       {mine && (
         <PlaceDeleteSheet

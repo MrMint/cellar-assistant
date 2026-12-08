@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "urql";
 import {
+  Camera,
   Check,
   ChevronRight,
   Directions,
@@ -503,6 +504,24 @@ export const visitedTile = ({
  * with the reason under the row (L1-18). A place you added has no Want to try
  * in the board's set: it is yours already, so slot 1 is left out.
  */
+/**
+ * The action row's first slot: Want to try until the place is visited (a
+ * ranked place counts) or yours, then Add photo. A place of your own with no
+ * photo path has no slot one (it can't go on Want to try).
+ */
+export const actionSlotOne = ({
+  mine,
+  visited,
+  canAddPhoto,
+}: {
+  mine: boolean;
+  visited: boolean;
+  canAddPhoto: boolean;
+}): "want-to-try" | "add-photo" | null => {
+  if ((mine || visited) && canAddPhoto) return "add-photo";
+  return mine ? null : "want-to-try";
+};
+
 export function PlaceActionsRow({
   placeId,
   placeName,
@@ -514,6 +533,7 @@ export function PlaceActionsRow({
   shareable = true,
   mine = false,
   ranked = false,
+  onAddPhoto,
 }: {
   placeId: string;
   placeName: string;
@@ -527,6 +547,11 @@ export function PlaceActionsRow({
   /** False while the place is under review or not approved. */
   shareable?: boolean;
   mine?: boolean;
+  /**
+   * F-75: slot 1 turns to Add photo once visited (or ranked) or yours
+   * (Places-Place: "Want to try (Add photo once visited or yours)").
+   */
+  onAddPhoto?: () => void;
 }) {
   const want = useWantToTry({
     target: { kind: "PLACE", placeId },
@@ -534,15 +559,30 @@ export function PlaceActionsRow({
     name: placeName,
   });
   const visitTile = visitedTile({ visited: visited.on, ranked });
+  const slotOne = actionSlotOne({
+    mine,
+    visited: visitTile.on,
+    canAddPhoto: onAddPhoto !== undefined,
+  });
   return (
     <div data-slot="place-actions" className="flex flex-col gap-2">
       {/* biome-ignore lint/a11y/useSemanticElements: a row of toggles, not a form; the boards' outline reads it as the Actions group. */}
       <div
         role="group"
         aria-label="Actions"
-        className={cn("grid gap-2", mine ? "grid-cols-3" : "grid-cols-4")}
+        className={cn(
+          "grid gap-2",
+          slotOne === null ? "grid-cols-3" : "grid-cols-4",
+        )}
       >
-        {!mine && (
+        {slotOne === "add-photo" && onAddPhoto && (
+          <ActionTile
+            label="Add photo"
+            onPress={onAddPhoto}
+            glyph={<Camera strokeWidth={ICON_STROKE} className="size-5" />}
+          />
+        )}
+        {slotOne === "want-to-try" && (
           <ActionTile
             label="Want to try"
             on={want.saved}
