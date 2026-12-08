@@ -263,6 +263,12 @@ export type TileAddress = {
   readonly z: number;
   readonly x: number;
   readonly y: number;
+  /**
+   * The list the map was opened from (`/map?list=`, H5-24 / FR-16): the
+   * pins' rank and band read on it, else on a one-list filter's list.
+   * Honoured only when it is the viewer's own place list (`ranksSql`).
+   */
+  readonly fromListId?: string | null;
 };
 
 /** One tile as MVT bytes (empty when it holds nothing). */
@@ -301,7 +307,7 @@ export const placesTile = async (
       from ${points} pts
     ),
     ranks as materialized (
-      select * from ${ranksSql(viewer, fromListOf(filters.tierListFilter))} rk
+      select * from ${ranksSql(viewer, tile.fromListId ?? fromListOf(filters.tierListFilter))} rk
     ),
     cell_counts as (
       select cx, cy, count(*)::int as n,

@@ -11,7 +11,7 @@ import type { FilterKind, PlaceKind } from "../core/map-places";
 import type { MapList } from "../hooks/useMapList";
 import type { ItemType, MapBounds, PlaceResult, VisitStatus } from "../types";
 import { kindOfCategory, passesKinds } from "./pin-art";
-import type { MapFilters } from "./tiles";
+import type { TileFilters } from "./tiles";
 
 /** One rendered tile feature, read off `querySourceFeatures`. */
 export type TileFeature =
@@ -97,25 +97,30 @@ export function reconcileList(list: MapList, view: TileView | null): MapList {
 /**
  * The tile route's filters for the map's own (the same mapping `mapBrowse`
  * gets in `actions.ts`): item types as categories, the minimum rating, the
- * lists, and one visit status.
+ * lists, and one visit status. On a `/map?list=<id>` link, `fromListId`
+ * names that list (FR-16, C-3): with Near on the list filter goes, and the
+ * pins still rank on the list the card ranks on.
  */
 export function tileFiltersFor({
   itemTypes,
   minRating,
   visitStatuses,
   tierListIds,
+  fromListId = null,
 }: {
   itemTypes: readonly ItemType[];
   minRating: number | undefined;
   visitStatuses: readonly VisitStatus[];
   tierListIds: readonly string[];
-}): MapFilters {
+  fromListId?: string | null;
+}): TileFilters {
   const only = visitStatuses.length === 1 ? visitStatuses[0] : undefined;
   return {
     categories: mapItemTypesToCategories([...itemTypes]) ?? null,
     minRating: minRating ?? null,
     tierListIds: tierListIds.length > 0 ? tierListIds : null,
     visitStatus: only === "visited" || only === "unvisited" ? only : null,
+    ...(fromListId ? { fromListId } : {}),
   };
 }
 

@@ -455,6 +455,37 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
+    it("fromListId ranks on the list the map was opened from, with no list filter (FR-16, C-3)", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids, small } = await seedRanked(db);
+        // Near on: no tierListIds, so only fromListId names the list.
+        const fromSmall = await tileOf(db, viewer, { fromListId: small });
+        expect(propsOf(fromSmall.places, ids[10])).toMatchObject({
+          rank: 1,
+          band: 5,
+        });
+        // fromListId is not a filter: Big's places are still drawn.
+        expect(propsOf(fromSmall.places, ids[8])).toMatchObject({ rank: 1 });
+      });
+    });
+
+    it("fromListId on another person's list ranks nothing for the viewer", async () => {
+      await withTestDb(async (db) => {
+        const { viewer: owner, ids, small } = await seedRanked(db);
+        await db.execute(
+          sql`update public.tier_lists set privacy = 'PUBLIC' where id = ${small}::uuid`,
+        );
+        const other = await seedUser(db);
+        const tile = await tileOf(db, other, { fromListId: small });
+        for (const place of tile.places) {
+          expect(place.props.rank).toBeUndefined();
+          expect(place.props.band).toBeUndefined();
+        }
+        const mine = await tileOf(db, owner, { fromListId: small });
+        expect(propsOf(mine.places, ids[10])).toMatchObject({ rank: 1 });
+      });
+    });
+
     it("never carries another person's rank or band, even through their public list", async () => {
       await withTestDb(async (db) => {
         const { viewer: owner, ids, big } = await seedRanked(db);
