@@ -65,6 +65,7 @@ import * as barQueries from "@/components/bar/queries";
 import * as brandQueries from "@/components/brand/queries";
 import * as capturePlaceQueries from "@/components/capture/place/queries";
 import * as captureQueries from "@/components/capture/queries";
+import * as captureWhere from "@/components/capture/where";
 import * as cellarFragments from "@/components/cellar/fragments";
 import * as cellarListRate from "@/components/cellar/list/rate";
 import * as onboardingQueries from "@/components/common/OnboardingWizard/queries";
@@ -127,6 +128,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/brand/queries.ts": brandQueries,
   "components/capture/place/queries.ts": capturePlaceQueries,
   "components/capture/queries.ts": captureQueries,
+  "components/capture/where.ts": captureWhere,
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,
   "components/common/OnboardingWizard/queries.ts": onboardingQueries,

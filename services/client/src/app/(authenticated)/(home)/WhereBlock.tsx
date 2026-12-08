@@ -21,13 +21,12 @@ import {
   useWhere,
   useWhereCellars,
   useWherePick,
+  WherePlaceFactsQuery,
 } from "@/components/capture/where";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { graphql } from "@/lib/api/graphql";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import {
@@ -45,34 +44,6 @@ import {
   type WherePlace,
   whereState,
 } from "./where-pick";
-
-/** The place block's facts: its kind and city, and your rank for it. */
-const WherePlaceFactsQuery = graphql(
-  `
-  query WherePlaceFacts($id: ID!) {
-    place(id: $id) {
-      __typename
-      ... on Place {
-        id
-        primaryCategory
-        locality
-      }
-      ...ActorErrorFields
-    }
-    placeCard(id: $id) {
-      __typename
-      ... on PlaceCard {
-        id
-        yourRank {
-          rank
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
-);
 
 /** "Cocktail bar · Madison · Not ranked" under the place's name. */
 function PlaceFacts({ id }: { id: string }) {

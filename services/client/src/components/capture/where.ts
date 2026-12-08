@@ -191,6 +191,34 @@ export const WherePlacesHereQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Home's place block (Landing `bar`): its kind and city, and your rank for it. */
+export const WherePlaceFactsQuery = graphql(
+  `
+  query WherePlaceFacts($id: ID!) {
+    place(id: $id) {
+      __typename
+      ... on Place {
+        id
+        primaryCategory
+        locality
+      }
+      ...ActorErrorFields
+    }
+    placeCard(id: $id) {
+      __typename
+      ... on PlaceCard {
+        id
+        yourRank {
+          rank
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** MC-where: is this place yours (a row for it, or you added it)? */
 export const WherePlaceMineQuery = graphql(
   `
