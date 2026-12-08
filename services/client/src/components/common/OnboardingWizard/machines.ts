@@ -628,7 +628,7 @@ export const OnboardingMachine = createMachine(
         },
       },
       quickReview: {
-        // The QuickAddCard counts down and sends CONFIRM. Only ever a bottle
+        // The quick-add sheet sends CONFIRM. Only ever a bottle
         // of the matched catalogue item (N02): nothing here creates an item.
         on: {
           CONFIRM: [

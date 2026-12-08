@@ -1,7 +1,7 @@
 /**
  * Render tests for the onboarding flow: the snap-once capture (X05, N21) and
- * the restored pieces it kept — `common/QuickAddCard.tsx` and the old
- * `{T}Form.tsx` in create mode (`82450ad1`).
+ * the restored piece it kept — the old `{T}Form.tsx` in create mode
+ * (`82450ad1`).
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -25,10 +25,7 @@ mock.module("next/navigation", () => ({
 const { ItemOnboarding } = await import("./ItemOnboarding");
 const { OnboardingItemForm } = await import("./OnboardingItemForm");
 const { emptyDefaults } = await import("./adapter");
-const { QuickAddCard } = await import("../QuickAddCard");
-const { formDefaultsFromOnboarding, quickAddDefaultsFrom } = await import(
-  "./adapter"
-);
+const { formDefaultsFromOnboarding } = await import("./adapter");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -106,46 +103,6 @@ const wine = formDefaultsFromOnboarding("WINE", {
   brandName: "Château Margaux",
   country: "France",
   wine: { vintage: "2015-01-01", style: "RED", region: "Margaux" },
-});
-
-describe("QuickAddCard", () => {
-  test("name, summary and the two buttons; no countdown (B-223)", () => {
-    const html = text(
-      render(
-        <QuickAddCard
-          defaults={quickAddDefaultsFrom("WINE", wine)}
-          itemType="WINE"
-          confidence={0.93}
-          onConfirm={async () => undefined}
-          onEdit={noop}
-        />,
-      ),
-    );
-    assert.match(html, /Château Margaux/);
-    assert.match(html, /2015 · RED · Margaux · France/);
-    assert.doesNotMatch(html, /Adding in|% match/);
-    assert.match(html, /Not this/);
-    assert.match(html, /\+1 bottle/);
-  });
-});
-
-describe("QuickAddCard with a known item's summary", () => {
-  test("the summary given replaces the one built from the read", () => {
-    const html = text(
-      render(
-        <QuickAddCard
-          defaults={quickAddDefaultsFrom("WINE", wine)}
-          itemType="WINE"
-          confidence={0.93}
-          summary="2015 · Cabernet Sauvignon"
-          onConfirm={async () => undefined}
-          onEdit={noop}
-        />,
-      ),
-    );
-    assert.match(html, /2015 · Cabernet Sauvignon/);
-    assert.doesNotMatch(html, /RED/);
-  });
 });
 
 describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
