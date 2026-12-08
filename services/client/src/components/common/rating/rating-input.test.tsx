@@ -43,7 +43,8 @@ describe("RatingInput markup", () => {
     assert.equal(r[1]?.label, "1 star, Bad");
     assert.equal(r[9]?.label, "5 stars, Outstanding");
     assert.ok(r.every((x) => !x.checked));
-    assert.match(html, /Tap or slide across the stars to rate/);
+    // ITM-71: no prose under the stars; the radios' names carry the words.
+    assert.doesNotMatch(html, /Tap or slide|tap again for a half/);
   });
 
   test("nothing hides the control from VoiceOver or swallows a scroll", () => {
@@ -71,14 +72,13 @@ describe("RatingInput markup", () => {
       Number(m[1]),
     );
     assert.deepEqual(fills, [1, 1, 1, 0.5]);
-    assert.match(html, /3\.5 · Good\+</);
+    assert.match(html, /data-slot="rating-score"[^>]*>3\.5</);
   });
 
-  test("a whole value offers the half; an off-step value is snapped", () => {
-    assert.match(
-      render(<RatingInput value={4} onChange={() => {}} />),
-      /4 · Very Good — tap again for a half/,
-    );
+  test("a whole value reads as a score alone; an off-step value is snapped", () => {
+    const whole = render(<RatingInput value={4} onChange={() => {}} />);
+    assert.match(whole, /data-slot="rating-score"[^>]*>4\.0</);
+    assert.doesNotMatch(whole, /tap again for a half/);
     const html = render(<RatingInput value={3.7} onChange={() => {}} />);
     assert.deepEqual(
       radios(html)

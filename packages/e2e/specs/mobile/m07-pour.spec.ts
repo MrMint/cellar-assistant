@@ -161,18 +161,19 @@ test("a sealed bottle pours: the first pour opens it, and Undo seals it again", 
   await pour.click();
   const sheet = page.getByRole("dialog", { name: "Steep" });
   await expect(sheet).toBeVisible();
-  const level = sheet.getByRole("slider", { name: "Level" });
+  const level = sheet.getByRole("slider", { name: "Level after this pour" });
   // A pot of tea is 8 g of a 100 g tin.
   await expect(level).toHaveAttribute("aria-valuenow", "92");
 
-  // The level is the control: drag it down inside the bottle. The sheet
-  // slides up from below the screen as it opens, so measure the bottle once
+  // The level is a slider (Q-63): drag its thumb along the track. The sheet
+  // slides up from below the screen as it opens, so measure the track once
   // it is on screen and has stopped moving — measured mid-slide, the drag
   // lands on the overlay and closes the sheet instead.
-  let settled = await level.boundingBox();
+  const track = sheet.locator('[data-slot="pour-level"]');
+  let settled = await track.boundingBox();
   await expect
     .poll(async () => {
-      const now = await level.boundingBox();
+      const now = await track.boundingBox();
       const still =
         now !== null &&
         settled !== null &&
@@ -182,14 +183,14 @@ test("a sealed bottle pours: the first pour opens it, and Undo seals it again", 
       return still;
     })
     .toBe(true);
-  const box = await level.boundingBox();
-  expect(box, "the bottle is drawn").not.toBeNull();
-  if (box !== null) {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
+  const box = await track.boundingBox();
+  const thumb = await level.boundingBox();
+  expect(box, "the slider is drawn").not.toBeNull();
+  if (box !== null && thumb !== null) {
+    const y = thumb.y + thumb.height / 2;
+    await page.mouse.move(thumb.x + thumb.width / 2, y);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.75, {
-      steps: 6,
-    });
+    await page.mouse.move(box.x + box.width * 0.5, y, { steps: 6 });
     await page.mouse.up();
   }
   await expect
@@ -262,7 +263,7 @@ test("the last pour: Finished, then the rating, then the band it reads as", asyn
   await sheet.getByRole("radio", { name: /^The rest/ }).click();
   await sheet.getByRole("button", { name: "Steep the last of it" }).click();
 
-  const last = page.getByRole("dialog", { name: "That’s the last of it" });
+  const last = page.getByRole("dialog", { name: "Finished it?" });
   await expect(last).toBeVisible({ timeout: 20_000 });
   await last.getByRole("button", { name: "Finished" }).click();
   await expect(

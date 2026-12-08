@@ -192,12 +192,12 @@ test("I'm having this logs the drink at this place", async ({ page }) => {
   }
   await sheet.getByRole("button", { name: "I'm having this" }).click();
 
-  const log = page.getByRole("dialog", { name: "Log a drink" });
+  const log = page.getByRole("dialog", { name: "Check in" });
   await expect(log).toBeVisible();
   // The place is already filled in — that is the point of logging from here.
   await expect(log.getByText(placeName)).toBeVisible();
-  await log.getByRole("button", { name: "Log it" }).click();
-  await expect(page.getByText(`Logged ${teaName}`)).toBeVisible({
+  await log.getByRole("button", { name: "Check in" }).click();
+  await expect(page.getByText(`Checked in ${teaName}`)).toBeVisible({
     timeout: 20_000,
   });
 
