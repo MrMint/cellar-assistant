@@ -79,7 +79,11 @@ describe("recipe Share on a draft or private recipe (F-191)", () => {
       null,
     );
     assert.equal(
-      recipeShareBlocked({ recipeId: "r1", privacy: "PRIVATE", isOwner: false }),
+      recipeShareBlocked({
+        recipeId: "r1",
+        privacy: "PRIVATE",
+        isOwner: false,
+      }),
       null,
     );
   });

@@ -465,7 +465,12 @@ describe("shelfPager (RSH-10, MC-pager)", () => {
 
   test("F-196: counts bottles as the shelf does, a ×2 tile is two", () => {
     const shelf = [
-      { bottles: [tile("b1", "i1", "Alpha"), { ...tile("b2", "i2", "Beta"), count: 2 }] },
+      {
+        bottles: [
+          tile("b1", "i1", "Alpha"),
+          { ...tile("b2", "i2", "Beta"), count: 2 },
+        ],
+      },
       { bottles: [tile("b3", "i3", "Gamma")] },
     ];
     // The shelf says "4 bottles"; Gamma follows Beta's two.

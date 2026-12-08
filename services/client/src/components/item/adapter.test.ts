@@ -364,7 +364,11 @@ describe("permissions", () => {
         made("basement", "2026-05-01T00:00:00Z", 13),
         made("starter", "2025-01-01T00:00:00Z", 0),
         made("home", "2025-02-01T00:00:00Z", 27),
-        { ...made("co", "2024-01-01T00:00:00Z", 5), createdById: "x", coOwnerIds: ["me"] },
+        {
+          ...made("co", "2024-01-01T00:00:00Z", 5),
+          createdById: "x",
+          coOwnerIds: ["me"],
+        },
       ],
       "me",
     ).filter((cellar) => cellar.home === true);

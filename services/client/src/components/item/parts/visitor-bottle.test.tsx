@@ -9,7 +9,7 @@ import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 mock.module("next/image", () => ({
-  default: (props: { alt: string }) => <img alt={props.alt} />,
+  default: () => null,
 }));
 
 const { VisitorBottle, visitorCellarName } = await import("./VisitorBottle");

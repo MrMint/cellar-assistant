@@ -87,8 +87,8 @@ export const initialCellarId = (
   pageCellarId !== undefined &&
   cellars.some((cellar) => cellar.id === pageCellarId)
     ? pageCellarId
-    : (cellars.find((cellar) => cellar.home === true) ?? cellars[0])?.id ??
-      null;
+    : ((cellars.find((cellar) => cellar.home === true) ?? cellars[0])?.id ??
+      null);
 
 /** The Undo toast's line: "Added to Home Cellar", "Added 3 beers to …". */
 export const addedMessage = (
