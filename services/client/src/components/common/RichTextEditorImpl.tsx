@@ -44,7 +44,7 @@ export const RichTextEditorImpl = ({
       {/* The field's frame: an input's surface, radius and focus ring. */}
       <div
         data-slot="rich-text-editor"
-        className="relative rounded-sm border border-input dark:bg-input/30"
+        className="relative rounded-md border border-edge-2 bg-card transition-[border-color] focus-within:border-act-ink"
       >
         <RichTextPlugin
           contentEditable={

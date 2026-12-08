@@ -60,7 +60,7 @@ export function EdgeCounts({
               onShow(edge);
             }}
             className={cn(
-              "t-cap tabular absolute z-[12] inline-flex h-11 items-center gap-1.5 rounded-full border border-edge bg-surface-1/90 px-3 text-ink shadow-md outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",
+              "t-cap tabular absolute z-[12] inline-flex h-11 items-center gap-1.5 rounded-full border border-edge-2 bg-surface-1/90 px-3 text-ink shadow-md outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",
               PLACE[edge],
             )}
           >
