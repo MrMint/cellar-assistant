@@ -10,6 +10,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import {
   type FriendReview,
   friendRatingRows,
@@ -45,7 +46,9 @@ export function FriendsRatingsCell({
         aria-label={label}
         aria-haspopup="dialog"
         data-cell="friends"
-        className={className}
+        // ITM-53 (Cellars-Pour page, `.cmpb`): tappable text looks tappable
+        // — the Friends average is act-ink, the word and the figure alike.
+        className={cn(className, "text-act-ink [&_*]:text-act-ink")}
         onClick={() => {
           feedback("tick");
           setAsked(true);

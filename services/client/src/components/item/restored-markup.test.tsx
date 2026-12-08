@@ -241,10 +241,11 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, />Located in</);
     assert.match(html, /Not in any cellar you can see\./);
     assert.match(html, />Your rank</);
-    assert.match(html, />Best teas</);
-    assert.match(html, />Outstanding</);
-    assert.match(html, /id="reviews"/);
-    assert.match(html, /No reviews yet! Want to add one\?/);
+    // ITM-54 / CC-3: the rank row waits on whose lists they are, so a
+    // static render holds its place rather than naming a list as yours.
+    assert.match(html, /Loading your rank/);
+    // ITM-10: "Everyone" is drawn only when someone has rated it.
+    assert.doesNotMatch(html, /data-testid="everyone"/);
     assert.match(html, /id="your-review"/);
     assert.match(html, /aria-label="Rate it"/);
     assert.match(html, />Add a note</);
@@ -523,7 +524,7 @@ describe("lists the API stops at 100 rows say so (gap #8)", () => {
       bottlesTotal: 60,
     });
     assert.match(html, /Showing the first 100 of 140 cellars\./);
-    assert.match(html, /Showing the first 1 of 101 lists\./);
+    // ITM-54: "Your rank" is one row (the list it reports), not every list.
     assert.match(html, /Showing the first 1 of 60 tins\./);
   });
 

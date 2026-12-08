@@ -166,6 +166,9 @@ describe("the Friends cell (F-154)", () => {
     const cell = document.querySelector<HTMLElement>('[data-cell="friends"]');
     assert.ok(cell, "no Friends cell");
     assert.equal(cell.tagName, "BUTTON");
+    // ITM-53: tappable text looks tappable — act-ink, not ink-2.
+    assert.match(cell.className, /(^| )text-act-ink( |$)/);
+    assert.doesNotMatch(cell.className, /(^| )text-ink-2( |$)/);
     await act(async () => {
       cell.click();
       await settle();

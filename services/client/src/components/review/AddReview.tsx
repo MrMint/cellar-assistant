@@ -198,18 +198,30 @@ export const AddReview = ({
             </span>
           )}
         </div>
-        {note !== "" && (
-          <p className="t-body line-clamp-4 whitespace-pre-line text-ink">
-            {note}
-          </p>
+        {/* ITM-52 (Cellars-Pour page): the note is a quote under the
+            stars, and the quote itself opens the editor; "Add a note" is
+            drawn only while there is none. */}
+        {note === "" ? (
+          <Button
+            variant="quiet"
+            className="-ml-2.5 self-start"
+            onClick={openEditor}
+          >
+            Add a note
+          </Button>
+        ) : (
+          <button
+            type="button"
+            onClick={openEditor}
+            aria-label="Edit your note"
+            data-slot="review-note"
+            className="-mx-1 block min-h-11 rounded-md px-1 pt-1 pb-0.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+          >
+            <span className="t-quote line-clamp-4 whitespace-pre-line">
+              “{note}”
+            </span>
+          </button>
         )}
-        <Button
-          variant="quiet"
-          className="-ml-2.5 self-start"
-          onClick={openEditor}
-        >
-          {note === "" ? "Add a note" : "Edit note"}
-        </Button>
       </section>
     );
   }
