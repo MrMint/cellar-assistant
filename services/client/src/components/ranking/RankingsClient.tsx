@@ -1,7 +1,13 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useOptimistic,
+} from "react";
 import { useQuery } from "urql";
 import { ErrorState } from "@/components/app/EmptyState";
 import { PersonAdd, Search } from "@/components/app/icons";
@@ -9,6 +15,8 @@ import { Link } from "@/components/app/Link";
 import { Page } from "@/components/app/Page";
 import { CountFilters } from "@/components/app/parts/CountStrip";
 import { StarGlyph } from "@/components/app/parts/Stars";
+import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   PinnedEmpty,
@@ -27,6 +35,7 @@ import { pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { useTypesFilterState } from "@/utilities/hooks";
 import {
+  RANKING_SEGMENTS,
   type RankingGridRow,
   type RankingSegment,
   rankingCountLine,
@@ -57,6 +66,32 @@ const COUNT_FIELD = {
 } as const satisfies Record<ApiItemType, string>;
 
 /**
+ * `?scope=` (me · friends · everyone; absent is Me), with the segment lit
+ * the moment it is tapped rather than when the URL catches up.
+ */
+function useRankingSegment(): [RankingSegment, (next: RankingSegment) => void] {
+  const navigate = useNavigate();
+  const pathname = usePathname() ?? "/rankings";
+  const searchParams = useSearchParams();
+  const fromUrl = segmentFromParam(searchParams?.get("scope"));
+  const [segment, setOptimistic] = useOptimistic(fromUrl);
+  const setSegment = useCallback(
+    (next: RankingSegment) => {
+      const params = new URLSearchParams(searchParams?.toString() ?? "");
+      if (next === "me") params.delete("scope");
+      else params.set("scope", next);
+      const query = params.toString();
+      startTransition(() => {
+        setOptimistic(next);
+        navigate.replace(query === "" ? pathname : `${pathname}?${query}`);
+      });
+    },
+    [navigate, pathname, searchParams, setOptimistic],
+  );
+  return [segment, setSegment];
+}
+
+/**
  * `/rankings` — "Top rated" (Social-Lists `pin-top`, D12, A133): Back and the
  * title with "n rated", Cellars-Shelves' type strip (count over word, All
  * first, a cell per kind rated), and the rows grouped under the owner's
@@ -64,16 +99,15 @@ const COUNT_FIELD = {
  * thumb well, the name, "Kind · Maker" and a chevron, and opens the item.
  * A hundred rows at a time, with "Show 100 more".
  *
- * The board draws the owner's own ratings, which is the default. `?scope=`
- * (friends · everyone) still reads, so an old link lands, but no control on
- * the page offers it: no board draws one (FR-12; hand-off in the PR). The
- * scope is an enum the server resolves: no reviewer ids leave the browser
- * (`fragments.ts`).
+ * The board draws the owner's own ratings, which is the default. Whose
+ * scores (Me · Friends · Everyone) stays as one small segmented row under
+ * the title: no board draws it, but removing it would drop the job
+ * (FR-12, AMENDMENTS A149). The scope is an enum the server resolves: no
+ * reviewer ids leave the browser (`fragments.ts`).
  */
 export const RankingsClient = () => {
   const { types, setTypes } = useTypesFilterState();
-  const searchParams = useSearchParams();
-  const segment = segmentFromParam(searchParams?.get("scope"));
+  const [segment, setSegment] = useRankingSegment();
   const kind: ApiItemType | null =
     types !== undefined && types !== null && types.length === 1
       ? (types[0] ?? null)
@@ -139,6 +173,13 @@ export const RankingsClient = () => {
   return (
     <Page className="gap-4">
       <PinnedHeader title="Top rated" count={empty ? null : title} />
+      <SegmentedControl
+        aria-label="Whose scores"
+        size="sm"
+        value={segment}
+        onValueChange={setSegment}
+        options={RANKING_SEGMENTS}
+      />
       {allCount !== null && allCount > 0 && (
         <CountFilters
           aria-label="Kinds"

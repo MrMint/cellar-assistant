@@ -71,13 +71,21 @@ const row = (
 });
 
 describe("RankingsClient (pin-top)", () => {
-  test("Back to Lists, the title with n rated, the strip; no scope control or chips", () => {
+  test("Back to Lists, the title with n rated, Whose scores, the strip; no chips", () => {
     const html = render(<RankingsClient />);
     assert.match(html, /<h1[^>]*>Top rated<\/h1>/);
     assert.match(html, /aria-label="Back to Lists"/);
     assert.match(html, />190 rated</);
-    assert.doesNotMatch(html, /Whose scores/);
-    assert.doesNotMatch(html, /role="radiogroup"/);
+    // Whose scores stays (FR-12, A149): one small row, Me lit by default.
+    assert.match(
+      html,
+      /role="radiogroup"[^>]*aria-label="Whose scores"|aria-label="Whose scores"[^>]*role="radiogroup"/,
+    );
+    const segments = [
+      ...html.matchAll(/role="radio"[^>]*>(?:<[^>]+>)*([^<]+)</g),
+    ].map((m) => m[1]);
+    assert.deepEqual(segments, ["Me", "Friends", "Everyone"]);
+    assert.match(html, /aria-checked="true"[^>]*>(?:<[^>]+>)*Me</);
     assert.doesNotMatch(html, /data-slot="filter-chip"/);
     assert.doesNotMatch(html, /href="\/tier-lists"[^>]*aria-label="Lists"/);
     // Count over word, All first, kinds in board order, none-kinds hidden.
