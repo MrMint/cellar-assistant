@@ -379,7 +379,7 @@ export function InsightsEmpty({
             key={i}
             className={cn(
               "block h-1.5 w-9 rounded-full",
-              i < count ? "bg-ink" : "bg-edge-2",
+              i < count ? "bg-ink" : "bg-edge",
             )}
           />
         ))}
