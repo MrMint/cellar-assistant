@@ -9,8 +9,9 @@ export const metadata: Metadata = { title: "To finish" };
  * draft and each un-retried failed label read, newest first, each with its
  * reason; `?cellar=<id>` narrows the list and its count to that cellar. Home's
  * row and a cellar's `ToFinishRow` link here; `/needs-details` redirects here.
- * `now` is read once here, so the rows' "Today" / "Yesterday" render the same
- * on the server and in the browser.
+ * The rows' "Today" / "Yesterday" are the viewer's own days, read in the
+ * browser after mount (C-2). Pending menu matches list beside the drafts on
+ * the every-cellar view (L73).
  */
 export default async function ToFinishPage({
   searchParams,
@@ -19,7 +20,6 @@ export default async function ToFinishPage({
 }) {
   const cellarId = cellarParam((await searchParams).cellar);
   const loaded = await loadNeedsDetails(cellarId);
-  const now = Date.now();
   return (
     <NeedsDetailsScreen
       key={cellarId ?? "all"}
@@ -28,7 +28,7 @@ export default async function ToFinishPage({
       drafts={loaded.drafts}
       endCursor={loaded.endCursor}
       failed={loaded.failed}
-      now={now}
+      menuMatches={loaded.menuMatches}
     />
   );
 }

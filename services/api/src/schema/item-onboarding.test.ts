@@ -292,6 +292,84 @@ describe("toFinish / toFinishCount (MC-tofinish)", () => {
   });
 });
 
+describe("toFinishMenuMatches (L73)", () => {
+  it("asks the viewer's own DraftsCollectionActor and answers one row per scan", async () => {
+    const { invoke, calls } = stubSidecar({
+      "DraftsCollectionActor.toFinishMenuMatches": () => [
+        {
+          menuScanId: ONBOARDING_ID,
+          placeId: CELLAR_ID,
+          placeName: "Demo Bar",
+          count: 2,
+          latestAt: "2026-12-08T10:00:00.000Z",
+        },
+        {
+          menuScanId: STRANGER_ID,
+          placeId: null,
+          placeName: null,
+          count: 1,
+          latestAt: "2026-12-07T10:00:00.000Z",
+        },
+      ],
+    });
+    const result = await run(
+      `{
+         toFinishMenuMatches(first: 5) {
+           ... on ToFinishMenuMatchConnection {
+             totalCount
+             edges { node { menuScanId placeId placeName count latestAt } }
+           }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      toFinishMenuMatches: {
+        totalCount: 2,
+        edges: [
+          {
+            node: {
+              menuScanId: ONBOARDING_ID,
+              placeId: CELLAR_ID,
+              placeName: "Demo Bar",
+              count: 2,
+              latestAt: "2026-12-08T10:00:00.000Z",
+            },
+          },
+          {
+            node: {
+              menuScanId: STRANGER_ID,
+              placeId: null,
+              placeName: null,
+              count: 1,
+              latestAt: "2026-12-07T10:00:00.000Z",
+            },
+          },
+        ],
+      },
+    });
+    expect(calls.map((c) => [c.actorId, c.method])).toEqual([
+      [viewer.id, "toFinishMenuMatches"],
+    ]);
+  });
+
+  it("is empty for an anonymous viewer, with no actor call", async () => {
+    const { invoke, calls } = stubSidecar({});
+    const result = await run(
+      `{ toFinishMenuMatches {
+           ... on ToFinishMenuMatchConnection { totalCount edges { node { menuScanId } } }
+         } }`,
+      testContext(invoke),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      toFinishMenuMatches: { totalCount: 0, edges: [] },
+    });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("ItemOnboarding.toFinishReason (MC-tofinish)", () => {
   const read = JSON.stringify({ name: "Demo Rioja" });
   const reasonOf = async (

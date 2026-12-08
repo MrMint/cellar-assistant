@@ -14,9 +14,16 @@ GlobalRegistrator.register({ url: "http://localhost/to-finish" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+// C-2: the rows' days come from lib/clock in the browser; the fixture day.
+// biome-ignore lint/suspicious/noDocumentCookie: happy-dom; lib/clock reads document.cookie.
+document.cookie = "ca-fixture-now=2026-12-07T15:00:00Z";
+
+const pushed: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
-    push: () => {},
+    push: (href: string) => {
+      pushed.push(href);
+    },
     replace: () => {},
     back: () => {},
     refresh: () => {},
@@ -121,7 +128,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     __typename: "ItemOnboarding",
                     id: input?.onboardingId,
                     itemType:
-                      input?.onboardingId === COFFEE_ID ? "COFFEE" : "WINE",
+                      (input as { itemType?: string } | undefined)?.itemType ??
+                      (input?.onboardingId === COFFEE_ID ? "COFFEE" : "WINE"),
+                    toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
                     cellarId: input?.cellarId,
                     displayName: input?.fields.name ?? null,
@@ -130,6 +139,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     confirmedFields: input?.confirmedFields,
                     vintageAnswer: input?.vintageAnswer,
                     imageId: null,
+                    imageUrl: null,
                     updatedAt: "2026-11-27T00:00:00Z",
                   },
         }
@@ -308,7 +318,7 @@ const DRAFTS = [
     },
     confirmedFields: [],
     vintageAnswer: "UNANSWERED" as const,
-    imageId: null,
+    imageId: "f-coffee",
     imageUrl: null,
     reason: "UNFINISHED" as const,
     updatedAt: "2026-12-07T09:00:00Z",
@@ -358,7 +368,6 @@ const rowTitles = () =>
   [...document.querySelectorAll('[data-slot="draft-row"] .t-body')].map(
     (el) => el.textContent,
   );
-const NOW = new Date("2026-12-07T15:00:00Z").getTime();
 const screen = (cellar: { id: string; name: string } | null = null) => (
   <NeedsDetailsScreen
     cellar={cellar}
@@ -366,7 +375,6 @@ const screen = (cellar: { id: string; name: string } | null = null) => (
     drafts={DRAFTS}
     endCursor={null}
     failed={false}
-    now={NOW}
   />
 );
 
@@ -376,6 +384,7 @@ beforeEach(() => {
   root = createRoot(container);
   sent.length = 0;
   toasts.length = 0;
+  pushed.length = 0;
   saveAnswer = "ok";
 });
 
@@ -469,7 +478,6 @@ describe("NeedsDetailsScreen", () => {
         ]}
         endCursor={null}
         failed={false}
-        now={NOW}
       />,
     );
     assert.deepEqual(rowTitles(), [
@@ -478,38 +486,158 @@ describe("NeedsDetailsScreen", () => {
       "Amber bottle",
       "Too blurry to read",
     ]);
-    const links = [
-      ...document.querySelectorAll<HTMLAnchorElement>(
-        'a[data-slot="draft-row"]',
-      ),
-    ].map((a) => a.getAttribute("href"));
-    assert.deepEqual(links, [
-      // What is it? with no kind read: the capture sheet, never a landing
-      // as the kind the draft was started with.
-      "/add?draft=55555555-5555-4555-8555-555555555555&type=WINE",
-    ]);
     assert.match(document.body.textContent ?? "", /Which one\? · Today/);
     assert.match(document.body.textContent ?? "", /Failed · Today/);
+    // W1-9 (FR-11): the rows' names are the board's.
+    const names = [...document.querySelectorAll('[data-slot="draft-row"]')].map(
+      (el) => el.getAttribute("aria-label"),
+    );
+    assert.deepEqual(names, [
+      "Hillside Garnacha, which one is it",
+      "Morning Field, New",
+      "Amber bottle, What is it?",
+      "Too blurry to read. Retake",
+    ]);
 
-    // Capture-Place `resume-failed` (H5-3): the failed row is a sheet row;
-    // Try again reads the stored label again into the draft's own cellar.
+    // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar,
+    // and the failed read leaves the list. No sheet opens.
     const failedRow = document.querySelector(
       'li[data-kind="failed"] [data-slot="draft-row"]',
     );
-    assert.equal(failedRow?.tagName, "BUTTON");
-    assert.equal(failedRow?.getAttribute("aria-haspopup"), "dialog");
+    assert.equal(failedRow?.getAttribute("aria-haspopup"), null);
     await click(failedRow);
-    const sheet = document.querySelector('[data-slot="resume-failed"]');
-    assert.ok(sheet, "the resume-failed sheet is open");
-    assert.match(sheet.textContent ?? "", /Couldn’t read this label/);
-    const doors = [...sheet.querySelectorAll("a")].map((a) => [
-      a.textContent,
-      a.getAttribute("href"),
-    ]);
-    assert.deepEqual(doors, [
-      ["Try again", "/add?retry=f-failed&type=WINE&cellar=c-lake"],
-      ["Type it", `/add?draft=${DRAFTS[1]?.id}&type=WINE`],
-    ]);
+    await flush(10);
+    assert.deepEqual(pushed, ["/add?cellar=c-lake"]);
+    assert.equal(document.querySelector('[data-slot="resume-failed"]'), null);
+    assert.deepEqual(
+      sent
+        .filter((s) => s.operationName === "DiscardNeedsDetailsDraft")
+        .map((s) => s.variables.onboardingId),
+      [DRAFTS[1]?.id],
+    );
+    assert.equal(rowTitles().includes("Too blurry to read"), false);
+  });
+
+  test("W1-4 (F-4): a What is it? row asks the kind first; the pick is saved, then the draft sheet opens as that kind", async () => {
+    const amber = "55555555-5555-4555-8555-555555555555";
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={1}
+        drafts={[
+          {
+            ...DRAFTS[0],
+            id: amber,
+            displayName: "Amber bottle",
+            draftFields: { name: "Amber bottle" },
+            imageId: "f-amber",
+            reason: "UNKNOWN_KIND",
+          } as (typeof DRAFTS)[number],
+        ]}
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    const row = document.querySelector('[data-slot="draft-row"]');
+    assert.equal(row?.tagName, "BUTTON");
+    assert.equal(row?.getAttribute("aria-haspopup"), "dialog");
+    await click(row);
+    // The kind ask, and no draft form behind it yet.
+    assert.ok(document.querySelector('[data-slot="kind-sheet"]'));
+    assert.equal(document.querySelector('[data-slot="finish-one"]'), null);
+    assert.equal(writes().length, 0);
+    const beer = [
+      ...document.querySelectorAll('[data-slot="kind-button"]'),
+    ].find((b) => b.textContent?.includes("Beer"));
+    await click(beer);
+    await flush(20);
+    const saves = ops("SaveNeedsDetailsDraft");
+    assert.equal(saves.length, 1);
+    const input = saves[0]?.variables.input as {
+      onboardingId: string;
+      itemType: string;
+      cellarId: string | null;
+    };
+    assert.equal(input.onboardingId, amber);
+    assert.equal(input.itemType, "BEER");
+    // The draft's own cellar, never another.
+    assert.equal(input.cellarId, "c-home");
+    assert.match(sheetText(), /New beer|Amber bottle/);
+    assert.ok(button("Add a bottle") ?? button("Add a can"));
+  });
+
+  test("L73 (F-1): a scan's pending matches list after the drafts and before failed, opening the scan", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={3}
+        drafts={[
+          {
+            ...DRAFTS[1],
+            reason: "FAILED_PHOTO",
+            imageId: "f-failed",
+          } as (typeof DRAFTS)[number],
+          DRAFTS[0] as (typeof DRAFTS)[number],
+        ]}
+        menuMatches={[
+          {
+            menuScanId: "s-1",
+            placeName: "Demo Bar",
+            count: 2,
+            latestAt: "2026-12-07T09:00:00Z",
+          },
+        ]}
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    assert.deepEqual(
+      [...document.querySelectorAll("li[data-kind]")].map((li) =>
+        li.getAttribute("data-kind"),
+      ),
+      ["new", "menu-matches", "failed"],
+    );
+    const scan = document.querySelector<HTMLAnchorElement>(
+      'li[data-kind="menu-matches"] a[data-slot="draft-row"]',
+    );
+    assert.equal(scan?.getAttribute("href"), "/map/scans/s-1");
+    assert.equal(
+      scan?.getAttribute("aria-label"),
+      "2 menu matches to confirm · Demo Bar, Confirm",
+    );
+    assert.match(scan?.textContent ?? "", /Confirm/);
+    assert.match(document.body.textContent ?? "", /3 to finish/);
+  });
+
+  test("only menu matches waiting: the list, not the empty frame", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={1}
+        drafts={[]}
+        menuMatches={[
+          {
+            menuScanId: "s-1",
+            placeName: null,
+            count: 1,
+            latestAt: "2026-12-07T09:00:00Z",
+          },
+        ]}
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    assert.doesNotMatch(document.body.textContent ?? "", /Nothing to finish/);
+    assert.match(document.body.textContent ?? "", /1 menu match to confirm/);
+  });
+
+  test("W1-7 (F-7): the draft sheet's Finish later is the kind sheet's, outlined", async () => {
+    await render(screen());
+    await openDraft("Hillside Garnacha");
+    assert.equal(
+      button("Finish later")?.getAttribute("data-variant"),
+      "outline",
+    );
   });
 
   test("H5-3: a Which one? row opens the sheet; Add files into the draft's own cellar, then answers", async () => {
@@ -522,7 +650,6 @@ describe("NeedsDetailsScreen", () => {
         ]}
         endCursor={null}
         failed={false}
-        now={NOW}
       />,
     );
     const row = document.querySelector('[data-slot="draft-row"]');
@@ -732,7 +859,6 @@ describe("NeedsDetailsScreen", () => {
         drafts={[]}
         endCursor={null}
         failed={false}
-        now={NOW}
       />,
     );
     const text = document.body.textContent ?? "";
@@ -753,7 +879,6 @@ describe("NeedsDetailsScreen", () => {
         drafts={[]}
         endCursor={null}
         failed
-        now={NOW}
       />,
     );
     assert.match(document.body.textContent ?? "", /Couldn't load these/);
@@ -787,7 +912,6 @@ describe("NeedsDetailsScreen", () => {
         drafts={DRAFTS}
         endCursor="cursor-1"
         failed={false}
-        now={NOW}
       />,
     );
     const more = () =>
@@ -862,12 +986,60 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
       /\bborder\b/,
       "a row, no outline",
     );
+    // FI1-9: the inbox tile, not an alert glyph.
+    assert.ok(row?.querySelector('[data-slot="to-finish-tile"] svg'));
     await act(async () => root.render(<ToFinishRow count={1} />));
     assert.equal(
       document
         .querySelector('a[data-slot="to-finish-row"]')
         ?.getAttribute("href"),
       "/to-finish",
+    );
+  });
+
+  const sub = () =>
+    document.querySelector('[data-slot="to-finish-sub"]')?.textContent;
+  const name = () =>
+    document
+      .querySelector('a[data-slot="to-finish-row"]')
+      ?.getAttribute("aria-label");
+
+  test("FR-7, W1-9: the sub line and the name carry the breakdown", async () => {
+    await render(<ToFinishRow count={4} reading={1} menuMatches={2} />);
+    assert.equal(sub(), "Reading 1 label · 2 menu matches");
+    assert.equal(name(), "4 to finish, reading 1 label, 2 menu matches");
+    await act(async () =>
+      root.render(<ToFinishRow count={3} menuMatches={1} />),
+    );
+    assert.equal(sub(), "1 menu match");
+    assert.equal(name(), "3 to finish, 1 menu match");
+  });
+
+  test("HOM-12: reading spins in the tile and says who needs you", async () => {
+    await render(
+      <ToFinishRow count={4} state="reading" reading={4} needYou={2} />,
+    );
+    assert.equal(sub(), "Reading 4 now · 2 need you");
+    assert.equal(name(), "4 to finish, reading 4 now, 2 need you");
+    assert.ok(
+      document.querySelector('[data-slot="to-finish-tile"] [role="status"]') ??
+        document.querySelector('[data-slot="to-finish-tile"] svg'),
+    );
+  });
+
+  test("FI1-8: offline, it waits for a connection", async () => {
+    await render(<ToFinishRow count={4} state="offline" reading={1} />);
+    assert.equal(sub(), "Waits for a connection");
+    assert.equal(name(), "4 to finish, waits for a connection");
+  });
+
+  test("HOM-10: pressed, the row takes raised and the tile sel", async () => {
+    await render(<ToFinishRow count={2} />);
+    const row = document.querySelector('a[data-slot="to-finish-row"]');
+    assert.match(row?.className ?? "", /\bactive:bg-raised\b/);
+    assert.match(
+      document.querySelector('[data-slot="to-finish-tile"]')?.className ?? "",
+      /\bgroup-active:bg-sel\b/,
     );
   });
 });
