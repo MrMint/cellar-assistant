@@ -32,6 +32,8 @@ type Toast = {
 };
 const toasts: Toast[] = [];
 const calls: string[] = [];
+/** H5-131: the row each reorder says it moved. */
+const movedIds: (string | undefined)[] = [];
 
 /** What the next `requestInsightsAction` answers (the panel tests set it). */
 let insightsAnswer:
@@ -89,10 +91,11 @@ mock.module("@/components/tier-list/actions", () => ({
       return { success: true };
     },
     reorderBandAction: async (
-      call: { band: number; orderedIds: string[] },
+      call: { band: number; orderedIds: string[]; movedId?: string },
       id: string,
     ) => {
       calls.push(`reorder ${id} ${call.band} ${call.orderedIds.join(",")}`);
+      movedIds.push(call.movedId);
       return { success: true };
     },
     requestInsightsAction: async (id: string) => {
@@ -173,6 +176,7 @@ beforeEach(() => {
   tabSets.length = 0;
   toasts.length = 0;
   calls.length = 0;
+  movedIds.length = 0;
   addParam = null;
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -454,6 +458,9 @@ describe("Arrange (X23 / D4)", () => {
     // Already #1: nothing above it, nothing sent.
     await click(button("Move up"));
     assert.equal(calls.length, 6);
+    // H5-131: every move names the row it moved, so the history's Undo
+    // names Rioja even for the swap with Barolo (which reads as either).
+    assert.deepEqual(movedIds, ["row-1", "row-1", "row-1"]);
   });
 
   test("F-176: an Unrated row's Move to band… opens the bands and moves it", async () => {

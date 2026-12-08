@@ -1119,17 +1119,32 @@ builder.mutationField("reorderTierListBand", (t) =>
       "orderedIds is the complete post-reorder membership of `band`, in " +
       "order. An id not currently in `band` is moved into it — a cross-band " +
       "drag is one call, and the band it moved out of is renumbered too, " +
-      "in the same transaction.",
+      "in the same transaction. movedId, when given, names the row the " +
+      "caller moved, so the edit history's Undo names it (a swap of " +
+      "neighbours is otherwise ambiguous); it must be one of orderedIds.",
     errors: {},
     args: {
       tierListId: t.arg.id({ required: true }),
       band: t.arg.int({ required: true }),
       orderedIds: t.arg.idList({ required: true }),
+      movedId: t.arg.id({ required: false }),
     },
     resolve: async (_root, args, context): Promise<ReorderBandPayload> => {
+      const orderedIds = args.orderedIds.map(String);
+      const movedId =
+        args.movedId === null || args.movedId === undefined
+          ? undefined
+          : String(args.movedId);
+      // A name the call doesn't place is no subject; the actor guesses.
       const items = await context
         .actor(TierListActorDescriptor, String(args.tierListId))
-        .reorderBand(args.band, args.orderedIds.map(String));
+        .reorderBand(
+          args.band,
+          orderedIds,
+          ...(movedId !== undefined && orderedIds.includes(movedId)
+            ? [movedId]
+            : []),
+        );
       return { band: args.band, items };
     },
   }),

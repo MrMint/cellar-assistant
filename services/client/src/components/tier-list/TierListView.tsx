@@ -997,7 +997,7 @@ export function TierListView({
 
   const persist = useCallback(
     async (
-      call: { band: number; orderedIds: string[] },
+      call: { band: number; orderedIds: string[]; movedId: string },
       rollback: BandMap,
       toast: string | null,
     ) => {
@@ -1091,7 +1091,7 @@ export function TierListView({
       const call = reorderCallFor(beforeMap, finalMap, sourceBand, destBand);
       if (call === null) return;
       feedback("tick");
-      void persist(call, cloneBandMap(beforeMap), null);
+      void persist({ ...call, movedId: moving }, cloneBandMap(beforeMap), null);
     },
     [canEdit, findBandForItem, persist],
   );
@@ -1124,7 +1124,8 @@ export function TierListView({
       feedback(crowned ? "success" : "tick");
       setBandMap(next.after);
       await persist(
-        next.call,
+        // H5-131: the history's Undo names the row that moved.
+        { ...next.call, movedId: id },
         cloneBandMap(before),
         // LST-44 / WALK-19: the board's words, the rank first.
         crowned
