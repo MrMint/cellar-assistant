@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { cache, type ReactNode } from "react";
+import { HomeTopQuery } from "@/app/(authenticated)/(home)/queries";
 import { WhereBlock } from "@/app/(authenticated)/(home)/WhereBlock";
 import type { WhereCellar } from "@/app/(authenticated)/(home)/where-pick";
 import { localDay } from "@/components/item/freshness";
@@ -12,8 +13,7 @@ import {
   SearchCollectionStatsQuery,
   SearchNearbyPlacesQuery,
 } from "@/components/search/queries";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { graphql, readFragment } from "@/lib/api/graphql";
+import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { FIXTURE_NOW_COOKIE, makeClock } from "@/lib/clock";
@@ -55,45 +55,6 @@ const readStats = cache(() =>
   apiServerQuery(SearchCollectionStatsQuery)
     .then((data) => data.me?.collectionStats)
     .catch(() => undefined),
-);
-
-/**
- * Home's top (Landing): the AI jobs the shell's watcher follows, the To
- * finish count (`toFinishCount`, the number `/to-finish` and the shelf
- * show, L27), and the viewer's cellars for the where-block and its sheet.
- */
-const HomeTopQuery = graphql(
-  `
-  query HomeTop {
-    me {
-      __typename
-      id
-      aiJobs(first: 30) {
-        edges {
-          node {
-            ...AiJobFields
-          }
-        }
-      }
-    }
-    toFinishCount
-    myCellars(first: 100) {
-      __typename
-      ... on CellarConnection {
-        edges {
-          node {
-            __typename
-            id
-            name
-            itemCount
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [AiJobFieldsFragment, ActorErrorFieldsFragment],
 );
 
 const readTop = cache(() => apiServerQuery(HomeTopQuery).catch(() => null));
