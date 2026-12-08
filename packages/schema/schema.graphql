@@ -1227,7 +1227,9 @@ type Cellar {
   """
   item(id: ID!): CellarItem
 
-  """Every bottle, emptied ones included."""
+  """
+  Bottles still in the cellar: `itemCounts.total`, the shelf header's number (CEL-18). Emptied ones are `finishedCount`.
+  """
   itemCount: Int!
 
   """
@@ -1534,6 +1536,7 @@ type CellarItemSearchResult {
 In-cellar ordering. The actor holds every row (§2.1), so these sort a cached list rather than issuing a query.
 """
 enum CellarItemSort {
+  ACTIVITY_DESC
   ADDED_ASC
   ADDED_DESC
   FINISHED_DESC
@@ -7959,6 +7962,11 @@ input SaveDraftInput {
   `{ name, description, country, brandName, attributes }`, any of them missing — `ConfirmItemOnboardingInput`'s item fields.
   """
   fields: JSON!
+
+  """
+  H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft (the read named none) is finished as this kind. Omitted keeps the draft's kind.
+  """
+  itemType: ItemType
 
   """From `startItemOnboarding` or `openItemDraft`."""
   onboardingId: ID!
