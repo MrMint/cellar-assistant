@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppBar } from "@/components/app/AppBar";
 import { Page } from "@/components/app/Page";
 import {
   AUTHORS_OF_CHIP,
@@ -13,6 +12,7 @@ import {
 } from "@/components/home/queries";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getViewerId } from "@/utilities/auth-server";
+import { ActivityBar } from "./ActivityBar";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -61,12 +61,7 @@ export default async function ActivityPage({
     const viewerId = await getViewerId();
     return (
       <Page>
-        <AppBar
-          title="Activity"
-          parent="/activity"
-          backLabel="Back to Activity"
-          largeTitle
-        />
+        <ActivityBar parent="/activity" backLabel="Back to Activity" />
         <DayActivityFeed
           person={dayView.person}
           day={dayView.day}
@@ -92,8 +87,8 @@ export default async function ActivityPage({
   return (
     <Page>
       {/* Shell-Home "Feed" (F-137): Back on its own row, the large title
-          under it. */}
-      <AppBar title="Activity" parent="/" backLabel="Back to Home" largeTitle />
+          under it; scrolled, the Back row pins as "‹ Activity" (F-184). */}
+      <ActivityBar parent="/" backLabel="Back to Home" />
       {feed === undefined ? (
         <p className="t-body text-ink-2">
           Your session has expired for this part of the app. Sign in again to

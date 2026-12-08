@@ -653,6 +653,36 @@ describe("NearbySection (D14)", () => {
     );
   });
 
+  test("at a place: Near draws in the at-place slot only, without the place you are at (F-182)", () => {
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    const place = (n: number) => ({
+      id: `p${n}`,
+      name: `Place ${n}`,
+      primaryCategory: "bar",
+      // Place 0 is where you stand; the rest are 1 km apart eastward.
+      coordinates: [-89.0 + n * 0.0125, 43.0] as [number, number],
+      distanceMeters: n * 1000,
+      photoUrl: null,
+      rating: null,
+      priceLevel: null,
+      openingHours: null,
+      rank: null,
+      band: null,
+    });
+    const props = {
+      initialPlaces: [place(0), place(1), place(2)],
+      cachedLocation: { latitude: 43.0, longitude: -89.0 } as Parameters<
+        typeof NearbySection
+      >[0]["cachedLocation"],
+    };
+    const top = render(<NearbySection {...props} slot="at-place" />);
+    const words = text(top);
+    assert.match(words, /Near Place 0/);
+    assert.doesNotMatch(top, /href="\/places\/p0"/);
+    assert.equal([...top.matchAll(/data-slot="near-row"/g)].length, 2);
+    assert.equal(render(<NearbySection {...props} slot="after-open" />), "");
+  });
+
   test("Near reads no more than nearbyPlaces allows (H5-134, FI1-1)", async () => {
     // The API refuses `limit` over NEARBY_MAX_LIMIT (20) with VALIDATION:
     // a read over it failed every time and Near never drew.
