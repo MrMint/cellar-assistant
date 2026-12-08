@@ -353,7 +353,10 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
       ],
     });
     assert.match(html, /data-slot="bottle-status"[^>]*>40% left</);
-    assert.match(html, /role="img"[^>]*aria-label="40% left"|aria-label="40% left"[^>]*role="img"/);
+    assert.match(
+      html,
+      /role="img"[^>]*aria-label="40% left"|aria-label="40% left"[^>]*role="img"/,
+    );
     assert.doesNotMatch(html, />Mark as opened</);
   });
 
