@@ -432,7 +432,7 @@ export const CellarBottleForQuery = graphql(
         }
         createdById
         coOwnerIds
-        liveBottlesFor(itemId: $itemId, type: $type) {
+        firstLiveBottleFor(itemId: $itemId, type: $type) {
           __typename
           id
         }

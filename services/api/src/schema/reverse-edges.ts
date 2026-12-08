@@ -598,13 +598,15 @@ builder.objectFields(CellarType, (t) => ({
         .actor(CellarActorDescriptor, cellar.id)
         .bottleFor({ type: args.type, id: String(args.itemId) }),
   }),
-  liveBottlesFor: t.field({
-    type: [CellarItemType],
+  firstLiveBottleFor: t.field({
+    type: CellarItemType,
+    nullable: true,
     description:
-      "F-208 (Cellars-Pour `visitor`): this cellar's live bottles of one " +
-      "item, open first, then sealed — so a link carrying a catalog item id " +
-      "into someone else's cellar can open one of its bottles when " +
-      "`bottleFor` has no single answer. Gated on the cellar's visibility.",
+      "F-208 (Cellars-Pour `visitor`): this cellar's first live bottle of " +
+      "one item — open first, then sealed — so a link carrying a catalog " +
+      "item id into someone else's cellar can open one of its bottles when " +
+      "`bottleFor` has no single answer. Null when none is live. Gated on " +
+      "the cellar's visibility.",
     args: {
       type: t.arg({ type: ItemTypeEnum, required: true }),
       itemId: t.arg.id({ required: true }),
@@ -613,7 +615,7 @@ builder.objectFields(CellarType, (t) => ({
       const [bottles] = await context
         .actor(CellarActorDescriptor, cellar.id)
         .bottlesOf([{ type: args.type, id: String(args.itemId) }], "ACTIVE");
-      return [...(bottles ?? [])];
+      return bottles?.[0] ?? null;
     },
   }),
 }));

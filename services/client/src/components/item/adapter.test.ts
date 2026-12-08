@@ -390,7 +390,7 @@ describe("cellarBottleForId (F-208)", () => {
     createdById: "owner",
     coOwnerIds: ["co"],
     bottleFor: null,
-    liveBottlesFor: [{ id: "b-open" }, { id: "b-sealed" }],
+    firstLiveBottleFor: { id: "b-open" },
   };
   test("the one bottle wins for anyone", () => {
     assert.equal(
@@ -408,7 +408,7 @@ describe("cellarBottleForId (F-208)", () => {
   });
   test("none live: the item page", () => {
     assert.equal(
-      cellarBottleForId({ ...cellar, liveBottlesFor: [] }, "friend"),
+      cellarBottleForId({ ...cellar, firstLiveBottleFor: null }, "friend"),
       null,
     );
   });

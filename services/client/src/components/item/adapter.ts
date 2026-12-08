@@ -660,14 +660,14 @@ export const cellarBottleForId = (
     createdById: string;
     coOwnerIds: readonly string[];
     bottleFor?: { id: string } | null;
-    liveBottlesFor: readonly { id: string }[];
+    firstLiveBottleFor?: { id: string } | null;
   },
   viewerId: string | null,
 ): string | null =>
   cellar.bottleFor?.id ??
   (isCellarOwner(cellar, viewerId)
     ? null
-    : (cellar.liveBottlesFor[0]?.id ?? null));
+    : (cellar.firstLiveBottleFor?.id ?? null));
 
 /* -------------------------------------------------------------------------- */
 /* Whole pages                                                                 */
