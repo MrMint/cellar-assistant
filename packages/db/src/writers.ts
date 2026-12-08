@@ -40,6 +40,7 @@ export const ACTOR_WRITERS = [
   "CellarActor",
   "CheckInActor",
   "FileActor",
+  "FlavourProfileActor",
   "ItemActor",
   "ItemOnboardingActor",
   "JobActor",
@@ -140,6 +141,8 @@ export const TABLE_WRITERS = {
   item_image: "ItemActor",
   item_image_vectors: "ItemActor",
   item_vectors: "ItemActor",
+  // Decisions build part F: computed once per item by the decider (L35).
+  item_flavour_profiles: "FlavourProfileActor",
   item_reviews: "ItemActor",
   item_brands: "ItemActor",
 
