@@ -11,7 +11,9 @@
 // Fettle counted revalidating server actions. Dropped with the health verbs (L13): record, clock,
 // device, fault and share, the receipt deadline (a health Undo's 8 s), and the virtual clock.
 // Fixtures and sign-in are board-shot's (session.ts); this file starts and stops nothing.
+
 import type { BrowserContext, Page } from "playwright";
+import { clearAiScenario, writeAiScenario } from "./ai-scenario.ts";
 import { closestName, describeFailure, parseTap } from "./board-plan.ts";
 import {
   failNextWrite,
@@ -238,7 +240,14 @@ export async function act(
       return ctx.visit(pathOf(page));
     }
     case "ai": {
-      if (rest.trim() !== "off") return failWith("names no ai setting (off)");
+      const words = rest.trim().split(/\s+/);
+      if (words[0] === "scenario" && words.length === 2) {
+        // L74: the fixture provider's next answers; the page is untouched.
+        writeAiScenario(words[1] ?? "");
+        return;
+      }
+      if (rest.trim() !== "off")
+        return failWith("names no ai setting (off, scenario <name>)");
       await stubAiOff(page);
       return ctx.visit(pathOf(page));
     }
@@ -351,6 +360,8 @@ export async function reachStep(
   s: { label: string; setup: readonly string[] },
   { base, route, fill = (p) => p, untilMs, press }: ReachOptions,
 ): Promise<Reached> {
+  // L74: no step inherits the last one's AI scenario.
+  clearAiScenario();
   const writes = writeWatch();
   const page = await context.newPage();
   const at: Reached = {

@@ -74,6 +74,16 @@ describe("phase 5A verbs, signedOut and fixtureClock", () => {
     assert.match(setupProblem("ai on") ?? "", /ai takes off/);
   });
 
+  it("reads ai scenario <name> for a scenario the fixture provider has, and refuses others (L74)", () => {
+    for (const name of ["sure", "needs-you", "ask-kind", "bad-photo", "queue"])
+      assert.equal(setupProblem(`ai scenario ${name}`), null, name);
+    assert.match(
+      setupProblem("ai scenario nope") ?? "",
+      /no ai scenario nope \(.*sure/,
+    );
+    assert.match(setupProblem("ai scenario") ?? "", /scenario <name>/);
+  });
+
   it("reads api hold, api fail and network offline, and refuses other modes (H5-19)", () => {
     for (const a of ["api hold", "api fail", "network offline"])
       assert.equal(setupProblem(a), null, a);

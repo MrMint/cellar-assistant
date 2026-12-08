@@ -14,11 +14,14 @@ export function ItemTop({
   parent,
   cellarName,
   pane = false,
+  bare = false,
   ...menu
 }: Omit<ItemMenuProps, "open" | "onOpenChange"> & {
   parent: string;
   cellarName?: string;
   pane?: boolean;
+  /** No photo: the discs sit on the page (`ItemAppBar`'s `bare`). */
+  bare?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   if (pane) return null;
@@ -28,6 +31,7 @@ export function ItemTop({
         parent={parent}
         cellarName={cellarName}
         itemName={menu.itemName}
+        bare={bare}
         onMore={() => setOpen(true)}
       />
       <ItemMenu {...menu} open={open} onOpenChange={setOpen} />

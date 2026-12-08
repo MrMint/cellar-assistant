@@ -607,9 +607,19 @@ describe("the source itself cannot express a silent fallback", () => {
     ]);
   });
 
-  it("imports no fixture, mock or JSON data module", () => {
+  /*
+   * L74's scripted provider is the one exception, and it is exactly these
+   * imports: `AI_PROVIDER=fixture` selects it by name (never a fallback: unset
+   * still installs nothing), and `readAIProviderConfig` refuses it under
+   * NODE_ENV=production, so its answers cannot reach a deployed host. Any
+   * other fixture, mock or JSON import still fails here.
+   */
+  it("imports no fixture, mock or JSON data module but L74's scripted provider", () => {
     expect(scanned().length).toBeGreaterThan(5);
-    expect(dataImports(scanned())).toEqual([]);
+    expect(dataImports(scanned()).sort()).toEqual([
+      "factory.ts imports ./fixture.ts",
+      "fixture.ts imports ./fixture-answers.json",
+    ]);
   });
 
   it("branches on no NODE_ENV-shaped switch", () => {
