@@ -446,13 +446,17 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual(verbs, ["Finish", "Finish", "Add new"]);
   });
 
-  test("rows are ordered Which one?, drafts, then failed; failed retakes into its cellar", async () => {
+  test("rows are ordered Which one?, drafts, then failed; failed reopens as resume-failed, read again into its cellar", async () => {
     await render(
       <NeedsDetailsScreen
         cellar={null}
         count={3}
         drafts={[
-          { ...DRAFTS[1], reason: "FAILED_PHOTO" } as (typeof DRAFTS)[number],
+          {
+            ...DRAFTS[1],
+            reason: "FAILED_PHOTO",
+            imageId: "f-failed",
+          } as (typeof DRAFTS)[number],
           DRAFTS[2] as (typeof DRAFTS)[number],
           { ...DRAFTS[0], reason: "WHICH_ONE" } as (typeof DRAFTS)[number],
           {
@@ -483,10 +487,29 @@ describe("NeedsDetailsScreen", () => {
       // What is it? with no kind read: the capture sheet, never a landing
       // as the kind the draft was started with.
       "/add?draft=55555555-5555-4555-8555-555555555555&type=WINE",
-      "/add?cellar=c-lake",
     ]);
     assert.match(document.body.textContent ?? "", /Which one\? · Today/);
     assert.match(document.body.textContent ?? "", /Failed · Today/);
+
+    // Capture-Place `resume-failed` (H5-3): the failed row is a sheet row;
+    // Try again reads the stored label again into the draft's own cellar.
+    const failedRow = document.querySelector(
+      'li[data-kind="failed"] [data-slot="draft-row"]',
+    );
+    assert.equal(failedRow?.tagName, "BUTTON");
+    assert.equal(failedRow?.getAttribute("aria-haspopup"), "dialog");
+    await click(failedRow);
+    const sheet = document.querySelector('[data-slot="resume-failed"]');
+    assert.ok(sheet, "the resume-failed sheet is open");
+    assert.match(sheet.textContent ?? "", /Couldn’t read this label/);
+    const doors = [...sheet.querySelectorAll("a")].map((a) => [
+      a.textContent,
+      a.getAttribute("href"),
+    ]);
+    assert.deepEqual(doors, [
+      ["Try again", "/add?retry=f-failed&type=WINE&cellar=c-lake"],
+      ["Type it", `/add?draft=${DRAFTS[1]?.id}&type=WINE`],
+    ]);
   });
 
   test("H5-3: a Which one? row opens the sheet; Add files into the draft's own cellar, then answers", async () => {

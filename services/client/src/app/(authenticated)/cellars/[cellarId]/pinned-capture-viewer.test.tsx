@@ -50,6 +50,7 @@ mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
 }));
 mock.module("@/components/capture/CaptureChrome", () => ({
   CaptureClose: () => null,
+  CaptureScope: () => null,
 }));
 
 const { PinnedCellarCapture } = await import(

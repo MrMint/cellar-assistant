@@ -78,7 +78,7 @@ export function CaptureStrip({
               <Success />
             ) : failed ? (
               <Warning />
-            ) : last.status === "reading" ? (
+            ) : last.status === "reading" || last.status === "waiting" ? (
               <Time />
             ) : last.status === "new" && last.itemType !== undefined ? (
               <TypeGlyph type={last.itemType} />
@@ -155,8 +155,8 @@ export function CaptureStrip({
 
 /**
  * One photo on the rail, told by the photo and one centred mark, never by
- * colour alone: an ask, a failed photo and one still reading are dimmed
- * under their mark (failed is blurred too); an added photo shows in full.
+ * colour alone: an ask, a failed photo, one still reading and one waiting
+ * to send (a clock, ADD-53) are dimmed under their mark (failed is blurred too); an added photo shows in full.
  */
 export function StripThumb({
   entry,
@@ -208,6 +208,8 @@ export function StripThumb({
             <Warning />
           ) : entry.status === "reading" ? (
             <Spinner className="size-4" />
+          ) : entry.status === "waiting" ? (
+            <Time />
           ) : (
             <Help />
           )}
