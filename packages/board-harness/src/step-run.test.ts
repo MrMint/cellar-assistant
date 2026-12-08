@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, describe, it } from "node:test";
 import { type Browser, chromium } from "playwright";
+import { currentAiScenario } from "./ai-scenario.ts";
 import { act, reachStep, StepError, untilPattern } from "./step-run.ts";
 import { aiOffBody, setFixtureClock } from "./stubs.ts";
 
@@ -234,6 +235,19 @@ describe("camera, geolocation and ai stubs (phase 5A)", () => {
     assert.equal(await at.page.locator("#geo").textContent(), "geo 1");
     assert.equal(await at.page.locator("#ai").textContent(), "ai false false");
     assert.equal(at.writes(), 0);
+    await context.close();
+  });
+
+  it("ai scenario writes the fixture provider's scenario, and the next step starts with none (L74)", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["ai scenario sure"]), {
+      base,
+      route: "/probe",
+    });
+    assert.equal(currentAiScenario(), "sure");
+    assert.equal(at.writes(), 0);
+    await reachStep(context, step([]), { base, route: "/probe" });
+    assert.equal(currentAiScenario(), null);
     await context.close();
   });
 

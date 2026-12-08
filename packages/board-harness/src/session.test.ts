@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   answers,
+  boardStackEnv,
   nothingListening,
   refusal,
   signIn,
@@ -89,5 +90,14 @@ describe("signIn", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("the board stack's AI (L74)", () => {
+  it("runs dev:fixture with AI_PROVIDER=fixture over whatever the caller had", () => {
+    const env = boardStackEnv({ AI_PROVIDER: "ollama", PATH: "/bin" });
+    assert.equal(env.AI_PROVIDER, "fixture");
+    assert.equal(env.PATH, "/bin");
+    assert.equal(boardStackEnv({}).AI_PROVIDER, "fixture");
   });
 });

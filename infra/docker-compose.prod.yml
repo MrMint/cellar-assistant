@@ -225,6 +225,11 @@ services:
     # still the whole domain layer, which is why the port stays unpublished.
     ports: !reset []
     environment:
+      # The image sets it too (services/actors/Dockerfile); pinned here, with no
+      # interpolation, so no infra/.env can unset it. It is what makes
+      # AI_PROVIDER=fixture (the scripted local/board provider, L74) refuse to
+      # boot here: services/actors/src/lib/ai/fixture.test.ts reads this line.
+      NODE_ENV: production
       # A6/E3 · the public **Next** origin, not this host's edge. better-auth
       # derives OAuth redirect URIs, the JWT `iss`/`aud` and the `__Secure-`
       # cookie prefix from it, and the browser only ever talks to the Next app,
