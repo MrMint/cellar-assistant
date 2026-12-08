@@ -36,7 +36,11 @@ describe("/recipes (W2-12)", () => {
     const segments = [...elements(page)].filter(
       (element) => element.type === CellarSegments,
     );
-    assert.equal(segments.length, 1);
-    assert.equal((segments[0]?.props as { current?: string }).current, "bar");
+    assert.deepEqual(
+      segments.map(
+        (element) => (element.props as { current?: string }).current,
+      ),
+      ["bar"],
+    );
   });
 });
