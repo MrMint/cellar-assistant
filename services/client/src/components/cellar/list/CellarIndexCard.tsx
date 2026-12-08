@@ -1,16 +1,48 @@
 import Image from "next/image";
+import { Cellar } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { feedback } from "@/lib/feedback";
 import { getNextPlaceholder } from "@/utilities";
-import { cardCountLine, type IndexCard, type MosaicCell } from "./index-card";
-import { formatCount } from "./model";
+import {
+  cardCountLine,
+  cardKindsLine,
+  type IndexCard,
+  type MosaicCell,
+  sharedWithLabel,
+} from "./index-card";
 
 const MOSAIC_CELLS = 4;
 
-function Mosaic({ cells }: { cells: readonly MosaicCell[] }) {
-  // Always four squares: a cellar with fewer bottles shows bare wells.
+/**
+ * The card's picture strip (Cellars-Shelves: 184 px, four portrait cells,
+ * no chips): the four newest bottles, each its photo or its label plate; a
+ * cellar with fewer shows bare wells. An empty cellar's card is one quiet
+ * well with the cellar glyph in a disc, never four skeleton cells (L3-16,
+ * CEL-11, STATES-4).
+ */
+function Mosaic({
+  cells,
+  empty,
+}: {
+  cells: readonly MosaicCell[];
+  empty: boolean;
+}) {
+  if (empty) {
+    return (
+      <div
+        aria-hidden
+        data-slot="cellar-card-mosaic"
+        data-empty=""
+        className="flex h-[184px] items-center justify-center bg-card"
+      >
+        <span className="flex size-24 items-center justify-center rounded-full bg-background text-glyph">
+          <Cellar strokeWidth={1.5} className="size-12" />
+        </span>
+      </div>
+    );
+  }
   const squares = Array.from(
     { length: MOSAIC_CELLS },
     (_, i) => cells[i] ?? null,
@@ -19,17 +51,14 @@ function Mosaic({ cells }: { cells: readonly MosaicCell[] }) {
     <div
       aria-hidden
       data-slot="cellar-card-mosaic"
-      className="grid grid-cols-4 gap-px bg-line"
+      className="grid h-[184px] grid-cols-4 gap-0.5 bg-card"
     >
       {squares.map((cell, i) =>
         cell === null ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: empty wells have no identity
-          <div key={`well-${i}`} className="aspect-square bg-raised" />
+          <div key={`well-${i}`} className="bg-raised" />
         ) : (
-          <div
-            key={cell.key}
-            className="relative aspect-square overflow-hidden bg-raised"
-          >
+          <div key={cell.key} className="relative overflow-hidden bg-raised">
             {cell.photoUrl ? (
               <Image
                 src={cell.photoUrl}
@@ -54,79 +83,63 @@ function Mosaic({ cells }: { cells: readonly MosaicCell[] }) {
 }
 
 /**
- * A card of the cellars index (lot-cellars-shelves-01): four of the newest
- * bottles, the name (the card's link), Edit on your own, "240 bottles · 20
- * open" (with whose it is on a friend's), and the counts per kind in the
- * owner's order.
+ * A card of the cellars index (Cellars-Shelves card, RA-17): the picture
+ * strip, the name (the card's link, one line, truncated), then two lines so
+ * every card is the same height: the count, "27 bottles · 5 open" (D18),
+ * after whose it is on a friend's card or who keeps it with you on a shared
+ * one; then the kinds, "3 beers · 21 wines", or "Wine" for one kind. No
+ * outline (containers lose theirs) and no Edit: Edit lives on the shelf
+ * (CEL-5). The whole card is the one door to the shelf.
  */
-export function CellarIndexCard({
-  card,
-  onBeforeNavigate,
-}: {
-  card: IndexCard;
-  onBeforeNavigate?: () => void;
-}) {
+export function CellarIndexCard({ card }: { card: IndexCard }) {
+  const empty = card.bottles === 0;
+  const shared = sharedWithLabel(card.sharedWith);
+  const count = cardCountLine(card);
   return (
     <article
       data-slot="cellar-card"
       aria-label={card.name}
-      className="relative flex flex-col overflow-hidden rounded-lg border border-line bg-card transition-colors duration-(--ca-dur-micro) ease-standard hover:bg-surface-2"
+      className="relative flex flex-col overflow-hidden rounded-lg bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a:active]:scale-97 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-act-ink has-[a:focus-visible]:outline-offset-2 motion-reduce:has-[a:active]:scale-100"
     >
-      <Mosaic cells={card.mosaic} />
-      <div className="flex flex-col gap-1 px-4 pt-3 pb-4">
-        <div className="flex min-h-11 items-center justify-between gap-2">
-          <Link
-            overlay
-            underline="none"
-            href={`/cellars/${card.id}/items`}
-            onClick={() => {
-              feedback("press");
-              onBeforeNavigate?.();
-            }}
-            className="t-head min-w-0 truncate text-ink"
-          >
-            {card.name}
-          </Link>
-          {card.mine && (
-            <Link
-              href={`/cellars/${card.id}/edit`}
-              underline="none"
-              onClick={() => {
-                feedback("press");
-                onBeforeNavigate?.();
-              }}
-              aria-label={`Edit ${card.name}`}
-              className="t-head relative z-10 flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-            >
-              Edit
-            </Link>
-          )}
-        </div>
-        <p className="t-body m-0 flex min-w-0 items-center gap-2 text-ink-2">
+      <Mosaic cells={card.mosaic} empty={empty} />
+      <div className="flex flex-col gap-1 px-4 pt-3.5 pb-4 [article:has(a:active)_&]:bg-raised">
+        <Link
+          overlay
+          underline="none"
+          href={`/cellars/${card.id}/items`}
+          onClick={() => feedback("press")}
+          className="min-w-0 truncate text-[24px] leading-[28px] font-light tracking-[-0.015em] text-ink outline-none"
+        >
+          {card.name}
+        </Link>
+        <div className="flex min-w-0 items-center gap-2">
+          {/* A friend's card: one 32 px avatar spanning both lines. */}
           {card.owner !== null && (
-            <>
-              <UserAvatar
-                avatarUrl={card.owner.avatarUrl ?? ""}
-                displayName={card.owner.name}
-                size="sm"
-              />
-              <span className="truncate">{card.owner.name} ·</span>
-            </>
+            <UserAvatar
+              avatarUrl={card.owner.avatarUrl ?? ""}
+              displayName={card.owner.name}
+              size="sm"
+            />
           )}
-          <span className="tabular shrink-0">{cardCountLine(card)}</span>
-        </p>
-        {card.kinds.length > 0 && (
-          <p
-            data-slot="cellar-card-kinds"
-            className="t-body m-0 flex flex-wrap gap-x-4 gap-y-1 text-ink-2"
-          >
-            {card.kinds.map((kind) => (
-              <span key={kind.type} className="tabular">
-                {formatCount(kind.count)} {kind.label}
-              </span>
-            ))}
-          </p>
-        )}
+          <div className="flex min-w-0 flex-1 flex-col gap-px">
+            <p
+              data-slot="cellar-card-count"
+              className="t-cap tabular m-0 truncate text-ink-2"
+            >
+              {card.owner !== null
+                ? `${card.owner.name} · ${count}`
+                : shared !== null
+                  ? `${shared} · ${count}`
+                  : count}
+            </p>
+            <p
+              data-slot="cellar-card-kinds"
+              className="t-cap tabular m-0 min-h-[17px] truncate text-ink-3"
+            >
+              {cardKindsLine(card)}
+            </p>
+          </div>
+        </div>
       </div>
     </article>
   );
