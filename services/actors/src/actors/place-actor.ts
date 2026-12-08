@@ -344,6 +344,7 @@ import { enqueueOutbox, enqueueOutboxOnce } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import {
   loadPlaceCardViewerFacts,
+  NO_PLACE_CARD_VIEWER_FACTS,
   pickPlaceCardRank,
 } from "../lib/place-card.ts";
 import {
@@ -1006,7 +1007,7 @@ export class PlaceActor
     const viewerId = ctx.viewerId;
     const facts =
       viewerId === null
-        ? { lists: [], isFavorite: false }
+        ? NO_PLACE_CARD_VIEWER_FACTS
         : await loadPlaceCardViewerFacts(this.db, place.id, viewerId);
     const photo = aggregate.photos.find((row) => row.storageFileId !== null);
     return {
@@ -1019,6 +1020,8 @@ export class PlaceActor
       rating: place.rating,
       ratingCount: place.reviewCount ?? 0,
       isFavorite: facts.isFavorite,
+      isVisited: facts.isVisited,
+      wantToTry: facts.wantToTry,
       ...pickPlaceCardRank(facts.lists, args.fromListId),
       location: { lat: place.location.lat, lng: place.location.lng },
     };

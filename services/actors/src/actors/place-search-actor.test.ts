@@ -220,6 +220,34 @@ describe.skipIf(skip)("PlaceSearchActor (§2.3)", () => {
       });
     });
 
+    it("matches a kind word by category, embedding or not (H5-90 / F-148)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedPlace(db, {
+          name: "Copper Lantern",
+          lng: -83,
+          lat: 40,
+          primaryCategory: "brewery",
+        });
+        await seedPlace(db, {
+          name: "Somewhere Else",
+          lng: -83,
+          lat: 40,
+          primaryCategory: "cafe",
+        });
+        const input: PlaceSearchInput = { query: "beer" };
+        const unconfigured: EmbedQuery = async () => {
+          throw new ConflictError("no embedding provider", "AI_UNCONFIGURED");
+        };
+        const hits = await newActor(input, db, viewer, unconfigured).all(
+          userCtx(viewer),
+          input,
+        );
+        expect(hits.map((h) => h.name)).toEqual(["Copper Lantern"]);
+        expect(at(hits, 0).categoryScore).toBeGreaterThan(0);
+      });
+    });
+
     it("still fails a request the name could not make right", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);

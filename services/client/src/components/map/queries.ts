@@ -345,6 +345,8 @@ export const PlaceCardQuery = graphql(
         rating
         ratingCount
         isFavorite
+        isVisited
+        wantToTry
         myBand
         yourRank {
           rank

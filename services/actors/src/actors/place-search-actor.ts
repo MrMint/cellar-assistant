@@ -99,6 +99,49 @@ import { ownUnsharedMatching } from "../lib/unshared-places.ts";
 import { toVectorLiteral } from "../lib/vectors.ts";
 import { embeddingUnavailable } from "./item-search-actor.ts";
 
+/**
+ * The map's kind words (Map board filters: Coffee, Food, Bar, Beer, Wine; the
+ * glyphs' tea), each to the categories it names (H5-90 / F-148). A query whose
+ * words include one matches those places by category even where the phrase
+ * cannot be embedded, so "coffee" finds the coffee shops whatever their names.
+ */
+const KIND_WORDS: Readonly<Record<string, readonly string[]>> = {
+  coffee: [
+    "coffee_shop",
+    "cafe",
+    "coffee_roastery",
+    "coffee_roaster",
+    "espresso_bar",
+  ],
+  cafe: ["cafe", "coffee_shop"],
+  tea: ["tea_house", "bubble_tea"],
+  food: ["restaurant", "food", "diner", "bistro", "brasserie", "deli"],
+  restaurant: ["restaurant", "bistro", "brasserie", "diner"],
+  bar: ["bar", "cocktail_bar", "pub", "lounge", "speakeasy", "sports_bar"],
+  pub: ["pub", "gastropub"],
+  cocktail: ["cocktail_bar"],
+  cocktails: ["cocktail_bar"],
+  beer: ["beer_bar", "brewery", "brewpub", "taproom", "beer_garden"],
+  brewery: ["brewery", "brewpub", "taproom"],
+  wine: ["wine_bar", "winery", "wine_tasting_room", "vineyard"],
+  winery: ["winery", "vineyard", "wine_tasting_room"],
+  sake: ["sake_bar", "izakaya"],
+  whiskey: ["whiskey_bar", "distillery"],
+  whisky: ["whiskey_bar", "distillery"],
+};
+
+/** A kind word's weight: a full, exact category match. */
+const KIND_WORD_SCORE = 1;
+
+/** The categories the query's kind words name, first word first, no repeats. */
+export const kindWordCategories = (query: string): string[] => {
+  const out = new Set<string>();
+  for (const word of query.toLowerCase().split(/[^a-z]+/)) {
+    for (const category of KIND_WORDS[word] ?? []) out.add(category);
+  }
+  return [...out];
+};
+
 /** `performSemanticSearch`'s adaptive cut, ported. */
 const RELATIVE_CUTOFF = 0.33;
 /** `combined_score > 0.05`, expressed on the 0–100 confidence scale. */
@@ -286,6 +329,9 @@ export class PlaceSearchActor
     matchedCategories: readonly string[];
     categoryScores: readonly number[];
   }> {
+    // H5-90 / F-148: a kind word ("coffee", "beer", "wine bar") names its
+    // categories outright, embedding or not, at the top weight.
+    const words = kindWordCategories(query);
     let vector: readonly number[];
     try {
       vector = await this.#embed(ctx, query);
@@ -300,7 +346,10 @@ export class PlaceSearchActor
           `places by name alone: ${String(error)}`,
       );
       this.doNotCache();
-      return { matchedCategories: [], categoryScores: [] };
+      return {
+        matchedCategories: words,
+        categoryScores: words.map(() => KIND_WORD_SCORE),
+      };
     }
     const literal = toVectorLiteral(vector);
     const matches = await searchCategoryVectors(this.db, {
@@ -312,7 +361,9 @@ export class PlaceSearchActor
     // Ported verbatim from `performSemanticSearch`: cosine distance → raw
     // similarity, squared to sharpen the decay, times the label-type weight,
     // keeping the best score per category.
-    const scores = new Map<string, number>();
+    const scores = new Map<string, number>(
+      words.map((category) => [category, KIND_WORD_SCORE]),
+    );
     for (const match of matches) {
       const distance = Number(match.distance);
       const rawSimilarity = Math.max(0, 1 - distance / 2);

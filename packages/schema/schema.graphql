@@ -5302,6 +5302,9 @@ type PlaceCard {
   categories: [String!]!
   id: ID!
   isFavorite: Boolean!
+
+  """The viewer has been here. Describes the viewer only."""
+  isVisited: Boolean!
   location: LngLat!
 
   """
@@ -5318,6 +5321,9 @@ type PlaceCard {
   primaryCategory: String
   rating: Float
   ratingCount: Int!
+
+  """The place is on the viewer's Want to try. Describes the viewer only."""
+  wantToTry: Boolean!
 
   """
   The list the viewer came from (`fromListId`), else their biggest place list holding this place (most entries, then most recently updated). Null when no list of theirs holds it.

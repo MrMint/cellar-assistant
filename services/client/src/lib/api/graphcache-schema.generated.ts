@@ -6828,6 +6828,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "isVisited",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
             name: "location",
             type: {
               kind: "NON_NULL",
@@ -6852,6 +6859,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "ratingCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "wantToTry",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
           },
           { name: "yourRank", type: { kind: "OBJECT", name: "PlaceCardRank" } },
         ],

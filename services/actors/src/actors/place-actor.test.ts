@@ -2290,6 +2290,8 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
         rating: null,
         ratingCount: 0,
         isFavorite: false,
+        isVisited: false,
+        wantToTry: false,
         myBand: null,
         yourRank: null,
         onListsCount: 0,
@@ -2378,7 +2380,13 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
       ]);
       await db
         .insert(userPlaceInteractions)
-        .values({ userId: other, placeId, isFavorite: true });
+        .values({
+          userId: other,
+          placeId,
+          isFavorite: true,
+          isVisited: true,
+          wantToVisit: true,
+        });
       const actor = await activate(newPlaceActor(placeId, db));
 
       const withNone = await actor.card(userCtx(viewer, "r"), {
@@ -2388,6 +2396,9 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
       expect(withNone.myBand).toBeNull();
       expect(withNone.onListsCount).toBe(0);
       expect(withNone.isFavorite).toBe(false);
+      // F-149: visited and want to try describe the viewer only.
+      expect(withNone.isVisited).toBe(false);
+      expect(withNone.wantToTry).toBe(false);
 
       const mine = await seedPlaceList(db, viewer, "Mine", [[placeId, 3]]);
       const withMine = await actor.card(userCtx(viewer, "r2"), {
@@ -2430,10 +2441,18 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
       ]);
       await db
         .insert(userPlaceInteractions)
-        .values({ userId: viewer, placeId, isFavorite: true });
+        .values({
+          userId: viewer,
+          placeId,
+          isFavorite: true,
+          isVisited: true,
+          wantToVisit: true,
+        });
       const actor = await activate(newPlaceActor(placeId, db));
       const card = await actor.card(userCtx(viewer, "r"), {});
       expect(card).toMatchObject({
+        isVisited: true,
+        wantToTry: true,
         photoFileId: file?.id,
         address: "1 Vine St",
         rating: 4.5,
