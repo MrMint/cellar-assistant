@@ -13,6 +13,7 @@ import {
 import { Add, Decrease, ICON_STROKE, MyLocation } from "@/components/app/icons";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
@@ -62,7 +63,7 @@ import {
 } from "../places/PlaceDetailsDrawer";
 import type { PlaceResult } from "../types";
 import { getDrawerOffset } from "../utils/layout";
-import { basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
+import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
@@ -674,7 +675,18 @@ export function MapLibreRenderer({
     [mapActions],
   );
 
-  const mapStyle = basemapStyle(mapCore.isDarkMode);
+  // F-146: offline, a look the map never drew online is the paper in that
+  // look, not the other look's last map under the app's chrome.
+  const online = useOnline();
+  const isDarkMode = mapCore.isDarkMode;
+  const [lastOnlineStyle, setLastOnlineStyle] = useState<string | null>(null);
+  useEffect(() => {
+    if (online) setLastOnlineStyle(basemapStyle(isDarkMode));
+  }, [online, isDarkMode]);
+  const mapStyle = useMemo(
+    () => basemapFor({ isDarkMode, online, lastOnline: lastOnlineStyle }),
+    [isDarkMode, online, lastOnlineStyle],
+  );
 
   // Location loading state
   if (!isLocationReady) {
@@ -685,7 +697,7 @@ export function MapLibreRenderer({
 
   const errorCard = mapUI.error ? (
     <MapErrorBanner message={mapUI.error} onDismiss={mapActions.clearError} />
-  ) : placesError ? (
+  ) : placesError && online ? (
     <MapErrorBanner message={placesError} />
   ) : null;
   const prePrompt =
