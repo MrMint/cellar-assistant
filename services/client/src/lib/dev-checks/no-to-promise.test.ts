@@ -87,6 +87,16 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "move payload does not carry it. Its answer is used once, inside that " +
       "move, and only when it is that move (`movedEditSeq`).",
   },
+  "item/ItemTierLists.tsx": {
+    calls: 1,
+    reason:
+      "After Remove from list (a submit-driven write behind the confirm's " +
+      "`removing` flag, so one at a time), one network-only read of the " +
+      "list's top edit names the removal's `seq` for its toast's Undo (D4 " +
+      "`expectedSeq`, F-198) — the remove payload does not carry it (H5-187). " +
+      "Its answer is used once, inside that removal, and only when it is " +
+      "that removal (`removedEditSeq`).",
+  },
   "home/AiJobWatcher.tsx": {
     calls: 1,
     reason:

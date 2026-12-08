@@ -40,6 +40,10 @@ const render = (node: ReactNode) =>
   renderToStaticMarkup(<Provider value={client}>{node}</Provider>);
 const noop = () => {};
 
+/** F-189: the head's title, light like every sheet title (`.sheet .t-title`). */
+const askTitleClass = (html: string): string =>
+  html.match(/<p[^>]*data-slot="ask-title"[^>]*class="([^"]*)"/)?.[1] ?? "";
+
 describe("Which one? (F-27, FI1-5)", () => {
   const html = render(
     <WhichOneSheet
@@ -62,6 +66,10 @@ describe("Which one? (F-27, FI1-5)", () => {
     expect(head.indexOf("<img")).toBeLessThan(head.indexOf("Which one?"));
     expect(html).toContain('data-hide-title="true"');
   });
+
+  test("the title is light, not bold (F-189)", () => {
+    expect(askTitleClass(html)).toContain("font-light");
+  });
 });
 
 describe("What is it? (F-29, FI1-18)", () => {
@@ -79,6 +87,10 @@ describe("What is it? (F-29, FI1-18)", () => {
     expect(html).toContain("Couldn’t tell from the label");
     const head = html.slice(html.indexOf('data-slot="ask-head"'));
     expect(head.indexOf("<img")).toBeLessThan(head.indexOf("What is it?"));
+  });
+
+  test("the title is light, not bold (F-189)", () => {
+    expect(askTitleClass(html)).toContain("font-light");
   });
 
   test("the board's kind order, ink glyphs", () => {

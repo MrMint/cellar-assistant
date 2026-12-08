@@ -126,6 +126,7 @@ import {
 } from "./adapter";
 import { type BoardParts, STATIC_BOARD_PARTS } from "./board-parts";
 import { BAND_LABELS, BANDS, entryNoun } from "./constants";
+import { undoToastOptions } from "./history";
 import type { TierListItemDisplay } from "./types";
 import { UnratedBandSheet } from "./UnratedBandSheet";
 
@@ -1312,6 +1313,8 @@ export function TierListView({
       call: { band: number; orderedIds: string[]; movedId: string },
       rollback: BandMap,
       toast: string | null,
+      /** The moved row's name, for the Undo's accessible name (FR-8). */
+      rowName = "",
     ) => {
       const result = await reorderBandAction(call, tierListId);
       if (!isMountedRef.current) return;
@@ -1333,7 +1336,10 @@ export function TierListView({
           id: TIER_LIST_EDIT_TOAST,
           ...(onUndoRef.current === undefined
             ? {}
-            : { undo: () => onUndoRef.current?.() }),
+            : {
+                undo: () => onUndoRef.current?.(),
+                ...undoToastOptions("moving", rowName),
+              }),
         });
       }
       router.refresh();
@@ -1445,6 +1451,7 @@ export function TierListView({
         crowned
           ? `New #1 · ${name}`
           : `Moved to #${next.rank} · ${BAND_LABELS[next.band]}`,
+        name,
       );
       movingRef.current = false;
     },
@@ -1481,7 +1488,10 @@ export function TierListView({
           id: TIER_LIST_EDIT_TOAST,
           ...(onUndoRef.current === undefined
             ? {}
-            : { undo: () => onUndoRef.current?.() }),
+            : {
+                undo: () => onUndoRef.current?.(),
+                ...undoToastOptions("removing", name),
+              }),
         });
         router.refresh();
       } else {

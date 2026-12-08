@@ -223,11 +223,19 @@ export async function FriendsSection({ viewerId }: { viewerId: string }) {
   );
 }
 
-/** Nearby, pre-read from the location cookie when there is one. */
-export async function NearbySectionServer() {
+/**
+ * Nearby, pre-read from the location cookie when there is one. Home draws it
+ * in both slots (F-182); each draws only when Near belongs there.
+ */
+export async function NearbySectionServer({
+  slot,
+}: {
+  slot: "at-place" | "after-open";
+}) {
   const { cachedLocation, initialPlaces } = await readNearby();
   return (
     <NearbySection
+      slot={slot}
       initialPlaces={initialPlaces}
       cachedLocation={cachedLocation}
     />

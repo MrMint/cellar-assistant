@@ -353,7 +353,8 @@ export function PlaceSuggestions({
                   onClick={() =>
                     void onAccept({ category }, `Tagged as ${label}`)
                   }
-                  className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ai/60 border-dashed px-3.5 t-cap font-medium text-ai outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:bg-ai/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100"
+                  // F-185: the dash at full ai, not ai/60 (3:1 in dark too).
+                  className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ai border-dashed px-3.5 t-cap font-medium text-ai outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:bg-ai/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100"
                 >
                   <Add
                     aria-hidden

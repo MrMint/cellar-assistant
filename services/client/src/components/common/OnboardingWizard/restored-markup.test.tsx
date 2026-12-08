@@ -185,6 +185,21 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     );
     assert.match(html, /value="081240050376"/);
   });
+
+  test("F-186: the Barcode field sits flush with the other fields", () => {
+    const html = render(
+      <OnboardingItemForm
+        type="BEER"
+        itemOnboardingId="o"
+        defaultValues={formDefaultsFromOnboarding("BEER", {})}
+        onCreated={noop}
+      />,
+    );
+    const tag = html.match(/<div[^>]*data-field="barcode"[^>]*>/)?.[0];
+    assert.ok(tag, "the Barcode field is drawn");
+    const classes = tag.match(/class="([^"]*)"/)?.[1] ?? "";
+    assert.doesNotMatch(classes, /\bpl-|\bborder-l/);
+  });
 });
 
 describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", () => {

@@ -564,6 +564,41 @@ describe("CaptureSurface offline (W1-2, FR-5)", () => {
   });
 });
 
+describe("To finish's Retake (F-178)", () => {
+  const REPLACES = "99999999-9999-4999-8999-999999999999";
+  const discards = () =>
+    sent
+      .filter((s) => s.operationName === "DiscardNeedsDetailsDraft")
+      .map((s) => s.variables.onboardingId);
+
+  test("the failed draft stays until a shot is sent, then goes once", async () => {
+    const token = photoHandoff.put(PHOTO);
+    await render(
+      <CaptureSurface
+        type="WINE"
+        mode="bottle"
+        photoToken={token}
+        replaces={REPLACES}
+      />,
+    );
+    await settle();
+    assert.deepEqual(discards(), [], "opening the camera drops nothing");
+    await click(button(/Read this label/));
+    await settle();
+    assert.deepEqual(discards(), [REPLACES]);
+  });
+
+  test("leaving the camera without a shot keeps the failed draft", async () => {
+    await render(
+      <CaptureSurface type="WINE" mode="bottle" replaces={REPLACES} />,
+    );
+    await settle();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    assert.deepEqual(discards(), []);
+  });
+});
+
 describe("a cellar's own add page (FI1-17)", () => {
   test("keeps the mode row; the bottle goes to that cellar, no picker", async () => {
     await render(

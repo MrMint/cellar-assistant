@@ -476,9 +476,11 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
+            {/* F-186: flush with the other fields (no left inset). */}
             <Field
+              data-field="barcode"
               data-disabled={busy || undefined}
-              className="gap-2 border-transparent border-l-2 pl-3 text-ink"
+              className="gap-2 text-ink"
             >
               <FieldLabel htmlFor={barcodeId}>Barcode</FieldLabel>
               <Input

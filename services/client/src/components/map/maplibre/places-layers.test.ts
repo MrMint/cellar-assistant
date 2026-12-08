@@ -5,9 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { mapPalette } from "./palette";
 import { parsePinImage, REJECTED_OPACITY } from "./pin-art";
-import { LABEL_FONT, placesLayers } from "./places-layers";
+import { LABEL_FONT, PLACES_LAYER_ORDER, placesLayers } from "./places-layers";
 import { evaluateStyle } from "./style-eval";
 import { PLACES_TILE_LAYERS, PLACES_TILE_SOURCE_ID } from "./tiles";
 
@@ -140,14 +141,19 @@ describe("a mark's picture (PLC-6, WALK-28, RA-9)", () => {
     assert.notEqual(sprite, other);
     // The text beside it is the name label, never the bare count.
     assert.equal(
-      String(evaluate(cluster.layout?.["text-field"], { id: "c", count: 28 })),
+      String(
+        evaluate(layers().clusterLabels.layout?.["text-field"], {
+          id: "c",
+          count: 28,
+        }),
+      ),
       "",
     );
   });
 
   test("a cluster is named for its best place, its rank and how many more (F-144)", () => {
     const label = (props: Props) =>
-      String(evaluate(layers().clusters.layout?.["text-field"], props));
+      String(evaluate(layers().clusterLabels.layout?.["text-field"], props));
     assert.equal(
       label({ id: "c", count: 13, name: "Saint Agnes", rank: 2, band: 5 }),
       "Saint Agnes\n#2 · +12 more",
@@ -156,13 +162,12 @@ describe("a mark's picture (PLC-6, WALK-28, RA-9)", () => {
       label({ id: "c", count: 9, name: "Corkscrew" }),
       "Corkscrew\n+8 more",
     );
-    assert.equal(layers().clusters.layout?.["text-optional"], true);
   });
 });
 
 describe("a mark's label (PLC-17)", () => {
   test("is the place's name only, whatever its review status", () => {
-    const label = layers().places.layout?.["text-field"];
+    const label = layers().placeLabels.layout?.["text-field"];
     for (const reviewStatus of ["approved", "pending", "rejected"]) {
       assert.equal(
         String(evaluate(label, { ...bar, reviewStatus })),
@@ -172,9 +177,64 @@ describe("a mark's label (PLC-17)", () => {
   });
 
   test("a mark is always drawn; only its name gives way", () => {
-    const layout = layers().places.layout ?? {};
-    assert.equal(layout["icon-allow-overlap"], true);
-    assert.equal(layout["text-optional"], true);
+    const all = layers();
+    for (const marks of [all.places, all.clusters]) {
+      const layout = marks.layout ?? {};
+      assert.equal(layout["icon-allow-overlap"], true, marks.id);
+      // In the collision index, so names collide against it.
+      assert.notEqual(layout["icon-ignore-placement"], true, marks.id);
+    }
+    for (const names of [all.placeLabels, all.clusterLabels]) {
+      const layout = names.layout ?? {};
+      assert.notEqual(layout["text-allow-overlap"], true, names.id);
+      assert.notEqual(layout["text-ignore-placement"], true, names.id);
+    }
+  });
+
+  test("F-179: the names are text-only layers, under every mark", () => {
+    const all = layers();
+    // A mark's layer draws no name, so no name is placed before a mark.
+    for (const marks of [all.places, all.clusters]) {
+      assert.equal(marks.layout?.["text-field"], undefined, marks.id);
+    }
+    for (const names of [all.placeLabels, all.clusterLabels]) {
+      assert.equal(names.layout?.["icon-image"], undefined, names.id);
+    }
+    // MapLibre places the top layer first: every mark sits above every name.
+    const at = (key: (typeof PLACES_LAYER_ORDER)[number]) =>
+      PLACES_LAYER_ORDER.indexOf(key);
+    for (const mark of ["clusters", "places", "wantBadges"] as const) {
+      assert.ok(at(mark) > at("placeLabels"), mark);
+      assert.ok(at(mark) > at("clusterLabels"), mark);
+    }
+    assert.deepEqual(
+      [...PLACES_LAYER_ORDER].sort(),
+      Object.keys(all).sort(),
+      "every layer is mounted",
+    );
+  });
+
+  test("F-179: a tap on a name opens the place it names; on a mark, the mark's", () => {
+    const all = layers();
+    // The name is a place's own feature: the click reads the same `id`.
+    assert.equal(all.placeLabels["source-layer"], PLACES_TILE_LAYERS.places);
+    assert.deepEqual(all.placeLabels.filter, all.places.filter);
+    assert.ok(
+      (INTERACTIVE_LAYER_IDS as readonly string[]).includes(all.placeLabels.id),
+    );
+    // Where a mark and a name meet, the mark is on top: the click's first
+    // feature is the mark (interactive layers are returned top-down).
+    assert.ok(
+      INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.PLACES) &&
+        PLACES_LAYER_ORDER.indexOf("places") >
+          PLACES_LAYER_ORDER.indexOf("placeLabels"),
+    );
+    // A cluster's name is not a target: its id is a grid cell, no place.
+    assert.ok(
+      !(INTERACTIVE_LAYER_IDS as readonly string[]).includes(
+        all.clusterLabels.id,
+      ),
+    );
   });
 
   test("a rejected place is dimmed (X27); a pending one is not", () => {

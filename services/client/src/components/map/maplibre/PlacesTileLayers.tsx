@@ -8,7 +8,7 @@ import type { MapBounds } from "../types";
 import type { MapPalette } from "./palette";
 import { type PinImage, parsePinImage, stylePinImages } from "./pin-art";
 import { drawPin, PIN_PIXEL_RATIO } from "./pin-draw";
-import { placesLayers } from "./places-layers";
+import { PLACES_LAYER_ORDER, placesLayers } from "./places-layers";
 import { type TileView, tileFeatureOf, tileViewIn } from "./tile-view";
 import {
   PLACES_TILE_LAYERS,
@@ -103,9 +103,13 @@ export function PlacesTileLayers({
     },
     [],
   );
+  // F-175: MapLibre 6 lays out a sprite only if it is there when the
+  // missing-image resolver returns; a `styleimagemissing` listener's
+  // `addImage` comes too late for that request, and it warns "could not be
+  // loaded" for every pin.
   useEffect(() => {
     if (!map) return;
-    const onMissing = ({ id }: { id: string }) => {
+    map.setMissingStyleImageResolver((id) => {
       const image = parsePinImage(id);
       if (!image || map.hasImage(id)) return;
       const photo =
@@ -116,10 +120,9 @@ export function PlacesTileLayers({
         pixelRatio: PIN_PIXEL_RATIO,
       });
       drawPhoto(map, id, image);
-    };
-    map.on("styleimagemissing", onMissing);
+    });
     return () => {
-      map.off("styleimagemissing", onMissing);
+      map.setMissingStyleImageResolver(null);
     };
   }, [map, drawPhoto]);
 
@@ -215,10 +218,10 @@ export function PlacesTileLayers({
 
   return (
     <Source key={sourceKey} id={PLACES_TILE_SOURCE_ID} {...source}>
-      <Layer {...layers.clusters} />
-      <Layer {...layers.selectedRing} />
-      <Layer {...layers.places} />
-      <Layer {...layers.wantBadges} />
+      {/* F-179: bottom to top, the names under every mark. */}
+      {PLACES_LAYER_ORDER.map((key) => (
+        <Layer key={key} {...layers[key]} />
+      ))}
     </Source>
   );
 }

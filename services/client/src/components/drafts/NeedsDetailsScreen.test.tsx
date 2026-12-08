@@ -368,11 +368,26 @@ const rowTitles = () =>
   [...document.querySelectorAll('[data-slot="draft-row"] .t-body')].map(
     (el) => el.textContent,
   );
-const screen = (cellar: { id: string; name: string } | null = null) => (
+const CELLARS = [
+  { id: "c-home", name: "Home Cellar" },
+  { id: "c-lake", name: "Lake House" },
+];
+/** The rosé answered No vintage, so nothing blocks it from landing. */
+const NV_DRAFTS = DRAFTS.map((draft) =>
+  draft.id === ROSE_ID
+    ? { ...draft, vintageAnswer: "NON_VINTAGE" as const }
+    : draft,
+) as unknown as typeof DRAFTS;
+const screen = (
+  cellar: { id: string; name: string } | null = null,
+  cellars: readonly { id: string; name: string }[] = [],
+  drafts: typeof DRAFTS = DRAFTS,
+) => (
   <NeedsDetailsScreen
     cellar={cellar}
-    count={DRAFTS.length}
-    drafts={DRAFTS}
+    cellars={cellars}
+    count={drafts.length}
+    drafts={drafts}
     endCursor={null}
     failed={false}
   />
@@ -408,25 +423,6 @@ describe("NeedsDetailsScreen", () => {
     sent.filter((s) =>
       /^(Save|Confirm|Discard)NeedsDetailsDraft$/.test(s.operationName),
     );
-  const typeInto = async (label: string, value: string) => {
-    const target = [
-      ...document.querySelectorAll<HTMLInputElement>(
-        '[data-slot="finish-one"] input',
-      ),
-    ].find(
-      (el) =>
-        document.querySelector(`label[for="${el.id}"]`)?.textContent === label,
-    );
-    assert.ok(target, `a ${label} input`);
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setter?.call(target, value);
-      target.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  };
 
   test("H-14, FI-6, W-5: each row says its reason and one verb; no field chips", async () => {
     await render(screen());
@@ -499,23 +495,19 @@ describe("NeedsDetailsScreen", () => {
       "Too blurry to read. Retake",
     ]);
 
-    // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar,
-    // and the failed read leaves the list. No sheet opens.
+    // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar.
+    // No sheet opens. F-178: nothing is dropped on the tap; the camera is
+    // told which draft the shot replaces, and drops it once a shot exists.
     const failedRow = document.querySelector(
       'li[data-kind="failed"] [data-slot="draft-row"]',
     );
     assert.equal(failedRow?.getAttribute("aria-haspopup"), null);
     await click(failedRow);
     await flush(10);
-    assert.deepEqual(pushed, ["/add?cellar=c-lake"]);
+    assert.deepEqual(pushed, [`/add?cellar=c-lake&replaces=${DRAFTS[1]?.id}`]);
     assert.equal(document.querySelector('[data-slot="resume-failed"]'), null);
-    assert.deepEqual(
-      sent
-        .filter((s) => s.operationName === "DiscardNeedsDetailsDraft")
-        .map((s) => s.variables.onboardingId),
-      [DRAFTS[1]?.id],
-    );
-    assert.equal(rowTitles().includes("Too blurry to read"), false);
+    assert.deepEqual(ops("DiscardNeedsDetailsDraft"), []);
+    assert.equal(rowTitles().includes("Too blurry to read"), true);
   });
 
   test("W1-4 (F-4): a What is it? row asks the kind first; the pick is saved, then the draft sheet opens as that kind", async () => {
@@ -683,34 +675,105 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual(rowTitles(), []);
   });
 
-  test("ADD-77: the draft sheet asks only what blocks landing, with Finish later and Add a bottle", async () => {
-    await render(screen());
-    await openDraft("Hillside Garnacha");
+  test("F-177 (Capture-Place resume): Adding to, Read from the label, Kind, Edit details; no form", async () => {
+    await render(screen(null, CELLARS));
+    await openDraft("Morning Field");
+    const sheet = document.querySelector('[data-slot="finish-one"]');
+    // RA-2: no form. Name, Style and Vintage live behind Edit details.
+    assert.equal(sheet?.querySelectorAll("input, select").length, 0);
+    assert.equal(button("No vintage"), undefined);
+    assert.equal(button("Back label"), undefined, "A-28: in the details form");
+    assert.equal(button("More fields"), undefined);
     const text = sheetText();
-    assert.match(text, /Style/);
-    assert.match(text, /Vintage/);
-    assert.doesNotMatch(text, /Strength|Winery|left/);
+    assert.match(text, /New coffee/);
+    assert.match(text, /Read from the label/);
+    assert.equal(
+      document
+        .querySelector('[data-slot="draft-into"]')
+        ?.getAttribute("aria-label"),
+      "Adding to Home Cellar, change",
+    );
+    const kinds = [
+      ...document.querySelectorAll('[role="group"][aria-label="Kind"] button'),
+    ];
+    assert.deepEqual(
+      kinds.map((b) => b.textContent),
+      ["Beer", "Wine", "Spirit", "Coffee", "Tea", "Sake"],
+    );
+    assert.deepEqual(
+      kinds
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.textContent),
+      ["Coffee"],
+    );
+    const edit = [...document.querySelectorAll("a")].find(
+      (a) => a.textContent?.trim() === "Edit details",
+    );
+    assert.equal(
+      edit?.getAttribute("href"),
+      `/add?draft=${COFFEE_ID}&type=COFFEE`,
+    );
     assert.ok(button("Finish later"));
-    assert.ok(button("Add a bottle"));
-    assert.equal(button("Save"), undefined);
-    assert.equal(button("Not now"), undefined);
-    // Danger is text and outline (ADD-77).
+    assert.ok(button("Add a bag"));
+    // H5-102 / A150: Delete draft stays; danger is text and outline.
     assert.match(button("Delete draft")?.className ?? "", /border-danger/);
   });
 
-  test("ADD-70: a name read but not confirmed: New coffee, Check this, and Add a bag", async () => {
-    await render(screen());
+  test("F-177: a Kind chip writes the kind at once, and the sheet stays open as that kind", async () => {
+    await render(screen(null, CELLARS));
     await openDraft("Morning Field");
-    const text = sheetText();
-    assert.match(text, /New coffee/);
-    assert.match(text, /Check this/);
-    assert.ok(button("Add a bag"));
+    await click(
+      [
+        ...document.querySelectorAll(
+          '[role="group"][aria-label="Kind"] button',
+        ),
+      ].find((b) => b.textContent === "Beer"),
+    );
+    await flush(20);
+    const saves = ops("SaveNeedsDetailsDraft");
+    assert.equal(saves.length, 1);
+    const input = saves[0]?.variables.input as {
+      onboardingId: string;
+      itemType: string;
+      cellarId: string;
+    };
+    assert.equal(input.onboardingId, COFFEE_ID);
+    assert.equal(input.itemType, "BEER");
+    assert.equal(input.cellarId, "c-home");
+    assert.ok(button("Add a bottle"));
+    assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
+  });
+
+  test("F-177: Adding to moves the draft to the cellar picked, and says so", async () => {
+    await render(screen(null, CELLARS));
+    await openDraft("Morning Field");
+    await click(document.querySelector('[data-slot="draft-into"]'));
+    await flush(10);
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find(
+        (o) => o.textContent === "Lake House",
+      ),
+    );
+    await flush(20);
+    const saves = ops("SaveNeedsDetailsDraft");
+    assert.equal(saves.length, 1);
+    const input = saves[0]?.variables.input as {
+      cellarId: string;
+      itemType?: string;
+    };
+    assert.equal(input.cellarId, "c-lake");
+    assert.equal(input.itemType, undefined, "the kind is left as it is");
+    assert.equal(
+      document
+        .querySelector('[data-slot="draft-into"]')
+        ?.getAttribute("aria-label"),
+      "Adding to Lake House, change",
+    );
   });
 
   test("Add a bottle files nothing until Undo runs out, then confirms the draft's own id, no cellar", async () => {
-    await render(screen({ id: "c-other", name: "Elsewhere" }));
+    await render(screen({ id: "c-other", name: "Elsewhere" }, [], NV_DRAFTS));
     await openDraft("Dockside Rosé");
-    await click(button("No vintage"));
     await click(button("Add a bottle"));
     await flush(10);
     assert.deepEqual(rowTitles(), ["Hillside Garnacha", "Morning Field"]);
@@ -731,9 +794,8 @@ describe("NeedsDetailsScreen", () => {
   });
 
   test("Undo of an add puts the row back where it was and writes nothing", async () => {
-    await render(screen());
+    await render(screen(null, [], NV_DRAFTS));
     await openDraft("Dockside Rosé");
-    await click(button("No vintage"));
     await click(button("Add a bottle"));
     await flush(10);
     await act(async () => toasts.at(-1)?.undo?.());
@@ -757,21 +819,37 @@ describe("NeedsDetailsScreen", () => {
     assert.match(
       document.querySelector('[data-slot="finish-one"] [role="alert"]')
         ?.textContent ?? "",
-      /Pick a style/,
+      /Pick a style in Edit details/,
     );
     assert.equal(rowTitles().length, 3);
     assert.equal(writes().length, 0);
   });
 
-  test("a blank name turns Add off", async () => {
-    await render(screen());
-    await openDraft("Morning Field");
-    await typeInto("Name", "");
+  test("a draft with no name has Add off, and says where to name it", async () => {
+    await render(
+      screen(
+        null,
+        [],
+        [
+          {
+            ...DRAFTS[2],
+            displayName: null,
+            draftFields: { attributes: { roastLevel: "MEDIUM" } },
+          } as (typeof DRAFTS)[number],
+        ],
+      ),
+    );
+    await click(document.querySelector('[data-slot="draft-row"]'));
     const add = button("Add a bag");
     assert.equal(add?.getAttribute("aria-disabled"), "true");
     await click(add);
     await flush(10);
-    assert.equal(rowTitles().length, 3);
+    assert.match(
+      document.querySelector('[data-slot="finish-one"] [role="alert"]')
+        ?.textContent ?? "",
+      /Give it a name in Edit details/,
+    );
+    assert.equal(rowTitles().length, 1);
     assert.equal(toasts.length, 0);
   });
 
@@ -791,52 +869,35 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(confirms[0]?.variables.onboardingId, COFFEE_ID);
   });
 
-  test("Finish later keeps what was typed on the draft's own cellar, and the row keeps its place (W-8)", async () => {
-    await render(screen({ id: "c-other", name: "Elsewhere" }));
-    await openDraft("Morning Field");
-    await typeInto("Name", "Morning Field Washed");
-    await click(button("Finish later"));
-    await flush(20);
-    const saves = ops("SaveNeedsDetailsDraft");
-    assert.equal(saves.length, 1);
-    const input = saves[0]?.variables.input as {
-      onboardingId: string;
-      cellarId: string;
-    };
-    assert.equal(input.onboardingId, COFFEE_ID);
-    assert.equal(input.cellarId, "c-home");
-    assert.equal(toasts.at(-1)?.message, "Kept in To finish");
-    assert.deepEqual(rowTitles(), [
-      "Hillside Garnacha",
-      "Dockside Rosé",
-      "Morning Field Washed",
-    ]);
-    assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
-  });
-
-  test("Finish later with nothing typed sends nothing", async () => {
+  test("Finish later keeps the draft as it is: nothing sent, and the row keeps its place (W-8)", async () => {
     await render(screen());
-    await openDraft("Hillside Garnacha");
+    await openDraft("Morning Field");
     await click(button("Finish later"));
     await flush(10);
     assert.equal(writes().length, 0);
     assert.equal(toasts.length, 0);
+    assert.deepEqual(rowTitles(), [
+      "Hillside Garnacha",
+      "Dockside Rosé",
+      "Morning Field",
+    ]);
   });
 
   test("a draft that is not yours (not found) is refused and stays listed", async () => {
     saveAnswer = "not-found";
-    await render(screen());
+    await render(screen(null, CELLARS));
     await openDraft("Morning Field");
-    await typeInto("Name", "Someone else's");
-    await click(button("Finish later"));
-    await flush(20);
-    assert.match(
-      document.querySelector('[data-slot="finish-one"] [role="alert"]')
-        ?.textContent ?? "",
-      /Not saved/,
+    await click(
+      [
+        ...document.querySelectorAll(
+          '[role="group"][aria-label="Kind"] button',
+        ),
+      ].find((b) => b.textContent === "Tea"),
     );
+    await flush(20);
+    assert.equal(toasts.at(-1)?.message, "Not saved. Try again.");
     assert.equal(rowTitles().length, 3);
-    assert.equal(toasts.length, 0);
+    assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
   });
 
   test("leaving the page files an added draft whose Undo has not run out", async () => {

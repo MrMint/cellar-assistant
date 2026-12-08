@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { useQuery } from "urql";
+import { useClient, useQuery } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -11,6 +11,8 @@ import {
   planBandChange,
   planRemove,
 } from "@/components/map/places/place-entry-edit";
+import { removedEditSeq } from "@/components/pour/pour-plan";
+import { PourTierListHistoryQuery } from "@/components/pour/queries";
 import { useTierListActions } from "@/components/tier-list/actions";
 import { bandMapOf, rankOf } from "@/components/tier-list/adapter";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
@@ -243,8 +245,9 @@ function RankRow({
     query: ListRanksQuery,
     variables: { id: list.id },
   });
-  const { reorderBandAction, removeItemFromTierListAction } =
+  const { reorderBandAction, removeItemFromTierListAction, undoAction } =
     useTierListActions();
+  const client = useClient();
 
   const read = unwrapResult(data?.tierList, "TierList");
   const rows = read.ok ? read.data.items.edges.map((edge) => edge.node) : [];
@@ -286,7 +289,53 @@ function RankRow({
       return;
     }
     setMode(null);
-    notify(`Removed from ${list.name}`);
+    // F-198 (Cellars-Pour `band-removed`): "Removed from Wine shelf · Undo".
+    // The removal's payload carries no `seq`, so read the list's top edit and
+    // offer Undo only when it is this removal (D4: an Undo names its edit).
+    const seq = removedEditSeq(await topEdit(), entityId);
+    notify(`Removed from ${list.name}`, {
+      ...(seq === null
+        ? {}
+        : {
+            undo: () => void undoRemoval(seq),
+            actionAriaLabel: `Undo removing ${subject} from ${list.name}`,
+          }),
+    });
+    refreshAfterWrite();
+  };
+
+  /** The row's item or place id: what the list's history names. */
+  const entityId = (() => {
+    const row = rows.find((candidate) => candidate.id === entry.id);
+    return row?.item?.id ?? row?.place?.id ?? "";
+  })();
+
+  const topEdit = async () => {
+    const history = unwrapResult(
+      (
+        await client
+          .query(
+            PourTierListHistoryQuery,
+            { tierListId: list.id },
+            { requestPolicy: "network-only" },
+          )
+          .toPromise()
+      ).data?.tierList,
+      "TierList",
+    );
+    return history.ok ? history.data.editHistory?.undo : null;
+  };
+
+  const undoRemoval = async (seq: number) => {
+    const undone = await undoAction(list.id, seq);
+    if (!undone.success) {
+      notify("Couldn’t undo that removal", {
+        tone: "error",
+        description: undone.error,
+      });
+      return;
+    }
+    reexecute({ requestPolicy: "network-only" });
     refreshAfterWrite();
   };
 
