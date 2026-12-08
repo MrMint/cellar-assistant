@@ -246,77 +246,43 @@ describe("ContinueSection", () => {
     assert.match(html, /href="\/cellars\/c1\/wines\/old"/);
   });
 
-  test("Rate the n counts the open bottles without the owner's rating, and goes to the first", () => {
+  test("no Rate the n and no Drink soon: Home draws no one-tap write (F-34, RA-18(4))", () => {
     const html = render(
       <ContinueSection
-        bottles={[
-          { ...bottle("rated", null, 1), rating: 4 },
-          bottle("u1", null, 1),
-          bottle("u2", null, 1),
-        ]}
-        serverNow={NOW}
-      />,
-    );
-    assert.match(text(html), /Rate the 2/);
-    assert.match(
-      html,
-      /href="\/cellars\/c1\/wines\/u1"[^>]*>[\s\S]*?Rate the 2/,
-    );
-    const none = render(
-      <ContinueSection
-        bottles={[{ ...bottle("rated", null, 1), rating: 4 }]}
-        serverNow={NOW}
-      />,
-    );
-    assert.doesNotMatch(text(none), /Rate the/);
-  });
-
-  test("Drink soon: sealed rows only, each with a 44 Open, four then Show more", () => {
-    const sealedRow = (id: string) => ({
-      id,
-      cellarId: "c1",
-      href: `/cellars/c1/beers/${id}`,
-      type: "BEER" as const,
-      title: `Hazy ${id}`,
-      name: `Hazy ${id}`,
-      photoUrl: null,
-      placeholder: null,
-      past: true,
-      line: "Sealed · ended Jan 2026",
-      typical: "Typical for IPA",
-    });
-    const html = render(
-      <ContinueSection
-        bottles={[bottle("a", "RED", 6)]}
-        sealed={["s1", "s2", "s3", "s4", "s5"].map(sealedRow)}
+        bottles={[bottle("u1", "RED", 6), bottle("u2", null, 1)]}
         serverNow={NOW}
       />,
     );
     const words = text(html);
-    assert.match(words, /Drink soon 5/, "the rows Show more reaches");
-    assert.match(words, /Sealed · ended Jan 2026/);
-    assert.match(words, /Typical for IPA/);
-    assert.equal(html.match(/data-kind="drink-soon-sealed"/g)?.length, 4);
-    assert.match(words, /Show more · 1/);
-    const open = html.match(/<button[^>]*aria-label="Open Hazy s1"[^>]*>/)?.[0];
-    assert.ok(open !== undefined);
-    assert.match(open, /h-11/, "Open is 44 tall (KIT § 2 buttons)");
-    // The opened bottle is in the rail, never a Drink soon row.
-    assert.doesNotMatch(html, /aria-label="Open Wine a"/);
+    assert.doesNotMatch(words, /Rate the|Rate it|Drink soon|Show more/);
+    // The tiles' hearts are the only buttons; nothing opens a bottle.
+    assert.doesNotMatch(html, /aria-label="Open [^"]*"/);
+    for (const label of html.match(/<button[^>]*aria-label="[^"]*"/g) ?? []) {
+      assert.match(label, /favorites/, label);
+    }
+  });
 
-    // Nothing open: no rail, but the sealed rows still draw.
-    const only = render(
+  test("the Open head has See all: the one cellar's open bottles, else Cellars (F-38)", () => {
+    const one = render(
+      <ContinueSection bottles={[bottle("a", null, 1)]} serverNow={NOW} />,
+    );
+    assert.match(
+      one,
+      /<a[^>]*href="\/cellars\/c1\/items\?open=1"[^>]*aria-label="See all open items"|<a[^>]*aria-label="See all open items"[^>]*href="\/cellars\/c1\/items\?open=1"/,
+    );
+    const two = render(
       <ContinueSection
-        bottles={[]}
-        sealed={[sealedRow("s1")]}
+        bottles={[
+          bottle("a", null, 1),
+          { ...bottle("b", null, 1), cellarId: "c2" },
+        ]}
         serverNow={NOW}
       />,
     );
-    assert.doesNotMatch(
-      html.length > 0 ? text(only) : "",
-      /Past its best|Rate the/,
+    assert.match(
+      two,
+      /href="\/cellars"[^>]*>See all|href="\/cellars"[^>]*aria-label="See all open items"/,
     );
-    assert.match(text(only), /Drink soon/);
   });
 
   test("an Open tile carries the heart, pressed when a favorite (HOM-55)", () => {
