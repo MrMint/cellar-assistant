@@ -211,7 +211,8 @@ describe("ItemPageView (X09: one item page)", () => {
   test("taste header: You · Friends · Everyone, words where there is no number", () => {
     const header = html.slice(html.indexOf('data-testid="taste-header"'));
     assert.match(header, /aria-label="You: Rate it"/);
-    assert.match(header, /aria-label="Friends: No friends&#x27; ratings"/);
+    // F-121 (FI2-14, FR-12): no "Friends –" when no friend has rated it.
+    assert.doesNotMatch(header.slice(0, header.indexOf("</nav>")), /Friends/);
     assert.match(header, /aria-label="Everyone: No ratings yet"/);
     assert.match(header, /href="#your-review"/);
     // Grounded numbers only: never a percentage.
@@ -251,6 +252,10 @@ describe("ItemPageView (X09: one item page)", () => {
     const from = rated.indexOf('data-testid="taste-header"');
     const you = rated.slice(from, rated.indexOf("</a>", from));
     assert.match(you, /Your rating.*<time dateTime="2026-11-03T12:00:00Z">/s);
+    // F-118 (W2-8): the dot is its own spaced span, not a leading space
+    // the inline-flex link collapses into "Your rating· Nov 3".
+    assert.match(you, /Your rating<span aria-hidden="true" class="mx-1[^"]*">·<\/span>/s);
+    assert.doesNotMatch(you, /> · </);
   });
 
   test("fact sheet: every recorded attribute as a row, then the notes", () => {
