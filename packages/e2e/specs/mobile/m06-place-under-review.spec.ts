@@ -11,12 +11,12 @@ import { Gql } from "../../fixtures/test.ts";
  * through the states D28 defines:
  *
  *  1. **Saved at once, under review.** The form says only you can see it; the
- *     place page carries "Under review" with Edit and Delete.
+ *     place page carries "Under review" with Edit; Delete is in ⋯ (L1-10).
  *  2. **Nobody else can see it — not even that it exists.** The second test
  *     account asks for it by id and gets the same `NotFoundError` an id that
  *     names nothing gets, and a street-level `mapBrowse` around it does not
  *     contain it.
- *  3. **Rejected: the reason, then Edit & resubmit.** The edit screen opens on
+ *  3. **Rejected: the reason, then Fix it.** The edit screen opens on
  *     the place's own values with the reason on top; saving sends it for
  *     review again.
  *  4. **Delete** removes it, with a confirm sheet.
@@ -129,10 +129,9 @@ test("a new place is saved at once, and only its creator can see it", async ({
   const panel = page.getByTestId("place-review-panel");
   await expect(panel.getByText("Under review")).toBeVisible();
   await expect(
-    panel.getByText("Only you can see it until it's been checked"),
+    panel.getByText("Only you see it until it’s checked."),
   ).toBeVisible();
   await expect(panel.getByRole("link", { name: "Edit" })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Delete" })).toBeVisible();
   expect(noise.pageErrors, "the place page threw").toEqual([]);
 });
 
@@ -186,7 +185,7 @@ test("to anyone else it does not exist — by id, and on the map", async () => {
   }
 });
 
-test("rejected: the reason, then Edit & resubmit sends it back for review", async ({
+test("rejected: the reason, then Fix it sends it back for review", async ({
   page,
   noise,
 }) => {
@@ -201,7 +200,7 @@ test("rejected: the reason, then Edit & resubmit sends it back for review", asyn
   });
   await expect(panel.getByText(/Looks like a private home\./)).toBeVisible();
 
-  await panel.getByRole("link", { name: "Edit & resubmit" }).click();
+  await panel.getByRole("link", { name: "Fix it" }).click();
   await expect(page).toHaveURL(new RegExp(`/places/${placeId}/edit$`));
   await expect(page.getByTestId("edit-rejection-reason")).toContainText(
     "Looks like a private home.",
@@ -239,8 +238,8 @@ test("rejected: the reason, then Edit & resubmit sends it back for review", asyn
 test("delete removes it, after a confirm", async ({ page, noise }) => {
   test.skip(placeId === undefined, "no place was created");
   await page.goto(`/places/${placeId}`);
-  const panel = page.getByTestId("place-review-panel");
-  await panel.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "More actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete place" }).click();
 
   const sheet = page.getByRole("alertdialog");
   await expect(sheet.getByText(`Delete ${placeName}?`)).toBeVisible();

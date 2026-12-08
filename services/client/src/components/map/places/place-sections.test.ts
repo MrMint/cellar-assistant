@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ownListEntries } from "./own-list-entries";
+import { ownListEntries, reportedFirst } from "./own-list-entries";
 import {
   directionsTarget,
   hoursLines,
   type PlaceListEntry,
   type PlaceWhere,
+  placePrimary,
+  rankLine,
 } from "./PlaceSections";
+import { formatCategoryName, metersBetween } from "./place-utils";
 
 const place = (extra: Partial<PlaceWhere> = {}): PlaceWhere => ({
   id: "p1",
@@ -100,5 +103,88 @@ describe("ownListEntries (CC-3)", () => {
   test("shows nothing while the viewer or an owner is unknown", () => {
     assert.deepEqual(ownListEntries(entries, owners, null), []);
     assert.deepEqual(ownListEntries(entries, new Map(), "u-me"), []);
+  });
+});
+
+describe("place types through label() (PLC-32, RA-5)", () => {
+  test("sentence case, not Title Case", () => {
+    assert.equal(formatCategoryName("cocktail_bar"), "Cocktail bar");
+    assert.equal(formatCategoryName("wine_bar"), "Wine bar");
+    assert.equal(formatCategoryName("liquor_store"), "Liquor store");
+  });
+
+  test("the kit's own words win", () => {
+    assert.equal(formatCategoryName("cafe"), "Café");
+    assert.equal(formatCategoryName("coffee_shop"), "Coffee shop");
+    assert.equal(formatCategoryName("eat_and_drink"), "Food and drink");
+    assert.equal(formatCategoryName("smoothie_juice_bar"), "Juice bar");
+  });
+});
+
+describe("the place's one solid button (D10)", () => {
+  const base = {
+    ranked: false,
+    closed: false,
+    distanceMeters: 500,
+    review: "APPROVED" as const,
+  };
+
+  test("not ranked: Add to a list, even closed", () => {
+    assert.equal(placePrimary(base), "add");
+    assert.equal(placePrimary({ ...base, closed: true }), "add");
+  });
+
+  test("ranked: Directions from 50 m out, none nearer, none when closed", () => {
+    assert.equal(placePrimary({ ...base, ranked: true }), "directions");
+    assert.equal(
+      placePrimary({ ...base, ranked: true, distanceMeters: 49 }),
+      null,
+    );
+    assert.equal(
+      placePrimary({ ...base, ranked: true, distanceMeters: null }),
+      "directions",
+    );
+    assert.equal(placePrimary({ ...base, ranked: true, closed: true }), null);
+  });
+
+  test("yours: Directions under review, Fix it when not approved", () => {
+    assert.equal(placePrimary({ ...base, review: "PENDING" }), "directions");
+    assert.equal(placePrimary({ ...base, review: "REJECTED" }), "fix");
+  });
+});
+
+describe("Your rank names its list (O-2)", () => {
+  test("of the list's count, then the list", () => {
+    assert.equal(
+      rankLine({ of: 113, listName: "Every place I've been, ranked" }),
+      "of 113 · Every place I've been, ranked",
+    );
+  });
+
+  const entry = (id: string, listId: string): PlaceListEntry => ({
+    id,
+    band: 4,
+    tier_list: { id: listId, name: listId },
+  });
+
+  test("the reported list's entry comes first, so the band sheet edits it", () => {
+    const own = [entry("e1", "l1"), entry("e2", "l2"), entry("e3", "l3")];
+    assert.deepEqual(
+      reportedFirst(own, "l2").map((row) => row.id),
+      ["e2", "e1", "e3"],
+    );
+    assert.equal(reportedFirst(own, "l1"), own);
+    assert.equal(reportedFirst(own, null), own);
+    // A list that is not the viewer's own never reorders anything.
+    assert.equal(reportedFirst(own, "theirs"), own);
+  });
+});
+
+describe("metersBetween (PLC-31's distance)", () => {
+  test("about 111 km per degree of latitude; zero to itself", () => {
+    const here = { latitude: 43.07, longitude: -89.4 };
+    assert.equal(metersBetween(here, here), 0);
+    const north = metersBetween(here, { latitude: 44.07, longitude: -89.4 });
+    assert.ok(Math.abs(north - 111_195) < 200, String(north));
   });
 });

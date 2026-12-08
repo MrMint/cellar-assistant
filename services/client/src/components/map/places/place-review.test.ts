@@ -6,7 +6,6 @@ import {
   REVIEW_POLL_LIMIT_MS,
   reviewBadge,
   reviewExplanation,
-  reviewPinLabel,
   reviewVerdictNotice,
   shouldPollReview,
   visibleSuggestions,
@@ -30,10 +29,9 @@ describe("review status (X27 / D28)", () => {
     }
   });
 
-  test("a shared place carries no badge and no pin label", () => {
+  test("a shared place carries no badge", () => {
     assert.equal(reviewBadge("APPROVED"), null);
     assert.equal(reviewBadge(null), null);
-    assert.equal(reviewPinLabel("APPROVED"), null);
   });
 
   test("pending and rejected say so in words, and say who can see them", () => {
@@ -45,19 +43,21 @@ describe("review status (X27 / D28)", () => {
     assert.equal(rejected?.label, "Not approved");
     assert.equal(rejected?.tone, "rejected");
     assert.match(rejected?.description ?? "", /only you/i);
-    assert.equal(reviewPinLabel("PENDING"), "Under review");
   });
 
-  test("a rejection explains itself with the reviewer's reason, or a plain fallback", () => {
-    assert.match(
+  test("a rejection is the reviewer's short reason alone, or a plain fallback (PLC-43)", () => {
+    assert.equal(
       reviewExplanation("REJECTED", "Looks like a private residence."),
-      /^Looks like a private residence\. Only you can see it\./,
+      "Looks like a private residence.",
     );
-    assert.match(
+    assert.equal(
       reviewExplanation("REJECTED", "   "),
-      /^This place couldn't be confirmed/,
+      "We couldn’t confirm this place.",
     );
-    assert.match(reviewExplanation("PENDING", null), /Only you can see it/);
+    assert.equal(
+      reviewExplanation("PENDING", null),
+      "Only you see it until it’s checked.",
+    );
   });
 });
 

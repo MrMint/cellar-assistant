@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Page } from "@/components/app/Page";
 import { MenuScanResults } from "@/components/map/scanning/MenuScanResults";
 import { MenuLineSkeleton } from "@/components/map/scanning/ScanSteps";
 
@@ -26,7 +27,15 @@ export default async function ScanDetailsPage({
   }
 
   return (
-    <Suspense fallback={<MenuLineSkeleton />}>
+    <Suspense
+      fallback={
+        // Inside Page, as the loaded page is, so the skeleton keeps the
+        // page's column and gutter (PLC-46).
+        <Page data-slot="scan-skeleton">
+          <MenuLineSkeleton />
+        </Page>
+      }
+    >
       <MenuScanResults scanId={scanId} />
     </Suspense>
   );
