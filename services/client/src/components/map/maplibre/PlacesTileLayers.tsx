@@ -103,9 +103,13 @@ export function PlacesTileLayers({
     },
     [],
   );
+  // F-175: MapLibre 6 lays out a sprite only if it is there when the
+  // missing-image resolver returns; a `styleimagemissing` listener's
+  // `addImage` comes too late for that request, and it warns "could not be
+  // loaded" for every pin.
   useEffect(() => {
     if (!map) return;
-    const onMissing = ({ id }: { id: string }) => {
+    map.setMissingStyleImageResolver((id) => {
       const image = parsePinImage(id);
       if (!image || map.hasImage(id)) return;
       const photo =
@@ -116,10 +120,9 @@ export function PlacesTileLayers({
         pixelRatio: PIN_PIXEL_RATIO,
       });
       drawPhoto(map, id, image);
-    };
-    map.on("styleimagemissing", onMissing);
+    });
     return () => {
-      map.off("styleimagemissing", onMissing);
+      map.setMissingStyleImageResolver(null);
     };
   }, [map, drawPhoto]);
 
