@@ -389,6 +389,7 @@ export const CellarItemPageQuery = graphql(
           percentageRemaining
           createdAt
           location
+          sealedHere
           displayImageId
           displayImage {
             __typename

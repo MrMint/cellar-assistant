@@ -129,6 +129,8 @@ export async function CellarItemPage({
         createdAt: (bottle.createdAt as string | null) ?? null,
         location: bottle.location ?? null,
         isOwner: isCellarOwner(cellar, viewerId),
+        // F-208: a visitor's card counts the sealed ones ("2 sealed").
+        sealedHere: bottle.sealedHere,
         // F-199: a visitor's card names whose cellar it is.
         owner:
           cellar.createdBy == null

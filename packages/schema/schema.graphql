@@ -1460,6 +1460,11 @@ type CellarItem {
 
   """ISO 4217, upper case. Set exactly when `priceAmount` is."""
   priceCurrency: String
+
+  """
+  F-208 (Cellars-Pour `visitor`): how many live, sealed bottles of this bottle's item its cellar holds — the card's "N sealed". Gated on the cellar as `Cellar.item` is, so a visitor who may see the cellar sees the count. One `CellarActor.bottlesOf` per cellar on the page.
+  """
+  sealedHere: Int!
   sourceMenuItemId: ID
   sourcePlaceId: ID
   sourceType: CellarItemSource
