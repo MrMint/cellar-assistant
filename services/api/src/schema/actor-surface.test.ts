@@ -91,6 +91,10 @@ const PROJECT: Project = loadProject(
  * to expose, and those say so.
  */
 const NO_SURFACE: Readonly<Record<string, string>> = {
+  // until api lands classifyCapturePhoto (H-2)
+  CapturePhotoActor:
+    "decisions D.3's photo router; `api` adds `classifyCapturePhoto` " +
+    "(HANDOFFS H-2) and deletes this entry.",
   OutboxActor:
     "§2.7 infrastructure. Nothing invokes it; the keep-alive its registry " +
     "entry declares, armed by the actors' boot(), runs it. A field to " +
