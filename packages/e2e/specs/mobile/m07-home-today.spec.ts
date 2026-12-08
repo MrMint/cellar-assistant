@@ -287,12 +287,8 @@ test("Drink soon lives on Cellars: a sealed bottle whose own date is close links
   // panel and its See all page, where each row is a link to the bottle and
   // takes no action (RA-17 (8)).
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { level: 1 }),
-  ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Drink soon" })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Drink soon" })).toHaveCount(0);
 
   await page.goto("/cellars/drink-soon");
   const rows = page.locator('[data-kind="drink-soon"]');

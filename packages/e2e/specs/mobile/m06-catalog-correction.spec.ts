@@ -40,9 +40,7 @@ test("Edit details' Maker row opens the Maker sheet, its search in reach", async
   // FR-12 / FI2-17 (fix-itemedit #907): the maker is changed from Edit
   // details' Maker row, not a "Wrong maker?" row on the item page.
   await page.goto(`/wines/${wineId}/edit`);
-  const change = visibleOnly(
-    page.locator('[data-slot="maker-field"]'),
-  ).first();
+  const change = visibleOnly(page.locator('[data-slot="maker-field"]')).first();
   await change.scrollIntoViewIfNeeded();
   const trigger = await edgesOf(change);
   expect(trigger.bottom - trigger.top).toBeGreaterThanOrEqual(44);

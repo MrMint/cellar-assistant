@@ -239,7 +239,10 @@ test("delete removes it, after a confirm", async ({ page, noise }) => {
   test.skip(placeId === undefined, "no place was created");
   await page.goto(`/places/${placeId}`);
   // The ⋯ is named for the place: "More for {name}" (H5-86, fix-place #899).
-  await page.getByRole("button", { name: /^More for / }).first().click();
+  await page
+    .getByRole("button", { name: /^More for / })
+    .first()
+    .click();
   // On a phone the AppBar's ⋯ is an action sheet of buttons (KIT, outlines
   // #868), not a dropdown of menu items.
   await page
