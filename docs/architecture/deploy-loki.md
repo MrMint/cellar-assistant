@@ -1329,7 +1329,7 @@ Stated plainly, because the difference matters when something fails at 2am.
 
 `otel-lgtm` is Grafana, Loki, Prometheus, Tempo, Pyroscope and an OpenTelemetry
 collector in one container. Both compose files pin it to
-`grafana/otel-lgtm:0.41.1` (Grafana 13.3.1, Loki 3.7.10, Prometheus 3.16.0,
+`grafana/otel-lgtm:0.42.0` (Grafana 13.3.2, Loki 3.7.11, Prometheus 3.16.0,
 Tempo 3.1.1); `OTEL_LGTM_IMAGE` in `infra/.env.prod` still overrides it, with
 the caveat in §9.5.
 
