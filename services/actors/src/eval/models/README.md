@@ -342,6 +342,35 @@ $0.0082.
 category**; on type, spirits and roles alone the gain (+0.3) is under 3
 points.
 
+### P7b · photo routing (`p7b-routing.ts`)
+
+- **Set.** 190 photos: the 64 fixture label photos (LABEL) and 126 Commons
+  photos (49 MENU, 30 RECIPE, 47 OTHER; 2 of the 128 curated originals are
+  refused by Commons with 429 and left out).
+- **Baseline.** `gemini-3.5-flash-lite` with an enum schema for the kind and
+  the item type, plus its confidence.
+- **Decider.** `kind` (`choice` LABEL/MENU/RECIPE/OTHER) and `item_type`
+  (`choice` over the types plus NONE), images at `low`.
+
+| Floor | Answered | Right of answered | Wrong at or above |
+|---|---|---|---|
+| argmax | 190/190 | 92.1% | 15 |
+| 0.7 | 181/190 | 94.5% | 10 |
+| 0.8 | 169/190 | 96.4% | 6 |
+| 0.9 | 155/190 | **97.4%** | **4** |
+| 0.95 | 133/190 | 98.5% | 2 |
+
+Nearly every miss is a fixture label called OTHER (12/64; the baseline
+misses 9 the same way, at 0.90–0.95): many fixture photos show a bottle with
+no readable label, which the set counts as LABEL. MENU 48/49, RECIPE 28/30,
+OTHER 47/47. Item type on labels: decider 95.3%, baseline 85.9%. Baseline
+argmax 94.2%, with 11 wrong at 0.9 or above. p50: decider 2.8 s at four in
+flight, baseline 5.0 s. Cost: decider $0.0115, baseline $0.091.
+
+**Gate: not met**: 97.4% right at 0.9 meets the first half, but 4 misses sit
+above the floor (labels x_c003, x_t008 and x_w042 called OTHER at
+0.94–0.96, and recipe_014 at 0.96); 0.95 still leaves 2.
+
 ### P11 · flavour profiles (`p11-flavour-profile.ts`)
 
 - **Set.** The 58 demo catalogue items (`demo-seed-data.ts`; beers carry
