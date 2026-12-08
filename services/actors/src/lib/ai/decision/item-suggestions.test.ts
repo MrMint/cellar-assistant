@@ -94,10 +94,10 @@ const run = (
       ? null
       : options.generative === null
         ? null
-        : (async (c, r) => {
+        : ((async (c, r) => {
             generativeCalls.push(r);
             return (options.generative as ItemSuggestionsProvider)(c, r);
-          }) satisfies ItemSuggestionsProvider;
+          }) satisfies ItemSuggestionsProvider);
   const provider = decisionItemSuggestions({
     suggestion: d.decider,
     generative,
