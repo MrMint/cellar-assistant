@@ -4895,6 +4895,11 @@ type MutualFriends {
 
 """A place near the point you asked about, and how far it is."""
 type NearbyPlace {
+  """
+  Your own best band for the place (1–5) across the place lists you made; null when it is on none of them (H5-29). Another person's band never reaches it.
+  """
+  band: Int
+
   """Great-circle distance from the point, in metres."""
   distanceMeters: Float!
 
@@ -4902,6 +4907,11 @@ type NearbyPlace {
   The place, through `PlaceActor.get` — one call per place on the page. The strip's summary fields (`priceLevel`, `enrichment`, `photos`) are each one more `PlaceActor` call per place.
   """
   place: Place!
+
+  """
+  Your rank for the place (1-based), on your biggest place list holding it, as the map's quick card names it (O-2); null when it is on none of yours. One `PlaceActor.card` per place asked.
+  """
+  rank: Int
 }
 
 type NearbyPlaceConnection {
@@ -10156,6 +10166,11 @@ type Viewer {
     """
     after: String
 
+    """
+    H5-29's day view: only this person's rows, among `authors`. An id outside `authors` reads nothing.
+    """
+    authorId: ID
+
     """Whose rows: FRIENDS (the default), VIEWER or ALL."""
     authors: FeedAuthors! = FRIENDS
 
@@ -10167,6 +10182,11 @@ type Viewer {
     """
     first: Int
 
+    """
+    With `until`: only rows at or after this instant (the start of the viewer's local day).
+    """
+    from: DateTime
+
     """Only these kinds; omitted or empty means all of them."""
     kinds: [ActivityKind!]
 
@@ -10174,6 +10194,11 @@ type Viewer {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
+
+    """
+    With `from`: only rows before this instant. The two are at most 25 hours apart; one without the other is a `VALIDATION` error.
+    """
+    until: DateTime
   ): ActivityEntryConnection!
   id: ID!
 

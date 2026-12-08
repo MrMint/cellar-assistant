@@ -69,7 +69,19 @@ export type MenuCaptureProps = {
    * opens `/add` on that mode afresh.
    */
   onAddItem?: () => void;
+  /**
+   * H5-79: a place already settled (`/add?place=`, where ＋ was pressed): the
+   * menu is filed there with no question, and Change still picks another.
+   */
+  place?: { id: string; name: string };
 };
+
+/**
+ * F-24 (FI1-21): the menu viewfinder is full-bleed, as the label camera's
+ * is: the scope cancels the page's 16 px padding and adds none back (the
+ * header and the viewfinder's footer keep their own insets).
+ */
+export const MENU_SCOPE_CLASS = "-mx-4 flex flex-col gap-2 pb-3";
 
 /**
  * Menu mode of the capture surface (X06): **scan a menu from anywhere**, not
@@ -95,6 +107,7 @@ export function MenuCapture({
   modeRow,
   initialPhoto,
   onAddItem,
+  place,
 }: MenuCaptureProps) {
   const navigate = useNavigate();
   const capabilities = useAiCapabilities();
@@ -142,7 +155,9 @@ export function MenuCapture({
   } | null>(null);
   const [flattening, setFlattening] = useState(false);
   const lookup = useRef(0);
-  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [chosen, setChosen] = useState<Chosen | null>(
+    place === undefined ? null : { id: place.id, name: place.name },
+  );
   const [declined, setDeclined] = useState(false);
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -287,7 +302,7 @@ export function MenuCapture({
     // `menu-no-reading` (ADD-35): the kit's frame in the viewfinder's
     // place, the dock kept, the camera never asked for.
     return (
-      <CaptureScope className="-mx-4 flex flex-col gap-2 px-4 pb-3">
+      <CaptureScope className={MENU_SCOPE_CLASS}>
         <CaptureHeader leading={leading} title="Scan a menu" />
         <CaptureCamera
           onCapture={() => {}}
@@ -362,14 +377,13 @@ export function MenuCapture({
         </>
       ) : photo === null ? (
         // Capture-Camera: dark while it has a picture (`CaptureScope`).
-        <CaptureScope className="-mx-4 flex flex-col gap-2 px-4 pb-3">
+        <CaptureScope className={MENU_SCOPE_CLASS}>
           <CaptureHeader leading={leading} title="Scan a menu" />
           <CaptureCamera
             onCapture={onShutter}
             shutterLabel="Shoot this page"
             modeRow={modeRow}
             subject="page"
-            showBackground
             // ADD-31: the place card sits on the picture, above the modes.
             footer={placeCard}
           />

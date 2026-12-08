@@ -54,7 +54,7 @@ import { useMapSearchParams } from "../hooks/useMapSearchParams";
 import { useSearchParamsSync } from "../hooks/useSearchParamsSync";
 import { useViewportInsets } from "../hooks/useViewportInsets";
 import { AddPlaceSheet } from "../places/AddPlaceSheet";
-import { mapPaddingFor } from "../places/add-place-sheet";
+import { addSheetAsked, mapPaddingFor } from "../places/add-place-sheet";
 import { CenterPinOverlay } from "../places/CenterPinOverlay";
 import {
   PlaceDetailsDrawer,
@@ -111,13 +111,13 @@ function useHeightOf(element: HTMLElement | null): number {
 const FALLBACK_MAP_HEIGHT = 700;
 
 /**
- * N20/N22: the attribution is a licensing obligation. On a phone the dock
- * covers the map's foot and Me's avatar holds the top right (F-1), so it
- * sits at the top left, clear of both and of the tab bar (F-34); from md it
- * sits at the foot, beside the zoom discs.
+ * N20/N22: the attribution is a licensing obligation. On a phone it sits at
+ * the bottom left riding just above the dock's edge (Map board; F-67, F-68),
+ * clear of the dock, the tab bar, a list's bar and the status pill at the
+ * top; from md it sits at the foot, beside the zoom discs.
  */
 export const ATTRIBUTION_POSITION = {
-  phone: "top-left",
+  phone: "bottom-left",
   desktop: "bottom-right",
 } as const satisfies Record<"phone" | "desktop", string>;
 
@@ -555,7 +555,10 @@ export function MapLibreRenderer({
 
   // FS-1: `/map?add=1` (a capture sheet's "Add a place") opens the sheet
   // once the map is up.
-  const { add: addRequested, clearAdd } = searchParams;
+  // F-65: read from the URL itself — the shared parser takes only "true".
+  const { clearAdd } = searchParams;
+  const addRequested =
+    searchParams.add || addSheetAsked(currentParams?.get("add"));
   useEffect(() => {
     if (!addRequested || !mapReady) return;
     // The URL first: the sheet's layer pushes a Back entry as it opens, and a
@@ -740,6 +743,10 @@ export function MapLibreRenderer({
           "bg-surface-1",
           // The attribution stays (a licensing obligation).
           ...ATTRIBUTION_CLASSES,
+          // Phone: on the dock's edge (`DOCK_EDGE_VAR`, the dock publishes
+          // it); the control's own 10 px margin + 2 = the locate disc's 12.
+          !isDesktop &&
+            "[&_.maplibregl-ctrl-bottom-left]:bottom-[calc(var(--map-dock-edge,0px)+2px)]!",
           mapTheme === "dark" && "[&_.maplibregl-ctrl-attrib-button]:invert!",
         )}
       >
@@ -872,13 +879,15 @@ export function MapLibreRenderer({
                 {prePrompt !== null && (
                   <div className="w-full">{prePrompt}</div>
                 )}
-                <GlassDisc
-                  aria-label="Go to my location"
-                  onClick={handleLocationClick}
-                  className={MAP_CONTROL_EDGE}
-                >
-                  <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
-                </GlassDisc>
+                <span data-slot="map-locate">
+                  <GlassDisc
+                    aria-label="Go to my location"
+                    onClick={handleLocationClick}
+                    className={MAP_CONTROL_EDGE}
+                  >
+                    <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                  </GlassDisc>
+                </span>
               </>
             }
           />

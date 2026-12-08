@@ -344,4 +344,38 @@ describe("Viewer.friendsFeed (X10 Friends)", () => {
       },
     });
   });
+
+  it("passes one person and one day down, and refuses half a day (H5-29)", async () => {
+    const { invoke, calls } = stubSidecar({
+      "FriendsCollectionActor.friendsFeed": () => ({
+        entries: [],
+        hasNextPage: false,
+        hasPreviousPage: false,
+        totalCount: null,
+      }),
+    });
+    const person = "c1111111-1111-4111-8111-111111111111";
+    const result = await run(
+      `{ me { friendsFeed(first: 5, authors: ALL, authorId: "${person}", from: "2026-12-07T08:00:00.000Z", until: "2026-12-08T08:00:00.000Z") {
+          edges { cursor }
+      } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toEqual({
+      kinds: [],
+      authors: "ALL",
+      authorId: person,
+      during: {
+        from: "2026-12-07T08:00:00.000Z",
+        until: "2026-12-08T08:00:00.000Z",
+      },
+    });
+    const half = await run(
+      `{ me { friendsFeed(first: 5, from: "2026-12-07T08:00:00.000Z") { edges { cursor } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(half.errors?.[0]?.message).toMatch(/from and until together/);
+    expect(calls).toHaveLength(1);
+  });
 });

@@ -19,6 +19,13 @@ export type NotYours = {
  * opens on `?cellar=<own>`, which the page checks against the cellars the
  * viewer may add to).
  */
+/**
+ * F-28 (FI1-6): the owner by first name, as the board does (`Maya's`), so
+ * the title fits one line; a one-word name stays as it is.
+ */
+export const shortName = (name: string | null | undefined): string | null =>
+  name?.trim().split(/\s+/)[0] || null;
+
 export const notYours = ({
   cellarName,
   ownerName,
@@ -32,7 +39,7 @@ export const notYours = ({
   /** The route's kind, carried to the camera when the route fixed one. */
   type?: ApiItemType;
 }): NotYours => {
-  const owner = ownerName?.trim() || null;
+  const owner = shortName(ownerName);
   const words =
     owner === null
       ? {

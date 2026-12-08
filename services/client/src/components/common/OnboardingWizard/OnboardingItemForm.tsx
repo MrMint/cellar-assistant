@@ -350,7 +350,8 @@ export const OnboardingItemForm = ({
     .map((path) => baseline[path] ?? "")
     .filter((value) => value.trim() !== "")
     .join(" · ");
-  const verb = cellarId === null ? "Add to catalog" : "Add bottle";
+  // W1-10: one noun with the draft sheet and To finish ("Add a bottle").
+  const verb = cellarId === null ? "Add to catalog" : "Add a bottle";
   // F-60: typed in (nothing read), the primary counts the open floor fields
   // as the board's "3 left to check"; after a read it keeps its verb.
   const typedLeft = drafted.size === 0 ? openFloor.length : 0;
@@ -497,10 +498,13 @@ export const OnboardingItemForm = ({
           )}
         </div>
         {/* CROSS-LOT form-sheet footer: quiet "Finish later" left, the
-            primary right with its verb and an "n to check" chip. */}
+            primary right with its verb and an "n to check" chip. W1-10:
+            stuck, it sits on the scroller's foot, not the main's 16 px
+            padding above it (a sticky box keeps clear of its scroller's
+            padding), so no field shows under it. */}
         <div
           data-slot="draft-footer"
-          className="sticky bottom-0 z-10 -mx-4 flex items-center gap-2 border-hair border-t bg-background px-4 py-3"
+          className="sticky -bottom-4 z-10 -mx-4 flex items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
           {duplicate && differing === null ? (
             <>

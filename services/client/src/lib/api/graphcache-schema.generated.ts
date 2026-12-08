@@ -6286,6 +6286,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
         kind: "OBJECT",
         name: "NearbyPlace",
         fields: [
+          { name: "band", type: { kind: "SCALAR", name: "Int" } },
           {
             name: "distanceMeters",
             type: {
@@ -6300,6 +6301,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "Place" },
             },
           },
+          { name: "rank", type: { kind: "SCALAR", name: "Int" } },
         ],
         interfaces: [],
       },
