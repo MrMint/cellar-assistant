@@ -113,11 +113,11 @@ export function CellarTile({
       )}
       <div
         className={cn(
-          "relative flex flex-col px-3 pt-2",
+          "relative flex flex-col pt-2 pr-1.5 pl-3",
           photo ? "text-on-glass" : "text-ink",
         )}
       >
-        <h3 className="t-head m-0 line-clamp-2 min-h-[2lh] break-words">
+        <h3 className="m-0 line-clamp-2 min-h-10 break-words font-light text-lg leading-5">
           {name}
         </h3>
         <span className={cn("t-cap truncate", quiet)}>{meta || " "}</span>
@@ -134,7 +134,7 @@ export function CellarTile({
               </>
             ))}
           {heart !== undefined && (
-            <span className="relative z-10 -mr-2.5 ml-auto">{heart}</span>
+            <span className="relative z-10 -mr-1.5 ml-auto">{heart}</span>
           )}
         </div>
       </div>

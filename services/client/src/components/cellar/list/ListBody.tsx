@@ -123,7 +123,7 @@ function SectionHead({
 }) {
   const words = (
     <>
-      <span className="t-title truncate font-light text-ink">
+      <span className="truncate font-light text-ink text-xl leading-6">
         {section.title}
       </span>
       <span className="t-cap tabular text-ink-3">{section.count}</span>

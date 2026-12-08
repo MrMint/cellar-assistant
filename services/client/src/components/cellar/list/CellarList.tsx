@@ -490,7 +490,7 @@ export function CellarList({
                   <ChevronLeft aria-hidden className="size-6" />
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-baseline md:gap-2">
-                  <h1 className="t-title m-0 line-clamp-2 break-words text-ink">
+                  <h1 className="t-screen m-0 line-clamp-2 break-words text-ink">
                     {cellarName}
                   </h1>
                   {countLine !== null && (
@@ -776,7 +776,9 @@ function AddedToday({
       className="flex flex-col gap-3"
     >
       <h2 className="m-0 flex min-h-11 items-center gap-2">
-        <span className="t-title font-light text-ink">Added today</span>
+        <span className="font-light text-ink text-xl leading-6">
+          Added today
+        </span>
         <span className="t-cap tabular text-ink-3">{bottles.length}</span>
       </h2>
       <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">

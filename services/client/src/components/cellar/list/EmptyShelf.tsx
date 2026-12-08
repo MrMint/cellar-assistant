@@ -1,3 +1,5 @@
+"use client";
+
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Home } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";

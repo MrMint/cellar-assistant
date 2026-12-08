@@ -195,7 +195,7 @@ describe("the cellar list", () => {
     const html = render(<CellarList {...props()} />, "?sort=maker");
     const headers = [
       ...html.matchAll(
-        /data-slot="cellar-section-header"[\s\S]*?<span class="t-title[^"]*">([^<]+)</g,
+        /data-slot="cellar-section-header"[\s\S]*?<span class="[^"]*font-light[^"]*">([^<]+)</g,
       ),
     ].map((m) => m[1]);
     assert.deepEqual(headers, ["Demo Brewing", "Others"]);
