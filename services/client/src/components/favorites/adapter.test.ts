@@ -5,11 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  favoriteRowFromNode,
-  favoritesCacheKey,
-  favoritesVariables,
-} from "./adapter";
+import { favoriteRowFromNode, favoritesVariables } from "./adapter";
 import { FAVORITES_PAGE_SIZE } from "./fragments";
 
 describe("favoritesVariables (the ?types= filter → favorites(types:))", () => {
@@ -56,9 +52,4 @@ describe("favoriteRowFromNode", () => {
     assert.equal(row.item.favoriteCount, 5);
     assert.equal(row.item.vintage, undefined, "tea had no vintage");
   });
-});
-
-test("favoritesCacheKey keeps scroll restore per filter", () => {
-  assert.equal(favoritesCacheKey([]), "favorites-all");
-  assert.equal(favoritesCacheKey(["WINE"]), "favorites-WINE");
 });

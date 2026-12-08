@@ -18,10 +18,15 @@ import {
   hasEdits,
   kindOf,
   kindSpec,
+  menuMatchHref,
+  menuMatchTitle,
   needsOf,
   orderRows,
   restoreInput,
+  rowAria,
   rowOf,
+  statusLine,
+  verbAria,
   whenLabel,
 } from "./needs";
 import * as queries from "./queries";
@@ -129,9 +134,14 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
   });
 
   test("a New row that can land says Add new; one that cannot says Finish", () => {
-    const coffee = rowOf({ ...COFFEE, reason: "UNFINISHED" });
+    const coffee = rowOf({ ...COFFEE, imageId: "f-1", reason: "UNFINISHED" });
     assert.equal(coffee.status, "New");
     assert.equal(coffee.verb, "Add new");
+    // W1-8 (FR-11): the board adds as it is only a draft read from a label;
+    // a typed one, whatever it holds, says Finish.
+    const typed = rowOf({ ...COFFEE, reason: "UNFINISHED" });
+    assert.equal(typed.status, "New");
+    assert.equal(typed.verb, "Finish");
     const rose = rowOf({ ...ROSE, reason: "UNFINISHED" });
     assert.equal(rose.status, "New");
     assert.equal(rose.verb, "Finish");
@@ -190,6 +200,69 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
       "Nov 24, 2025",
     );
     assert.equal(whenLabel(null, now), "Today");
+  });
+});
+
+describe("the board's words (W1-9, FR-11)", () => {
+  test("each row's name and its verb's", () => {
+    const typed = rowOf({ ...COFFEE, reason: "UNFINISHED" });
+    assert.equal(rowAria(typed), "Morning Field, New");
+    assert.equal(verbAria(typed), "Finish Morning Field");
+    const read = rowOf({ ...COFFEE, imageId: "f-1", reason: "UNFINISHED" });
+    assert.equal(verbAria(read), "Add new · Morning Field");
+    const failed = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
+    assert.equal(rowAria(failed), "Too blurry to read. Retake");
+    assert.equal(verbAria(failed), "Retake this photo");
+    const which = rowOf({ ...ROSE, reason: "WHICH_ONE" });
+    assert.equal(rowAria(which), "Dockside Rosé, which one is it");
+    const what = rowOf({ ...ROSE, reason: "UNKNOWN_KIND" });
+    assert.equal(rowAria(what), "Dockside Rosé, What is it?");
+  });
+});
+
+describe("menu matches (L73)", () => {
+  test("a scan's row: n menu matches to confirm · place, to its page", () => {
+    const match = {
+      menuScanId: "s-1",
+      placeName: "Demo Bar",
+      count: 2,
+      latestAt: "2026-12-07T09:00:00Z",
+    };
+    assert.equal(menuMatchTitle(match), "2 menu matches to confirm · Demo Bar");
+    assert.equal(
+      menuMatchTitle({ ...match, count: 1, placeName: null }),
+      "1 menu match to confirm",
+    );
+    assert.equal(menuMatchHref(match), "/map/scans/s-1");
+  });
+});
+
+describe("whenLabel: the viewer's own day (C-2, FR-17)", () => {
+  test("no day before the browser knows the clock", () => {
+    assert.equal(whenLabel("2026-12-07T09:00:00Z", null), "");
+    assert.equal(statusLine("New", ""), "New");
+    assert.equal(statusLine("New", "Today"), "New · Today");
+  });
+
+  test("an evening in a US zone: earlier today is Today, not Yesterday", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      // Saved Monday 3 pm PST (23:00 UTC), seen Monday 6 pm (02:00 UTC Tue).
+      const now = new Date("2026-12-08T02:00:00Z").getTime();
+      assert.equal(whenLabel("2026-12-07T23:00:00Z", now), "Today");
+      // Sunday 11 pm PST is Yesterday, though UTC calls it the same day.
+      assert.equal(
+        whenLabel(
+          "2026-12-07T07:00:00Z",
+          new Date("2026-12-07T09:00:00Z").getTime(),
+        ),
+        "Yesterday",
+      );
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });
 

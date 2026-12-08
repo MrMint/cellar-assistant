@@ -21,7 +21,10 @@ import {
   formatWineStyle,
 } from "@/utilities/formatters";
 
-/** What blocks a draft from landing (the server's floor). */
+/**
+ * What blocks a draft from landing (the server's floor: a wine's or spirit's
+ * style is NOT NULL, and a wine's vintage must be answered, X19).
+ */
 export type Need = "name" | "style" | "vintage";
 
 /** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
@@ -193,17 +196,60 @@ export const STATUS: Readonly<Record<RowKind, string>> = {
 };
 
 /**
- * The row's one verb. A `New` row whose floor is met adds as it is ("Add
- * new"); one that still needs something opens the draft ("Finish").
+ * The row's one verb (Add-bottle `finVm`, FR-11). A `New` row read from a
+ * label whose floor is met adds as it is ("Add new"); a typed draft, or one
+ * that still needs something, opens the draft ("Finish"). `read` is false
+ * for a typed draft (no photo): the board's `sureRead` is never a typed one.
  */
-export const verbOf = (kind: RowKind, needs: readonly Need[]): string => {
+export const verbOf = (
+  kind: RowKind,
+  needs: readonly Need[],
+  read = true,
+): string => {
   switch (kind) {
     case "failed":
       return "Retake";
     case "new":
-      return needs.length === 0 ? "Add new" : "Finish";
+      return needs.length === 0 && read ? "Add new" : "Finish";
     default:
       return "Finish";
+  }
+};
+
+/**
+ * W1-9 (FR-11): the row's accessible name, in the board's words (Add-bottle
+ * `finVm`'s `aria`).
+ */
+export const rowAria = (row: {
+  readonly kind: RowKind;
+  readonly title: string;
+  readonly status: string;
+}): string => {
+  switch (row.kind) {
+    case "failed":
+      return `${row.title}. Retake`;
+    case "which":
+      return `${row.title}, which one is it`;
+    default:
+      return `${row.title}, ${row.status}`;
+  }
+};
+
+/** The verb's accessible name (`finVm`'s `actAria`). */
+export const verbAria = (row: {
+  readonly kind: RowKind;
+  readonly title: string;
+  readonly verb: string;
+}): string => {
+  switch (row.kind) {
+    case "failed":
+      return "Retake this photo";
+    case "which":
+      return "Finish: say which one it is";
+    default:
+      return row.verb === "Add new"
+        ? `Add new · ${row.title}`
+        : `Finish ${row.title}`;
   }
 };
 
@@ -246,29 +292,61 @@ const MONTHS = [
 
 /**
  * A status line's "when": `Today`, `Yesterday`, `n days ago` up to six, then
- * a date (`Nov 24`, with the year when it is not this one). Calendar days in
- * UTC and no `toLocale*`, so the server's render and the browser's agree
- * (`hydration-safety.test.ts`); `now` comes from the page for the same reason.
+ * a date (`Nov 24`, with the year when it is not this one). C-2 (FR-17): the
+ * viewer's own calendar days, so the screen calls it only in the browser,
+ * after mount, with `lib/clock`'s now (the fixture day under board-shot);
+ * before that `now` is null and there is no day to print (""). No
+ * `toLocale*`.
  */
 export const whenLabel = (
   iso: string | null | undefined,
-  now: number,
+  now: number | null,
 ): string => {
+  if (now === null) return "";
   if (iso === null || iso === undefined) return "Today";
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return "Today";
   const today = new Date(now);
+  // Local midnight to local midnight; `Date.UTC` of the local fields keeps a
+  // DST day from reading 23 or 25 hours long.
   const dayOf = (d: Date) =>
-    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const days = Math.round((dayOf(today) - dayOf(then)) / DAY_MS);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
-  const date = `${MONTHS[then.getUTCMonth()]} ${then.getUTCDate()}`;
-  return then.getUTCFullYear() === today.getUTCFullYear()
+  const date = `${MONTHS[then.getMonth()]} ${then.getDate()}`;
+  return then.getFullYear() === today.getFullYear()
     ? date
-    : `${date}, ${then.getUTCFullYear()}`;
+    : `${date}, ${then.getFullYear()}`;
 };
+
+/** "New · Today", or the status alone before the browser knows the day. */
+export const statusLine = (status: string, when: string): string =>
+  when === "" ? status : `${status} · ${when}`;
+
+/**
+ * L73 (FR-7): one of the viewer's scans with matches still to confirm, as
+ * To finish draws it (IA § 5): "2 menu matches to confirm · <place>", verb
+ * Confirm, opening that scan's matches page.
+ */
+export type MenuMatch = {
+  readonly menuScanId: string;
+  readonly placeName: string | null;
+  readonly count: number;
+  /** ISO: when the newest suggestion came, the row's day. */
+  readonly latestAt: string;
+};
+
+export const menuMatchTitle = (match: MenuMatch): string => {
+  const what = `${match.count} menu ${match.count === 1 ? "match" : "matches"} to confirm`;
+  const place = match.placeName?.trim() ?? "";
+  return place === "" ? what : `${what} · ${place}`;
+};
+
+/** The scan's own page, where its matches are confirmed. */
+export const menuMatchHref = (match: MenuMatch): string =>
+  `/map/scans/${encodeURIComponent(match.menuScanId)}`;
 
 /** `5 to finish`, and `· 1 reading` while a label is still being read. */
 export const countLine = (count: number, reading: number): string =>
@@ -330,7 +408,7 @@ export const rowOf = (draft: Draft): DraftRow => {
             )
             .join(" · "),
     status: STATUS[kind],
-    verb: verbOf(kind, needs),
+    verb: verbOf(kind, needs, draft.imageId !== null),
     nameInQuestion:
       name === undefined || !draft.confirmedFields.includes("name"),
   };

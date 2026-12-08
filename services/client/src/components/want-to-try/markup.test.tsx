@@ -107,66 +107,49 @@ const rows = [
   },
 ];
 
-describe("WantToTryList", () => {
-  test("the filter, a count, and one linked row per thing with its bookmark", () => {
+describe("WantToTryList (pin-want)", () => {
+  const page = (list: typeof rows, more = false) => ({
+    rows: list,
+    endCursor: more ? "c2" : null,
+    hasNextPage: more,
+    totalCount: more ? 60 : list.length,
+  });
+
+  test("n saved, the strip (kinds, Place), one flat inset list with chevrons; no segment, no bookmarks", () => {
     const html = render(
-      <WantToTryList
-        initialPage={{
-          rows,
-          endCursor: null,
-          hasNextPage: false,
-          totalCount: 2,
-        }}
-        initialFilter="all"
-      />,
+      <WantToTryList initialPage={page(rows)} initialFilter={null} />,
     );
     assert.match(html, /<h1[^>]*>Want to try</);
-    assert.match(
-      html,
-      /role="radiogroup"[^>]*aria-label="Show"|aria-label="Show"[^>]*role="radiogroup"/,
-    );
-    for (const label of ["All", "Drinks", "Places", "Recipes"]) {
-      assert.match(textOf(html), new RegExp(label));
-    }
+    assert.match(html, /aria-label="Back to Lists"/);
     assert.match(textOf(html), /2 saved/);
+    assert.doesNotMatch(html, /role="radiogroup"/);
+    const cells = [
+      ...html.matchAll(
+        /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([0-9]+)<\/span><\/span><span class="t-micro">([^<]+)</g,
+      ),
+    ].map((m) => `${m[2]} ${m[3]}${m[1] === "true" ? " *" : ""}`);
+    assert.deepEqual(cells, ["2 All *", "1 Wine", "1 Place"]);
+    assert.equal(html.match(/data-slot="inset-section"/g)?.length, 1);
     assert.match(html, /href="\/wines\/w1"/);
     assert.match(html, /href="\/places\/p1"/);
-    assert.match(
-      html,
-      /aria-label="Want to try 2016 Barolo"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Want to try 2016 Barolo"/,
-    );
-    assert.doesNotMatch(textOf(html), /Show more/);
+    assert.doesNotMatch(html, /aria-label="Want to try 2016 Barolo"/);
+    assert.doesNotMatch(textOf(html), /Show more|Drinks|Places/);
   });
 
-  test("an empty filter says what goes there and offers one way to fill it", () => {
+  test("an old ?kind=places link opens filtered to the places, in place", () => {
     const html = render(
-      <WantToTryList
-        initialPage={{
-          rows: [],
-          endCursor: null,
-          hasNextPage: false,
-          totalCount: 0,
-        }}
-        initialFilter="places"
-      />,
+      <WantToTryList initialPage={page(rows)} initialFilter="PLACE" />,
     );
-    assert.match(textOf(html), /No places saved yet\./);
-    assert.match(html, /href="\/map"/);
+    assert.doesNotMatch(html, /href="\/wines\/w1"/);
+    assert.match(html, /href="\/places\/p1"/);
   });
 
-  test("a longer list offers Show more", () => {
+  test("nothing saved: the 96 disc and one line, no strip", () => {
     const html = render(
-      <WantToTryList
-        initialPage={{
-          rows,
-          endCursor: "c2",
-          hasNextPage: true,
-          totalCount: 60,
-        }}
-        initialFilter="all"
-      />,
+      <WantToTryList initialPage={page([])} initialFilter={null} />,
     );
-    assert.match(textOf(html), /Show more/);
+    assert.match(textOf(html), /Nothing to try yet/);
+    assert.doesNotMatch(html, /data-slot="count-filters"/);
   });
 });
 

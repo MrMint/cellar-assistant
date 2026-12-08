@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  lovedHref,
-  lovedKindFromParam,
-  lovedRecipesPage,
-} from "./loved-recipes";
+import { lovedKindFromParam, lovedRecipesPage } from "./loved-recipes";
 
 describe("Loved's halves (X18)", () => {
   test("?kind=recipes is recipes; anything else, or nothing, is drinks", () => {
@@ -13,15 +9,10 @@ describe("Loved's halves (X18)", () => {
     assert.equal(lovedKindFromParam(undefined), "drinks");
     assert.equal(lovedKindFromParam("items"), "drinks");
   });
-
-  test("drinks keep the bare path every old link used", () => {
-    assert.equal(lovedHref("drinks"), "/favorites");
-    assert.equal(lovedHref("recipes"), "/favorites?kind=recipes");
-  });
 });
 
 describe("lovedRecipesPage", () => {
-  test("rows link to the recipe and say what kind it is", () => {
+  test("rows link to the recipe and say Recipe and its time", () => {
     const page = lovedRecipesPage({
       __typename: "RecipeConnection",
       totalCount: 2,
@@ -36,6 +27,7 @@ describe("lovedRecipesPage", () => {
             type: "cocktail",
             imageUrl: null,
             isLoved: true,
+            prepTimeMinutes: 4,
           },
         },
         {
@@ -47,6 +39,7 @@ describe("lovedRecipesPage", () => {
             type: "food",
             imageUrl: "https://example.test/r.jpg",
             isLoved: true,
+            prepTimeMinutes: null,
           },
         },
       ],
@@ -57,7 +50,8 @@ describe("lovedRecipesPage", () => {
     assert.deepEqual(
       page.data.rows.map((row) => [row.name, row.href, row.description]),
       [
-        ["Negroni", "/recipes/r1", "Cocktail"],
+        // pin-want's "Recipe · 4 min": a cocktail is a Recipe on the boards.
+        ["Negroni", "/recipes/r1", "Recipe · 4 min"],
         ["Risotto", "/recipes/r2", "Recipe"],
       ],
     );

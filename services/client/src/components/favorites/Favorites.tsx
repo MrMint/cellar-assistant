@@ -3,10 +3,14 @@ import type { Page } from "@/lib/paging/paged-connection";
 import type { FavoriteGridRow } from "./adapter";
 import { FavoritesClient } from "./FavoritesClient";
 import type { LovedCounts } from "./loved-counts";
+import type { LovedRecipeRow } from "./loved-recipes";
 
 interface FavoritesProps {
-  initialPage: Page<FavoriteGridRow>;
+  /** The drinks' first page; null on `?kind=recipes`, which reads none. */
+  initialPage: Page<FavoriteGridRow> | null;
   initialTypes: ApiItemType[];
+  /** The loved recipes' first page, or null when it could not be read. */
+  initialRecipes: Page<LovedRecipeRow> | null;
   /** F-135: `me.lovedCounts`, or null when it could not be read. */
   counts?: LovedCounts | null;
 }
@@ -19,12 +23,14 @@ interface FavoritesProps {
 export function Favorites({
   initialPage,
   initialTypes,
+  initialRecipes,
   counts = null,
 }: FavoritesProps) {
   return (
     <FavoritesClient
       initialPage={initialPage}
       initialTypes={initialTypes}
+      initialRecipes={initialRecipes}
       counts={counts}
     />
   );
