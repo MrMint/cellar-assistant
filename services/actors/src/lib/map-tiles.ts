@@ -33,6 +33,15 @@
  * holds, and a cell holding one draws that place. Every place belongs to one
  * tile and one cell, so the counts add up across tiles too. The viewer's own
  * places under review are never folded into a cluster.
+ *
+ * Marks don't overlap (F-207): a disc sits at its places' mean but held a
+ * disc's radius inside its cell, so two discs never touch, and a cell's lone
+ * place that a disc would cover is counted in the nearest such disc instead
+ * of drawn as a pin. That disc may be in the next tile, so a clustered tile
+ * reads a two-cell ring around itself and both tiles reach the same answer.
+ * Each place is still drawn exactly once, as a pin or in one disc's count;
+ * a tile's marks can then count a place just over its edge, while "In view"
+ * counts each place in the box it stands in.
  */
 import type {
   Ctx,
