@@ -106,8 +106,8 @@ describe("the decision tables", () => {
       loadImages: async () => [],
     };
     const builders: DecisionBuilder<unknown>[] = [
+      // labelread: needs the generative read, so declines without it (L18).
       itemDefaultsDecision,
-      itemSuggestionsDecision,
       menuMatchDecision,
       placeReviewDecision,
       flavourTagsDecision,
@@ -115,8 +115,19 @@ describe("the decision tables", () => {
     ];
     for (const build of builders) expect(build(deps)).toBeNull();
     for (const seam of GENERATIVE_SEAMS) {
+      // labelread: `item_suggestions` needs no generative provider (L26).
+      if (seam === "item_suggestions") continue;
       expect(DECISION_IMPLS[seam]?.tryInstall(deps) ?? false, seam).toBe(false);
     }
+  });
+
+  it("item_suggestions builds with no generative provider (L18, L26)", () => {
+    const deps = {
+      decider: () => () => decider,
+      generative: null,
+      loadImages: async () => [],
+    };
+    expect(typeof itemSuggestionsDecision(deps)).toBe("function");
   });
 });
 
