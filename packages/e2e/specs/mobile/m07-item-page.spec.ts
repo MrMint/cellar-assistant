@@ -1,7 +1,7 @@
 import { createCellar, unique } from "../../fixtures/data.ts";
 import { deleteCellarWithContents } from "../../fixtures/db.ts";
 import { bottomNav, edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql, visibleOnly } from "../../fixtures/test.ts";
+import { Gql } from "../../fixtures/test.ts";
 
 /**
  * X09 · one item page, at 390×844 with a thumb.
@@ -143,14 +143,22 @@ test("the taste header and the page's controls fit the phone, with no bottom bar
   expect(tabs.bottom).toBeLessThanOrEqual(height + 1);
 
   // Each control: a 44 pt target whose words are not clipped.
+  // Want to try is a labelled button (CEL-70), offered only while nothing
+  // says you have the tea (itempage #882); Check in is the bottle block's
+  // and Your log's (the first is measured).
+  const wantToTry = page.getByRole("button", {
+    name: "Want to try",
+    exact: true,
+  });
+  const offered = (await wantToTry.count()) > 0;
   for (const name of [
     "More actions",
-    `Want to try ${teaName}`,
+    ...(offered ? ["Want to try"] : []),
     // Favorite, not Love (RA-9).
     `Favorite ${teaName}`,
     "Check in",
   ]) {
-    const control = page.getByRole("button", { name, exact: true });
+    const control = page.getByRole("button", { name, exact: true }).first();
     await control.scrollIntoViewIfNeeded();
     await expect(control, name).toBeVisible();
     const edges = await edgesOf(control);
@@ -170,22 +178,20 @@ test("the taste header and the page's controls fit the phone, with no bottom bar
   expect(noise.pageErrors).toEqual([]);
 });
 
-test("Your bottles: Pour is X03's sheet, Log opens the sheet for that bottle", async ({
+test("In your cellar: Steep… is X03's sheet, Check in logs from the bottle", async ({
   page,
   noise,
 }) => {
   await page.goto(`/teas/${teaId}`);
-  const bottles = page.locator("section", {
-    has: page.getByRole("heading", { name: "Your tins" }),
-  });
+  // The bottle block (bottle #857, RA-14): no heading, a status line, a row
+  // per bottle with one ghost act, and Check in the only logging verb.
+  const bottles = page.getByRole("region", { name: "In your cellar" });
   await bottles.scrollIntoViewIfNeeded();
-  await expect(bottles.getByText("Open · 100% left")).toBeVisible();
+  await expect(bottles.getByText("100% left").first()).toBeVisible();
 
   // X03: open + log + level in one action — a cup of tea is 3 g of a 100 g
   // tin, so the level goes to 97 and the drink is logged from this bottle.
-  await bottles
-    .getByRole("button", { name: `Steep from ${cellarName}` })
-    .click();
+  await bottles.getByRole("button", { name: /^Steep…$/ }).click();
   // The sheet is the tea's own word, and a preset is an option row.
   const pour = page.getByRole("dialog", { name: "Steep" });
   await pour.getByRole("radio", { name: /^Cup/ }).click();
@@ -203,21 +209,17 @@ test("Your bottles: Pour is X03's sheet, Log opens the sheet for that bottle", a
       { timeout: 20_000 },
     )
     .toBe(97);
-  await expect(bottles.getByText("Open · 97% left")).toBeVisible({
+  await expect(bottles.getByText("97% left").first()).toBeVisible({
     timeout: 20_000,
   });
 
+  // Check in opens the Check in sheet for the lead bottle (O-1).
   const sheet = page.getByRole("dialog", { name: "Check in" });
-  // The row's own Log, too.
-  await bottles
-    .getByRole("button", { name: `Log a drink from ${cellarName}` })
-    .click();
+  await bottles.getByRole("button", { name: "Check in", exact: true }).click();
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Check in" }).click();
 
-  const log = page.locator("section", {
-    has: page.getByRole("heading", { name: "Your log" }),
-  });
+  const log = page.getByRole("region", { name: "Your log" });
   await expect(log.locator('[data-slot="drink-log-entry"]')).toHaveCount(2, {
     timeout: 20_000,
   });
@@ -230,27 +232,21 @@ test("the bottle URL is this page with that bottle selected", async ({
 }) => {
   await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   await expect(page.getByRole("heading", { name: teaName })).toBeVisible();
-  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  // The bottle's URL backs out to its cellar (bottle #857).
   await expect(
-    visibleOnly(page.getByTestId("selected-bottle")).first(),
-  ).toContainText(cellarName);
-  const bottles = page.locator("section", {
-    has: page.getByRole("heading", { name: "Your tins" }),
-  });
-  await expect(bottles.locator('[aria-current="page"]')).toHaveAccessibleName(
-    new RegExp(`, ${cellarName}$`),
-  );
-  // Its level is inline on its own URL.
-  await expect(
-    bottles.getByRole("slider", { name: "Remaining" }),
+    page.getByRole("button", { name: `Back to ${cellarName}` }),
   ).toBeVisible();
-  // On a bottle of yours its row is open: Check in, then Pour and Log.
+  // The bottle block marks the selected bottle as "This tin", with its
+  // level, Check in and the open bottle's one ghost act, Steep….
+  const bottles = page.getByRole("region", { name: "In your cellar" });
+  await expect(
+    bottles.getByRole("button", { name: /^This \w+ Opened\b/ }),
+  ).toBeVisible();
+  await expect(bottles.getByText(/\d+% left/).first()).toBeVisible();
   await expect(
     bottles.getByRole("button", { name: "Check in", exact: true }),
   ).toBeVisible();
-  await expect(
-    bottles.getByRole("button", { name: `Steep from ${cellarName}` }),
-  ).toBeVisible();
+  await expect(bottles.getByRole("button", { name: /^Steep…$/ })).toBeVisible();
   // Delete this bottle is in ⋯, last.
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   const menu = page.getByTestId("item-menu");

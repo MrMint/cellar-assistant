@@ -124,59 +124,49 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
     ratings.getByRole("link", { name: /^Everyone: rated .* \d+ ratings?$/ }),
   ).toBeVisible();
 
-  // The fact sheet, for every type now: labelled rows.
-  // F-24: a streamed segment's hidden twin can match too, for a moment.
-  const facts = visibleOnly(primary.getByTestId("item-facts")).first();
+  // The fact sheet is the About region now (J-17 ItemFacts): labelled rows.
+  const facts = primary.getByRole("region", { name: "About" });
   await expect(facts.getByText("Organic", { exact: true })).toBeVisible();
   await expect(facts.getByText("80°C", { exact: true })).toBeVisible();
   await expect(facts.getByText("Toasted chestnut")).toBeVisible();
 
-  // The bottle is the viewer's, still in the cellar: one row, Pour and Log.
-  const bottles = primary.locator("section", {
-    has: primary.getByRole("heading", { name: "Your tins" }),
-  });
-  await expect(bottles.getByRole("link", { name: cellarName })).toBeVisible();
-  await expect(bottles.getByText("Sealed")).toBeVisible();
+  // The bottle block (J-18, RA-14): the viewer's tin, sealed, in its cellar,
+  // with Check in and Open one.
+  const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
-    bottles.getByRole("button", { name: `Steep from ${cellarName}` }),
+    bottles.getByRole("link", { name: new RegExp(`^${cellarName}\\b`) }),
   ).toBeVisible();
+  await expect(bottles.getByText("Sealed").first()).toBeVisible();
+  await expect(
+    bottles.getByRole("button", { name: "Check in" }).first(),
+  ).toBeVisible();
+  await expect(bottles.getByRole("button", { name: "Open one" })).toBeVisible();
 
-  // Section titles are overlines (CSS uppercase, which `innerText` applies),
-  // so they are found by their headings' accessible names, not body text.
-  for (const title of ["Located in", "Reviews", "Tea house"]) {
+  // The item page's parts (J-17): your rank, everyone, your log, about.
+  for (const name of ["Your rank", "Everyone's ratings", "Your log", "About"]) {
     await expect(
-      primary.getByRole("heading", { name: title, exact: true }),
-      `the item page is missing "${title}"`,
+      primary.getByRole("region", { name, exact: true }),
+      `the item page is missing "${name}"`,
     ).toBeVisible();
   }
   expect(await bodyText(primary)).toContain(cellarName);
-  // The review list collapses each review in an Accordion, and the text is a
-  // read-only Lexical editor that only fills in after hydration — open the
-  // review the way a person would, then wait for the text.
-  await primary
-    .getByRole("button", { expanded: false })
-    .filter({ has: primary.locator("time") })
-    .first()
-    .click();
-  // The review text is also in the reviews list below; "Your rating" is the
-  // one this line is about (F-24: two matches fail strict mode).
+  // One review per viewer: the rating block shows the viewer's own, its
+  // note and its stars, each a way to change it.
+  const yours = primary.getByRole("region", { name: "Your rating" });
+  await expect(yours.getByText("E2 lovely")).toBeVisible();
   await expect(
-    primary.getByTestId("your-rating").getByText("E2 lovely"),
-  ).toBeVisible();
-  // One review per viewer: the rating block opens on the viewer's own.
-  await expect(
-    primary
-      .getByTestId("your-rating")
-      .getByRole("button", { name: "Change your rating" }),
+    yours.getByRole("button", { name: "Change your rating" }),
   ).toBeVisible();
 
-  // No bottom bar: Want to try and the heart sit by the name, the rest in ⋯.
+  // No bottom bar: the heart ends the stars row, the rest in ⋯. Want to
+  // try is offered only while nothing says you have it (X08, CEL-70): this
+  // tea is held and reviewed, so it is not.
   await expect(
     primary.getByRole("toolbar", { name: "Item actions" }),
   ).toHaveCount(0);
   await expect(
     primary.getByRole("button", { name: `Want to try ${teaName}` }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     // Favorite, not Love (RA-9).
     primary.getByRole("button", { name: `Favorite ${teaName}` }),
@@ -189,7 +179,10 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
     await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await expect(
-    menu.getByRole("button", { name: /^Add (a|another) bottle$/ }),
+    // The add names the cellar it opens on (item-menu.ts addLabel).
+    menu.getByRole("button", {
+      name: /^Add (another bottle|a bottle|to (?!a list$))/,
+    }),
   ).toBeVisible();
   // On the item URL no bottle is named, so there is nothing to delete.
   await expect(
@@ -211,21 +204,24 @@ async function overflowAction(page: Page, name: string) {
     .click();
 }
 
-test("the edit form saves an attribute and returns to the item", async ({
+test("the Edit item sheet saves an attribute over the item (D24)", async ({
   primary,
 }) => {
   await primary.goto(`/teas/${teaId}`);
   await overflowAction(primary, "Edit details");
-  await expect(primary).toHaveURL(new RegExp(`/teas/${teaId}/edit$`));
+  // D24 (H-54): Edit is a sheet over the item, not a trip to /edit.
+  const sheet = primary.getByRole("dialog", { name: "Edit item" });
+  await expect(sheet).toBeVisible();
+  await expect(primary).toHaveURL(new RegExp(`/teas/${teaId}$`));
 
-  const temperature = primary.getByLabel("Steeping Temperature");
-  await expect(temperature).toHaveValue("80°C");
+  const temperature = sheet.getByLabel("Steeping Temperature");
+  await expect(temperature).toHaveValue("80°C", { timeout: 20_000 });
   await temperature.fill("85°C");
-  await primary.getByRole("button", { name: "Save" }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
 
-  await expect(primary).toHaveURL(new RegExp(`/teas/${teaId}$`), {
-    timeout: 20_000,
-  });
+  // Save closes the sheet; the page stays on the item.
+  await expect(sheet).toBeHidden({ timeout: 20_000 });
+  await expect(primary).toHaveURL(new RegExp(`/teas/${teaId}$`));
   await expect(
     primary.getByTestId("item-facts").getByText("85°C", { exact: true }),
   ).toBeVisible({ timeout: 20_000 });
@@ -253,23 +249,19 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
   await expect(
     primary.getByRole("heading", { name: "Located in", exact: true }),
   ).toBeVisible();
-  // F-24: a streamed segment's hidden twin can match too, for a moment.
+  // The bottle block (bottle #857, RA-14): the selected bottle's row is
+  // "This tin", sealed, with Open one as its one ghost act.
+  const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
-    visibleOnly(primary.getByTestId("selected-bottle")).first(),
-  ).toContainText(cellarName);
-  const bottles = primary.locator("section", {
-    has: primary.getByRole("heading", { name: "Your tins" }),
-  });
-  // The selected bottle is marked; its link names its state and cellar.
-  await expect(bottles.locator('[aria-current="page"]')).toHaveAccessibleName(
-    `Sealed, ${cellarName}`,
-  );
+    bottles.getByRole("button", { name: /^This \w+ Sealed\b/ }),
+  ).toBeVisible();
 
-  // X03: the open row's Pour — there before the bottle is opened, since the
-  // first pour opens it.
-  await bottles
-    .getByRole("button", { name: `Steep from ${cellarName}` })
-    .click();
+  // Open one, then the open row's act is Steep… (X03: the sheet opens, logs
+  // and sets the level in one action).
+  await bottles.getByRole("button", { name: "Open one" }).click();
+  const steep = bottles.getByRole("button", { name: /^Steep…$/ });
+  await expect(steep).toBeVisible({ timeout: 20_000 });
+  await steep.click();
   // The sheet is the tea's own word ("Steep"); a preset is an option row.
   const sheet = primary.getByRole("dialog", { name: "Steep" });
   await sheet.getByRole("radio", { name: /^Cup/ }).click();
@@ -278,29 +270,16 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     timeout: 20_000,
   });
 
-  // A plain log from the selected bottle is its row's Log.
-  await bottles
-    .getByRole("button", { name: `Log a drink from ${cellarName}` })
-    .click();
+  // Check in, the block's one logging verb, for the lead bottle (O-1).
+  await bottles.getByRole("button", { name: "Check in", exact: true }).click();
   await primary
     .getByRole("dialog", { name: "Check in" })
     .getByRole("button", { name: "Check in" })
     .click();
-  const log = primary.locator("section", {
-    has: primary.getByRole("heading", { name: "Your log" }),
-  });
+  const log = primary.getByRole("region", { name: "Your log" });
   await expect(
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
-
-  // Check in, the row's primary: a check-in with an Undo.
-  await bottles.getByRole("button", { name: "Check in", exact: true }).click();
-  // The toast and the log's new entry both say it.
-  await expect(
-    visibleOnly(primary.getByText("Checked in", { exact: true })).first(),
-  ).toBeVisible({
-    timeout: 20_000,
-  });
 
   await overflowAction(primary, "Delete this bottle");
   await primary
@@ -323,15 +302,8 @@ test("the log outlives the bottle: the item page still lists it", async ({
   await expect(
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
-  // …and the tin is gone from Your tins: on the item URL the section is still
-  // drawn (it offers "Add a bottle"), but it lists no bottle to act on.
-  const tins = primary.locator("section", {
-    has: primary.getByRole("heading", { name: "Your tins" }),
-  });
-  await expect(tins.getByRole("button", { name: /^Steep from / })).toHaveCount(
-    0,
-  );
-  await expect(
-    tins.getByRole("button", { name: /^Log a drink from / }),
-  ).toHaveCount(0);
+  // …and the tin is gone from the bottle block: it lists no bottle to act on.
+  const tins = primary.getByRole("region", { name: "In your cellar" });
+  await expect(tins.locator('[data-slot="your-bottle"]')).toHaveCount(0);
+  await expect(tins.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
 });

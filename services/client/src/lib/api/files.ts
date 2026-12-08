@@ -95,7 +95,8 @@ export type UploadKind =
   | "menu-scan"
   | "recipe-photo"
   | "image-search"
-  | "avatar";
+  | "avatar"
+  | "place-photo";
 
 export class UploadUnavailableError extends Error {
   readonly blockers: readonly string[];

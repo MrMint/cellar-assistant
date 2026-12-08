@@ -373,7 +373,7 @@ test("touch targets: the item page's tins and the bottle page's Steep sheet pass
   page,
 }) => {
   // There is no Item actions bar any more: the actions are on each tin's row,
-  // in the "Your tins" section.
+  // in the bottle block, region "In your cellar" (bottle #857).
   const tins = "[data-e2e-tins]";
   for (const route of [
     `/teas/${ids.tea}`,
@@ -382,21 +382,20 @@ test("touch targets: the item page's tins and the bottle page's Steep sheet pass
     await test.step(route, async () => {
       await page.goto(route);
       await settled(page);
-      // Axe takes a CSS selector, so tag the section by its heading first.
+      // Axe takes a CSS selector, so tag the block first.
       await page
-        .getByRole("heading", { name: "Your tins" })
-        .evaluate((h) =>
-          h.closest("section")?.setAttribute("data-e2e-tins", ""),
-        );
+        .getByRole("region", { name: "In your cellar" })
+        .evaluate((block) => block.setAttribute("data-e2e-tins", ""));
       await expect(page.locator(tins).first()).toBeVisible();
       expect
-        .soft(await targetSizeIn(page, tins), `${route}: Your tins`)
+        .soft(await targetSizeIn(page, tins), `${route}: In your cellar`)
         .toEqual([]);
     });
   }
-  // A tea's action reads "Steep" (W-20); its sheet is "Steep" too.
+  // A tea's action reads "Steep…" (W-20); its sheet is "Steep" too.
   await page
-    .getByRole("button", { name: /^Steep from / })
+    .getByRole("region", { name: "In your cellar" })
+    .getByRole("button", { name: /^Steep…$/ })
     .first()
     .click();
   const sheet = page.getByRole("dialog", { name: "Steep" });

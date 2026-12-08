@@ -195,6 +195,8 @@ union AddItemReviewResult = BudgetExceededError | ConflictError | ForbiddenError
 
 union AddItemToCellarResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
+union AddPlacePhotoResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceUserPhoto | ValidationError
+
 input AddRecipeReviewInput {
   """Mint it yourself to make the call idempotent (§8.4)."""
   reviewId: ID
@@ -4243,12 +4245,17 @@ type MenuScan {
   processingDurationMs: Int
 
   """
-  Why extraction failed, as one sentence with a next action in it — **not** the provider's own message. `menu_scans.processing_error` holds the raw text (an endpoint, a status, a body) for operators; `failure-summary.ts` says why that must not be what a client gets, and `MenuScanActor.process` also emits it as `menu_scan.extraction_failed`. Null while the scan is fine.
+  Why extraction failed, as one sentence with a next action in it — **not** the provider's own message. `menu_scans.processing_error` holds the raw text (an endpoint, a status, a body) for operators; `failure-summary.ts` says why that must not be what a client gets, and `MenuScanActor.process` also emits it as `menu_scan.extraction_failed`. Null while the scan is fine, and for a scan its owner stopped (`stopped`), which is not a failure.
   """
   processingError: String
   processingModel: String
   processingStatus: MenuScanStatus!
   scannedAt: DateTime
+
+  """
+  H5-86: its owner stopped this scan while it read (`stopMenuScan`). Its `processingStatus` is `failed`; a client shows no failure.
+  """
+  stopped: Boolean!
 
   """
   Paged (§1.5) — a scanned menu can be hundreds of lines. Pending suggestions first, then by confidence.
@@ -4368,6 +4375,11 @@ type Mutation {
   ): ActOnMenuScanSuggestionResult!
   addItemReview(input: AddItemReviewInput!, itemId: ID!, type: ItemType!): AddItemReviewResult!
   addItemToCellar(cellarId: ID!, input: AddCellarItemInput!): AddItemToCellarResult!
+
+  """
+  F-75 (H5-86): attach your own verified upload (kind `place-photo`) to a place you can see. Someone else's upload is NotFound, an unverified one a Conflict. Idempotent on the file.
+  """
+  addPlacePhoto(fileId: ID!, placeId: ID!): AddPlacePhotoResult!
 
   """
   Any signed-in user, at most one review per recipe. Reviewing again is a `ConflictError` — use `updateRecipeReview`.
@@ -4618,6 +4630,11 @@ type Mutation {
   removeItemFromCellar(cellarId: ID!, cellarItemId: ID!): RemoveItemFromCellarResult!
 
   """
+  F-75: remove a photo you added to this place. Anyone else's photo is NotFound and stays.
+  """
+  removePlacePhoto(photoId: ID!, placeId: ID!): RemovePlacePhotoResult!
+
+  """
   Withdraws **your own** vote. There is no argument by which another user's vote could be named.
   """
   removeRecipeVote(recipeGroupId: ID!, recipeId: ID!): RemoveRecipeVoteResult!
@@ -4784,6 +4801,11 @@ type Mutation {
   X15: read a recipe out of pasted text. The same job, stages and polling as `startRecipePhotoJob` (`recipePhotoJob(jobId:)`); the result is a private draft for its author to review. Idempotent on `jobId`.
   """
   startRecipeTextJob(input: StartRecipeTextJobInput!, jobId: ID): StartRecipeTextJobResult!
+
+  """
+  Stop (H5-86): the scan's owner gives up on a scan still reading. It ends `processingStatus: failed` with `stopped: true`, and a read that finishes afterwards files nothing. Scan owner only; a scan already read is a conflict.
+  """
+  stopMenuScan(menuScanId: ID!): StopMenuScanResult!
 
   """
   Flavour words from a typed note, for the drinker to confirm. Returns only words the note contains; abstains when it names no flavour. Writes nothing. A model call (`ai_model/flavour_tags`).
@@ -5216,6 +5238,27 @@ type Place {
     last: Int
   ): TierListItemConnection!
   updatedAt: DateTime
+
+  """F-75: photos people added to this place (Add a photo), newest first."""
+  userPhotos(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): PlaceUserPhotoConnection!
   website: String
 }
 
@@ -5551,6 +5594,35 @@ type PlaceSearchResult {
   streetAddress: String
   textRank: Float!
   trigramSimilarity: Float!
+}
+
+"""
+A photo someone added to this place (Add a photo). Readable wherever the place is; only its uploader may remove it.
+"""
+type PlaceUserPhoto {
+  createdAt: DateTime!
+  fileId: ID!
+  id: ID!
+
+  """The viewer added it, so may remove it."""
+  mine: Boolean!
+  placeId: ID!
+
+  """A signed URL to draw it; null when the file can't be read now."""
+  url: String
+}
+
+type PlaceUserPhotoConnection {
+  edges: [PlaceUserPhotoEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type PlaceUserPhotoEdge {
+  cursor: String!
+  node: PlaceUserPhoto!
 }
 
 """A round trip through the Dapr sidecar into an actor turn."""
@@ -7545,6 +7617,8 @@ union RemoveFriendResult = BudgetExceededError | ConflictError | ForbiddenError 
 
 union RemoveItemFromCellarResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedCellarItem | ValidationError
 
+union RemovePlacePhotoResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedPlaceUserPhoto | ValidationError
+
 union RemoveRecipeVoteResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedRecipeVote | ValidationError
 
 union RemoveTierListItemResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedTierListItem | ValidationError
@@ -7552,6 +7626,10 @@ union RemoveTierListItemResult = BudgetExceededError | ConflictError | Forbidden
 """The id of a cellar item that is gone."""
 type RemovedCellarItem {
   id: ID!
+}
+
+type RemovedPlaceUserPhoto {
+  removed: Boolean!
 }
 
 """The vote that was withdrawn, and what it did to the group."""
@@ -8651,6 +8729,8 @@ input StartRecipeTextJobInput {
 }
 
 union StartRecipeTextJobResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipePhotoJob | ValidationError
+
+union StopMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 
 union SuggestFlavourTagsResult = BudgetExceededError | ConflictError | FlavourTagSuggestionsPayload | ForbiddenError | NotFoundError | ValidationError
 
