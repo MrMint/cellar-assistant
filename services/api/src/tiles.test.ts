@@ -166,7 +166,11 @@ describe("the places tile route", () => {
 
   it("refuses a fromListId that is not a uuid before the actor (H5-24)", async () => {
     const { deps, calls } = withTile({ bytes: "", empty: true });
-    for (const value of ["abc", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,x", "'; drop"]) {
+    for (const value of [
+      "abc",
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,x",
+      "'; drop",
+    ]) {
       const response = await servePlacesTile(
         request(`3/1/2.mvt?fromListId=${encodeURIComponent(value)}`),
         deps,
