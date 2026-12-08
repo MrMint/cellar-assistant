@@ -915,6 +915,12 @@ export class ItemActor
         },
         { attributeTo: ctx },
       );
+      await enqueueOutbox(
+        tx,
+        OUTBOX_TARGETS["FlavourProfileActor.compute"],
+        { targetId: this.key, payload: { reason: "create" } },
+        { attributeTo: ctx },
+      );
     });
 
     await this.reload();
