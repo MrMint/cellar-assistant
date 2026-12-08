@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useQuery } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
@@ -123,6 +123,28 @@ export function rankEntryOf<T extends ItemTierListEntry>(
   return best;
 }
 
+/**
+ * H5-47 / F-124: the list a list's link opened this page from — `?list=`,
+ * the param the map and place pages already read — or null.
+ */
+export const listFromSearch = (search: string): string | null => {
+  const id = new URLSearchParams(search).get("list")?.trim() ?? "";
+  return id === "" ? null : id;
+};
+
+/**
+ * The list the viewer came from: the caller's, when it passed one; else the
+ * URL's `?list=`, read after mount (the rank row waits on the viewer then
+ * anyway, so the static render and hydration agree).
+ */
+function useFromListId(given: string | null | undefined): string | null {
+  const [fromUrl, setFromUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (given === undefined) setFromUrl(listFromSearch(window.location.search));
+  }, [given]);
+  return given === undefined ? fromUrl : given;
+}
+
 const asBand = (band: number): Band | null =>
   band >= 1 && band <= 5 ? (band as Band) : null;
 
@@ -150,9 +172,13 @@ export function ItemTierLists({
   add?: ReactNode;
   /** The band sheet's title and the toast's subject. */
   itemName?: string;
-  /** O-2: the list the viewer came from, which leads when it is theirs. */
+  /**
+   * O-2: the list the viewer came from, which leads when it is theirs.
+   * Undefined: read from the URL's `?list=` after mount (F-124).
+   */
   fromListId?: string | null;
 }) {
+  const fromList = useFromListId(fromListId);
   const [{ data }] = useQuery({
     query: MyRankListsQuery,
     pause: entries.length === 0,
@@ -162,7 +188,7 @@ export function ItemTierLists({
     data?.myTierLists.__typename === "TierListConnection"
       ? data.myTierLists.edges.map((edge) => edge.node)
       : [];
-  const shown = rankEntryOf(entries, lists, viewerId, fromListId);
+  const shown = rankEntryOf(entries, lists, viewerId, fromList);
   const settled = entries.length === 0 || data !== undefined;
 
   return (

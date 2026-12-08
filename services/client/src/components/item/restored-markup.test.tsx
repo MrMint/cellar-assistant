@@ -258,6 +258,37 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.doesNotMatch(you, /> · </);
   });
 
+  test("F-122: from a list, Your rank sits right under the rating", () => {
+    const at = (markup: string, needle: string) => {
+      const i = markup.indexOf(needle);
+      assert.notEqual(i, -1, needle);
+      return i;
+    };
+    const fromList = page({ fromListId: "l1" });
+    assert.ok(
+      at(fromList, 'data-testid="your-rank"') <
+        at(fromList, 'data-slot="your-bottles"'),
+    );
+    assert.ok(
+      at(fromList, 'data-slot="item-verdict"') <
+        at(fromList, 'data-testid="your-rank"'),
+    );
+    // Opened any other way, the bottle block comes first (Cellars-Pour).
+    const plain = page();
+    assert.ok(
+      at(plain, 'data-slot="your-bottles"') <
+        at(plain, 'data-testid="your-rank"'),
+    );
+  });
+
+  test("F-120: the verdict's score is the board's 64/60 thin numeral", () => {
+    const verdict = html.slice(html.indexOf('data-slot="item-verdict"'));
+    const cls = verdict.slice(0, verdict.indexOf(">"));
+    assert.match(cls, /\[&amp;_\.t-score\]:text-\[64px\]/);
+    assert.match(cls, /\[&amp;_\.t-score\]:leading-\[60px\]/);
+    assert.match(cls, /\[&amp;_\.t-score\]:font-extralight/);
+  });
+
   test("fact sheet: every recorded attribute as a row, then the notes", () => {
     const facts = html.slice(html.indexOf('data-testid="item-facts"'));
     assert.match(facts, /<dt[^>]*>Organic<\/dt><dd[^>]*>Yes<\/dd>/);

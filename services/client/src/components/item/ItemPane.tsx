@@ -116,12 +116,13 @@ export function ItemPane({
           {source === undefined && (
             // H-136: no menu in the pane's discs, so the pane draws its own.
             <div className="flex justify-end px-4 pt-4">
-              <ItemPaneMenu source={own} plain />
+              <ItemPaneMenu source={own} cellarId={cellarId} plain />
             </div>
           )}
           <ItemPageView
             {...state.data}
             selected={null}
+            cellarId={cellarId ?? null}
             parent={cellarId === undefined ? "/" : `/cellars/${cellarId}/items`}
             pane
           />
@@ -164,9 +165,15 @@ export function ItemPane({
  */
 export function ItemPaneMenu({
   source,
+  cellarId = null,
   plain = false,
 }: {
   source: ItemPaneSource;
+  /**
+   * H5-40 / F-123: the cellar the pane opened from, so the menu's add opens
+   * on it (ITM-14) rather than on the cellar used last.
+   */
+  cellarId?: string | null;
   /** A plain icon button, for a pane whose chrome has no `more` slot. */
   plain?: boolean;
 }) {
@@ -193,6 +200,7 @@ export function ItemPaneMenu({
             itemType={data.item.type}
             itemName={data.item.name}
             editHref={data.editHref}
+            cellarId={cellarId}
             addableCellars={data.addableCellars}
             held={data.bottles.length}
             selected={null}
