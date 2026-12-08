@@ -84,6 +84,7 @@ describe("saveDraft (SV-B)", () => {
     });
     expect(calls[0]?.args[1]).toEqual({
       cellarId: CELLAR_ID,
+      itemType: null,
       fields: { name: "Demo Rioja" },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
@@ -100,6 +101,24 @@ describe("saveDraft (SV-B)", () => {
       imageId: null,
       draftFields: { name: "Demo Rioja" },
     });
+  });
+
+  it("H5-4: passes the kind chosen in the draft sheet to the actor", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: {
+           onboardingId: "${ONBOARDING_ID}", itemType: BEER,
+           fields: { name: "Demo Märzen" }, confirmedFields: ["name"],
+           vintageAnswer: UNANSWERED
+         }) { __typename }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ itemType: "BEER" });
   });
 
   it("puts the actor's refusals on the result union", async () => {

@@ -261,6 +261,12 @@ export type SaveDraftFields = {
 export type SaveDraftInput = {
   /** The cellar it is aimed at; the owner must be able to write it. */
   readonly cellarId?: string | null;
+  /**
+   * H5-4: the kind the person chose in the draft sheet — an `UNKNOWN_KIND`
+   * draft (the read named none) is finished as this kind. Omitted or null
+   * keeps the draft's kind.
+   */
+  readonly itemType?: ItemType | null;
   readonly fields: SaveDraftFields;
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
