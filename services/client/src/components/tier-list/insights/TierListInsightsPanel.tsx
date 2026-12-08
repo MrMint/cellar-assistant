@@ -155,12 +155,9 @@ export function TierListInsightsPanel({
   const rewriteInsights = useRewriteInsights();
   /** F-182: the write a Rewrite started from (its `generatedAt`), or null. */
   const [rewritingFrom, setRewritingFrom] = useState<string | null>(null);
-  const rewritable =
-    status === "READY" || (status === "FAILED" && ai !== null);
+  const rewritable = status === "READY" || (status === "FAILED" && ai !== null);
   const rewriting =
-    rewritingFrom !== null &&
-    rewritable &&
-    ai?.generatedAt === rewritingFrom;
+    rewritingFrom !== null && rewritable && ai?.generatedAt === rewritingFrom;
 
   // L12: the owner's first open of an IDLE list of 3+ writes it — once.
   useEffect(() => {
