@@ -195,7 +195,7 @@ describe("YourLog — delete with Undo", () => {
     );
     assert.match(
       document.body.textContent ?? "",
-      /Log deleted, with 1 for friends/,
+      /Check-in deleted, with 1 for friends/,
     );
 
     await click(button("Undo"));
@@ -206,6 +206,6 @@ describe("YourLog — delete with Undo", () => {
         .map((s) => s.variables),
       [{ id: "l1" }],
     );
-    assert.match(document.body.textContent ?? "", /Log restored/);
+    assert.match(document.body.textContent ?? "", /Check-in restored/);
   });
 });

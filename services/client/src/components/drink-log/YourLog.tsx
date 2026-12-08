@@ -166,13 +166,13 @@ export function YourLog({
       "RestoredDrinkLogPayload",
     );
     if (!restored.ok) {
-      notify("Couldn't bring that log back", {
+      notify("Couldn't bring that check-in back", {
         tone: "error",
         description: restored.error.message,
       });
       return;
     }
-    notify("Log restored", { tone: "success" });
+    notify("Check-in restored", { tone: "success" });
     announceDrinkLogChanged(subject.itemId);
     refresh();
   };
@@ -183,7 +183,7 @@ export function YourLog({
       "DeletedDrinkLogPayload",
     );
     if (!removed.ok) {
-      notify("Couldn't delete that log", {
+      notify("Couldn't delete that check-in", {
         tone: "error",
         description: removed.error.message,
       });
@@ -193,8 +193,8 @@ export function YourLog({
     refresh();
     notify(
       removed.data.ids.length > 1
-        ? `Log deleted, with ${removed.data.ids.length - 1} for friends`
-        : "Log deleted",
+        ? `Check-in deleted, with ${removed.data.ids.length - 1} for friends`
+        : "Check-in deleted",
       { undo: () => void restore(row.id) },
     );
   };
@@ -288,7 +288,7 @@ export function YourLog({
         onOpenChange={(open) => {
           if (!open) setActionsFor(null);
         }}
-        title={menuDate === "" ? "This log" : menuDate}
+        title={menuDate === "" ? "This check-in" : menuDate}
       >
         <div className="flex flex-col gap-1 pb-2">
           {actionsFor?.canEdit && (
