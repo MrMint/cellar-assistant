@@ -19,7 +19,6 @@ import {
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
-import { WhereNearbyPlacesQuery } from "./place/queries";
 
 /**
  * MC-where: where the viewer is, as far as the app can tell without asking.
@@ -112,6 +111,110 @@ export const nearestOwnPlace = (
   return best === undefined ? undefined : { id: best.id, name: best.name };
 };
 
+type LngLat = { readonly lat: number; readonly lng: number };
+
+const EARTH_METERS = 6_371_000;
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** Great-circle distance between two points, in metres. */
+export const metersBetween = (a: LngLat, b: LngLat): number => {
+  const dLat = toRadians(b.lat - a.lat);
+  const dLng = toRadians(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(a.lat)) *
+      Math.cos(toRadians(b.lat)) *
+      Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+
+/**
+ * A box `within` metres each side of a point (FI1-1): small enough that the
+ * map never clusters it, unlike `nearbyPlaces`' 2 km browse of 8 features,
+ * which folded the place you stand in into a bubble and dropped it.
+ */
+export const boundsAround = (
+  at: LngLat,
+  within: number = WHERE_PLACE_WITHIN_METERS,
+): { west: number; south: number; east: number; north: number } => {
+  const dLat = (within / EARTH_METERS) * (180 / Math.PI);
+  const dLng = dLat / Math.max(0.01, Math.cos(toRadians(at.lat)));
+  const clamp = (value: number, limit: number) =>
+    Math.min(limit, Math.max(-limit, value));
+  return {
+    west: clamp(at.lng - dLng, 180),
+    south: clamp(at.lat - dLat, 90),
+    east: clamp(at.lng + dLng, 180),
+    north: clamp(at.lat + dLat, 90),
+  };
+};
+
+/** The places within `within` metres of a point, nearest first. */
+export const placesWithin = <P extends { readonly location: LngLat }>(
+  at: LngLat,
+  places: readonly P[],
+  within: number = WHERE_PLACE_WITHIN_METERS,
+): (P & { distanceMeters: number })[] =>
+  places
+    .map((place) => ({
+      ...place,
+      distanceMeters: metersBetween(at, place.location),
+    }))
+    .filter((place) => place.distanceMeters <= within)
+    .sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+/** MC-where: every place in a small box around you (`boundsAround`). */
+export const WherePlacesHereQuery = graphql(
+  `
+  query WherePlacesHere($bounds: MapBoundsInput!, $limit: Int, $first: Int) {
+    mapBrowse(bounds: $bounds, limit: $limit, first: $first) {
+      __typename
+      ... on MapEntryConnection {
+        edges {
+          node {
+            __typename
+            ... on MapPlace {
+              id
+              name
+              location {
+                lat
+                lng
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** MC-where: is this place yours (a row for it, or you added it)? */
+export const WherePlaceMineQuery = graphql(
+  `
+  query WherePlaceMine($placeId: ID!) {
+    me {
+      id
+    }
+    place(id: $placeId) {
+      __typename
+      ... on Place {
+        id
+        createdById
+        myInteraction {
+          __typename
+          id
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /**
  * The route cellar wins; else the last one visited, if the viewer may still
  * add to it. Until the writable set is known (`null`) the last one is not
@@ -140,7 +243,7 @@ export type WhereCellar = {
   readonly noun: "items" | "bottles" | "bags";
   /** The other people who keep it with the viewer, by display name. */
   readonly with: readonly string[];
-  /** The viewer's first own cellar (the one every account starts with). */
+  /** The viewer's home cellar (`writableCellars` says which). */
   readonly home: boolean;
 };
 
@@ -181,7 +284,8 @@ export const cellarNoun = (
 
 /**
  * The cellars the viewer may add to (creator or co-owner), with who else
- * keeps each and which is their home cellar: the oldest one they created.
+ * keeps each and which is their home cellar: the oldest one they created
+ * that holds anything, else the oldest one they created.
  * Anything else `myCellars` returns (a friend's, a public one) is dropped.
  */
 export const writableCellars = (
@@ -193,11 +297,12 @@ export const writableCellars = (
     (node) =>
       node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
   );
-  let home: WhereCellarNode | undefined;
-  for (const node of mine) {
-    if (node.createdById !== viewerId) continue;
-    if (home === undefined || node.createdAt < home.createdAt) home = node;
-  }
+  // The oldest one you made that holds anything: the empty cellar every
+  // account starts with is not home once you keep bottles elsewhere.
+  const own = mine
+    .filter((node) => node.createdById === viewerId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  const home = own.find((node) => node.itemCount > 0) ?? own[0];
   return mine.map((node) => {
     const people = [
       ...(node.createdBy == null ? [] : [node.createdBy]),
@@ -444,8 +549,14 @@ const readCookieLocation = (): string | null =>
     ? null
     : (cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME) ?? null);
 
-/** Few: only the nearest one within 150 m is ever used. */
-const NEARBY_LIMIT = 8;
+/**
+ * Enough features that a 150 m box is never clustered: `mapBrowse` folds
+ * places into cluster bubbles once a box holds more than `limit`.
+ */
+const HERE_LIMIT = 50;
+
+/** How many of the nearest places are checked for being yours. */
+const HERE_CHECKS = 3;
 
 const pickRawNow = (): string | null => readWherePickRaw();
 
@@ -545,31 +656,46 @@ export function useWhere(): Where {
   useEffect(() => {
     setNearby(undefined);
     if (location === null || typeof client.query !== "function") return;
+    const query = client.query.bind(client);
     let live = true;
-    client
-      .query(WhereNearbyPlacesQuery, {
-        location: { lat: location.latitude, lng: location.longitude },
-        limit: NEARBY_LIMIT,
-      })
-      .toPromise()
-      .then(({ data }) => {
-        const me = data?.me;
-        if (!live || me == null) return;
-        setNearby(
-          nearestOwnPlace(
-            me.nearbyPlaces.edges.map(({ node }) => ({
-              id: node.place.id,
-              name: node.place.name,
-              distanceMeters: node.distanceMeters,
-              yours:
-                node.place.myInteraction != null ||
-                (node.place.createdById != null &&
-                  node.place.createdById === me.id),
-            })),
-          ),
-        );
-      })
-      .catch(() => undefined);
+    const here = { lat: location.latitude, lng: location.longitude };
+    (async () => {
+      const browse = await query(WherePlacesHereQuery, {
+        bounds: boundsAround(here),
+        limit: HERE_LIMIT,
+        first: HERE_LIMIT,
+      }).toPromise();
+      const connection = browse.data?.mapBrowse;
+      if (connection?.__typename !== "MapEntryConnection") return;
+      const near = placesWithin(
+        here,
+        connection.edges.flatMap(({ node }) =>
+          node.__typename === "MapPlace" && node.location != null
+            ? [{ id: node.id, name: node.name, location: node.location }]
+            : [],
+        ),
+      ).slice(0, HERE_CHECKS);
+      // The browse says nothing of who has been there: ask the nearest few.
+      const candidates = await Promise.all(
+        near.map(async (place): Promise<NearbyCandidate> => {
+          const { data } = await query(WherePlaceMineQuery, {
+            placeId: place.id,
+          }).toPromise();
+          const node = data?.place;
+          return {
+            id: place.id,
+            name: place.name,
+            distanceMeters: place.distanceMeters,
+            yours:
+              node?.__typename === "Place" &&
+              (node.myInteraction != null ||
+                (node.createdById != null &&
+                  node.createdById === data?.me?.id)),
+          };
+        }),
+      );
+      if (live) setNearby(nearestOwnPlace(candidates));
+    })().catch(() => undefined);
     return () => {
       live = false;
     };

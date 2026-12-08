@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
+  boundsAround,
   captureHrefFor,
   cellarIdFromPath,
   cellarNoun,
   cookieValue,
   forgetWhere,
   LAST_CELLAR_KEY,
+  metersBetween,
   nearestOwnPlace,
   parseWherePick,
+  placesWithin,
   readLastCellar,
   readWherePickRaw,
   rememberLastCellar,
@@ -153,6 +156,30 @@ describe("MC-where: the cellars you keep", () => {
     expect(cellars.filter((c) => c.home).map((c) => c.id)).toEqual(["home"]);
   });
 
+  test("an empty starter cellar is not home when another holds bottles (FI1-9)", () => {
+    const cellars = writableCellars(
+      [
+        node("starter", "me", { createdAt: "2025-01-01T00:00:00Z" }),
+        node("home", "me", {
+          createdAt: "2025-02-01T00:00:00Z",
+          itemCount: 29,
+        }),
+        node("bar", "me", { createdAt: "2025-03-01T00:00:00Z", itemCount: 40 }),
+      ],
+      "me",
+    );
+    expect(cellars.filter((c) => c.home).map((c) => c.id)).toEqual(["home"]);
+    // All empty: the oldest one.
+    const empty = writableCellars(
+      [
+        node("b", "me", { createdAt: "2025-03-01T00:00:00Z" }),
+        node("a", "me", { createdAt: "2025-01-01T00:00:00Z" }),
+      ],
+      "me",
+    );
+    expect(empty.filter((c) => c.home).map((c) => c.id)).toEqual(["a"]);
+  });
+
   test("who keeps it with you, never you (FI1-13)", () => {
     const [shared, own] = writableCellars(
       [
@@ -234,6 +261,28 @@ describe("MC-where: the place", () => {
     expect(nearestOwnPlace([near("a", 151)])).toBeUndefined();
     expect(nearestOwnPlace([near("a", Number.NaN)])).toBeUndefined();
     expect(nearestOwnPlace([])).toBeUndefined();
+  });
+
+  test("the box asked for is 150 m each side, so the map never clusters it (FI1-1)", () => {
+    const at = { lat: 43.0762, lng: -89.3849 };
+    const box = boundsAround(at);
+    const north = metersBetween(at, { lat: box.north, lng: at.lng });
+    const east = metersBetween(at, { lat: at.lat, lng: box.east });
+    expect(Math.round(north)).toBe(150);
+    expect(Math.round(east)).toBe(150);
+    expect(box.south).toBeLessThan(at.lat);
+    expect(box.west).toBeLessThan(at.lng);
+  });
+
+  test("the places in the box, within 150 m, nearest first", () => {
+    const at = { lat: 43.0762, lng: -89.3849 };
+    const places = placesWithin(at, [
+      { id: "corner", location: { lat: 43.077, lng: -89.3849 } }, // ~89 m
+      { id: "here", location: at },
+      { id: "far", location: { lat: 43.079, lng: -89.3849 } }, // ~311 m
+    ]);
+    expect(places.map((place) => place.id)).toEqual(["here", "corner"]);
+    expect(places[0]?.distanceMeters).toBe(0);
   });
 
   test("the geolocation cookie is read by name", () => {
