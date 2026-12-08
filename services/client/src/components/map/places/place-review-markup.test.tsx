@@ -18,9 +18,16 @@ mock.module("next/navigation", () => ({
 }));
 
 const { PlaceReviewBadge } = await import("./PlaceReviewBadge");
-const { PlaceReviewPanel } = await import("./PlaceReviewPanel");
+const { PlaceReviewPanel, PlaceSuggestions } = await import(
+  "./PlaceReviewPanel"
+);
 const { PlaceDetailsContent } = await import("./PlaceDetailsContent");
 const { CreatePlaceForm } = await import("./CreatePlaceForm");
+const { PlaceActionsRow, PlaceRankBlock, PlaceWhereCard } = await import(
+  "./PlaceSections"
+);
+const { PlaceHero } = await import("./PlaceHero");
+const { PlaceMenuSection } = await import("./PlaceMenuItems");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -37,9 +44,19 @@ const panel = (
   render(
     <PlaceReviewPanel
       placeId="p1"
-      placeName="Copper Lantern"
       status="PENDING"
       rejectionReason={null}
+      refetch={() => {}}
+      {...overrides}
+    />,
+  );
+
+const suggestions = (
+  overrides: Partial<Parameters<typeof PlaceSuggestions>[0]> = {},
+) =>
+  render(
+    <PlaceSuggestions
+      placeId="p1"
       categories={["wine_bar"]}
       description={null}
       suggestedCategories={[]}
@@ -66,33 +83,35 @@ describe("PlaceReviewBadge", () => {
 });
 
 describe("PlaceReviewPanel", () => {
-  test("pending: under review, who can see it, Edit and Delete", () => {
+  test("pending: under review, who sees it, and Edit — Delete is in ⋯ (L1-10)", () => {
     const html = panel();
     assert.match(html, /data-testid="place-review-panel"/);
     assert.match(html, /Under review/);
-    assert.match(html, /Only you can see it until it&#x27;s been checked/);
+    assert.match(html, /Only you see it until it’s checked\./);
     assert.match(html, /href="\/places\/p1\/edit"/);
     assert.match(html, />Edit</);
-    assert.match(html, /Delete/);
+    assert.match(html, /data-variant="outline"/);
+    assert.doesNotMatch(html, /Delete/);
   });
 
-  test("rejected: the reviewer's reason, and 'Edit & resubmit' as the main action", () => {
+  test("rejected: the reviewer's short reason and Fix it, solid (PLC-43, D10)", () => {
     const html = panel({
       status: "REJECTED",
       rejectionReason: "Looks like a private residence.",
     });
     assert.match(html, /Not approved/);
-    assert.match(html, /Looks like a private residence\./);
-    assert.match(html, /Edit &amp; resubmit/);
+    assert.match(html, />Looks like a private residence\.</);
+    assert.match(html, /data-variant="default"[^>]*href="\/places\/p1\/edit"/);
+    assert.match(html, />Fix it</);
+    assert.doesNotMatch(html, /Delete|Edit &amp; resubmit|Only you can see/);
   });
 
-  test("approved with nothing to offer renders nothing at all", () => {
+  test("approved renders nothing at all", () => {
     assert.equal(panel({ status: "APPROVED" }), "");
   });
 
-  test("suggestions: dashed 'also tagged as' chips the creator taps, and a description offer — never applied for them", () => {
-    const html = panel({
-      status: "APPROVED",
+  test("suggested kinds: dashed chips the creator taps, and a description offer — never applied for them", () => {
+    const html = suggestions({
       categories: ["wine_bar"],
       suggestedCategories: [
         "cocktail_bar",
@@ -101,7 +120,7 @@ describe("PlaceReviewPanel", () => {
       ],
       suggestedDescription: "A snug natural-wine bar.",
     });
-    assert.match(html, /Also tagged as…/);
+    assert.match(html, /Suggested kinds/);
     assert.match(html, /aria-label="Add category Cocktail Bar"/);
     // Already on the place: not offered again.
     assert.doesNotMatch(html, /Add category Wine Bar/);
@@ -114,8 +133,7 @@ describe("PlaceReviewPanel", () => {
   });
 
   test("a description is not offered over the creator's own", () => {
-    const html = panel({
-      status: "APPROVED",
+    const html = suggestions({
       description: "Ours.",
       suggestedDescription: "Theirs.",
     });
@@ -210,5 +228,156 @@ describe("Edit & resubmit", () => {
     );
     // A category outside the form's list is kept, not dropped on resubmit.
     assert.match(html, /Speakeasy/);
+  });
+});
+
+describe("the place page's parts (J-36)", () => {
+  const toggle = { on: false, pending: false, toggle: () => {} };
+  const tiles = (extra: Record<string, unknown> = {}) =>
+    render(
+      <PlaceActionsRow
+        placeId="p1"
+        placeName="Copper Lantern"
+        visited={toggle}
+        loved={toggle}
+        wantToTry={false}
+        onShare={() => {}}
+        {...extra}
+      />,
+    );
+  const words = (html: string) =>
+    [...html.matchAll(/<span class="truncate">([^<]+)<\/span>/g)].map(
+      (m) => m[1],
+    );
+
+  test("four labelled tiles in fixed slots; Favorite replaces the title heart (PLC-30)", () => {
+    const html = tiles();
+    assert.deepEqual(words(html), [
+      "Want to try",
+      "Visited",
+      "Favorite",
+      "Share",
+    ]);
+    assert.equal((html.match(/aria-pressed="false"/g) ?? []).length, 3);
+    assert.doesNotMatch(html, /aria-disabled/);
+  });
+
+  test("closed: Want to try is aria-disabled, not hidden (PLC-39)", () => {
+    const html = tiles({ closed: true });
+    assert.match(
+      html,
+      /aria-disabled="true" aria-describedby="place-closed-why"[^>]*>.*Want to try/,
+    );
+  });
+
+  test("your place under review: no Want to try, Share off with its reason (L1-18)", () => {
+    const html = tiles({ mine: true, shareable: false });
+    assert.deepEqual(words(html), ["Visited", "Favorite", "Share"]);
+    assert.match(
+      html,
+      /aria-disabled="true" aria-describedby="place-share-why"/,
+    );
+    assert.match(
+      html,
+      /id="place-share-why"[^>]*>Share opens once it’s checked</,
+    );
+  });
+
+  const place = {
+    id: "p1",
+    name: "Copper Lantern",
+    street_address: "118 King St",
+    locality: "Madison",
+    region: "WI",
+    postcode: null,
+    location: { coordinates: [-89.38, 43.07] as [number, number] },
+  };
+
+  test("Directions trails the address, with the distance in the meta (PLC-31)", () => {
+    const ghost = render(<PlaceWhereCard place={place} distance="502 m" />);
+    assert.match(ghost, /Madison, WI · 502 m/);
+    assert.match(
+      ghost,
+      /aria-label="Directions to Copper Lantern, 502 m"[^>]*data-variant="outline"/,
+    );
+    const solid = render(
+      <PlaceWhereCard place={place} distance={null} directions="solid" />,
+    );
+    assert.match(
+      solid,
+      /aria-label="Directions to Copper Lantern"[^>]*data-variant="default"/,
+    );
+    assert.doesNotMatch(solid, / · /);
+  });
+
+  test("a closed place has no Directions (PLC-39)", () => {
+    const html = render(<PlaceWhereCard place={place} directions="none" />);
+    assert.doesNotMatch(html, /Directions/);
+  });
+
+  test("Your rank names its list and wears the crown only at #1 (O-2, D23)", () => {
+    const view = {
+      rank: 12,
+      of: 113,
+      band: 5 as const,
+      listId: "l1",
+      listName: "Every place I've been, ranked",
+    };
+    const ranked = render(
+      <PlaceRankBlock
+        rank={view}
+        addSolid={false}
+        onAddToList={() => {}}
+        onOpenBand={() => {}}
+      />,
+    );
+    assert.match(ranked, /of 113 · Every place I&#x27;ve been, ranked/);
+    assert.match(
+      ranked,
+      /aria-haspopup="dialog" aria-label="Your rank, Outstanding, #12 in Every place I&#x27;ve been, ranked"/,
+    );
+    assert.doesNotMatch(ranked, /rank-crown/);
+    const top = render(
+      <PlaceRankBlock
+        rank={{ ...view, rank: 1 }}
+        addSolid={false}
+        onAddToList={() => {}}
+      />,
+    );
+    assert.match(top, /data-slot="rank-crown"/);
+  });
+
+  test("not ranked: Not ranked and a solid Add to a list when it is the primary (D10)", () => {
+    const html = render(
+      <PlaceRankBlock rank={null} addSolid onAddToList={() => {}} />,
+    );
+    assert.match(html, /Not ranked/);
+    assert.match(html, /data-variant="default"[^>]*>Add to a list</);
+  });
+
+  test("no photo: the hero is the map at the pin, never an empty plate (PLC-29)", () => {
+    const html = render(
+      <PlaceHero
+        name="Copper Lantern"
+        category="cocktail_bar"
+        location={{ lat: 43.07, lng: -89.38 }}
+        rank={{ rank: 12, band: 4 }}
+      />,
+    );
+    assert.match(html, /data-slot="place-hero-map"/);
+    assert.match(html, /data-slot="place-hero-pin"[^>]*>.*#12/);
+  });
+
+  test("no menu and no way to scan: no Menu section at all (noscan)", () => {
+    const html = render(
+      <PlaceMenuSection
+        placeId="p1"
+        placeName="Copper Lantern"
+        menuItems={[]}
+        menuItemCount={0}
+        scanOffered={false}
+      />,
+    );
+    assert.equal(html, "");
   });
 });

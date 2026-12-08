@@ -14,9 +14,9 @@
  * image comes back as a JPEG data URL and is turned into a `File` in
  * memory — never posted as base64 (E2d/E2f).
  *
- * N06a: once extraction has read lines, the scanner opens the results page
- * itself instead of stopping on "Scan Complete!" — the results page shows the
- * match run landing (`scan-progress.ts`). `onScanComplete` fires when the
+ * Once extraction has read lines the section says "Menu read" with View, the
+ * door to the scan's whole-menu page (O-7, Q-99); it never leaves the page on
+ * its own (no surprise actions). `onScanComplete` fires when the
  * whole pipeline has settled (`matchStatus`), not when extraction finishes:
  * a refetch at extraction time read the place's menu before its lines were
  * filed, which was the place page's refetch race.
@@ -27,7 +27,6 @@ import { BottomSheet } from "@/components/app/BottomSheet";
 import { Camera, ICON_STROKE, PhotoLibrary } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { useNavigate } from "@/components/app/useNavigate";
 import { kickAiJobs } from "@/components/home/ai-job-store";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
@@ -102,12 +101,39 @@ function SheetRow({
   );
 }
 
+/**
+ * A scan that could not be read, in the Menu section (Places-Place
+ * `scan-failed`): one short line and Try again — no pipeline text (PLC-47).
+ * `sent: false` is a photo that never left the phone.
+ */
+export function ScanFailed({
+  onTryAgain,
+  sent = true,
+}: {
+  onTryAgain: () => void;
+  sent?: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      data-slot="scan-failed"
+      className="flex min-h-11 items-center justify-between gap-3"
+    >
+      <p className="t-head text-ink">
+        {sent ? "Couldn’t read that menu" : "The photo didn’t send"}
+      </p>
+      <Button variant="outline" onClick={onTryAgain}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 export function MenuScanner({
   placeId,
   onScanComplete,
   idle,
 }: MenuScannerProps) {
-  const navigate = useNavigate();
   const { getMenuScanStatus, uploadAndProcessMenuScan } = usePlaceActions();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
@@ -130,9 +156,7 @@ export function MenuScanner({
     });
 
   // Re-read until the whole pipeline has settled, so `onScanComplete` really
-  // fires then. A scan with lines hands off to the results page as soon as
-  // extraction is done, which unmounts this and stops the loop; one with
-  // none is `skipped` at once.
+  // fires then; a scan with no lines is `skipped` at once.
   const { gaveUp } = usePollWhile(
     scanId !== null && progress !== null && !isScanSettled(progress),
     async () => {
@@ -142,33 +166,24 @@ export function MenuScanner({
     },
   );
 
-  // One hand-off per scan: extraction done → stop the spinner, open the
-  // results when there are lines to show, and tell the place page once the
-  // whole pipeline has settled.
-  const handledRef = useRef<{ opened: string | null }>({ opened: null });
+  // One hand-off per scan: extraction done → stop the spinner, say the menu
+  // is read, and tell the place page once the whole pipeline has settled.
+  const handledRef = useRef<{ read: string | null }>({ read: null });
   const processingStatus = progress?.processingStatus ?? null;
   const matchStatus = progress?.matchStatus ?? null;
   useEffect(() => {
     if (!scanId || processingStatus === null || matchStatus === null) return;
     const now = { processingStatus, matchStatus };
     if (isExtractionDone(now)) setIsScanning(false);
-    if (opensResults && handledRef.current.opened !== scanId) {
-      handledRef.current.opened = scanId;
+    if (opensResults && handledRef.current.read !== scanId) {
+      handledRef.current.read = scanId;
       feedback("success");
-      navigate.push(`/map/scans/${scanId}`);
     }
     if (isScanSettled(now) && settledRef.current !== scanId) {
       settledRef.current = scanId;
       onScanComplete?.();
     }
-  }, [
-    scanId,
-    processingStatus,
-    matchStatus,
-    opensResults,
-    navigate,
-    onScanComplete,
-  ]);
+  }, [scanId, processingStatus, matchStatus, opensResults, onScanComplete]);
 
   const startScan = async (file: File) => {
     setIsScanning(true);
@@ -225,27 +240,13 @@ export function MenuScanner({
       {running ? (
         <ScanSteps phase={phase} slow={gaveUp} className="bg-transparent p-0" />
       ) : uploadError || isFailed ? (
-        <div role="alert" className="flex flex-col gap-3">
-          <p className="t-head text-ink">Couldn&apos;t read this menu</p>
-          <p className="t-cap text-ink-2">
-            {uploadError ??
-              scanStatus?.processing_error ??
-              "Try a sharper photo, closer in."}
-          </p>
-          <Button variant="outline" className="self-start" onClick={start}>
-            <Camera aria-hidden />
-            Try again
-          </Button>
-        </div>
+        <ScanFailed onTryAgain={start} sent={uploadError === null} />
       ) : opensResults && scanId ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="t-body text-ink">
-            Read {scanStatus?.items_detected ?? 0}{" "}
-            {scanStatus?.items_detected === 1 ? "line" : "lines"}
-          </p>
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <p className="t-head text-ink">Menu read</p>
           <Button variant="outline" asChild>
             <Link href={`/map/scans/${scanId}`} underline="none">
-              See the lines
+              View
             </Link>
           </Button>
         </div>

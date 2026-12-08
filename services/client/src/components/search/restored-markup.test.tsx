@@ -143,7 +143,7 @@ describe("NearbyPlaces (restored, G31)", () => {
     const words = text(html);
     assert.match(words, /Nearby/);
     assert.match(words, /Corner Bar/);
-    assert.match(words, /Wine Bar/);
+    assert.match(words, /Wine bar/);
     assert.match(words, /4\.6/);
     assert.match(words, /\$\$/);
     // Short form, narrow no-break space, the origin named (CROSS-LOT).

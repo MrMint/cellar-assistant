@@ -1,64 +1,131 @@
 "use client";
 
 /**
- * The place page (Places-Place 01, 02, 20, desktop 01) and, at pane width,
- * its body in the map's desktop pane (`PlacePane`).
+ * The place page (Places-Place, J-36) and, at pane width, its body in the
+ * map's desktop pane (`PlacePane`).
  *
- * One scrolling page, not tabs (the Places-Place report merges Menu, Scan a
- * menu and Info): the hero under glass discs, Your rank, where it is with
- * the screen's one primary (Directions), Visited / Want to try / Share, On
- * your lists, the Menu card (its lines, or "No menu yet" with Scan a menu),
- * then Info. From `md` the page is two columns: the photo, name and menu on
- * the left, the rank, address and lists in a 400 column on the right.
+ * One scrolling page, in the board's order (Places-Place R8 and the (c)
+ * round): the hero (a map snippet at the pin, or the photo), the whole name
+ * and one meta line of kinds ("Wine bar · Closed"), the summary, the review
+ * card on a place you added, Your rank (naming its list, O-2), the address
+ * with Directions trailing, the four action tiles, Suggested kinds, On your
+ * lists, the Menu section (O-7), Info, "Added by you", Google's credit.
  *
- * Data: one `PlaceDetailsQuery` through `usePlaceDetails` (P1's hook).
- * - On your lists is `Place.tierListEntries` (G8), kept to the lists the
- *   viewer made (`useOwnListEntries`, CC-3): a friend's is not "yours". Their
- *   ranks are read from each list (`ListRanksQuery`), as Add to a list does.
- * - Changing a band from here waits on `tierListEntries` saying whose list
- *   an entry is on: until then the rank opens its list rather than offering
- *   a band sheet that could write to a friend's list (hand-off to P1).
- * - Love / Visited flip on the tap (X24) through `usePlaceToggles`; a refusal
- *   puts them back.
+ * Data: `PlaceDetailsQuery` through `usePlaceDetails`; Your rank from
+ * `placeCard.yourRank` (the list you came from, `?list=`, else your biggest
+ * place list), so the page and the map's card report the same rank; the
+ * Menu section's scan from the viewer's newest scan of this place.
+ * - The one solid button follows D10 (`placePrimary`).
+ * - Love / Visited flip on the tap (X24) through `usePlaceToggles`; a
+ *   refusal puts them back.
+ * - A failed read is the shared LoadError (STATES-3, MC-error); no raw
+ *   transport text.
  */
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { useQuery } from "urql";
 import { AppBar, type AppBarOverflowItem } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
-import { Camera, ICON_STROKE, Share, Warning } from "@/components/app/icons";
 import { ShareSheet } from "@/components/app/overlays/ShareSheet";
 import { Page } from "@/components/app/Page";
-import { Heart } from "@/components/app/parts/Heart";
+import type { Band } from "@/components/app/parts/Rank";
 import { useNavigate } from "@/components/app/useNavigate";
-import { Timestamp } from "@/components/common/Timestamp";
+import { cookieValue } from "@/components/capture/where";
+import { LoadError } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
+import { unwrapResult } from "@/lib/api/result";
+import { formatDistance } from "@/lib/capture/menu-place";
+import {
+  GEOLOCATION_COOKIE_NAME,
+  parseGeolocationCookie,
+} from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { AddToTierListModal } from "../../tier-list/AddToTierListModal";
 import { usePlaceDetails } from "../hooks/usePlaceDetails";
 import { usePlaceToggles } from "../hooks/usePlaceToggles";
-import { MenuScanner } from "../scanning/MenuScanner";
+import { PlaceCardQuery } from "../queries";
 import { GoogleAttribution } from "./GoogleAttribution";
-import { useOwnListEntries } from "./own-list-entries";
+import { reportedFirst, useOwnListEntries } from "./own-list-entries";
 import {
   PlaceDetailsShell,
   type PlaceHero as PlaceHeroData,
 } from "./PlaceDetailsShell";
 import { PlaceEntryEdit, type PlaceEntryEditMode } from "./PlaceEntryEdit";
 import { PlaceHero } from "./PlaceHero";
-import { PlaceMenuItems } from "./PlaceMenuItems";
-import { PlaceReviewPanel } from "./PlaceReviewPanel";
+import { PlaceMenuSection } from "./PlaceMenuItems";
+import {
+  PlaceDeleteSheet,
+  PlaceReviewPanel,
+  PlaceSuggestions,
+} from "./PlaceReviewPanel";
 import {
   PlaceActionsRow,
-  PlaceCard,
   PlaceInfoCard,
+  type PlaceListEntry,
   PlaceListsCard,
   PlaceRankBlock,
+  type PlaceRankView,
   PlaceWhereCard,
+  placePrimary,
 } from "./PlaceSections";
-import { formatCategoryName, getPriceLevelText } from "./place-utils";
+import { formatCategoryName, metersBetween } from "./place-utils";
+
+const asBand = (band: number | null | undefined): Band | null =>
+  band != null && band >= 1 && band <= 5 ? (band as Band) : null;
+
+/** Your rank as the page shows it, from `placeCard.yourRank` (O-2). */
+function usePlaceRank(
+  placeId: string,
+  own: readonly PlaceListEntry[],
+): { rank: PlaceRankView | null; loading: boolean } {
+  const fromListId = useSearchParams()?.get("list") ?? null;
+  const [{ data, fetching }] = useQuery({
+    query: PlaceCardQuery,
+    variables: { id: placeId, fromListId },
+    requestPolicy: "cache-and-network",
+  });
+  const card = unwrapResult(data?.placeCard, "PlaceCard");
+  if (!card.ok) return { rank: null, loading: fetching && data === undefined };
+  const reported = card.data.yourRank ?? null;
+  if (reported === null) return { rank: null, loading: false };
+  const entry = own.find((row) => row.tier_list?.id === reported.listId);
+  const band = asBand(entry?.band) ?? asBand(card.data.myBand);
+  if (band === null) return { rank: null, loading: false };
+  return {
+    rank: {
+      rank: reported.rank,
+      of: reported.of,
+      band,
+      listId: reported.listId,
+      listName: reported.listName,
+    },
+    loading: false,
+  };
+}
+
+const noSubscribe = () => () => {};
+const readLocationCookie = (): string | null =>
+  typeof document === "undefined"
+    ? null
+    : (cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME) ?? null);
+const onServer = (): null => null;
+
+/** How far the place is from the viewer's last known position, in metres. */
+function useDistanceMeters(lat: number, lng: number): number | null {
+  const cookie = useSyncExternalStore(
+    noSubscribe,
+    readLocationCookie,
+    onServer,
+  );
+  return useMemo(() => {
+    const here = parseGeolocationCookie(cookie ?? undefined);
+    if (here === null) return null;
+    return metersBetween(here, { latitude: lat, longitude: lng });
+  }, [cookie, lat, lng]);
+}
 
 interface PlaceDetailsProps {
   placeId: string;
@@ -90,6 +157,7 @@ export function PlaceDetails({
   const menuScanOffered = isOffered(useAiCapabilities(), "menuScan");
   const [listModalOpen, setListModalOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [entryMode, setEntryMode] = useState<PlaceEntryEditMode>(null);
   const navigate = useNavigate();
 
@@ -107,14 +175,15 @@ export function PlaceDetails({
     tierListEntries: visibleListEntries,
     fetching,
     failure,
-    isEnriching,
-    detailsPending,
     refetch,
     setInteraction,
   } = usePlaceDetails(placeId);
   // CC-3: the visible lists include friends' and public ones; Your rank and
   // On your lists are the viewer's own.
-  const tierListEntries = useOwnListEntries(placeId, visibleListEntries);
+  const ownEntries = useOwnListEntries(placeId, visibleListEntries);
+  const { rank, loading: rankLoading } = usePlaceRank(placeId, ownEntries);
+  // F-201: the band sheet edits the entry Your rank reports.
+  const tierListEntries = reportedFirst(ownEntries, rank?.listId ?? null);
   const { love, visit } = usePlaceToggles({
     placeId: placeData?.id,
     loved: !!userInteraction?.is_favorite,
@@ -122,6 +191,10 @@ export function PlaceDetails({
     wantToTry: userInteraction?.want_to_visit === true,
     setInteraction,
   });
+  const distanceMeters = useDistanceMeters(
+    placeData?.location.coordinates[1] ?? 0,
+    placeData?.location.coordinates[0] ?? 0,
+  );
 
   if (fetching) {
     // The route's shell, now with the real hero (X24) — not a spinner.
@@ -129,19 +202,12 @@ export function PlaceDetails({
   }
 
   // "Not found" and "not yours to see" are one state (§1.6); any other
-  // failure says it could not open and offers the read again.
+  // failure is the shared load error, with no transport text (STATES-3).
   if (failure && failure.code !== "NOT_FOUND") {
     return (
       <Page>
-        <EmptyState
-          title="Couldn't open this place"
-          description={failure.message}
-          action={
-            <Button variant="outline" onClick={refetch}>
-              Try again
-            </Button>
-          }
-        />
+        {!pane && <AppBar parent="/map" />}
+        <LoadError what="this place" onRetry={refetch} />
       </Page>
     );
   }
@@ -150,8 +216,7 @@ export function PlaceDetails({
     return (
       <Page>
         <EmptyState
-          title="Place not found"
-          description="It's gone, or it isn't yours to see."
+          title="That place isn’t on the map anymore"
           action={
             <Button variant="outline" onClick={() => navigate.push("/map")}>
               Back to the map
@@ -164,25 +229,32 @@ export function PlaceDetails({
 
   // ── Derived ────────────────────────────────────────────────────────
 
-  const rating = enrichment?.rating ?? placeData.rating;
-  const ratingCount = enrichment?.userRatingsTotal ?? placeData.review_count;
-  const priceLevel = enrichment?.priceLevel ?? placeData.price_level;
   const phone = enrichment?.phone ?? placeData.phone;
   const website = enrichment?.website ?? placeData.website;
   const hours = enrichment?.openingHours ?? placeData.hours;
   const summary = placeData.description ?? enrichment?.editorialSummary ?? null;
-  const closedStatus =
-    enrichment?.businessStatus === "CLOSED_TEMPORARILY" ||
-    enrichment?.businessStatus === "CLOSED_PERMANENTLY"
-      ? enrichment.businessStatus
-      : null;
+  const closedForGood = enrichment?.businessStatus === "CLOSED_PERMANENTLY";
+  const closedForNow = enrichment?.businessStatus === "CLOSED_TEMPORARILY";
+  const review = placeData.review_status;
+  const mine = review !== "APPROVED";
 
   const heroCategory: string | undefined =
     placeData.primary_category ?? placeData.categories[0];
+  // One meta line of kinds, through label() (RA-5), ending in the closed
+  // status (PLC-39): no "Closed for good" box.
   const meta = [
     ...placeData.categories.slice(0, 2).map(formatCategoryName),
-    ...(priceLevel != null ? [getPriceLevelText(priceLevel)] : []),
+    ...(closedForGood ? ["Closed"] : closedForNow ? ["Closed for now"] : []),
   ].join(" · ");
+
+  const primary = placePrimary({
+    ranked: rank !== null,
+    closed: closedForGood,
+    distanceMeters,
+    review,
+  });
+  const distance =
+    distanceMeters === null ? null : formatDistance(distanceMeters);
 
   const placeUrl =
     typeof window === "undefined"
@@ -191,8 +263,14 @@ export function PlaceDetails({
 
   const openList = () => setListModalOpen(true);
   const overflow: AppBarOverflowItem[] = [
-    { label: "Add to a list", onSelect: openList },
-    { label: "Share", onSelect: () => setShareOpen(true) },
+    ...(mine
+      ? [
+          {
+            label: "Edit place",
+            onSelect: () => navigate.push(`/places/${placeData.id}/edit`),
+          },
+        ]
+      : [{ label: "Add to a list", onSelect: openList }]),
     {
       label: "Show on the map",
       onSelect: () => navigate.push(`/map?placeId=${placeData.id}`),
@@ -208,16 +286,18 @@ export function PlaceDetails({
           },
         ]
       : []),
+    // L1-10: Delete lives here, behind its ConfirmSheet; only the creator
+    // ever reads an unshared place, and the server refuses anyone else.
+    ...(mine
+      ? [
+          {
+            label: "Delete place",
+            onSelect: () => setDeleteOpen(true),
+            destructive: true,
+          },
+        ]
+      : []),
   ];
-
-  const heart = (
-    <Heart
-      size="page"
-      on={love.on}
-      onToggle={love.toggle}
-      label={`Favorite ${placeData.name}`}
-    />
-  );
 
   // ── Sections ───────────────────────────────────────────────────────
 
@@ -231,67 +311,71 @@ export function PlaceDetails({
         category={heroCategory}
         categoryLabel={meta}
         photoUrl={googlePhotos[0]?.url}
-        heart={heart}
-        // Desktop 01: the photo is a framed r8 block in its column, no fade.
+        location={{
+          lat: placeData.location.coordinates[1],
+          lng: placeData.location.coordinates[0],
+        }}
+        rank={rank === null ? null : { rank: rank.rank, band: rank.band }}
         className={cn(
           desktop &&
             "mx-0 [&>div:first-child]:h-[360px] [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]]:hidden [&>div:last-child]:px-0",
         )}
       />
       {!pane && !desktop && (
-        <AppBar tone="photo" parent="/map" overflow={overflow} />
+        <AppBar
+          tone="photo"
+          parent="/map"
+          backLabel="Map"
+          overflow={overflow}
+        />
       )}
     </div>
   );
 
-  const intro = (summary !== null ||
-    isEnriching ||
-    detailsPending ||
-    placeData.display_name) && (
-    <div className="flex flex-col gap-1">
-      {placeData.display_name && placeData.display_name !== placeData.name && (
-        <p className="t-body text-ink-2">{placeData.display_name}</p>
-      )}
-      {summary !== null && <p className="t-body text-ink-2">{summary}</p>}
-      {/* N22: capped at 8 s, then a calm line rather than a spinner */}
-      {isEnriching && (
-        <p className="t-cap inline-flex items-center gap-2 text-ink-2">
-          <Spinner aria-hidden className="size-4" />
-          Loading details
-        </p>
-      )}
-      {!isEnriching && detailsPending && (
-        <p className="t-cap text-ink-2">Details pending</p>
-      )}
-    </div>
+  const intro = summary !== null && (
+    <p className="t-body m-0 text-ink-2">{summary}</p>
   );
 
-  const closedNotice = closedStatus && (
-    <div
-      role="status"
-      data-slot="place-closed"
-      className="t-body flex items-center gap-3 rounded-lg bg-surface-1 p-4 text-ink"
-    >
-      <Warning
-        aria-hidden
-        strokeWidth={ICON_STROKE}
-        className={cn(
-          "size-5 shrink-0",
-          closedStatus === "CLOSED_PERMANENTLY" ? "text-danger" : "text-glyph",
-        )}
-      />
-      {closedStatus === "CLOSED_PERMANENTLY"
-        ? "This place is permanently closed"
-        : "This place is temporarily closed"}
-    </div>
+  const reviewCard = (
+    // X27 / D28: the creator's review state (PLC-43).
+    <PlaceReviewPanel
+      placeId={placeData.id}
+      status={review}
+      rejectionReason={placeData.rejection_reason}
+      refetch={refetch}
+    />
   );
 
-  const rank = (
+  const suggestions = (
+    <PlaceSuggestions
+      placeId={placeData.id}
+      categories={placeData.categories}
+      description={placeData.description}
+      suggestedCategories={placeData.suggested_categories}
+      suggestedDescription={placeData.suggested_description}
+      refetch={refetch}
+    />
+  );
+
+  const rankBlock = (
     <PlaceRankBlock
-      entries={tierListEntries}
-      rating={rating}
-      ratingCount={ratingCount}
+      rank={rank}
+      loading={rankLoading}
+      addSolid={primary === "add"}
       onAddToList={openList}
+      onOpenBand={
+        tierListEntries.length > 0 ? () => setEntryMode("band") : undefined
+      }
+    />
+  );
+
+  const where = (
+    <PlaceWhereCard
+      place={placeData}
+      distance={distance}
+      directions={
+        closedForGood ? "none" : primary === "directions" ? "solid" : "ghost"
+      }
     />
   );
 
@@ -300,88 +384,35 @@ export function PlaceDetails({
       placeId={placeData.id}
       placeName={placeData.name}
       visited={visit}
+      loved={love}
       wantToTry={userInteraction?.want_to_visit ?? false}
       onShare={() => setShareOpen(true)}
+      closed={closedForGood}
+      shareable={!mine}
+      mine={mine}
     />
   );
 
-  const lastVisited = userInteraction?.last_visited_at && (
-    <p className="t-cap text-ink-2">
-      Last visited{" "}
-      <Timestamp iso={userInteraction.last_visited_at} precision="date" />
-      {userInteraction.visit_count != null &&
-        userInteraction.visit_count > 1 &&
-        ` · ${userInteraction.visit_count} visits`}
-    </p>
-  );
-
-  const hasMenu = menuItems.length > 0;
-  const menuCard = (
-    <PlaceCard
-      label="Menu"
-      data-slot="place-menu"
-      action={
-        hasMenu ? (
-          <span className="t-cap tabular text-ink-2">{menuItemCount}</span>
-        ) : undefined
-      }
-    >
-      {hasMenu && (
-        <PlaceMenuItems
-          placeId={placeData.id}
-          placeName={placeData.name}
-          userId={userId}
-          onChanged={refetch}
-          menuItems={menuItems}
-          hasMore={hasMoreMenuItems}
-          loadingMore={loadingMoreMenuItems}
-          loadMoreError={menuLoadMoreError}
-          onLoadMore={loadMoreMenuItems}
-        />
-      )}
-      {menuScanOffered ? (
-        <MenuScanner
-          placeId={placeData.id}
-          userId={userId}
-          // Fires once the scan's match run has settled, by which time its
-          // lines are filed on this place (N06a).
-          onScanComplete={refetch}
-          idle={(start) => (
-            <div
-              className={cn(
-                "flex items-center gap-3",
-                hasMenu ? "justify-end" : "justify-between",
-              )}
-            >
-              {!hasMenu && <p className="t-body text-ink-2">No menu yet</p>}
-              <Button variant="outline" onClick={start}>
-                <Camera aria-hidden strokeWidth={ICON_STROKE} />
-                Scan a menu
-              </Button>
-            </div>
-          )}
-        />
-      ) : (
-        !hasMenu && <p className="t-body text-ink-2">No menu yet</p>
-      )}
-    </PlaceCard>
+  const menuSection = (
+    <PlaceMenuSection
+      placeId={placeData.id}
+      placeName={placeData.name}
+      userId={userId}
+      menuItems={menuItems}
+      menuItemCount={menuItemCount}
+      hasMore={hasMoreMenuItems}
+      loadingMore={loadingMoreMenuItems}
+      loadMoreError={menuLoadMoreError}
+      onLoadMore={loadMoreMenuItems}
+      onChanged={refetch}
+      scanOffered={menuScanOffered}
+    />
   );
 
   const info = <PlaceInfoCard hours={hours} phone={phone} website={website} />;
 
-  const review = (
-    // X27 / D28: the creator's review state, controls and suggestions.
-    <PlaceReviewPanel
-      placeId={placeData.id}
-      placeName={placeData.name}
-      status={placeData.review_status}
-      rejectionReason={placeData.rejection_reason}
-      categories={placeData.categories}
-      description={placeData.description}
-      suggestedCategories={placeData.suggested_categories}
-      suggestedDescription={placeData.suggested_description}
-      refetch={refetch}
-    />
+  const addedByYou = mine && (
+    <p className="t-cap m-0 text-center text-ink-2">Added by you</p>
   );
 
   const footer = (
@@ -416,6 +447,14 @@ export function PlaceDetails({
         onModeChange={setEntryMode}
         onChanged={refetch}
       />
+      {mine && (
+        <PlaceDeleteSheet
+          placeId={placeData.id}
+          placeName={placeData.name}
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+        />
+      )}
     </>
   );
 
@@ -423,21 +462,19 @@ export function PlaceDetails({
     // A phone, and the pane at any width: one column.
     return (
       <Page>
-        {/* F-35: the summary follows the hero's own meta line, not the
-            page's 24 px section gap on top of the hero's padding. */}
         <div data-slot="place-head" className="flex flex-col">
           {heroBlock}
           {intro}
         </div>
-        {review}
-        {closedNotice}
-        {rank}
-        <PlaceWhereCard place={placeData} />
+        {reviewCard}
+        {rankBlock}
+        {where}
         {actionsRow}
-        {lastVisited}
+        {suggestions}
         <PlaceListsCard entries={tierListEntries} />
-        {menuCard}
+        {menuSection}
         {info}
+        {addedByYou}
         {footer}
         {overlays}
       </Page>
@@ -446,41 +483,30 @@ export function PlaceDetails({
 
   return (
     <Page wide>
-      {/* Desktop 01: the page's own bar — Map crumbs, Share, ⋯. */}
+      {/* Desktop 01 (5C): the page's own bar — Map crumbs, ⋯. */}
       <AppBar
         parent="/map"
         breadcrumbs={[
           { label: "Map", href: "/map" },
           { label: placeData.name },
         ]}
-        actions={[
-          { label: "Share", icon: Share, onSelect: () => setShareOpen(true) },
-        ]}
-        overflow={overflow.filter((item) => item.label !== "Share")}
+        overflow={overflow}
       />
       <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-6">
         <div className="flex min-w-0 flex-col gap-4">
           {heroBlock}
           {intro}
-          {menuCard}
+          {menuSection}
           {info}
         </div>
         <aside className="flex flex-col gap-4">
-          {review}
-          {closedNotice}
-          <PlaceCard>{rank}</PlaceCard>
-          <PlaceWhereCard place={placeData}>
-            <PlaceActionsRow
-              placeId={placeData.id}
-              placeName={placeData.name}
-              visited={visit}
-              wantToTry={userInteraction?.want_to_visit ?? false}
-              onShare={() => setShareOpen(true)}
-              share={false}
-            />
-            {lastVisited}
-          </PlaceWhereCard>
+          {reviewCard}
+          {rankBlock}
+          {where}
+          {actionsRow}
+          {suggestions}
           <PlaceListsCard entries={tierListEntries} />
+          {addedByYou}
         </aside>
       </div>
       {footer}

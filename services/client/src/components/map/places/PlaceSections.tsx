@@ -10,25 +10,30 @@
 import type { ReactNode } from "react";
 import { useQuery } from "urql";
 import {
+  Check,
   ChevronRight,
   Directions,
   ICON_STROKE,
-  MapIcon,
+  Love,
   People,
   Phone,
   Place,
   Public,
   Schedule,
-  Share,
-  Success,
+  ShareOut,
+  WantToTry,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { type Band, bandName, RankChip } from "@/components/app/parts/Rank";
-import { TogglePop } from "@/components/app/TogglePop";
+import {
+  type Band,
+  bandName,
+  Crown,
+  RankChip,
+} from "@/components/app/parts/Rank";
 import { rankOf } from "@/components/tier-list/lists/model";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
 import { Button } from "@/components/ui/button";
-import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
+import { useWantToTry } from "@/components/want-to-try/useWantToTry";
 import { unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { formatTimeString } from "./place-utils";
@@ -41,6 +46,9 @@ export type PlaceListEntry = {
 
 const asBand = (band: number): Band | null =>
   band >= 1 && band <= 5 ? (band as Band) : null;
+
+/** A card head on the place page: 20/24 300 in ink (Refined 2026-12-05). */
+export const CARD_HEAD = "m-0 text-[20px] leading-6 font-light text-ink";
 
 /** A card on the page: surface-1, r8, 16 in (KIT § 3). */
 export function PlaceCard({
@@ -64,10 +72,8 @@ export function PlaceCard({
       )}
     >
       {(label !== undefined || action !== undefined) && (
-        <div className="flex items-center justify-between gap-3">
-          {label !== undefined && (
-            <h2 className="t-micro text-ink-2">{label}</h2>
-          )}
+        <div className="flex items-baseline gap-2">
+          {label !== undefined && <h2 className={CARD_HEAD}>{label}</h2>}
           {action}
         </div>
       )}
@@ -124,88 +130,142 @@ export function PlacePublicRating({
   );
 }
 
+/** The rank "Your rank" reports (O-2): on one list, named in the line. */
+export type PlaceRankView = {
+  rank: number;
+  of: number;
+  band: Band;
+  listId: string;
+  listName: string;
+};
+
+/** "of 113 · Every place I've been, ranked" (O-2: the line names its list). */
+export const rankLine = (view: Pick<PlaceRankView, "of" | "listName">) =>
+  `of ${view.of} · ${view.listName}`;
+
 /**
- * "Your rank": the first list's chip ("#48"), its band and "of 113 places",
- * opening the list; or "Not ranked" with Add to a list (Places-Place 01, 20).
+ * The place's one solid button (D10, Places-Place (c) round): "Add to a
+ * list" while not ranked, Directions once ranked and 50 m or more away,
+ * Fix it on your place that was not approved; none on a closed place that
+ * is ranked, nor beside it. Under review, Directions stays solid.
+ */
+export type PlacePrimary = "add" | "directions" | "fix" | null;
+
+export const placePrimary = ({
+  ranked,
+  closed,
+  distanceMeters,
+  review,
+}: {
+  ranked: boolean;
+  closed: boolean;
+  /** Null when the viewer's position is unknown: treated as away. */
+  distanceMeters: number | null;
+  review: "PENDING" | "APPROVED" | "REJECTED";
+}): PlacePrimary => {
+  if (review === "REJECTED") return "fix";
+  if (review === "PENDING") return closed ? null : "directions";
+  if (!ranked) return "add";
+  if (closed) return null;
+  if (distanceMeters !== null && distanceMeters < 50) return null;
+  return "directions";
+};
+
+/**
+ * "Your rank" (Places-Place R8 L3-11): one block. Ranked, the rank tile
+ * ("#12", the crown on the owner's #1, D23), the band, and the line naming
+ * its list (O-2); the row opens the band sheet. Not ranked: "Not ranked"
+ * and "Add to a list", solid when it is the page's primary (D10).
  */
 export function PlaceRankBlock({
-  entries,
-  rating,
-  ratingCount,
+  rank,
+  loading = false,
+  addSolid,
   onAddToList,
+  onOpenBand,
 }: {
-  entries: readonly PlaceListEntry[];
-  rating: number | null | undefined;
-  ratingCount: number | null | undefined;
+  rank: PlaceRankView | null;
+  loading?: boolean;
+  addSolid: boolean;
   onAddToList: () => void;
+  onOpenBand?: () => void;
 }) {
-  const first = entries.find((entry) => asBand(entry.band) !== null) ?? null;
   return (
     <section
       data-slot="your-rank"
       aria-labelledby="place-your-rank"
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-3 rounded-lg bg-surface-1 p-4"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="place-your-rank" className="t-body text-ink-2">
-          Your rank
-        </h2>
-        <PlacePublicRating rating={rating} count={ratingCount} />
-      </div>
-      {first === null ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="t-body text-ink-2">Not ranked</p>
-          <Button variant="outline" onClick={onAddToList}>
+      <h2 id="place-your-rank" className={CARD_HEAD}>
+        Your rank
+      </h2>
+      {rank !== null ? (
+        <RankRow rank={rank} onOpenBand={onOpenBand} />
+      ) : loading ? (
+        <div aria-hidden className="flex min-h-11 items-center gap-3">
+          <span className="h-11 w-[70px] shrink-0 rounded-lg bg-skel" />
+          <span className="h-4 w-24 rounded-sm bg-skel" />
+        </div>
+      ) : (
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <p className="t-body m-0 text-ink-2">Not ranked</p>
+          <Button
+            variant={addSolid ? "default" : "outline"}
+            onClick={onAddToList}
+          >
             Add to a list
           </Button>
         </div>
-      ) : (
-        <FirstRank entry={first} />
       )}
     </section>
   );
 }
 
-function FirstRank({ entry }: { entry: PlaceListEntry }) {
-  const band = asBand(entry.band) ?? 3;
-  const { rank, total } = useEntryRank(entry);
-  const list = entry.tier_list;
-  return (
-    <div className="relative flex min-h-14 items-center gap-3">
-      {rank !== null ? (
+function RankRow({
+  rank,
+  onOpenBand,
+}: {
+  rank: PlaceRankView;
+  onOpenBand?: () => void;
+}) {
+  const crowned = rank.rank === 1;
+  const body = (
+    <>
+      <span className="relative shrink-0">
+        {crowned && (
+          <span
+            aria-hidden
+            data-slot="rank-crown"
+            className="absolute -top-3 left-1/2 flex -translate-x-1/2 rounded-full bg-surface-1 px-1 group-active:bg-raised"
+          >
+            <Crown className="size-4" />
+          </span>
+        )}
         <RankChip
-          rank={rank}
-          band={band}
-          className="t-title h-11 min-w-[70px] rounded-lg px-3"
+          rank={rank.rank}
+          band={rank.band}
+          className="t-title h-11 min-w-[52px] rounded-lg px-2"
         />
-      ) : (
-        <span
-          aria-hidden
-          className="h-11 w-[70px] shrink-0 rounded-lg bg-skel"
-        />
-      )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="t-head text-ink">
-          {list ? (
-            <Link href={`/tier-lists/${list.id}`} overlay underline="none">
-              {bandName(band)}
-            </Link>
-          ) : (
-            bandName(band)
-          )}
-        </span>
-        <span className="t-cap truncate text-ink-2">
-          {total !== null ? `of ${total} in ${list?.name ?? "your list"}` : ""}
-        </span>
       </span>
-      {list && (
-        <ChevronRight
-          aria-hidden
-          strokeWidth={ICON_STROKE}
-          className="size-5 shrink-0 text-glyph"
-        />
-      )}
-    </div>
+      <span className="flex min-w-0 flex-1 flex-col text-left">
+        <span className="t-head text-ink">{bandName(rank.band)}</span>
+        <span className="t-cap truncate text-ink-2">{rankLine(rank)}</span>
+      </span>
+    </>
+  );
+  if (onOpenBand === undefined) {
+    return <div className="flex min-h-14 items-center gap-3">{body}</div>;
+  }
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`Your rank, ${bandName(rank.band)}, #${rank.rank} in ${rank.listName}`}
+      onClick={onOpenBand}
+      className="group -mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 outline-none transition-colors duration-(--ca-dur-micro) focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-raised"
+    >
+      {body}
+    </button>
   );
 }
 
@@ -303,17 +363,31 @@ export const directionsTarget = (
   };
 };
 
-/** Where it is: the address, the map, and the screen's one primary. */
+/**
+ * Where it is (Places-Place R8, PLC-31): the street, then the town and how
+ * far ("Madison, WI · 502 m"), with Directions as the row's trailing button —
+ * solid when it is the page's primary (D10), a ghost otherwise, and gone on
+ * a closed place (PLC-39). The address opens the map at the place.
+ */
 export function PlaceWhereCard({
   place,
+  distance,
+  directions: directionsShown = "ghost",
   children,
 }: {
   place: PlaceWhere;
+  /** "502 m", or null when the viewer's position is unknown. */
+  distance?: string | null;
+  /** How Directions shows: the page's primary, a ghost, or not at all. */
+  directions?: "solid" | "ghost" | "none";
   /** The desktop column puts Visited / Want to try in the same card. */
   children?: ReactNode;
 }) {
   const directions = directionsTarget(place);
   const cityLine = [place.locality, place.region].filter(Boolean).join(", ");
+  const meta = [place.street_address ? cityLine : "", distance ?? ""]
+    .filter((part) => part !== "")
+    .join(" · ");
   return (
     <PlaceCard data-slot="place-where">
       <div className="flex items-center gap-3">
@@ -322,111 +396,178 @@ export function PlaceWhereCard({
           strokeWidth={ICON_STROKE}
           className="size-5 shrink-0 text-glyph"
         />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <p className="t-body text-ink">
-            {place.street_address ?? cityLine ?? "No street address"}
-          </p>
-          {place.street_address && cityLine && (
-            <p className="t-cap text-ink-2">{cityLine}</p>
-          )}
-        </div>
-        <Button variant="ghost" size="icon" asChild>
+        <div className="relative flex min-w-0 flex-1 flex-col">
           <Link
             href={`/map?placeId=${place.id}`}
+            overlay
             underline="none"
-            aria-label="Show on the map"
+            className="t-body text-ink"
           >
-            <MapIcon aria-hidden strokeWidth={ICON_STROKE} />
+            {place.street_address || cityLine || "No street address"}
           </Link>
-        </Button>
+          {meta !== "" && <p className="t-cap m-0 text-ink-2">{meta}</p>}
+        </div>
+        {directionsShown !== "none" && (
+          <Button
+            asChild
+            variant={directionsShown === "solid" ? "default" : "outline"}
+            className="shrink-0"
+          >
+            <a
+              href={directions.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${directions.label} to ${place.name}${distance ? `, ${distance}` : ""}`}
+            >
+              <Directions aria-hidden strokeWidth={ICON_STROKE} />
+              {directions.label === "Directions" ? "Directions" : "To the pin"}
+            </a>
+          </Button>
+        )}
       </div>
-      <Button asChild className="w-full">
-        <a href={directions.url} target="_blank" rel="noopener noreferrer">
-          <Directions aria-hidden strokeWidth={ICON_STROKE} />
-          {directions.label}
-        </a>
-      </Button>
       {children}
     </PlaceCard>
   );
 }
 
-/** Visited: one word in both states; the fill and the glyph say which. */
-export function VisitedButton({
+/**
+ * One action tile (Places-Place `.qa`): glyph over label, equal widths, at
+ * least 44 tall, an edge-2 outline; on, the selected fill and an ink outline.
+ * `disabledWhy` makes it `aria-disabled` and names the reason's element.
+ */
+function ActionTile({
+  label,
+  glyph,
   on,
-  pending,
-  onToggle,
-  className,
+  pending = false,
+  onPress,
+  disabledWhy,
 }: {
-  on: boolean;
-  pending: boolean;
-  onToggle: () => void;
-  className?: string;
+  label: string;
+  glyph: ReactNode;
+  on?: boolean;
+  pending?: boolean;
+  onPress: () => void;
+  disabledWhy?: string;
 }) {
+  const disabled = disabledWhy !== undefined;
   return (
-    <Button
-      variant="outline"
+    <button
+      type="button"
       aria-pressed={on}
       aria-busy={pending || undefined}
-      onClick={onToggle}
-      className={cn(on && "border-edge-2 bg-sel", className)}
+      aria-disabled={disabled || undefined}
+      aria-describedby={disabledWhy}
+      onClick={disabled ? undefined : onPress}
+      className={cn(
+        "t-cap flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border-2 border-edge-2 px-1 py-2 text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100",
+        on === true && "border-ink bg-sel",
+        disabled && "cursor-not-allowed opacity-50 active:scale-100",
+      )}
     >
-      <TogglePop on={on} pop={pending}>
-        <Success
-          aria-hidden
-          strokeWidth={ICON_STROKE}
-          className={on ? "text-act-ink" : undefined}
-        />
-      </TogglePop>
-      Visited
-    </Button>
+      <span aria-hidden className="flex size-5 items-center justify-center">
+        {glyph}
+      </span>
+      <span className="truncate">{label}</span>
+    </button>
   );
 }
 
-/** Visited, Want to try, Share — in that order (FIX-places ruling 1). */
+const PLACE_SHARE_WHY = "place-share-why";
+
+/**
+ * The four action tiles, in fixed slots (Places-Place rule 2, PLC-30): Want
+ * to try, Visited, Favorite, Share. Favorite is the old title heart. A closed
+ * place cannot be wanted (PLC-39); Share is off until the place is checked,
+ * with the reason under the row (L1-18). A place you added has no Want to try
+ * in the board's set: it is yours already, so slot 1 is left out.
+ */
 export function PlaceActionsRow({
   placeId,
   placeName,
   visited,
+  loved,
   wantToTry,
   onShare,
-  share = true,
+  closed = false,
+  shareable = true,
+  mine = false,
 }: {
   placeId: string;
   placeName: string;
   visited: { on: boolean; pending: boolean; toggle: () => void };
+  loved: { on: boolean; pending: boolean; toggle: () => void };
   wantToTry: boolean;
   onShare: () => void;
-  /** The desktop column shares from its bar instead. */
-  share?: boolean;
+  closed?: boolean;
+  /** False while the place is under review or not approved. */
+  shareable?: boolean;
+  mine?: boolean;
 }) {
+  const want = useWantToTry({
+    target: { kind: "PLACE", placeId },
+    initial: wantToTry,
+    name: placeName,
+  });
   return (
-    <div
-      data-slot="place-actions"
-      className={cn("grid gap-2", share ? "grid-cols-3" : "grid-cols-2")}
-    >
-      <VisitedButton
-        on={visited.on}
-        pending={visited.pending}
-        onToggle={visited.toggle}
-        className="px-2"
-      />
-      <WantToTryButton
-        variant="button"
-        target={{ kind: "PLACE", placeId }}
-        saved={wantToTry}
-        name={placeName}
-        className="px-2"
-      />
-      {share && (
-        <Button variant="outline" className="px-2" onClick={onShare}>
-          <Share aria-hidden strokeWidth={ICON_STROKE} />
-          Share
-        </Button>
+    <div data-slot="place-actions" className="flex flex-col gap-2">
+      <div className={cn("grid gap-2", mine ? "grid-cols-3" : "grid-cols-4")}>
+        {!mine && (
+          <ActionTile
+            label="Want to try"
+            on={want.saved}
+            pending={want.pending}
+            onPress={() => void want.toggle()}
+            disabledWhy={closed ? PLACE_CLOSED_WHY : undefined}
+            glyph={
+              <WantToTry
+                strokeWidth={ICON_STROKE}
+                className={cn("size-5", want.saved && "fill-current")}
+              />
+            }
+          />
+        )}
+        <ActionTile
+          label="Visited"
+          on={visited.on}
+          pending={visited.pending}
+          onPress={visited.toggle}
+          glyph={<Check strokeWidth={ICON_STROKE} className="size-5" />}
+        />
+        <ActionTile
+          label="Favorite"
+          on={loved.on}
+          pending={loved.pending}
+          onPress={loved.toggle}
+          glyph={
+            <Love
+              strokeWidth={ICON_STROKE}
+              className={cn("size-5", loved.on && "fill-current text-heart")}
+            />
+          }
+        />
+        <ActionTile
+          label="Share"
+          onPress={onShare}
+          disabledWhy={shareable ? undefined : PLACE_SHARE_WHY}
+          glyph={<ShareOut strokeWidth={ICON_STROKE} className="size-5" />}
+        />
+      </div>
+      {!shareable && (
+        <p id={PLACE_SHARE_WHY} className="t-cap m-0 text-center text-ink-2">
+          Share opens once it’s checked
+        </p>
+      )}
+      {closed && (
+        <p id={PLACE_CLOSED_WHY} className="sr-only">
+          It’s closed, so it can’t go on Want to try
+        </p>
       )}
     </div>
   );
 }
+
+const PLACE_CLOSED_WHY = "place-closed-why";
 
 // ── Info ───────────────────────────────────────────────────────────────
 

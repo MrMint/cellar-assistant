@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Check, ICON_STROKE } from "@/components/app/icons";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -31,17 +32,20 @@ const TITLE: Readonly<Record<ScanPhase, string>> = {
  * The one progress card a menu scan shows (Places-Menus 01, Places-Place 08):
  * a title, an optional quiet action at its end, and the three steps — done
  * ones ticked, the current one spinning, the rest a dot. `slow` adds the
- * board's one calm line; it never turns the card into an error.
+ * board's one calm line, "Taking longer than usual", with "Check again" when
+ * the caller can read the scan again; it never turns the card into an error.
  */
 export function ScanSteps({
   phase,
   action,
   slow = false,
+  onCheckAgain,
   className,
 }: {
   phase: ScanPhase;
   action?: ReactNode;
   slow?: boolean;
+  onCheckAgain?: () => void;
   className?: string;
 }) {
   const at = ORDER[phase];
@@ -92,9 +96,14 @@ export function ScanSteps({
         })}
       </ol>
       {slow && (
-        <p className="t-cap text-ink-2">
-          This one is taking a while. It keeps going if you leave.
-        </p>
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <p className="t-cap text-ink-2">Taking longer than usual</p>
+          {onCheckAgain !== undefined && (
+            <Button variant="outline" onClick={onCheckAgain}>
+              Check again
+            </Button>
+          )}
+        </div>
       )}
     </section>
   );

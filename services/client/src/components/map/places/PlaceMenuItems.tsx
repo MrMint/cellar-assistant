@@ -17,11 +17,21 @@
  *   so the owner (`usePlaceDetails`) passes `hasMore` / `onLoadMore`.
  */
 
+import { useState } from "react";
+import { Camera, ChevronRight, ICON_STROKE } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { Timestamp } from "@/components/common/Timestamp";
 import { MenuLineList } from "@/components/menu-lines/MenuLineList";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { now } from "@/lib/clock";
 import type { MenuItemView } from "../adapter";
+import { MenuScanner, ScanFailed } from "../scanning/MenuScanner";
+import { placeScanState, usePlaceScanRows } from "../scanning/place-scan";
+import { ScanSteps } from "../scanning/ScanSteps";
+import { usePollWhile } from "../scanning/use-poll-while";
+import { CARD_HEAD, PlaceCard } from "./PlaceSections";
 
 interface PlaceMenuItemsProps {
   placeId: string;
@@ -82,5 +92,177 @@ export function PlaceMenuItems({
         </Button>
       )}
     </div>
+  );
+}
+
+/** Lines the section shows before "See the whole menu" (Places-Place `sample`). */
+export const MENU_SAMPLE_LINES = 3;
+
+/**
+ * Whether the page shows a Menu section at all (pure): only when there is a
+ * menu, or a scan to show or to offer (Places-Place `noscan`: no dead-end
+ * "No menu yet" card).
+ */
+export const showsMenuSection = ({
+  lines,
+  scanOffered,
+  hasScan,
+}: {
+  lines: number;
+  scanOffered: boolean;
+  hasScan: boolean;
+}): boolean => lines > 0 || scanOffered || hasScan;
+
+/**
+ * The place page's Menu section (O-7, Q-99): "Menu 11", "From your scan ·
+ * Nov 24", the top lines, and one door, "See the whole menu" — the scan's
+ * own page (`/map/scans/{id}`). A scan still reading, slow or failed shows
+ * here (`scan-slow`, `scan-failed`). With no menu, "No menu yet" and Scan a
+ * menu where a scan can be read; nothing at all where it can't.
+ */
+export function PlaceMenuSection({
+  placeId,
+  placeName,
+  userId,
+  menuItems,
+  menuItemCount,
+  hasMore = false,
+  loadingMore = false,
+  loadMoreError = null,
+  onLoadMore,
+  onChanged,
+  scanOffered,
+}: Omit<PlaceMenuItemsProps, "hasMore"> & {
+  menuItemCount: number;
+  hasMore?: boolean;
+  scanOffered: boolean;
+}) {
+  const { rows, recheck } = usePlaceScanRows();
+  const scan = placeScanState(rows, placeId, now());
+  const [whole, setWhole] = useState(false);
+  // Keep reading a scan that is still reading, on the scanner's schedule.
+  usePollWhile(scan.kind === "reading", async () => {
+    recheck();
+  });
+
+  const hasMenu = menuItems.length > 0;
+  if (
+    !showsMenuSection({
+      lines: menuItems.length,
+      scanOffered,
+      hasScan: scan.kind !== "none",
+    })
+  ) {
+    return null;
+  }
+
+  const read = scan.kind === "read" ? scan : null;
+  const shown = whole ? menuItems : menuItems.slice(0, MENU_SAMPLE_LINES);
+
+  const lines = hasMenu && (
+    <div className="flex flex-col gap-1">
+      {read !== null && (
+        <p className="t-cap m-0 text-ink-2">
+          From your scan
+          {read.at !== null && (
+            <>
+              {" · "}
+              <Timestamp iso={read.at} precision="date" />
+            </>
+          )}
+        </p>
+      )}
+      <PlaceMenuItems
+        placeId={placeId}
+        placeName={placeName}
+        userId={userId}
+        menuItems={shown}
+        hasMore={whole && hasMore}
+        loadingMore={loadingMore}
+        loadMoreError={loadMoreError}
+        onLoadMore={onLoadMore}
+        onChanged={onChanged}
+      />
+      {read !== null ? (
+        <Link
+          href={`/map/scans/${read.id}`}
+          underline="none"
+          className="t-body flex min-h-12 items-center justify-between gap-3 text-ink"
+        >
+          See the whole menu
+          <ChevronRight
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="size-4 text-glyph"
+          />
+        </Link>
+      ) : (
+        !whole &&
+        menuItemCount > shown.length && (
+          <button
+            type="button"
+            onClick={() => setWhole(true)}
+            className="t-body flex min-h-12 items-center justify-between gap-3 text-left text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            See the whole menu
+            <ChevronRight
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-4 text-glyph"
+            />
+          </button>
+        )
+      )}
+    </div>
+  );
+
+  const idle = (start: () => void) =>
+    scan.kind === "reading" ? (
+      <ScanSteps
+        phase="reading"
+        slow={scan.slow}
+        onCheckAgain={recheck}
+        className="bg-transparent p-0"
+      />
+    ) : scan.kind === "failed" && !hasMenu ? (
+      <ScanFailed onTryAgain={start} />
+    ) : hasMenu ? null : (
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className="t-body m-0 text-ink-2">No menu yet</p>
+        <Button variant="outline" onClick={start}>
+          <Camera aria-hidden strokeWidth={ICON_STROKE} />
+          Scan a menu
+        </Button>
+      </div>
+    );
+
+  return (
+    <PlaceCard data-slot="place-menu" aria-labelledby="place-menu-title">
+      <div className="flex items-baseline gap-2">
+        <h2 id="place-menu-title" className={CARD_HEAD}>
+          Menu
+        </h2>
+        {hasMenu && (
+          <span className="t-cap tabular text-ink-2">{menuItemCount}</span>
+        )}
+      </div>
+      {lines}
+      {scanOffered ? (
+        <MenuScanner
+          placeId={placeId}
+          userId={userId}
+          // Fires once the scan's match run has settled, by which time its
+          // lines are filed on this place (N06a).
+          onScanComplete={() => {
+            recheck();
+            onChanged?.();
+          }}
+          idle={idle}
+        />
+      ) : scan.kind === "reading" ? (
+        // Nothing here can scan, but a scan made elsewhere still reads.
+        idle(() => {})
+      ) : null}
+    </PlaceCard>
   );
 }
