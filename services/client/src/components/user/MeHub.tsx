@@ -3,7 +3,7 @@ import { People, Person } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { StatCell, StatStrip } from "@/components/app/parts/StatTile";
-import { activityHref } from "@/components/home/feed";
+import { activityHref } from "@/components/home/activity-chips";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ServerUser } from "@/utilities/auth-server";
 import { MeHeader, MeInviteRow, MeRequestRow } from "./MeLinks";

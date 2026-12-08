@@ -73,10 +73,13 @@ describe("useScrolledPast (FI1-11)", () => {
 
 describe("Home's compact bar (FI1-11, H5-117)", () => {
   test("unseen and inert under the header; 'Home' and Me once it has gone", async () => {
-    const { HomeCompactBar, HOME_HEAD_ID } = await import(
+    const { HomeCompactBar } = await import(
       "@/app/(authenticated)/(home)/HomeCompactBar"
     );
-    const still = renderToStaticMarkup(<HomeCompactBar />);
+    const HOME_HEAD_ID = "home-head";
+    const still = renderToStaticMarkup(
+      <HomeCompactBar headId={HOME_HEAD_ID} />,
+    );
     assert.match(
       still,
       /data-slot="home-compact-bar"[^>]*class="[^"]*\bfixed\b[^"]*\bopacity-0\b/,
@@ -89,7 +92,9 @@ describe("Home's compact bar (FI1-11, H5-117)", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
-    await act(async () => root.render(<HomeCompactBar />));
+    await act(async () =>
+      root.render(<HomeCompactBar headId={HOME_HEAD_ID} />),
+    );
     const bar = () => container.querySelector('[data-slot="home-compact-bar"]');
     assert.equal(bar()?.hasAttribute("data-show"), false);
     await act(async () => report?.(false));

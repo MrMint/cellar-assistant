@@ -19,10 +19,13 @@ import {
 } from "@/components/home/sections";
 import { TodayHeader } from "@/components/home/TodayHeader";
 import { getServerUser, getViewerId } from "@/utilities/auth-server";
-import { HOME_HEAD_ID, HomeCompactBar } from "./HomeCompactBar";
+import { HomeCompactBar } from "./HomeCompactBar";
 import { WhereBlockFallback } from "./WhereBlockFallback";
 
 export const metadata: Metadata = { title: "Home" };
+
+/** The id on Home's header, which the compact bar watches (FI1-11). */
+const HOME_HEAD_ID = "home-head";
 
 /**
  * `/` — Home (the Landing board, which owns every Home frame; L22: there is
@@ -64,7 +67,7 @@ export default async function Today() {
   );
   return (
     <Page wide className="pb-6">
-      <HomeCompactBar />
+      <HomeCompactBar headId={HOME_HEAD_ID} />
       {/* A box of its own, not `contents`: the bar observes it. */}
       <div id={HOME_HEAD_ID}>
         <Suspense fallback={<TodayHeader />}>

@@ -1,4 +1,5 @@
 import { AiJobFieldsFragment } from "@/components/home/queries";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 
 /**
@@ -31,8 +32,9 @@ export const HomeTopQuery = graphql(
           }
         }
       }
+      ...ActorErrorFields
     }
   }
 `,
-  [AiJobFieldsFragment],
+  [AiJobFieldsFragment, ActorErrorFieldsFragment],
 );

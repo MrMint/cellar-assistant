@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { AppBar } from "@/components/app/AppBar";
 import { Page } from "@/components/app/Page";
-import { ActivityFeed, DayActivityFeed } from "@/components/home/FriendsFeed";
 import {
   AUTHORS_OF_CHIP,
   activityChipsOf,
   KINDS_OF_CHIP,
-} from "@/components/home/feed";
+} from "@/components/home/activity-chips";
+import { ActivityFeed, DayActivityFeed } from "@/components/home/FriendsFeed";
 import {
   FEED_PAGE_SIZE,
   HomeFriendsFeedQuery,

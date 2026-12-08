@@ -4,9 +4,6 @@ import { MeAvatar } from "@/components/app/TabBar";
 import { useScrolledPast } from "@/components/shell/scrolled-past";
 import { cn } from "@/lib/utils";
 
-/** The id on Home's header, which the compact bar watches. */
-export const HOME_HEAD_ID = "home-head";
-
 /**
  * Home's compact bar (FI1-11, H5-117; Landing `near`, `end`): once the
  * greeting and its avatar have scrolled away, a bar pinned to the top names
@@ -17,8 +14,13 @@ export const HOME_HEAD_ID = "home-head";
  * is the one Me link a keyboard or a screen reader meets. "Home" is not a
  * heading: the greeting is the page's `h1`.
  */
-export function HomeCompactBar() {
-  const scrolled = useScrolledPast(HOME_HEAD_ID);
+export function HomeCompactBar({
+  headId,
+}: {
+  /** The id on Home's header, which the bar watches (the page owns it). */
+  headId: string;
+}) {
+  const scrolled = useScrolledPast(headId);
   return (
     <div
       data-slot="home-compact-bar"
