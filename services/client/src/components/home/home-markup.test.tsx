@@ -693,22 +693,38 @@ describe("Me on every phone tab root", () => {
   test("Home, Cellars, Lists and the map each draw one avatar link to /me", async () => {
     const { Cellars } = await import("../cellar/Cellars");
     const { TierListsPage } = await import("../tier-list/TierListsPage");
-    const { MapMeAvatar } = await import(
-      "@/app/(authenticated)/map/(canvas)/MapMeAvatar"
+    const { MapSearchRow } = await import("../map/core/MapSearchRow");
+    const searchRow = (variant: "phone" | "desktop") => (
+      <MapSearchRow
+        search=""
+        resetKey={0}
+        searching={false}
+        onSearch={() => {}}
+        globalSearch
+        onGlobalSearchChange={() => {}}
+        theme="light"
+        onThemeChange={() => {}}
+        onAddPlace={() => {}}
+        variant={variant}
+      />
     );
     const roots = {
       home: render(<TodayHeader displayName="Riley Park" />),
       cellars: render(<Cellars userId="me" sections={sections as never} />),
       lists: render(<TierListsPage sections={sections as never} />),
-      map: render(<MapMeAvatar />),
+      // PLC-5: the map's phone drawer is its header; Me ends its search row.
+      map: render(searchRow("phone")),
     };
     for (const [root, html] of Object.entries(roots)) {
       const links = meLinks(html);
       assert.equal(links.length, 1, root);
       assert.match(links[0] ?? "", /data-slot="me-avatar"/, root);
       assert.match(links[0] ?? "", /aria-label="Me"/, root);
-      assert.match(links[0] ?? "", /\bmd:hidden\b/, root);
+      // The map's row is phone-only by its variant, not by a class.
+      if (root !== "map") assert.match(links[0] ?? "", /\bmd:hidden\b/, root);
     }
+    // From md the rail has Me: the desktop search row draws none.
+    assert.equal(meLinks(render(searchRow("desktop"))).length, 0);
   });
 });
 
