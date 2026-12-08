@@ -50,6 +50,21 @@ export const filedBottleOf = (context: {
       };
 
 /**
+ * F-212: where Undo on +1 lands. A fresh capture goes back to the camera for
+ * the next bottle. A resumed draft came from To finish, and Undo puts it
+ * back there, so the screen goes there too (never a camera aimed at another
+ * cellar with `?draft=` left in the URL).
+ */
+export const undoLanding = (
+  filed: FiledBottle,
+):
+  | { readonly to: "camera" }
+  | { readonly to: "href"; readonly href: string } =>
+  filed.draftId === undefined
+    ? { to: "camera" }
+    : { to: "href", href: "/to-finish" };
+
+/**
  * F-209: Undo on a finished draft. The bottle comes out first
  * ({@link undoFiledBottle}), then the draft goes back on To finish
  * (`reopenDraft`). A bottle that stays in leaves the draft finished; a draft

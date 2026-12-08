@@ -13,6 +13,7 @@ import {
   type ReopenDraft,
   undoFiledBottle,
   undoFinish,
+  undoLanding,
 } from "./undo-file";
 
 const stub = (answerId?: string) => {
@@ -241,5 +242,28 @@ describe("filedBottleOf", () => {
       undefined,
     );
     assert.equal(filedBottleOf({ cellarId: "c" }), undefined);
+  });
+});
+
+describe("undoLanding (F-212)", () => {
+  test("Undo on a resumed draft lands on To finish, not the camera", () => {
+    const filed = filedBottleOf({
+      cellarId: "cellar-lake-house",
+      cellarItemId: "bottle-new",
+      resumed: true,
+      itemOnboardingId: "draft-1",
+    });
+    assert.ok(filed !== undefined);
+    assert.deepEqual(undoLanding(filed), { to: "href", href: "/to-finish" });
+  });
+
+  test("Undo on a fresh capture goes back to the camera", () => {
+    const filed = filedBottleOf({
+      cellarId: "cellar-home",
+      cellarItemId: "bottle-new",
+      itemOnboardingId: "session-1",
+    });
+    assert.ok(filed !== undefined);
+    assert.deepEqual(undoLanding(filed), { to: "camera" });
   });
 });

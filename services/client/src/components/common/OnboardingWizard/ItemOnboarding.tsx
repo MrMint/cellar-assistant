@@ -106,6 +106,7 @@ import {
   filedBottleOf,
   undoFiledBottle,
   undoFinish,
+  undoLanding,
 } from "./undo-file";
 
 export type ItemOnboardingProps = {
@@ -234,9 +235,12 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
   const [, reopenDraft] = useMutation(ReopenDraftMutation);
+  // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
+  const undoing = useRef(false);
   const undoFiled = useCallback(
     async (filed: Filed) => {
-      if (filed.bottle === undefined) return;
+      if (filed.bottle === undefined || undoing.current) return;
+      undoing.current = true;
       try {
         // F-209: a finished To finish draft comes back with its bottle gone.
         await undoFinish(
@@ -251,15 +255,20 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             ? "Taken back out"
             : "Taken back out · back on To finish",
         );
+        // F-212: a resumed draft lands back on To finish, where it now is.
+        const landing = undoLanding(filed.bottle);
+        if (landing.to === "href") navigate.replace(landing.href);
       } catch (error) {
         feedback("refuse");
         notify(
           error instanceof Error ? error.message : "That bottle stayed in.",
           { tone: "error" },
         );
+      } finally {
+        undoing.current = false;
       }
     },
-    [removeFromCellar, reopenDraft],
+    [removeFromCellar, reopenDraft, navigate],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
   // it); only a refusal is told, since the bottle stayed in.
@@ -1515,7 +1524,15 @@ const ItemOnboardingRun = ({
           onUndoFiled !== undefined && filedBottleOf(context) !== undefined
             ? () => {
                 const bottle = filedBottleOf(context);
-                send({ type: "SNAP_ANOTHER" });
+                // F-212: only a fresh capture goes back to the camera; a
+                // resumed draft stays on this sheet until Undo lands it on
+                // To finish (and stays here if the bottle stayed in).
+                if (
+                  bottle === undefined ||
+                  undoLanding(bottle).to === "camera"
+                ) {
+                  send({ type: "SNAP_ANOTHER" });
+                }
                 onUndoFiled({
                   name: context.itemName ?? itemTypeLabel(itemType),
                   href: "",
