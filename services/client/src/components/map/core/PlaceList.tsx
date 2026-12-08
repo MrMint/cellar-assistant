@@ -2,10 +2,10 @@
 
 import { EmptyState } from "@/components/app/EmptyState";
 import {
+  ChevronRight,
   ICON_STROKE,
   NoResults,
   Place as PlaceGlyph,
-  Public,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { pressFeedback } from "@/components/app/overlays/press";
@@ -182,14 +182,14 @@ export function PlaceList({
             action={
               <div className="flex flex-col items-center gap-2">
                 <Button onClick={onAddPlace}>Add a place</Button>
-                <Button variant="outline" asChild>
+                <Button variant="quiet" asChild>
                   <a
                     href={googleMapsSearchHref(query)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <Public aria-hidden strokeWidth={ICON_STROKE} />
                     Search Google Maps
+                    <ChevronRight aria-hidden strokeWidth={ICON_STROKE} />
                   </a>
                 </Button>
                 {!globalSearch && (
