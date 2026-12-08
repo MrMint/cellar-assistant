@@ -50,6 +50,20 @@ describe("phase 5A verbs, signedOut and fixtureClock", () => {
       assert.equal(setupProblem(a), null, a);
   });
 
+  it("reads a storage setup and refuses one with no value or a bad placeholder", () => {
+    assert.equal(
+      setupProblem("storage ca-where-last-cellar = {cellar:me/Home Cellar}"),
+      null,
+    );
+    assert.match(setupProblem("storage ca-x") ?? "", /storage <key> = <value>/);
+    assert.notEqual(setupProblem("storage k = {nope:x}"), null);
+    assert.equal(setupProblem("cookie user_location = 43.07,-89.38"), null);
+    assert.match(
+      setupProblem("cookie user_location") ?? "",
+      /cookie <name> = <value>/,
+    );
+  });
+
   it("refuses a camera, geolocation or ai setup it cannot run", () => {
     assert.match(setupProblem("camera") ?? "", /camera takes denied, notfound/);
     assert.match(setupProblem("camera broken") ?? "", /camera takes/);

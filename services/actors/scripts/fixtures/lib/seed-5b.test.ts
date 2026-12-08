@@ -6,13 +6,16 @@
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { FRIENDSHIPS, RECIPES, USERS } from "../../demo-seed-data.ts";
+import { LABELLED } from "../corpus/labelled.ts";
 import { EXTRA_USERS } from "../corpus/words.ts";
 import { resolveRuns } from "../registry.ts";
-import { recastMode } from "../stages/recast.ts";
+import { recastMode, stage as recastStage } from "../stages/recast.ts";
 import {
+  CHECK_DETAILS_GUESS,
   DISCOVER_LISTS,
   DISCOVER_PAGE,
   legacyNote,
+  NO_CELLAR_VIEWER,
   PHOTO_COUNT,
   PHOTO_TINTS,
   READY_INSIGHTS,
@@ -144,5 +147,36 @@ describe("recipes named for whiskey (H5-54)", () => {
       (r) => r.privacy === "PUBLIC" && /whiskey/i.test(r.name),
     );
     expect(named.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("the no-cellar viewer (H5-77)", () => {
+  it("is a new account, never one the boards' cast keeps cellars for", () => {
+    const taken = [
+      ...USERS.map((u) => u.email),
+      ...EXTRA_USERS.map((u) => u.email),
+      "test@test.com",
+      "test2@test.com",
+    ];
+    expect(taken).not.toContain(NO_CELLAR_VIEWER.email);
+  });
+
+  it("is a user key of full, so a manifest step can sign in as it", () => {
+    expect(recastStage.users).toContainEqual({
+      key: NO_CELLAR_VIEWER.key,
+      email: NO_CELLAR_VIEWER.email,
+    });
+    expect(resolveRuns("full").map((r) => r.stage)).toContain("recast");
+  });
+});
+
+describe("check-details guess (H5-75)", () => {
+  it("is Boon's style, a geuze in full's corpus, as the board's card asks", () => {
+    const boon = Object.values(LABELLED).find(
+      (l) => l.name === CHECK_DETAILS_GUESS.beer,
+    );
+    expect(boon).toBeDefined();
+    expect(JSON.stringify(boon)).toContain("GEUZE");
+    expect(CHECK_DETAILS_GUESS.field).toBe("style");
   });
 });

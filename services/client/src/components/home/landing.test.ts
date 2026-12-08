@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  bottleCountLine,
   formatMetres,
   isNewPerson,
+  itemCountLine,
   placeYouAreAt,
   rateLabel,
 } from "./landing";
@@ -16,16 +16,16 @@ const stats = (wine: number, beer = 0) => ({
   itemCounts: { wine, beer, spirit: 0, coffee: 0, sake: 0, tea: 0 },
 });
 
-describe("the count line and the new person (CROSS-LOT 3)", () => {
-  test("a new person's Home shows no count at all, never 0", () => {
+describe("the count line and the new person (CROSS-LOT 3, HOM-7, HOM-16)", () => {
+  test("a new person's Home reads No items yet, never 0", () => {
     assert.equal(isNewPerson(stats(0)), true);
-    assert.equal(bottleCountLine(stats(0)), null);
+    assert.equal(itemCountLine(stats(0)), "No items yet");
   });
 
-  test("everyone else's counts every kind", () => {
+  test("everyone else's counts every kind, as items", () => {
     assert.equal(isNewPerson(stats(1)), false);
-    assert.equal(bottleCountLine(stats(1)), "1 bottle");
-    assert.equal(bottleCountLine(stats(1200, 40)), "1,240 bottles");
+    assert.equal(itemCountLine(stats(1)), "1 item");
+    assert.equal(itemCountLine(stats(1200, 40)), "1,240 items");
   });
 });
 

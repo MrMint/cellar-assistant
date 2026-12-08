@@ -37,6 +37,50 @@ export const CaptureCellarsQuery = graphql(
 );
 
 /**
+ * ADD-30: who keeps a cellar the viewer may not add to, for the not-yours
+ * sheet's "<cellar> is <owner>'s".
+ */
+export const CaptureCellarOwnerQuery = graphql(
+  `
+  query CaptureCellarOwner($cellarId: ID!) {
+    cellar(id: $cellarId) {
+      __typename
+      ... on Cellar {
+        id
+        createdBy {
+          id
+          displayName
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * HOM-52: the place ＋ was pressed at (`/add?place=<id>`), for the camera's
+ * "At <place>" chip. A place the viewer cannot see answers NotFound, and the
+ * chip is simply not shown.
+ */
+export const CapturePlaceNameQuery = graphql(
+  `
+  query CapturePlaceName($placeId: ID!) {
+    place(id: $placeId) {
+      __typename
+      ... on Place {
+        id
+        name
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * X06: the places near the person, for "At Cork & Barrel?" — the same
  * `me.nearbyPlaces` browse the search page's Nearby strip runs (a ±0.018°
  * box, nearest first), with only what the question needs.

@@ -48,9 +48,16 @@ of steps:
 
 Setup verbs: `tap <name>`, `hold <name>`, `fill <label> = <text>`, `select <label> = <option>`,
 `down <name>` (a hold that is never released, for a pressed state), `press <key>`, `scroll <text>`, `wait <ms>`, `until <text>`, `goto <path>`, `motion reduce`,
-`offline`, `camera <mode>`, `geolocation deny`, `ai off`, `api hold`, `api fail` and `network offline`. `offline` drops the next GraphQL
+`offline`, `camera <mode>`, `geolocation deny`, `ai off`, `api hold`, `api fail`, `network offline`, `storage` and `cookie`. `offline` drops the next GraphQL
 mutation. A name is exact, `~contains`, `/regex/`, or any of those with a `role:` prefix. A miss
 names the closest name on the page.
+
+With no `camera` setup, the page has a camera (L72): every browser board-shot launches runs
+Chromium's fake media-stream device on `assets/fake-camera.y4m` (a generated still: a grey field,
+a dark bottle, a pale label; never a photo), and every route context is granted `camera`. So `/add`
+shows a live feed and a shutter tap captures that still. `src/fake-camera.ts` holds the flags and
+the generator; `node src/fake-camera.ts --write` regenerates the file, and the suite fails while
+the two differ.
 
 The stub verbs (`src/stubs.ts`) install before the page's own scripts and reload the page, since
 the app reads them at mount. Put them first in a setup, before the tap that opens the camera:
@@ -66,6 +73,8 @@ the app reads them at mount. Put them first in a setup, before the tap that open
 | `api hold` | every GraphQL query the page sends waits unanswered: its loading state. Mutations pass |
 | `api fail` | every GraphQL query the page sends answers 503: its error state. Mutations pass |
 | `network offline` | the browser goes offline where it stands (no reload): the offline banner and offline sheets. End such a setup on anything but `wait`/`until`, which reload per theme |
+| `storage <key> = <value>` | `localStorage[key]` is `value` (placeholders filled), then the page reloads: what the app keeps per browser, like Home's last cellar (`ca-where-last-cellar`, H5-82) |
+| `cookie <name> = <value>` | a cookie on the app's origin (placeholders filled), then the page reloads: e.g. `user_location = <lat>,<lng>`, the position the map saved, so Home is at a place |
 
 `api` reaches only what the browser fetches: a page the server renders with its data already
 holds it, and its state step stays `route: null` (board only) until the page fetches in the

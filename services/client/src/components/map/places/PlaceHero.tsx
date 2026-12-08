@@ -1,13 +1,22 @@
+"use client";
+
+import "maplibre-gl/dist/maplibre-gl.css";
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Cocktail,
   ICON_STROKE,
   Place,
   Restaurant,
 } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { PageHero } from "@/components/app/Page";
+import { BAND_FILL, type Band } from "@/components/app/parts/Rank";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { useResolvedTheme } from "@/lib/theme/client";
+import { cn } from "@/lib/utils";
+import { basemapStyle, MAP_CANVAS_BACKGROUND } from "../maplibre/basemap";
+import { MAPLIBRE_WORKER_URL } from "../maplibre/workerUrl";
 
 /**
  * B03: a place with no photo gets a tonal hero from its category's hue —
@@ -68,25 +77,149 @@ export const placeTone = (category: string | null | undefined): PlaceTone => {
   return "neutral";
 };
 
-const GLYPH_CLASS = "size-10 text-glyph";
-
 /** The tone's glyph: the item type's own, a cocktail, a dish, or a pin. */
-const TONE_GLYPH: Readonly<Record<PlaceTone, () => ReactNode>> = {
-  wine: () => <TypeGlyph type="WINE" className={GLYPH_CLASS} />,
-  beer: () => <TypeGlyph type="BEER" className={GLYPH_CLASS} />,
-  spirit: () => (
-    <Cocktail aria-hidden strokeWidth={ICON_STROKE} className={GLYPH_CLASS} />
+const TONE_GLYPH: Readonly<
+  Record<PlaceTone, (className: string) => ReactNode>
+> = {
+  wine: (className) => <TypeGlyph type="WINE" className={className} />,
+  beer: (className) => <TypeGlyph type="BEER" className={className} />,
+  spirit: (className) => (
+    <Cocktail aria-hidden strokeWidth={ICON_STROKE} className={className} />
   ),
-  sake: () => <TypeGlyph type="SAKE" className={GLYPH_CLASS} />,
-  coffee: () => <TypeGlyph type="COFFEE" className={GLYPH_CLASS} />,
-  tea: () => <TypeGlyph type="TEA" className={GLYPH_CLASS} />,
-  food: () => (
-    <Restaurant aria-hidden strokeWidth={ICON_STROKE} className={GLYPH_CLASS} />
+  sake: (className) => <TypeGlyph type="SAKE" className={className} />,
+  coffee: (className) => <TypeGlyph type="COFFEE" className={className} />,
+  tea: (className) => <TypeGlyph type="TEA" className={className} />,
+  food: (className) => (
+    <Restaurant aria-hidden strokeWidth={ICON_STROKE} className={className} />
   ),
-  neutral: () => (
-    <Place aria-hidden strokeWidth={ICON_STROKE} className={GLYPH_CLASS} />
+  neutral: (className) => (
+    <Place aria-hidden strokeWidth={ICON_STROKE} className={className} />
   ),
 };
+
+/** The place's kind glyph, at the size the caller needs. */
+export function PlaceKindGlyph({
+  category,
+  className = "size-5",
+}: {
+  category: string | null | undefined;
+  className?: string;
+}) {
+  return <>{TONE_GLYPH[placeTone(category)](className)}</>;
+}
+
+/**
+ * The pin on the hero's map (R8 L3-10): your rank tag (glyph and "#12" in
+ * its band) when the place is ranked, else a 36 px ringed disc with the
+ * kind's glyph — the Map board's marks.
+ */
+function HeroPin({
+  tone,
+  rank,
+}: {
+  tone: PlaceTone;
+  rank: { rank: number; band: Band } | null;
+}) {
+  if (rank !== null) {
+    return (
+      <span
+        data-slot="place-hero-pin"
+        className={cn(
+          "inline-flex h-9 items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-on-band shadow-md ring-[3px] ring-ink",
+          BAND_FILL[rank.band],
+        )}
+      >
+        <span className="flex size-7 items-center justify-center rounded-full bg-background text-ink">
+          {TONE_GLYPH[tone]("size-4")}
+        </span>
+        <span className="t-head tabular">#{rank.rank}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      data-slot="place-hero-pin"
+      className="flex size-11 items-center justify-center rounded-full bg-background text-ink shadow-md ring-[3px] ring-ink"
+    >
+      {TONE_GLYPH[tone]("size-5")}
+    </span>
+  );
+}
+
+/**
+ * The map behind the pin: a still MapLibre view of the streets around the
+ * place, in the app's theme. No gestures, no controls; if WebGL is missing
+ * the plate stays the raised well and the pin still says where.
+ */
+function PlaceMapSnippet({
+  lat,
+  lng,
+  mapHref,
+  name,
+}: {
+  lat: number;
+  lng: number;
+  mapHref?: string;
+  name: string;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const theme = useResolvedTheme();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const node = container.current;
+    if (node === null) return;
+    let live = true;
+    let map: { remove: () => void } | null = null;
+    void import("maplibre-gl").then((maplibregl) => {
+      if (!live) return;
+      try {
+        maplibregl.setWorkerUrl(MAPLIBRE_WORKER_URL);
+        const instance = new maplibregl.Map({
+          container: node,
+          style: basemapStyle(theme === "dark"),
+          center: [lng, lat],
+          zoom: 15.5,
+          interactive: false,
+          attributionControl: false,
+        });
+        instance.once("load", () => {
+          if (live) setReady(true);
+        });
+        map = instance;
+      } catch {
+        // maplibre-gl needs WebGL2; without it the raised well stays.
+      }
+    });
+    return () => {
+      live = false;
+      map?.remove();
+      setReady(false);
+    };
+  }, [lat, lng, theme]);
+  // MapLibre sets `position: relative` on its container (`.maplibregl-map`),
+  // which would undo `absolute inset-0` and leave it 0 tall: the map gets an
+  // inner node that fills an absolute frame.
+  return (
+    <div
+      data-slot="place-hero-map"
+      data-ready={ready ? "true" : "false"}
+      style={{ background: MAP_CANVAS_BACKGROUND }}
+      className="absolute inset-0"
+    >
+      <div ref={container} aria-hidden className="size-full" />
+      {mapHref !== undefined && (
+        // The map opens the map at this place (Places-Place `map`).
+        <Link
+          href={mapHref}
+          underline="none"
+          aria-label={`Show ${name} on the map`}
+          data-slot="place-hero-map-link"
+          className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+        />
+      )}
+    </div>
+  );
+}
 
 export type PlaceHeroProps = {
   name: string;
@@ -101,15 +234,22 @@ export type PlaceHeroProps = {
   actions?: ReactNode;
   /** A page-sized `Heart` beside the name. */
   heart?: ReactNode;
+  /** Where the place is: with no photo, the hero is the map at its pin. */
+  location?: { lat: number; lng: number } | null;
+  /** Where tapping the map goes: the map, at this place. */
+  mapHref?: string;
+  /** Your rank, drawn as the pin's tag; null when not ranked. */
+  rank?: { rank: number; band: Band } | null;
   className?: string;
 };
 
 /**
- * The place page's hero (Places-Place 01, 20): KIT § 3's page hero — the
- * photo 300 high under glass discs, the name in t-title below it (never on
- * the photo: LIGHT-places ruling 2), the categories in t-cap. With no photo
- * the frame is the raised well with the category's glyph (KIT "No-photo
- * plate"), so the page does not jump when a photo arrives.
+ * The place page's hero (Places-Place, R8 L3-10): KIT § 3's page hero —
+ * the photo under glass discs, the name in t-title below it (never on the
+ * photo: LIGHT-places ruling 2), the kinds in t-cap. With no photo it is a
+ * map snippet with the place's pin (PLC-29: never an empty plate); before
+ * the place's location is known (the loading shell) the well holds the pin
+ * alone, in the same frame, so nothing jumps.
  */
 export function PlaceHero({
   name,
@@ -119,6 +259,9 @@ export function PlaceHero({
   back,
   actions,
   heart,
+  location,
+  mapHref,
+  rank = null,
   className,
 }: PlaceHeroProps) {
   const tone = placeTone(category);
@@ -132,7 +275,12 @@ export function PlaceHero({
       className="contents"
     >
       <PageHero
-        className={className}
+        // The board's hero is 248 tall (Places-Place R8), not the 300 photo,
+        // and the name is 34/38 300, as on the item page (Refined).
+        className={cn(
+          "[&>div:first-child]:h-[248px] [&_h1]:font-light [&_h1]:text-[34px] [&_h1]:leading-[38px]",
+          className,
+        )}
         title={name}
         back={back}
         actions={actions}
@@ -153,13 +301,23 @@ export function PlaceHero({
               sizes="(max-width: 720px) 100vw, 720px"
             />
           ) : (
-            <div
-              aria-hidden
-              data-slot="place-hero-glyph"
-              className="absolute inset-0 flex items-center justify-center pb-10"
-            >
-              {TONE_GLYPH[tone]()}
-            </div>
+            <>
+              {location !== null && location !== undefined && (
+                <PlaceMapSnippet
+                  lat={location.lat}
+                  lng={location.lng}
+                  mapHref={mapHref}
+                  name={name}
+                />
+              )}
+              <div
+                aria-hidden
+                data-slot="place-hero-glyph"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center pb-6"
+              >
+                <HeroPin tone={tone} rank={rank} />
+              </div>
+            </>
           )
         }
       />

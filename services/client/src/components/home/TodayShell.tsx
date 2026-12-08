@@ -1,42 +1,45 @@
-import { ICON_STROKE, Search } from "@/components/app/icons";
+import { WhereBlockFallback } from "@/app/(authenticated)/(home)/WhereBlockFallback";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HomeColumns, HomeRowsFallback } from "./HomeLayout";
-import { SEARCH_PLACEHOLDER } from "./search-placeholder";
+import { ActivityLoading } from "./FriendsFeed";
+import { HomeColumns, HomeRowsFallback, ShortcutChips } from "./HomeLayout";
+import { TodayHeader } from "./TodayHeader";
 
 /**
- * Home while it loads (X24, X10), in `TodayHeader`'s frame and the page's
- * columns: the heading and count line (placeholders), the search pill drawn
- * as itself — it is a link on the page, and goes nowhere until the page has
- * arrived — then the Open rail's tiles and rows, friends at the side.
+ * Home while it loads (Landing `loading`, STATES-12), in the page's own
+ * frame: the greeting (the time of day, no name yet), the search field
+ * drawn as itself but not yet a link (m06-loading-shells waits on the link),
+ * the shortcut doors; "You're at" over a bar; skeletons
+ * only where data goes — the count, the where name, To finish, the Open
+ * rail, Activity.
  */
 export function TodayShell() {
   return (
     <LoadingShell label="home">
       <Page wide className="pb-6">
-        <div className="flex flex-col gap-3 pt-2 md:pt-6">
-          <ShellBlocks className="flex min-h-10 items-center gap-3">
-            <Skeleton className="h-7 w-40" />
-            <Skeleton className="h-4 w-20" />
-          </ShellBlocks>
-          <div className="flex h-11 items-center gap-2 rounded-md border border-edge bg-card px-3 text-ink-3">
-            <Search
-              aria-hidden
-              strokeWidth={ICON_STROKE}
-              className="size-5 text-glyph"
-            />
-            <span className="t-body">{SEARCH_PLACEHOLDER}</span>
-          </div>
-        </div>
-        <HomeColumns
-          main={
-            <>
-              <HomeRowsFallback tiles />
-              <HomeRowsFallback />
-            </>
+        <TodayHeader
+          still
+          collectionLine={
+            <ShellBlocks>
+              <Skeleton className="h-3.5 w-18" />
+            </ShellBlocks>
           }
-          side={<HomeRowsFallback />}
+        />
+        <WhereBlockFallback />
+        <ShortcutChips />
+        <ShellBlocks>
+          <div className="flex min-h-16 items-center gap-3 rounded-md bg-card px-3">
+            <Skeleton className="size-10 shrink-0 rounded-sm" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+          </div>
+        </ShellBlocks>
+        <HomeColumns
+          main={<HomeRowsFallback tiles />}
+          side={<ActivityLoading />}
         />
       </Page>
     </LoadingShell>

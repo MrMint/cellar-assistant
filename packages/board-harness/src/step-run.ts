@@ -56,6 +56,8 @@ export interface ActContext {
   readonly step: { readonly label: string };
   /** Load another path (placeholders already filled by the caller's `visit`). */
   readonly visit: (path: string) => Promise<void>;
+  /** Fills placeholders in a setup's value (`storage`); the identity when absent. */
+  readonly fill?: (text: string) => string;
   readonly offline?: (handle: { dropped: () => boolean }) => void;
   readonly untilMs?: number;
   readonly press?: { effectMs?: number; hydrateMs?: number };
@@ -252,9 +254,30 @@ export async function act(
         return failWith("names no network setting (offline)");
       return page.context().setOffline(true);
     }
+    case "storage":
+    case "cookie": {
+      if (value === undefined || label === "")
+        return failWith("names no key = value");
+      let filled: string;
+      try {
+        filled = ctx.fill ? ctx.fill(value) : value;
+      } catch (error) {
+        return failWith(firstLine(error));
+      }
+      if (verb === "cookie")
+        await page
+          .context()
+          .addCookies([{ name: label, value: filled, url: page.url() }]);
+      else
+        await page.evaluate(([k, v]) => window.localStorage.setItem(k, v), [
+          label,
+          filled,
+        ] as const);
+      return ctx.visit(pathOf(page));
+    }
     default:
       return failWith(
-        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, api, network, down)",
+        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, api, network, storage, cookie, down)",
       );
   }
 }
@@ -370,6 +393,7 @@ export async function reachStep(
       await act(page, action, {
         step: s,
         visit,
+        fill,
         offline: (h) => offlines.push(h),
         ...(untilMs !== undefined ? { untilMs } : {}),
         ...(press !== undefined ? { press } : {}),

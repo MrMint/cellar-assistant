@@ -82,6 +82,7 @@ import {
 import type { BoardProps } from "./board-rules.ts";
 import { type Cast, fillPlaceholders, parseCast } from "./cast.ts";
 import { type Board, loadBoard, renderFor } from "./dc-board.ts";
+import { CONTEXT_PERMISSIONS, launchOptions } from "./fake-camera.ts";
 import {
   closePage,
   firstLine,
@@ -613,7 +614,7 @@ async function boardsCommand(
           continue;
         }
         try {
-          browser ??= await chromium.launch();
+          browser ??= await chromium.launch(launchOptions());
           const { outline, text, note } = await renderState(
             browser,
             server,
@@ -807,7 +808,7 @@ async function routesCommand(
   // MC-clock: every route shot runs on the manifest's fixtureClock (the boards' day by default).
   const clock = manifestFixtureClock(readFileSync(run.manifest, "utf8"));
   console.log(`board-shot: fixture clock ${clock}`);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(launchOptions());
   let failures = 0;
   let fixtureNow: string | null = null;
   let dirty = false;
@@ -989,6 +990,7 @@ async function shootStep(
       isMobile: phone,
       hasTouch: phone,
       colorScheme: theme,
+      permissions: CONTEXT_PERMISSIONS,
       ...(state !== undefined ? { storageState: state } : {}),
     });
     await setFixtureClock(context, base, clock);
@@ -1139,7 +1141,7 @@ async function pairsCommand(L: Layout): Promise<number> {
   mkdirSync(L.pairs, { recursive: true });
   let made = 0;
   let missing = 0;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(launchOptions());
   try {
     const page = await browser.newPage({
       viewport: { width: 800, height: 600 },

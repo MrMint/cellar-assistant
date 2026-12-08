@@ -12,6 +12,7 @@ import { Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { captureDrafts } from "@/components/capture/drafts";
+import { ResumeFailedSheet } from "@/components/capture/which-one/ResumeFailedSheet";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import { Button } from "@/components/ui/button";
 import { unwrapResult } from "@/lib/api/result";
@@ -119,6 +120,8 @@ export function NeedsDetailsScreen({
   const [openId, setOpenId] = useState<string | null>(null);
   // H5-3: a `Which one?` row opens MC-whichone-sheet over the list.
   const [whichId, setWhichId] = useState<string | null>(null);
+  // H5-3: a failed row reopens as Capture-Place `resume-failed`.
+  const [failedId, setFailedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(endCursor);
@@ -129,6 +132,7 @@ export function NeedsDetailsScreen({
 
   const openRow = rows.find((row) => row.draft.id === openId) ?? null;
   const whichRow = rows.find((row) => row.draft.id === whichId) ?? null;
+  const failedRow = rows.find((row) => row.draft.id === failedId) ?? null;
 
   // Reads in flight on this device: listed after the rest, and gone once
   // they settle (a settled read is a draft the server lists after refresh).
@@ -446,6 +450,7 @@ export function NeedsDetailsScreen({
                     feedback("press");
                     setError(null);
                     if (row.kind === "which") setWhichId(row.draft.id);
+                    else if (row.kind === "failed") setFailedId(row.draft.id);
                     else setOpenId(row.draft.id);
                   }}
                 />
@@ -513,6 +518,22 @@ export function NeedsDetailsScreen({
             );
             setCount((n) => Math.max(0, n - 1));
           }}
+        />
+      )}
+
+      {failedRow !== null && (
+        <ResumeFailedSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setFailedId(null);
+          }}
+          draft={{
+            id: failedRow.draft.id,
+            itemType: failedRow.draft.itemType,
+            cellarId: failedRow.draft.cellarId,
+            imageId: failedRow.draft.imageId,
+          }}
+          imageUrl={failedRow.imageUrl}
         />
       )}
 
@@ -598,17 +619,19 @@ function RowBody({
   );
   const className = cn(ROW_BODY, verbInBody && "pr-3");
   if (failed) {
+    // Capture-Place `resume-failed`: the row reopens the failed read as a
+    // sheet (Try again, Type it), a sheet row with `aria-haspopup`.
     return (
-      <Link
-        href={cameraHref(row.draft.cellarId)}
-        underline="none"
+      <button
+        type="button"
         data-slot="draft-row"
-        aria-label={`Retake, ${row.title}`}
-        onClick={() => feedback("press")}
+        aria-haspopup="dialog"
+        aria-label={`${row.verb}, ${row.title}`}
+        onClick={onOpen}
         className={className}
       >
         {content}
-      </Link>
+      </button>
     );
   }
   if (row.kind !== "which" && row.draft.reason === "UNKNOWN_KIND") {

@@ -80,4 +80,22 @@ describe("strip model (ADD-38/39/44/49)", () => {
   test("a sheet row is named by its place and status", () => {
     expect(rowLabel(3, 6, e("r", "reading"))).toBe("Photo 3 of 6, reading");
   });
+
+  test("offline, a photo waits to send: counted as waiting, never to finish (ADD-53)", () => {
+    const waiting = e("q", "waiting");
+    expect(isToFinish(waiting)).toBe(false);
+    expect(leadLine(waiting)).toEqual({
+      name: null,
+      status: "Waiting to send · Offline",
+      action: null,
+    });
+    expect(
+      stripSum([e("q", "waiting"), e("p", "waiting"), e("a", "added")]),
+    ).toBe("2 waiting");
+    expect(stripSum([e("q", "waiting"), e("w", "which")])).toBe("1 to finish");
+    expect(countLine([e("q", "waiting"), e("r", "reading")])).toBe(
+      "1 waiting · 1 reading",
+    );
+    expect(rowLabel(1, 2, waiting)).toBe("Photo 1 of 2, waiting");
+  });
 });

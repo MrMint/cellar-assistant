@@ -1,6 +1,6 @@
 /**
- * The viewer's AI work (`me.aiJobs`, X10) as the job tray, the "Waiting on
- * you" inbox and the finish toasts say it.
+ * The viewer's AI work (`me.aiJobs`, X10) as the shell's background pill
+ * and the finish toasts say it (the Home tray and inbox are gone, HOM-5).
  *
  * One table of words per kind and status, so the three surfaces never
  * disagree, and failures worded by N07's mapper (`lib/ai/outcome.ts`) from
@@ -93,7 +93,7 @@ export const aiJobOutcome = (
   return outcome;
 };
 
-/** The tray's line while a job runs: "Reading the menu at Cork & Barrel". */
+/** A job's line while it runs: "Reading the menu at Cork & Barrel". */
 export const runningLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
@@ -107,15 +107,16 @@ export const runningLine = (job: AiJob): string => {
   }
 };
 
-/** The inbox's line for a result that waits: "Your wine draft is ready". */
+/** The toast's line for a result: "Your wine label is read". */
 export const readyLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
+      // Landing `ai-busy` (HOM-12): "Your wine label is read".
       return `Your ${
         job.itemType === null
-          ? "bottle"
-          : itemTypeLabel(job.itemType).toLowerCase()
-      } draft is ready to check`;
+          ? ""
+          : `${itemTypeLabel(job.itemType).toLowerCase()} `
+      }label is read`;
     case "MENU_SCAN":
       return job.placeName === null
         ? "Your menu is read"
@@ -133,7 +134,8 @@ export const readyLine = (job: AiJob): string => {
 export const readyDetail = (job: AiJob): string | null => {
   switch (job.kind) {
     case "LABEL_READ":
-      return "Check what was read, then add it";
+      // The toast is one line and View (Landing `ai-busy`).
+      return null;
     case "MENU_SCAN":
       return job.count === null || job.count === 0
         ? null
@@ -145,7 +147,7 @@ export const readyDetail = (job: AiJob): string | null => {
   }
 };
 
-/** The tray's line for a failure: the subject, then N07's title. */
+/** The toast's line for a failure: the subject, then N07's title. */
 export const failedLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
@@ -157,18 +159,6 @@ export const failedLine = (job: AiJob): string => {
     case "TIER_LIST_INSIGHTS":
       return `No insights for ${subjectOf(job)} yet`;
   }
-};
-
-/**
- * F-32: the tray's one row for failures folded together — only list
- * insights fold, so "No insights for 4 lists yet".
- */
-export const failedGroupLine = (jobs: readonly AiJob[]): string => {
-  const [first] = jobs;
-  if (first === undefined) return "";
-  return jobs.length === 1
-    ? failedLine(first)
-    : `No insights for ${jobs.length} lists yet`;
 };
 
 export type JobToast = {
@@ -187,7 +177,7 @@ export const toastFor = (job: AiJob, now?: Date): JobToast | null => {
       message: readyLine(job),
       description: readyDetail(job),
       href,
-      actionLabel: job.kind === "LABEL_READ" ? "Review" : "Open",
+      actionLabel: job.kind === "LABEL_READ" ? "View" : "Open",
       tone: "success",
     };
   }
@@ -209,11 +199,14 @@ export const toastFor = (job: AiJob, now?: Date): JobToast | null => {
  * Whether the page at `pathname` already shows this job finishing — its own
  * result page, or the screen that started it and watches it to the end (the
  * place page's scanner, the recipe drafter). A toast there would say twice
- * what the screen just said. A label read is always the add flow's to
- * announce (it knows whether the person left it running).
+ * what the screen just said. A label read is the add flow's to announce
+ * while you are in it, and To finish lists it; anywhere else — Home above
+ * all (HOM-12) — the toast says it is read, with View.
  */
 export const isWatchedAt = (job: AiJob, pathname: string): boolean => {
-  if (job.kind === "LABEL_READ") return true;
+  if (job.kind === "LABEL_READ") {
+    return /^\/(add|to-finish)(\/|$)/.test(pathname);
+  }
   const href = aiJobHref(job);
   if (href !== null && pathname === href.split("?")[0]) return true;
   switch (job.kind) {

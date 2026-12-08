@@ -106,10 +106,7 @@ export function PhotosSheet({
               <StripThumb entry={entry} className="size-11" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-[16.5px] leading-[22px] text-ink">
-                  {line.name ??
-                    (entry.status === "failed"
-                      ? "Too blurry to read"
-                      : "Reading the label")}
+                  {line.name ?? line.status}
                 </span>
                 <span className="t-cap truncate text-ink-2">
                   {STATUS_WORD[entry.status]}

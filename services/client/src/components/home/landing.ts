@@ -24,14 +24,17 @@ const COUNT = new Intl.NumberFormat("en-US");
 /** No bottles of any kind yet: the new-person Home. */
 export const isNewPerson = (stats: Stats): boolean => totalOf(stats) === 0;
 
+/** The count line of someone with nothing yet (Landing first-run). */
+export const NO_ITEMS_LINE = "No items yet";
+
 /**
- * "240 bottles" beside the greeting, or null when there are none — a new
- * person's Home shows no count at all, never "0 bottles" (CROSS-LOT 3).
+ * "240 items" under the greeting (HOM-7: a mixed group is items). A new
+ * person reads {@link NO_ITEMS_LINE}, never "0 items" (HOM-16).
  */
-export const bottleCountLine = (stats: Stats): string | null => {
+export const itemCountLine = (stats: Stats): string => {
   const total = totalOf(stats);
-  if (total === 0) return null;
-  return `${COUNT.format(total)} ${total === 1 ? "bottle" : "bottles"}`;
+  if (total === 0) return NO_ITEMS_LINE;
+  return `${COUNT.format(total)} ${total === 1 ? "item" : "items"}`;
 };
 
 /** "Rate the 15", or null when every open bottle has the owner's rating. */

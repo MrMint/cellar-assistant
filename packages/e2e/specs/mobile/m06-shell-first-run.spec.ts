@@ -97,13 +97,14 @@ test("a brand-new account: lands Home, has My Cellar, and every empty screen off
     await expect(page).toHaveURL(/^https?:\/\/[^/]+\/(?:\?.*)?$/, {
       timeout: 30_000,
     });
-    // A brand-new account has no bottles: the new-person Home, the bottle
-    // glyph, one line and one way on, the camera — and no count that isn't
-    // theirs (CROSS-LOT 3): not one digit on the page's main.
-    const start = page.getByRole("region", { name: "Start with a bottle" });
+    // A brand-new account has no items: the new-person Home (Landing
+    // first-run), the bottle in a disc, one line and one way on, Add an
+    // item — and no count that isn't theirs (CROSS-LOT 3): "No items yet",
+    // not one digit on the page's main.
+    const start = page.getByRole("region", { name: "Start with one item" });
     await expect(start).toBeVisible({ timeout: 20_000 });
     await expect(
-      start.getByRole("link", { name: "Open camera" }),
+      start.getByRole("link", { name: "Add an item" }),
     ).toHaveAttribute("href", "/add?mode=bottle");
     await expect(page.getByRole("main")).not.toContainText(/\d/);
 
