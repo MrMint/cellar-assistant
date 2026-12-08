@@ -496,6 +496,23 @@ export const SetDefaultCellarPrivacyMutation = graphql(
 /** One allowance's use: calls counted of the cap, summed over its rows. */
 export type Use = { used: number; limit: number };
 
+const GROUPED = new Intl.NumberFormat("en-US");
+
+/**
+ * Usage's value (W3-13): "2,143 of 56,200 calls", grouped the same on the
+ * server and the client, with its unit (each allowance counts calls).
+ */
+export const usageLine = ({ used, limit }: Use): string =>
+  `${GROUPED.format(used)} of ${GROUPED.format(limit)} calls`;
+
+/**
+ * One wording for each Account row (W3-13), on Me and on Settings. Settings
+ * holds theme, sound and haptics, and no units; Edit profile changes the
+ * name and picture, not the email.
+ */
+export const SETTINGS_LINE = "Theme, sound and haptics";
+export const EDIT_PROFILE_LINE = "Name and picture";
+
 export type SettingsData = {
   /** Null until read (or when the read failed): the row shows no value. */
   defaultCellarPrivacy: CellarPrivacy | null;

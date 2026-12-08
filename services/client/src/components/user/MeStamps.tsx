@@ -20,8 +20,8 @@ import {
   stampsFromResult,
 } from "@/components/recap/recap-data";
 import { computePalatePassport } from "@/components/tier-list/insights/computeInsightsStats";
-import { PalatePassport } from "@/components/tier-list/insights/PalatePassport";
 import type { TierListInsightsItem } from "@/components/tier-list/types";
+import { MePassport } from "./MePassport";
 import { MePassportQuery, passportItemsFromResult } from "./me-hub-data";
 
 export function MeStamps() {
@@ -102,11 +102,11 @@ export function MeStampsView({
       )}
       {passportStats !== null && (
         <section
-          aria-label="Palate Passport"
+          aria-labelledby="me-passport-head"
           data-slot="me-passport"
           className="px-1"
         >
-          <PalatePassport stats={passportStats} />
+          <MePassport stats={passportStats} />
         </section>
       )}
     </div>

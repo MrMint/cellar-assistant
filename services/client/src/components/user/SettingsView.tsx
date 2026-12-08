@@ -25,10 +25,12 @@ import { useThemeChoice } from "@/lib/theme/client";
 import { EditProfileSheet } from "./EditProfileSheet";
 import {
   type CellarPrivacy,
+  EDIT_PROFILE_LINE,
   SetDefaultCellarPrivacyMutation,
   SettingsQuery,
   settingsFromResult,
   type Use,
+  usageLine,
 } from "./me-hub-data";
 import type { EditableProfile } from "./ProfileEditor";
 
@@ -322,7 +324,7 @@ function UsageRow({
                   : "text-ink"
               }`}
             >
-              {use === null ? "" : `${use.used} of ${use.limit}`}
+              {use === null ? "" : usageLine(use)}
             </dd>
           </div>
         ))}
@@ -366,7 +368,7 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
               />
             }
             label="Edit profile"
-            subtitle="Name and picture"
+            subtitle={EDIT_PROFILE_LINE}
             onPress={() => setEditing(true)}
           />
         )}
