@@ -1,6 +1,15 @@
 import type { PinAddressField } from "../adapter";
 
 /**
+ * F-65 (FI3-1): whether the map's URL asks for the Add a place sheet. The
+ * doors write `?add=1` (create-place's redirect, the boards' routes); a
+ * boolean parser reads only "true", so "1" opened nothing. Both count.
+ */
+export function addSheetAsked(raw: string | null | undefined): boolean {
+  return raw === "1" || raw === "true";
+}
+
+/**
  * FS-1: the map's padding while the Add a place sheet is up. MapLibre centres
  * on the padded box, so the pin (drawn at that box's middle) and
  * `getCenter()` agree: on a phone above the sheet over the map's foot, from

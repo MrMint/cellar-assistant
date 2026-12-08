@@ -74,7 +74,8 @@ export function AddPlaceSheet({
         <div className="flex items-center gap-2">
           <h2
             id="add-place-sheet-title"
-            className="t-title m-0 min-w-0 flex-1 text-ink"
+            // F-71 (FI1-26): the title is regular weight, as the board's.
+            className="t-title m-0 min-w-0 flex-1 font-normal text-ink"
           >
             Add a place
           </h2>
