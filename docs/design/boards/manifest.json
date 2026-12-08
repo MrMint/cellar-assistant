@@ -198,13 +198,14 @@
       "fixture": "full",
       "owner": "E4",
       "setup": [
+        "cookie user_location = 43.0762,-89.3849",
         "ai scenario menu",
         "tap Menu",
         "tap Shoot this page",
         "wait 1500",
-        "offline",
-        "tap Send",
-        "wait 3000"
+        "network offline",
+        "tap ~Copper Still Cocktail Room",
+        "press Shift"
       ],
       "writes": true
     },
@@ -411,7 +412,7 @@
         "wait 6000",
         "tap ~to finish",
         "wait 1500",
-        "down ~Boon"
+        "down ~Hacienda Los Arcos"
       ],
       "writes": true
     },
@@ -2882,7 +2883,7 @@
     {
       "board": "Capture-Place",
       "step": "to-finish",
-      "route": "/to-finish",
+      "route": "/cellars/{cellar:test/My Cellar}",
       "viewport": "phone",
       "fixture": "drafts-waiting",
       "owner": "E2"
@@ -2890,7 +2891,7 @@
     {
       "board": "Capture-Place",
       "step": "to-finish-empty",
-      "route": "/to-finish",
+      "route": "/cellars/{cellar:test/My Cellar}",
       "viewport": "phone",
       "fixture": "first-run",
       "owner": "E2"
