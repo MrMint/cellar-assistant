@@ -37,6 +37,11 @@ export interface StageInfo {
   readonly line: string;
   /** The users this stage creates or signs in as. */
   readonly users: readonly FixtureUser[];
+  /**
+   * The users one run with these flags creates or signs in as, when that is fewer than `users`
+   * (an `--only` mode that makes no one). Absent: `users`.
+   */
+  readonly usersFor?: (args: readonly string[]) => readonly FixtureUser[];
 }
 
 /** One stage run, with its flags. */

@@ -255,6 +255,13 @@ async function catalogTequila(
   return itemId;
 }
 
+/** WHICH_ONE's catalogue tequilas, in candidate order; `recast` adds them to `full` too (HF-2). */
+export async function seedWhichOneCatalog(): Promise<string[]> {
+  const ids: string[] = [];
+  for (const c of WHICH_ONE.candidates) ids.push(await catalogTequila(c));
+  return ids;
+}
+
 async function whichOne(): Promise<void> {
   const id = fixtureId(`draft-which:${WHICH_ONE.key}`);
   if (
@@ -263,8 +270,7 @@ async function whichOne(): Promise<void> {
     console.log(`[drafts] ${WHICH_ONE.key} already there`);
     return;
   }
-  const ids: string[] = [];
-  for (const c of WHICH_ONE.candidates) ids.push(await catalogTequila(c));
+  const ids = await seedWhichOneCatalog();
   const owner = await userIdFor(
     WHICH_ONE.email,
     "run `bun run dev:seed` first",
