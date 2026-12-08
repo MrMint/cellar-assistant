@@ -118,7 +118,6 @@ export function RecipeCapture({
             shutterLabel="Take the photo"
             modeRow={modeRow}
             subject="page"
-            showBackground
             leftAction={pasteIt}
           />
         </CaptureScope>
