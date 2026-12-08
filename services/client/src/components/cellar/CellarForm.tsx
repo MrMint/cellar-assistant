@@ -196,7 +196,7 @@ export const CellarForm = ({
                 >
                   <ChevronLeft aria-hidden />
                 </Button>
-                <h2 className="t-large m-0 text-ink">Co-owners</h2>
+                <p className="t-large m-0 text-ink">Co-owners</p>
               </div>
               <p className="t-cap -mt-3 m-0 text-ink-2">
                 They can add, pour and edit
@@ -217,9 +217,10 @@ export const CellarForm = ({
         <>
           {head !== undefined && (
             <div className="flex min-w-0 items-baseline gap-3 pt-2">
-              <h2 className="t-large m-0 min-w-0 flex-1 wrap-break-word text-ink">
+              {/* The dialog's own (sr-only) title is the heading; this is its face. */}
+              <p className="t-large m-0 min-w-0 flex-1 wrap-break-word text-ink">
                 {head.title}
-              </h2>
+              </p>
               {head.count !== undefined && (
                 <p className="t-cap m-0 shrink-0 text-ink-2 tabular-nums">
                   {head.count}
@@ -242,6 +243,7 @@ export const CellarForm = ({
                   <Input
                     {...field}
                     id={nameId}
+                    aria-label="Name"
                     type="text"
                     aria-required
                     autoComplete="off"
