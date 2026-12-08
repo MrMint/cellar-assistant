@@ -10,20 +10,18 @@ import {
   MyLocation,
   Place,
 } from "@/components/app/icons";
+import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { ShowMore } from "@/components/app/ShowMore";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
-import {
-  type NearbyPlace,
-  nearbyPlacesFromNodes,
-} from "@/components/search/adapter";
-import { SearchNearbyPlacesQuery } from "@/components/search/queries";
 import { Button } from "@/components/ui/button";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
-import { formatMetres, placeYouAreAt } from "./landing";
+import { placeYouAreAt } from "./landing";
+import { type NearPlace, nearPlacesFromNodes, nearRowWords } from "./near";
 import { PressLink } from "./PressLink";
+import { HomeNearbyPlacesQuery } from "./queries";
 
 /** How many places Home's Near reads on the client (Show more grows into them). */
 export const NEAR_READ = 24;
@@ -41,7 +39,7 @@ export type NearChip = {
  * Near's kind chips (HOM-65): each category the places near you have, with
  * its count, the most common first; ties keep the nearest's order.
  */
-export const nearChips = (places: readonly NearbyPlace[]): NearChip[] => {
+export const nearChips = (places: readonly NearPlace[]): NearChip[] => {
   const counts = new Map<string, number>();
   for (const place of places) {
     if (place.primaryCategory === "") continue;
@@ -73,7 +71,7 @@ export function NearbySection({
   initialPlaces,
   cachedLocation,
 }: {
-  initialPlaces?: NearbyPlace[];
+  initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
 }) {
   const geo = useGeolocation();
@@ -123,7 +121,7 @@ function NearList({
   initialPlaces,
   cachedLocation,
 }: {
-  initialPlaces?: NearbyPlace[];
+  initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
 }) {
   const geo = useGeolocation();
@@ -136,7 +134,7 @@ function NearList({
       ? { lat: latitude, lng: longitude }
       : null;
   const [result] = useQuery({
-    query: SearchNearbyPlacesQuery,
+    query: HomeNearbyPlacesQuery,
     variables: {
       location: point ?? { lat: 0, lng: 0 },
       categories: null,
@@ -148,7 +146,7 @@ function NearList({
   const fetched = useMemo(
     () =>
       result.data?.me
-        ? nearbyPlacesFromNodes(
+        ? nearPlacesFromNodes(
             result.data.me.nearbyPlaces.edges.map((edge) => edge.node),
           )
         : null,
@@ -222,30 +220,43 @@ function NearList({
   );
 }
 
-/** One place: its photo or the place glyph, name, kind and distance. */
-function NearRow({ place }: { place: NearbyPlace }) {
-  const kind = formatCategoryName(place.primaryCategory);
-  const distance = formatMetres(place.distanceMeters);
-  const meta = [kind, distance].filter((part) => part !== "").join(" · ");
+/**
+ * One place (Landing "near", H5-29): your rank tile ("#n" on its band's
+ * fill) when you ranked it, else its photo or the place glyph; the name;
+ * "kind · distance · band", or "· Not ranked".
+ */
+function NearRow({ place }: { place: NearPlace }) {
+  const { meta, label } = nearRowWords(place);
   return (
     <div className="relative flex items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised">
-      <span className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised">
-        {place.photoUrl !== null ? (
-          <Image
-            src={place.photoUrl}
-            alt=""
-            fill
-            sizes="44px"
-            className="object-cover"
-          />
-        ) : (
-          <Place
-            aria-hidden
-            strokeWidth={ICON_STROKE}
-            className="size-5 text-glyph"
-          />
-        )}
-      </span>
+      {place.rank !== null && place.band !== null ? (
+        <span
+          data-slot="rank-tile"
+          data-band={place.band}
+          className={`t-head tabular flex size-10 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset ${BAND_FILL[place.band]}`}
+        >
+          #{place.rank}
+          <span className="sr-only">, {bandName(place.band)}</span>
+        </span>
+      ) : (
+        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised">
+          {place.photoUrl !== null ? (
+            <Image
+              src={place.photoUrl}
+              alt=""
+              fill
+              sizes="40px"
+              className="object-cover"
+            />
+          ) : (
+            <Place
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 text-glyph"
+            />
+          )}
+        </span>
+      )}
       <div
         data-slot="near-body"
         className="flex min-h-16 min-w-0 flex-1 items-center gap-1 self-stretch border-rule py-2 pr-3"
@@ -254,9 +265,7 @@ function NearRow({ place }: { place: NearbyPlace }) {
           <PressLink
             href={`/places/${place.id}`}
             overlay
-            aria-label={[place.name, kind, distance]
-              .filter((part) => part !== "")
-              .join(", ")}
+            aria-label={label}
             className="t-head truncate text-ink"
           >
             {place.name}

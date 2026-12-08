@@ -4,13 +4,8 @@ import { HomeTopQuery } from "@/app/(authenticated)/(home)/queries";
 import { WhereBlock } from "@/app/(authenticated)/(home)/WhereBlock";
 import type { WhereCellar } from "@/app/(authenticated)/(home)/where-pick";
 import {
-  type NearbyPlace,
-  nearbyPlacesFromNodes,
-} from "@/components/search/adapter";
-import {
   NEARBY_PLACES_LIMIT,
   SearchCollectionStatsQuery,
-  SearchNearbyPlacesQuery,
 } from "@/components/search/queries";
 import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
@@ -25,11 +20,13 @@ import { HomeInbox } from "./HomeInbox";
 import { NewPersonHero } from "./HomeLayout";
 import { isNewPerson, itemCountLine } from "./landing";
 import { NearbySection } from "./NearbySection";
+import { type NearPlace, nearPlacesFromNodes } from "./near";
 import {
   AiJobFieldsFragment,
   FEED_PAGE_SIZE,
   HomeContinueQuery,
   HomeFriendsFeedQuery,
+  HomeNearbyPlacesQuery,
   OPEN_BOTTLES_READ,
 } from "./queries";
 
@@ -72,8 +69,8 @@ const readFriendsFeed = cache(() =>
 
 const readNearby = cache(async () => {
   const cachedLocation = await getGeolocationFromCookie();
-  const initialPlaces: NearbyPlace[] | undefined = cachedLocation
-    ? await apiServerQuery(SearchNearbyPlacesQuery, {
+  const initialPlaces: NearPlace[] | undefined = cachedLocation
+    ? await apiServerQuery(HomeNearbyPlacesQuery, {
         location: {
           lat: cachedLocation.latitude,
           lng: cachedLocation.longitude,
@@ -83,7 +80,7 @@ const readNearby = cache(async () => {
         first: NEARBY_PLACES_LIMIT,
       })
         .then((data) =>
-          nearbyPlacesFromNodes(
+          nearPlacesFromNodes(
             data.me?.nearbyPlaces.edges.map((edge) => edge.node) ?? [],
           ),
         )

@@ -499,6 +499,8 @@ describe("NearbySection (D14)", () => {
       rating: null,
       priceLevel: null,
       openingHours: null,
+      rank: null,
+      band: null,
     }));
     const html = render(
       <NearbySection
@@ -517,6 +519,44 @@ describe("NearbySection (D14)", () => {
     assert.equal([...html.matchAll(/data-slot="near-row"/g)].length, 6);
     assert.match(html, /href="\/places\/p0"/);
     assert.match(words, /Show more/);
+  });
+
+  test("a ranked place draws its rank tile and band; the rest say Not ranked (H5-29)", () => {
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    const place = (n: number, rank: number | null, band: 4 | null) => ({
+      id: `p${n}`,
+      name: `Place ${n}`,
+      primaryCategory: "bar",
+      coordinates: [-89.4 + n * 0.01, 43.07] as [number, number],
+      distanceMeters: 100 * (n + 1),
+      photoUrl: null,
+      rating: null,
+      priceLevel: null,
+      openingHours: null,
+      rank,
+      band,
+    });
+    const html = render(
+      <NearbySection
+        initialPlaces={[place(0, 12, 4), place(1, null, null)]}
+        cachedLocation={
+          { latitude: 43.0, longitude: -89.0 } as Parameters<
+            typeof NearbySection
+          >[0]["cachedLocation"]
+        }
+      />,
+    );
+    const tiles = [...html.matchAll(/data-slot="rank-tile"[^>]*>/g)];
+    assert.equal(tiles.length, 1);
+    assert.match(tiles[0]?.[0] ?? "", /data-band="4"/);
+    const words = text(html);
+    assert.match(words, /#12/);
+    assert.match(words, /Bar · 100 m · Very Good/);
+    assert.match(words, /Bar · 200 m · Not ranked/);
+    assert.match(
+      html,
+      /aria-label="Number 12, Place 0, Bar, 100\sm, Very Good"/,
+    );
   });
 
   test("refused: nothing", () => {

@@ -363,3 +363,70 @@ export const HomeFriendsFeedQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/**
+ * Home's Near (Landing "near", H5-29): `/search`'s nearby read plus your band
+ * and rank per place, so a ranked row draws its rank tile ("#n").
+ */
+export const HomeNearbyPlacesQuery = graphql(`
+  query HomeNearbyPlaces(
+    $location: LngLatInput!
+    $categories: [String!]
+    $limit: Int!
+    $first: Int!
+  ) {
+    me {
+      __typename
+      id
+      nearbyPlaces(
+        location: $location
+        categories: $categories
+        limit: $limit
+        first: $first
+      ) {
+        edges {
+          node {
+            __typename
+            distanceMeters
+            band
+            rank
+            place {
+              __typename
+              id
+              name
+              primaryCategory
+              rating
+              priceLevel
+              location {
+                __typename
+                lng
+                lat
+              }
+              enrichment {
+                __typename
+                placeId
+                googleOpeningHours
+                googlePriceLevel
+                googleRating
+                googleUserRatingsTotal
+              }
+              photos(first: 1) {
+                edges {
+                  node {
+                    __typename
+                    id
+                    file {
+                      __typename
+                      id
+                      url
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`);
