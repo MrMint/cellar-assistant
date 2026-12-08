@@ -138,7 +138,6 @@ describe("the route shells", () => {
     const out = html(<MeHubShell />);
     for (const href of [
       "/friends",
-      "/friends#invite-friends",
       "/taste-profile",
       "/recap",
       "/me/stamps",

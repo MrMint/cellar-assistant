@@ -3,14 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation } from "urql";
+import { PersonAdd } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { ListRow } from "@/components/app/Page";
 import { PersonRow } from "@/components/app/parts/PersonRow";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { AcceptFriendRequestMutation } from "@/components/friend/fragments";
+import { InviteSheet } from "@/components/share/InviteFriendsCard";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
+import { Well } from "./MeRow";
 import type { HubRequest } from "./me-hub-data";
 
 /**
@@ -104,5 +108,37 @@ export function MeRequestRow({ request }: { request: HubRequest }) {
         </Button>
       }
     />
+  );
+}
+
+/**
+ * "Invite a friend" (Shell-Home Me): opens the invite sheet in place, so it
+ * is a button with no chevron (RA-17 (1): a row that opens a sheet).
+ */
+export function MeInviteRow() {
+  const [open, setOpen] = useState(false);
+  // Mounted on the first tap: the sheet reads the invite link when it mounts.
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      <ListRow
+        leading={<Well icon={PersonAdd} />}
+        title={
+          <button
+            type="button"
+            data-slot="link"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpened(true);
+              setOpen(true);
+            }}
+            className="w-full text-left text-ink outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-act-ink"
+          >
+            Invite a friend
+          </button>
+        }
+      />
+      {opened && <InviteSheet open={open} onOpenChange={setOpen} />}
+    </>
   );
 }

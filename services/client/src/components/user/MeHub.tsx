@@ -4,7 +4,7 @@ import { Page } from "@/components/app/Page";
 import { StatCell, StatStrip } from "@/components/app/parts/StatTile";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ServerUser } from "@/utilities/auth-server";
-import { MeHeader, MeRequestRow } from "./MeLinks";
+import { MeHeader, MeInviteRow, MeRequestRow } from "./MeLinks";
 import { MeLinkRow, MeSection } from "./MeRow";
 import { MeTaste, MeTasteRows } from "./MeTaste";
 import {
@@ -131,11 +131,7 @@ export function MeHub({
             moreRequests,
           })}
         />
-        <MeLinkRow
-          label="Invite a friend"
-          href="/friends#invite-friends"
-          icon={PersonAdd}
-        />
+        <MeInviteRow />
       </MeSection>
       <MeTaste />
       <MeSection id="account" label="Account">
@@ -168,11 +164,7 @@ export function MeHubShell() {
         </ShellBlocks>
         <MeSection id="friends" label="Friends">
           <MeLinkRow label="Friends" href="/friends" icon={People} />
-          <MeLinkRow
-            label="Invite a friend"
-            href="/friends#invite-friends"
-            icon={PersonAdd}
-          />
+          <MeInviteRow />
         </MeSection>
         <MeTasteRows ratings={null} kinds={null} month={null} />
         <MeSection id="account" label="Account">

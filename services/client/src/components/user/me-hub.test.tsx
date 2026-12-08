@@ -65,7 +65,6 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.deepEqual(headsOf(html), ["Friends", "Your taste", "Account"]);
     assert.deepEqual(links, [
       "Friends -> /friends",
-      "Invite a friend -> /friends#invite-friends",
       "Taste profile -> /taste-profile",
       "Your recap -> /recap",
       "Stamps -> /me/stamps",
@@ -80,7 +79,7 @@ describe("MeHub (Shell-Home Me)", () => {
       html,
       /<button\b[^>]*class="[^"]*border-edge-2[^"]*"[^>]*>Sign out/,
     );
-    assert.doesNotMatch(html, /aria-haspopup/);
+    assert.doesNotMatch(html, /aria-haspopup="[^"]*"[^>]*>Sign out/);
   });
 
   test("J-31: no list rows on Me (Favorites, Want to try, Top rated, pinned lists)", () => {
@@ -139,6 +138,8 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.match(markup, /data-slot="me-section-count"[^>]*>3</);
     assert.ok(textOf(markup).includes("3 friends · 1 sent"));
     assert.ok(!markup.includes("Add a friend"));
+    // RA-17: it opens the invite sheet, so a button with no chevron.
+    assert.match(markup, /<button[^>]*aria-haspopup="dialog"[^>]*>Invite a friend</);
   });
 
   test("HOM-38: no teal count badge on Friends; requests are rows", () => {

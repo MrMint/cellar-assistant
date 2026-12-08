@@ -76,11 +76,10 @@ export function MeSection({
       data-section={id}
       className={cn("flex flex-col gap-2", className)}
     >
-      <h2
-        id={headId}
-        className="t-head m-0 flex items-baseline gap-2 px-1 text-ink"
-      >
-        {label}
+      <div className="flex items-baseline gap-2 px-1">
+        <h2 id={headId} className="t-head m-0 text-ink">
+          {label}
+        </h2>
         {count !== undefined && count !== null && count > 0 && (
           <span
             data-slot="me-section-count"
@@ -89,7 +88,7 @@ export function MeSection({
             {count}
           </span>
         )}
-      </h2>
+      </div>
       <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card">
         {children}
       </div>
