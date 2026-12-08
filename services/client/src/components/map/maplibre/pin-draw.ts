@@ -282,6 +282,13 @@ function drawCluster(
     image.band === null ? palette.discEdge : palette.band[image.band];
   ctx.lineWidth = PIN_SIZE.clusterRing;
   ctx.stroke();
+  if (image.count !== null) {
+    ctx.font = font(13);
+    ctx.fillStyle = palette.clusterInk;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(image.count), c, c + 0.5);
+  }
   return done(canvas, ctx);
 }
 

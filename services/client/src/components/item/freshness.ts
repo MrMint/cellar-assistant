@@ -229,7 +229,7 @@ export const freshnessModel = (
     bottle.openAt !== null && bottle.emptyAt === null ? opened : sealed;
   const entry = window === opened ? openEntry : sealedEntry;
 
-  // W-20: a tin of tea is packed and best by, a bag of coffee roasted.
+  // W-20: a bag of tea is packed and best by, a bag of coffee roasted.
   const words = typeWords(item.type);
   const rows: FreshnessRow[] = [
     {
@@ -550,4 +550,26 @@ export const freshnessPatch = (
   }
   if (location !== bottle.location) patch.location = location;
   return { ok: true, patch };
+};
+
+/**
+ * A stored day ("2025-10-09") as the board writes it (FI2-26, kit
+ * `dateFact`): "Oct 9" this year, "Oct 9, 2025" any other; "" when unset or
+ * unreadable. Read as a calendar day, so no zone moves it.
+ */
+export const freshnessDayText = (day: string, now: Date): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
+  if (match === null) return "";
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return "";
+  // A fixed locale and UTC: a calendar day prints the same on server and client.
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+    ...(y === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(date);
 };

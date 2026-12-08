@@ -480,11 +480,8 @@ describe("F-34: the map's attribution on a phone", () => {
     const { ATTRIBUTION_POSITION } = await import(
       "@/components/map/maplibre/MapLibreRenderer"
     );
-    const { MapMeAvatar } = await import(
-      "@/app/(authenticated)/map/(canvas)/MapMeAvatar"
-    );
-    // The avatar holds the canvas's top right on a phone (F-1).
-    assert.match(renderToStaticMarkup(<MapMeAvatar />), /top-2 right-2/);
+    // Me sits in the drawer's search row (PLC-5), never over the map's
+    // corners, so the attribution only has to clear the dock.
     assert.equal(ATTRIBUTION_POSITION.phone, "bottom-left");
     assert.equal(ATTRIBUTION_POSITION.desktop, "bottom-right");
   });

@@ -220,6 +220,26 @@ describe("tileFiltersFor", () => {
     assert.equal(filtered.visitStatus, "visited");
   });
 
+  test("a list link sends its list as fromListId, Near on or off (FR-16)", () => {
+    const nearOn = tileFiltersFor({
+      itemTypes: [],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+      fromListId: "l1",
+    });
+    assert.equal(nearOn.tierListIds, null);
+    assert.equal(nearOn.fromListId, "l1");
+    const plain = tileFiltersFor({
+      itemTypes: [],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+      fromListId: null,
+    });
+    assert.equal("fromListId" in plain, false);
+  });
+
   test("two visit statuses, or favorites, filter nothing", () => {
     for (const visitStatuses of [
       ["visited", "unvisited"],

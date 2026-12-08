@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { useMutation } from "urql";
 import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -16,13 +23,20 @@ import {
   gaugeCells,
 } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { Timestamp } from "@/components/common/Timestamp";
+import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
+import {
+  NOT_YET_LEVEL,
+  putBackLevel,
+  putBackMessage,
+} from "@/components/pour/pour-plan";
 import { Button } from "@/components/ui/button";
 import {
+  EmptyCellarItemMutation,
   OpenCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
+import { unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
 import { ThisBottleSheet } from "./BottleFreshnessFields";
@@ -106,63 +120,149 @@ function LevelCells({ level }: { level: number }) {
   );
 }
 
-/** The row's sub-line: "Opened Dec 2", "Finished May 11", "Sealed". */
-function RowSub({ row }: { row: BlockRow }) {
-  if (row.date !== null) {
-    return (
-      <>
-        {row.date.label} <Timestamp iso={row.date.at} precision="date" />
-      </>
-    );
-  }
-  return <>{row.note}</>;
-}
+/**
+ * The row's sub-line (Cellars-Pour L1-14, H5-89): "Opened Dec 2 · Rack A",
+ * "Added Oct 9 · Rack A", "Finished May 11". `where` is only passed for the
+ * row that leads (the open one, else the sealed one): the finished row never
+ * names it.
+ */
+type RowText = {
+  /** "Opened", "Added", "Finished"; null for a sealed row with no date. */
+  label: string | null;
+  at: string | null;
+  /** "Sealed", "Sealed · Garage", when there is no date. */
+  note: string | null;
+  where: string | null;
+};
 
-/** Put back on a finished row (ITM-29), with the finish's Undo toast. */
-function PutBack({
-  bottle,
-  levelBeforeEmpty,
-  noun,
-}: {
-  bottle: BlockBottle;
-  levelBeforeEmpty: number | null;
-  noun: string;
-}) {
-  const finish = useFinishBottle({
-    cellarId: bottle.cellarId,
-    cellarItemId: bottle.id,
-  });
-  useFinishToast(finish, bottle.cellarName ?? undefined);
-  const busy = finish.state.phase === "restoring";
+const rowText = (
+  row: BlockRow,
+  first: YourBottle | undefined,
+  { here, severalCellars }: { here: boolean; severalCellars: boolean },
+): RowText => {
+  const location = first?.location?.trim() || null;
+  const cellar = severalCellars ? (first?.cellarName ?? null) : null;
+  const where = here
+    ? (location ?? cellar)
+    : row.kind === "sealed"
+      ? cellar
+      : null;
+  if (row.date !== null) {
+    return { label: row.date.label, at: row.date.at, note: null, where };
+  }
+  if (row.kind === "sealed" && first?.createdAt) {
+    return { label: "Added", at: first.createdAt, note: null, where };
+  }
+  return {
+    label: null,
+    at: null,
+    note: row.note,
+    where: here ? location : null,
+  };
+};
+
+function RowSub({ text }: { text: RowText }) {
   return (
-    <LoadingButton
-      variant="outline"
-      className="relative z-10 shrink-0"
-      loading={busy}
-      aria-label={`Put this ${noun} back`}
-      onClick={() =>
-        finish.restore(bottle.percentageRemaining, levelBeforeEmpty)
-      }
-    >
-      {busy ? "Putting back" : "Put back"}
-    </LoadingButton>
+    <>
+      {text.label !== null && text.at !== null ? (
+        <>
+          {text.label} <Timestamp iso={text.at} precision="date" />
+        </>
+      ) : (
+        text.note
+      )}
+      {text.where !== null && ` · ${text.where}`}
+    </>
   );
 }
 
-/** "Finished it?" in the block (ITM-28): Not yet, or Finished with Undo. */
+/**
+ * The row's name, as the board writes it (W2-15): "This bottle, opened Dec 2
+ * · Rack A. Dates, price, where it lives". The date is the viewer's local
+ * day, so the name is set after mount; until then the row is named by its
+ * text.
+ */
+const useRowName = (title: string, text: RowText): string | undefined => {
+  const [name, setName] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let sub = text.note ?? "";
+    if (text.label !== null && text.at !== null) {
+      const date = new Date(text.at);
+      const day = Number.isNaN(date.getTime())
+        ? ""
+        : // after mount only (useEffect): the viewer's zone cannot mismatch SSR.
+          new Intl.DateTimeFormat(
+            undefined,
+            dateFactOptions(date, new Date()),
+          ).format(date);
+      sub = `${text.label} ${day}`.trim();
+    }
+    if (text.where !== null) sub = `${sub} · ${text.where}`;
+    const lowered = sub.charAt(0).toLowerCase() + sub.slice(1);
+    setName(`${title}, ${lowered}. Dates, price, where it lives`);
+  }, [title, text.label, text.at, text.note, text.where]);
+  return name;
+};
+
+function BottleRowButton({
+  title,
+  text,
+  glyph,
+  onOpen,
+}: {
+  title: string;
+  text: RowText;
+  glyph: ReactNode;
+  onOpen: () => void;
+}) {
+  const name = useRowName(title, text);
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={name}
+      className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+      onClick={onOpen}
+    >
+      {glyph}
+      <span className="flex min-w-0 flex-col">
+        <span className="t-body truncate text-ink">{title}</span>
+        <span className="t-cap tabular truncate text-ink-2">
+          <RowSub text={text} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * "Finished it?" in the block (ITM-28, FI2-7). Not yet keeps a drop, with
+ * Undo; Finished empties it with N13a's Undo toast and then opens the Pour
+ * sheet on "How was it?" (Cellars-Pour `rate`).
+ */
 function FinishAsk({
   bottle,
   onNotYet,
+  onFinished,
 }: {
   bottle: BlockBottle;
   onNotYet: () => void;
+  onFinished: () => void;
 }) {
   const finish = useFinishBottle({
     cellarId: bottle.cellarId,
     cellarItemId: bottle.id,
   });
   useFinishToast(finish, bottle.cellarName ?? undefined);
-  const busy = finish.state.phase === "finishing";
+  const phase = finish.state.phase;
+  const busy = phase === "finishing";
+  const finishedOnce = useRef(false);
+  useEffect(() => {
+    if (phase === "finished" && !finishedOnce.current) {
+      finishedOnce.current = true;
+      onFinished();
+    }
+  }, [phase, onFinished]);
   return (
     <div data-slot="finish-ask" className="grid grid-cols-2 gap-3">
       <Button variant="outline" disabled={busy} onClick={onNotYet}>
@@ -217,9 +317,11 @@ export function YourBottles({
   const [sheetFor, setSheetFor] = useState<BlockBottle | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [puttingBackId, setPuttingBackId] = useState<string | null>(null);
   const [, startOpen] = useTransition();
   const [, openItem] = useMutation(OpenCellarItemMutation);
   const [, updateItem] = useMutation(UpdateCellarItemMutation);
+  const [, emptyItem] = useMutation(EmptyCellarItemMutation);
 
   const noun = blockNoun(itemType);
   const words = typeWords(itemType);
@@ -230,9 +332,107 @@ export function YourBottles({
     notYet: notYetId !== null && notYetId === leadId,
   });
   const lead = block.lead;
-  const kept = new Map(
-    bottles.map((bottle) => [bottle.id, bottle.levelBeforeEmpty ?? null]),
-  );
+  const byId = new Map(bottles.map((bottle) => [bottle.id, bottle]));
+  const hasOpenRow = block.rows.some((row) => row.kind === "open");
+  const severalCellars =
+    new Set(
+      bottles
+        .filter((bottle) => bottle.emptyAt === null)
+        .map((bottle) => bottle.cellarId),
+    ).size > 1;
+
+  const setLevel = async (
+    bottle: BlockBottle,
+    input: { percentageRemaining: number; emptyAt?: null },
+  ) =>
+    unwrapResult(
+      (
+        await updateItem({
+          cellarId: bottle.cellarId,
+          cellarItemId: bottle.id,
+          input,
+        })
+      ).data?.updateCellarItem,
+      "CellarItem",
+    );
+
+  const failed = (title: string, message?: string) =>
+    notify(title, { tone: "error", description: message });
+
+  /**
+   * Put back on a finished row (ITM-29, W2-14): this bottle, back at the
+   * level it had (else a drop), with Undo that finishes it again.
+   */
+  const onPutBack = async (bottle: BlockBottle) => {
+    const level = putBackLevel(
+      bottle.percentageRemaining,
+      byId.get(bottle.id)?.levelBeforeEmpty ?? null,
+    );
+    setPuttingBackId(bottle.id);
+    const saved = await setLevel(bottle, {
+      emptyAt: null,
+      percentageRemaining: level,
+    });
+    setPuttingBackId(null);
+    if (!saved.ok) {
+      failed(`Couldn’t put this ${noun.one} back`, saved.error.message);
+      return;
+    }
+    changed();
+    notify(putBackMessage(level), {
+      undo: async () => {
+        const undone = unwrapResult(
+          (
+            await emptyItem({
+              cellarId: bottle.cellarId,
+              cellarItemId: bottle.id,
+            })
+          ).data?.emptyCellarItem,
+          "CellarItem",
+        );
+        changed();
+        if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
+        else notify("Change undone");
+      },
+    });
+  };
+
+  /** Not yet on "Finished it?": it keeps a drop, with Undo (Cellars-Pour). */
+  const onNotYet = async (bottle: BlockBottle) => {
+    setNotYetId(bottle.id);
+    const before = bottle.percentageRemaining;
+    const saved = await setLevel(bottle, {
+      percentageRemaining: NOT_YET_LEVEL,
+    });
+    if (!saved.ok) {
+      setNotYetId(null);
+      failed("Couldn’t keep it", saved.error.message);
+      return;
+    }
+    changed();
+    notify("Kept · a drop left", {
+      undo: async () => {
+        const undone = await setLevel(bottle, { percentageRemaining: before });
+        setNotYetId(null);
+        changed();
+        if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
+        else notify("Change undone");
+      },
+    });
+  };
+
+  /** Finished in the block: on to "How was it?" in the Pour sheet. */
+  const leadForRate = lead;
+  const onFinished = useCallback(() => {
+    if (leadForRate === null) return;
+    actions?.pour({
+      cellarId: leadForRate.cellarId,
+      cellarItemId: leadForRate.id,
+      openAt: leadForRate.openAt,
+      percentageRemaining: 0,
+      start: "rate",
+    });
+  }, [actions, leadForRate]);
 
   const onOpenOne = (bottle: BlockBottle) => {
     setOpeningId(bottle.id);
@@ -302,12 +502,18 @@ export function YourBottles({
         </Button>
       );
     }
+    const busy = puttingBackId === first.id;
     return (
-      <PutBack
-        bottle={first}
-        levelBeforeEmpty={kept.get(first.id) ?? null}
-        noun={noun.one}
-      />
+      <LoadingButton
+        variant="outline"
+        className="relative z-10 shrink-0"
+        loading={busy}
+        disabled={puttingBackId !== null}
+        aria-label={`Put this ${noun.one} back`}
+        onClick={() => void onPutBack(first)}
+      >
+        {busy ? "Putting back" : "Put back"}
+      </LoadingButton>
     );
   };
 
@@ -347,7 +553,8 @@ export function YourBottles({
         <FinishAsk
           key={lead.id}
           bottle={lead}
-          onNotYet={() => setNotYetId(lead.id)}
+          onNotYet={() => onNotYet(lead)}
+          onFinished={onFinished}
         />
       )}
       {block.level !== null && !block.asking && (
@@ -381,39 +588,33 @@ export function YourBottles({
                   data-kind={row.kind}
                   className="relative flex min-h-16 items-center gap-3 px-4 py-2 has-[>button:first-child:active]:bg-raised"
                 >
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                    onClick={() => {
+                  <BottleRowButton
+                    title={row.title}
+                    text={rowText(row, byId.get(first.id), {
+                      here:
+                        row.kind === "open" ||
+                        (row.kind === "sealed" && !hasOpenRow),
+                      severalCellars,
+                    })}
+                    onOpen={() => {
                       setSheetFor(first);
                       setSheetOpen(true);
                     }}
-                  >
-                    <span
-                      aria-hidden
-                      className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised"
-                    >
-                      <TypeGlyph
-                        type={itemType}
-                        className={cn(
-                          "size-5 text-ink-2",
-                          row.kind === "finished" && "text-ink-3",
-                        )}
-                      />
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="t-body truncate text-ink">
-                        {row.title}
+                    glyph={
+                      <span
+                        aria-hidden
+                        className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised"
+                      >
+                        <TypeGlyph
+                          type={itemType}
+                          className={cn(
+                            "size-5 text-ink-2",
+                            row.kind === "finished" && "text-ink-3",
+                          )}
+                        />
                       </span>
-                      <span className="t-cap truncate text-ink-2">
-                        <RowSub row={row} />
-                        <span className="sr-only">
-                          . Dates, price, where it lives
-                        </span>
-                      </span>
-                    </span>
-                  </button>
+                    }
+                  />
                   {actFor(row)}
                 </li>
               );

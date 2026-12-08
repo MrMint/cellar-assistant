@@ -3,7 +3,6 @@
 import type * as GeoJSON from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AttributionControl,
@@ -14,6 +13,7 @@ import {
 import { Add, Decrease, ICON_STROKE, MyLocation } from "@/components/app/icons";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
@@ -37,6 +37,7 @@ import {
   locationButtonAction,
   locationPrePromptVisible,
 } from "../hooks/geolocation-store";
+import { placePageHref } from "../hooks/map-url";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { useMapDeepLink } from "../hooks/useMapDeepLink";
 import { useMapInitialFlight } from "../hooks/useMapInitialFlight";
@@ -54,7 +55,7 @@ import { useMapSearchParams } from "../hooks/useMapSearchParams";
 import { useSearchParamsSync } from "../hooks/useSearchParamsSync";
 import { useViewportInsets } from "../hooks/useViewportInsets";
 import { AddPlaceSheet } from "../places/AddPlaceSheet";
-import { addSheetAsked, mapPaddingFor } from "../places/add-place-sheet";
+import { mapPaddingFor } from "../places/add-place-sheet";
 import { CenterPinOverlay } from "../places/CenterPinOverlay";
 import {
   PlaceDetailsDrawer,
@@ -62,7 +63,7 @@ import {
 } from "../places/PlaceDetailsDrawer";
 import type { PlaceResult } from "../types";
 import { getDrawerOffset } from "../utils/layout";
-import { basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
+import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
@@ -124,8 +125,8 @@ export const ATTRIBUTION_POSITION = {
 /**
  * The Map (Map board; desktop/Places 13). On a phone, the map fills the
  * content area under the dock (search, kind chips, the list in view); a pin
- * or a row opens the quick look, and Open page the place's sheet (the
- * drawer). From `md`, the list is a column beside the map and a place opens
+ * or a row opens the quick look, and Open page the place page (FR-14); a
+ * `?placeId=` link opens the drawer. From `md`, the list is a column beside the map and a place opens
  * in the desktop pane over the map's left edge (P2's `PlacePane`, L32). The
  * map's style and pins follow the app's theme (L23), and Map options can
  * switch the map alone.
@@ -151,7 +152,6 @@ export function MapLibreRenderer({
   const navigate = useNavigate();
   const isDesktop = useMediaQuery(breakpointUp("md"));
   const hasSidebar = useMediaQuery("(min-width: 600px)");
-  const currentParams = useSearchParams();
 
   // URL state sync
   const searchParams = useMapSearchParams();
@@ -263,18 +263,17 @@ export function MapLibreRenderer({
       setPeekId(index === null ? null : (list.places[index]?.id ?? null)),
     [list.places],
   );
-  // Open page lands on `?placeId=` (the drawer): the quick look gives way.
+  // A `?placeId=` deep link opens the drawer: the quick look gives way.
   useEffect(() => {
     if (searchParams.placeId) setPeekId(null);
   }, [searchParams.placeId]);
 
+  // FR-14 (W3-12): Open page is the place's page; on a list's map it names
+  // the list, so the page's rank is the rank the card showed (H5-85).
+  const fromList = searchParams.list;
   const placeHref = useCallback(
-    (place: PlaceResult) => {
-      const next = new URLSearchParams(currentParams?.toString() ?? "");
-      next.set("placeId", place.id);
-      return `/map?${next.toString()}`;
-    },
-    [currentParams],
+    (place: PlaceResult) => placePageHref(place.id, fromList),
+    [fromList],
   );
 
   // Place lookup map — on click we look up the full PlaceResult by ID
@@ -555,10 +554,9 @@ export function MapLibreRenderer({
 
   // FS-1: `/map?add=1` (a capture sheet's "Add a place") opens the sheet
   // once the map is up.
-  // F-65: read from the URL itself — the shared parser takes only "true".
+  // H5-91: the param's parser reads "1" as well as "true".
   const { clearAdd } = searchParams;
-  const addRequested =
-    searchParams.add || addSheetAsked(currentParams?.get("add"));
+  const addRequested = searchParams.add;
   useEffect(() => {
     if (!addRequested || !mapReady) return;
     // The URL first: the sheet's layer pushes a Back entry as it opens, and a
@@ -659,6 +657,7 @@ export function MapLibreRenderer({
             : listTierKey === ""
               ? []
               : listTierKey.split(","),
+        fromListId: searchParams.list,
       }),
     [
       mapFilters.selectedItemTypes,
@@ -667,6 +666,7 @@ export function MapLibreRenderer({
       openedOnList,
       nearOn,
       listTierKey,
+      searchParams.list,
     ],
   );
 
@@ -675,7 +675,18 @@ export function MapLibreRenderer({
     [mapActions],
   );
 
-  const mapStyle = basemapStyle(mapCore.isDarkMode);
+  // F-146: offline, a look the map never drew online is the paper in that
+  // look, not the other look's last map under the app's chrome.
+  const online = useOnline();
+  const isDarkMode = mapCore.isDarkMode;
+  const [lastOnlineStyle, setLastOnlineStyle] = useState<string | null>(null);
+  useEffect(() => {
+    if (online) setLastOnlineStyle(basemapStyle(isDarkMode));
+  }, [online, isDarkMode]);
+  const mapStyle = useMemo(
+    () => basemapFor({ isDarkMode, online, lastOnline: lastOnlineStyle }),
+    [isDarkMode, online, lastOnlineStyle],
+  );
 
   // Location loading state
   if (!isLocationReady) {
@@ -686,7 +697,7 @@ export function MapLibreRenderer({
 
   const errorCard = mapUI.error ? (
     <MapErrorBanner message={mapUI.error} onDismiss={mapActions.clearError} />
-  ) : placesError ? (
+  ) : placesError && online ? (
     <MapErrorBanner message={placesError} />
   ) : null;
   const prePrompt =

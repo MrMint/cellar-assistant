@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
+import { EmptyState } from "@/components/app/EmptyState";
 import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
@@ -10,6 +11,7 @@ import {
   ChevronRight,
   Decrease,
 } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -201,19 +203,35 @@ export const AddToCellarSheet = ({
         onOpenChange={setOpen}
         title="Add to cellar"
       >
-        <p className="t-body pb-4 text-ink-2">
-          {loadError !== null ? (
-            <span role="alert" className="text-destructive">
-              Couldn&apos;t read your cellars: {loadError}
-            </span>
-          ) : cellars === undefined ? (
-            <span className="inline-flex items-center gap-2">
-              <Spinner aria-hidden /> Finding your cellars…
-            </span>
-          ) : (
-            "You don't have a cellar yet. Make one from the Cellar tab, then add this to it."
-          )}
-        </p>
+        {loadError === null && cellars !== undefined ? (
+          // F-125 (Cellars-Bottles `nocellar`): the empty frame, one solid
+          // way on — New cellar, then back here to add.
+          <EmptyState
+            className="pt-2"
+            illustration={<Cellar aria-hidden strokeWidth={1.5} />}
+            title="No cellar yet"
+            description="Make one, then add this."
+            action={
+              <Button asChild>
+                <Link href="/cellars/add" underline="none">
+                  Make a cellar
+                </Link>
+              </Button>
+            }
+          />
+        ) : (
+          <p className="t-body pb-4 text-ink-2">
+            {loadError !== null ? (
+              <span role="alert" className="text-destructive">
+                Couldn&apos;t read your cellars: {loadError}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-2">
+                <Spinner aria-hidden /> Finding your cellars…
+              </span>
+            )}
+          </p>
+        )}
       </ResponsiveDialog>
     );
   }

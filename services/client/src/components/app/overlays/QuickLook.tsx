@@ -40,7 +40,25 @@ export type QuickLookProps = {
   total?: number;
   /** Where `items[0]` sits in that longer list (for the counter). */
   offset?: number;
+  /**
+   * What one card is, for the pager's names: "place" makes "Previous place"
+   * and "Next place", as the tier list's quick look says them (W3-7).
+   */
+  stepNoun?: string;
+  /**
+   * The card draws its own solid primary (the map's verdict or Directions),
+   * so Open page takes the outline: one solid per card (W3-7).
+   */
+  openQuiet?: boolean;
 };
+
+/** The pager's names: "Previous" / "Next", or "Previous place" with a noun. */
+export const stepLabels = (
+  noun?: string,
+): { previous: string; next: string } =>
+  noun
+    ? { previous: `Previous ${noun}`, next: `Next ${noun}` }
+    : { previous: "Previous", next: "Next" };
 
 /** The counter's words: "3 of 240". */
 export const counterLabel = (position: number, total: number): string =>
@@ -89,7 +107,10 @@ export function QuickLook({
   onIndexChange,
   total = items.length,
   offset = 0,
+  stepNoun,
+  openQuiet = false,
 }: QuickLookProps) {
+  const labels = stepLabels(stepNoun);
   const reducedMotion = useReducedMotion() ?? false;
   const cardRef = useRef<HTMLDivElement | null>(null);
   const item = items[index];
@@ -194,7 +215,7 @@ export function QuickLook({
             </div>
             <div className="flex items-center gap-2 border-t border-hair p-2">
               <QuickLookStep
-                label="Previous"
+                label={labels.previous}
                 disabled={!hasPrevious}
                 onSelect={() => step(-1)}
               >
@@ -205,8 +226,12 @@ export function QuickLook({
                 underline="none"
                 {...pressFeedback("primary")}
                 onClick={() => feedback("tick")}
+                data-quiet={openQuiet || undefined}
                 className={cn(
-                  "t-head relative flex h-11 flex-1 items-center justify-center rounded-md bg-act text-on-act",
+                  "t-head relative flex h-11 flex-1 items-center justify-center rounded-md",
+                  openQuiet
+                    ? "border border-edge-2 text-ink"
+                    : "bg-act text-on-act",
                   PRESS_CLASS,
                 )}
               >
@@ -214,7 +239,7 @@ export function QuickLook({
                 <HapticOverlay />
               </Link>
               <QuickLookStep
-                label="Next"
+                label={labels.next}
                 disabled={!hasNext}
                 onSelect={() => step(1)}
               >
@@ -247,7 +272,7 @@ function QuickLookStep({
       {...pressFeedback()}
       onClick={onSelect}
       className={cn(
-        "relative flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring disabled:text-ink-3 disabled:opacity-40 [&_svg]:size-5",
+        "relative flex size-11 shrink-0 items-center justify-center rounded-md border border-edge-2 text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring disabled:text-ink-3 disabled:opacity-40 [&_svg]:size-5",
         PRESS_CLASS,
       )}
     >

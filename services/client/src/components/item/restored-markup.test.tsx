@@ -211,7 +211,8 @@ describe("ItemPageView (X09: one item page)", () => {
   test("taste header: You · Friends · Everyone, words where there is no number", () => {
     const header = html.slice(html.indexOf('data-testid="taste-header"'));
     assert.match(header, /aria-label="You: Rate it"/);
-    assert.match(header, /aria-label="Friends: No friends&#x27; ratings"/);
+    // F-121 (FI2-14, FR-12): no "Friends –" when no friend has rated it.
+    assert.doesNotMatch(header.slice(0, header.indexOf("</nav>")), /Friends/);
     assert.match(header, /aria-label="Everyone: No ratings yet"/);
     assert.match(header, /href="#your-review"/);
     // Grounded numbers only: never a percentage.
@@ -251,6 +252,44 @@ describe("ItemPageView (X09: one item page)", () => {
     const from = rated.indexOf('data-testid="taste-header"');
     const you = rated.slice(from, rated.indexOf("</a>", from));
     assert.match(you, /Your rating.*<time dateTime="2026-11-03T12:00:00Z">/s);
+    // F-118 (W2-8): the dot is its own spaced span, not a leading space
+    // the inline-flex link collapses into "Your rating· Nov 3".
+    assert.match(
+      you,
+      /Your rating<span aria-hidden="true" class="mx-1[^"]*">·<\/span>/s,
+    );
+    assert.doesNotMatch(you, /> · </);
+  });
+
+  test("F-122: from a list, Your rank sits right under the rating", () => {
+    const at = (markup: string, needle: string) => {
+      const i = markup.indexOf(needle);
+      assert.notEqual(i, -1, needle);
+      return i;
+    };
+    const fromList = page({ fromListId: "l1" });
+    assert.ok(
+      at(fromList, 'data-testid="your-rank"') <
+        at(fromList, 'data-slot="your-bottles"'),
+    );
+    assert.ok(
+      at(fromList, 'data-slot="item-verdict"') <
+        at(fromList, 'data-testid="your-rank"'),
+    );
+    // Opened any other way, the bottle block comes first (Cellars-Pour).
+    const plain = page();
+    assert.ok(
+      at(plain, 'data-slot="your-bottles"') <
+        at(plain, 'data-testid="your-rank"'),
+    );
+  });
+
+  test("F-120: the verdict's score is the board's 64/60 thin numeral", () => {
+    const verdict = html.slice(html.indexOf('data-slot="item-verdict"'));
+    const cls = verdict.slice(0, verdict.indexOf(">"));
+    assert.match(cls, /\[&amp;_\.t-score\]:text-\[64px\]/);
+    assert.match(cls, /\[&amp;_\.t-score\]:leading-\[60px\]/);
+    assert.match(cls, /\[&amp;_\.t-score\]:font-extralight/);
   });
 
   test("fact sheet: every recorded attribute as a row, then the notes", () => {

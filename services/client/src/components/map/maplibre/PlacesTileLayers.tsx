@@ -11,10 +11,10 @@ import { drawPin, PIN_PIXEL_RATIO } from "./pin-draw";
 import { placesLayers } from "./places-layers";
 import { type TileView, tileFeatureOf, tileViewIn } from "./tile-view";
 import {
-  type MapFilters,
   PLACES_TILE_LAYERS,
   PLACES_TILE_SOURCE_ID,
   placesTileSource,
+  type TileFilters,
 } from "./tiles";
 
 /**
@@ -49,7 +49,7 @@ export function PlacesTileLayers({
   photoUrls,
   onView,
 }: {
-  filters: MapFilters;
+  filters: TileFilters;
   kinds: readonly FilterKind[];
   wantToGo: ReadonlySet<string>;
   palette: MapPalette;
