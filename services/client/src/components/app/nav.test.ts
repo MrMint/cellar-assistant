@@ -48,6 +48,21 @@ describe("the new pages light the right tab", () => {
   });
 });
 
+describe("an item's page lights Cellars (FI2-27)", () => {
+  test("every kind's item route belongs to Cellars", () => {
+    for (const kind of [
+      "beers",
+      "wines",
+      "spirits",
+      "coffees",
+      "teas",
+      "sakes",
+    ]) {
+      assert.equal(litTab(`/${kind}/i1`), "cellars", kind);
+    }
+  });
+});
+
 describe("More's rows go to their areas (RA-18 (2), (3))", () => {
   test("Recipes under Cellars, Rankings and the pinned lists under Lists", () => {
     assert.equal(litTab("/recipes"), "cellars");

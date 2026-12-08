@@ -48,14 +48,26 @@ export const FIXTURES: readonly Fixture[] = [
     runs: [{ stage: "recast", args: ["--only", "unfriend"] }],
   },
   {
+    name: "ridge-open",
+    line: "full with one Ridge bottle opened on the fixture day, 100% left: the pour steps",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "ridge-open"] }],
+  },
+  {
+    name: "ridge-guess",
+    line: "full with the label read's unconfirmed guess on Ridge's variety: the check card",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "ridge-guess"] }],
+  },
+  {
     name: "ridge-sealed",
-    line: "full with Ridge's opened bottle sealed again: no bottle open, so Ridge offers Open one",
+    line: "full with no Ridge bottle open (as full leaves it), so Ridge offers Open one",
     base: "full",
     runs: [{ stage: "recast", args: ["--only", "ridge-sealed"] }],
   },
   {
     name: "ridge-empty",
-    line: "full with Ridge's opened bottle at 0%: the bottle block asks Finished it?",
+    line: "full with one Ridge bottle open at 0%: the bottle block asks Finished it?",
     base: "full",
     runs: [{ stage: "recast", args: ["--only", "ridge-empty"] }],
   },
@@ -170,7 +182,8 @@ export async function fixtureUsers(
 ): Promise<FixtureUser[]> {
   const users: FixtureUser[] = [...SEED_USERS];
   for (const r of resolveRuns(name, fixtures)) {
-    for (const u of (await loadStageInfo(r.stage, stagesDir)).users) {
+    const info = await loadStageInfo(r.stage, stagesDir);
+    for (const u of info.usersFor?.(r.args ?? []) ?? info.users) {
       const sameEmail = users.findIndex((x) => x.email === u.email);
       if (sameEmail >= 0) {
         const taken = users.some((x, i) => i !== sameEmail && x.key === u.key);

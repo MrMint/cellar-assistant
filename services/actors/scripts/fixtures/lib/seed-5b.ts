@@ -9,13 +9,21 @@
  *    which a dev stack cannot reach. `seedListPhotos` gives the top four places of `me`'s place
  *    list one photo each: a tinted PNG uploaded through the API, and the `place_google_photos` row
  *    `PlaceActor`'s enrichment would write.
- *  - **Ridge's bottle (H5-45).** `recast` opens one Ridge bottle (H-31). `ridge-sealed` closes it
- *    again, so `Open one` shows (open-bottle); `ridge-empty` leaves it open at 0%, so the bottle
- *    block asks "Finished it?" (finish-ask).
+ *  - **Ridge's bottle (H5-45, FR-2).** `full` leaves Ridge as the boards draw it (A1): two sealed
+ *    bottles and no AI guess. A step that needs more gets its own fixture: `ridge-open` opens one
+ *    bottle on the fixture day (the pour steps), `ridge-empty` opens it at 0%, so the bottle block
+ *    asks "Finished it?" (finish-ask), `ridge-guess` puts the label read's guess on Ridge's variety
+ *    (edit-check's check card). `ridge-sealed` seals any open one again (open-bottle).
  */
 import { deflateSync } from "node:zlib";
 import { eventually, fixtureId, gql, run, signUp } from "./api.ts";
-import { OPENED_BOTTLE, ownCellar, withGuess } from "./boards-seed.ts";
+import {
+  OPENED_BOTTLE,
+  ownCellar,
+  seedAiGuess,
+  seedOpenedBottle,
+  withGuess,
+} from "./boards-seed.ts";
 import { db, exists, one, sql, userIdFor } from "./db.ts";
 
 /* ── notes ──────────────────────────────────────────────────────────────────────────── */
@@ -33,22 +41,38 @@ export function legacyNote(value: unknown): string | null {
   return typeof t === "string" && t.trim() !== "" ? t : null;
 }
 
-/** Every `{ text }` review body rewritten as its plain string; returns how many. */
-export async function normalizeReviewNotes(): Promise<number> {
-  const rows = await db().execute<{ id: string; text: unknown }>(sql`
+/** The part of the stages' handle `normalizeReviewNotes` uses; a test hands in a fake. */
+export interface NotesDb {
+  execute: (q: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }>;
+  transaction: <T>(fn: (tx: NotesDb) => Promise<T>) => Promise<T>;
+}
+
+/**
+ * Every `{ text }` review body rewritten as its plain string; returns how many. The rewrite runs
+ * with triggers off (`session_replication_role = replica`, as `demo`'s `settleDates` does):
+ * `item_reviews`' BEFORE UPDATE trigger sets `updated_at = now()`, and the item page's
+ * "Your rating · <date>" read the run's wall clock (FI2-11).
+ */
+export async function normalizeReviewNotes(
+  handle: NotesDb = db() as unknown as NotesDb,
+): Promise<number> {
+  const rows = (await handle.execute(sql`
     select id, text from item_reviews
      where text is not null and json_typeof(text) = 'object'
-  `);
-  let n = 0;
-  for (const r of rows.rows) {
+  `)) as { rows: { id: string; text: unknown }[] };
+  const notes = rows.rows.flatMap((r) => {
     const note = legacyNote(r.text);
-    if (note === null) continue;
-    await db().execute(sql`
-      update item_reviews set text = ${JSON.stringify(note)}::json where id = ${r.id}::uuid
-    `);
-    n++;
-  }
-  return n;
+    return note === null ? [] : [{ id: r.id, note }];
+  });
+  if (notes.length === 0) return 0;
+  await handle.transaction(async (tx) => {
+    await tx.execute(sql`set local session_replication_role = replica`);
+    for (const { id, note } of notes)
+      await tx.execute(sql`
+        update item_reviews set text = ${JSON.stringify(note)}::json where id = ${id}::uuid
+      `);
+  });
+  return notes.length;
 }
 
 /* ── place photos ───────────────────────────────────────────────────────────────────── */
@@ -220,13 +244,28 @@ export const RIDGE_MODES = {
   /** finish-ask: the open bottle at 0%, so the block asks "Finished it?". */
   "ridge-empty": { percentageRemaining: 0 },
 } as const;
-export type RidgeMode = keyof typeof RIDGE_MODES;
+/** Every Ridge fixture: the two above, and the two that add to `full` without a bottle write. */
+export const RIDGE_FIXTURES = [
+  "ridge-open",
+  "ridge-empty",
+  "ridge-sealed",
+  "ridge-guess",
+] as const;
+export type RidgeMode = (typeof RIDGE_FIXTURES)[number];
 
-/** The opened Ridge bottle `recast` made, set as `mode` says. */
+/** Ridge as `mode` says, on top of `full` (which leaves both bottles sealed and no guess). */
 export async function setRidgeBottle(
   email: string,
   mode: RidgeMode,
 ): Promise<string> {
+  if (mode === "ridge-guess") {
+    await seedAiGuess(email);
+    return `${OPENED_BOTTLE.wine}: an AI guess on its variety`;
+  }
+  if (mode === "ridge-open" || mode === "ridge-empty") {
+    const opened = await seedOpenedBottle(email);
+    if (mode === "ridge-open") return `${OPENED_BOTTLE.wine}: ${opened}`;
+  }
   const me = await userIdFor(email, "run `bun run dev:seed` first");
   const cellarId = await ownCellar(me, OPENED_BOTTLE.cellar);
   const bottle = await one<{ id: string }>(sql`
@@ -235,8 +274,10 @@ export async function setRidgeBottle(
        and ci.open_at is not null and ci.empty_at is null
      order by ci.created_at, ci.id limit 1
   `);
-  if (bottle === undefined)
-    throw new Error(`no open ${OPENED_BOTTLE.wine} bottle: run recast first`);
+  if (bottle === undefined) {
+    if (mode === "ridge-sealed") return `${OPENED_BOTTLE.wine}: none open`;
+    throw new Error(`no open ${OPENED_BOTTLE.wine} bottle`);
+  }
   const input = RIDGE_MODES[mode];
   await run(
     email,

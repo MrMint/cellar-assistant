@@ -144,11 +144,12 @@ describe("the tab a pushed page was opened from", () => {
       JSON.stringify({ "/wines/1": "search", "/": 7 }),
     );
     // A retired key ("search") falls back to the route, and recording the
-    // next page writes back only real tabs.
-    assert.equal(litTabFor("/wines/1"), undefined);
+    // next page writes back only real tabs (an item's page is Cellars',
+    // FI2-27).
+    assert.equal(litTabFor("/wines/1"), "cellars");
     recordNavigation("/wines/2");
     const stored = JSON.parse(sessionStorage.getItem("ca:nav-origins") ?? "{}");
-    assert.deepEqual(stored, {});
+    assert.deepEqual(stored, { "/wines/2": "cellars" });
     sessionStorage.clear();
   });
 });
@@ -273,5 +274,45 @@ describe("a cold load", () => {
     assert.deepEqual(readNavStack(), ["/tier-lists", "/me"]);
     sessionStorage.clear();
     land("/");
+  });
+});
+
+describe("a list's map lights Lists (H5-93)", () => {
+  test("/map?list= is the list's page; the bare /map is Map's root", async () => {
+    const { listMapTab } = await import("./nav-history");
+    assert.equal(listMapTab("/map", "?list=l1"), "lists");
+    assert.equal(listMapTab("/map", ""), undefined);
+    assert.equal(listMapTab("/map", "?list="), undefined);
+    assert.equal(listMapTab("/places/p1", "?list=l1"), undefined);
+  });
+
+  test("the bar reads it: opened from Home, a list's map still lights Lists", async () => {
+    const { useLitTab, setDocumentRecordedForTests } = await import(
+      "./nav-history"
+    );
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/"]));
+    setDocumentRecordedForTests(true);
+    window.history.replaceState(null, "", "/map?list=l1");
+    let lit: string | undefined;
+    const Probe = () => {
+      lit = useLitTab("/map");
+      return null;
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(React.createElement(Probe)));
+    assert.equal(lit, "lists");
+
+    await act(async () => {
+      window.history.replaceState(null, "", "/map");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    assert.equal(lit, "map");
+    await act(async () => root.unmount());
+    container.remove();
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
   });
 });

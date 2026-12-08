@@ -13,6 +13,7 @@ import {
   seedCellar,
   seedCellarItem,
   seedCheckIn,
+  seedItemReview,
   seedPlace,
   seedTierList,
   seedVisit,
@@ -51,6 +52,7 @@ describe.skipIf(skip)("UserActor.counts (X18)", () => {
         logs: 0,
         places: 0,
         tierLists: 0,
+        ratings: 0,
       });
     });
   });
@@ -114,12 +116,31 @@ describe.skipIf(skip)("UserActor.counts (X18)", () => {
       await seedTierList(db, { createdById: me, privacy: "PUBLIC" });
       await seedTierList(db, { createdById: friend, privacy: "PUBLIC" });
 
+      // Ratings (H5-60): distinct items I scored. The wine, reviewed and
+      // scored on a log, counts once; a second wine scored only on a log and
+      // a third only reviewed count; an unscored log and a friend's review
+      // of a fourth do not.
+      // (Both new logs are mine, so `logs` is 4.)
+      await seedItemReview(db, me, wine, 4);
+      await db.execute(sql`
+        update public.check_ins set score = 3.5 where id = ${loggedAt}::uuid
+      `);
+      const logged = await seedWine(db, me, "Logged");
+      const scored = await seedCheckIn(db, { userId: me, item: logged });
+      await db.execute(sql`
+        update public.check_ins set score = 4 where id = ${scored}::uuid
+      `);
+      await seedItemReview(db, me, await seedWine(db, me, "Reviewed"), 5);
+      await seedCheckIn(db, { userId: me, item: await seedWine(db, me, "U") });
+      await seedItemReview(db, friend, await seedWine(db, me, "Theirs"), 3);
+
       const actor = await actorOf(me, db);
       expect(await actor.counts(userCtx(me))).toEqual({
         bottles: 3,
-        logs: 2,
+        logs: 4,
         places: 2,
         tierLists: 2,
+        ratings: 3,
       });
     });
   });

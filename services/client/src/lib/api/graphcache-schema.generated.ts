@@ -288,6 +288,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "AddPlacePhotoResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "PlaceUserPhoto" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "AddRecipeReviewResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -1639,6 +1651,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "location", type: { kind: "SCALAR", name: "String" } },
           { name: "myLog", type: { kind: "OBJECT", name: "BottleLogSummary" } },
           { name: "openAt", type: { kind: "SCALAR", name: "DateTime" } },
+          { name: "ownerScore", type: { kind: "SCALAR", name: "Float" } },
           { name: "packagedOn", type: { kind: "SCALAR", name: "Date" } },
           {
             name: "percentageRemaining",
@@ -5408,6 +5421,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
           { name: "scannedAt", type: { kind: "SCALAR", name: "DateTime" } },
           {
+            name: "stopped",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
             name: "suggestions",
             type: {
               kind: "NON_NULL",
@@ -5534,6 +5554,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "AddItemToCellarResult" },
+            },
+          },
+          {
+            name: "addPlacePhoto",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "AddPlacePhotoResult" },
             },
           },
           {
@@ -5887,6 +5914,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "removePlacePhoto",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "RemovePlacePhotoResult" },
+            },
+          },
+          {
             name: "removeRecipeVote",
             type: {
               kind: "NON_NULL",
@@ -6097,6 +6131,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "StartRecipeTextJobResult" },
+            },
+          },
+          {
+            name: "stopMenuScan",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "StopMenuScanResult" },
             },
           },
           {
@@ -6663,6 +6704,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           { name: "updatedAt", type: { kind: "SCALAR", name: "DateTime" } },
+          {
+            name: "userPhotos",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PlaceUserPhotoConnection" },
+            },
+          },
           { name: "website", type: { kind: "SCALAR", name: "String" } },
         ],
         interfaces: [],
@@ -7542,6 +7590,89 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Float" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "PlaceUserPhoto",
+        fields: [
+          {
+            name: "createdAt",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "DateTime" },
+            },
+          },
+          {
+            name: "fileId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "id",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "mine",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "placeId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          { name: "url", type: { kind: "SCALAR", name: "String" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "PlaceUserPhotoConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "PlaceUserPhotoEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "PlaceUserPhotoEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PlaceUserPhoto" },
             },
           },
         ],
@@ -10212,6 +10343,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "RemovePlacePhotoResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "RemovedPlaceUserPhoto" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "RemoveRecipeVoteResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -10241,6 +10384,20 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "id",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "RemovedPlaceUserPhoto",
+        fields: [
+          {
+            name: "removed",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
           },
         ],
         interfaces: [],
@@ -11606,6 +11763,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "RecipePhotoJob" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "StopMenuScanResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "MenuScan" },
+          { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
@@ -13584,6 +13753,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
           {
             name: "places",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "ratings",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {

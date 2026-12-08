@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
+import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { InsetSection } from "@/components/app/Page";
-import { Score } from "@/components/app/Score";
+import { formatKitScore, StarGlyph } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { unwrapResult } from "@/lib/api/result";
@@ -117,7 +117,7 @@ export function FinishedDiary({
   return (
     <div data-slot="finished-diary" className="flex flex-col gap-5">
       {months.map((month) => (
-        <InsetSection key={month.key} label={month.label}>
+        <DiaryMonth key={month.key} label={month.label}>
           {month.entries.map((entry) => (
             <DiaryRow
               key={entry.id}
@@ -126,7 +126,7 @@ export function FinishedDiary({
               timeZone={timeZone}
             />
           ))}
-        </InsetSection>
+        </DiaryMonth>
       ))}
 
       {list.failure !== null && <ApiError error={list.failure} />}
@@ -140,53 +140,98 @@ export function FinishedDiary({
   );
 }
 
-function DiaryRow({
+/**
+ * A month of the diary: the month in the overline, then its rows in one
+ * tonal panel parted by hairlines, no outline (Cellars-Shelves `finished`,
+ * CEL-34: the shared row panel, as the shelf's rows view draws it).
+ */
+function DiaryMonth({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <section data-slot="diary-month" className="flex flex-col gap-2">
+      <h2 className="t-cap m-0 px-1 text-ink-2">{label}</h2>
+      <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-lg bg-card">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export type DiaryRowEntry = DiaryEntry & {
+  id: string;
+  emptyAt: string | null;
+  openAt: string | null;
+};
+
+/**
+ * One finished bottle as the shared row (CEL-34, RA-17): the thumb, the name
+ * alone (CEL-32: the year goes in the meta, never in the name), the meta led
+ * by your rating ("4.5 ★"), then the year and when it was finished; your
+ * log and note under it; a chevron at the end.
+ */
+export function DiaryRow({
   cellarId,
   entry,
   timeZone,
 }: {
   cellarId: string;
-  entry: DiaryEntry & {
-    id: string;
-    emptyAt: string | null;
-    openAt: string | null;
-  };
+  entry: DiaryRowEntry;
   timeZone: string;
 }) {
   const { cell, log } = entry;
-  const { item, type } = cell;
+  const { item } = cell;
   const yourLog = logLine(log);
   const note = log?.lastNote ?? null;
-  const title =
-    type === "WINE" && item.vintage !== undefined
-      ? `${item.vintage} ${item.name}`
-      : item.name;
+  const score = item.myScore ?? null;
+  const meta = [item.vintage, finishedLine(entry, timeZone)]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div
       data-slot="diary-entry"
-      className="relative flex items-start gap-3 px-4 py-3 has-[a[data-slot=link]]:active:bg-surface-3"
+      className="relative flex min-h-[60px] items-center gap-3 py-2 pr-1 pl-3 has-[a[data-slot=link]:active]:bg-raised [@media(hover:hover)]:hover:bg-raised"
     >
-      <BottleThumb cell={cell} />
+      <BottleThumb cell={cell} className="w-10" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Link
           overlay
           underline="none"
           href={cellarBottleHref(cellarId, cell)}
-          className="t-body line-clamp-2 font-semibold text-ink-1"
+          className="t-head truncate text-ink outline-none"
         >
-          {title}
+          {item.name}
         </Link>
-        <p className="t-cap">{finishedLine(entry, timeZone)}</p>
-        {yourLog !== null && <p className="t-cap text-ink-2">{yourLog}</p>}
+        <span
+          data-slot="diary-meta"
+          className="t-cap flex min-w-0 items-center gap-2 text-ink-2"
+        >
+          {score !== null && (
+            <span
+              data-slot="diary-rating"
+              className="inline-flex shrink-0 items-center gap-0.5 text-ink"
+            >
+              <span className="tabular">{formatKitScore(score)}</span>
+              <StarGlyph
+                fraction={1}
+                fillClass="text-gold"
+                className="size-3.5"
+              />
+              <span className="sr-only">your rating</span>
+            </span>
+          )}
+          <span className="truncate">{meta}</span>
+        </span>
+        {yourLog !== null && <p className="t-cap m-0 text-ink-2">{yourLog}</p>}
         {note !== null && (
-          <p className="t-body line-clamp-2 text-ink-2 italic">“{note}”</p>
+          <p className="t-body m-0 line-clamp-2 text-ink-2 italic">“{note}”</p>
         )}
       </div>
-      {item.myScore !== null && item.myScore !== undefined && (
-        <div className="shrink-0 pt-0.5">
-          <Score value={item.myScore} />
-        </div>
-      )}
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
     </div>
   );
 }

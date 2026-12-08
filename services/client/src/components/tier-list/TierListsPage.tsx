@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, ICON_STROKE, Lists, Offline } from "@/components/app/icons";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { MeAvatar } from "@/components/app/TabBar";
 import { useNavigate } from "@/components/app/useNavigate";
 import {
@@ -17,6 +18,7 @@ import { feedback } from "@/lib/feedback";
 import { type Page, pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { cn } from "@/lib/utils";
+import { CompactListsBar, useScrolledAway } from "./lists/CompactListsBar";
 import { ListCard } from "./lists/ListCard";
 import { ListPins } from "./lists/ListPins";
 import { NewListSheet } from "./lists/ListSheets";
@@ -207,13 +209,25 @@ export function TierListsPage({
   const [newOpen, setNewOpen] = useState(startNew);
   const onNewOpenChange = (open: boolean) => {
     setNewOpen(open);
-    // Closing drops `?new=1`, so a reload or Back does not reopen it.
-    if (!open && startNew) navigate.replace("/tier-lists", { scroll: false });
+    // Closing drops `?new=1`, so a reload or Back does not reopen it. It
+    // waits for the sheet's Back, or that Back lands on `?new=1` (F-81).
+    if (!open && startNew) {
+      afterHistorySettles(() =>
+        navigate.replace("/tier-lists", { scroll: false }),
+      );
+    }
   };
   const openNew = () => setNewOpen(true);
+  // FI3-25: the compact bar once the large title has scrolled away.
+  const headerRef = useRef<HTMLElement | null>(null);
+  const compact = useScrolledAway(headerRef);
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex min-h-11 items-center justify-between gap-3">
+      <CompactListsBar show={compact} />
+      <header
+        ref={headerRef}
+        className="flex min-h-11 items-center justify-between gap-3"
+      >
         <h1 className="t-large m-0 text-ink">Lists</h1>
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" onClick={openNew}>

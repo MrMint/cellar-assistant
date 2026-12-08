@@ -36,13 +36,13 @@ import type {
   CellarItemSource,
   CellarSearchMeaning,
   CheckInDto,
-  CollectionSection,
   CollectionStatsDto,
   CreateCellarInput as CreateCellarInputType,
   DeletedCellar,
   DrinkSoonDto,
   DrinkWindow,
   ItemRef,
+  ItemReviewDto,
   ItemType,
   ItemTypeCountsDto,
   LoggedDrinkDto,
@@ -67,11 +67,13 @@ import {
   cellarsSectionActorId,
   compareDrinkSoon,
   ForbiddenError,
+  ItemActorDescriptor,
   itemActorId,
   offsetPage,
   pageArgs,
   viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
+import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
@@ -549,198 +551,252 @@ const loadCellars = async (
     }),
   );
 
-export const CellarType = builder
-  .loadableObjectRef<CellarDto, string>("Cellar", {
-    load: loadCellars,
-    toKey: (cellar) => cellar.id,
-  })
-  .implement({
-    description:
-      "A collection. Visible when it is PUBLIC, or FRIENDS and you are a " +
-      "friend of its creator, or you are its creator or a co-owner (§1.6).",
-    fields: (t) => ({
-      id: t.exposeID("id"),
-      name: t.exposeString("name"),
-      privacy: t.field({
-        type: PermissionTypeEnum,
-        resolve: (cellar) => cellar.privacy,
-      }),
-      createdById: t.exposeID("createdById"),
-      coOwnerIds: t.exposeIDList("coOwnerIds", {
-        description:
-          "`cellar_owners`, excluding the creator — they own it by creating it.",
-      }),
-      itemCount: t.exposeInt("itemCount", {
-        description:
-          "Bottles still in the cellar: `itemCounts.total`, the shelf " +
-          "header's number (CEL-18). Emptied ones are `finishedCount`.",
-      }),
-      finishedCount: t.exposeInt("finishedCount", {
-        description:
-          "Emptied bottles — the status segment's Finished (X04). Not part " +
-          "of `itemCounts`, which counts what is still in the cellar (D13).",
-      }),
-      itemCounts: t.field({
-        type: ItemTypeCountsType,
-        description:
-          "Non-empty bottles per item type (UI parity G1). Bottles, not " +
-          "distinct items: two bottles of one wine count 2.",
-        resolve: (cellar) => cellar.itemCounts,
-      }),
-      createdAt: t.expose("createdAt", { type: "DateTime" }),
-      updatedAt: t.expose("updatedAt", { type: "DateTime" }),
+const CellarLoadable = builder.loadableObjectRef<CellarDto, string>("Cellar", {
+  load: loadCellars,
+  toKey: (cellar) => cellar.id,
+});
 
-      items: t.field({
-        type: CellarItemConnection,
-        description: "What is in the cellar.",
-        args: {
-          ...t.arg.connectionArgs(),
-          sort: t.arg({ type: CellarItemSortEnum, required: false }),
-          semanticQuery: t.arg.string({
-            required: false,
-            description:
-              "Free text. Orders by cosine distance to the phrase's embedding, " +
-              "ties by name; overrides `sort`.",
-          }),
-          types: t.arg({
-            type: [ItemTypeEnum],
-            required: false,
-            description:
-              "Only these item types; omitted or empty means all six. Filters " +
-              "before paging, so `totalCount` follows it.",
-          }),
-          status: t.arg({
-            type: CellarItemStatusEnum,
-            required: false,
-            defaultValue: "ACTIVE",
-            description:
-              "Filters before paging, like `types`. Defaults to ACTIVE: empty " +
-              "bottles are hidden unless asked for.",
-          }),
-        },
-        resolve: async (cellar, args, context) =>
-          connectionFromPage(
-            await context.actor(CellarActorDescriptor, cellar.id).items({
-              page: toPageArgs(args),
-              // `?? null`, not the raw value: an omitted Pothos arg is
-              // `undefined`, and `undefined` does not survive `JSON.stringify`
-              // on the way to the sidecar — the actor would receive a
-              // two-key object where it expects three.
-              sort: args.sort ?? null,
-              semanticQuery: args.semanticQuery ?? null,
-              types: args.types ?? null,
-              // An explicit `status: null` is read as the default rather than
-              // as "no filter", which ALL already spells.
-              status: args.status ?? "ACTIVE",
-            }),
-          ),
-      }),
-
-      itemGroups: t.field({
-        type: CellarItemGroupConnection,
-        description:
-          "X04: the cellar's grid. Identical bottles are one group (×N), " +
-          "placed where the best-placed of them sits. With `search` the list " +
-          "**narrows**: bottles whose item name matches first, then those " +
-          "whose vector is within the tuned distance cutoff, and nothing " +
-          "else — `items(semanticQuery:)` is the older re-sort of everything.",
-        args: {
-          ...t.arg.connectionArgs(),
-          offset: t.arg.int({
-            required: false,
-            description: OFFSET_ARG_DESCRIPTION,
-          }),
-          sort: t.arg({ type: CellarItemSortEnum, required: false }),
-          search: t.arg.string({
-            required: false,
-            description:
-              "Free text that narrows; overrides `sort`, except " +
-              "FINISHED_DESC, which orders what it kept by finish date.",
-          }),
-          types: t.arg({ type: [ItemTypeEnum], required: false }),
-          status: t.arg({
-            type: CellarItemStatusEnum,
-            required: false,
-            defaultValue: "ACTIVE",
-          }),
-          group: t.arg.boolean({
-            required: false,
-            defaultValue: true,
-            description:
-              "False gives one entry per bottle (the Finished diary).",
-          }),
-        },
-        resolve: async (cellar, args, context) => {
-          const page = await context
-            .actor(CellarActorDescriptor, cellar.id)
-            .itemGroups({
-              page: toPageArgs(args),
-              sort: args.sort ?? null,
-              search: args.search ?? null,
-              types: args.types ?? null,
-              status: args.status ?? "ACTIVE",
-              group: args.group ?? true,
-            });
-          return {
-            ...connectionFromPage(page),
-            bottleCount: page.bottleCount,
-            meaning: page.meaning,
-          };
-        },
-      }),
-
-      dashboard: t.field({
-        type: CellarDashboardType,
-        description:
-          "X04 / D3: open, almost empty, finished this month, recently " +
-          "added, and the logs poured per month.",
-        args: {
-          timeZone: t.arg.string({
-            required: false,
-            description:
-              "IANA zone months are cut in (`America/Chicago`). Unknown or " +
-              "absent: UTC.",
-          }),
-        },
-        resolve: (cellar, args, context) =>
-          context
-            .actor(CellarActorDescriptor, cellar.id)
-            .dashboard({ timeZone: args.timeZone ?? null }),
-      }),
-
-      drinkSoon: t.field({
-        type: DrinkSoonConnection,
-        description:
-          "ux-c L02: opened bottles past their style's open life (most " +
-          "overdue first), then sealed ones whose window closes within " +
-          "three months (soonest first). Owners only: anyone else who may " +
-          "see the cellar gets an empty list.",
-        args: t.arg.connectionArgs(),
-        resolve: async (cellar, args, context) =>
-          connectionFromPage(
-            await context
-              .actor(CellarActorDescriptor, cellar.id)
-              .drinkSoon(toPageArgs(args)),
-          ),
-      }),
-
-      checkIns: t.field({
-        type: CheckInConnection,
-        description:
-          "This cellar's check-in history. Gated on the cellar's own " +
-          "visibility, not on friendship with each drinker — see " +
-          "`CellarActor`'s module doc for why the item-scoped list (C3) " +
-          "differs.",
-        args: t.arg.connectionArgs(),
-        resolve: async (cellar, args, context) =>
-          connectionFromPage(
-            await context
-              .actor(CellarActorDescriptor, cellar.id)
-              .checkIns(toPageArgs(args)),
-          ),
-      }),
+export const CellarType = CellarLoadable.implement({
+  description:
+    "A collection. Visible when it is PUBLIC, or FRIENDS and you are a " +
+    "friend of its creator, or you are its creator or a co-owner (§1.6).",
+  fields: (t) => ({
+    id: t.exposeID("id"),
+    name: t.exposeString("name"),
+    privacy: t.field({
+      type: PermissionTypeEnum,
+      resolve: (cellar) => cellar.privacy,
     }),
-  });
+    createdById: t.exposeID("createdById"),
+    coOwnerIds: t.exposeIDList("coOwnerIds", {
+      description:
+        "`cellar_owners`, excluding the creator — they own it by creating it.",
+    }),
+    itemCount: t.exposeInt("itemCount", {
+      description:
+        "Bottles still in the cellar: `itemCounts.total`, the shelf " +
+        "header's number (CEL-18). Emptied ones are `finishedCount`.",
+    }),
+    finishedCount: t.exposeInt("finishedCount", {
+      description:
+        "Emptied bottles — the status segment's Finished (X04). Not part " +
+        "of `itemCounts`, which counts what is still in the cellar (D13).",
+    }),
+    itemCounts: t.field({
+      type: ItemTypeCountsType,
+      description:
+        "Non-empty bottles per item type (UI parity G1). Bottles, not " +
+        "distinct items: two bottles of one wine count 2.",
+      resolve: (cellar) => cellar.itemCounts,
+    }),
+    createdAt: t.expose("createdAt", { type: "DateTime" }),
+    updatedAt: t.expose("updatedAt", { type: "DateTime" }),
+
+    items: t.field({
+      type: CellarItemConnection,
+      description: "What is in the cellar.",
+      args: {
+        ...t.arg.connectionArgs(),
+        sort: t.arg({ type: CellarItemSortEnum, required: false }),
+        semanticQuery: t.arg.string({
+          required: false,
+          description:
+            "Free text. Orders by cosine distance to the phrase's embedding, " +
+            "ties by name; overrides `sort`.",
+        }),
+        types: t.arg({
+          type: [ItemTypeEnum],
+          required: false,
+          description:
+            "Only these item types; omitted or empty means all six. Filters " +
+            "before paging, so `totalCount` follows it.",
+        }),
+        status: t.arg({
+          type: CellarItemStatusEnum,
+          required: false,
+          defaultValue: "ACTIVE",
+          description:
+            "Filters before paging, like `types`. Defaults to ACTIVE: empty " +
+            "bottles are hidden unless asked for.",
+        }),
+      },
+      resolve: async (cellar, args, context) =>
+        connectionFromPage(
+          await context.actor(CellarActorDescriptor, cellar.id).items({
+            page: toPageArgs(args),
+            // `?? null`, not the raw value: an omitted Pothos arg is
+            // `undefined`, and `undefined` does not survive `JSON.stringify`
+            // on the way to the sidecar — the actor would receive a
+            // two-key object where it expects three.
+            sort: args.sort ?? null,
+            semanticQuery: args.semanticQuery ?? null,
+            types: args.types ?? null,
+            // An explicit `status: null` is read as the default rather than
+            // as "no filter", which ALL already spells.
+            status: args.status ?? "ACTIVE",
+          }),
+        ),
+    }),
+
+    itemGroups: t.field({
+      type: CellarItemGroupConnection,
+      description:
+        "X04: the cellar's grid. Identical bottles are one group (×N), " +
+        "placed where the best-placed of them sits. With `search` the list " +
+        "**narrows**: bottles whose item name matches first, then those " +
+        "whose vector is within the tuned distance cutoff, and nothing " +
+        "else — `items(semanticQuery:)` is the older re-sort of everything.",
+      args: {
+        ...t.arg.connectionArgs(),
+        offset: t.arg.int({
+          required: false,
+          description: OFFSET_ARG_DESCRIPTION,
+        }),
+        sort: t.arg({ type: CellarItemSortEnum, required: false }),
+        search: t.arg.string({
+          required: false,
+          description:
+            "Free text that narrows; overrides `sort`, except " +
+            "FINISHED_DESC, which orders what it kept by finish date.",
+        }),
+        types: t.arg({ type: [ItemTypeEnum], required: false }),
+        status: t.arg({
+          type: CellarItemStatusEnum,
+          required: false,
+          defaultValue: "ACTIVE",
+        }),
+        group: t.arg.boolean({
+          required: false,
+          defaultValue: true,
+          description: "False gives one entry per bottle (the Finished diary).",
+        }),
+      },
+      resolve: async (cellar, args, context) => {
+        const page = await context
+          .actor(CellarActorDescriptor, cellar.id)
+          .itemGroups({
+            page: toPageArgs(args),
+            sort: args.sort ?? null,
+            search: args.search ?? null,
+            types: args.types ?? null,
+            status: args.status ?? "ACTIVE",
+            group: args.group ?? true,
+          });
+        return {
+          ...connectionFromPage(page),
+          bottleCount: page.bottleCount,
+          meaning: page.meaning,
+        };
+      },
+    }),
+
+    dashboard: t.field({
+      type: CellarDashboardType,
+      description:
+        "X04 / D3: open, almost empty, finished this month, recently " +
+        "added, and the logs poured per month.",
+      args: {
+        timeZone: t.arg.string({
+          required: false,
+          description:
+            "IANA zone months are cut in (`America/Chicago`). Unknown or " +
+            "absent: UTC.",
+        }),
+      },
+      resolve: (cellar, args, context) =>
+        context
+          .actor(CellarActorDescriptor, cellar.id)
+          .dashboard({ timeZone: args.timeZone ?? null }),
+    }),
+
+    drinkSoon: t.field({
+      type: DrinkSoonConnection,
+      description:
+        "ux-c L02: opened bottles past their style's open life (most " +
+        "overdue first), then sealed ones whose window closes within " +
+        "three months (soonest first). Owners only: anyone else who may " +
+        "see the cellar gets an empty list.",
+      args: t.arg.connectionArgs(),
+      resolve: async (cellar, args, context) =>
+        connectionFromPage(
+          await context
+            .actor(CellarActorDescriptor, cellar.id)
+            .drinkSoon(toPageArgs(args)),
+        ),
+    }),
+
+    checkIns: t.field({
+      type: CheckInConnection,
+      description:
+        "This cellar's check-in history. Gated on the cellar's own " +
+        "visibility, not on friendship with each drinker — see " +
+        "`CellarActor`'s module doc for why the item-scoped list (C3) " +
+        "differs.",
+      args: t.arg.connectionArgs(),
+      resolve: async (cellar, args, context) =>
+        connectionFromPage(
+          await context
+            .actor(CellarActorDescriptor, cellar.id)
+            .checkIns(toPageArgs(args)),
+        ),
+    }),
+  }),
+});
+
+/**
+ * One request's reads of "this person's review of this item", keyed
+ * `"<itemActorId>|<userId>"`: a shelf page asks once per item, not once per
+ * bottle (F-126).
+ */
+const reviewsByRequest = new WeakMap<
+  ApiContext,
+  DataLoader<string, ItemReviewDto | null>
+>();
+
+const reviewOf = (
+  context: ApiContext,
+  itemKey: string,
+  userId: string,
+): Promise<ItemReviewDto | null> => {
+  let loader = reviewsByRequest.get(context);
+  if (loader === undefined) {
+    loader = new DataLoader<string, ItemReviewDto | null>(async (keys) => {
+      const settled = await Promise.allSettled(
+        keys.map((key) => {
+          const [item = "", user = ""] = key.split("|");
+          return context.actor(ItemActorDescriptor, item).reviewBy(user);
+        }),
+      );
+      // A review that cannot be read is no rating, not a failed shelf.
+      return settled.map((one) =>
+        one.status === "fulfilled" ? one.value : null,
+      );
+    });
+    reviewsByRequest.set(context, loader);
+  }
+  return loader.load(`${itemKey}|${userId}`);
+};
+
+builder.objectField(CellarItemType, "ownerScore", (t) =>
+  t.float({
+    nullable: true,
+    description:
+      "F-126 (Q-23): the cellar creator's own score for this item (0.5–5), " +
+      "for a friend's shelf, where the tile shows the owner's rating, " +
+      "read-only. Null when the owner has not rated it, or for an anonymous " +
+      "viewer. Never the viewer's own score unless the viewer is the owner.",
+    resolve: async (bottle, _args, context) => {
+      if (context.ctx.viewerId === null) return null;
+      const cellar = await CellarLoadable.getDataloader(context)
+        .load(bottle.cellarId)
+        .catch(() => null);
+      const owner = cellar?.createdById;
+      if (owner === undefined || owner === "") return null;
+      const review = await reviewOf(context, itemActorId(bottle.item), owner);
+      return review?.score ?? null;
+    },
+  }),
+);
 
 const DeletedCellarType = builder
   .objectRef<DeletedCellar>("DeletedCellar")

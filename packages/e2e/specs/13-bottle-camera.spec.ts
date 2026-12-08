@@ -83,13 +83,19 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   test.setTimeout(120_000);
   const noise = watch(primary);
   await primary.goto(`/cellars/${cellarId}/teas/${bottleId}`);
-  await primary.getByText("Add a photo").click();
+  // The no-photo plate's own button (itempage #882): "Add photo", named
+  // "Add a photo".
+  await primary
+    .getByRole("main")
+    .getByRole("button", { name: "Add a photo" })
+    .first()
+    .click();
 
   const dialog = primary.getByRole("dialog");
   await expect(dialog.getByText("Set a new display image")).toBeVisible();
   // The file input stays as the fallback beside the viewfinder.
   await expect(
-    dialog.getByRole("button", { name: "Choose from your photos" }),
+    dialog.getByRole("button", { name: "Choose a photo" }),
   ).toBeVisible();
 
   // Wait for the stream so `getScreenshot` has a frame (as 04b does).

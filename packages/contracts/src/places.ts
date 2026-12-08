@@ -204,6 +204,32 @@ export type PlacePhotoDto = {
   readonly createdAt: string;
 };
 
+/**
+ * H5-86 / F-75: a photo a person added to a place (`place_user_photos`).
+ * Readable wherever the place is; attached and removed by its uploader only.
+ */
+/** The most photos `userPhotos` returns (§1.5: no unbounded read). */
+export const PLACE_USER_PHOTOS_MAX = 24;
+
+export type PlaceUserPhotoDto = {
+  readonly id: string;
+  readonly placeId: string;
+  /** Who added it. */
+  readonly userId: string;
+  /** `FileActor`'s id: the uploader's own verified upload. */
+  readonly fileId: string;
+  readonly createdAt: string;
+};
+
+export type AddPlaceUserPhotoInput = {
+  /** The viewer's own upload (`createUploadTarget`, then `verify`). */
+  readonly fileId: string;
+};
+
+export type RemovePlaceUserPhotoInput = {
+  readonly photoId: string;
+};
+
 export type PlaceMenuDto = {
   readonly id: string;
   readonly placeId: string;
@@ -550,6 +576,25 @@ export type PlaceActorInterface = {
   get(ctx: Ctx): Promise<PlaceDto>;
   enrichment(ctx: Ctx): Promise<PlaceEnrichmentDto | null>;
   photos(ctx: Ctx): Promise<readonly PlacePhotoDto[]>;
+  /**
+   * F-75: the photos people added, newest first, at most
+   * `PLACE_USER_PHOTOS_MAX`. Visible exactly as `get`.
+   */
+  userPhotos(ctx: Ctx): Promise<readonly PlaceUserPhotoDto[]>;
+  /**
+   * F-75: attach the viewer's own verified upload to this place. The place
+   * must be visible to the viewer; a file someone else uploaded is NotFound,
+   * an unverified one a ConflictError. Idempotent on the file.
+   */
+  addUserPhoto(
+    ctx: Ctx,
+    input: AddPlaceUserPhotoInput,
+  ): Promise<PlaceUserPhotoDto>;
+  /** F-75: remove a photo the viewer added; anyone else's is NotFound. */
+  removeUserPhoto(
+    ctx: Ctx,
+    input: RemovePlaceUserPhotoInput,
+  ): Promise<{ readonly removed: boolean }>;
   menus(ctx: Ctx): Promise<readonly PlaceMenuDto[]>;
   brands(ctx: Ctx): Promise<readonly PlaceBrandDto[]>;
   /** Paged: a scanned menu can be hundreds of lines (§1.5, no unbounded read). */
@@ -742,6 +787,9 @@ export const PlaceActorDescriptor: ActorDescriptor<
     get: {},
     enrichment: {},
     photos: {},
+    userPhotos: {},
+    addUserPhoto: {},
+    removeUserPhoto: {},
     menus: {},
     brands: {},
     menuItems: {},

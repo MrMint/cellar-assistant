@@ -77,7 +77,9 @@ describe("the Lists shells (STATES-6, Tier-list loading)", () => {
   test("a list page shows its tabs and tools dimmed, rows beside a rail, and no dock", () => {
     const out = html(<TierListShell />);
     assert.match(out, /data-slot="shell-list-tabs"[^>]*text-ink-3/);
-    assert.ok(out.includes(">Rankings<") && out.includes(">Insights<"));
+    // F-85 (W3-14): the words the real tabs read (TierListViewPage).
+    assert.ok(out.includes(">Ranked<") && out.includes(">Insights<"));
+    assert.doesNotMatch(out, />Rankings</);
     assert.match(out, /data-slot="shell-rail"/);
     assert.doesNotMatch(out, /Add a place|Near me/);
   });

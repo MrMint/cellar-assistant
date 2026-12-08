@@ -161,6 +161,8 @@ export type MenuLineRowProps = {
   status?: ReactNode;
   /** Opens the line's actions; the whole row is the target. */
   onOpen?: () => void;
+  /** The place page's sample: the name on one line, no description. */
+  compact?: boolean;
   className?: string;
 };
 
@@ -176,6 +178,7 @@ export function MenuLineRow({
   line,
   status,
   onOpen,
+  compact = false,
   className,
 }: MenuLineRowProps) {
   const name = menuLineText(line.menu_item_name);
@@ -208,14 +211,21 @@ export function MenuLineRow({
         />
       )}
       <div className="flex items-start justify-between gap-3">
-        <p className="t-head min-w-0 break-words text-ink">{name}</p>
+        <p
+          className={cn(
+            "t-head min-w-0 text-ink",
+            compact ? "truncate" : "break-words",
+          )}
+        >
+          {name}
+        </p>
         {line.menu_item_price != null && (
           <p className="t-head tabular shrink-0 text-ink">
             {formatMenuPrice(line.menu_item_price)}
           </p>
         )}
       </div>
-      {line.menu_item_description && (
+      {!compact && line.menu_item_description && (
         <p className="t-cap line-clamp-2 break-words text-ink-2">
           {line.menu_item_description}
         </p>

@@ -9,8 +9,11 @@ test("Me › Lists › Want to try fits the phone and filters by kind", async ({
   page,
   noise,
 }) => {
-  await page.goto("/me");
-  const link = page.getByRole("link", { name: "Want to try" });
+  // Lists › Want to try: pinned on the Lists index (lists #870).
+  await page.goto("/tier-lists");
+  const link = page
+    .getByRole("navigation", { name: "Pinned" })
+    .getByRole("link", { name: /^Want to try/ });
   await expect(link).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(/\/want-to-try$/);

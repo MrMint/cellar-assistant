@@ -12,21 +12,34 @@ import { visibleOnly } from "../../fixtures/test.ts";
  * creates no place, so the shared place cap is untouched.
  */
 
-test("Me: your lists, Top rated, Favorites, Friends — no Recipes or Brands rows (D1)", async ({
+test("Me: your numbers, Friends, your taste — Top rated and Favorites pinned on Lists, no Recipes or Brands (D1)", async ({
   page,
 }) => {
+  // me #866 (Me board): one stat strip, Friends, Your taste, Account; the
+  // pinned lists moved to the Lists index (lists #870).
   await page.goto("/me");
-  const lists = page.getByRole("heading", { name: "Lists" });
-  await expect(lists).toBeVisible();
   const main = page.getByRole("main");
+  const numbers = main.getByRole("region", { name: "Your numbers" });
+  await expect(numbers).toBeVisible();
   await expect(
-    main.getByRole("link", { name: /^(All lists|Lists)$/ }),
+    numbers.getByRole("link", { name: /^\d+ lists?$/ }),
+  ).toHaveAttribute("href", /\/tier-lists$/);
+  await expect(
+    main.getByRole("region", { name: "Friends" }).getByRole("link", {
+      name: /^Friends/,
+    }),
   ).toBeVisible();
-  await expect(main.getByRole("link", { name: "Top rated" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Favorites" })).toBeVisible();
-  await expect(main.getByRole("link", { name: /^Friends/ })).toBeVisible();
+  await expect(main.getByRole("region", { name: "Your taste" })).toBeVisible();
   await expect(main.getByRole("link", { name: "Recipes" })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Brands" })).toHaveCount(0);
+
+  await page.goto("/tier-lists");
+  const pinned = page.getByRole("navigation", { name: "Pinned" });
+  await expect(pinned.getByRole("link", { name: /^Top rated/ })).toBeVisible();
+  await expect(pinned.getByRole("link", { name: /^Favorites/ })).toBeVisible();
+  await expect(
+    pinned.getByRole("link", { name: /^Want to try/ }),
+  ).toBeVisible();
 });
 
 test("re-tapping the lit tab pops to its root (X01)", async ({ page }) => {
@@ -123,19 +136,18 @@ test("a brand-new account: lands Home, has My Cellar, and every empty screen off
     // An empty cellar: one line, one action.
     await yours.getByRole("link", { name: "My Cellar", exact: true }).click();
     await expect(page.getByText("Nothing in My Cellar yet")).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Add a bottle" }),
-    ).toBeVisible();
+    // The empty shelf's one action (shelf #875 EmptyShelf).
+    await expect(page.getByRole("link", { name: "Add an item" })).toBeVisible();
 
     await page.goto("/tier-lists");
     // F-24: the streamed hidden twin holds the same copy for a moment.
+    // Lists (lists #870): the empty "Your lists" section, its one action.
+    const yourLists = page.getByRole("region", { name: "Your lists" });
     await expect(
-      visibleOnly(page.getByText(/Nothing ranked yet/)).first(),
+      visibleOnly(yourLists.getByText("No lists yet")).first(),
     ).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Yours" }).getByRole("button", {
-        name: "New list",
-      }),
+      yourLists.getByRole("button", { name: "New list" }),
     ).toBeVisible();
 
     await page.goto("/friends");

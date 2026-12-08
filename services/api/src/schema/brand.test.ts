@@ -112,7 +112,8 @@ describe("brand query", () => {
     expect(result.data?.brand).toEqual({
       __typename: "NotFoundError",
       code: "NOT_FOUND",
-      message: `BrandActor(${BRAND_ID}) has no row`,
+      // W1-15: the plain line, never the actor class or the key.
+      message: "That brand doesn't exist, or it isn't shared with you.",
     });
   });
 

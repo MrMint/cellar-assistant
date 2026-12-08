@@ -19,8 +19,15 @@ import { Gql } from "../../fixtures/test.ts";
 const searchBox = (page: Page) =>
   page.getByRole("searchbox").or(page.getByRole("textbox")).first();
 
+/**
+ * One kind's section: the `<section>` around its header and its row card
+ * (J-33 moved `data-search-section` onto the card, below the header).
+ */
 const section = (page: Page, name: string) =>
-  page.locator(`[data-search-section="${name}"]`).filter({ visible: true });
+  page
+    .locator("section")
+    .filter({ has: page.locator(`[data-search-section="${name}"]`) })
+    .filter({ visible: true });
 
 type Fixture = {
   cellarId: string;

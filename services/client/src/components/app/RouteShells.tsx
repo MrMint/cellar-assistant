@@ -269,7 +269,7 @@ const LIST_TOOLS = [
 
 /**
  * One tier list (`TierListViewPage`; Tier-list `loading`): Back, the list's
- * name and meta line as blocks, the Rankings / Insights tabs and the Map,
+ * name and meta line as blocks, the Ranked / Insights tabs and the Map,
  * Share and Details tools dimmed (they answer once the list is here), then
  * skeleton rows beside a skeleton rail. No dock: it waits for the list.
  */
@@ -293,7 +293,7 @@ export function TierListShell() {
         data-slot="shell-list-tabs"
         className="flex min-h-11 items-center gap-1 text-ink-3"
       >
-        <p className="t-body m-0 px-3">Rankings</p>
+        <p className="t-body m-0 px-3">Ranked</p>
         <p className="t-body m-0 px-3">Insights</p>
         <div className="flex-1" />
         {LIST_TOOLS.map(({ name, glyph: Glyph }) => (

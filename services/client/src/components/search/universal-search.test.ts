@@ -772,10 +772,8 @@ describe("fix round (R1)", () => {
     assert.equal(totalLabel(rows), "2");
   });
 
-  test("F-98: See all on Items still reads your bottles, its first rows", () => {
-    assert.deepEqual(sectionsToRead(null), ["bottles", ...SEARCH_SECTIONS]);
-    assert.deepEqual(sectionsToRead("items"), ["bottles", "items"]);
-    assert.deepEqual(sectionsToRead("places"), ["places"]);
+  test("F-98, FI1-15: every view reads every kind, your bottles first", () => {
+    assert.deepEqual(sectionsToRead(), ["bottles", ...SEARCH_SECTIONS]);
   });
 });
 
