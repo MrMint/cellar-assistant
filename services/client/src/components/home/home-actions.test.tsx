@@ -138,3 +138,76 @@ describe("HomeInbox: one To finish row, no friend request (HOM-5, HOM-6, L50)", 
     assert.equal(container.querySelectorAll("a").length, 0);
   });
 });
+
+describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
+  type Job = Parameters<typeof HomeInbox>[0]["initialJobs"][number];
+  const labelRead = (id: string, status: Job["status"] = "RUNNING"): Job => ({
+    __typename: "AiJob",
+    id: `LABEL_READ:${id}`,
+    kind: "LABEL_READ",
+    status,
+    subjectId: id,
+    itemType: "WINE",
+    placeId: null,
+    placeName: null,
+    count: null,
+    tierListName: null,
+    recipeId: null,
+    recipeName: null,
+    startedAt: "2026-10-09T12:00:00.000Z",
+    finishedAt: null,
+    failureCode: null,
+    failureReason: null,
+    retryAt: null,
+  });
+  const row = () => container.querySelector('a[data-slot="to-finish-row"]');
+  const sub = () =>
+    container.querySelector('[data-slot="to-finish-sub"]')?.textContent;
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => online,
+    });
+  afterEach(() => setOnline(true));
+
+  test("Landing `home`: one label reading and the menu matches", async () => {
+    await render(
+      <HomeInbox
+        initialJobs={[labelRead("d1"), labelRead("d0", "READY")]}
+        toFinish={4}
+        menuMatches={2}
+      />,
+    );
+    assert.equal(row()?.getAttribute("data-state"), "idle");
+    assert.equal(sub(), "Reading 1 label · 2 menu matches");
+    assert.equal(
+      row()?.getAttribute("aria-label"),
+      "4 to finish, reading 1 label, 2 menu matches",
+    );
+  });
+
+  test("HOM-12 `ai-busy`: a burst of reads spins and says who needs you", async () => {
+    await render(
+      <HomeInbox
+        initialJobs={[labelRead("d1"), labelRead("d2")]}
+        toFinish={4}
+        menuMatches={1}
+      />,
+    );
+    assert.equal(row()?.getAttribute("data-state"), "reading");
+    assert.equal(sub(), "Reading 2 now · 2 need you");
+  });
+
+  test("FI1-8 `offline-top`: the row waits for a connection", async () => {
+    setOnline(false);
+    await render(
+      <HomeInbox
+        initialJobs={[labelRead("d1")]}
+        toFinish={3}
+        menuMatches={1}
+      />,
+    );
+    assert.equal(row()?.getAttribute("data-state"), "offline");
+    assert.equal(sub(), "Waits for a connection");
+  });
+});

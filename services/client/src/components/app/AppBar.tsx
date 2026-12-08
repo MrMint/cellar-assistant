@@ -70,6 +70,12 @@ export type AppBarProps = {
    * and the Me avatar closes the bar (RA-18 (1)).
    */
   root?: boolean;
+  /**
+   * A pushed page drawn with its title large (Shell-Home "Feed", F-137):
+   * Back (and any actions) on their own row, the title under it in the
+   * large light style. A string title only; ignored over a photo.
+   */
+  largeTitle?: boolean;
   /** Up to two trailing icon actions; anything more goes in `overflow`. */
   actions?: readonly [AppBarAction?, AppBarAction?];
   /** The `⋯` menu: an action sheet on phones, a dropdown from `md` up. */
@@ -142,6 +148,7 @@ export function AppBar({
   parent,
   backLabel = "Back",
   root = false,
+  largeTitle = false,
   actions = [],
   overflow = [],
   overflowLabel = "More actions",
@@ -151,6 +158,7 @@ export function AppBar({
   className,
 }: AppBarProps) {
   const photo = tone === "photo";
+  const below = largeTitle && !photo && typeof title === "string";
   const headerRef = useRef<HTMLElement | null>(null);
   const stuck = useStuck(headerRef, sticky && !photo);
   const router = useRouter();
@@ -262,7 +270,7 @@ export function AppBar({
             stays in flow so the ⋯ sits at the right (F-47). */}
         <div className="min-w-0 flex-1">
           <div className={cn(photo && "sr-only")}>
-            {typeof title === "string" ? (
+            {below ? null : typeof title === "string" ? (
               <h1
                 className={cn(
                   "truncate text-ink",
@@ -370,6 +378,11 @@ export function AppBar({
           ))}
         {root && <MeAvatar className="-mr-1.5" />}
       </div>
+      {below && (
+        <h1 data-slot="app-bar-large-title" className="t-large m-0 text-ink">
+          {title}
+        </h1>
+      )}
     </header>
   );
 }

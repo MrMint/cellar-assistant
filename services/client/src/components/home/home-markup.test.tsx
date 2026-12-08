@@ -153,11 +153,7 @@ describe("Home's top (Landing home)", () => {
   });
 
   test("You're at: the eyebrow over a bar until the browser says where (HOM-3)", () => {
-    const html = render(
-      <WhereBlock
-        cellars={[{ id: "c1", name: "Home Cellar", itemCount: 3 }]}
-      />,
-    );
+    const html = render(<WhereBlock />);
     assert.match(text(html), /You(&#x27;|')re at/);
     assert.match(html, /data-slot="home-where"/);
   });
@@ -186,6 +182,12 @@ describe("Home's top (Landing home)", () => {
       words,
       /Reading the menu|wasn|Waiting on you|Needs details/,
     );
+  });
+
+  test("loading announces once: one role=status in the shell (H5-129)", () => {
+    const html = render(<TodayShell />);
+    assert.equal(html.match(/role="status"/g)?.length, 1);
+    assert.match(html, /Loading home/);
   });
 
   test("loading draws the greeting's frame, the field, You're at and the doors (STATES-12)", () => {
@@ -426,6 +428,46 @@ describe("FriendsFeed", () => {
     assert.match(text(html), /Nothing here yet/);
   });
 
+  test("/activity?who=you&kind=had opens on You and Had (H5-118)", () => {
+    const html = render(
+      <ActivityFeed
+        initialNodes={[]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+        initialAuthor="You"
+        initialChip="Had"
+      />,
+    );
+    const pressed = [
+      ...html.matchAll(/aria-pressed="true"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g),
+    ].map((m) => m[1]);
+    assert.deepEqual(pressed, ["You", "Had"]);
+  });
+
+  test("/activity's bar: Back on its own row, the large title under it; rows' names regular (F-137)", async () => {
+    const { AppBar } = await import("@/components/app/AppBar");
+    const bar = render(
+      <AppBar
+        title="Activity"
+        parent="/"
+        backLabel="Back to Home"
+        largeTitle
+      />,
+    );
+    assert.equal(bar.match(/<h1\b/g)?.length, 1);
+    assert.match(
+      bar,
+      /aria-label="Back to Home"[\s\S]*<\/div><h1 data-slot="app-bar-large-title" class="t-large\b[^"]*">Activity<\/h1><\/header>/,
+    );
+    const { ActivityRow } = await import("@/components/app/parts/ActivityItem");
+    const row = render(
+      <ActivityRow thumb={null} eyebrow="Sam checked in" title="Orval" />,
+    );
+    assert.match(row, /data-slot="activity-title" class="t-body\b/);
+    assert.doesNotMatch(row, /t-head/);
+  });
+
   test("the loading and failed frames Home composes (feed-loading, feed-error)", () => {
     assert.match(render(<ActivityLoading />), /aria-label="Loading activity"/);
     const failed = text(render(<ActivityLoadError />));
@@ -609,6 +651,13 @@ describe("NearbySection (D14)", () => {
       html,
       /aria-label="Number 12, Place 0, Bar, 100\sm, Very Good"/,
     );
+  });
+
+  test("Near reads no more than nearbyPlaces allows (H5-134, FI1-1)", async () => {
+    // The API refuses `limit` over NEARBY_MAX_LIMIT (20) with VALIDATION:
+    // a read over it failed every time and Near never drew.
+    const { NEAR_READ } = await import("./NearbySection");
+    assert.ok(NEAR_READ >= 1 && NEAR_READ <= 20, `NEAR_READ ${NEAR_READ}`);
   });
 
   test("offline with nothing read: Near keeps one row, Couldn't load places, Try again (F-37)", async () => {

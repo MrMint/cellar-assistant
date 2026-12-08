@@ -20,13 +20,26 @@ export type AddableCellar = {
   readonly name: string;
   /** Bottles still in it (`Cellar.itemCount`); the row's meta line. */
   readonly itemCount?: number;
+  /** What the count calls them (`cellarNoun`): one kind is bottles or bags. */
+  readonly noun?: "items" | "bottles" | "bags";
+  /** Opened and not finished (`Cellar.dashboard.openCount`). */
+  readonly openCount?: number;
 };
 
-/** A picker row's meta line: "27 items", or "Empty" (ADD-58). */
+const SINGULAR = { items: "item", bottles: "bottle", bags: "bag" } as const;
+
+/**
+ * A picker row's meta line in the boards' `cellarLine` words (ADD-58,
+ * H5-69, H5-135): "27 bottles · 5 open", "1 item", or "Empty". No open part
+ * when nothing is open.
+ */
 export const cellarMeta = (cellar: AddableCellar): string | null => {
   if (cellar.itemCount === undefined) return null;
   if (cellar.itemCount === 0) return "Empty";
-  return `${cellar.itemCount} ${cellar.itemCount === 1 ? "item" : "items"}`;
+  const noun = cellar.noun ?? "items";
+  const count = `${cellar.itemCount} ${cellar.itemCount === 1 ? SINGULAR[noun] : noun}`;
+  const open = cellar.openCount ?? 0;
+  return open > 0 ? `${count} · ${open} open` : count;
 };
 
 /**

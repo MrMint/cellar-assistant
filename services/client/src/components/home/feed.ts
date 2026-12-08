@@ -28,11 +28,20 @@ export type FeedNode = NonNullable<
   ResultOf<typeof HomeFriendsFeedQuery>["me"]
 >["friendsFeed"]["edges"][number]["node"];
 
-type FeedVariables = VariablesOf<typeof HomeFriendsFeedQuery>;
-/** `friendsFeed(authors:)`: ALL, VIEWER or FRIENDS. */
-export type FeedAuthors = NonNullable<FeedVariables["authors"]>;
-/** `friendsFeed(kinds:)`'s element. */
-export type FeedKind = NonNullable<FeedVariables["kinds"]>[number];
+import type { FeedAuthors, FeedKind } from "./activity-chips";
+
+export {
+  ACTIVITY_CHIPS,
+  type ActivityChip,
+  AUTHOR_CHIPS,
+  AUTHORS_OF_CHIP,
+  type AuthorChip,
+  activityChipsOf,
+  activityHref,
+  type FeedAuthors,
+  type FeedKind,
+  KINDS_OF_CHIP,
+} from "./activity-chips";
 
 /** One feed row, with what a burst groups by. */
 export type FeedEntry = {
@@ -386,39 +395,6 @@ export const rowLabel = (row: FeedRow, day: string): string => {
     .filter((part): part is string => part !== null && part !== "")
     .join(", ");
 };
-
-/**
- * The feed's chips (O-5, RA-19(2), L47): whose activity, mapped to
- * `friendsFeed(authors:)`. Home and `/activity` both read `ALL` first.
- */
-export const AUTHOR_CHIPS = ["All", "You", "Friends"] as const;
-export type AuthorChip = (typeof AUTHOR_CHIPS)[number];
-export const AUTHORS_OF_CHIP = {
-  All: "ALL",
-  You: "VIEWER",
-  Friends: "FRIENDS",
-} as const satisfies Record<AuthorChip, FeedAuthors>;
-
-/**
- * `/activity`'s kind chips (L47: they live there alone): what kind of thing
- * happened, mapped to `friendsFeed(kinds:)` so the filter pages with the
- * feed. "Had" is a logged drink; "Rated" a review.
- */
-export const ACTIVITY_CHIPS = [
-  "All",
-  "Rated",
-  "Ranked",
-  "Had",
-  "Added",
-] as const;
-export type ActivityChip = (typeof ACTIVITY_CHIPS)[number];
-export const KINDS_OF_CHIP = {
-  All: [],
-  Rated: ["REVIEWED"],
-  Ranked: ["TIER_LISTED"],
-  Had: ["CHECKED_IN"],
-  Added: ["ADDED"],
-} as const satisfies Record<ActivityChip, readonly FeedKind[]>;
 
 /** Home shows this many rows, then See all (Landing "end", HOM-67). */
 export const HOME_FEED_ROWS = 6;

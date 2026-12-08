@@ -39,7 +39,7 @@ export function TodayShell() {
         </ShellBlocks>
         <HomeColumns
           main={<HomeRowsFallback tiles />}
-          side={<ActivityLoading />}
+          side={<ActivityLoading quiet />}
         />
       </Page>
     </LoadingShell>

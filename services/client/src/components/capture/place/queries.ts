@@ -35,8 +35,9 @@ export const WhereNearbyPlacesQuery = graphql(`
 `);
 
 /**
- * The picker rows' count line (ADD-58, "27 items"): bottles still in each
- * of the viewer's cellars. Read beside `CaptureCellarsQuery`, in parallel.
+ * The picker rows' count line (ADD-58, H5-135, "27 bottles · 5 open"):
+ * bottles still in each of the viewer's cellars, the kinds that name them,
+ * and how many are open. Read beside `CaptureCellarsQuery`, in parallel.
  */
 export const CaptureCellarCountsQuery = graphql(
   `
@@ -49,6 +50,17 @@ export const CaptureCellarCountsQuery = graphql(
             __typename
             id
             itemCount
+            itemCounts {
+              wine
+              beer
+              spirit
+              coffee
+              tea
+              sake
+            }
+            dashboard {
+              openCount
+            }
           }
         }
       }

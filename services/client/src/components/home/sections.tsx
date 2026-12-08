@@ -2,11 +2,7 @@ import { cookies } from "next/headers";
 import { cache, type ReactNode } from "react";
 import { HomeTopQuery } from "@/app/(authenticated)/(home)/queries";
 import { WhereBlock } from "@/app/(authenticated)/(home)/WhereBlock";
-import type { WhereCellar } from "@/app/(authenticated)/(home)/where-pick";
-import {
-  NEARBY_PLACES_LIMIT,
-  SearchCollectionStatsQuery,
-} from "@/components/search/queries";
+import { SearchCollectionStatsQuery } from "@/components/search/queries";
 import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
@@ -20,7 +16,7 @@ import { HomeInbox } from "./HomeInbox";
 import { NewPersonHero } from "./HomeLayout";
 import { isNewPerson, itemCountLine } from "./landing";
 import { NearbySection } from "./NearbySection";
-import { type NearPlace, nearPlacesFromNodes } from "./near";
+import { NEAR_READ, type NearPlace, nearPlacesFromNodes } from "./near";
 import {
   AiJobFieldsFragment,
   FEED_PAGE_SIZE,
@@ -76,8 +72,8 @@ const readNearby = cache(async () => {
           lng: cachedLocation.longitude,
         },
         categories: null,
-        limit: NEARBY_PLACES_LIMIT,
-        first: NEARBY_PLACES_LIMIT,
+        limit: NEAR_READ,
+        first: NEAR_READ,
       })
         .then((data) =>
           nearPlacesFromNodes(
@@ -154,20 +150,13 @@ export async function NewPersonGate({
   );
 }
 
-/** "You're at" (HOM-3): the viewer's cellars; where they are is the browser's. */
-export async function WhereSection() {
-  const data = await readTop();
-  const result =
-    data === null ? null : unwrapResult(data.myCellars, "CellarConnection");
-  const cellars: WhereCellar[] =
-    result?.ok === true
-      ? result.data.edges.map(({ node }) => ({
-          id: node.id,
-          name: node.name,
-          itemCount: node.itemCount,
-        }))
-      : [];
-  return <WhereBlock cellars={cellars} />;
+/**
+ * "You're at" (HOM-3). Nothing to read on the server: the block reads the
+ * cellars the viewer may add to itself (`useWhereCellars`, W1-3, FI1-13),
+ * and where they are is the browser's (H5-135).
+ */
+export function WhereSection() {
+  return <WhereBlock />;
 }
 
 /** The To finish row (HOM-5), and the AI jobs the shell's watcher follows. */
@@ -178,7 +167,18 @@ export async function ToFinishSection() {
     data.me?.aiJobs.edges.map((edge) =>
       readFragment(AiJobFieldsFragment, edge.node),
     ) ?? [];
-  return <HomeInbox initialJobs={jobs} toFinish={data.toFinishCount} />;
+  const matches = data.toFinishMenuMatches;
+  return (
+    <HomeInbox
+      initialJobs={jobs}
+      toFinish={data.toFinishCount}
+      menuMatches={
+        matches.__typename === "ToFinishMenuMatchConnection"
+          ? matches.edges.length
+          : 0
+      }
+    />
+  );
 }
 
 /**

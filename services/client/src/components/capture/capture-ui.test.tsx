@@ -330,6 +330,46 @@ describe("CellarPicker rows (ADD-58: kit row-pick)", () => {
     assert.match(options[3]?.textContent ?? "", /Not kept in a cellar/);
     assert.doesNotMatch(document.body.textContent ?? "", /No bottle kept/);
   });
+
+  test("H5-135, H5-69: the count's noun and '· N open', in cellarLine's words", async () => {
+    const { cellarMeta } = await import("./CellarPicker");
+    const { countsOf, withCounts } = await import("./addable-cellars");
+    const zero = { wine: 0, beer: 0, spirit: 0, coffee: 0, tea: 0, sake: 0 };
+    const wine = countsOf({
+      itemCount: 27,
+      itemCounts: { ...zero, wine: 27 },
+      dashboard: { openCount: 5 },
+    });
+    const mixed = countsOf({
+      itemCount: 1,
+      itemCounts: { ...zero, beer: 1, wine: 0 },
+      dashboard: { openCount: 0 },
+    });
+    const bags = countsOf({
+      itemCount: 3,
+      itemCounts: { ...zero, coffee: 2, tea: 1 },
+      dashboard: { openCount: 1 },
+    });
+    const rows = withCounts(
+      [
+        { id: "c1", name: "Home Cellar" },
+        { id: "c2", name: "Bar Cart" },
+        { id: "c3", name: "Pantry" },
+        { id: "c4", name: "Unread" },
+      ],
+      new Map([
+        ["c1", wine],
+        ["c2", mixed],
+        ["c3", bags],
+      ]),
+    );
+    assert.deepEqual(rows.map(cellarMeta), [
+      "27 bottles · 5 open",
+      "1 bottle",
+      "3 bags · 1 open",
+      null,
+    ]);
+  });
 });
 
 describe("TypePicker (X05: the person says the type)", () => {

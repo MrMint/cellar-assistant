@@ -107,7 +107,13 @@ export function ActivityRow({
       >
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="t-cap truncate text-ink-2">{eyebrow}</span>
-          <span className="t-head line-clamp-2 text-ink">{title}</span>
+          {/* Regular, as the boards' row name (`.nm`, 400; F-137). */}
+          <span
+            data-slot="activity-title"
+            className="t-body line-clamp-2 text-ink"
+          >
+            {title}
+          </span>
           {meta !== undefined && (
             <span className="t-cap flex min-w-0 items-center gap-1.5 text-ink-2">
               {meta}

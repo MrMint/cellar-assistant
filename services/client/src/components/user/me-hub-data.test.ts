@@ -1,15 +1,34 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { print } from "graphql";
 import {
   badgeText,
   countTiles,
   EMPTY_ME_EXTRAS,
   EMPTY_ME_HUB,
   friendsLine,
+  MeTasteQuery,
   meCountsFromResult,
   meExtrasFromResult,
   meHubFromResult,
+  meTasteFromResult,
 } from "./me-hub-data";
+
+describe("Me's taste numbers (H5-142, F-142)", () => {
+  test("the ratings are Viewer.counts.ratings; the AI-backed tasteProfile is not read", () => {
+    const text = print(MeTasteQuery);
+    assert.doesNotMatch(text, /tasteProfile/);
+    assert.match(text, /counts\s*\{\s*ratings\s*\}/);
+    assert.deepEqual(
+      meTasteFromResult({
+        me: { id: "u1", counts: { ratings: 149 } },
+        breadthStamps: { __typename: "BreadthStamps", types: { count: 6 } },
+      } as Parameters<typeof meTasteFromResult>[0]),
+      { ratings: 149, kinds: 6 },
+    );
+    assert.deepEqual(meTasteFromResult(null), { ratings: null, kinds: null });
+  });
+});
 
 describe("meHubFromResult", () => {
   test("pinned lists, their total, and only PENDING incoming requests", () => {

@@ -43,4 +43,12 @@ describe("/recipes (W2-12)", () => {
       ["bar"],
     );
   });
+
+  test("its loading shell draws the same pair, Recipes lit (H5-119)", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { RecipesShell } = await import("@/components/recipe/RecipeShells");
+    const html = renderToStaticMarkup(<RecipesShell />);
+    assert.match(html, /data-slot="cellar-segments"/);
+    assert.match(html, /aria-current="page"[^>]*>Recipes</);
+  });
 });

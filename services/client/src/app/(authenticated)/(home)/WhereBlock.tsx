@@ -91,16 +91,7 @@ const NAME = "t-screen min-w-0 text-ink";
  * MC-where settles after mount (it lives in this browser), so the server
  * and the first client render draw the eyebrow over a skeleton line.
  */
-export function WhereBlock(
-  _props: {
-    /**
-     * Unused: the server's `myCellars` holds friends' cellars too and says
-     * nothing of who may add to them (W1-3, FI1-13). The block reads the
-     * cellars the viewer keeps itself (`useWhereCellars`).
-     */
-    cellars?: readonly { id: string; name: string; itemCount: number }[];
-  } = {},
-) {
+export function WhereBlock() {
   const where = useWhere();
   const pick = useWherePick();
   const read = useWhereCellars();

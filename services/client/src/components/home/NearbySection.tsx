@@ -20,12 +20,16 @@ import { Button } from "@/components/ui/button";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
 import { placeYouAreAt } from "./landing";
-import { type NearPlace, nearPlacesFromNodes, nearRowWords } from "./near";
+import {
+  NEAR_READ,
+  type NearPlace,
+  nearPlacesFromNodes,
+  nearRowWords,
+} from "./near";
 import { PressLink } from "./PressLink";
 import { HomeNearbyPlacesQuery } from "./queries";
 
-/** How many places Home's Near reads on the client (Show more grows into them). */
-export const NEAR_READ = 24;
+export { NEAR_READ };
 /** Rows before Show more, and how many each Show more adds (Landing "near"). */
 export const NEAR_ROWS = 6;
 
