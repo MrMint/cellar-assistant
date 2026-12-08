@@ -26,7 +26,6 @@ import { AppBar } from "@/components/app/AppBar";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
-import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
   Arrange,
@@ -41,10 +40,8 @@ import {
   MapIcon,
   More,
   MyLocation,
-  Redo,
   Search,
   ShareOut,
-  Undo,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -86,7 +83,6 @@ import { addedMessage } from "./add-entry";
 import { entryNoun } from "./constants";
 import {
   bandForScore,
-  historyActionLabel,
   historyStepMessage,
   stepSeq,
   type TierListHistoryView,
@@ -177,6 +173,38 @@ function useHistory(server: TierListHistoryView | null) {
   return { history, setHistory, markEdited };
 }
 
+/**
+ * The newest edit the list's history names: what an Edit order session opens
+ * on. Every edit made after it carries a higher `seq`.
+ */
+const newestSeq = (history: TierListHistoryView): number =>
+  Math.max(history.undo?.seq ?? 0, history.redo?.seq ?? 0);
+
+/**
+ * FR-8 (W3-2): inside an Edit order session, Undo and Redo reach only the
+ * edits made since it opened (`floor`, the newest seq then). A fresh
+ * session, a reload included, offers neither: one tap must never take back
+ * the list's creation-time bulk add. `floor` null: no session, no limit.
+ * An edit made here that the refresh has not named yet (`undo` null with
+ * `canUndo`) is this session's, so it stays undoable.
+ */
+export function sessionHistory(
+  history: TierListHistoryView,
+  floor: number | null,
+): TierListHistoryView {
+  if (floor === null) return history;
+  const canUndo =
+    history.canUndo && (history.undo === null || history.undo.seq > floor);
+  const canRedo =
+    history.canRedo && history.redo !== null && history.redo.seq > floor;
+  return {
+    canUndo,
+    canRedo,
+    undo: canUndo ? history.undo : null,
+    redo: canRedo ? history.redo : null,
+  };
+}
+
 export function TierListViewPage({
   data,
   insightsData,
@@ -187,6 +215,8 @@ export function TierListViewPage({
     parseAsStringLiteral(TAB_VALUES).withDefault("rankings"),
   );
   const [selectedItemId] = useQueryState("item");
+  // H5-92: `?add=1` (the map's Add to this list) opens the add sheet.
+  const [addParam, setAddParam] = useQueryState("add");
 
   const refresh = useBackgroundRefresh();
   const { addItemsToTierListAction, undoAction, redoAction } =
@@ -206,9 +236,21 @@ export function TierListViewPage({
   const onList = useMemo(() => onListHrefs(data.items), [data.items]);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
-  const { history, setHistory, markEdited } = useHistory(data.history);
-  const [stepping, setStepping] = useState(false);
+  const {
+    history: listHistory,
+    setHistory,
+    markEdited,
+  } = useHistory(data.history);
   const steppingRef = useRef(false);
+
+  const canArrange = data.isOwner;
+  const isArranging = canArrange && arranging;
+  /** FR-8: the newest seq when Edit order opened; null outside it. */
+  const [sessionFloor, setSessionFloor] = useState<number | null>(null);
+  const history = useMemo(
+    () => sessionHistory(listHistory, isArranging ? sessionFloor : null),
+    [listHistory, isArranging, sessionFloor],
+  );
   /** The latest history, for a step that waits on the refresh to name it. */
   const historyRef = useRef(history);
   useEffect(() => {
@@ -243,14 +285,16 @@ export function TierListViewPage({
     [],
   );
 
-  const canArrange = data.isOwner;
-  const isArranging = canArrange && arranging;
-
   const openAdd = useCallback(() => {
     setAddError(null);
     setAddSession((session) => session + 1);
     setAddOpen(true);
   }, []);
+  useEffect(() => {
+    if (addParam !== "1") return;
+    void setAddParam(null);
+    if (data.isOwner) openAdd();
+  }, [addParam, data.isOwner, openAdd, setAddParam]);
 
   // F-22 / H-33: Share and Details are L2's sheets, on this page. The share
   // sheet says who can open the link and lets the owner change it (X17's
@@ -266,11 +310,9 @@ export function TierListViewPage({
     async (direction: "undo" | "redo", expected?: number) => {
       if (steppingRef.current) return;
       steppingRef.current = true;
-      setStepping(true);
       const expectedSeq = expected ?? (await seqToStep(direction));
       if (typeof expectedSeq !== "number") {
         steppingRef.current = false;
-        setStepping(false);
         const verb = direction === "undo" ? "Undo" : "Redo";
         notify(
           expectedSeq === "nothing"
@@ -286,7 +328,6 @@ export function TierListViewPage({
           ? await undoAction(data.id, expectedSeq)
           : await redoAction(data.id, expectedSeq);
       steppingRef.current = false;
-      setStepping(false);
       if (!result.success) {
         notify(result.error, { tone: "error", id: TIER_LIST_EDIT_TOAST });
         refresh();
@@ -506,16 +547,19 @@ export function TierListViewPage({
         target.closest("input, textarea, [contenteditable='true']") !== null
       )
         return;
+      // F-92: this list's search, not the app's as well. The app's keys
+      // listen further down the path, so the capture phase stops them.
       event.preventDefault();
+      event.stopPropagation();
       setSearchOpen(true);
     };
     page.addEventListener("touchstart", onStart, { passive: true });
     page.addEventListener("touchmove", onMove, { passive: true });
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       page.removeEventListener("touchstart", onStart);
       page.removeEventListener("touchmove", onMove);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [isEmpty]);
   const showSearch = !isEmpty && (searchOpen || query !== "");
@@ -538,10 +582,16 @@ export function TierListViewPage({
   }, []);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const moreAction = {
+    label: "More for this list: map, share, details",
+    icon: More,
+    onSelect: () => setMenuOpen(true),
+  };
   const canShare = data.privacy !== "PRIVATE" || data.isOwner;
   const startEditOrder = () => {
     setSortOpen(false);
     void setTab("rankings");
+    setSessionFloor(newestSeq(listHistory));
     setArranging(true);
   };
 
@@ -591,26 +641,9 @@ export function TierListViewPage({
       onEdited={handleEdited}
       onUndo={handleUndo}
       onAdd={openAdd}
+      // F-91: the edit bar draws no Undo / Redo; each move's toast offers
+      // Undo, and Cmd-Z / Shift-Cmd-Z step this session's moves (FR-8).
       onDone={() => setArranging(false)}
-      arrangeTools={
-        // D4: the list's history, a step at a time; the toast and ⌘Z too.
-        <>
-          <IconButton
-            aria-label={historyActionLabel("undo", history.undo)}
-            disabled={!history.canUndo || stepping}
-            onClick={() => void step("undo")}
-          >
-            <Undo />
-          </IconButton>
-          <IconButton
-            aria-label={historyActionLabel("redo", history.redo)}
-            disabled={!history.canRedo || stepping}
-            onClick={() => void step("redo")}
-          >
-            <Redo />
-          </IconButton>
-        </>
-      }
     />
   );
 
@@ -619,56 +652,71 @@ export function TierListViewPage({
   return (
     <div
       ref={pageRef}
-      className="mx-auto flex w-full max-w-[800px] flex-col gap-3 sm:px-4"
+      className="mx-auto flex min-h-full w-full max-w-[800px] flex-col gap-3 sm:px-4"
     >
-      <a
-        href="#list-actions"
-        className="sr-only focus:not-sr-only focus:t-cap focus:self-start focus:rounded-sm focus:bg-card focus:px-3 focus:py-2"
-      >
-        Skip to the list actions
-      </a>
-      <a
-        href="#list-tabs"
-        className="sr-only focus:not-sr-only focus:t-cap focus:self-start focus:rounded-sm focus:bg-card focus:px-3 focus:py-2"
-      >
-        Skip to the tabs
-      </a>
-      {/* W-10: Back, like every other pushed page; the large title below
-          stays the page's h1 (and the morph target). Scrolled past it, the
-          bar carries the name (LST-36). */}
+      {/* FI3-21: the compact bar, pinned to the scroller's top edge once
+          the title has scrolled away (h-0 in the column: -mt-4 lifts it into
+          the scroller's padding, -top-4 sticks it there, mb-1 hands back the
+          rest of the column's gap). */}
+      <div className="sticky -top-4 z-20 -mx-4 -mt-4 mb-1 h-0">
+        {folded && (
+          <div
+            data-slot="list-compact-bar"
+            className="border-rule border-b bg-background px-4"
+          >
+            <AppBar
+              parent="/tier-lists"
+              backLabel="Back to Lists"
+              title={
+                <p className="t-head m-0 truncate text-center text-ink">
+                  {data.name}
+                </p>
+              }
+              actions={[moreAction]}
+            />
+          </div>
+        )}
+      </div>
+      <div className="-mb-3 flex flex-col">
+        <a
+          href="#list-actions"
+          className="sr-only focus:not-sr-only focus:t-cap focus:self-start focus:rounded-sm focus:bg-card focus:px-3 focus:py-2"
+        >
+          Skip to the list actions
+        </a>
+        <a
+          href="#list-tabs"
+          className="sr-only focus:not-sr-only focus:t-cap focus:self-start focus:rounded-sm focus:bg-card focus:px-3 focus:py-2"
+        >
+          Skip to the tabs
+        </a>
+      </div>
+      {/* W-10: Back, like every other pushed page, named for where it goes
+          (H5-32/H5-64), with the title beside it (FI3-20a): the large title
+          is the page's h1 (and the morph target) and wraps, never cut. */}
       <AppBar
         parent="/tier-lists"
-        sticky
+        backLabel="Back to Lists"
         title={
-          folded ? (
-            <p className="t-head m-0 truncate text-center text-ink">
-              {data.name}
+          <div className="flex min-w-0 flex-col gap-1">
+            {/* B05: the target of TierListCard's title morph (H-7). */}
+            <MorphTitle>
+              <h1
+                ref={titleRef}
+                className="t-large m-0 min-w-0 break-words text-ink"
+              >
+                {data.name}
+              </h1>
+            </MorphTitle>
+            <p className="t-cap tabular m-0 text-ink-2">
+              {privacyWord}
+              {data.itemCount > 0 &&
+                ` · ${data.itemCount} ${noun(data.itemCount)}`}
             </p>
-          ) : undefined
+          </div>
         }
-        actions={[
-          {
-            label: "More for this list: map, share, details",
-            icon: More,
-            onSelect: () => setMenuOpen(true),
-          },
-        ]}
+        actions={[moreAction]}
       />
-      <header className="flex flex-col gap-1">
-        {/* B05: the target of TierListCard's title morph (H-7). */}
-        <MorphTitle>
-          <h1
-            ref={titleRef}
-            className="t-large m-0 min-w-0 break-words text-ink"
-          >
-            {data.name}
-          </h1>
-        </MorphTitle>
-        <p className="t-cap tabular m-0 text-ink-2">
-          {privacyWord}
-          {data.itemCount > 0 && ` · ${data.itemCount} ${noun(data.itemCount)}`}
-        </p>
-      </header>
 
       {showSearch && (
         <div className="relative">
@@ -766,80 +814,6 @@ export function TierListViewPage({
             </fieldset>
           )}
           {board}
-          {/* LST-3: the thumb-zone dock, opaque: Filter, Near me, and the
-              one primary, Add. Edit order lives in Arrange (LST-26). */}
-          {!isEmpty && !isArranging && (
-            <ActionBar
-              id="list-actions"
-              role="toolbar"
-              aria-label="List actions"
-              // Three buttons in a 358 phone row: 16 px glyphs, tight
-              // padding, and Add takes what is left; opaque, so rows never show
-              // through it (LST-3).
-              className="gap-1.5 bg-background! p-1.5 [&>[data-slot=button]]:gap-1.5 [&>[data-slot=button]]:px-3"
-            >
-              <Button
-                variant="outline"
-                aria-label={filters > 0 ? `Filter, ${filters} on` : "Filter"}
-                aria-pressed={filters > 0}
-                className={cn(
-                  "flex-none!",
-                  filters > 0 && "border-ink bg-sel text-ink",
-                )}
-                onClick={() => {
-                  feedback("press");
-                  setFilterOpen(true);
-                }}
-              >
-                {filters === 0 && (
-                  <Filter
-                    aria-hidden
-                    strokeWidth={ICON_STROKE}
-                    className="size-4"
-                  />
-                )}
-                Filter
-                {filters > 0 && (
-                  <span className="tabular text-ink-2">{filters}</span>
-                )}
-              </Button>
-              {isPlaceList && (
-                <Button
-                  variant="outline"
-                  aria-pressed={order === "near"}
-                  aria-label={
-                    origin === null
-                      ? "Near me: asks for your location"
-                      : order === "near"
-                        ? "Near me: on"
-                        : "Near me"
-                  }
-                  className={cn(
-                    "flex-none!",
-                    order === "near" && "border-ink bg-sel text-ink",
-                  )}
-                  onClick={toggleNear}
-                >
-                  <MyLocation
-                    aria-hidden
-                    strokeWidth={ICON_STROKE}
-                    className="size-4"
-                  />
-                  Near me
-                </Button>
-              )}
-              {canArrange && (
-                <Button className="min-w-0 flex-1!" onClick={openAdd}>
-                  <Add
-                    aria-hidden
-                    strokeWidth={ICON_STROKE}
-                    className="size-4"
-                  />
-                  Add a {noun(1)}
-                </Button>
-              )}
-            </ActionBar>
-          )}
         </TabsContent>
         <TabsContent value="insights">
           <TierListInsightsPanel
@@ -859,6 +833,80 @@ export function TierListViewPage({
           />
         </TabsContent>
       </Tabs>
+
+      {/* LST-3: the thumb-zone dock, opaque: Filter, Near me, and the
+          one primary, Add. Edit order lives in Arrange (LST-26). A bar of
+          its own at the foot of the page, flush on the tab bar (FI3-20b),
+          even when a filter leaves nothing above it (FI3-8). */}
+      {tab === "rankings" && !isEmpty && !isArranging && (
+        <ActionBar
+          id="list-actions"
+          role="toolbar"
+          aria-label="List actions"
+          // Three buttons in a 358 phone row: 16 px glyphs, tight
+          // padding, and Add takes what is left; opaque, so rows never show
+          // through it (LST-3). Sticky past the scroller's 16 px padding
+          // (-bottom-4, -mb-4) and out to its edges, with a hairline top.
+          className="sticky -bottom-4 -mx-4 -mb-4 mt-auto w-auto max-w-none gap-1.5 rounded-none border-rule border-t bg-background! px-4 py-1.5 [&>[data-slot=button]]:gap-1.5 [&>[data-slot=button]]:px-3"
+        >
+          <Button
+            variant="outline"
+            aria-label={filters > 0 ? `Filter, ${filters} on` : "Filter"}
+            aria-pressed={filters > 0}
+            className={cn(
+              "flex-none!",
+              filters > 0 && "border-ink bg-sel text-ink",
+            )}
+            onClick={() => {
+              feedback("press");
+              setFilterOpen(true);
+            }}
+          >
+            {filters === 0 && (
+              <Filter
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4"
+              />
+            )}
+            Filter
+            {filters > 0 && (
+              <span className="tabular text-ink-2">{filters}</span>
+            )}
+          </Button>
+          {isPlaceList && (
+            <Button
+              variant="outline"
+              aria-pressed={order === "near"}
+              aria-label={
+                origin === null
+                  ? "Near me: asks for your location"
+                  : order === "near"
+                    ? "Near me: on"
+                    : "Near me"
+              }
+              className={cn(
+                "flex-none!",
+                order === "near" && "border-ink bg-sel text-ink",
+              )}
+              onClick={toggleNear}
+            >
+              <MyLocation
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4"
+              />
+              Near me
+            </Button>
+          )}
+          {canArrange && (
+            <Button className="min-w-0 flex-1!" onClick={openAdd}>
+              <Add aria-hidden strokeWidth={ICON_STROKE} className="size-4" />
+              Add a {noun(1)}
+            </Button>
+          )}
+        </ActionBar>
+      )}
 
       {/* LST-1 / LST-38: the list's own acts, in its "⋯" sheet. */}
       <BottomSheet
