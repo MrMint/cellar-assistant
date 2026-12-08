@@ -7,7 +7,7 @@ const ROWS = ["w-[64%]", "w-[52%]", "w-[70%]", "w-[58%]", "w-[46%]"];
 export default function DrinkSoonLoading() {
   return (
     <LoadingShell label="drink soon" className="flex flex-col gap-4">
-      <p className="t-title m-0 text-ink">Drink soon</p>
+      <p className="t-screen m-0 text-ink">Drink soon</p>
       <ShellBlocks className="flex flex-col overflow-hidden rounded-lg bg-card">
         {ROWS.map((width) => (
           <div
