@@ -103,15 +103,43 @@ describe("a mark's picture (PLC-6, WALK-28, RA-9)", () => {
     assert.deepEqual(name({ id: "c", count: 7 }), {
       kind: "cluster",
       band: null,
+      count: 7,
     });
     assert.deepEqual(name({ id: "c", count: 7, band: 5 }), {
       kind: "cluster",
       band: 5,
+      count: 7,
     });
-    assert.equal(
-      evaluate(cluster.layout?.["text-field"], { id: "c", count: 7 }),
-      "7",
+  });
+
+  test("a cluster's count is in its disc, so touching discs never mix digits (F-144's '83')", () => {
+    const cluster = layers().clusters;
+    const sprite = String(
+      evaluate(cluster.layout?.["icon-image"], { id: "c", count: 28 }),
     );
+    const other = String(
+      evaluate(cluster.layout?.["icon-image"], { id: "d", count: 3 }),
+    );
+    assert.notEqual(sprite, other);
+    // The text beside it is the name label, never the bare count.
+    assert.equal(
+      String(evaluate(cluster.layout?.["text-field"], { id: "c", count: 28 })),
+      "",
+    );
+  });
+
+  test("a cluster is named for its best place, its rank and how many more (F-144)", () => {
+    const label = (props: Props) =>
+      String(evaluate(layers().clusters.layout?.["text-field"], props));
+    assert.equal(
+      label({ id: "c", count: 13, name: "Saint Agnes", rank: 2, band: 5 }),
+      "Saint Agnes\n#2 · +12 more",
+    );
+    assert.equal(
+      label({ id: "c", count: 9, name: "Corkscrew" }),
+      "Corkscrew\n+8 more",
+    );
+    assert.equal(layers().clusters.layout?.["text-optional"], true);
   });
 });
 
