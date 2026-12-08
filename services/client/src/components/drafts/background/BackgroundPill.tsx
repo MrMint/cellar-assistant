@@ -12,6 +12,12 @@ import { backgroundJobs, pillLine } from "./jobs";
 
 export type BackgroundPillProps = {
   className?: string;
+  /**
+   * ADD-20: count only work started at or after this time (ms). The camera
+   * passes the moment it opened, so a read from an earlier visit is never
+   * shown as news on a camera where nothing has been shot.
+   */
+  since?: number;
 };
 
 const NO_JOBS = () => null;
@@ -32,7 +38,7 @@ const photoOf = (job: AiJob): string | undefined =>
  * jobs are `me.aiJobs` from the shell's watcher; mounting kicks one poll so
  * a read the camera just left running shows at once.
  */
-export function BackgroundPill({ className }: BackgroundPillProps) {
+export function BackgroundPill({ className, since }: BackgroundPillProps) {
   const all = useSyncExternalStore(
     aiJobStore.subscribe,
     aiJobStore.getSnapshot,
@@ -54,8 +60,8 @@ export function BackgroundPill({ className }: BackgroundPillProps) {
   }, []);
 
   const jobs = useMemo(
-    () => backgroundJobs(all, dismissed, now),
-    [all, dismissed, now],
+    () => backgroundJobs(all, dismissed, now, since),
+    [all, dismissed, now, since],
   );
   const line = pillLine(jobs);
   if (line === null && !open) return null;

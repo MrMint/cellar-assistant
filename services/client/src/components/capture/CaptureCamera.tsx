@@ -8,16 +8,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { IconButton } from "@/components/app/IconButton";
+import { createPortal } from "react-dom";
 import {
+  AI,
   Barcode as BarcodeGlyph,
   Camera as CameraGlyph,
+  CameraOff,
   Check,
+  Flashlight,
   Idea,
   PhotoLibrary,
 } from "@/components/app/icons";
 import { BackgroundPill } from "@/components/drafts/background/BackgroundPill";
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useAutoShutter } from "@/hooks/useAutoShutter";
@@ -38,6 +40,16 @@ import { readCapturePrefs } from "@/lib/capture/capture-prefs";
 import { feedback } from "@/lib/feedback";
 import { focusRing, gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { CameraHelpSheet } from "./add/CameraHelpSheet";
+import {
+  failureWords,
+  firstAskWords,
+  type NoFeedAction,
+  type NoFeedWords,
+} from "./add/camera-words";
+import { DockSlot } from "./add/DockSlot";
+import { NoFeedFrame, type NoFeedFrameProps } from "./add/NoFeedFrame";
+import { CaptureScope } from "./CaptureChrome";
 import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
 
 /**
@@ -57,6 +69,13 @@ export const CAPTURE_STREAM_CONSTRAINTS = {
   },
 } as const satisfies MediaStreamConstraints;
 
+/**
+ * A job's start is the server's clock and the camera's opening is the
+ * phone's: a read this camera started is never dropped for a few seconds'
+ * skew.
+ */
+const CLOCK_SLACK_MS = 10_000;
+
 /** How often the live barcode reader looks at the frame (ms). */
 const BARCODE_INTERVAL_MS = 250;
 
@@ -75,16 +94,41 @@ export type CaptureCameraProps = {
   /** Overlaid at the top of the picture, under the barcode chip. */
   overlay?: ReactNode;
   /**
-   * Capture-Camera 01: the mode row (Bottle · Menu · Recipe) under the
-   * picture. "Light" sits at its end when the camera has a torch. A mode
-   * change remounts the camera; inside a `CameraStreamPool` the stream, and
-   * the light, carry over.
+   * On the picture's bottom edge, above the modes: an opaque card that
+   * asks something (the menu's place card, ADD-31). Not on a no-feed page.
+   */
+  footer?: ReactNode;
+  /**
+   * Capture-Camera 01: the mode row (Label · Menu · Recipe) under the
+   * picture, above the shoot row. A mode change remounts the camera; inside
+   * a `CameraStreamPool` the stream, and the light, carry over.
    */
   modeRow?: ReactNode;
-  /** Left of the shutter: "Type it" (the typed entry). */
+  /**
+   * The shoot row's second slot, left of the shutter: `Type it` (a
+   * `DockSlot`), or `Paste it` in recipe mode. The first is `Photos`.
+   */
   leftAction?: ReactNode;
-  /** Right of the shutter, in place of the library: the tray's "Done". */
+  /** The shoot row's last slot, right of the shutter: `Done`, or `Send`. */
   rightAction?: ReactNode;
+  /** `Photos`, the shoot row's first slot. Off where nothing reads a photo. */
+  library?: boolean;
+  /**
+   * `first-ask`'s `Not now`: on without the camera (the board's door is the
+   * typed draft). Omitted, the first ask has only `Allow camera`.
+   */
+  onNotNow?: () => void;
+  /**
+   * A page that cannot use the camera at all (`menu-no-reading`,
+   * `recipe-no-reading`): drawn in the viewfinder's place, with the dock
+   * and a dimmed shutter, and the camera is never asked for.
+   */
+  unavailable?: Omit<NoFeedFrameProps, "role" | "slot">;
+  /**
+   * ADD-60: the pill over the picture when the read behind the shutter is
+   * not set up ("Label reading isn’t set up"). The shutter still works.
+   */
+  readingOff?: string;
   /** CC-1: the shutter dims while a card over the camera asks something. */
   dimShutter?: boolean;
   /**
@@ -92,7 +136,10 @@ export type CaptureCameraProps = {
    * "tilt the page").
    */
   subject?: "bottle" | "page";
-  /** Mount K2's background-work pill in the viewfinder (L50). */
+  /**
+   * Mount K2's background-work pill in the viewfinder (L50), counting only
+   * work started while this camera is open (ADD-20: never a stale read).
+   */
   showBackground?: boolean;
   className?: string;
 };
@@ -111,18 +158,32 @@ export function CaptureCamera({
   barcode,
   shutterLabel = "Take photo",
   overlay,
+  footer,
   modeRow,
   leftAction,
   rightAction,
   dimShutter = false,
   subject = "bottle",
   showBackground = false,
+  library = true,
+  onNotNow,
+  unavailable,
+  readingOff,
   className,
 }: CaptureCameraProps) {
   // The first time, the app says what the camera is for before the
   // browser asks (`lib/camera/camera-permission.ts`).
   const consent = useCameraConsent();
-  const camera = useCameraStatus(undefined, consent.state !== "go");
+  const off = unavailable !== undefined;
+  const camera = useCameraStatus(undefined, consent.state !== "go" || off);
+  // ADD-20: the background pill counts what this camera started.
+  const [openedAt] = useState(() => Date.now());
+  const [helpOpen, setHelpOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [lightSlot, setLightSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setLightSlot(findLightSlot(rootRef.current));
+  }, []);
   const reduceMotion = useReducedMotion();
   const libraryRef = useRef<HTMLInputElement | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
@@ -177,10 +238,10 @@ export function CaptureCamera({
 
   const consented = consent.state === "go";
   useEffect(() => {
-    if (!isSupported || !consented) return;
+    if (!isSupported || !consented || off) return;
     void startScanning();
     return () => stopScanning();
-  }, [isSupported, consented, startScanning, stopScanning]);
+  }, [isSupported, consented, off, startScanning, stopScanning]);
 
   const { onError, onStream, retry } = camera;
   useEffect(() => {
@@ -363,15 +424,55 @@ export function CaptureCamera({
   const glassChip =
     "inline-flex h-7 items-center gap-1.5 rounded-full bg-glass px-3 t-cap font-semibold text-on-glass";
 
+  // A no-feed page (Capture-Camera § Theme): the first ask, a camera that
+  // failed, or a mode whose reading is not set up.
+  const asking = consent.state === "ask" && failed === null && !off;
+  const words: NoFeedWords | null = off
+    ? null
+    : failed !== null
+      ? failureWords(failed.reason)
+      : asking
+        ? firstAskWords(subject, onNotNow !== undefined)
+        : null;
+  const act: Record<NoFeedAction, () => void> = {
+    allow: () => consent.accept(),
+    library: () => openLibrary(),
+    retry: () => handleRetry(),
+    help: () => setHelpOpen(true),
+    skip: () => onNotNow?.(),
+  };
+  const shutterOff = !live || dimShutter || off;
+
+  const light =
+    torchSupported && failed === null && !off ? (
+      <button
+        type="button"
+        aria-pressed={torchEnabled}
+        onClick={() => {
+          feedback("toggle");
+          toggleTorch();
+        }}
+        className={cn(
+          "flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
+          torchEnabled && "bg-sel",
+          tooDark && "outline-1 outline-act-ink motion-safe:animate-pulse",
+        )}
+      >
+        <Flashlight
+          aria-hidden
+          className={cn("size-4", torchEnabled && "fill-current")}
+        />
+        <span className="t-micro">Light</span>
+      </button>
+    ) : null;
+
   return (
-    // The camera is one dark place in both themes (LIGHT-capture ruling 1):
-    // `.keep-dark` puts the dark tokens on everything inside it.
-    <div
-      data-slot="capture-camera"
-      className={cn(
-        "keep-dark flex flex-col bg-background text-ink",
-        className,
-      )}
+    // The camera is one dark place while it has a picture, and follows the
+    // theme on a no-feed page (Capture-Camera § Theme): `CaptureScope`.
+    <CaptureScope
+      ref={rootRef}
+      slot="capture-camera"
+      className={cn("flex flex-col", className)}
     >
       <input
         ref={libraryRef}
@@ -382,83 +483,66 @@ export function CaptureCamera({
       />
       <div
         data-slot="viewfinder"
-        className="relative aspect-[3/4] max-h-[64dvh] w-full overflow-hidden bg-raised md:rounded-lg"
+        className={cn(
+          "relative aspect-[3/4] max-h-[64dvh] w-full overflow-hidden md:rounded-lg",
+          words === null && !off && "bg-raised",
+        )}
       >
-        <video
-          ref={videoRef}
-          onLoadedData={() => {
-            setVideoReady(true);
-            onStream();
-            consent.seen();
-          }}
-          autoPlay
-          playsInline
-          muted
-          aria-hidden
-          className="absolute inset-0 size-full object-cover"
-        />
+        {!off && (
+          <video
+            ref={videoRef}
+            onLoadedData={() => {
+              setVideoReady(true);
+              onStream();
+              consent.seen();
+            }}
+            autoPlay
+            playsInline
+            muted
+            aria-hidden
+            className="absolute inset-0 size-full object-cover"
+          />
+        )}
 
-        {consent.state === "ask" && failed === null && (
-          <div
-            data-slot="camera-explain"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-raised p-6 text-center"
-          >
-            <CameraGlyph aria-hidden className="size-8 text-ink-2" />
-            <div className="flex flex-col gap-2">
-              <p className="t-head text-ink">
-                The camera reads labels, barcodes and menus
-              </p>
-              <p className="t-body text-ink-2">
-                No photo leaves your phone until you press the shutter. Your
-                browser asks for the camera next.
-              </p>
-            </div>
-            <div className="flex flex-row flex-wrap justify-center gap-2">
-              <Button
-                onClick={() => {
-                  feedback("primary");
-                  consent.accept();
-                }}
-              >
-                Turn on the camera
-              </Button>
-              <Button variant="outline" onClick={openLibrary}>
-                <PhotoLibrary aria-hidden />
-                Choose a photo
-              </Button>
-            </div>
+        {unavailable !== undefined && (
+          <div className="absolute inset-0 z-10">
+            <NoFeedFrame {...unavailable} slot="reading-off" />
           </div>
         )}
 
-        {!videoReady && failed === null && consent.state !== "ask" && (
+        {words !== null && (
+          <div className="absolute inset-0 z-10 bg-background">
+            <NoFeedFrame
+              role={asking ? "group" : "alert"}
+              slot={asking ? "camera-explain" : "camera-failed"}
+              glyph={words.glyph === "camera" ? <CameraGlyph /> : <CameraOff />}
+              title={words.title}
+              body={words.body}
+              main={{
+                word: words.main.word,
+                look: words.main.look,
+                onClick: act[words.main.does],
+              }}
+              second={
+                words.second === undefined
+                  ? undefined
+                  : {
+                      word: words.second.word,
+                      onClick: act[words.second.does],
+                    }
+              }
+            />
+          </div>
+        )}
+
+        {!videoReady && words === null && !off && consent.state !== "ask" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
             <Spinner
               role="progressbar"
               aria-label="Starting the camera"
-              className="size-8 text-ink-2"
+              className="size-6 text-ink-2"
             />
             <p className="t-cap text-ink-2">Starting the camera</p>
-          </div>
-        )}
-
-        {failed !== null && (
-          <div
-            role="alert"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-raised p-6 text-center"
-          >
-            <p className="t-head text-ink">{failed.message}</p>
-            {libraryError !== null && (
-              <p className="t-cap text-danger">{libraryError}</p>
-            )}
-            <div className="flex flex-row flex-wrap justify-center gap-2">
-              <Button onClick={openLibrary}>
-                <PhotoLibrary aria-hidden />
-                Choose a photo
-              </Button>
-              <Button variant="outline" onClick={handleRetry}>
-                Try again
-              </Button>
-            </div>
           </div>
         )}
 
@@ -533,6 +617,16 @@ export function CaptureCamera({
               <span className="absolute right-0 bottom-0 size-7 rounded-br-md border-on-glass border-r-[3px] border-b-[3px]" />
             </div>
             <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-2 p-3">
+              {readingOff !== undefined && (
+                <p
+                  role="status"
+                  data-slot="reading-off-pill"
+                  className={cn(glassChip, "self-center")}
+                >
+                  <AI aria-hidden className="size-4" />
+                  {readingOff}
+                </p>
+              )}
               {(onBarcode !== undefined || barcode !== undefined) && (
                 <p role="status" className={glassChip}>
                   {barcode === undefined ? (
@@ -577,7 +671,7 @@ export function CaptureCamera({
 
         {showBackground && (
           <div className="absolute top-3 right-3 z-20">
-            <BackgroundPill />
+            <BackgroundPill since={openedAt - CLOCK_SLACK_MS} />
           </div>
         )}
 
@@ -589,79 +683,119 @@ export function CaptureCamera({
           />
         )}
 
-        {libraryError !== null && failed === null && (
+        {footer !== undefined && words === null && !off && (
+          <div
+            data-slot="viewfinder-footer"
+            className="absolute inset-x-3 bottom-3 z-20"
+          >
+            {footer}
+          </div>
+        )}
+
+        {light !== null && lightSlot === null && (
+          // No header slot to sit in (a camera in a sheet): top right.
+          <div className="absolute top-3 right-3 z-20 rounded-md bg-glass text-on-glass">
+            {light}
+          </div>
+        )}
+
+        {libraryError !== null && (
           <p
             role="alert"
-            className="absolute inset-x-3 bottom-3 rounded-md bg-glass p-2 text-center t-cap text-on-glass"
+            className="absolute inset-x-3 bottom-3 z-30 rounded-md bg-glass p-2 text-center t-cap text-on-glass"
           >
             {libraryError}
           </p>
         )}
       </div>
 
-      {(modeRow !== undefined || (torchSupported && failed === null)) && (
-        <div className="flex min-h-14 items-center gap-2 px-2 pt-2">
-          <div className="min-w-0 flex-1">{modeRow}</div>
-          {torchSupported && failed === null && (
-            <button
-              type="button"
-              aria-pressed={torchEnabled}
-              onClick={() => {
-                feedback("toggle");
-                toggleTorch();
-              }}
-              className={cn(
-                "flex h-11 min-w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-edge px-2 text-ink-2 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
-                torchEnabled && "border-edge-2 bg-sel text-ink",
-                tooDark && "border-act-ink text-ink motion-safe:animate-pulse",
-              )}
-            >
-              <Idea
-                aria-hidden
-                className={cn("size-4", torchEnabled && "fill-current")}
-              />
-              <span className="t-micro">Light</span>
-            </button>
-          )}
+      {footer !== undefined && words !== null && (
+        // No picture to sit on: the card follows the page, under it.
+        <div data-slot="viewfinder-footer" className="px-3 pt-2">
+          {footer}
         </div>
       )}
 
-      {/* "Type it" stays live in every camera state (Capture-Camera). */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center px-4 pt-3 pb-4">
-        <div className="flex justify-start">{leftAction}</div>
-        {failed !== null ? (
-          <div className="size-[76px]" />
-        ) : (
-          <button
-            type="button"
-            aria-label={shutterLabel}
-            onClick={() => shoot()}
-            disabled={!live}
-            data-slot="shutter"
-            className={cn(
-              "flex size-[76px] items-center justify-center rounded-full border-4 border-ink outline-none transition-[transform,opacity] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-95 disabled:opacity-40 motion-reduce:active:scale-100",
-              dimShutter && "opacity-40",
-            )}
-          >
-            <span className="size-[60px] rounded-full bg-act" />
-          </button>
-        )}
-        <div className="flex justify-end">
-          {rightAction}
-          {rightAction === undefined && failed === null && (
-            <IconButton
-              aria-label="Choose a photo"
+      {modeRow !== undefined && (
+        <div className="flex min-h-12 items-center justify-center px-2 pt-2">
+          {modeRow}
+        </div>
+      )}
+
+      {/* The shoot row (R8 §5): five fixed slots, Photos · Type it ·
+          shutter · (empty) · Done, so nothing moves between states. */}
+      <div
+        data-slot="shoot-row"
+        className="grid grid-cols-5 items-center justify-items-center px-2 pt-2 pb-4"
+      >
+        <div className="flex size-16 items-center justify-center">
+          {library && !off && (
+            <DockSlot
+              glyph={<PhotoLibrary />}
+              word="Photos"
+              label="Choose from your photos"
               onClick={openLibrary}
-              variant="ghost"
-              className="text-ink"
-            >
-              <PhotoLibrary />
-            </IconButton>
+            />
           )}
         </div>
+        <div className="flex min-h-16 items-center justify-center">
+          {leftAction}
+        </div>
+        <button
+          type="button"
+          aria-label={shutterLabel}
+          aria-disabled={shutterOff || undefined}
+          onClick={() => {
+            if (!shutterOff) shoot();
+          }}
+          data-slot="shutter"
+          data-off={shutterOff || undefined}
+          className={cn(
+            "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
+            // D15: a dimmed shutter is a raised disc in an ink-3 ring,
+            // never an opacity, and never the `disabled` attribute (RA-4).
+            shutterOff
+              ? "border-[3px] border-ink-3"
+              : "border-4 border-ink active:scale-95",
+          )}
+        >
+          <span
+            className={cn(
+              "size-[60px] rounded-full",
+              shutterOff ? "bg-raised" : "bg-act",
+            )}
+          />
+        </button>
+        <div className="size-16" />
+        <div className="flex min-h-16 items-center justify-center">
+          {rightAction}
+        </div>
       </div>
-    </div>
+
+      {light !== null && lightSlot !== null && createPortal(light, lightSlot)}
+      <CameraHelpSheet open={helpOpen} onOpenChange={setHelpOpen} />
+    </CaptureScope>
   );
+}
+
+/**
+ * The header's empty right slot (`CaptureHeader`), where `Light` sits: the
+ * nearest one around the camera, never past a dialog (a camera in a sheet
+ * keeps its light on the picture).
+ */
+function findLightSlot(from: HTMLElement | null): HTMLElement | null {
+  let node = from?.parentElement ?? null;
+  for (let depth = 0; node !== null && depth < 8; depth += 1) {
+    if (node.getAttribute("role") === "dialog" || node === document.body) {
+      return null;
+    }
+    const slot = node.querySelector<HTMLElement>(
+      '[data-slot="capture-light-slot"]',
+    );
+    if (slot !== null) return slot;
+    node = node.parentElement;
+  }
+  return null;
 }
 
 /**

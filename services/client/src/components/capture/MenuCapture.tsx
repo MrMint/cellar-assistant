@@ -2,22 +2,19 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "urql";
-import { EmptyState } from "@/components/app/EmptyState";
 import {
   AddPlace,
   Check,
   ErrorIcon,
+  LocationOff,
   Place,
-  Scan,
-  Search,
+  Restaurant,
 } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { usePlaceActions } from "@/components/map/actions";
-import { LocationPrePrompt } from "@/components/map/core/LocationPrePrompt";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
@@ -32,7 +29,11 @@ import { findPage, flattenPage } from "@/lib/capture/page-image";
 import type { Quad } from "@/lib/capture/page-quad";
 import { dataUrlToFile } from "@/lib/items/data-url";
 import { CaptureCamera } from "./CaptureCamera";
-import { CaptureHeader, CapturePhotoPreview } from "./CaptureChrome";
+import {
+  CaptureHeader,
+  CapturePhotoPreview,
+  CaptureScope,
+} from "./CaptureChrome";
 import { type CreatedPlace, NewPlaceSheet } from "./NewPlaceSheet";
 import { nearbyWithCreated, offerNewPlace } from "./new-place";
 import { PageFrame } from "./PageFrame";
@@ -40,11 +41,10 @@ import { PlacePickerSheet } from "./place/PlacePickerSheet";
 import { CaptureNearbyPlacesQuery } from "./queries";
 
 /**
- * D14's one line for the scanner, said by `LocationPrePrompt` before the
- * browser asks: why a menu wants the position.
+ * D14's one line for the scanner, said on the place card before the
+ * browser asks: why a menu wants the position (the board's words).
  */
-export const MENU_LOCATION_PRE_PROMPT_COPY =
-  "Use your location to find the place this menu is from.";
+export const MENU_LOCATION_PRE_PROMPT_COPY = "Your location finds the place.";
 
 /** How many nearby places the question and the picker look at. */
 const NEARBY_LIMIT = 8;
@@ -64,6 +64,11 @@ export type MenuCaptureProps = {
   modeRow?: ReactNode;
   /** A photo carried in (a label read that said "menu"): no new shot. */
   initialPhoto?: string;
+  /**
+   * `menu-no-reading`'s `Add an item`: over to the label mode. Omitted, it
+   * opens `/add` on that mode afresh.
+   */
+  onAddItem?: () => void;
 };
 
 /**
@@ -89,6 +94,7 @@ export function MenuCapture({
   leading,
   modeRow,
   initialPhoto,
+  onAddItem,
 }: MenuCaptureProps) {
   const navigate = useNavigate();
   const capabilities = useAiCapabilities();
@@ -278,20 +284,55 @@ export function MenuCapture({
   }, []);
 
   if (!isOffered(capabilities, "menuScan")) {
+    // `menu-no-reading` (ADD-35): the kit's frame in the viewfinder's
+    // place, the dock kept, the camera never asked for.
     return (
-      <div className="flex flex-col gap-4">
+      <CaptureScope className="-mx-4 flex flex-col gap-2 px-4 pb-3">
         <CaptureHeader leading={leading} title="Scan a menu" />
-        {modeRow}
-        <EmptyState
-          illustration={<Scan aria-hidden className="size-10" />}
-          title="Menus can't be read here."
-          description="This server has no AI to read a menu with. You can still add bottles and places."
+        <CaptureCamera
+          onCapture={() => {}}
+          shutterLabel="Shoot this page"
+          modeRow={modeRow}
+          subject="page"
+          library={false}
+          unavailable={{
+            glyph: <Restaurant />,
+            title: "Menu reading isn’t set up",
+            body: "Labels and places still work.",
+            main: {
+              word: "Add an item",
+              look: "solid",
+              onClick: () => {
+                if (onAddItem !== undefined) onAddItem();
+                else window.location.assign("/add?mode=bottle");
+              },
+            },
+          }}
         />
-      </div>
+      </CaptureScope>
     );
   }
 
   const busy = sending.kind === "sending";
+
+  const placeCard = (
+    <PlaceCard
+      chosen={chosen}
+      nearest={declined ? null : nearest}
+      declined={declined && nearest !== null}
+      geo={geo}
+      searching={location !== null && nearbyFetching}
+      disabled={busy}
+      onConfirm={choose}
+      onDecline={() => {
+        setDeclined(true);
+        setPicking(true);
+      }}
+      onPick={() => setPicking(true)}
+      onAdd={offerAdd ? () => setAdding(true) : undefined}
+    />
+  );
+  const live = photo === null && framing === null && finding === null;
 
   return (
     <div data-slot="menu-capture" className="flex flex-col gap-3">
@@ -320,17 +361,19 @@ export function MenuCapture({
           />
         </>
       ) : photo === null ? (
-        // Capture-Camera: the camera stays dark in both themes.
-        <div className="keep-dark -mx-4 flex flex-col gap-2 bg-background px-4 pb-3 text-ink">
+        // Capture-Camera: dark while it has a picture (`CaptureScope`).
+        <CaptureScope className="-mx-4 flex flex-col gap-2 px-4 pb-3">
           <CaptureHeader leading={leading} title="Scan a menu" />
           <CaptureCamera
             onCapture={onShutter}
-            shutterLabel="Photograph the menu"
+            shutterLabel="Shoot this page"
             modeRow={modeRow}
             subject="page"
             showBackground
+            // ADD-31: the place card sits on the picture, above the modes.
+            footer={placeCard}
           />
-        </div>
+        </CaptureScope>
       ) : (
         <>
           <CaptureHeader leading={leading} title="Scan a menu" />
@@ -345,6 +388,33 @@ export function MenuCapture({
                 <Spinner aria-hidden className="size-4" />
                 Sending the menu…
               </p>
+            ) : sending.kind === "failed" ? (
+              // ADD-33 (`menu-not-sent`): the strip says it, with a retry.
+              <div
+                role="alert"
+                data-slot="menu-not-sent"
+                className="keep-dark flex w-full flex-col gap-3 rounded-lg bg-card p-3 text-left text-ink"
+              >
+                <p className="flex items-start gap-2 t-body">
+                  <ErrorIcon
+                    aria-hidden
+                    className="mt-0.5 size-4 shrink-0 text-danger"
+                  />
+                  <span className="flex flex-col">
+                    The menu wasn&rsquo;t sent
+                    <span className="t-cap text-ink-2">{sending.reason}</span>
+                  </span>
+                </p>
+                {chosen !== null && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => void send(photo, chosen)}
+                  >
+                    Try again
+                  </Button>
+                )}
+              </div>
             ) : chosen === null ? (
               <p className="t-cap">
                 Where&rsquo;s this menu from? It&rsquo;s read as soon as you
@@ -357,45 +427,7 @@ export function MenuCapture({
         </>
       )}
 
-      <PlaceCard
-        chosen={chosen}
-        nearest={declined ? null : nearest}
-        declined={declined && nearest !== null}
-        geo={geo}
-        searching={location !== null && nearbyFetching}
-        disabled={busy}
-        onConfirm={choose}
-        onDecline={() => {
-          setDeclined(true);
-          setPicking(true);
-        }}
-        onPick={() => setPicking(true)}
-        onAdd={offerAdd ? () => setAdding(true) : undefined}
-      />
-
-      {sending.kind === "failed" && (
-        <Alert variant="destructive" className="border-danger/60">
-          <ErrorIcon aria-hidden />
-          <AlertDescription className="gap-2 text-danger">
-            <p>{sending.reason}</p>
-            {photo !== null && chosen !== null && (
-              <Button
-                variant="secondary"
-                onClick={() => void send(photo, chosen)}
-              >
-                Try again
-              </Button>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {photo === null && framing === null && finding === null && (
-        <p className="text-center t-cap text-ink-2">
-          Get the whole drinks list in. Each line is read and matched to the
-          catalog.
-        </p>
-      )}
+      {!live && sending.kind !== "failed" && placeCard}
 
       <PlacePickerSheet
         open={picking}
@@ -466,18 +498,20 @@ function PlaceCard({
   /** L10: no place within 50 m — add it here. */
   onAdd?: () => void;
 }) {
-  const shell = (body: ReactNode, actions?: ReactNode) => (
+  const shell = (body: ReactNode, actions?: ReactNode, glyph?: ReactNode) => (
     <section
       aria-label="Where this menu is from"
       data-slot="menu-place"
       className="flex flex-col gap-3 rounded-lg bg-card p-4"
     >
       <div className="flex items-start gap-3">
-        <Place
-          aria-hidden
-          className="mt-0.5 size-5 shrink-0 text-ink-2"
-          strokeWidth={1.75}
-        />
+        {glyph ?? (
+          <Place
+            aria-hidden
+            className="mt-0.5 size-5 shrink-0 text-ink-2"
+            strokeWidth={1.75}
+          />
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">{body}</div>
       </div>
       {actions !== undefined && (
@@ -495,12 +529,14 @@ function PlaceCard({
         </p>
         <p className="t-cap">The menu is filed here.</p>
       </>,
-      <Button variant="ghost" size="sm" onClick={onPick} disabled={disabled}>
+      <Button variant="outline" size="sm" onClick={onPick} disabled={disabled}>
         Change
       </Button>,
     );
   }
 
+  // The shutter is the screen's one solid (ADD-31): every button on the
+  // card is an outline.
   if (nearest !== null) {
     return shell(
       <>
@@ -516,14 +552,15 @@ function PlaceCard({
       </>,
       <>
         <Button
+          variant="outline"
           className="flex-1"
           onClick={() => onConfirm(nearest)}
           disabled={disabled}
         >
-          Yes, I&rsquo;m here
+          I&rsquo;m here
         </Button>
         <Button
-          variant="secondary"
+          variant="outline"
           className="flex-1"
           onClick={onDecline}
           disabled={disabled}
@@ -534,33 +571,36 @@ function PlaceCard({
     );
   }
 
-  const pick = (
-    <Button variant="secondary" onClick={onPick} disabled={disabled}>
-      <Search aria-hidden />
-      Pick the place
+  const pick = (word: string) => (
+    <Button
+      variant="outline"
+      className="flex-1"
+      onClick={onPick}
+      disabled={disabled}
+    >
+      {word}
     </Button>
   );
 
-  // D14: our one line first (`LocationPrePrompt`, the map's own, L10); the
-  // browser's prompt only from its Continue. Not gated on the map's "Not
-  // now": that dismissed the map's banner, and this card is a different
-  // question with its own way past it (Pick the place).
+  // D14: our one line first (the board's "Where's this menu from?"); the
+  // browser's prompt only from `Use location`. `Pick it` is the way past it.
   if (geo.permission === "prompt" && !geo.requested) {
-    return (
-      <section
-        aria-label="Where this menu is from"
-        data-slot="menu-place"
-        className="flex flex-col"
-      >
-        <LocationPrePrompt
-          copy={MENU_LOCATION_PRE_PROMPT_COPY}
-          continueLabel="Use my location"
-          dismissLabel="Pick the place"
-          onContinue={geo.request}
-          onDismiss={onPick}
+    return shell(
+      <>
+        <p className="t-head text-ink">Where&rsquo;s this menu from?</p>
+        <p className="t-cap">{MENU_LOCATION_PRE_PROMPT_COPY}</p>
+      </>,
+      <>
+        {pick("Pick it")}
+        <Button
+          variant="outline"
+          className="flex-1"
+          onClick={geo.request}
           disabled={disabled}
-        />
-      </section>
+        >
+          Use location
+        </Button>
+      </>,
     );
   }
 
@@ -574,9 +614,25 @@ function PlaceCard({
     return shell(
       <p role="status" className="t-cap flex items-center gap-2 text-ink-2">
         <Spinner aria-hidden className="size-4" />
-        Finding where you are…
+        Finding the place
       </p>,
-      pick,
+      pick("Pick the place"),
+    );
+  }
+
+  // `menu-location-off`: no position to go on.
+  if (geo.location === null) {
+    return shell(
+      <>
+        <p className="t-head text-ink">Location is off</p>
+        <p className="t-cap">Pick where this menu is from.</p>
+      </>,
+      pick("Pick the place"),
+      <LocationOff
+        aria-hidden
+        className="mt-0.5 size-5 shrink-0 text-ink-2"
+        strokeWidth={1.75}
+      />,
     );
   }
 
@@ -584,23 +640,24 @@ function PlaceCard({
     <>
       <p className="t-head text-ink">Which place is this menu from?</p>
       <p className="t-cap">
-        {geo.location === null
-          ? "Pick it, and the menu is filed there."
-          : declined
-            ? "Pick it, or add it if it isn't listed."
-            : "No place we know is right here. Pick it, or add it."}
+        {declined
+          ? "Pick it, or add it if it isn't listed."
+          : "No place we know is right here. Pick it, or add it."}
       </p>
     </>,
-    onAdd === undefined ? (
-      pick
-    ) : (
-      <>
-        <Button onClick={onAdd} disabled={disabled}>
+    <>
+      {onAdd !== undefined && (
+        <Button
+          variant="outline"
+          className="flex-1"
+          onClick={onAdd}
+          disabled={disabled}
+        >
           <AddPlace aria-hidden />
           Add this place
         </Button>
-        {pick}
-      </>
-    ),
+      )}
+      {pick("Pick the place")}
+    </>,
   );
 }
