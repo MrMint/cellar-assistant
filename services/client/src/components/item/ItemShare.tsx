@@ -26,6 +26,14 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { useShareLink } from "@/lib/share/use-share-link";
 import { cn } from "@/lib/utils";
+import {
+  formatBeerStyle,
+  formatCountry,
+  formatEnum,
+  formatSpiritType,
+  formatWineStyle,
+  formatWineVariety,
+} from "@/utilities/formatters";
 import { displayItemName } from "@/utilities/smart-title-case";
 import { itemShareUrl } from "./adapter";
 import { shownBrandOf } from "./shown-brand";
@@ -84,16 +92,28 @@ export const shareFacts = (
       ? value.trim()
       : null;
   };
-  const kind =
-    text("variety") ??
-    text("wineStyle") ??
-    text("beerStyle") ??
-    text("spiritType") ??
+  // Reference values arrive as enums (`ZINFANDEL`, `UNITED_STATES`): read
+  // them the way the item page does.
+  const variety = text("variety");
+  const wineStyle = text("wineStyle");
+  const beerStyle = text("beerStyle");
+  const spiritType = text("spiritType");
+  const other =
     text("spiritStyle") ??
     text("sakeType") ??
     text("roastLevel") ??
     text("category");
-  return [kind, country?.trim() || null]
+  const kind =
+    (variety && formatWineVariety(variety)) ??
+    (wineStyle && formatWineStyle(wineStyle)) ??
+    (beerStyle && formatBeerStyle(beerStyle)) ??
+    (spiritType && formatSpiritType(spiritType)) ??
+    (other && formatEnum(other)) ??
+    null;
+  const place = country?.trim()
+    ? (formatCountry(country.trim()) ?? null)
+    : null;
+  return [kind || null, place]
     .filter((part): part is string => part !== null)
     .join(" · ");
 };

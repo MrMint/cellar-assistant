@@ -112,6 +112,20 @@ describe("re-buy photo (L02)", () => {
   });
 });
 
+describe("Share card facts (ITM-35)", () => {
+  test("enum values read as words, never as raw keys", async () => {
+    const { shareFacts } = await import("./ItemShare");
+    const facts = shareFacts({ variety: "ZINFANDEL" }, "UNITED_STATES");
+    assert.equal(facts, "Zinfandel · United States");
+    assert.doesNotMatch(facts, /_|[A-Z]{3,}/);
+    assert.equal(shareFacts({}, null), "");
+    assert.equal(
+      shareFacts({ roastLevel: "MEDIUM_DARK" }, null),
+      "Medium Dark",
+    );
+  });
+});
+
 describe("Add to cellar sheet words (add-to-cellar.ts)", () => {
   test("the primary names the vintage, else the item's noun; busy reads Adding (ITM-15, ITM-18, D20)", async () => {
     const { addButtonLabel } = await import("./add-to-cellar");
