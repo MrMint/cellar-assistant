@@ -64,6 +64,19 @@ const AiCapabilitiesType = builder
         description:
           "Suggesting an item's missing details from its name (X19, text only).",
       }),
+      photoRouting: t.exposeBoolean("photoRouting", {
+        description:
+          "Sorting a captured photo into label, menu or recipe " +
+          "(`classifyCapturePhoto`).",
+      }),
+      flavourProfiles: t.exposeBoolean("flavourProfiles", {
+        description:
+          "An item's flavour profile (`Item.flavourProfile`) and your " +
+          "flavour lean (`TasteProfile.flavour`).",
+      }),
+      duplicateCheck: t.exposeBoolean("duplicateCheck", {
+        description: '"Is this already in your cellar?" when adding an item.',
+      }),
     }),
   });
 

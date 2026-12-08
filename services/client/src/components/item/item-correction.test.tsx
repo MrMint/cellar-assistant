@@ -64,6 +64,9 @@ const CAPABILITIES = {
   recipePhoto: true,
   tierListInsights: true,
   detailSuggestions: true,
+  photoRouting: false,
+  flavourProfiles: false,
+  duplicateCheck: false,
 };
 
 type Sent = { operationName?: string; variables: Record<string, unknown> };

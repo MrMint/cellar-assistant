@@ -17,6 +17,9 @@ export const AiCapabilitiesQuery = graphql(`
         recipePhoto
         tierListInsights
         detailSuggestions
+        photoRouting
+        flavourProfiles
+        duplicateCheck
       }
     }
   }
