@@ -109,6 +109,7 @@ const bottle = (i: number): Bottle => ({
   name: `Demo Ale ${i}`,
   maker: "Demo Brewing",
   year: null,
+  makerId: null,
   style: "Pale ale",
   photoUrl: null,
   photoPlaceholder: null,

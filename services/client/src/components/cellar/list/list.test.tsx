@@ -61,6 +61,7 @@ const bottle = (over: Partial<Bottle>): Bottle => {
     name: `Bottle ${n}`,
     maker: null,
     year: null,
+    makerId: null,
     style: null,
     photoUrl: null,
     photoPlaceholder: null,
@@ -85,6 +86,7 @@ const bottles = [
   bottle({
     name: "Copper Kettle Amber",
     maker: "Demo Brewing",
+    makerId: "m1",
     style: "Amber",
     rating: 4,
   }),
@@ -193,10 +195,19 @@ describe("the cellar list", () => {
     const html = render(<CellarList {...props()} />, "?sort=maker");
     const headers = [
       ...html.matchAll(
-        /data-slot="cellar-section-header"[^>]*><span[^>]*>([^<]+)</g,
+        /data-slot="cellar-section-header"[\s\S]*?<span class="t-title[^"]*">([^<]+)</g,
       ),
     ].map((m) => m[1]);
     assert.deepEqual(headers, ["Demo Brewing", "Others"]);
+    // CEL-28: the maker's head is a door to its page, and folds.
+    assert.match(
+      html,
+      /href="\/makers\/m1"[^>]*data-slot="cellar-section-door"|data-slot="cellar-section-door"[^>]*href="\/makers\/m1"/,
+    );
+    assert.match(html, /aria-expanded="true" aria-label="Hide Demo Brewing"/);
+    // CEL-30: Others draws no average (its one bottle is unrated anyway;
+    // the Demo Brewing average of 4.0 is the only one).
+    assert.equal([...html.matchAll(/your average/g)].length, 1);
   });
 
   test("rows view, and the Open filter from the URL", () => {

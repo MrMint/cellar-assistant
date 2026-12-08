@@ -74,6 +74,7 @@ const bottle: Bottle = {
   name: "Demo Ale",
   maker: null,
   year: null,
+  makerId: null,
   style: null,
   photoUrl: null,
   photoPlaceholder: null,

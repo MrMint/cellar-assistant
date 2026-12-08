@@ -32,6 +32,19 @@ const styleWords = (raw: string | null | undefined): string | null =>
     ? null
     : styleLabel(raw);
 
+/** The primary brand's id (or the first's), as `primaryBrandName` picks. */
+const primaryBrandId = (item: {
+  brands?: {
+    edges: readonly {
+      node: { isPrimary?: boolean | null; brand?: { id: string } | null };
+    }[];
+  } | null;
+}): string | null => {
+  const nodes = item.brands?.edges.map((edge) => edge.node) ?? [];
+  const chosen = nodes.find((node) => node.isPrimary === true) ?? nodes[0];
+  return chosen?.brand?.id ?? null;
+};
+
 /** A `CellarListGroup` node → one tile of the list. */
 export const listBottleFromNode = (
   cellarId: string,
@@ -50,6 +63,7 @@ export const listBottleFromNode = (
     type: cell.type,
     name: cell.item.name,
     maker: primaryBrandName(item) ?? null,
+    makerId: primaryBrandId(item),
     year: itemCardFromItem(item).vintage ?? null,
     style: styleWords(subtitleDescriptor(item)),
     photoUrl: cell.item.displayImageUrl ?? null,

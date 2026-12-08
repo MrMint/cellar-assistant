@@ -25,6 +25,8 @@ export type ListBottle = {
   type: ApiItemType;
   name: string;
   maker: string | null;
+  /** The maker's id, for the by-maker group's door to its page (CEL-28). */
+  makerId: string | null;
   /** "2016", "NV" for a non-vintage wine; null when it has none. */
   year: string | null;
   style: string | null;
@@ -152,6 +154,8 @@ export type ListSection = {
   count: number;
   /** The owner's average rating over the rated bottles in it. */
   average: number | null;
+  /** A maker group's door: the maker's page (CEL-28). */
+  href?: string;
   bottles: readonly ListBottle[];
 };
 
@@ -207,6 +211,7 @@ export const OTHERS = "Others";
 const groupBy = (
   bottles: readonly ListBottle[],
   keyOf: (bottle: ListBottle) => string | null,
+  doorOf?: (members: readonly ListBottle[]) => string | undefined,
 ): ListSection[] => {
   const groups = new Map<string, ListBottle[]>();
   const others: ListBottle[] = [];
@@ -236,6 +241,7 @@ const groupBy = (
       title,
       count: sorted.length,
       average: averageRating(sorted),
+      href: doorOf?.(sorted),
       bottles: sorted,
     });
   }
@@ -245,11 +251,28 @@ const groupBy = (
       key: "g:\0others",
       title: OTHERS,
       count: sorted.length,
-      average: averageRating(sorted),
+      // CEL-30: the board draws no average on Others.
+      average: null,
       bottles: sorted,
     });
   }
   return sections;
+};
+
+/**
+ * A name under its maker's head, without the maker (CEL-29): "Weingut
+ * Lindenhof Alte Reben" under "Weingut Lindenhof" reads "Alte Reben". A
+ * name that is the maker alone, or does not start with it, stays whole.
+ */
+export const withoutMaker = (name: string, maker: string): string => {
+  const head = maker.trim();
+  if (head === "" || name.length <= head.length) return name;
+  const start = name.slice(0, head.length);
+  const rest = name.slice(head.length);
+  if (collator.compare(start, head) !== 0 || !/^[\s,:–—-]/.test(rest))
+    return name;
+  const trimmed = rest.replace(/^[\s,:–—-]+/, "");
+  return trimmed === "" ? name : trimmed;
 };
 
 /**
@@ -261,7 +284,28 @@ export const arrange = (
   bottles: readonly ListBottle[],
   arrangement: Arrangement,
 ): ListSection[] => {
-  if (arrangement === "maker") return groupBy(bottles, (b) => b.maker);
+  if (arrangement === "maker") {
+    return groupBy(
+      bottles,
+      (b) => b.maker,
+      (members) => {
+        const id = members.find((b) => b.makerId !== null)?.makerId;
+        return id ? `/makers/${encodeURIComponent(id)}` : undefined;
+      },
+    ).map((section) =>
+      section.title === OTHERS
+        ? section
+        : {
+            ...section,
+            bottles: section.bottles
+              .map((b) => ({
+                ...b,
+                name: withoutMaker(b.name, section.title ?? ""),
+              }))
+              .sort(byName),
+          },
+    );
+  }
   if (arrangement === "style") return groupBy(bottles, (b) => b.style);
   if (bottles.length === 0) return [];
   const sorted = sortBottles(bottles, arrangement);

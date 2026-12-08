@@ -23,6 +23,7 @@ import {
   shelvesOf,
   sortBottles,
   stripCounts,
+  withoutMaker,
 } from "./model";
 
 let n = 0;
@@ -35,6 +36,7 @@ const bottle = (over: Partial<ListBottle>): ListBottle => {
     name: `Bottle ${n}`,
     maker: null,
     year: null,
+    makerId: null,
     style: null,
     photoUrl: null,
     photoPlaceholder: null,
@@ -242,5 +244,30 @@ describe("words", () => {
       shelfItemHref("/cellars/c1/wines/x", "c1", "a-z"),
       "/cellars/c1/wines/x?from=c1&sort=a-z",
     );
+  });
+
+  test("by maker: names lose the maker, Others has no average (CEL-29, CEL-30)", () => {
+    const a = bottle({
+      name: "Weingut Lindenhof Alte Reben",
+      maker: "Weingut Lindenhof",
+      makerId: "m9",
+      rating: 5,
+    });
+    const b = bottle({
+      name: "Kabinett trocken",
+      maker: "Weingut Lindenhof",
+      rating: 3,
+    });
+    const c = bottle({ name: "Solo", maker: "Lone Maker", rating: 4 });
+    const [lindenhof, others] = arrange([a, b, c], "maker");
+    assert.deepEqual(
+      lindenhof?.bottles.map((x) => x.name),
+      ["Alte Reben", "Kabinett trocken"],
+    );
+    assert.equal(lindenhof?.href, "/makers/m9");
+    assert.equal(others?.title, "Others");
+    assert.equal(others?.average, null);
+    assert.equal(withoutMaker("Ridge", "Ridge"), "Ridge");
+    assert.equal(withoutMaker("Ridgeline Red", "Ridge"), "Ridgeline Red");
   });
 });
