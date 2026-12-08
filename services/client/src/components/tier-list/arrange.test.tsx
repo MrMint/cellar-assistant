@@ -58,9 +58,16 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/tier-lists/tl-1",
   useSearchParams: () => new URLSearchParams(),
 }));
+/** H5-92: what `?add=` holds; the page clears it once read. */
+let addParam: string | null = null;
 mock.module("nuqs", () => ({
   parseAsStringLiteral: () => ({ withDefault: (value: string) => value }),
-  useQueryState: (key: string) => [key === "tab" ? "rankings" : null, () => {}],
+  useQueryState: (key: string) => [
+    key === "tab" ? "rankings" : key === "add" ? addParam : null,
+    (value: string | null) => {
+      if (key === "add") addParam = value;
+    },
+  ],
 }));
 mock.module("@/components/app/notify", () => ({
   notify: (message: string, options?: Toast["options"]) => {
@@ -160,6 +167,7 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   toasts.length = 0;
   calls.length = 0;
+  addParam = null;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -207,6 +215,24 @@ const editOrder = async () => {
   await click(button("Edit order"));
 };
 
+/** ⌘Z (⇧⌘Z with `shiftKey`). */
+const pressZ = async (shiftKey = false) =>
+  act(async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+/** A move made in an Edit order session, as the refresh names it. */
+const move = {
+  seq: 8,
+  kind: "MOVE" as const,
+  entryName: "Rioja",
+  fromBand: 3,
+  toBand: 4,
+};
+
 /** The edit bar, while the owner is arranging. */
 const editBar = () =>
   document.querySelector('[role="region"][aria-label="Rearranging"]');
@@ -250,28 +276,60 @@ describe("Arrange (X23 / D4)", () => {
     assert.equal(document.querySelector('[aria-label^="Reorder "]'), null);
   });
 
-  test("Undo names the edit, steps the history, and offers Redo back", async () => {
+  test("FR-8 / F-91: a fresh Edit order offers no Undo, and the bar draws none", async () => {
+    // The list's history already holds an edit (#7) from before.
     await render();
     await editOrder();
-    const undo = button("Undo: moved Barolo to Outstanding");
-    assert.equal(undo.disabled, false);
-    assert.equal(button(/^Redo/).disabled, true);
+    assert.throws(() => button(/^Undo/), "no Undo in the edit bar");
+    assert.throws(() => button(/^Redo/), "no Redo in the edit bar");
+    await pressZ();
+    assert.deepEqual(calls, [], "⌘Z reaches nothing made before the session");
+  });
 
-    await click(undo);
-    // It names the edit the button showed (D4 + wave B: expectedSeq), so a
-    // newer edit from another tab can never be the one taken back.
-    assert.deepEqual(calls, ["undo tl-1 #7", "refresh"]);
-    assert.equal(toasts.at(-1)?.message, "Moved Barolo back to Unrated");
+  test("a move made in Edit order: ⌘Z takes it back by its seq, and the toast offers Redo", async () => {
+    await render();
+    await editOrder();
+    await click(row("Rioja"));
+    await click(button("Move up"));
+    assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
+    // The refresh names the move (#8), newer than the session's start.
+    await render({ ...data, history: { ...data.history, undo: move } });
+    await pressZ();
+    // It names the edit (D4 + wave B: expectedSeq), so a newer edit from
+    // another tab can never be the one taken back.
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
     assert.equal(toasts.at(-1)?.options?.actionLabel, "Redo");
-    // The server's answer is now where the buttons stand.
-    assert.equal(button(/^Undo/).disabled, true);
-    assert.equal(button("Redo: moved Barolo to Outstanding").disabled, false);
-
     await act(async () => {
       toasts.at(-1)?.options?.undo?.();
       await new Promise((r) => setTimeout(r, 0));
     });
-    assert.deepEqual(calls.slice(2), ["redo tl-1 #7", "refresh"]);
+    assert.deepEqual(calls.slice(4), [`redo tl-1 #${edit.seq}`, "refresh"]);
+  });
+
+  test("H5-92: ?add=1 opens the add sheet, once", async () => {
+    addParam = "1";
+    await render();
+    assert.ok(
+      document.querySelector('[role="dialog"]'),
+      "the add sheet did not open",
+    );
+    assert.equal(addParam, null, "the parameter is cleared");
+  });
+
+  test("F-92: / opens this list's search, and the app's own keys never see it", async () => {
+    await render();
+    const reached: string[] = [];
+    const appKeys = (event: KeyboardEvent) => reached.push(event.key);
+    document.addEventListener("keydown", appKeys);
+    await act(async () => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", bubbles: true }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    document.removeEventListener("keydown", appKeys);
+    assert.ok(document.querySelector('input[aria-label="Search this list"]'));
+    assert.deepEqual(reached, []);
   });
 
   test("a removal lands at once, and its toast's Undo steps the history", async () => {
@@ -280,14 +338,11 @@ describe("Arrange (X23 / D4)", () => {
       history: { canUndo: false, canRedo: false, undo: null, redo: null },
     });
     await editOrder();
-    assert.equal(button(/^Undo/).disabled, true);
 
     await remove("Rioja");
     assert.deepEqual(calls, ["remove row-1", "refresh"]);
     assert.equal(document.body.textContent?.includes("Rioja"), false);
     assert.equal(toasts.at(-1)?.message, "Removed Rioja");
-    // The fresh edit is undoable before the refresh even lands.
-    assert.equal(button(/^Undo/).disabled, false);
 
     // The toast's Undo, tapped before the refresh says which edit the
     // removal was: it waits for that instead of stepping blind…
@@ -345,20 +400,19 @@ describe("Arrange (X23 / D4)", () => {
     assert.equal(toasts.at(-1)?.options?.tone, "error");
   });
 
-  test("⌘Z while arranging is Undo; outside Arrange it does nothing", async () => {
-    await render();
-    const press = async (shiftKey = false) =>
-      act(async () => {
-        window.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey }),
-        );
-        await new Promise((r) => setTimeout(r, 0));
-      });
-    await press();
+  test("⌘Z while arranging is Undo of this session's edit; outside Arrange it does nothing", async () => {
+    await render({ ...data, history: { ...data.history, undo: move } });
+    await pressZ();
     assert.deepEqual(calls, []);
+    // A session opened before #8 landed (another tab's edit, say) still
+    // does not reach #7; it reaches #8 only because #8 is newer.
+    await render();
     await editOrder();
-    await press();
-    assert.deepEqual(calls, ["undo tl-1 #7", "refresh"]);
+    await pressZ();
+    assert.deepEqual(calls, []);
+    await render({ ...data, history: { ...data.history, undo: move } });
+    await pressZ();
+    assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
   });
 
   test("an empty list's Add from what you've tasted opens the picker", async () => {
