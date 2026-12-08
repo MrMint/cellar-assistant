@@ -99,7 +99,8 @@ export function MapDock({
           {top}
         </div>
       )}
-      <motion.div
+      <motion.section
+        aria-label="Places"
         data-slot="map-dock"
         data-detent={detent}
         aria-hidden={hidden || undefined}
@@ -144,7 +145,7 @@ export function MapDock({
         >
           {children}
         </div>
-      </motion.div>
+      </motion.section>
     </>
   );
 }

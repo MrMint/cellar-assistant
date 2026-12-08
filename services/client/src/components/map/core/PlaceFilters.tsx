@@ -136,7 +136,7 @@ export function BandFilters({
 }) {
   return (
     <fieldset
-      aria-label="Filter by band"
+      aria-label="Bands"
       data-slot="map-band-filters"
       className={cn(ROW, className)}
     >
