@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import { BACK_LABEL_PARAM, backLabelHref, wantsBackLabel } from "./back-label";
 
 describe("back-label param (H5-5)", () => {
@@ -17,5 +18,13 @@ describe("back-label param (H5-5)", () => {
     expect(wantsBackLabel(undefined)).toBe(false);
     expect(wantsBackLabel("true")).toBe(false);
     expect(wantsBackLabel("")).toBe(false);
+  });
+
+  it("is server-safe: /add's server page calls it (no use client)", () => {
+    const source = readFileSync(
+      new URL("./back-label.ts", import.meta.url),
+      "utf8",
+    );
+    expect(source.includes('"use client"')).toBe(false);
   });
 });

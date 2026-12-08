@@ -1,7 +1,3 @@
-"use client";
-
-import { createContext, useContext } from "react";
-
 /**
  * H5-5 / ADD-78: the back-label camera, opened straight from a link. To
  * finish's `Back label` sends `/add?draft=<id>&type=<T>&back=1`: the draft
@@ -9,7 +5,7 @@ import { createContext, useContext } from "react";
  * shutter is one tap away (Add-bottle's `attach: 'back'`).
  *
  * `/add` reads the param (`wantsBackLabel`), and `CaptureSurface` hands it to
- * the bottle flow through `BackLabelIntent`, so the flow needs no new prop:
+ * the bottle flow through `BackLabelIntent` (`back-label-intent.ts`), so the flow needs no new prop:
  * it calls `useOpenBackLabel()` once its resumed draft's form shows.
  */
 export const BACK_LABEL_PARAM = "back";
@@ -33,11 +29,3 @@ export const backLabelHref = ({
   });
   return `/add?${query.toString()}`;
 };
-
-/**
- * True on the first bottle run of an `/add` opened with `back=1` and a draft
- * to resume: the flow opens its back-label camera once the form shows.
- */
-export const BackLabelIntent = createContext(false);
-
-export const useOpenBackLabel = (): boolean => useContext(BackLabelIntent);

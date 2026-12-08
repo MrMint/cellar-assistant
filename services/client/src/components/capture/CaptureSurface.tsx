@@ -5,7 +5,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
-import { BackLabelIntent } from "@/lib/capture/back-label";
+import { BackLabelIntent } from "@/lib/capture/back-label-intent";
 import {
   type CaptureMode,
   defaultCaptureMode,
