@@ -22,6 +22,10 @@ const known: ExistingItem = {
   item: { id: "b1", itemId: "b1", name: "Spotted Cow" },
   type: "BEER",
 };
+const alsoKnown: ExistingItem = {
+  item: { id: "b2", itemId: "b2", name: "Moon Man" },
+  type: "BEER",
+};
 const code = { text: "0123456789012", type: "EAN_13" } as const;
 const other = { text: "0987654321098", type: "EAN_13" } as const;
 
@@ -80,9 +84,9 @@ describe("capture step (X05: one camera, the read starts at the shutter)", () =>
     assert.equal(done[0]?.barcode?.text, code.text);
   });
 
-  test("a known barcode offers its items; picking one asks only for a photo", async () => {
+  test("a barcode naming several offers them; picking one asks only for a photo", async () => {
     const done: OnboardingResult[] = [];
-    const actor = step([known], done);
+    const actor = step([known, alsoKnown], done);
     actor.send({ type: "BARCODE", barcode: code });
     await waitFor(actor, (s) => s.value === "chooseExisting");
     actor.send({ type: "CHOOSE_ITEM", item: known });
@@ -96,7 +100,7 @@ describe("capture step (X05: one camera, the read starts at the shutter)", () =>
 
   test("the chosen item's photo can be skipped", async () => {
     const done: OnboardingResult[] = [];
-    const actor = step([known], done);
+    const actor = step([known, alsoKnown], done);
     actor.send({ type: "BARCODE", barcode: code });
     await waitFor(actor, (s) => s.value === "chooseExisting");
     actor.send({ type: "CHOOSE_ITEM", item: known });
@@ -107,14 +111,66 @@ describe("capture step (X05: one camera, the read starts at the shutter)", () =>
 
   test("None of these: back to framing, those items declined", async () => {
     const done: OnboardingResult[] = [];
-    const actor = step([known], done);
+    const actor = step([known, alsoKnown], done);
     actor.send({ type: "BARCODE", barcode: code });
     await waitFor(actor, (s) => s.value === "chooseExisting");
     actor.send({ type: "SKIP" });
     assert.equal(actor.getSnapshot().value, "framing");
     actor.send({ type: "CAPTURED", image: "data:front" });
-    assert.deepEqual(done[0]?.declinedItemIds, ["b1"]);
+    assert.deepEqual(done[0]?.declinedItemIds, ["b1", "b2"]);
     assert.equal(done[0]?.frontLabelDataUrl, "data:front");
+  });
+
+  test("ADD-45: a code naming one item puts it on the card; Add files it, nothing before", async () => {
+    const done: OnboardingResult[] = [];
+    const actor = step([known], done);
+    actor.send({ type: "BARCODE", barcode: code });
+    await waitFor(actor, (s) => s.value === "framing");
+    assert.equal(actor.getSnapshot().context.card?.item.itemId, "b1");
+    assert.equal(done.length, 0, "nothing is added until tapped");
+    actor.send({ type: "ADD" });
+    assert.equal(done[0]?.existingItemId, "b1");
+    assert.equal(done[0]?.displayImageDataUrl, undefined);
+    assert.equal(done[0]?.frontLabelDataUrl, undefined);
+  });
+
+  test("ADD-45: the shutter adds the card's item with that photo", async () => {
+    const done: OnboardingResult[] = [];
+    const actor = step([known], done);
+    actor.send({ type: "BARCODE", barcode: code });
+    await waitFor(actor, (s) => s.value === "framing");
+    actor.send({ type: "CAPTURED", image: "data:bottle" });
+    assert.equal(done[0]?.existingItemId, "b1");
+    assert.equal(done[0]?.displayImageDataUrl, "data:bottle");
+    assert.equal(done[0]?.frontLabelDataUrl, undefined);
+  });
+
+  test("ADD-47: a second code naming another item replaces the card, and says so", async () => {
+    let found: ExistingItem[] = [known];
+    const actor = createActor(
+      pictureOnboardingMachine.provide({
+        actors: {
+          searchByBarcode: fromPromise(async () => found),
+        },
+        actions: { handleDone: () => {} },
+      }),
+      { input: { urqlClient: client, itemType: "WINE" } },
+    ).start();
+    actor.send({ type: "BARCODE", barcode: code });
+    await waitFor(actor, (s) => s.context.card?.item.itemId === "b1");
+    assert.equal(actor.getSnapshot().context.replaced, undefined);
+    found = [alsoKnown];
+    actor.send({ type: "BARCODE", barcode: other });
+    await waitFor(actor, (s) => s.context.card?.item.itemId === "b2");
+    assert.equal(actor.getSnapshot().context.replaced, "Spotted Cow");
+  });
+
+  test("ADD without a card does nothing", () => {
+    const done: OnboardingResult[] = [];
+    const actor = step([], done);
+    actor.send({ type: "ADD" });
+    assert.equal(actor.getSnapshot().value, "framing");
+    assert.equal(done.length, 0);
   });
 
   test("the shutter wins over a lookup still in flight", () => {

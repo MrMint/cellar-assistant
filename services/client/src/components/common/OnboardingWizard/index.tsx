@@ -6,6 +6,7 @@ import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { Write } from "@/components/app/icons";
 import { DockSlot } from "@/components/capture/add/DockSlot";
+import { BarcodeCard } from "@/components/capture/which-one/BarcodeCard";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,8 @@ export type OnboardingResult = {
   existingItemName?: string;
   /** Matches the person passed over in the chooser ("None of these"). */
   declinedItemIds?: readonly string[];
+  /** Filed from the viewfinder's barcode card (ADD-45): the strip says so. */
+  fromCard?: boolean;
 };
 
 export type OnboardingWizardProps = {
@@ -77,6 +80,7 @@ export const OnboardingWizard = ({
             displayImageDataUrl,
             chosen,
             declinedItemIds,
+            card,
           },
         }) =>
           onComplete({
@@ -87,13 +91,16 @@ export const OnboardingWizard = ({
             existingItemType: chosen?.type,
             existingItemName: chosen?.item.name,
             declinedItemIds,
+            ...(card !== undefined && chosen === card
+              ? { fromCard: true }
+              : {}),
           }),
       },
     }),
     { input: { urqlClient, itemType } },
   );
 
-  const { barcode, chosen, existingItems } = state.context;
+  const { barcode, chosen, existingItems, card, replaced } = state.context;
   const framing = state.matches("framing") || state.matches("searching");
   const onBarcode = useCallback(
     (code: Barcode) => send({ type: "BARCODE", barcode: code }),
@@ -123,7 +130,20 @@ export const OnboardingWizard = ({
         }
         modeRow={belowCamera}
         rightAction={tray}
-        footer={strip}
+        footer={
+          card === undefined || !framing ? (
+            strip
+          ) : (
+            <div className="flex flex-col gap-2">
+              <BarcodeCard
+                card={card}
+                replaced={replaced}
+                onAdd={() => send({ type: "ADD" })}
+              />
+              {strip}
+            </div>
+          )
+        }
         readingOff={readingOff}
         // `first-ask`'s Not now: the typed draft, without the camera.
         onNotNow={() => send({ type: "MANUAL" })}

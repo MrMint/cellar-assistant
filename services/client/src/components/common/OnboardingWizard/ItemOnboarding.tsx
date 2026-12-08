@@ -561,6 +561,8 @@ const ItemOnboardingRun = ({
     send,
   ]);
 
+  // ADD-45: this run's bottle came off the viewfinder's barcode card.
+  const cardShot = useRef(false);
   const handleOnComplete = useCallback(
     ({
       existingItemId,
@@ -570,8 +572,10 @@ const ItemOnboardingRun = ({
       frontLabelDataUrl,
       displayImageDataUrl,
       declinedItemIds,
+      fromCard,
     }: OnboardingResult) => {
       rememberCapturePrefs({ mode: "bottle", itemType: context.itemType });
+      cardShot.current = fromCard === true;
       send({
         type: "COMPLETE",
         barcode,
@@ -669,7 +673,9 @@ const ItemOnboardingRun = ({
   const shotFromCamera = context.frontLabel !== undefined;
   useEffect(() => {
     if (state.value !== "finalPrompt" || filedOnce.current) return;
-    if (!shotFromCamera || context.existingItemId === undefined) return;
+    // A bottle from the barcode card lands on the strip too (ADD-45).
+    if (!(shotFromCamera || cardShot.current)) return;
+    if (context.existingItemId === undefined) return;
     filedOnce.current = true;
     const name = context.itemName ?? itemTypeLabel(itemType);
     const href = finishedHref({

@@ -1025,10 +1025,15 @@ export const OnboardingMachine = createMachine(
  * - `framing`: a `BARCODE` is looked up (`searching`); the shutter
  *   (`CAPTURED`) is the front label and ends the step at once — the read
  *   starts there. `MANUAL` ends it with no photo (fill it in by hand).
- * - A barcode that names catalogue items opens the chooser
- *   (`chooseExisting`); picking one asks for an optional photo of it
- *   (`photo`), since it needs no read. "None of these" goes back to framing
- *   with those items declined.
+ * - A barcode that names exactly one catalogue item puts it on a card on
+ *   the viewfinder (Capture-Camera `barcode`, ADD-45): nothing is added
+ *   until the card's `ADD` or the shutter (`CAPTURED`, whose photo is the
+ *   bottle's). A later code that names another item replaces it, and the
+ *   card says what it replaced (`barcode-replaced`, ADD-47).
+ * - A barcode that names several opens the chooser (`chooseExisting`);
+ *   picking one asks for an optional photo of it (`photo`), since it needs
+ *   no read. "None of these" goes back to framing with those items
+ *   declined.
  * - The shutter still works while a barcode lookup is in flight: the photo
  *   wins, and the lookup's late answer is dropped with the state.
  * - A different code read while framing or looking up replaces the one in
@@ -1046,6 +1051,10 @@ export const pictureOnboardingMachine = createMachine(
         displayImageDataUrl?: string;
         existingItems?: ExistingItem[];
         chosen?: ExistingItem;
+        /** ADD-45: the one item a code named, on the viewfinder's card. */
+        card?: ExistingItem;
+        /** ADD-47: the card this one replaced, by name. */
+        replaced?: string;
         /** Matches the person passed over with "None of these". */
         declinedItemIds: string[];
         urqlClient: Client;
@@ -1057,7 +1066,8 @@ export const pictureOnboardingMachine = createMachine(
         | { type: "MANUAL" }
         | { type: "SKIP" }
         | { type: "BACK" }
-        | { type: "CHOOSE_ITEM"; item: ExistingItem };
+        | { type: "CHOOSE_ITEM"; item: ExistingItem }
+        | { type: "ADD" };
       actions: { type: "handleDone" };
       guards: { type: "isNewBarcode" };
       actors: { src: "searchByBarcode"; logic: typeof searchByBarcode };
@@ -1075,10 +1085,27 @@ export const pictureOnboardingMachine = createMachine(
             actions: assign({ barcode: ({ event }) => event.barcode }),
             target: "searching",
           },
-          CAPTURED: {
-            actions: assign({
-              frontLabelDataUrl: ({ event }) => event.image,
-            }),
+          CAPTURED: [
+            // The card's item, with this photo as its bottle's (N21).
+            {
+              guard: ({ context }) => isNotNil(context.card),
+              actions: assign({
+                chosen: ({ context }) => context.card,
+                displayImageDataUrl: ({ event }) => event.image,
+              }),
+              target: "done",
+            },
+            {
+              actions: assign({
+                frontLabelDataUrl: ({ event }) => event.image,
+              }),
+              target: "done",
+            },
+          ],
+          // The card's `Add`: its item, no photo.
+          ADD: {
+            guard: ({ context }) => isNotNil(context.card),
+            actions: assign({ chosen: ({ context }) => context.card }),
             target: "done",
           },
           MANUAL: "done",
@@ -1108,6 +1135,23 @@ export const pictureOnboardingMachine = createMachine(
             urqlClient,
           }),
           onDone: [
+            {
+              guard: ({ event }) => event.output.length === 1,
+              target: "framing",
+              actions: assign(({ context, event }) => {
+                const next = event.output[0];
+                const before = context.card;
+                return {
+                  card: next,
+                  replaced:
+                    before !== undefined &&
+                    next !== undefined &&
+                    before.item.itemId !== next.item.itemId
+                      ? before.item.name
+                      : undefined,
+                };
+              }),
+            },
             {
               guard: ({ event }) => not(isEmpty(event.output)),
               target: "chooseExisting",
