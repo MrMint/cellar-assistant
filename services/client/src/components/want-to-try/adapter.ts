@@ -5,6 +5,8 @@
  */
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
+import { prepTime } from "@/components/favorites/loved-recipes";
+import { primaryBrandName } from "@/components/item/ItemCard/adapter";
 import { itemHref } from "@/components/item-api/itemTypes";
 import type { ResultOf } from "@/lib/api/graphql";
 import { type Page, toPage } from "@/lib/paging/paged-connection";
@@ -75,40 +77,31 @@ export const wantToTryMessage = (saved: boolean, name?: string): string => {
 /* The list page                                                               */
 /* -------------------------------------------------------------------------- */
 
-/** The page's filter: `?kind=items|places|recipes`, or everything. */
-export type WantToTryFilter = "all" | "items" | "places" | "recipes";
-
-export const WANT_TO_TRY_FILTERS: readonly {
-  value: WantToTryFilter;
-  label: string;
-}[] = [
-  { value: "all", label: "All" },
-  { value: "items", label: "Drinks" },
-  { value: "places", label: "Places" },
-  { value: "recipes", label: "Recipes" },
-];
-
-const FILTER_KINDS: Record<WantToTryFilter, WantToTryKind[] | null> = {
-  all: null,
-  items: ["ITEM"],
-  places: ["PLACE"],
-  recipes: ["RECIPE"],
-};
+/**
+ * The page's strip value (pin-want): a drink kind, places, recipes, or All
+ * (`null`). The strip filters in place; `?kind=places|recipes` (an old link)
+ * opens on that cell.
+ */
+export type WantToTryFilter = ApiItemType | "PLACE" | "RECIPE" | null;
 
 export const filterFromParam = (
   value: string | string[] | null | undefined,
 ): WantToTryFilter => {
   const one = Array.isArray(value) ? value[0] : value;
-  return one === "items" || one === "places" || one === "recipes" ? one : "all";
+  return one === "places" ? "PLACE" : one === "recipes" ? "RECIPE" : null;
 };
 
-export const wantToTryVariables = (
-  filter: WantToTryFilter,
-  after: string | null,
-) => ({
+/** A row's strip cell: its drink kind, or place, or recipe. */
+export const filterOfRow = (
+  row: WantToTryRow,
+): Exclude<WantToTryFilter, null> =>
+  row.itemType ?? (row.target.kind === "PLACE" ? "PLACE" : "RECIPE");
+
+/** One page of the whole list, every kind: the strip filters in place. */
+export const wantToTryVariables = (after: string | null) => ({
   first: WANT_TO_TRY_PAGE_SIZE,
   after,
-  kinds: FILTER_KINDS[filter],
+  kinds: null,
 });
 
 type Entry = ResultOf<typeof WantToTryEntryFragment>;
@@ -118,7 +111,7 @@ export type WantToTryRow = {
   readonly key: string;
   readonly target: WantToTryTarget;
   readonly title: string;
-  /** "Wine · France", "Cocktail recipe", "Bar · Madison". */
+  /** "Beer · Maker", "Recipe · 4 min", "Izakaya · Madison" (pin-want). */
   readonly description: string;
   readonly href: string;
   readonly imageUrl: string | null;
@@ -167,7 +160,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
       title: vintage === undefined ? name : `${vintage} ${name}`,
       description: join([
         itemTypeLabel(item.type),
-        formatCountry(item.country),
+        primaryBrandName(item) ?? formatCountry(item.country),
       ]),
       href: itemHref(item.type, item.id),
       imageUrl: item.images.edges[0]?.node.file?.url ?? null,
@@ -183,7 +176,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
       key: entry.key,
       target: { kind: "RECIPE", recipeId: recipe.id },
       title: recipe.name,
-      description: recipe.type === "food" ? "Recipe" : "Cocktail recipe",
+      description: join(["Recipe", prepTime(recipe.prepTimeMinutes)]),
       href: `/recipes/${recipe.id}`,
       imageUrl: recipe.imageUrl ?? null,
       imagePlaceholder: null,
@@ -224,37 +217,6 @@ export const wantToTryPage = (connection: {
     ...page,
     rows: page.rows.filter((row): row is WantToTryRow => row !== null),
   };
-};
-
-/** The empty state's line for each filter (design §3.6: one line, one action). */
-export const emptyCopy = (
-  filter: WantToTryFilter,
-): { title: string; description: string } => {
-  switch (filter) {
-    case "items":
-      return {
-        title: "No drinks saved yet.",
-        description:
-          "Tap the bookmark on any bottle, a friend's activity or a menu to keep it here.",
-      };
-    case "places":
-      return {
-        title: "No places saved yet.",
-        description:
-          "Tap Want to try on a place and it gets a pin of its own on the map.",
-      };
-    case "recipes":
-      return {
-        title: "No recipes saved yet.",
-        description: "Tap the bookmark on a recipe to make it later.",
-      };
-    default:
-      return {
-        title: "Nothing to try yet.",
-        description:
-          "Save drinks, places and recipes you want to try, and find them here.",
-      };
-  }
 };
 
 /* -------------------------------------------------------------------------- */
