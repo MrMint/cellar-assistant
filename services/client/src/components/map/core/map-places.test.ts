@@ -5,13 +5,18 @@ import {
   clusteredInView,
   directionsOf,
   distanceWords,
+  googleMapsSearchHref,
   kindCounts,
+  listStatus,
   matchesKinds,
   metersBetween,
   placeKind,
+  placeMeta,
+  placeRowLabel,
   placesInView,
   placeWhere,
   quickLookIndex,
+  searchGroups,
 } from "./map-places";
 
 const place = (
@@ -212,5 +217,106 @@ describe("quickLookIndex (F-193)", () => {
   it("is null when nothing is open or the place left the list", () => {
     expect(quickLookIndex(placesInView(items, null), null)).toBeNull();
     expect(quickLookIndex(placesInView(items, null), "gone")).toBeNull();
+  });
+});
+
+describe("listStatus (H-18)", () => {
+  it("loads while a fetch runs or a search waits for its answer", () => {
+    expect(
+      listStatus({
+        fetching: true,
+        query: "",
+        answeredQuery: null,
+        error: null,
+      }),
+    ).toEqual({ loading: true, failed: false });
+    expect(
+      listStatus({
+        fetching: false,
+        query: "bar",
+        answeredQuery: null,
+        error: null,
+      }),
+    ).toEqual({ loading: true, failed: false });
+  });
+
+  it("stops loading once the search is answered", () => {
+    expect(
+      listStatus({
+        fetching: false,
+        query: "bar",
+        answeredQuery: "bar",
+        error: null,
+      }).loading,
+    ).toBe(false);
+  });
+
+  it("stops loading and fails when the search failed", () => {
+    expect(
+      listStatus({
+        fetching: false,
+        query: "bar",
+        answeredQuery: null,
+        error: "[Network] Failed to fetch",
+      }),
+    ).toEqual({ loading: false, failed: true });
+  });
+});
+
+describe("the map's place rows (PLC-3, PLC-16, PLC-19)", () => {
+  const at = (
+    id: string,
+    lng: number,
+    primary = "cocktail_bar",
+  ): PlaceResult => ({
+    id,
+    name: id,
+    primary_category: primary,
+    categories: [primary],
+    location: { coordinates: [lng, 0] },
+  });
+  const origin = { latitude: 0, longitude: 0 };
+
+  it("leads the meta with the band word, then kind and distance", () => {
+    expect(placeMeta(at("A", 0.0003), origin, { rank: 10, band: 5 })).toBe(
+      "Outstanding · Cocktail bar · 30\u202fm",
+    );
+    expect(placeMeta(at("B", 0.0003), origin, null)).toBe(
+      "Cocktail bar · 30\u202fm",
+    );
+  });
+
+  it("names a row by name, band, rank, kind and distance", () => {
+    expect(
+      placeRowLabel(at("Lily", 0.0003), origin, { rank: 10, band: 5 }),
+    ).toBe("Lily, Outstanding, #10, Cocktail bar, 30\u202fm");
+    expect(placeRowLabel(at("Lily", 0.0003), null, null)).toBe(
+      "Lily, Cocktail bar",
+    );
+  });
+
+  it("groups search hits within 2 km, then farther away, nearest first", () => {
+    const groups = searchGroups(
+      [at("far", 0.05), at("near2", 0.01), at("near1", 0.001)],
+      origin,
+    );
+    expect(groups.map((g) => g.title)).toEqual(["Within 2 km", "Farther away"]);
+    expect(groups[0]?.places.map((p) => p.id)).toEqual(["near1", "near2"]);
+    expect(groups[1]?.places.map((p) => p.id)).toEqual(["far"]);
+  });
+
+  it("keeps one ungrouped run without a position, and drops empty groups", () => {
+    expect(searchGroups([at("a", 0.05)], null)).toEqual([
+      { title: null, places: [at("a", 0.05)] },
+    ]);
+    expect(searchGroups([at("a", 0.001)], origin).map((g) => g.title)).toEqual([
+      "Within 2 km",
+    ]);
+  });
+
+  it("searches Google Maps for the query", () => {
+    expect(googleMapsSearchHref("ramen & co")).toBe(
+      "https://www.google.com/maps/search/?api=1&query=ramen%20%26%20co",
+    );
   });
 });

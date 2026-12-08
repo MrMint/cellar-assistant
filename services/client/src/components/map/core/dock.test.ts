@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { DOCK_PEEK_PX, DOCK_REST_PX, dockHeights, dockRelease } from "./dock";
+import {
+  DOCK_PEEK_PX,
+  DOCK_REST_PX,
+  dockHeights,
+  dockRelease,
+  dockTap,
+} from "./dock";
 
 describe("dockHeights", () => {
   it("rests at two and a half rows and keeps a strip of map at full", () => {
@@ -30,5 +36,15 @@ describe("dockRelease (SPEC § Gestures: snap by the projected position)", () =>
     // Velocity is px/s, positive downward (the dock shrinks).
     expect(dockRelease(h.rest, -2000, h)).toBe("full");
     expect(dockRelease(h.rest, 2000, h)).toBe("peek");
+  });
+});
+
+describe("dockTap (PLC-12)", () => {
+  it("peek opens the list at half, never full", () => {
+    expect(dockTap("peek")).toEqual({ to: "rest", label: "Show the list" });
+  });
+  it("half gives the map back; full steps down to half", () => {
+    expect(dockTap("rest")).toEqual({ to: "peek", label: "Show the map" });
+    expect(dockTap("full")).toEqual({ to: "rest", label: "Show the map" });
   });
 });

@@ -4,6 +4,10 @@ import { MeAvatar } from "@/components/app/TabBar";
  * Me on the map's phone root (RA-18 (1), L41): the canvas has no header, so
  * the avatar floats at its top right, over the map, where every other tab
  * root closes its header with it. The rail carries Me from `md` up.
+ *
+ * No longer rendered (PLC-5): Me now ends the drawer's search row
+ * (`MapSearchRow`). Kept only because home-markup.test and overlays.test
+ * import it; delete it once they read MapSearchRow instead (hand-off).
  */
 export function MapMeAvatar() {
   return (

@@ -3,12 +3,16 @@
 import { useMemo } from "react";
 import { useQuery } from "urql";
 import { Directions, ICON_STROKE } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import {
   QuickLook,
   type QuickLookItem,
 } from "@/components/app/overlays/QuickLook";
-import { PublicRating } from "@/components/app/parts/Stars";
+import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { usePlaceRanks } from "../hooks/usePlaceRanks";
+import { placePrimary, rankLine } from "../places/PlaceSections";
 import { PlaceCardQuery } from "../queries";
 import type { PlaceResult, UserLocation } from "../types";
 import {
@@ -17,6 +21,7 @@ import {
   distanceTo,
   distanceWords,
 } from "./map-places";
+import type { PlaceRank } from "./place-ranks";
 
 /** "120 m from you", or "Here" within 25 m (CROSS-LOT distance origin). */
 export function fromYouWords(meters: number | null): string | null {
@@ -25,30 +30,89 @@ export function fromYouWords(meters: number | null): string | null {
   return words === "Here" ? words : `${words} from you`;
 }
 
+/**
+ * The card's verdict row (Map board `place`, Q-97, W-14): ranked, the rank
+ * tile, the band and "of 113 · <list>" (O-2), the list being the one the map
+ * came from when it holds the place (H-29, H-30: read per place and list,
+ * never from a card cached for another list); not ranked, "Not ranked" and
+ * "Add to a list", which opens the place's page where the list picker is.
+ */
+function Verdict({
+  rank,
+  addHref,
+  addSolid,
+}: {
+  rank: PlaceRank | null;
+  addHref: string;
+  addSolid: boolean;
+}) {
+  if (rank?.band) {
+    return (
+      <div
+        data-slot="quick-verdict"
+        className="flex min-h-14 items-center gap-3"
+      >
+        <span
+          data-band={rank.band}
+          className={cn(
+            "t-head tabular flex size-10 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset",
+            BAND_FILL[rank.band],
+          )}
+        >
+          #{rank.rank}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-head text-ink">{bandName(rank.band)}</span>
+          <span className="t-cap truncate text-ink-2">{rankLine(rank)}</span>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-slot="quick-verdict"
+      className="flex min-h-14 items-center justify-between gap-3"
+    >
+      <span className="t-body text-ink-2">Not ranked</span>
+      <Button asChild variant={addSolid ? "default" : "outline"}>
+        <Link href={addHref}>Add to a list</Link>
+      </Button>
+    </div>
+  );
+}
+
 function PlaceLookExtra({
   place,
   origin,
+  rank,
+  href,
 }: {
   place: PlaceResult;
   origin: UserLocation | null;
+  rank: PlaceRank | null;
+  href: string;
 }) {
   const directions = directionsOf(place);
-  const away = fromYouWords(distanceTo(place, origin));
+  const primary = placePrimary({
+    ranked: Boolean(rank?.band),
+    closed: false,
+    distanceMeters: distanceTo(place, origin),
+    review: place.review_status ?? "APPROVED",
+  });
   return (
     <div className="mt-2 flex flex-col gap-3">
-      <PublicRating value={place.rating} />
-      {/* KIT § 2: a place adds Directions on its own row. */}
-      <div className="flex min-h-11 items-center gap-3">
-        <span className="t-head min-w-0 flex-1 truncate text-ink">
-          {away ?? ""}
-        </span>
-        <Button asChild variant="outline">
-          <a href={directions.href} target="_blank" rel="noopener noreferrer">
-            <Directions aria-hidden strokeWidth={ICON_STROKE} />
-            {directions.label}
-          </a>
-        </Button>
-      </div>
+      <Verdict rank={rank} addHref={href} addSolid={primary === "add"} />
+      {/* One order on card and page: verdict, then Directions, full width. */}
+      <Button
+        asChild
+        variant={primary === "directions" ? "default" : "outline"}
+        className="w-full"
+      >
+        <a href={directions.href} target="_blank" rel="noopener noreferrer">
+          <Directions aria-hidden strokeWidth={ICON_STROKE} />
+          {directions.label}
+        </a>
+      </Button>
     </div>
   );
 }
@@ -114,20 +178,36 @@ export function PlaceQuickLook({
   });
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
+  const ranks = usePlaceRanks({ fromListId, active: open });
   const items: QuickLookItem[] = useMemo(
     () =>
       places
         .map((row) => withCard(row, card))
-        .map((place) => ({
-          id: place.id,
-          title: place.name,
-          meta: [categoryWords(place.primary_category), place.street_address]
-            .filter(Boolean)
-            .join(" · "),
-          extra: <PlaceLookExtra place={place} origin={origin} />,
-          href: hrefFor(place),
-        })),
-    [places, card, origin, hrefFor],
+        .map((place) => {
+          const away = distanceTo(place, origin);
+          return {
+            id: place.id,
+            title: place.name,
+            // "Cocktail bar · 118 King St · 502 m"
+            meta: [
+              categoryWords(place.primary_category),
+              place.street_address,
+              away === null ? null : distanceWords(away),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            extra: (
+              <PlaceLookExtra
+                place={place}
+                origin={origin}
+                rank={ranks.get(place.id) ?? null}
+                href={hrefFor(place)}
+              />
+            ),
+            href: hrefFor(place),
+          };
+        }),
+    [places, card, origin, hrefFor, ranks],
   );
   return (
     <QuickLook
