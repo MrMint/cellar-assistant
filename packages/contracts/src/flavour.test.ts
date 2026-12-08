@@ -1,0 +1,88 @@
+/**
+ * The flavour lexicon's shape (decisions build, part C): what P5, P11 and the
+ * flavour seams rely on, checked without a model.
+ */
+import { describe, expect, it } from "vitest";
+import { MAX_CHECK_IN_TAG_LENGTH, normaliseCheckInTag } from "./check-ins.ts";
+import {
+  FLAVOUR_AXES,
+  FLAVOUR_LEXICON_VERSION,
+  FLAVOUR_TAGS,
+} from "./flavour.ts";
+import { ITEM_TYPES } from "./items.ts";
+
+const ID = /^[a-z][a-z0-9_]*$/;
+
+describe("FLAVOUR_LEXICON_VERSION", () => {
+  it("is exported as a positive integer", () => {
+    expect(Number.isInteger(FLAVOUR_LEXICON_VERSION)).toBe(true);
+    expect(FLAVOUR_LEXICON_VERSION).toBeGreaterThan(0);
+  });
+});
+
+describe("FLAVOUR_AXES", () => {
+  it("covers exactly the item types", () => {
+    expect(Object.keys(FLAVOUR_AXES).sort()).toEqual([...ITEM_TYPES].sort());
+  });
+
+  it.each(ITEM_TYPES)("%s has 5 to 7 axes with unique, legal ids", (type) => {
+    const axes = FLAVOUR_AXES[type];
+    expect(axes.length).toBeGreaterThanOrEqual(5);
+    expect(axes.length).toBeLessThanOrEqual(7);
+    const ids = axes.map((axis) => axis.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(ID);
+    const labels = axes.map((axis) => axis.label.toLowerCase());
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it.each(ITEM_TYPES)(
+    "%s axes have five distinct level texts, low and high matching the ends",
+    (type) => {
+      for (const axis of FLAVOUR_AXES[type]) {
+        expect(axis.levels).toHaveLength(5);
+        expect(new Set(axis.levels).size).toBe(5);
+        for (const level of axis.levels) expect(level.trim()).not.toBe("");
+        expect(axis.low).toBe(axis.levels[0]);
+        expect(axis.high).toBe(axis.levels[4]);
+      }
+    },
+  );
+});
+
+describe("FLAVOUR_TAGS", () => {
+  it("holds 60 to 150 tags", () => {
+    expect(FLAVOUR_TAGS.length).toBeGreaterThanOrEqual(60);
+    expect(FLAVOUR_TAGS.length).toBeLessThanOrEqual(150);
+  });
+
+  it("has unique, legal ids and unique labels once normalised", () => {
+    const ids = FLAVOUR_TAGS.map((tag) => tag.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(ID);
+    const labels = FLAVOUR_TAGS.map((tag) => normaliseCheckInTag(tag.label));
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it("every label is a valid check-in tag (L27 stores the label)", () => {
+    for (const tag of FLAVOUR_TAGS) {
+      const value = normaliseCheckInTag(tag.label);
+      expect(value).not.toBeNull();
+      expect(value?.length ?? 0).toBeLessThanOrEqual(MAX_CHECK_IN_TAG_LENGTH);
+    }
+  });
+
+  it("masks every tag to at least one real type, without repeats", () => {
+    for (const tag of FLAVOUR_TAGS) {
+      expect(tag.types.length).toBeGreaterThan(0);
+      expect(new Set(tag.types).size).toBe(tag.types.length);
+      for (const type of tag.types) expect(ITEM_TYPES).toContain(type);
+    }
+  });
+
+  it.each(ITEM_TYPES)("offers %s at least 20 tags", (type) => {
+    expect(
+      FLAVOUR_TAGS.filter((tag) => tag.types.includes(type)).length,
+    ).toBeGreaterThanOrEqual(20);
+  });
+});
