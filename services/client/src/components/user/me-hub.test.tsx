@@ -119,7 +119,8 @@ describe("MeHub (Shell-Home Me)", () => {
     const counts = linksOf(counted).filter((link) => /^\d/.test(link));
     assert.deepEqual(counts, [
       "225 items -> /cellars",
-      "300 check-ins -> /activity",
+      // Your own check-ins (H5-118): You · Had on /activity.
+      "300 check-ins -> /activity?who=you&amp;kind=had",
       "1 list -> /tier-lists",
     ]);
   });

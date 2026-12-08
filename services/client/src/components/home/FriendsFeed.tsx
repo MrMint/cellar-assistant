@@ -326,20 +326,28 @@ export function ActivityFeed({
   initialCursor,
   initialHasMore,
   viewerId,
+  initialAuthor = "All",
+  initialChip = "All",
 }: {
   initialNodes: readonly FeedNode[];
   initialCursor: string | null;
   initialHasMore: boolean;
   viewerId: string;
+  /** The chips the URL opened on (`activityChipsOf`, H5-118); the first page was read with them. */
+  initialAuthor?: AuthorChip;
+  initialChip?: ActivityChip;
 }) {
   const feed = useFeed({
     initialNodes,
     initialCursor,
     initialHasMore,
-    initialArgs: { authors: "ALL", kinds: [] },
+    initialArgs: {
+      authors: AUTHORS_OF_CHIP[initialAuthor],
+      kinds: KINDS_OF_CHIP[initialChip],
+    },
   });
-  const [author, setAuthor] = useState<AuthorChip>("All");
-  const [chip, setChip] = useState<ActivityChip>("All");
+  const [author, setAuthor] = useState<AuthorChip>(initialAuthor);
+  const [chip, setChip] = useState<ActivityChip>(initialChip);
   const now = useMountedNow();
   const rows = useRows(feed.rows, viewerId, now);
   const resetting = feed.status === "resetting";

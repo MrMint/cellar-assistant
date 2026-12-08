@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   AUTHOR_CHIPS,
+  activityChipsOf,
+  activityHref,
   dayWord,
   FEED_RESET,
   type FeedNode,
@@ -396,5 +398,37 @@ describe("a chip and back (W-10)", () => {
     const entries = feedEntriesFromNodes([newest, older, newest], VIEWER);
     assert.equal(entries.length, 2);
     assert.equal(rows([newest, older, newest]).length, 2);
+  });
+});
+
+describe("/activity's chips in its URL (H5-118)", () => {
+  test("who and kind open the page narrowed; anything else is All", () => {
+    assert.deepEqual(activityChipsOf({ who: "you", kind: "had" }), {
+      author: "You",
+      chip: "Had",
+    });
+    assert.deepEqual(activityChipsOf({ who: "Friends" }), {
+      author: "Friends",
+      chip: "All",
+    });
+    assert.deepEqual(activityChipsOf({ who: "nobody", kind: ["had"] }), {
+      author: "All",
+      chip: "All",
+    });
+  });
+
+  test("the href round-trips, and is plain for All · All", () => {
+    assert.equal(activityHref("All", "All"), "/activity");
+    assert.equal(activityHref("You", "Had"), "/activity?who=you&kind=had");
+    const query = new URLSearchParams(
+      activityHref("Friends", "Ranked").split("?")[1],
+    );
+    assert.deepEqual(
+      activityChipsOf({
+        who: query.get("who") ?? undefined,
+        kind: query.get("kind") ?? undefined,
+      }),
+      { author: "Friends", chip: "Ranked" },
+    );
   });
 });

@@ -3,6 +3,7 @@ import { People, Person } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { StatCell, StatStrip } from "@/components/app/parts/StatTile";
+import { activityHref } from "@/components/home/feed";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ServerUser } from "@/utilities/auth-server";
 import { MeHeader, MeInviteRow, MeRequestRow } from "./MeLinks";
@@ -29,11 +30,11 @@ export const SETTINGS_LABEL = "Settings";
 
 /**
  * Where each number opens (W3-13: every tile alike): check-ins open the
- * Activity page, where your own are.
+ * Activity page on your own check-ins (You · Had, H5-118).
  */
-const TILE_HREF: Readonly<Partial<Record<keyof MeCounts, string>>> = {
+export const TILE_HREF: Readonly<Partial<Record<keyof MeCounts, string>>> = {
   bottles: "/cellars",
-  logs: "/activity",
+  logs: activityHref("You", "Had"),
   places: "/places",
   tierLists: "/tier-lists",
 };

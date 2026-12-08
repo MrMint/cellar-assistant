@@ -420,5 +420,39 @@ export const KINDS_OF_CHIP = {
   Added: ["ADDED"],
 } as const satisfies Record<ActivityChip, readonly FeedKind[]>;
 
+/**
+ * `/activity`'s chips from its URL (H5-118): `?who=you|friends` and
+ * `?kind=rated|ranked|had|added`, so a door can open the page already
+ * narrowed (Me's check-ins tile: your own check-ins). Anything else is All.
+ */
+export const activityChipsOf = (params: {
+  who?: string | string[];
+  kind?: string | string[];
+}): { author: AuthorChip; chip: ActivityChip } => {
+  const pick = <T extends string>(
+    value: string | string[] | undefined,
+    from: readonly T[],
+  ): T | undefined =>
+    typeof value === "string"
+      ? from.find((name) => name.toLowerCase() === value.toLowerCase())
+      : undefined;
+  return {
+    author: pick(params.who, AUTHOR_CHIPS) ?? "All",
+    chip: pick(params.kind, ACTIVITY_CHIPS) ?? "All",
+  };
+};
+
+/** The `/activity` URL that opens on these chips; plain when both are All. */
+export const activityHref = (
+  author: AuthorChip,
+  chip: ActivityChip,
+): string => {
+  const query = new URLSearchParams();
+  if (author !== "All") query.set("who", author.toLowerCase());
+  if (chip !== "All") query.set("kind", chip.toLowerCase());
+  const search = query.toString();
+  return search === "" ? "/activity" : `/activity?${search}`;
+};
+
 /** Home shows this many rows, then See all (Landing "end", HOM-67). */
 export const HOME_FEED_ROWS = 6;

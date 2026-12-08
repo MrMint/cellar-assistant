@@ -305,18 +305,19 @@ export const friendsLine = ({
 /**
  * Me's "Your taste" numbers (Shell-Home Me): "149 ratings" on Taste profile
  * and "6 kinds tried" on Stamps. Read in the browser after the hub paints,
- * because `tasteProfile` is model-backed (its line is phrased, and held by
- * the taste actor until the ratings change): the hub never waits on it.
+ * so the hub never waits on the stamps. The ratings are
+ * `Viewer.counts.ratings` (H5-142, F-142): plain SQL with the taste
+ * profile's own rule, so Me no longer wakes the model-backed `tasteProfile`
+ * just to count.
  */
 export const MeTasteQuery = graphql(
   `
   query MeTaste {
-    tasteProfile {
-      __typename
-      ... on TasteProfile {
-        ratingCount
+    me {
+      id
+      counts {
+        ratings
       }
-      ...ActorErrorFields
     }
     breadthStamps {
       __typename
@@ -342,10 +343,7 @@ export type MeTaste = {
 export const meTasteFromResult = (
   data: ResultOf<typeof MeTasteQuery> | null | undefined,
 ): MeTaste => ({
-  ratings:
-    data?.tasteProfile.__typename === "TasteProfile"
-      ? data.tasteProfile.ratingCount
-      : null,
+  ratings: data?.me?.counts.ratings ?? null,
   kinds:
     data?.breadthStamps.__typename === "BreadthStamps"
       ? (data.breadthStamps.types?.count ?? 0)

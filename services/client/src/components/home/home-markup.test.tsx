@@ -428,6 +428,46 @@ describe("FriendsFeed", () => {
     assert.match(text(html), /Nothing here yet/);
   });
 
+  test("/activity?who=you&kind=had opens on You and Had (H5-118)", () => {
+    const html = render(
+      <ActivityFeed
+        initialNodes={[]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+        initialAuthor="You"
+        initialChip="Had"
+      />,
+    );
+    const pressed = [
+      ...html.matchAll(/aria-pressed="true"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g),
+    ].map((m) => m[1]);
+    assert.deepEqual(pressed, ["You", "Had"]);
+  });
+
+  test("/activity's bar: Back on its own row, the large title under it; rows' names regular (F-137)", async () => {
+    const { AppBar } = await import("@/components/app/AppBar");
+    const bar = render(
+      <AppBar
+        title="Activity"
+        parent="/"
+        backLabel="Back to Home"
+        largeTitle
+      />,
+    );
+    assert.equal(bar.match(/<h1\b/g)?.length, 1);
+    assert.match(
+      bar,
+      /aria-label="Back to Home"[\s\S]*<\/div><h1 data-slot="app-bar-large-title" class="t-large\b[^"]*">Activity<\/h1><\/header>/,
+    );
+    const { ActivityRow } = await import("@/components/app/parts/ActivityItem");
+    const row = render(
+      <ActivityRow thumb={null} eyebrow="Sam checked in" title="Orval" />,
+    );
+    assert.match(row, /data-slot="activity-title" class="t-body\b/);
+    assert.doesNotMatch(row, /t-head/);
+  });
+
   test("the loading and failed frames Home composes (feed-loading, feed-error)", () => {
     assert.match(render(<ActivityLoading />), /aria-label="Loading activity"/);
     const failed = text(render(<ActivityLoadError />));
