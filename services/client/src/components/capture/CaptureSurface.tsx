@@ -187,6 +187,8 @@ export function CaptureSurface({
           ) : resolved.mode === "menu" ? (
             <MenuCapture
               key={run}
+              // H5-79: ＋ pressed at a place carries it into Menu too.
+              {...(place === undefined ? {} : { place })}
               leading={leading}
               modeRow={modeRow}
               initialPhoto={resolved.photo}

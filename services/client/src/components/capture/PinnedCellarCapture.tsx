@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { AddItemClient } from "@/components/cellar/AddItemClient";
+import { NotYoursOverCellar } from "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view";
 import { canAddToCellar } from "@/components/cellar/adapter";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { CellarCardFragment, CellarHeaderQuery } from "@/lib/api/cellars";
@@ -11,7 +11,6 @@ import { getViewerId } from "@/utilities/auth-server";
 import { loadAddableCellars } from "./addable-cellars";
 import { CaptureSurface } from "./CaptureSurface";
 import { CaptureCellarOwnerQuery } from "./queries";
-import { NotYoursSheet } from "./which-one/NotYoursSheet";
 import { notYours } from "./which-one/not-yours";
 
 /** The cellar's keeper's name; null when it cannot be read. */
@@ -70,29 +69,23 @@ export async function PinnedCellarCapture({
   const cellar = readFragment(CellarCardFragment, result.data);
 
   if (!canAddToCellar(cellar, viewerId)) {
-    // ADD-30 (Capture-Camera `not-yours`): the cellar's page with its inert
-    // cards behind, and a sheet over it offering the viewer's own cellar.
+    // ADD-30 (Capture-Camera `not-yours`): a sheet offering the viewer's own
+    // cellar, over the cellar's page.
     const [owner, own] = await Promise.all([
       ownerName(cellarId),
       loadAddableCellars(),
     ]);
+    // F-28: the friend's cellar page itself, inert, behind the sheet.
     return (
-      <>
-        <AddItemClient
-          cellarId={cellarId}
-          cellarName={cellar.name}
-          canAdd={false}
-        />
-        <NotYoursSheet
-          sheet={notYours({
-            cellarName: cellar.name,
-            ownerName: owner,
-            own: own[0] ?? null,
-            ...(chooseType && !typeExplicit ? {} : { type }),
-          })}
-          closeHref={`/cellars/${cellarId}`}
-        />
-      </>
+      <NotYoursOverCellar
+        cellarId={cellarId}
+        sheet={notYours({
+          cellarName: cellar.name,
+          ownerName: owner,
+          own: own[0] ?? null,
+          ...(chooseType && !typeExplicit ? {} : { type }),
+        })}
+      />
     );
   }
   // FI1-17/H5-69: the same camera as ＋'s, mode row and all, filed into

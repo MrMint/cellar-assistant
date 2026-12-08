@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { BACK_LABEL_PARAM, backLabelHref, wantsBackLabel } from "./back-label";
+import {
+  BACK_LABEL_PARAM,
+  backLabelHref,
+  opensBackLabel,
+  wantsBackLabel,
+} from "./back-label";
 
 describe("back-label param (H5-5)", () => {
   it("builds the link that reopens a draft with its back-label camera", () => {
@@ -26,5 +31,21 @@ describe("back-label param (H5-5)", () => {
       "utf8",
     );
     expect(source.includes('"use client"')).toBe(false);
+  });
+
+  it("opens the back-label camera once, on the reopened form with a front label", () => {
+    const at = {
+      asked: true,
+      opened: false,
+      atForm: true,
+      labelSent: true,
+      hasBackLabel: false,
+    };
+    expect(opensBackLabel(at)).toBe(true);
+    expect(opensBackLabel({ ...at, asked: false })).toBe(false);
+    expect(opensBackLabel({ ...at, opened: true })).toBe(false);
+    expect(opensBackLabel({ ...at, atForm: false })).toBe(false);
+    expect(opensBackLabel({ ...at, labelSent: false })).toBe(false);
+    expect(opensBackLabel({ ...at, hasBackLabel: true })).toBe(false);
   });
 });

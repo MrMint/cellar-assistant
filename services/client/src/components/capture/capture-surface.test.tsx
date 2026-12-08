@@ -549,6 +549,11 @@ describe("CaptureSurface offline (W1-2, FR-5)", () => {
       assert.ok(strip, "the strip shows the shot");
       assert.equal(strip.getAttribute("data-status"), "waiting");
       assert.ok(document.querySelector('[data-slot="capture-camera"]'));
+      // FI1-4: Done is the board's text button once a photo is on the strip.
+      assert.equal(
+        document.querySelector('[data-slot="capture-done"]')?.textContent,
+        "Done",
+      );
     } finally {
       window.removeEventListener("error", onError);
       Object.defineProperty(navigator, "onLine", {

@@ -48,6 +48,10 @@ mock.module("@/components/cellar/AddItemClient", () => ({
 mock.module("@/components/capture/CaptureSurface", () => ({
   CaptureSurface: () => null,
 }));
+mock.module(
+  "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view",
+  () => ({ NotYoursOverCellar: () => null }),
+);
 
 const { PinnedCellarCapture } = await import(
   "@/components/capture/PinnedCellarCapture"

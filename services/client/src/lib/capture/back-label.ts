@@ -29,3 +29,22 @@ export const backLabelHref = ({
   });
   return `/add?${query.toString()}`;
 };
+
+/**
+ * Whether the bottle flow opens its back-label camera now: asked for, not
+ * yet opened this run, on the reopened draft's form, with a front label
+ * sent and no back label yet.
+ */
+export const opensBackLabel = ({
+  asked,
+  opened,
+  atForm,
+  labelSent,
+  hasBackLabel,
+}: {
+  asked: boolean;
+  opened: boolean;
+  atForm: boolean;
+  labelSent: boolean;
+  hasBackLabel: boolean;
+}): boolean => asked && !opened && atForm && labelSent && !hasBackLabel;
