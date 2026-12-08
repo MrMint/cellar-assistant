@@ -902,6 +902,8 @@ button.vf-pill{height:44px;top:6px;padding:0 12px}
 .dph .qwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
 .kgrid.one{grid-template-columns:1fr}
 .kgrid.one .kbig{height:56px;flex-direction:row;gap:8px}
+/* the correctable pill is 44 tall: the recipe card starts below it, never under it */
+.vf:has(button.vf-pill) .paper:not(.low){top:62px}
 .vf-pill .fixb{display:inline-flex;align-items:center;height:30px;margin-left:6px;padding:0 10px;border:1px solid var(--on-glass);border-radius:6px;font-weight:600}
 .hit-t .nm2{display:block;height:auto;white-space:normal;max-height:44px;overflow:hidden}
 </style>
@@ -2106,7 +2108,7 @@ class Component extends DCLogic {
     const askLead = !!(lastR && lastR.st === 'needs' && lastR.why !== 'new');
     const lead = askLead ? (lastR.why === 'same' ? [SHOTS[lastR.cand].photo, false] : [SHOTS[lastR.shot].photo, true]) : null;
     const q = {
-      hasLeadPh: !!lead, noLeadPh: !lead, leadPh: lead ? lead[0] : '', leadBdg: !!(lead && lead[1]), leadBdgG: G.ask, spk: !!(lw && lw.spk), hasRail: runs.length > 1,
+      hasLeadPh: !!lead, noLeadPh: !lead, leadPh: lead ? lead[0] : '', leadBdg: !!(lead && lead[1]), leadBdgG: G.ask, spk: !!(lw && lw.spk), hasRail: runs.length > 1 || !lead,
       leadAria: askLead ? lw.actAria : 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', leadOpen: askLead ? lw.act : () => this.openSheet('queue'),
       show: qShow, cls: lw && lw.bad ? 'bad' : (lw && lw.solid ? 'ask' : ''), going: !!(lw && lw.going),
       glyph: lastR ? (lastR.st === 'needs' && lastR.why === 'new' ? G.plus : LEAD[lastR.st]) : G.check, title: lw ? lw.title : '', hasSub: !!(lw && lw.sub), sub: lw ? lw.sub : '',
@@ -2114,10 +2116,10 @@ class Component extends DCLogic {
       act: lw ? (lastR.st === 'failed' ? lw.lineAct : lw.act || n) : n,
       busy: !!(lastR && s.busy === lastR.id), busyCls: lastR && s.busy === lastR.id ? 'busy' : '',
       aria: 'Your photos: ' + qLine.replace(/ · /g, ', ') + '. Open the list', open: () => this.openSheet('queue'),
-      thumbs: byNeed.slice(0, runs.length > 6 ? 5 : 6).map((r) => ({
+      thumbs: byNeed.slice(0, 5).map((r) => ({
         photo: SHOTS[r.shot].photo, hasPhoto: true, cls: (r.st === 'routing' ? 'reading' : r.st) + (r.st === 'failed' && r.why === 'blur' ? ' blur' : ''), hasMark: !!MARK[r.st], mark: r.st === 'needs' && r.why === 'new' ? G.plus : (MARK[r.st] || '')
       })),
-      hasMore: runs.length > 6, more: '+' + (runs.length - 5),
+      hasMore: runs.length > 5, more: '+' + (runs.length - 5),
       hasSum: runs.length > 1, sum: s.offline ? nWait + ' waiting' : (nFin ? nFin + ' to finish' : (nGoing ? nGoing + ' reading' : nAdded + ' added'))
     };
     const rowOf = (r, i) => {

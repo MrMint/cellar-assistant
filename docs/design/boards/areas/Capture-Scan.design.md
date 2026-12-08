@@ -87,7 +87,9 @@ is drawn as can't-tell, not as a failed read (flagged to the lead).
   `Finish` on the strip's ask line. Desktop: an outlined small button. One wording per row on both,
   except the failed row's verb (`Retake` on the phone, `Replace photo` on desktop, RA-20).
 - **The strip is one target when it asks:** the lead photo, its badge, the question and `Finish`.
-  The thumb rail shows only when there is more than one photo.
+  The thumb rail holds at most five thumbs, then `+N`. With one photo it still shows that thumb,
+  except when the ask line already leads with it (`cant-tell`): the same photo is never drawn twice
+  in one strip.
 
 ## Rules sibling boards keep
 
