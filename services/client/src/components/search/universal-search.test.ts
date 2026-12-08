@@ -10,13 +10,17 @@ import {
   boundsAround,
   brandRows,
   buildSections,
+  cellarRows,
   distanceLabel,
   hasMore,
   itemRows,
+  listRows,
   mapSearchHref,
+  matchNames,
   metresBetween,
   PLACE_NAME_MATCH,
   peopleRows,
+  placeRank,
   placeRows,
   recipeRows,
   SEARCH_SECTIONS,
@@ -59,10 +63,29 @@ const items = (...nodes: unknown[]) =>
     },
   }) as never;
 
+type RankEntry = {
+  band: number;
+  position: number;
+  tierList: {
+    id: string;
+    createdById: string;
+    listType: string;
+    itemCount: number;
+    bandCounts: number[];
+    contentUpdatedAt: string;
+  };
+};
+
 const places = (
-  ...nodes: { name: string; textRank?: number; trigram?: number }[]
+  ...nodes: {
+    name: string;
+    textRank?: number;
+    trigram?: number;
+    entries?: RankEntry[];
+  }[]
 ) =>
   ({
+    me: { __typename: "Viewer", id: "me" },
     placeSearch: {
       __typename: "PlaceSearchConnection",
       edges: nodes.map((n, i) => ({
@@ -76,26 +99,40 @@ const places = (
           textRank: n.textRank ?? 0,
           trigramSimilarity: n.trigram ?? 0,
           reviewStatus: "APPROVED",
+          place: {
+            id: `p${i}`,
+            tierListEntries: {
+              edges: (n.entries ?? []).map((node) => ({ node })),
+            },
+          },
         },
       })),
     },
   }) as never;
 
 describe("sections and their links", () => {
-  test("D10's order", () => {
+  test("RA-18 (7)'s kinds, in order (HOM-40, WALK-25)", () => {
     assert.deepEqual(SEARCH_SECTIONS, [
-      "bottles",
       "items",
       "places",
+      "lists",
       "recipes",
       "people",
       "brands",
+      "cellars",
     ]);
+    assert.deepEqual(
+      SEARCH_SECTIONS.map((section) => SECTION_LABELS[section]),
+      ["Items", "Places", "Lists", "Recipes", "People", "Makers", "Cellars"],
+    );
     assert.equal(SECTION_PREVIEW_SIZE, 3);
   });
 
-  test("?in= opens a known section and ignores anything else", () => {
+  test("?in= opens a known kind and ignores anything else", () => {
     assert.equal(sectionFromParam("items"), "items");
+    // The old Your bottles section's links, and the desktop scope, read as Items.
+    assert.equal(sectionFromParam("bottles"), "items");
+    assert.equal(sectionFromParam("lists"), "lists");
     assert.equal(sectionFromParam(["people", "items"]), "people");
     assert.equal(sectionFromParam("tabs"), null);
     assert.equal(sectionFromParam(undefined), null);
@@ -217,8 +254,12 @@ describe("rows", () => {
     assert.deepEqual(
       rows.map((row) => [row.title, row.description, row.href]),
       [
-        ["Lagavulin 16", "Bar Cart · 2 bottles", "/cellars/c1/spirits/ci1"],
-        ["Lagavulin 16", "Garage", "/cellars/c2/spirits/ci2"],
+        [
+          "Lagavulin 16",
+          "Spirit · Bar Cart · 2 bottles",
+          "/cellars/c1/spirits/ci1",
+        ],
+        ["Lagavulin 16", "Spirit · Garage", "/cellars/c2/spirits/ci2"],
       ],
     );
   });
@@ -236,7 +277,8 @@ describe("rows", () => {
     );
     assert.equal(placeRows(data, { bounded: true }).rows.length, 4);
     const [row] = placeRows(data, { bounded: true }).rows;
-    assert.equal(row?.description, "Wine Bar · Columbus");
+    // HOM-44: the kind in sentence case.
+    assert.equal(row?.description, "Wine bar · Columbus");
     assert.equal(row?.href, "/places/p0");
   });
 
@@ -247,7 +289,7 @@ describe("rows", () => {
     const edge = data.placeSearch.edges[0];
     if (edge) edge.node.reviewStatus = "PENDING";
     const [row] = placeRows(data as never, { bounded: false }).rows;
-    assert.equal(row?.description, "Wine Bar · Columbus · Under review");
+    assert.equal(row?.description, "Wine bar · Columbus · Under review");
   });
 
   test("recipes: one row per group, the group's name and page, and what you can make", () => {
@@ -451,9 +493,18 @@ describe("answered, or failed", () => {
       }),
       false,
     );
+    // Items answer when either of their reads does.
     assert.equal(
-      sectionAnswered("bottles", { bottles: { me: null } as never }),
+      sectionAnswered("items", { bottles: { me: null } as never }),
       false,
+    );
+    assert.equal(
+      sectionAnswered("lists", {
+        lists: {
+          myTierLists: { __typename: "TierListConnection", edges: [] },
+        } as never,
+      }),
+      true,
     );
   });
 
@@ -490,7 +541,7 @@ describe("buildSections", () => {
     assert.deepEqual(
       sections.map((s) => [s.section, s.label, s.rows.length, hasMore(s)]),
       [
-        ["items", "Drinks", 4, true],
+        ["items", "Items", 4, true],
         ["places", "Places", 1, false],
       ],
     );
@@ -580,7 +631,7 @@ describe("totals (MC-search, CROSS-LOT: never a limit as a total)", () => {
     assert.equal(totalLabel(rows), "2");
   });
 
-  test("Drinks leaves out what Your bottles shows (ruling 1), and counts so", () => {
+  test("Items: your bottles first, then the drinks you don't have (ruling 1), counted together", () => {
     const sections = buildSections(
       {
         bottles: {
@@ -608,13 +659,14 @@ describe("totals (MC-search, CROSS-LOT: never a limit as a total)", () => {
       },
       { bounded: false },
     );
-    const [bottles, drinks] = sections;
-    assert.equal(bottles?.context, "in Garage");
+    assert.equal(sections.length, 1);
+    const [itemsSection] = sections;
     assert.deepEqual(
-      drinks?.rows.map((row) => row.key),
-      ["WINE:b"],
+      itemsSection?.rows.map((row) => row.key),
+      ["c1:ci1", "WINE:b"],
     );
-    assert.equal(drinks?.total, 9);
+    // One bottle, and the drinks less the one you have.
+    assert.equal(itemsSection?.total, 10);
   });
 });
 
@@ -720,9 +772,218 @@ describe("fix round (R1)", () => {
     assert.equal(totalLabel(rows), "2");
   });
 
-  test("F-98: See all on Drinks still reads your bottles, to leave them out", () => {
-    assert.deepEqual(sectionsToRead(null), [...SEARCH_SECTIONS]);
+  test("F-98: See all on Items still reads your bottles, its first rows", () => {
+    assert.deepEqual(sectionsToRead(null), ["bottles", ...SEARCH_SECTIONS]);
     assert.deepEqual(sectionsToRead("items"), ["bottles", "items"]);
     assert.deepEqual(sectionsToRead("places"), ["places"]);
+  });
+});
+
+describe("phase 5B (J-33): the board's rows", () => {
+  const list = (
+    over: Partial<RankEntry["tierList"]> = {},
+  ): RankEntry["tierList"] => ({
+    id: "l1",
+    createdById: "me",
+    listType: "place",
+    itemCount: 113,
+    // Indexed by band, bottom first: 3 unrated, 10 Bad … 5 Outstanding.
+    bandCounts: [3, 10, 20, 40, 35, 5],
+    contentUpdatedAt: "2026-12-01T00:00:00Z",
+    ...over,
+  });
+
+  test("HOM-43: a place on your list is its rank and band, read off the list's order", () => {
+    // Band 5, position 2: the third Outstanding place is #3.
+    assert.deepEqual(
+      placeRank(
+        {
+          tierListEntries: {
+            edges: [{ node: { band: 5, position: 2, tierList: list() } }],
+          },
+        },
+        "me",
+      ),
+      { rank: 3, band: 5 },
+    );
+    // Band 3, position 0: below 5 + 35 places in bands 5 and 4, so #41.
+    assert.deepEqual(
+      placeRank(
+        {
+          tierListEntries: {
+            edges: [{ node: { band: 3, position: 0, tierList: list() } }],
+          },
+        },
+        "me",
+      ),
+      { rank: 41, band: 3 },
+    );
+  });
+
+  test("HOM-43: only your own place lists rank; the biggest wins; unrated has no rank", () => {
+    const friends = {
+      band: 5,
+      position: 0,
+      tierList: list({ createdById: "f" }),
+    };
+    const drinks = {
+      band: 5,
+      position: 0,
+      tierList: list({ listType: "item", itemCount: 500 }),
+    };
+    const small = {
+      band: 5,
+      position: 0,
+      tierList: list({ id: "s", itemCount: 4, bandCounts: [0, 0, 0, 0, 0, 4] }),
+    };
+    const big = { band: 4, position: 1, tierList: list() };
+    const entries = (...nodes: RankEntry[]) => ({
+      tierListEntries: { edges: nodes.map((node) => ({ node })) },
+    });
+    assert.equal(placeRank(entries(friends, drinks), "me"), null);
+    assert.deepEqual(placeRank(entries(small, big), "me"), {
+      rank: 7,
+      band: 4,
+    });
+    assert.equal(
+      placeRank(entries({ band: 0, position: 0, tierList: list() }), "me"),
+      null,
+    );
+    assert.equal(placeRank(entries(big), null), null);
+  });
+
+  test("HOM-43: ranked places lead, by rank, with the rank tile and band word", () => {
+    const at = (band: number, position: number) => [
+      { band, position, tierList: list() },
+    ];
+    const rows = placeRows(
+      places(
+        { name: "Unlisted", trigram: 1 },
+        { name: "Mediocre one", trigram: 1, entries: at(2, 0) },
+        { name: "Best one", trigram: 1, entries: at(5, 0) },
+      ),
+      { bounded: false },
+    ).rows;
+    assert.deepEqual(
+      rows.map((row) => [row.title, row.description, row.thumb]),
+      [
+        [
+          "Best one",
+          "Wine bar · Columbus · Outstanding",
+          { kind: "rank", rank: 1, band: 5 },
+        ],
+        [
+          "Mediocre one",
+          "Wine bar · Columbus · Mediocre",
+          { kind: "rank", rank: 81, band: 2 },
+        ],
+        ["Unlisted", "Wine bar · Columbus", { kind: "icon", icon: "place" }],
+      ],
+    );
+  });
+
+  test("HOM-43: an item's line is its style, then its maker", () => {
+    const [row] = itemRows(
+      items(
+        item({
+          __typename: "Spirit",
+          type: "SPIRIT",
+          variety: undefined,
+          spiritType: "WHISKEY",
+          spiritStyle: null,
+          brands: {
+            edges: [
+              {
+                node: {
+                  isPrimary: true,
+                  brand: { __typename: "Brand", id: "b", name: "Copper Fox" },
+                },
+              },
+            ],
+          },
+        }),
+      ),
+    ).rows;
+    assert.equal(row?.description, "Whiskey · Copper Fox");
+    const [plain] = itemRows(
+      items(item({ variety: null, vintage: null })),
+    ).rows;
+    assert.equal(plain?.description, "Wine");
+  });
+
+  test("WALK-25: names match every word typed, accents aside, the ones that start with it first", () => {
+    const names = [
+      { name: "Madison drinking spots" },
+      { name: "Best of Madison" },
+      { name: "Café Crawl" },
+      { name: "Home Cellar" },
+    ];
+    assert.deepEqual(
+      matchNames(names, "madison").map((n) => n.name),
+      ["Madison drinking spots", "Best of Madison"],
+    );
+    assert.deepEqual(
+      matchNames(names, "cafe").map((n) => n.name),
+      ["Café Crawl"],
+    );
+    assert.deepEqual(
+      matchNames(names, "cellar home").map((n) => n.name),
+      ["Home Cellar"],
+    );
+    assert.deepEqual(matchNames(names, "  "), []);
+  });
+
+  test("WALK-25, H-36: your lists and cellars are kinds of their own", () => {
+    const lists = {
+      myTierLists: {
+        __typename: "TierListConnection",
+        edges: [
+          {
+            node: {
+              id: "l1",
+              name: "Madison drinking spots",
+              listType: "place",
+              itemCount: 12,
+            },
+          },
+          {
+            node: { id: "l2", name: "Wines", listType: "wine", itemCount: 1 },
+          },
+        ],
+      },
+    } as never;
+    const cellars = {
+      myCellars: {
+        __typename: "CellarConnection",
+        edges: [{ node: { id: "c1", name: "Home Cellar", itemCount: 3 } }],
+      },
+    } as never;
+    assert.deepEqual(listRows(lists, "madison").rows, [
+      {
+        key: "l1",
+        title: "Madison drinking spots",
+        description: "12 places",
+        href: "/tier-lists/l1",
+        thumb: { kind: "icon", icon: "list" },
+      },
+    ]);
+    assert.equal(listRows(lists, "wines").rows[0]?.description, "1 item");
+    assert.deepEqual(cellarRows(cellars, "home cellar").rows, [
+      {
+        key: "c1",
+        title: "Home Cellar",
+        description: "3 bottles",
+        href: "/cellars/c1",
+        thumb: { kind: "icon", icon: "cellar" },
+      },
+    ]);
+    const sections = buildSections(
+      { lists, cellars },
+      { bounded: false, term: "home cellar" },
+    );
+    assert.deepEqual(
+      sections.map((section) => [section.section, section.total]),
+      [["cellars", 1]],
+    );
   });
 });
