@@ -128,9 +128,10 @@ export function ItemAppBar({
           data-compact={compact ? "" : undefined}
           data-bare={bare && !compact ? "" : undefined}
           className={cn(
-            // h-0 in the column: -mt-4 lifts it into the scroller's padding, -mb-2
+            // h-0 in the column: -mt-4 lifts it into the scroller's padding and -top-4
+            // sticks it there (sticky stops at the padding edge), -mb-2
             // hands back what the column's 24 px gap adds after it.
-            "sticky top-0 z-20 -mx-4 -mt-4 -mb-2 h-0",
+            "sticky -top-4 z-20 -mx-4 -mt-4 -mb-2 h-0",
             // Bare hero: the discs sit on the page (A9: a 3:1 ring in light).
             "data-[bare]:[&_[data-slot=glass-disc]]:bg-card data-[bare]:[&_[data-slot=glass-disc]]:text-ink data-[bare]:[&_[data-slot=glass-disc]]:shadow-[inset_0_0_0_1px_var(--color-edge-2)] data-[bare]:[&_[data-slot=glass-disc]]:backdrop-blur-none",
             // Compact: the bar is the surface; the discs lose their fill.
