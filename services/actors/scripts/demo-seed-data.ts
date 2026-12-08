@@ -1412,7 +1412,6 @@ export const RECIPES: readonly DemoRecipe[] = [
       "Express the orange peel over the top and drop it in.",
     ],
     made: [12, 40, 95, 200],
-    loved: true,
   },
   {
     key: "negroni",
@@ -1434,7 +1433,6 @@ export const RECIPES: readonly DemoRecipe[] = [
       "Garnish with orange.",
     ],
     made: [5, 60, 150],
-    loved: true,
   },
   {
     key: "mezcalnegroni",

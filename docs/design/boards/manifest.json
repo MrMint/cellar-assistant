@@ -831,7 +831,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": ["tap role:button ~Maker"]
+      "setup": ["tap Maker"]
     },
     {
       "board": "Cellars-Shelves",
@@ -841,7 +841,7 @@
       "fixture": "full",
       "owner": "E1",
       "setup": [
-        "tap role:button ~Maker",
+        "tap Maker",
         "fill Search or add a maker = Quillfeather Cellars",
         "wait 1200"
       ]
@@ -2167,7 +2167,7 @@
     {
       "board": "Social-Lists",
       "step": "add-place-saved",
-      "route": "/places/{place:Bluestem Wine Bar}",
+      "route": "/places/5e755995-98fc-5f30-b8ac-0a1cad9a62d9",
       "viewport": "phone",
       "fixture": "full",
       "owner": "lists",

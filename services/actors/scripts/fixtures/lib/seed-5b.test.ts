@@ -134,6 +134,10 @@ describe("favourites (H5-99)", () => {
       "c_kochere",
     ]);
   });
+
+  it("loves no recipe: /favorites lists loved recipes too, and the board draws none", () => {
+    expect(RECIPES.filter((r) => r.loved).map((r) => r.name)).toEqual([]);
+  });
 });
 
 describe("a recipe's share states (F-168)", () => {
