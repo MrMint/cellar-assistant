@@ -375,6 +375,11 @@ export const CellarItemPageQuery = graphql(
         name
         createdById
         coOwnerIds
+        createdBy {
+          id
+          displayName
+          avatarUrl
+        }
         item(id: $bottleId) {
           __typename
           id
