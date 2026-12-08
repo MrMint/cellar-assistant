@@ -35,4 +35,10 @@ describe("notYours (ADD-30)", () => {
     expect(sheet.title).toBe("Wine Rack isn't yours");
     expect(sheet.body).toBe("Only its owners add bottles here.");
   });
+
+  test("F-28: the owner goes by first name, as the board draws it", () => {
+    const sheet = notYours({ cellarName: "Wine Rack", ownerName: "Sam Lee" });
+    expect(sheet.title).toBe("Wine Rack is Sam’s");
+    expect(sheet.body).toBe("Only Sam adds bottles here.");
+  });
 });
