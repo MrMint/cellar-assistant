@@ -109,6 +109,24 @@ export const cellarCountLine = (
   return people === null ? count : `${count} · ${people}`;
 };
 
+/**
+ * The place block's line under the name (Landing `bar`): "Cocktail bar ·
+ * Madison · Not ranked", or "… · #48" when it is on one of your lists. A
+ * part it has no word for is left out.
+ */
+export const placeFactsLine = (facts: {
+  readonly kind: string | null;
+  readonly city: string | null;
+  readonly rank: number | null;
+}): string =>
+  [
+    facts.kind,
+    facts.city,
+    facts.rank === null ? "Not ranked" : `#${facts.rank}`,
+  ]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" · ");
+
 /** A place's distance in the sheet: "35 m", "1.2 km". */
 export const distanceLine = (metres: number): string =>
   metres < 1000

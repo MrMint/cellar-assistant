@@ -11,6 +11,7 @@ import {
   PICK_TTL_MS,
   parseWherePick,
   placeAddHref,
+  placeFactsLine,
   whereState,
 } from "./where-pick";
 
@@ -166,6 +167,17 @@ describe("the sheet's words", () => {
     );
     assert.equal(distanceLine(35.4), "35 m");
     assert.equal(distanceLine(1240), "1.2 km");
+  });
+
+  test("the place block's line: kind, city, rank (FI1-1)", () => {
+    assert.equal(
+      placeFactsLine({ kind: "Cocktail bar", city: "Madison", rank: null }),
+      "Cocktail bar · Madison · Not ranked",
+    );
+    assert.equal(
+      placeFactsLine({ kind: "Brewery", city: null, rank: 48 }),
+      "Brewery · #48",
+    );
   });
 
   test("Rate a drink here and Scan menu open Add at the place", () => {
