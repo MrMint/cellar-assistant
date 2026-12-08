@@ -755,6 +755,8 @@ describe("Query.placeCard (MC-placecard)", () => {
     rating: 4.5,
     ratingCount: 120,
     isFavorite: true,
+    isVisited: true,
+    wantToTry: false,
     myBand: 4,
     yourRank: { rank: 2, of: 9, listId: LIST_ID, listName: "Wine bars" },
     onListsCount: 2,
@@ -764,7 +766,7 @@ describe("Query.placeCard (MC-placecard)", () => {
     __typename
     ... on PlaceCard {
       id name primaryCategory categories photoUrl address rating ratingCount
-      isFavorite myBand onListsCount
+      isFavorite isVisited wantToTry myBand onListsCount
       yourRank { rank of listId listName }
       location { lat lng }
     }
@@ -796,6 +798,8 @@ describe("Query.placeCard (MC-placecard)", () => {
       rating: 4.5,
       ratingCount: 120,
       isFavorite: true,
+      isVisited: true,
+      wantToTry: false,
       myBand: 4,
       onListsCount: 2,
       yourRank: { rank: 2, of: 9, listId: LIST_ID, listName: "Wine bars" },

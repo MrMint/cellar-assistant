@@ -30,8 +30,17 @@ import {
 } from "./pin-art";
 import { PLACES_TILE_LAYERS, PLACES_TILE_SOURCE_ID } from "./tiles";
 
-/** The basemap's glyph server serves these (CARTO). */
-export const LABEL_FONT = ["Open Sans Semibold", "Arial Unicode MS Bold"];
+/**
+ * The CARTO styles' own bold label stack (positron and dark-matter
+ * style.json, Dec 2026), which their glyph server serves and the basemap's
+ * labels already load. A stack the server lacks 404s (H5-127).
+ */
+export const LABEL_FONT = [
+  "Montserrat SemiBold",
+  "Open Sans Bold",
+  "Noto Sans Regular",
+  "Noto Sans CJK JP Regular",
+];
 
 const SELECTED: ExpressionSpecification = [
   "boolean",

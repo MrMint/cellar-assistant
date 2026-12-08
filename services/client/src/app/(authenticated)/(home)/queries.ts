@@ -5,7 +5,8 @@ import { graphql } from "@/lib/api/graphql";
 /**
  * Home's top (Landing): the AI jobs the shell's watcher follows, the To
  * finish count (`toFinishCount`, the number `/to-finish` and the shelf
- * show, L27), and the viewer's cellars for the where-block and its sheet.
+ * show, L27) with the menu matches it holds (FR-7). The where-block reads
+ * the cellars it may add to itself (`useWhereCellars`, H5-135).
  */
 export const HomeTopQuery = graphql(
   `
@@ -22,15 +23,12 @@ export const HomeTopQuery = graphql(
       }
     }
     toFinishCount
-    myCellars(first: 100) {
+    toFinishMenuMatches(first: 50) {
       __typename
-      ... on CellarConnection {
+      ... on ToFinishMenuMatchConnection {
         edges {
           node {
-            __typename
-            id
-            name
-            itemCount
+            menuScanId
           }
         }
       }

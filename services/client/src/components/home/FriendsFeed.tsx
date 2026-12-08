@@ -326,20 +326,28 @@ export function ActivityFeed({
   initialCursor,
   initialHasMore,
   viewerId,
+  initialAuthor = "All",
+  initialChip = "All",
 }: {
   initialNodes: readonly FeedNode[];
   initialCursor: string | null;
   initialHasMore: boolean;
   viewerId: string;
+  /** The chips the URL opened on (`activityChipsOf`, H5-118); the first page was read with them. */
+  initialAuthor?: AuthorChip;
+  initialChip?: ActivityChip;
 }) {
   const feed = useFeed({
     initialNodes,
     initialCursor,
     initialHasMore,
-    initialArgs: { authors: "ALL", kinds: [] },
+    initialArgs: {
+      authors: AUTHORS_OF_CHIP[initialAuthor],
+      kinds: KINDS_OF_CHIP[initialChip],
+    },
   });
-  const [author, setAuthor] = useState<AuthorChip>("All");
-  const [chip, setChip] = useState<ActivityChip>("All");
+  const [author, setAuthor] = useState<AuthorChip>(initialAuthor);
+  const [chip, setChip] = useState<ActivityChip>(initialChip);
   const now = useMountedNow();
   const rows = useRows(feed.rows, viewerId, now);
   const resetting = feed.status === "resetting";
@@ -553,22 +561,27 @@ export function ActivityLoadError() {
   );
 }
 
-/** Landing "feed-loading": the Activity head over skeleton rows. */
-export function ActivityLoading() {
+/**
+ * Landing "feed-loading": the Activity head over skeleton rows. `quiet`
+ * inside a page's loading shell (H5-129), whose own status line already
+ * says the page is loading: one live region per wait, not two.
+ */
+export function ActivityLoading({ quiet = false }: { quiet?: boolean }) {
   return (
     <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
       <SectionHead id="friends-heading" title="Activity" />
-      <FeedSkeleton />
+      <FeedSkeleton quiet={quiet} />
     </section>
   );
 }
 
 /** Skeleton rows in the card. */
-function FeedSkeleton() {
+function FeedSkeleton({ quiet = false }: { quiet?: boolean }) {
   return (
     <div
-      role="status"
-      aria-label="Loading activity"
+      {...(quiet
+        ? { "aria-hidden": true }
+        : { role: "status", "aria-label": "Loading activity" })}
       className="flex flex-col overflow-hidden rounded-md bg-card"
     >
       {[0, 1, 2].map((n) => (

@@ -58,8 +58,13 @@ export type YourBottlesProps = {
   total?: number | null;
   /** The bottle the URL names (the bottle route), when it is yours. */
   selectedId?: string | null;
-  /** Your cellars "Add" files into; none hides Add. */
+  /**
+   * Your cellars "Add" files into. None still offers "Add a {noun}": the
+   * sheet then draws its no-cellar frame, the way on to New cellar (F-125).
+   */
   addableCellars?: readonly { id: string; name: string }[];
+  /** The cellar the page is in: the add sheet opens on it (H5-41). */
+  cellarId?: string | null;
 };
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
@@ -303,6 +308,7 @@ export function YourBottles({
   bottles,
   total,
   addableCellars = [],
+  cellarId = null,
 }: YourBottlesProps) {
   const actions = useItemActions();
   // F-156: `changed()` refreshes the page; in the desktop pane this re-reads
@@ -325,7 +331,6 @@ export function YourBottles({
 
   const noun = blockNoun(itemType);
   const words = typeWords(itemType);
-  const canAdd = addableCellars.length > 0;
   // Not yet holds for the bottle it was said of, until another leads.
   const leadId = bottleBlock(itemType, bottles).lead?.id ?? null;
   const block = bottleBlock(itemType, bottles, {
@@ -527,7 +532,8 @@ export function YourBottles({
       <div className="flex min-h-11 items-center gap-3">
         <p
           data-slot="bottle-status"
-          className="t-title tabular min-w-0 flex-1 truncate text-ink"
+          // F-120: the state line is 26/30 at weight 300 (KIT light type).
+          className="tabular min-w-0 flex-1 truncate font-light text-[26px] text-ink leading-[30px] tracking-[-0.015em]"
         >
           {block.status}
         </p>
@@ -563,17 +569,14 @@ export function YourBottles({
 
       {bottles.length === 0 ? (
         <div data-slot="your-bottles-empty" className="flex">
-          {canAdd ? (
-            <Button variant="outline" onClick={() => setAdding(true)}>
-              Add a {noun.one}
-            </Button>
-          ) : (
-            <Button variant="outline" asChild>
-              <Link href="/cellars" underline="none">
-                Make a cellar
-              </Link>
-            </Button>
-          )}
+          {/* With no cellar the sheet is the door to one (F-125). */}
+          <Button
+            variant="outline"
+            aria-haspopup="dialog"
+            onClick={() => setAdding(true)}
+          >
+            Add a {noun.one}
+          </Button>
         </div>
       ) : (
         <div className="-mx-4 flex flex-col">
@@ -668,15 +671,14 @@ export function YourBottles({
           onSaved={changed}
         />
       )}
-      {canAdd && (
-        <AddToCellarSheet
-          open={adding}
-          onOpenChange={setAdding}
-          itemId={itemId}
-          itemType={itemType}
-          cellars={addableCellars}
-        />
-      )}
+      <AddToCellarSheet
+        open={adding}
+        onOpenChange={setAdding}
+        itemId={itemId}
+        itemType={itemType}
+        cellars={addableCellars}
+        cellarId={cellarId}
+      />
     </section>
   );
 }

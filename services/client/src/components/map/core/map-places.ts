@@ -15,9 +15,45 @@ import type {
 /** The map's filter kinds (Map board: Coffee / Food / Bar; desktop "Drinks"). */
 export type PlaceKind = "coffee" | "food" | "bar" | "other";
 
-/** The chips' kinds, in the board's order. */
-export const FILTER_KINDS = ["coffee", "food", "bar"] as const;
+/** The chips' kinds, in the board's order (Map board `FILTERS`, H5-90). */
+export const FILTER_KINDS = ["coffee", "food", "bar", "beer", "wine"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
+
+/** The bars the Beer chip holds rather than Bar (Map board `PKIND.beer`). */
+const BEER = new Set([
+  "beer_bar",
+  "beer_garden",
+  "brewery",
+  "brewpub",
+  "taproom",
+]);
+
+/** The bars the Wine chip holds rather than Bar (Map board `PKIND.wine`). */
+const WINE = new Set(["wine_bar", "winery", "wine_tasting_room", "vineyard"]);
+
+/**
+ * A category's chip: Beer and Wine take their own bars out of Bar (the
+ * board's five filters); the rest are {@link placeKind}'s.
+ */
+export function filterKindOfCategory(
+  category: string | null | undefined,
+): FilterKind | "other" {
+  if (!category) return "other";
+  if (BEER.has(category)) return "beer";
+  if (WINE.has(category)) return "wine";
+  return kindOfCategory(category);
+}
+
+/** A place's chip: its primary category first, then the rest in order. */
+export function filterKindOf(
+  place: Pick<PlaceResult, "primary_category" | "categories">,
+): FilterKind | "other" {
+  for (const category of [place.primary_category, ...place.categories]) {
+    const kind = filterKindOfCategory(category);
+    if (kind !== "other") return kind;
+  }
+  return "other";
+}
 
 const COFFEE = new Set([
   "coffee_shop",
@@ -88,7 +124,7 @@ export function matchesKinds(
   kinds: readonly FilterKind[],
 ): boolean {
   if (kinds.length === 0) return true;
-  const kind = placeKind(place);
+  const kind = filterKindOf(place);
   return kinds.some((k) => k === kind);
 }
 

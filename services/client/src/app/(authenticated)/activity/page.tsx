@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import { AppBar } from "@/components/app/AppBar";
 import { Page } from "@/components/app/Page";
+import {
+  AUTHORS_OF_CHIP,
+  activityChipsOf,
+  KINDS_OF_CHIP,
+} from "@/components/home/activity-chips";
 import { ActivityFeed, DayActivityFeed } from "@/components/home/FriendsFeed";
 import {
   FEED_PAGE_SIZE,
@@ -44,16 +49,24 @@ export default async function ActivityPage({
   searchParams: Promise<{
     person?: string | string[];
     day?: string | string[];
+    who?: string | string[];
+    kind?: string | string[];
   }>;
 }) {
+  const params = await searchParams;
   // H5-29: a grouped check-in row's day view. The day is the browser's, so
   // the read happens on the client after mount.
-  const dayView = dayViewOf(await searchParams);
+  const dayView = dayViewOf(params);
   if (dayView !== null) {
     const viewerId = await getViewerId();
     return (
       <Page>
-        <AppBar title="Activity" parent="/activity" />
+        <AppBar
+          title="Activity"
+          parent="/activity"
+          backLabel="Back to Activity"
+          largeTitle
+        />
         <DayActivityFeed
           person={dayView.person}
           day={dayView.day}
@@ -62,19 +75,25 @@ export default async function ActivityPage({
       </Page>
     );
   }
+  // H5-118: `?who=you&kind=had` opens the page on those chips (Me's
+  // check-ins tile), and the first page is read with them.
+  const { author, chip } = activityChipsOf(params);
   const [viewerId, data] = await Promise.all([
     getViewerId(),
     apiServerQuery(HomeFriendsFeedQuery, {
       first: FEED_PAGE_SIZE,
       after: null,
-      authors: "ALL",
+      authors: AUTHORS_OF_CHIP[author],
+      kinds: [...KINDS_OF_CHIP[chip]],
     }),
   ]);
   const feed = data.me?.friendsFeed;
 
   return (
     <Page>
-      <AppBar title="Activity" parent="/" />
+      {/* Shell-Home "Feed" (F-137): Back on its own row, the large title
+          under it. */}
+      <AppBar title="Activity" parent="/" backLabel="Back to Home" largeTitle />
       {feed === undefined ? (
         <p className="t-body text-ink-2">
           Your session has expired for this part of the app. Sign in again to
@@ -86,6 +105,8 @@ export default async function ActivityPage({
           initialCursor={feed.pageInfo.endCursor ?? null}
           initialHasMore={feed.pageInfo.hasNextPage}
           viewerId={viewerId}
+          initialAuthor={author}
+          initialChip={chip}
         />
       )}
     </Page>

@@ -117,7 +117,10 @@ export function CellarTile({
           photo ? "text-on-glass" : "text-ink",
         )}
       >
-        <h3 className="m-0 line-clamp-2 min-h-10 break-words font-light text-lg leading-5">
+        {/* FI2-23 (H5-160): up to two lines, none reserved (the board's
+            `.tile .nm2` is height:auto), so a short name leaves no blank
+            line above the meta. */}
+        <h3 className="m-0 line-clamp-2 break-words font-light text-lg leading-5">
           {name}
         </h3>
         <span className={cn("t-cap truncate", quiet)}>{meta || " "}</span>

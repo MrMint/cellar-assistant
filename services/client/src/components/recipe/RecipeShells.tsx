@@ -1,6 +1,7 @@
 import { Add, Back, More } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
+import { CellarSegments } from "@/components/cellar/CellarSegments";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -26,6 +27,9 @@ export function RecipesShell() {
             New recipe
           </Button>
         </div>
+        {/* The Cellars · Recipes pair, real from the first frame, as on the
+            page and on the Cellars shell (RA-18 (3), H5-119). */}
+        <CellarSegments current="bar" />
         <ShellBlocks className="flex flex-col gap-6">
           <Skeleton className="h-11 w-full rounded-full" />
           <Skeleton className="h-16 w-full rounded-lg" />

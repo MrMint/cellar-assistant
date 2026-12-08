@@ -14,12 +14,38 @@ GlobalRegistrator.register({ url: "http://localhost/" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const opName = (doc: unknown): string =>
+  (doc as { definitions?: { name?: { value?: string } }[] }).definitions?.[0]
+    ?.name?.value ?? "";
+/** Each write sent, by operation name. */
+const sent: { op: string; vars: Record<string, unknown> }[] = [];
+let refreshes = 0;
 mock.module("urql", () => ({
   useClient: () => ({}),
-  useMutation: () => [{ fetching: false }, async () => ({ data: undefined })],
+  useMutation: (doc: unknown) => [
+    { fetching: false },
+    async (vars: Record<string, unknown>) => {
+      sent.push({ op: opName(doc), vars });
+      return {
+        data: {
+          attachItemImage: { __typename: "ItemImage", id: "img1" },
+          updateCellarItem: { __typename: "CellarItem", id: "b1" },
+        },
+      };
+    },
+  ],
+}));
+mock.module("@/lib/api/files", () => ({
+  uploadFile: async () => "f1",
+  UploadRejectedError: class extends Error {},
 }));
 mock.module("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useRouter: () => ({
+    refresh: () => {
+      refreshes += 1;
+    },
+    push: () => {},
+  }),
 }));
 mock.module("next/image", () => ({
   default: ({
@@ -35,7 +61,23 @@ mock.module("next/image", () => ({
     <img src={src} alt={alt} onError={onError} data-testid="photo" />
   ),
 }));
-mock.module("./AddPhoto", () => ({ AddPhotoModal: () => null }));
+// The camera sheet as a button that "takes" a photo, drawn only while open.
+mock.module("./AddPhoto", () => ({
+  AddPhotoModal: ({
+    open,
+    onCapture,
+  }: {
+    open: boolean;
+    onCapture: (file: File) => Promise<void>;
+  }) =>
+    open ? (
+      <button
+        type="button"
+        data-testid="camera"
+        onClick={() => void onCapture(new File(["x"], "label.jpg"))}
+      />
+    ) : null,
+}));
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -106,5 +148,52 @@ describe("a failed hero photo (W2-4)", () => {
     );
     assert.ok(host.querySelector('[data-testid="own"]') !== null);
     assert.equal(host.querySelector('[data-slot="add-photo-plate"]'), null);
+  });
+});
+
+describe("?photo=1 and the none page (H5-164, F-106)", () => {
+  const plate = (over: { startOpen?: boolean; bottle?: boolean } = {}) => (
+    <ItemImageWithCaptureClient
+      url={null}
+      itemId="i1"
+      itemType="WINE"
+      cellarId={over.bottle === false ? null : "c1"}
+      cellarItemId={over.bottle === false ? null : "b1"}
+      startOpen={over.startOpen}
+    />
+  );
+
+  test("startOpen opens the camera on arrival; without it, only a tap does", async () => {
+    await act(async () => root.render(plate()));
+    assert.equal(host.querySelector('[data-testid="camera"]'), null);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(plate({ startOpen: true })));
+    assert.ok(
+      host.querySelector('[data-testid="camera"]') !== null,
+      "?photo=1 did not open the camera",
+    );
+  });
+
+  test("no bottle of yours: the photo is the item's public picture, no bottle write", async () => {
+    sent.length = 0;
+    refreshes = 0;
+    await act(async () =>
+      root.render(plate({ startOpen: true, bottle: false })),
+    );
+    const camera = host.querySelector<HTMLButtonElement>(
+      '[data-testid="camera"]',
+    );
+    assert.ok(camera !== null);
+    await act(async () => {
+      camera.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(
+      sent.map((write) => write.op),
+      ["AttachItemImage"],
+    );
+    assert.deepEqual(sent[0]?.vars.input, { fileId: "f1", isPublic: true });
+    assert.equal(refreshes, 1);
   });
 });

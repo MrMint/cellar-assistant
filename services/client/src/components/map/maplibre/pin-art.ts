@@ -17,7 +17,12 @@
  * touches no DOM, so it is tested in node.
  */
 import type { ExpressionSpecification } from "maplibre-gl";
-import { type FilterKind, type PlaceKind, placeKind } from "../core/map-places";
+import {
+  type FilterKind,
+  filterKindOfCategory,
+  type PlaceKind,
+  placeKind,
+} from "../core/map-places";
 import { categoryToIcon } from "./utils/geoJsonTransform";
 
 /* -------------------------------------------------------------------------- */
@@ -199,7 +204,7 @@ export const passesKinds = (
   kinds: readonly FilterKind[],
 ): boolean =>
   kinds.length === 0 ||
-  (kinds as readonly PlaceKind[]).includes(kindOfCategory(category));
+  (kinds as readonly string[]).includes(filterKindOfCategory(category));
 
 /**
  * The same test as a layer filter over a tile feature, or null for no chips.
@@ -209,8 +214,10 @@ export function kindsFilter(
   kinds: readonly FilterKind[],
 ): ExpressionSpecification | null {
   if (kinds.length === 0) return null;
-  const wanted = new Set<PlaceKind>(kinds);
-  const named = KNOWN_CATEGORIES.filter((c) => wanted.has(kindOfCategory(c)));
+  const wanted = new Set<string>(kinds);
+  const named = KNOWN_CATEGORIES.filter((c) =>
+    wanted.has(filterKindOfCategory(c)),
+  );
   const tests: ExpressionSpecification[] = [];
   if (named.length > 0) tests.push(["in", KIND, ["literal", named]]);
   if (wanted.has("food")) {

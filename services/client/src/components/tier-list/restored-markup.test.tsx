@@ -4,6 +4,7 @@
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -51,6 +52,13 @@ const items = Array.from({ length: 12 }, (_, i) => ({
   publicRating: i === 0 ? 4.6 : null,
   publicRatingCount: i === 0 ? 1234 : null,
 }));
+
+// The dock's move buttons, as TierListView names them (F-91). The tests
+// below assert they are absent until a row is picked; a static render can't
+// pick one, so the guard test reads the source to prove these labels are the
+// ones the dock draws. Without it, a rename turns every absence check into
+// one that passes without testing anything (H5-169).
+const MOVE_BUTTON = /aria-label="Move (up|down) one"/;
 
 const data = {
   id: "tl-1",
@@ -105,7 +113,7 @@ describe("TierListView (rows and scrubber)", () => {
     assert.match(html, /role="region" aria-label="Rearranging"/);
     assert.match(html, />Drag ≡ or tap a place to move it</);
     assert.match(html, />Done<\/button>/);
-    assert.doesNotMatch(html, /aria-label="Move up"/);
+    assert.doesNotMatch(html, MOVE_BUTTON);
     // The scrubber: drawn left of the rows, read after the bands (the
     // board's order); a grip, no number on it (LST-5).
     assert.match(
@@ -113,6 +121,20 @@ describe("TierListView (rows and scrubber)", () => {
       /data-slot="band-bar"[\s\S]*-order-1[^>]*>[\s\S]*?data-slot="scrubber"/,
     );
     assert.match(html, /role="slider"[^>]*aria-label="Move through the list"/);
+  });
+
+  test("guard: the move-button labels these tests rule out are the dock's", () => {
+    // The picked state is client-only, so read the dock's source: both
+    // labels must still be there, or the absence checks test nothing.
+    const source = readFileSync(
+      new URL("./TierListView.tsx", import.meta.url),
+      "utf8",
+    );
+    for (const label of ["Move up one", "Move down one"]) {
+      const attr = `aria-label="${label}"`;
+      assert.ok(source.includes(attr), `TierListView no longer draws ${attr}`);
+      assert.match(attr, MOVE_BUTTON);
+    }
   });
 
   test("read-only by default — the owner's too — and every row opens its entry", () => {
@@ -130,7 +152,7 @@ describe("TierListView (rows and scrubber)", () => {
       ),
     ]) {
       assert.doesNotMatch(html, /aria-label="(Remove|Reorder) /);
-      assert.doesNotMatch(html, /aria-label="Move up"/);
+      assert.doesNotMatch(html, MOVE_BUTTON);
       assert.doesNotMatch(html, /aria-roledescription="sortable"/);
       assert.doesNotMatch(html, /aria-label="Rearranging"/);
       assert.match(html, /href="\/places\/p-0"/);

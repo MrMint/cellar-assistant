@@ -119,11 +119,15 @@ export const AddToCellarActions = (props: AddToCellarActionsProps) => {
   );
 };
 
-/** "29 items" under a cellar's name, when its count was read. */
-const itemsLine = (count: number | null | undefined): string | null =>
+/**
+ * "29 bottles" under a cellar's name, when its count was read: one count
+ * noun on every screen (F-161, W2-7), never "items". The picker's read has
+ * no per-kind counts, so it can't say "bags"; bottles is the shelf's default.
+ */
+export const itemsLine = (count: number | null | undefined): string | null =>
   count === null || count === undefined
     ? null
-    : `${count} ${count === 1 ? "item" : "items"}`;
+    : `${count} ${count === 1 ? "bottle" : "bottles"}`;
 
 /**
  * The sheet itself, controlled — for a caller that owns the trigger: the item

@@ -1,62 +1,54 @@
 import { describe, expect, it } from "bun:test";
-import { placeRanks, type RankList, rankFromListId } from "./place-ranks";
-
-const list = (
-  id: string,
-  entries: [string, number][],
-  updatedAt = "2026-12-01T00:00:00Z",
-): RankList => ({
-  id,
-  name: `List ${id}`,
-  itemCount: entries.length,
-  updatedAt,
-  entries: entries.map(([placeId, band]) => ({ placeId, band })),
-});
+import {
+  placeRanks,
+  RANK_IDS_PER_CALL,
+  rankFromListId,
+  rankIdBatches,
+} from "./place-ranks";
 
 describe("placeRanks", () => {
-  const big = list("big", [
-    ["a", 5],
-    ["b", 4],
-    ["c", 2],
-  ]);
-  const small = list("small", [
-    ["c", 5],
-    ["d", 3],
-  ]);
-
-  it("ranks on the biggest list holding the place, with the best band", () => {
-    const ranks = placeRanks([small, big], null);
+  it("keys the server's rows by place, with the list named", () => {
+    const ranks = placeRanks([
+      {
+        placeId: "c",
+        rank: 205,
+        band: 5,
+        listId: "big",
+        listName: "Big",
+        of: 205,
+      },
+    ]);
     expect(ranks.get("c")).toEqual({
-      rank: 3,
+      rank: 205,
       band: 5,
       listId: "big",
-      listName: "List big",
-      of: 3,
+      listName: "Big",
+      of: 205,
     });
-    expect(ranks.get("d")?.listId).toBe("small");
-    expect(ranks.get("d")?.rank).toBe(2);
-  });
-
-  it("ranks and bands on the list the viewer came from (H5-24)", () => {
-    const ranks = placeRanks([small, big], "small");
-    expect(ranks.get("c")).toMatchObject({ rank: 1, band: 5, listId: "small" });
-    // A place the list does not hold falls back to the biggest list.
-    expect(ranks.get("a")).toMatchObject({ rank: 1, listId: "big" });
-  });
-
-  it("the came-from list's band wins over a better band elsewhere", () => {
-    const ranks = placeRanks([small, big], "big");
-    expect(ranks.get("c")).toMatchObject({ rank: 3, band: 2, listId: "big" });
-  });
-
-  it("breaks a size tie by the most recently updated list", () => {
-    const older = list("older", [["x", 3]], "2026-01-01T00:00:00Z");
-    const newer = list("newer", [["x", 4]], "2026-06-01T00:00:00Z");
-    expect(placeRanks([older, newer], null).get("x")?.listId).toBe("newer");
+    expect(ranks.has("d")).toBe(false);
   });
 
   it("gives no band for an unbanded entry", () => {
-    expect(placeRanks([list("u", [["z", 0]])], null).get("z")?.band).toBeNull();
+    const ranks = placeRanks([
+      { placeId: "z", rank: 1, band: 0, listId: "u", listName: "U", of: 1 },
+    ]);
+    expect(ranks.get("z")?.band).toBeNull();
+  });
+});
+
+describe("rankIdBatches (H5-90 / F-148: no 40 × 200 cap)", () => {
+  it("asks every id, unique and sorted, at most 200 a call", () => {
+    const ids = Array.from({ length: 450 }, (_, i) =>
+      String(i).padStart(4, "0"),
+    );
+    const batches = rankIdBatches([...ids].reverse().concat(ids));
+    expect(batches.map((batch) => batch.length)).toEqual([200, 200, 50]);
+    expect(batches.flat()).toEqual(ids);
+    expect(RANK_IDS_PER_CALL).toBe(200);
+  });
+
+  it("asks nothing for no places", () => {
+    expect(rankIdBatches([])).toEqual([]);
   });
 });
 

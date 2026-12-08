@@ -2,6 +2,7 @@
 
 import { FilterChip } from "@/components/app/FilterChip";
 import { Lists } from "@/components/app/icons";
+import { BeerGlyph, WineGlyph } from "@/components/app/parts/glyphs";
 import { BANDS, type Band, BandMarker } from "@/components/app/parts/Rank";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,18 @@ export const KIND_WORDS: Record<FilterKind, string> = {
   coffee: "Coffee",
   food: "Food",
   bar: "Bar",
+  beer: "Beer",
+  wine: "Wine",
 };
+
+/** Each chip's 16 px neutral glyph (Map board `GLYPH`). */
+const FILTER_GLYPH = {
+  coffee: KIND_GLYPH.coffee,
+  food: KIND_GLYPH.food,
+  bar: KIND_GLYPH.bar,
+  beer: BeerGlyph,
+  wine: WineGlyph,
+} as const satisfies Record<FilterKind, unknown>;
 
 /** The chip row: one sideways row that fades at the edge it scrolls past. */
 const ROW =
@@ -105,7 +117,7 @@ export function PlaceFilters({
         )
       )}
       {FILTER_KINDS.map((kind) => {
-        const Glyph = KIND_GLYPH[kind];
+        const Glyph = FILTER_GLYPH[kind];
         return (
           <FilterChip
             key={kind}

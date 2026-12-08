@@ -20,6 +20,11 @@ export type ItemImageProps = {
   onCaptureImage?: (image: File) => Promise<void>;
   /** The tile's shape (X09's hero is 4:3 on a phone); square by default. */
   className?: string;
+  /**
+   * Open the camera sheet on mount (`?photo=1`, H5-164): a list's "Add a
+   * photo" link lands here asking for it. Only when editable.
+   */
+  startOpen?: boolean;
 };
 
 /**
@@ -40,8 +45,11 @@ export const ItemImage = ({
   placeholder,
   onCaptureImage,
   className,
+  startOpen = false,
 }: ItemImageProps) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(
+    () => startOpen && onCaptureImage !== undefined,
+  );
   const [failed, setFailed] = useState(false);
 
   const handleEdit = useCallback(
