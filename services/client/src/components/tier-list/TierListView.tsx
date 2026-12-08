@@ -535,7 +535,6 @@ interface BandSectionProps {
   /** How many of its rows are drawn. */
   shown: number;
   filtering: boolean;
-  noun: (count: number) => string;
   metaOf: (item: TierListItemDisplay) => string;
   canEdit: boolean;
   viewerIsOwner: boolean;
@@ -556,7 +555,6 @@ const BandSection = memo(function BandSection({
   indexOffset,
   shown,
   filtering,
-  noun,
   metaOf,
   canEdit,
   viewerIsOwner,
@@ -578,15 +576,9 @@ const BandSection = memo(function BandSection({
 
   return (
     <section
-      aria-label={
-        filtering
-          ? `${label}, ${shown} ${noun(shown)}`
-          : count === 0
-            ? `${label}, empty`
-            : from === to
-              ? `${label}, #${from}, ${count} ${noun(count)}`
-              : `${label}, #${from} to ${to}, ${count} ${noun(count)}`
-      }
+      // The board names a band's region by the band alone; its count and
+      // ranks are the head's visible words.
+      aria-label={label}
       className="flex flex-col gap-2"
     >
       <BandHead
@@ -1405,19 +1397,6 @@ export function TierListView({
         onDragCancel={handleDragCancel}
       >
         <div ref={boardRef} data-slot="tier-board" className="flex gap-1">
-          {/* DECISIONS 38: the scrubber on the left, never moving; under a
-              filter there is too little to scrub (the filtered board). */}
-          {!filtering && (
-            <div className="sticky top-16 h-[min(68dvh,600px)] shrink-0 self-start">
-              <Scrubber
-                bands={scrubberBands}
-                aria-label="Move through the list"
-                value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
-                onValueChange={jumpTo}
-                className="h-full"
-              />
-            </div>
-          )}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             {sections.map((section) =>
               // Bands never collapse; under a filter, only bands with rows.
@@ -1432,7 +1411,6 @@ export function TierListView({
                   indexOffset={section.indexOffset}
                   shown={section.shown}
                   filtering={filtering}
-                  noun={noun}
                   metaOf={metaOf}
                   canEdit={canEdit}
                   viewerIsOwner={isOwner}
@@ -1447,6 +1425,20 @@ export function TierListView({
             )}
             {footer}
           </div>
+          {/* DECISIONS 38: the scrubber on the left, never moving; under a
+              filter there is too little to scrub. In reading order it follows
+              the bands, as on the board; `-order-1` draws it first. */}
+          {!filtering && (
+            <div className="-order-1 sticky top-16 h-[min(68dvh,600px)] shrink-0 self-start">
+              <Scrubber
+                bands={scrubberBands}
+                aria-label="Move through the list"
+                value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
+                onValueChange={jumpTo}
+                className="h-full"
+              />
+            </div>
+          )}
         </div>
 
         {canEdit && (

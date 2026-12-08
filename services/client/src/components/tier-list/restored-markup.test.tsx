@@ -81,11 +81,13 @@ describe("TierListView (rows and scrubber)", () => {
       assert.match(html, new RegExp(`<h3[^>]*font-light[^>]*>${label}</h3>`));
     }
     assert.match(html, />Nothing in Very Good yet</);
-    assert.match(html, /aria-label="Very Good, empty"/);
+    // A band's region is named by the band alone (the board outline).
+    assert.match(html, /<section aria-label="Very Good"/);
     // Unrated: drawn because something sits in it; one rank is not a range.
     assert.match(html, /<h3[^>]*>Unrated<\/h3>/);
-    assert.match(html, /aria-label="Unrated, #12, 1 place"/);
-    assert.match(html, /aria-label="Outstanding, #1 to 11, 11 places"/);
+    assert.match(html, /<section aria-label="Unrated"/);
+    assert.match(html, /<section aria-label="Outstanding"/);
+    assert.match(html, />1 · #12</);
     assert.match(html, />11 · #1–11</);
     // One crown, on the owner's #1; every row's tile says its rank.
     assert.equal(html.match(/data-slot="crown"/g)?.length, 1);
@@ -104,8 +106,12 @@ describe("TierListView (rows and scrubber)", () => {
     assert.match(html, />Drag ≡ or tap a place to move it</);
     assert.match(html, />Done<\/button>/);
     assert.doesNotMatch(html, /aria-label="Move up"/);
-    // The scrubber, left of the rows: a grip, no number on it (LST-5).
-    assert.match(html, /data-slot="scrubber"[\s\S]*data-slot="band-bar"/);
+    // The scrubber: drawn left of the rows, read after the bands (the
+    // board's order); a grip, no number on it (LST-5).
+    assert.match(
+      html,
+      /data-slot="band-bar"[\s\S]*-order-1[^>]*>[\s\S]*?data-slot="scrubber"/,
+    );
     assert.match(html, /role="slider"[^>]*aria-label="Move through the list"/);
   });
 
@@ -153,7 +159,6 @@ describe("TierListView (rows and scrubber)", () => {
     assert.doesNotMatch(one, />Entry 1</);
     // Ranks survive the narrowing; the region counts what is shown.
     assert.match(one, /<h3[^>]*>Unrated<\/h3>/);
-    assert.match(one, /aria-label="Unrated, 1 place"/);
     assert.match(one, />1 of 12 places</);
     const none = render(
       <TierListView
@@ -199,8 +204,13 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     assert.doesNotMatch(html, /tierLists=/);
     assert.doesNotMatch(html, /href="\/tier-lists\/tl-1\/edit"/);
     // "Ranked", not "Rankings" (J-29 reads the same word).
-    assert.match(html, /role="tablist"[^>]*aria-label="Show"/);
-    assert.match(html, /role="tab"[^>]*>Ranked</);
+    // The board's segments: a group "Show" of pressed buttons.
+    assert.match(html, /<fieldset aria-label="Show"/);
+    assert.match(
+      html,
+      /<button type="button" aria-pressed="true"[^>]*>Ranked</,
+    );
+    assert.match(html, /aria-pressed="false"[^>]*>Insights</);
     assert.doesNotMatch(html, />Rankings</);
     assert.match(html, />Insights</);
     // LST-26: the order is one button; Edit order sits in its sheet.

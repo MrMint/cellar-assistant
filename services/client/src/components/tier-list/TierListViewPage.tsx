@@ -58,7 +58,7 @@ import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { ListShareSheet } from "@/components/share/ListShareSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -120,7 +120,7 @@ export const PRIVACY_WORDS: Readonly<Record<string, string>> = {
  * the selected one is the `sel` fill with an ink outline, never teal.
  */
 const TRIGGER =
-  "t-head h-11 flex-1 rounded-segment border-0 text-ink-3 shadow-none data-[state=active]:bg-sel data-[state=active]:text-ink data-[state=active]:shadow-none data-[state=active]:inset-ring data-[state=active]:inset-ring-ink";
+  "t-head h-11 flex-1 rounded-segment text-ink-3 outline-none focus-visible:outline-2 focus-visible:outline-act-ink aria-pressed:bg-sel aria-pressed:text-ink aria-pressed:inset-ring aria-pressed:inset-ring-ink";
 
 /** A sheet row: 56 tall, its divider inset at the text (A123). */
 const SHEET_ROW =
@@ -696,27 +696,35 @@ export function TierListViewPage({
         </div>
       )}
 
-      <Tabs
-        value={tab}
-        onValueChange={(v) => {
-          feedback("tick");
-          if (v !== "rankings") setArranging(false);
-          void setTab(v as typeof tab);
-        }}
-        className="gap-3"
-      >
+      <Tabs value={tab} className="gap-3">
         <div id="list-tabs" className="flex items-center gap-2">
-          <TabsList
+          {/* The board's segments: a group "Show" of two pressed buttons. */}
+          <fieldset
             aria-label="Show"
-            className="h-[46px] min-w-0 flex-1 rounded-md border border-edge-2 bg-card p-0 group-data-[orientation=horizontal]/tabs:h-[46px]"
+            className="m-0 flex h-[46px] min-w-0 flex-1 rounded-md border border-edge-2 bg-card p-0"
           >
-            <TabsTrigger value="rankings" className={TRIGGER}>
-              Ranked
-            </TabsTrigger>
-            <TabsTrigger value="insights" className={TRIGGER}>
-              Insights
-            </TabsTrigger>
-          </TabsList>
+            {(
+              [
+                ["rankings", "Ranked"],
+                ["insights", "Insights"],
+              ] as const
+            ).map(([value, word]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={tab === value}
+                className={TRIGGER}
+                onClick={() => {
+                  if (tab === value) return;
+                  feedback("tick");
+                  if (value !== "rankings") setArranging(false);
+                  void setTab(value);
+                }}
+              >
+                {word}
+              </button>
+            ))}
+          </fieldset>
           {!isEmpty && !isArranging && tab === "rankings" && (
             <Button
               variant="outline"
