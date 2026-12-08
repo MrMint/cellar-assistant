@@ -5,10 +5,12 @@
  *    a string, a Lexical state, or `{ body }` (`rich-text.ts` `richTextFromReviewText`). The demo
  *    seed wrote `{ text: "…" }`, which the client reads as no note, so Ridge's note never showed.
  *    `normalizeReviewNotes` rewrites every such row to the plain string.
- *  - **A list with four photos (LST-49, H-46).** Place photos come only from Google enrichment,
- *    which a dev stack cannot reach. `seedListPhotos` gives the top four places of `me`'s place
- *    list one photo each: a tinted PNG uploaded through the API, and the `place_google_photos` row
- *    `PlaceActor`'s enrichment would write.
+ *  - **Place photos (H-46, F-190).** Place photos come only from Google enrichment, which a dev
+ *    stack cannot reach. `seedListPhotos` gives four places of `me`'s place list one photo each: a
+ *    tinted PNG uploaded through the API, and the `place_google_photos` row `PlaceActor`'s
+ *    enrichment would write. They are #2 to #5, never the list's #1: Places-Place `ranked-top`
+ *    draws #1 with the map and its pin, and Social-Lists draws no four-photo strip (LST-49 needs
+ *    the top four all photographed, which no cast list is).
  *  - **Ridge's bottle (H5-45, FR-2).** `full` leaves Ridge as the boards draw it (A1): two sealed
  *    bottles and no AI guess. A step that needs more gets its own fixture: `ridge-open` opens one
  *    bottle on the fixture day (the pour steps), `ridge-empty` opens it at 0%, so the bottle block
@@ -77,7 +79,7 @@ export async function normalizeReviewNotes(
 
 /* ── place photos ───────────────────────────────────────────────────────────────────── */
 
-/** The place list whose top four get photos; the boards' "Every place" list. */
+/** The place list whose places #2 to #5 get photos; the boards' "Every place" list. */
 export const PHOTO_LIST = "Every place I've been, ranked";
 export const PHOTO_COUNT = 4;
 /** One tint per photo, in rank order: dusk, brick, moss, slate. */
@@ -149,6 +151,18 @@ export function topOf<T extends { band: number; position: number }>(
     .slice(0, n);
 }
 
+/**
+ * The places that get a photo: #2 to #(n + 1) in the list's order. The #1 keeps its map hero
+ * (Places-Place `ranked-top`), and with #1 bare the list card draws no strip (LST-49), as the
+ * Lists board does.
+ */
+export function photoTargets<T extends { band: number; position: number }>(
+  entries: readonly T[],
+  n: number,
+): T[] {
+  return topOf(entries, n + 1).slice(1);
+}
+
 const CREATE_UPLOAD_TARGET = gql`
   mutation FixturePlacePhotoTarget($fileId: ID, $input: CreateUploadTargetInput!) {
     createUploadTarget(fileId: $fileId, input: $input) {
@@ -168,7 +182,10 @@ const VERIFY_UPLOAD = gql`
   }
 `;
 
-/** LST-49: one photo on each of the top four places of `me`'s PHOTO_LIST; returns their names. */
+/**
+ * H-46 / F-190: one photo on each of places #2 to #5 of `me`'s PHOTO_LIST and none on its #1 (a
+ * run before F-190 photographed it); returns the photographed names.
+ */
 export async function seedListPhotos(email: string): Promise<string[]> {
   const me = await userIdFor(email, "run `bun run dev:seed` first");
   const list = await one<{ id: string }>(sql`
@@ -187,11 +204,17 @@ export async function seedListPhotos(email: string): Promise<string[]> {
       from tier_list_items i join places p on p.id = i.place_id
      where i.tier_list_id = ${list.id}::uuid and i.place_id is not null
   `);
-  const top = topOf(entries.rows, PHOTO_COUNT);
+  const top = photoTargets(entries.rows, PHOTO_COUNT);
   if (top.length < PHOTO_COUNT)
     throw new Error(
-      `“${PHOTO_LIST}” has ${top.length} places, not ${PHOTO_COUNT}`,
+      `“${PHOTO_LIST}” has ${top.length + 1} places, not ${PHOTO_COUNT + 1}`,
     );
+  const first = topOf(entries.rows, 1)[0];
+  if (first !== undefined)
+    await db().execute(sql`
+      delete from place_google_photos
+       where id = ${fixtureId(`place-photo:${first.placeId}`)}::uuid
+    `);
   for (const [n, p] of top.entries()) {
     const has = await one<{ n: number }>(sql`
       select count(*)::int n from place_google_photos

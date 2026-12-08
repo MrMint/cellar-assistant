@@ -25,6 +25,7 @@ import {
   NO_CELLAR_VIEWER,
   PHOTO_COUNT,
   PHOTO_TINTS,
+  photoTargets,
   READY_INSIGHTS,
   RECIPE_FIXTURES,
   RECIPE_MODES,
@@ -85,6 +86,23 @@ describe("place photos", () => {
       "d",
     ]);
     expect(PHOTO_TINTS).toHaveLength(PHOTO_COUNT);
+  });
+
+  it("photographs #2 to #5, never the list's #1 (F-190: ranked-top draws #1 on its map, no strip)", () => {
+    const rows = [
+      { name: "c", band: 4, position: 0 },
+      { name: "b", band: 5, position: 1 },
+      { name: "a", band: 5, position: 0 },
+      { name: "d", band: 4, position: 1 },
+      { name: "e", band: 3, position: 0 },
+      { name: "f", band: 3, position: 1 },
+    ];
+    expect(photoTargets(rows, PHOTO_COUNT).map((r) => r.name)).toEqual([
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
   });
 });
 
