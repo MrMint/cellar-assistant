@@ -183,4 +183,24 @@ describe("retryPhrase", () => {
     assert.equal(retryPhrase("soon", opts), null);
     assert.equal(retryPhrase("2026-10-07T11:00:00.000Z", opts), null);
   });
+
+  test("without `now`, reads the app clock (the fixture day), not the wall clock (H-43)", () => {
+    const g = globalThis as { document?: { cookie: string } };
+    const had = "document" in g;
+    const before = g.document;
+    // lib/clock's now() is the ca-fixture-now instant outside production.
+    g.document = { cookie: "ca-fixture-now=2026-10-07T12:00:00.000Z" };
+    try {
+      assert.equal(
+        retryPhrase("2026-10-07T15:40:00.000Z", {
+          locale: "en-US",
+          timeZone: "UTC",
+        }),
+        "after 3:40 PM",
+      );
+    } finally {
+      if (had) g.document = before;
+      else delete g.document;
+    }
+  });
 });

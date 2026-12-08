@@ -795,11 +795,31 @@ describe("TabBar", () => {
   });
 
   test("＋ goes straight to the capture surface — no chooser (X06)", async () => {
+    localStorage.clear();
+    pathname = "/search";
     await render(<TabBar />);
     const add = container.querySelector('a[aria-label="Add"]');
     assert.equal(add?.getAttribute("href"), "/add");
     assert.equal(add?.getAttribute("aria-haspopup"), null);
     assert.equal(document.querySelector('[role="dialog"]'), null);
+  });
+
+  test("＋ opens Add into the cellar you are in, then the last one visited (WALK-8, ADD-17)", async () => {
+    localStorage.clear();
+    const addHref = () =>
+      container.querySelector('a[aria-label="Add"]')?.getAttribute("href");
+    pathname = "/cellars/c-home/wines";
+    await render(<TabBar />);
+    assert.equal(addHref(), "/add?cellar=c-home");
+    // Back on Home, ＋ still means the cellar last visited, not the first.
+    pathname = "/";
+    await render(<TabBar />);
+    assert.equal(addHref(), "/add?cellar=c-home");
+    // `/cellars/add` is the new-cellar route, not a cellar.
+    pathname = "/cellars/add";
+    await render(<TabBar />);
+    assert.equal(addHref(), "/add?cellar=c-home");
+    localStorage.clear();
   });
 
   test("the capture surface hides the tab bar, and the shell keeps the inset", async () => {

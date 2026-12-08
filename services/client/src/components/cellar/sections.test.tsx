@@ -188,7 +188,7 @@ const listSeed = (
 });
 
 describe("/tier-lists sections", () => {
-  test("an empty Yours carries the one New list; strangers' lists sit under Discover", () => {
+  test("an empty Yours is the empty state under the pins; strangers' lists sit under Discover", () => {
     const html = render(
       <TierListsPage
         sections={{
@@ -200,13 +200,42 @@ describe("/tier-lists sections", () => {
         }}
       />,
     );
-    assert.deepEqual(sectionTitles(html), ["Yours", "Discover"]);
-    assert.match(textOf(html), /Nothing ranked yet/);
-    // Social-Lists ruling 4: one New list on the empty index, the empty card's.
-    assert.equal(html.match(/>New list</g)?.length, 1);
+    // LST-56: no "Yours" heading over nothing, "No lists yet" (not "Nothing
+    // ranked yet"), and New list both in the header and as the solid.
+    assert.deepEqual(sectionTitles(html), ["Discover"]);
+    assert.match(textOf(html), /No lists yet/);
+    assert.doesNotMatch(textOf(html), /Nothing ranked yet/);
+    assert.equal(html.match(/>New list</g)?.length, 2);
+    // STATES-6: the pins stay on a first run, without counts.
+    const pins = html.slice(
+      html.indexOf('data-slot="list-pins"'),
+      html.indexOf("</nav>"),
+    );
+    assert.match(textOf(pins), /Top rated\s*Favorites\s*Want to try/);
     const discover = html.slice(html.indexOf('data-section="DISCOVER"'));
     assert.match(textOf(discover), /Madison drinking spots/);
     assert.match(textOf(discover), /Test · 3 places/);
+  });
+
+  test("the pins lead the index, each linking to its page with its count (LST-48)", () => {
+    const html = render(
+      <TierListsPage
+        sections={{
+          MINE: listSeed([{ id: "t1", name: "Mine", createdById: "me" }]),
+          FRIENDS: listSeed([]),
+          DISCOVER: listSeed([]),
+        }}
+        pins={{ topRated: 12, favorites: 0, wantToTry: null }}
+      />,
+    );
+    const pinsAt = html.indexOf('data-slot="list-pins"');
+    assert.ok(pinsAt > 0 && pinsAt < html.indexOf('data-section="MINE"'));
+    const pins = html.slice(pinsAt, html.indexOf("</nav>"));
+    for (const href of ["/rankings", "/favorites", "/want-to-try"]) {
+      assert.match(pins, new RegExp(`href="${href}"`));
+    }
+    // A count shows only when there is one: 0 and unread are left off.
+    assert.match(textOf(pins), /Top rated\s*12\s*Favorites\s*Want to try/);
   });
 });
 

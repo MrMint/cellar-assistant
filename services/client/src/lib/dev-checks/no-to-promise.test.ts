@@ -35,6 +35,15 @@ type Exemption = { readonly calls: number; readonly reason: string };
  * or an effect's `cancelled` flag — and the reason says which.
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
+  "capture/where.ts": {
+    calls: 1,
+    reason:
+      "MC-where's `useWhere()` reads your nearby places through the urql " +
+      "context directly, not `useQuery`: the shell draws ＋ (which calls it) " +
+      "in trees with no urql provider — the kit gallery, markup tests — " +
+      "where `useQuery` throws. One read per cookie position, from an " +
+      "effect whose `live` flag drops an answer for a position since left.",
+  },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
     reason:

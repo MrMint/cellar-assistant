@@ -61,6 +61,7 @@ import ts from "typescript";
 import * as cellarEditQuery from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
 import * as barQueries from "@/components/bar/queries";
 import * as brandQueries from "@/components/brand/queries";
+import * as capturePlaceQueries from "@/components/capture/place/queries";
 import * as captureQueries from "@/components/capture/queries";
 import * as cellarFragments from "@/components/cellar/fragments";
 import * as cellarListRate from "@/components/cellar/list/rate";
@@ -120,6 +121,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "app/(authenticated)/cellars/[cellarId]/edit/query.ts": cellarEditQuery,
   "components/bar/queries.ts": barQueries,
   "components/brand/queries.ts": brandQueries,
+  "components/capture/place/queries.ts": capturePlaceQueries,
   "components/capture/queries.ts": captureQueries,
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,

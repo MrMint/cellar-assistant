@@ -309,3 +309,59 @@ export const MyListOptionsPageQuery = graphql(
   `,
   [ActorErrorFieldsFragment],
 );
+
+/**
+ * The index's pinned rows (LST-48, H-49): how many you have rated (Top
+ * rated), Favorites and Want to try. One small read beside the sections; a
+ * failure leaves the rows without counts, never without the rows.
+ */
+export const ListsPinsQuery = graphql(
+  `
+    query ListsPins {
+      me {
+        id
+        favorites(first: 1) {
+          totalCount
+        }
+        wantToTry(first: 1) {
+          totalCount
+        }
+      }
+      rankings(scope: ME, first: 1) {
+        __typename
+        ... on RankingsConnection {
+          totalCount
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [ActorErrorFieldsFragment],
+);
+
+/** Each pin's count, or `null` when it could not be read. */
+export type ListPinCounts = {
+  topRated: number | null;
+  favorites: number | null;
+  wantToTry: number | null;
+};
+
+export const NO_PIN_COUNTS: ListPinCounts = {
+  topRated: null,
+  favorites: null,
+  wantToTry: null,
+};
+
+export const pinCountsFromResult = (
+  data: ResultOf<typeof ListsPinsQuery> | null | undefined,
+): ListPinCounts => {
+  if (data === null || data === undefined) return NO_PIN_COUNTS;
+  return {
+    topRated:
+      data.rankings.__typename === "RankingsConnection"
+        ? (data.rankings.totalCount ?? null)
+        : null,
+    favorites: data.me?.favorites.totalCount ?? null,
+    wantToTry: data.me?.wantToTry.totalCount ?? null,
+  };
+};
