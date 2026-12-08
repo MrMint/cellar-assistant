@@ -7,14 +7,17 @@ import type { AppBarOverflowItem } from "@/components/app/AppBar";
 import {
   type AppIcon,
   CopyLink,
+  Edit,
   ICON_STROKE,
+  Lock,
   ShareOut,
 } from "@/components/app/icons";
-import { notify } from "@/components/app/notify";
+import { Link } from "@/components/app/Link";
 import { PRESS_CLASS, pressFeedback } from "@/components/app/overlays/press";
 import { QrCode } from "@/components/app/overlays/QrCode";
 import { copyLink, useCanShare } from "@/components/app/overlays/ShareSheet";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { absoluteUrl, canonicalPath } from "@/lib/share/routes";
 import { recipeShareBlock } from "@/lib/share/share-rules";
@@ -62,32 +65,91 @@ function useOrigin(): string {
 }
 
 /**
- * A recipe's Share in the page's More menu (X17). It opens the recipe share
- * sheet; on a recipe nobody else may open (private, or a draft: X15 / D22)
- * it says how to make it shareable instead of handing out a link that 404s
- * for everyone else (`recipeShareBlock`).
+ * A recipe's Share in the page's More menu (X17). It always opens the recipe
+ * share sheet; on a recipe nobody else may open (private, or a draft: X15 /
+ * D22) the sheet says how to make it shareable instead of handing out a link
+ * that 404s for everyone else (F-191, Cellars-Bottles `recipe-draft`,
+ * `recipe-private`).
  */
 export function useRecipeShareItem({
-  privacy = "PUBLIC",
-  isDraft = false,
-  isOwner = false,
   onOpen,
 }: {
-  privacy?: string;
-  isDraft?: boolean;
-  isOwner?: boolean;
   /** Opens the share sheet. */
   onOpen: () => void;
 }): AppBarOverflowItem {
-  const onSelect = useCallback(() => {
-    const blocked = recipeShareBlock(privacy, isDraft, isOwner);
-    if (blocked !== null) {
-      notify(blocked.message, { description: blocked.description });
-      return;
-    }
-    onOpen();
-  }, [privacy, isDraft, isOwner, onOpen]);
+  const onSelect = useCallback(() => onOpen(), [onOpen]);
   return { label: "Share", onSelect };
+}
+
+export type RecipeShareBlocked = {
+  glyph: "edit" | "lock";
+  title: string;
+  line: string;
+  /** The primary: its words and where it goes. */
+  action: { label: string; href: string };
+};
+
+/**
+ * What the share sheet says in place of the link, or null when it may share
+ * (`recipeShareBlock` decides who may). A draft sends you to finish it; a
+ * private recipe to who sees it, which the editor holds.
+ */
+export const recipeShareBlocked = ({
+  recipeId,
+  privacy = "PUBLIC",
+  isDraft = false,
+  isOwner = false,
+}: {
+  recipeId: string;
+  privacy?: string;
+  isDraft?: boolean;
+  isOwner?: boolean;
+}): RecipeShareBlocked | null => {
+  if (recipeShareBlock(privacy, isDraft, isOwner) === null) return null;
+  const href = `/recipes/${encodeURIComponent(recipeId)}/edit`;
+  return isDraft
+    ? {
+        glyph: "edit",
+        title: "Still a draft",
+        line: "Finish it, then share it.",
+        action: { label: "Edit recipe", href },
+      }
+    : {
+        glyph: "lock",
+        title: "Only you can see it",
+        line: "Let others see it first.",
+        action: { label: "Who sees it", href },
+      };
+};
+
+/**
+ * The blocked sheet's body: a glyph disc, the title, a line and one primary
+ * (Cellars-Bottles `.blk2`).
+ */
+export function RecipeShareBlockedBody({
+  blocked,
+}: {
+  blocked: RecipeShareBlocked;
+}) {
+  const Glyph = blocked.glyph === "edit" ? Edit : Lock;
+  return (
+    <div
+      data-slot="recipe-share-blocked"
+      role="status"
+      className="flex flex-col items-center gap-2.5 px-2 pt-3 pb-1 text-center"
+    >
+      <span className="flex size-16 items-center justify-center rounded-full bg-raised text-ink-2">
+        <Glyph aria-hidden strokeWidth={ICON_STROKE} className="size-7" />
+      </span>
+      <span className="t-title text-ink">{blocked.title}</span>
+      <span className="t-body text-ink-2">{blocked.line}</span>
+      <Button asChild size="lg" className="w-full self-stretch">
+        <Link href={blocked.action.href} underline="none">
+          {blocked.action.label}
+        </Link>
+      </Button>
+    </div>
+  );
 }
 
 /** The card's kicker: what kind of recipe it is ("Cocktail", "Food"). */
@@ -256,6 +318,7 @@ export function RecipeShareSheet({
   recipeId,
   recipeName,
   privacy,
+  isDraft = false,
   isOwner = true,
   authorName,
   type,
@@ -267,11 +330,20 @@ export function RecipeShareSheet({
   recipeId: string;
   recipeName: string;
   privacy?: string;
+  isDraft?: boolean;
   /** Whether the viewer wrote it: "your friends" only for the author. */
   isOwner?: boolean;
   authorName?: string | null;
 } & Omit<RecipeSharePreview, "authorName">) {
   const origin = useOrigin();
+  const blocked = recipeShareBlocked({ recipeId, privacy, isDraft, isOwner });
+  if (blocked !== null) {
+    return (
+      <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Share">
+        {open && <RecipeShareBlockedBody blocked={blocked} />}
+      </ResponsiveDialog>
+    );
+  }
   return (
     <ResponsiveDialog
       open={open}

@@ -129,12 +129,7 @@ export const RecipeDetails = ({
       ? null
       : (reviews.find((review) => review.userId === viewerId) ?? null);
   const openShare = useCallback(() => setSharing(true), []);
-  const shareItem = useRecipeShareItem({
-    privacy: recipe.privacy,
-    isDraft,
-    isOwner,
-    onOpen: openShare,
-  });
+  const shareItem = useRecipeShareItem({ onOpen: openShare });
   const remove = async () => {
     setDeleting(true);
     setDeleteFailure(null);
@@ -476,6 +471,7 @@ export const RecipeDetails = ({
         recipeId={recipe.id}
         recipeName={recipe.name}
         privacy={recipe.privacy}
+        isDraft={isDraft}
         isOwner={isOwner}
         authorName={recipe.created_by_name}
         type={recipe.type}
