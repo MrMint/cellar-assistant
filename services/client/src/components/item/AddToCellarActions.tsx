@@ -121,7 +121,7 @@ export const AddToCellarActions = (props: AddToCellarActionsProps) => {
 const itemsLine = (count: number | null | undefined): string | null =>
   count === null || count === undefined
     ? null
-    : `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
+    : `${count} ${count === 1 ? "item" : "items"}`;
 
 /**
  * The sheet itself, controlled — for a caller that owns the trigger: the item

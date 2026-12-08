@@ -234,10 +234,13 @@ export const checkPaths = (
   );
 };
 
+/** "1 to check", "3 to check" (CROSS-LOT: the counter beside the primary). */
+export const toCheckLabel = (count: number): string => `${count} to check`;
+
 /**
- * "Review 1 guess", "Review 3 guesses" (CROSS-LOT: the act beside the
- * primary). ITM-84: the button names what it does — it takes you to the
- * first guessed field — rather than reading as a status ("1 to check").
+ * "Review 1 guess", "Review 3 guesses": the item edit form's button (ITM-84).
+ * It takes you to the first guessed field, so it names that act rather than
+ * reading as a status. The menu-line and onboarding sheets keep `toCheckLabel`.
  */
-export const toCheckLabel = (count: number): string =>
+export const reviewGuessesLabel = (count: number): string =>
   `Review ${count} ${count === 1 ? "guess" : "guesses"}`;

@@ -1,14 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useState, useTransition } from "react";
 import { useMutation, useQuery } from "urql";
 import { Delete } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { dateFactOptions } from "@/components/common/Timestamp";
+import { Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
@@ -45,15 +45,16 @@ export type DeleteBottleDialogProps = {
  */
 export const deleteSubline = (
   bottle: DeleteBottleDialogProps["bottle"],
-  now: Date = new Date(),
-): string => {
+): ReactNode => {
   const state = bottleStateLine(bottle);
-  const added =
-    bottle.createdAt === null || bottle.createdAt === undefined
-      ? null
-      : new Date(bottle.createdAt);
-  if (added === null || Number.isNaN(added.getTime())) return state;
-  return `${state} · ${added.toLocaleDateString("en-US", dateFactOptions(added, now))}`;
+  const added = bottle.createdAt ?? null;
+  if (added === null || Number.isNaN(new Date(added).getTime())) return state;
+  // The date goes through <Timestamp> (the hydration guard's one formatter).
+  return (
+    <>
+      {state} · <Timestamp iso={added} precision="date" />
+    </>
+  );
 };
 
 /**

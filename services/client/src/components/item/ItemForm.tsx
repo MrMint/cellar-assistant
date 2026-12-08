@@ -63,7 +63,7 @@ import {
   dateFromYear,
   entryPath,
   formLayout,
-  toCheckLabel,
+  reviewGuessesLabel,
   yearFromDate,
 } from "./itemFormLayout";
 import { LoadingButton } from "./LoadingButton";
@@ -578,7 +578,7 @@ export const ItemForm = ({
                 onClick={goToCheck}
               >
                 <ArrowDown aria-hidden />
-                {toCheckLabel(toCheck.length)}
+                {reviewGuessesLabel(toCheck.length)}
               </Button>
             )}
             <LoadingButton
