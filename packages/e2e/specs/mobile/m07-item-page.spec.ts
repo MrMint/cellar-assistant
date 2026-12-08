@@ -207,13 +207,13 @@ test("Your bottles: Pour is X03's sheet, Log opens the sheet for that bottle", a
     timeout: 20_000,
   });
 
-  const sheet = page.getByRole("dialog", { name: "Log a drink" });
+  const sheet = page.getByRole("dialog", { name: "Check in" });
   // The row's own Log, too.
   await bottles
     .getByRole("button", { name: `Log a drink from ${cellarName}` })
     .click();
   await expect(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: "Log it" }).click();
+  await sheet.getByRole("button", { name: "Check in" }).click();
 
   const log = page.locator("section", {
     has: page.getByRole("heading", { name: "Your log" }),

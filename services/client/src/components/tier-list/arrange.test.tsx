@@ -1,6 +1,7 @@
 /**
- * X23 / D4 in a DOM: Arrange replaces the padlock, a removal lands at once
- * with Undo in its toast, and the Arrange bar's Undo / Redo step the list's
+ * X23 / D4 in a DOM: Edit order (in Arrange's sheet, LST-26) replaces the
+ * padlock, a removal lands at once with Undo in its toast, and the edit
+ * bar's Undo / Redo step the list's
  * server-side history and say what they did. The server is stood in for at
  * `useTierListActions`; the board is the real one (dnd-kit included).
  */
@@ -197,9 +198,22 @@ const click = async (el: HTMLElement) => {
   });
 };
 
+/** A row's pick button, named "<name>, #n in <band>, …, tap to pick up". */
+const row = (name: string) => button(new RegExp(`^${name}, #\\d+ in `));
+
+/** LST-26: Edit order is reached through Arrange's sheet. */
+const editOrder = async () => {
+  await click(button(/^Arrange: /));
+  await click(button("Edit order"));
+};
+
+/** The edit bar, while the owner is arranging. */
+const editBar = () =>
+  document.querySelector('[role="region"][aria-label="Rearranging"]');
+
 /** Arrange's removal: pick the row, Move to band…, Remove from list. */
 const remove = async (name: string) => {
-  await click(button(name));
+  await click(row(name));
   await click(button("Move to band…"));
   await click(button("Remove from list"));
 };
@@ -208,22 +222,37 @@ describe("Arrange (X23 / D4)", () => {
   test("read-only until Arrange — even with the old lock set — and Done ends it", async () => {
     await render();
     assert.equal(document.querySelector('[aria-label^="Remove "]'), null);
-    assert.equal(document.querySelector('[role="toolbar"]'), null);
+    assert.equal(editBar(), null);
+    // The dock reads, it never writes: Filter and Add, no moves.
+    assert.ok(
+      document.querySelector('[role="toolbar"][aria-label="List actions"]'),
+    );
+    assert.throws(() => button("Edit order"), "Edit order sits in Arrange");
 
-    await click(button("Edit order"));
-    assert.ok(document.querySelector('[role="toolbar"]'));
+    await editOrder();
+    assert.ok(editBar());
+    // The dock gives way to the edit bar.
+    assert.equal(document.querySelector('[aria-label="List actions"]'), null);
     assert.ok(button("Reorder Rioja"));
-    assert.ok(button("Add entry"));
-    assert.equal(button("Move up").disabled, true, "nothing picked yet");
+    assert.ok(button("Add a wine"));
+    assert.throws(() => button("Move up"), "nothing picked yet");
+    assert.match(
+      editBar()?.textContent ?? "",
+      /Drag ≡ or tap a wine to move it/,
+    );
+
+    await click(row("Rioja"));
+    assert.ok(button("Move up"));
+    assert.throws(() => button("Add a wine"), "a pick swaps Add for the moves");
 
     await click(button("Done"));
-    assert.equal(document.querySelector('[role="toolbar"]'), null);
+    assert.equal(editBar(), null);
     assert.equal(document.querySelector('[aria-label^="Reorder "]'), null);
   });
 
   test("Undo names the edit, steps the history, and offers Redo back", async () => {
     await render();
-    await click(button("Edit order"));
+    await editOrder();
     const undo = button("Undo: moved Barolo to Outstanding");
     assert.equal(undo.disabled, false);
     assert.equal(button(/^Redo/).disabled, true);
@@ -250,7 +279,7 @@ describe("Arrange (X23 / D4)", () => {
       ...data,
       history: { canUndo: false, canRedo: false, undo: null, redo: null },
     });
-    await click(button("Edit order"));
+    await editOrder();
     assert.equal(button(/^Undo/).disabled, true);
 
     await remove("Rioja");
@@ -292,7 +321,7 @@ describe("Arrange (X23 / D4)", () => {
       ...data,
       history: { canUndo: false, canRedo: false, undo: null, redo: null },
     });
-    await click(button("Edit order"));
+    await editOrder();
     await remove("Rioja");
     let tapped: Promise<void> | undefined;
     await act(async () => {
@@ -327,17 +356,17 @@ describe("Arrange (X23 / D4)", () => {
       });
     await press();
     assert.deepEqual(calls, []);
-    await click(button("Edit order"));
+    await editOrder();
     await press();
     assert.deepEqual(calls, ["undo tl-1 #7", "refresh"]);
   });
 
   test("an empty list's Add from what you've tasted opens the picker", async () => {
     await render({ ...data, items: [], itemCount: 0 });
-    // Nothing to put in order: no Edit order, one Add in the dock.
-    assert.throws(() => button("Edit order"));
+    // Nothing to put in order: no Arrange, and the empty state's two Adds.
+    assert.throws(() => button(/^Arrange: /));
     assert.ok(button("Add a wine"));
-    await click(button("Add from what you've tasted"));
+    await click(button("Add from what you’ve tasted"));
     assert.ok(
       document.querySelector('[role="dialog"]'),
       "the picker did not open",
@@ -346,18 +375,18 @@ describe("Arrange (X23 / D4)", () => {
 
   test("SPEC 16/17: a dock move is one band order, its rank said once, and #1 is New #1", async () => {
     await render();
-    await click(button("Edit order"));
-    await click(button("Rioja"));
+    await editOrder();
+    await click(row("Rioja"));
     assert.match(document.body.textContent ?? "", /#2 · Rioja · Good/);
     // Rioja tops Good: up crosses into the band above, even an empty one.
     await click(button("Move up"));
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
-    assert.equal(toasts.at(-1)?.message, "Moved to Very Good · #2 · Rioja");
+    assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very Good");
     assert.ok(toasts.at(-1)?.options?.undo, "the move's toast offers Undo");
     // …then the end of Outstanding, after Barolo…
     await click(button("Move up"));
     assert.deepEqual(calls.slice(2), ["reorder tl-1 5 row-0,row-1", "refresh"]);
-    assert.equal(toasts.at(-1)?.message, "Moved to Outstanding · #2 · Rioja");
+    assert.equal(toasts.at(-1)?.message, "Moved to #2 · Outstanding");
     // …then past it: the owner's new #1.
     await click(button("Move up"));
     assert.deepEqual(calls.slice(4), ["reorder tl-1 5 row-1,row-0", "refresh"]);
@@ -376,8 +405,8 @@ describe("Arrange (X23 / D4)", () => {
       ],
     };
     await render(unrated);
-    await click(button("Edit order"));
-    await click(button("Gamay"));
+    await editOrder();
+    await click(row("Gamay"));
     await click(button("Move to band…"));
     const bands = document.querySelector(
       '[role="radiogroup"][aria-label="Band"]',
@@ -402,7 +431,7 @@ describe("Arrange (X23 / D4)", () => {
         { ...items[1], id: "row-u", name: "Gamay", band: 0, position: 0 },
       ],
     });
-    await click(button("Edit order"));
+    await editOrder();
     await remove("Gamay");
     assert.deepEqual(calls, ["remove row-u", "refresh"]);
   });
@@ -417,16 +446,18 @@ describe("Arrange (X23 / D4)", () => {
     ]) {
       assert.throws(() => button(name), `${name} on a list you don't own`);
     }
+    assert.throws(() => row("Rioja"), "a row is no pick button here");
     // A row is a link to the entry, never a pick.
-    const row = [...document.querySelectorAll("a")].find(
-      (a) => a.textContent === "Rioja",
+    const link = [...document.querySelectorAll("a")].find((a) =>
+      a.getAttribute("aria-label")?.startsWith("Rioja, #2 in Good"),
     );
-    assert.equal(row?.getAttribute("href"), "/wines/w-1");
+    assert.equal(link?.getAttribute("href"), "/wines/w-1");
     assert.deepEqual(calls, []);
   });
 
   test("a friend's list: no Arrange at all", async () => {
     await render({ ...data, isOwner: false, history: null });
+    await click(button(/^Arrange: /));
     assert.throws(() => button("Edit order"));
     assert.throws(() => button("Add a wine"));
   });
@@ -438,8 +469,11 @@ describe("Share and Details open L2's sheets (F-22 / H-33)", () => {
       [...el.querySelectorAll("h2")].some((h) => h.textContent === title),
     );
 
+  const more = () => click(button("More for this list: map, share, details"));
+
   test("Share opens the share sheet, not a copied link", async () => {
     await render({ ...data, privacy: "FRIENDS" });
+    await more();
     await click(button("Share"));
     assert.ok(dialogTitled("Share"), "no Share sheet");
     assert.equal(
@@ -451,7 +485,8 @@ describe("Share and Details open L2's sheets (F-22 / H-33)", () => {
 
   test("Details opens the details sheet on the page, with the list's values", async () => {
     await render();
-    await click(button("Details"));
+    await more();
+    await click(button(/^Details/));
     const sheet = dialogTitled("List details");
     assert.ok(sheet, "no List details sheet");
     const name = sheet.querySelector("input");
@@ -465,8 +500,9 @@ describe("Share and Details open L2's sheets (F-22 / H-33)", () => {
       isOwner: false,
       history: null,
     });
+    await more();
     assert.ok(button("Share"));
-    assert.throws(() => button("Details"));
+    assert.throws(() => button(/^Details/));
   });
 });
 

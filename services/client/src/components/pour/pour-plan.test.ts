@@ -31,6 +31,7 @@ import {
   presetFor,
   presetPercent,
   rememberedCompanions,
+  removedEditSeq,
   undoPourBottleInput,
 } from "./pour-plan";
 
@@ -235,6 +236,26 @@ describe("who with", () => {
       ),
       [sam, ana],
     );
+  });
+});
+
+describe("removedEditSeq", () => {
+  test("names the removal of this item, for its Undo (RSH-17)", () => {
+    assert.equal(
+      removedEditSeq({ seq: 9, kind: "REMOVE", entryId: "w1" }, "w1"),
+      9,
+    );
+  });
+  test("no Undo for another item's removal or another kind of edit", () => {
+    assert.equal(
+      removedEditSeq({ seq: 9, kind: "REMOVE", entryId: "w2" }, "w1"),
+      null,
+    );
+    assert.equal(
+      removedEditSeq({ seq: 9, kind: "MOVE", entryId: "w1" }, "w1"),
+      null,
+    );
+    assert.equal(removedEditSeq(null, "w1"), null);
   });
 });
 

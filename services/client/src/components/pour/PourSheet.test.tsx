@@ -3,8 +3,8 @@
  * each tap *sends* is the assertion: the level is a slider that a glass
  * preset moves; a pour logs the drink and then sets the level (opening a
  * sealed bottle); its Undo deletes the log and puts the bottle back; the
- * last pour asks "Finished?" instead of writing a level; and "me + Sam"
- * comes from the last pour on this device.
+ * last pour asks "Finished it?" instead of writing a level; and who and
+ * when are not asked here (RA-14): they are the Check in sheet's.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -374,11 +374,10 @@ describe("PourSheet", () => {
       "40% left, pouring 20%",
     );
     assert.ok(button("Pour 150 ml"), "the button names the glass");
-    // The container under the level, and the pour in its unit.
-    assert.equal(
-      document.querySelector('[data-slot="pour-container"]')?.textContent,
-      "750\u202fml bottle",
-    );
+    // Q-63: a slider that reads as a number, not a bottle picture.
+    assert.equal(slider().getAttribute("aria-label"), "Level after this pour");
+    assert.equal(document.querySelector('[data-slot="pour-container"]'), null);
+    // The pour in its unit.
     assert.match(document.body.textContent ?? "", /left · pouring 150 ml/);
     assert.equal(
       document
@@ -454,7 +453,7 @@ describe("PourSheet", () => {
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
     assert.equal(ops("UpdateCellarItem").length, 0, "no level yet");
-    assert.match(document.body.textContent ?? "", /That’s the last of it/);
+    assert.match(document.body.textContent ?? "", /Finished it\?/);
     assert.ok(button("Finished"));
 
     await click(button("Not yet"));
@@ -471,7 +470,7 @@ describe("PourSheet", () => {
     await flush(20);
     await click(button("Pour the last of it"));
     await flush(50);
-    assert.match(document.body.textContent ?? "", /That’s the last of it/);
+    assert.match(document.body.textContent ?? "", /Finished it\?/);
     assert.equal(closes, 0);
 
     await act(async () => {
@@ -500,10 +499,10 @@ describe("PourSheet", () => {
     await click(pour);
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.match(document.body.textContent ?? "", /That’s the last of it/);
+    assert.match(document.body.textContent ?? "", /Finished it\?/);
   });
 
-  test("me + Sam is the last table this account poured with", async () => {
+  test("the Pour sheet asks no who and no when: those are Check in's (RA-14, ITM-57)", async () => {
     window.localStorage.setItem(
       "ca.pour.lastCompanions:me",
       JSON.stringify([{ id: "sam", displayName: "Sam", avatarUrl: null }]),
@@ -512,53 +511,17 @@ describe("PourSheet", () => {
       sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
     );
     await flush(20);
-    assert.equal(button("Just me")?.getAttribute("aria-pressed"), "true");
-    await click(button("me + Sam"));
-    assert.equal(button("me + Sam")?.getAttribute("aria-pressed"), "true");
+    for (const gone of ["Just me", "me + Sam", "With friends", "Now"])
+      assert.equal(button(gone), undefined, `no ${gone}`);
+    assert.doesNotMatch(document.body.textContent ?? "", /\bWho\b|\bWhen\b/);
     await click(button("Pour 150 ml"));
     await flush(50);
-    const input = ops("LogDrink")[0]?.variables.input as
-      | { companionIds?: string[] }
-      | undefined;
-    assert.deepEqual(input?.companionIds, ["sam"]);
-  });
-
-  test("a second account on the phone never reads the first one's companions (F-57)", async () => {
-    // The first account pours with Sam…
-    await render(
-      sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
-    );
-    await flush(20);
-    await click(button("With friends"));
-    await flush(10);
-    await click(
-      document.querySelector('ul[aria-label="Friends"] button') ?? undefined,
-    );
-    await flush(10);
-    await click(button("Pour 150 ml"));
-    await flush(50);
-    assert.deepEqual(
-      (ops("LogDrink")[0]?.variables.input as { companionIds?: string[] })
-        ?.companionIds,
-      ["sam"],
-    );
-    assert.ok(window.localStorage.getItem("ca.pour.lastCompanions:me"));
-
-    // …then someone else signs in on the same phone, without a sign-out.
-    viewer = "ana";
-    window.dispatchEvent(new Event("focus"));
-    await flush(20);
-    await act(async () => root.unmount());
-    document.body.innerHTML = "";
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    await render(
-      sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
-    );
-    await flush(20);
-    assert.equal(button("me + Sam"), undefined);
-    assert.doesNotMatch(document.body.textContent ?? "", /me \+ Sam/);
+    const input = ops("LogDrink")[0]?.variables.input as Record<
+      string,
+      unknown
+    >;
+    assert.equal("companionIds" in input, false);
+    assert.equal("drankAt" in input, false);
   });
 
   test("Finished, then rate — the review — then the band sheet on your own lists", async () => {
@@ -644,7 +607,63 @@ describe("PourSheet", () => {
     assert.equal(closes, 1, "the sheet is closed, not left open with nothing");
   });
 
-  test("Remove from list, confirmed, takes the drink off that list (F-159)", async () => {
+  test("Remove from list goes at once, with Undo that names the removal (RSH-17)", async () => {
+    override = {
+      RemoveItemFromTierList: {
+        data: {
+          removeTierListItem: { __typename: "RemovedTierListItem", id: "e1" },
+        },
+      },
+      PourTierListHistory: {
+        data: {
+          tierList: {
+            __typename: "TierList",
+            id: "t1",
+            editHistory: {
+              __typename: "TierListEditHistory",
+              undo: {
+                __typename: "TierListEdit",
+                seq: 9,
+                kind: "REMOVE",
+                entryId: "w1",
+                fromBand: 3,
+                toBand: null,
+              },
+            },
+          },
+        },
+      },
+    };
+    await toBandStep();
+    await click(button("Remove from list"));
+    await flush(50);
+    assert.doesNotMatch(
+      document.body.textContent ?? "",
+      /Remove it from Best reds\?/,
+      "no confirm: a removal is undoable",
+    );
+    assert.deepEqual(ops("RemoveItemFromTierList")[0]?.variables, {
+      tierListId: "t1",
+      id: "e1",
+    });
+    assert.equal(closes, 1, "the last list done, the pour is done");
+    const toast = [
+      ...document.querySelectorAll<HTMLElement>("[data-sonner-toast]"),
+    ].find((t) => /Removed from Best reds/.test(t.textContent ?? ""));
+    assert.ok(toast, "the removal's toast");
+    await click(
+      [...toast.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+    );
+    await flush(50);
+    assert.deepEqual(ops("UndoTierListEdit")[0]?.variables, {
+      tierListId: "t1",
+      expectedSeq: 9,
+    });
+  });
+
+  test("a removal whose top edit is someone else's offers no Undo", async () => {
     override = {
       RemoveItemFromTierList: {
         data: {
@@ -652,19 +671,20 @@ describe("PourSheet", () => {
         },
       },
     };
+    // The default history's top edit is a MOVE, not this removal.
     await toBandStep();
     await click(button("Remove from list"));
-    await flush(20);
-    assert.match(document.body.textContent ?? "", /Remove it from Best reds\?/);
-    assert.equal(ops("RemoveItemFromTierList").length, 0, "it asks first");
-    await click(button("Remove"));
     await flush(50);
-    assert.deepEqual(ops("RemoveItemFromTierList")[0]?.variables, {
-      tierListId: "t1",
-      id: "e1",
-    });
-    assert.match(document.body.textContent ?? "", /Removed from Best reds/);
-    assert.equal(closes, 1, "the last list done, the pour is done");
+    const toast = [
+      ...document.querySelectorAll<HTMLElement>("[data-sonner-toast]"),
+    ].find((t) => /Removed from Best reds/.test(t.textContent ?? ""));
+    assert.ok(toast);
+    assert.equal(
+      [...toast.querySelectorAll("button")].some(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+      false,
+    );
   });
 
   test("keeping it where it is on the first list moves on to the next (F-159)", async () => {

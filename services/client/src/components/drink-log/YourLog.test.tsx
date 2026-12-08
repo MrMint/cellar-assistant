@@ -143,35 +143,81 @@ const buttons = (name: string) =>
     (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
   );
 
+const editButtons = () =>
+  [...container.querySelectorAll("button")].filter((b) =>
+    /\. Edit or delete$/.test(b.getAttribute("aria-label") ?? ""),
+  );
+
 describe("YourLog", () => {
   test("empty: one line, one action", async () => {
     await mount([]);
     assert.match(container.textContent ?? "", /Your log/);
     assert.match(container.textContent ?? "", /Nothing logged yet/);
-    assert.equal(buttons("Log a drink").length, 1);
+    assert.equal(buttons("Check in").length, 1);
+    assert.equal(buttons("Log a drink").length, 0);
   });
 
-  test("an entry: score, note, flavours, who with and where", async () => {
+  test("a row: stars and score over the note, then date · with who · where (ITM-72)", async () => {
     await mount([entry({})]);
     const row = container.querySelector('[data-slot="drink-log-entry"]');
     assert.ok(row);
     const text = row.textContent ?? "";
-    // F2b's history row carries the event: the owner's rating, in gold.
-    const event = row.previousElementSibling;
-    assert.equal(event?.getAttribute("data-slot"), "history-row");
-    assert.match(event?.textContent ?? "", /Rated 4\.5/);
+    assert.ok(row.querySelector('[data-slot="stars"][data-tone="owner"]'));
+    assert.match(text, /4\.5/);
+    assert.doesNotMatch(text, /Rated/, "a note says what the score was for");
     assert.match(text, /Dark cherry, a little smoke/);
-    assert.match(text, /cherry/);
-    assert.match(text, /smoky/);
-    assert.match(text, /with Sam · at The Corner Bar/);
-    assert.equal(buttons("More for this log").length, 1);
-    // With entries, "Log a drink" moves to the section's header.
-    assert.equal(buttons("Log a drink").length, 1);
+    assert.match(text, /with Sam · The Corner Bar/);
+    assert.doesNotMatch(text, /· at /, "no 'at' before the place");
+    assert.equal(editButtons().length, 1, "the row is its own button");
+    assert.match(
+      editButtons()[0]?.getAttribute("aria-label") ?? "",
+      /^4\.5 stars, .*Sam, The Corner Bar\. Edit or delete$/,
+    );
+    // ITM-72: no verb in the heading; Check in is the page's.
+    assert.equal(buttons("Log a drink").length, 0);
+    assert.equal(buttons("Check in").length, 0);
+    // ITM-56: a tonal block, no outline.
+    assert.equal(
+      container.querySelector('[data-slot="your-log"] .border-edge'),
+      null,
+    );
   });
 
-  test("an entry the viewer may neither edit nor remove has no ⋯", async () => {
+  test("a score with no note reads Rated; nothing scored reads Checked in (A13)", async () => {
+    await mount([
+      entry({
+        id: "a",
+        note: null,
+        companionIds: [],
+        companions: { __typename: "UserProfileConnection", edges: [] },
+        place: null,
+      }),
+      entry({ id: "b", score: null, note: null }),
+    ]);
+    const rows = [
+      ...container.querySelectorAll('[data-slot="drink-log-entry"]'),
+    ].map((row) => row.textContent ?? "");
+    assert.match(rows[0] ?? "", /^Rated.*4\.5/);
+    assert.match(rows[1] ?? "", /^Checked in/);
+  });
+
+  test("the latest three, then All n check-ins (ITM-56)", async () => {
+    await mount(
+      ["a", "b", "c", "d", "e"].map((id) => entry({ id, note: `note ${id}` })),
+    );
+    const count = () =>
+      container.querySelectorAll('[data-slot="drink-log-entry"]').length;
+    assert.equal(count(), 3);
+    const more = buttons("All 5 check-ins")[0];
+    assert.ok(more);
+    await act(async () => more.click());
+    assert.equal(count(), 5);
+    assert.equal(buttons("All 5 check-ins").length, 0);
+  });
+
+  test("an entry the viewer may neither edit nor remove is not a button", async () => {
     await mount([entry({ isMine: false, canRemove: false })]);
-    assert.equal(buttons("More for this log").length, 0);
+    assert.equal(editButtons().length, 0);
   });
 });
 

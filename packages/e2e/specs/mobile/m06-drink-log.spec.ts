@@ -93,15 +93,15 @@ test("log a drink from the item page, undo it, log again, delete it", async ({
   });
 
   // ── Log one ──────────────────────────────────────────────────────────────
-  await log.getByRole("button", { name: "Log a drink" }).click();
-  const sheet = page.getByRole("dialog", { name: "Log a drink" });
+  await log.getByRole("button", { name: "Check in" }).click();
+  const sheet = page.getByRole("dialog", { name: "Check in" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText(teaName).first()).toBeVisible();
 
   // The primary action is reachable without scrolling the sheet — once the
   // sheet has finished sliding up (measured mid-animation it sits ~1400px
   // down, which says nothing about where it lands).
-  const logIt = sheet.getByRole("button", { name: "Log it" });
+  const logIt = sheet.getByRole("button", { name: "Check in" });
   await expect(logIt).toBeVisible();
   const viewport = page.viewportSize();
   await expect
@@ -120,20 +120,21 @@ test("log a drink from the item page, undo it, log again, delete it", async ({
     // textbox rather than the label.
     .getByRole("textbox", { name: "Tasting note" })
     .fill("Grassy, a little smoky, long finish");
-  await sheet.getByPlaceholder("Add a flavour").fill("Grassy");
-  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  // ITM-71: flavours are chips; "Add flavour" opens the field.
+  await sheet.getByRole("button", { name: "Add flavour" }).click();
+  await sheet.getByRole("textbox", { name: "Add flavour" }).fill("Grassy");
+  await page.keyboard.press("Enter");
   await expect(
-    sheet.getByRole("list", { name: "Your tags" }).getByText("grassy"),
+    sheet.getByRole("group", { name: "Your flavours" }).getByText("grassy"),
   ).toBeVisible();
   await logIt.click();
 
-  await expect(page.getByText(`Logged ${teaName}`)).toBeVisible({
+  await expect(page.getByText(`Checked in ${teaName}`)).toBeVisible({
     timeout: 20_000,
   });
   const entry = log.locator('[data-slot="drink-log-entry"]');
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
   await expect(entry.first()).toContainText("Grassy, a little smoky");
-  await expect(entry.first()).toContainText("grassy");
 
   // ── Undo ─────────────────────────────────────────────────────────────────
   await page.getByRole("button", { name: "Undo" }).click();
@@ -142,16 +143,16 @@ test("log a drink from the item page, undo it, log again, delete it", async ({
   });
 
   // ── Log again (nothing filled in: "I had this, today"), then delete ─────
-  await log.getByRole("button", { name: "Log a drink" }).click();
+  await log.getByRole("button", { name: "Check in" }).click();
   await page
-    .getByRole("dialog", { name: "Log a drink" })
-    .getByRole("button", { name: "Log it" })
+    .getByRole("dialog", { name: "Check in" })
+    .getByRole("button", { name: "Check in" })
     .click();
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
 
   await entry
     .first()
-    .getByRole("button", { name: "More for this log" })
+    .getByRole("button", { name: /Edit or delete$/ })
     .click();
   // X03: no confirm — it goes at once, and the toast's Undo restores the
   // same entry; then delete it for good.
@@ -159,16 +160,16 @@ test("log a drink from the item page, undo it, log again, delete it", async ({
   await expect(log.getByText("Nothing logged yet.")).toBeVisible({
     timeout: 20_000,
   });
-  // The second log's own "Logged …" toast (with its Undo) can still be up.
+  // The second log's own "Checked in …" toast (with its Undo) can still be up.
   await page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: "Log deleted" })
+    .filter({ hasText: "Check-in deleted" })
     .getByRole("button", { name: "Undo" })
     .click();
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
   await entry
     .first()
-    .getByRole("button", { name: "More for this log" })
+    .getByRole("button", { name: /Edit or delete$/ })
     .click();
   await page.getByRole("button", { name: "Delete" }).first().click();
   await expect(log.getByText("Nothing logged yet.")).toBeVisible({
