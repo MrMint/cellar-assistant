@@ -259,6 +259,31 @@ describe("freshnessPatch", () => {
     });
   });
 
+  test("Opened (ITM-74): its own day sends nothing; a new day is that day; empty seals", () => {
+    const open = bottle({ openAt: "2026-12-02T18:30:00Z" });
+    const day = draftOf(open).openedOn;
+    expect(day).toMatch(/^2026-12-0[23]$/);
+    expect(freshnessPatch(open, draftOf(open))).toEqual({
+      ok: true,
+      patch: {},
+    });
+    const moved = freshnessPatch(open, {
+      ...draftOf(open),
+      openedOn: "2026-11-20",
+    });
+    expect(moved.ok).toBe(true);
+    const sent = moved.ok ? moved.patch.openAt : undefined;
+    expect(typeof sent).toBe("string");
+    expect(draftOf(bottle({ openAt: sent ?? null })).openedOn).toBe(
+      "2026-11-20",
+    );
+    expect(freshnessPatch(open, { ...draftOf(open), openedOn: "" })).toEqual({
+      ok: true,
+      patch: { openAt: null },
+    });
+    expect(draftOf(bottle()).openedOn).toBe("");
+  });
+
   test("refuses what the server would", () => {
     const d = draftOf(bottle());
     expect(freshnessPatch(bottle(), { ...d, price: "12" }).ok).toBe(false);
