@@ -15,11 +15,11 @@ import {
 import { notify } from "@/components/app/notify";
 import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { ApiError } from "@/components/cellar-api/ApiError";
+import { ItemFriendsCheckInsQuery } from "@/components/item/fragments";
 import { useItemActions } from "@/components/item/ItemActions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { type FragmentOf, graphql, readFragment } from "@/lib/api/graphql";
+import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -39,55 +39,6 @@ import {
   RestoreDrinkLogMutation,
 } from "./queries";
 import { useDrinkLogFeedback } from "./useDrinkLogFeedback";
-
-/**
- * O-8 / F-119: what "Friends' check-ins" reads — the item's check-ins any
- * scope can show, your friends, and who you are; `friendCheckIns` keeps your
- * friends' own and drops yours and anyone else's (a stranger's entry seen
- * only through a cellar). At most 100 of each are read.
- */
-export const ItemFriendsCheckInsQuery = graphql(
-  `
-  query ItemFriendsCheckIns($type: ItemType!, $itemId: ID!) {
-    me {
-      __typename
-      id
-    }
-    myFriends(first: 100) {
-      __typename
-      ... on FriendConnection {
-        edges {
-          node {
-            user {
-              __typename
-              id
-            }
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-    item(type: $type, id: $itemId) {
-      __typename
-      ... on QueryItemSuccess {
-        data {
-          __typename
-          id
-          checkIns(first: 100, scope: ALL) {
-            edges {
-              node {
-                ...DrinkLogEntry
-              }
-            }
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [DrinkLogEntryFragment, ActorErrorFieldsFragment],
-);
 
 /** One friend's check-in, as the Friends' check-ins row draws it. */
 export type FriendCheckInRow = {

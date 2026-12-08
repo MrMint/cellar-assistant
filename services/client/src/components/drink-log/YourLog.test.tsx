@@ -25,7 +25,10 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, createRequest, ssrExchange } = await import("urql");
-const { YourLog, ItemFriendsCheckInsQuery } = await import("./YourLog");
+const { YourLog } = await import("./YourLog");
+const { ItemFriendsCheckInsQuery } = await import(
+  "@/components/item/fragments"
+);
 const { ItemDrinkLogQuery } = await import("./queries");
 const { useOverlayLayer, resetLayers } = await import(
   "@/components/app/overlays/layers"
