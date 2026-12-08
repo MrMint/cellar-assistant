@@ -17,6 +17,16 @@ export const visitorCellarName = (
 };
 
 /**
+ * The card's sealed line (Cellars-Pour `visitor` ownSub): "N sealed" when
+ * the cellar holds more than one sealed bottle of the item (F-208), else
+ * null and the bottle's own state ("Sealed").
+ */
+export const visitorSealedLine = (
+  sealedHere: number | null | undefined,
+): string | null =>
+  sealedHere != null && sealedHere > 1 ? `${sealedHere} sealed` : null;
+
+/**
  * The visitor's view of a bottle in someone else's cellar you may see
  * (Cellars-Pour `visitor`): "This bottle", then one row with the owner's
  * avatar, "<owner>'s <cellar>" and its state ("Sealed", "70% left · opened
@@ -35,6 +45,8 @@ export function VisitorBottle({
     emptyAt: string | null;
     percentageRemaining: number;
     owner?: { displayName: string | null; avatarUrl: string | null } | null;
+    /** Live sealed bottles of the item in this cellar (F-208). */
+    sealedHere?: number | null;
   };
 }) {
   const owner = bottle.owner ?? null;
@@ -72,7 +84,9 @@ export function VisitorBottle({
                 <Timestamp iso={bottle.openAt} precision="date" />
               </>
             ) : (
-              bottleStateLine(bottle)
+              ((state.kind === "sealed"
+                ? visitorSealedLine(bottle.sealedHere)
+                : null) ?? bottleStateLine(bottle))
             )}
           </span>
         </div>

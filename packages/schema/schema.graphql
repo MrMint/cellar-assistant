@@ -1222,6 +1222,11 @@ type Cellar {
   Emptied bottles — the status segment's Finished (X04). Not part of `itemCounts`, which counts what is still in the cellar (D13).
   """
   finishedCount: Int!
+
+  """
+  F-208 (Cellars-Pour `visitor`): this cellar's first live bottle of one item — open first, then sealed — so a link carrying a catalog item id into someone else's cellar can open one of its bottles when `bottleFor` has no single answer. Null when none is live. Gated on the cellar's visibility.
+  """
+  firstLiveBottleFor(itemId: ID!, type: ItemType!): CellarItem
   id: ID!
 
   """
@@ -1460,6 +1465,11 @@ type CellarItem {
 
   """ISO 4217, upper case. Set exactly when `priceAmount` is."""
   priceCurrency: String
+
+  """
+  F-208 (Cellars-Pour `visitor`): how many live, sealed bottles of this bottle's item its cellar holds — the card's "N sealed". Gated on the cellar as `Cellar.item` is, so a visitor who may see the cellar sees the count. One `CellarActor.bottlesOf` per cellar on the page.
+  """
+  sealedHere: Int!
   sourceMenuItemId: ID
   sourcePlaceId: ID
   sourceType: CellarItemSource

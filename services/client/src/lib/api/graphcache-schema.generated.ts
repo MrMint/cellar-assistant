@@ -1434,6 +1434,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "firstLiveBottleFor",
+            type: { kind: "OBJECT", name: "CellarItem" },
+          },
+          {
             name: "id",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
           },
@@ -1662,6 +1666,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
           { name: "priceAmount", type: { kind: "SCALAR", name: "Float" } },
           { name: "priceCurrency", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "sealedHere",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
           { name: "sourceMenuItemId", type: { kind: "SCALAR", name: "ID" } },
           { name: "sourcePlaceId", type: { kind: "SCALAR", name: "ID" } },
           {

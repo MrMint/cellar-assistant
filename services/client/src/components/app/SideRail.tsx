@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { type MouseEvent, Suspense, useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -68,17 +68,6 @@ function RailLink({
         <HapticOverlay />
       </Link>
     </KeyTooltip>
-  );
-}
-
-/** Add's button at its size and look, while it waits. Decorative. */
-function AddFrame() {
-  return (
-    <span
-      aria-hidden
-      data-slot="add-frame"
-      className="h-11 w-12 rounded-md bg-raised ring-[1.5px] ring-ink-3 ring-inset"
-    />
   );
 }
 
@@ -155,16 +144,12 @@ export function SideRail({ className }: { className?: string }) {
       >
         {LEADING_TABS.map(item)}
         <span className="flex h-16 w-18 flex-col items-center justify-center gap-0.5">
-          {/* F-174: Add reads where you are, and the clock with it, so the
-              prerender leaves a hole here. Inside its own boundary the hole
-              is the boundary's; left under the nav, the resumed HTML held
-              the rail's items without their <nav> and every shell route
-              failed hydration (React #418). */}
-          <Suspense fallback={<AddFrame />}>
-            <KeyTooltip label="Add" keys={ADD_KEYS}>
-              <CaptureButton variant="rail" />
-            </KeyTooltip>
-          </Suspense>
+          {/* H5-192: Add renders in the rail's own tree. Since F-206 the
+              server read of where you are touches no clock, so the
+              prerender leaves no hole here and needs no boundary. */}
+          <KeyTooltip label="Add" keys={ADD_KEYS}>
+            <CaptureButton variant="rail" />
+          </KeyTooltip>
           <span aria-hidden className="t-micro text-ink-3">
             Add
           </span>
