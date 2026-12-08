@@ -59,7 +59,7 @@ the sweep.
    version also reports are not from the bump. Check by running the old version once.
 6. Verify (next section).
 7. Commit with explicit paths (`git commit -- <paths>`), push, and open one PR titled
-   `chore(deps): dependency sweep YYYY-MM-DD`. The description has these sections: **What moved**
+   `fix(deps): dependency sweep YYYY-MM-DD` (`fix`, not `chore`: the `releasable` check fails a PR that changes deployed files under a type release-please does not release). The description has these sections: **What moved**
    (a table), **Adopted**, **Held** (each hold with its reason and the condition that would clear
    it), **Upgrade checks** (otel-lgtm, silo, Dapr, Playwright revisions), **Verification**
    (`git rev-parse --short HEAD` plus the load average), **Not run locally**, and **After merge**
