@@ -54,7 +54,9 @@ export function CompactListsBar({ show }: { show: boolean }) {
         >
           Lists
         </span>
-        <MeAvatar className="absolute top-0 right-2" />
+        {/* Only while shown: the header's Me has scrolled away then, so the
+            page never holds two Me links at once. */}
+        {show && <MeAvatar className="absolute top-0 right-2" />}
       </div>
     </div>
   );
