@@ -295,7 +295,11 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
       document.querySelectorAll('[data-slot="check-tag"]').length,
       3,
     );
-    assert.equal(button("3 to check")?.textContent?.trim(), "3 to check");
+    assert.equal(
+      button("Review 3 guesses")?.textContent?.trim(),
+      "Review 3 guesses",
+      "ITM-84: the button names its act",
+    );
     assert.ok(button("Save"), "Save keeps its verb");
   });
 
@@ -307,7 +311,7 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
     );
     await typeInto(name, "Lytton Springs Zin");
     assert.deepEqual(marked(), ["attributes.region"]);
-    assert.ok(button("1 to check"));
+    assert.ok(button("Review 1 guess"));
 
     await typeInto(
       document.querySelector<HTMLInputElement>('input[name="name"]'),
@@ -321,7 +325,7 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
     await mount(checkForm(client, ["region"]));
     await click(button("Region looks right"));
     assert.deepEqual(marked(), []);
-    assert.equal(button(/to check$/), undefined, "no counter left");
+    assert.equal(button(/^Review \d+ guess/), undefined, "no counter left");
     assert.equal(
       document.querySelector<HTMLInputElement>(
         'input[name="attributes.region"]',
@@ -376,7 +380,7 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
     const { client } = clientAnswering({});
     await mount(checkForm(client, []));
     assert.deepEqual(marked(), []);
-    assert.equal(button(/to check$/), undefined);
+    assert.equal(button(/^Review \d+ guess/), undefined);
   });
 });
 

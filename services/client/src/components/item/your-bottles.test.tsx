@@ -329,6 +329,40 @@ describe("Delete this bottle (Cellars-Bottles 22)", () => {
   });
 });
 
+describe("Delete confirm sub-line (ITM-34)", () => {
+  const sublineText = async (createdAt?: string): Promise<string | null> => {
+    const { deleteSubline } = await import("./DeleteBottleDialog");
+    await act(async () => {
+      root.render(
+        <p>
+          {deleteSubline({
+            openAt: null,
+            emptyAt: null,
+            percentageRemaining: 100,
+            createdAt,
+          })}
+        </p>,
+      );
+      await settle();
+    });
+    return container.textContent;
+  };
+
+  test("the state and the day it was added, with the year when not this year", async () => {
+    const thisYear = new Date().getFullYear();
+    assert.equal(
+      await sublineText(new Date(2025, 9, 9, 12).toISOString()),
+      "Sealed · Oct 9, 2025",
+    );
+    assert.equal(
+      await sublineText(new Date(thisYear, 1, 3, 12).toISOString()),
+      "Sealed · Feb 3",
+    );
+    // No date read: the state alone, never a blank fact.
+    assert.equal(await sublineText(), "Sealed");
+  });
+});
+
 describe("ItemActions changed (H-105)", () => {
   test("after a pour or log, the pane re-reads through useRefreshAfterWrite", async () => {
     let paneReads = 0;
