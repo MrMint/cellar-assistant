@@ -4,15 +4,17 @@
  * The New list and List details form (Social-Lists 25-27, 08): Kind as chips
  * (create only; a new list is how you start a kind you don't have yet, so
  * every kind is offered), Name ("Needs a name"), Description, Who can see it
- * (Only me / Friends / Everyone), and on create "From my ratings" (X16: on
- * by default, the server fills the list in the bands your ratings give). The
+ * (Only me / Friends / Everyone), and on create "From my ratings" (X16; off
+ * by default, Q-87: no surprise actions; on, the server fills the list in
+ * the bands your ratings give). While it saves, the primary reads
+ * "Creating" or "Saving" (LST-76). The
  * footer is the settled form-sheet footer: quiet Cancel left, the primary
  * right. Picking a kind names an unnamed list ("My beers") until you type a
  * name of your own.
  */
 
 import { isNil, isNotNil } from "ramda";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Controller,
   type SubmitHandler,
@@ -32,7 +34,13 @@ import {
   type TierListResult,
   useTierListActions,
 } from "./actions";
-import { fromRatingsLine, LIST_KINDS, PRIVACY_OPTIONS } from "./lists/model";
+import {
+  asPrivacy,
+  fromRatingsLine,
+  LIST_KINDS,
+  PRIVACY_OPTIONS,
+} from "./lists/model";
+import type { NewListDraft } from "./lists/new-list-draft";
 import { TierListTemplatesQuery } from "./queries";
 
 interface IFormInput {
@@ -53,6 +61,10 @@ export type TierListFormProps = {
     privacy?: Permission_Type_Enum;
     list_type?: string;
   };
+  /** From my ratings' first position (a restored draft's); off by default. */
+  fromRatings?: boolean;
+  /** Every change to the create form, for New list's draft (LST-77). */
+  onValuesChange?: (values: NewListDraft) => void;
 };
 
 /**
@@ -118,13 +130,15 @@ export function TierListForm({
     privacy: "PRIVATE" as Permission_Type_Enum,
     list_type: "place",
   },
+  fromRatings: initialFromRatings = false,
+  onValuesChange,
 }: TierListFormProps) {
   const {
     control,
     handleSubmit,
     setError,
     setValue,
-    getFieldState,
+    getValues,
     formState: { isSubmitting, errors },
   } = useForm<IFormInput>({
     defaultValues: {
@@ -154,7 +168,22 @@ export function TierListForm({
   }, [templateData]);
   const listType = useWatch({ control, name: "list_type" });
   const ratedCount = ratedCounts.get(listType) ?? 0;
-  const [fromRatings, setFromRatings] = useState(true);
+  const [fromRatings, setFromRatings] = useState(initialFromRatings);
+
+  // LST-77: report each change so a dismissed New list keeps its draft.
+  const values = useWatch({ control });
+  const report = useRef(onValuesChange);
+  report.current = onValuesChange;
+  useEffect(() => {
+    if (isEditing) return;
+    report.current?.({
+      name: values.name ?? "",
+      description: values.description ?? "",
+      privacy: asPrivacy(values.privacy),
+      list_type: values.list_type ?? "place",
+      fromRatings,
+    });
+  }, [isEditing, values, fromRatings]);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
 
   const onSubmit: SubmitHandler<IFormInput> = async ({
@@ -221,8 +250,10 @@ export function TierListForm({
                       if (value === kind.value) return;
                       onChange(kind.value);
                       // An unnamed list takes the kind's name until you type
-                      // one; a name you typed is never replaced.
-                      if (!getFieldState("name").isDirty) {
+                      // one; a name you typed (or a draft's) is never
+                      // replaced.
+                      const name = getValues("name").trim();
+                      if (name === "" || name === defaultListName(value)) {
                         setValue("name", defaultListName(kind.value));
                       }
                     }}
@@ -331,9 +362,20 @@ export function TierListForm({
         ) : (
           <span />
         )}
-        <Button type="submit" disabled={isSubmitting} className="h-11 px-6">
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          aria-busy={isSubmitting || undefined}
+          className="h-11 px-6"
+        >
           {isSubmitting && <Spinner aria-hidden />}
-          {isEditing ? "Save" : "Create list"}
+          {isEditing
+            ? isSubmitting
+              ? "Saving"
+              : "Save"
+            : isSubmitting
+              ? "Creating"
+              : "Create list"}
         </Button>
       </div>
     </form>
