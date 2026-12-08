@@ -2,13 +2,16 @@
 
 import { usePathname } from "next/navigation";
 import {
+  type Context,
+  createContext,
   useContext,
   useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
-import { type Client, Context as UrqlContext } from "urql";
+import type { Client } from "urql";
+import * as urql from "urql";
 import {
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
@@ -166,6 +169,15 @@ const subscribeLastCellar = (listener: () => void) => {
   };
 };
 
+/**
+ * urql's context, read off the module namespace: a test that mocks `urql`
+ * without `Context` then gets a stand-in with no client, not an import
+ * error for every module that draws ＋.
+ */
+const NoUrql = createContext<Partial<Client>>({});
+const UrqlContext: Context<Partial<Client>> =
+  (urql as { Context?: Context<Partial<Client>> }).Context ?? NoUrql;
+
 const noSubscribe = () => () => {};
 const onServer = (): null => null;
 const lastCellarNow = (): string | null => readLastCellar();
@@ -208,7 +220,7 @@ export function useWhere(): Where {
   // Read through the client directly, not `useQuery`: the shell renders
   // Plus in trees with no urql provider (tests, the kit gallery), where
   // there is simply no place.
-  const client = useContext(UrqlContext) as Partial<Client>;
+  const client = useContext(UrqlContext);
   const [place, setPlace] = useState<Where["place"]>();
   useEffect(() => {
     setPlace(undefined);
