@@ -50,22 +50,18 @@ export const reviewBadge = (
   return null;
 };
 
-/** The pin's second label line, so the map says it as well as the drawer. */
-export const reviewPinLabel = (
-  status: ReviewStatus | null | undefined,
-): string | null => reviewBadge(status)?.label ?? null;
-
-/** The panel's explanation under the badge, by state. */
+/**
+ * The review card's one line under its heading (Places-Place `mine`,
+ * `rejected`, PLC-43): who sees it while pending; the reviewer's short reason
+ * when not approved. Fix it and the ⋯ menu say the rest.
+ */
 export const reviewExplanation = (
   status: "PENDING" | "REJECTED",
   rejectionReason: string | null | undefined,
 ): string =>
   status === "PENDING"
-    ? "Saved. Only you can see it until it's been checked; then it's on " +
-      "everyone's map."
-    : (rejectionReason?.trim() ||
-        "This place couldn't be confirmed as a real venue.") +
-      " Only you can see it. Edit it to send it for review again, or delete it.";
+    ? "Only you see it until it’s checked."
+    : rejectionReason?.trim() || "We couldn’t confirm this place.";
 
 /* -------------------------------------------------------------------------- */
 /* Waiting for the verdict                                                     */

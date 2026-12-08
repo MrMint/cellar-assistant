@@ -91,3 +91,14 @@ export function useOwnListEntries<T extends PlaceListEntry>(
     [entries, owners, viewerId],
   );
 }
+
+/** The viewer's own entries, the one Your rank reports first (F-201). */
+export const reportedFirst = <T extends PlaceListEntry>(
+  own: readonly T[],
+  listId: string | null,
+): readonly T[] => {
+  if (listId === null) return own;
+  const at = own.findIndex((entry) => entry.tier_list?.id === listId);
+  if (at <= 0) return own;
+  return [own[at] as T, ...own.slice(0, at), ...own.slice(at + 1)];
+};
