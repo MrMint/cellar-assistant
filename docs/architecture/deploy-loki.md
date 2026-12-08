@@ -515,7 +515,7 @@ sets it.
   never retries it inside the call. Outbox deliveries retry it on their usual backoff, so queued
   work resumes after a top-up.
 - **The alert.** `infra/grafana/provisioning/alerting/ai-billing-alerts.yaml` (`ai-billing-402`)
-  fires on any outbox retry or dead letter whose error names `AI_BILLING`, using the same
+  fires on any outbox retry or dead letter whose error is that 402 (`AI_BILLING`), using the same
   log-based Grafana alerting as every other rule here. Like those rules it is delivered nowhere
   (§9.7): it shows on Grafana's Alerting page, so an empty balance is visible there and nowhere
   else until a contact point is added.

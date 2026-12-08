@@ -18,8 +18,12 @@
 # usual backoff (L31), so work resumes after a top-up, and while the balance
 # stays at $0 each retry logs again, which keeps this rule firing.
 #
-# So the query is a LINE filter, `|= "AI_BILLING"`, on those two events. It
-# matches only if the error's text names `AI_BILLING`. A 402 on a direct
+# So the query is a LINE filter on those two events. The error's text today
+# is `gemini-decisions.ts`'s "google-ai decisions refused for billing (402): …",
+# which does not contain the reason, so the filter matches that phrase or the
+# literal `AI_BILLING` (should a later message or event carry it):
+# `|~ "AI_BILLING|refused for billing \\(402\\)"`. Reword that message and this
+# rule goes quiet; keep the two in step. A 402 on a direct
 # actor call (not an outbox delivery) logs nothing on the host today, since a
 # typed actor error goes back to the caller as a 200 with an error header; the
 # outbox is where the backlog of decision work lands, so it is the signal.
@@ -65,7 +69,7 @@ groups:
             it. Outbox deliveries resume on their own backoff once it is paid.
             Read the failures: {service_name="actors"} |
             event_name="outbox.retry" or event_name="outbox.dead_letter" |=
-            "AI_BILLING". A dead-lettered row exhausted its attempts before the
+            "refused for billing". A dead-lettered row exhausted its attempts before the
             top-up and needs replaying.
           runbook_url: "docs/architecture/deploy-loki.md"
         data:
@@ -85,7 +89,7 @@ groups:
               expr: >-
                 sum(count_over_time({service_name="actors"} |
                 event_name="outbox.retry" or event_name="outbox.dead_letter"
-                |= "AI_BILLING" [5m]))
+                |~ "AI_BILLING|refused for billing \\(402\\)" [5m]))
           - refId: B
             datasourceUid: __expr__
             queryType: ""
