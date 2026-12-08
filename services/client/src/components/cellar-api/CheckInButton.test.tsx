@@ -1,9 +1,9 @@
 /**
  * `CheckInButton` through happy-dom (X02): the cellar overview's "Check in"
- * opens the drink-log sheet for that bottle — titled "Log a drink", naming the
- * item, with "Log it" — and closing it hands focus back to "Check in" rather
+ * opens the Check in sheet for that bottle — titled "Check in", naming the
+ * item, with "Check in" — and closing it hands focus back to "Check in" rather
  * than dropping it on `<body>`. It used to be a menu of "Just me" and "Me and
- * friends…"; the sheet's empty "Log it" and its "Who with" are those two now.
+ * friends…"; the sheet's empty "Check in" and its "Who with" are those two now.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -95,7 +95,7 @@ describe("CheckInButton", () => {
     assert.equal(document.querySelector('[role="menu"]'), null);
   });
 
-  test("opens 'Log a drink' for this item; Cancel closes it and refocuses Check in", async () => {
+  test("opens 'Check in' for this item; Cancel closes it and refocuses Check in", async () => {
     const button = trigger();
     await act(async () => {
       button.focus();
@@ -105,13 +105,13 @@ describe("CheckInButton", () => {
 
     const dialog = document.querySelector('[role="dialog"]');
     assert.ok(dialog, "the sheet is open");
-    assert.match(dialog.textContent ?? "", /Log a drink/);
+    assert.match(dialog.textContent ?? "", /Check in/);
     assert.match(dialog.textContent ?? "", /Barolo 2016/);
     assert.ok(
       [...dialog.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "Log it",
+        (b) => b.textContent?.trim() === "Check in",
       ),
-      "its one action is Log it",
+      "its one action is Check in",
     );
 
     const cancel = [...dialog.querySelectorAll("button")].find(

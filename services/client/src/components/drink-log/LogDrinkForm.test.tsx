@@ -1,10 +1,12 @@
 /**
- * The "Log a drink" form in a DOM (happy-dom), X02.
+ * The "Check in" sheet and its form in a DOM (happy-dom), X02 / RA-14.
  *
  * What a person does with it: types a note and, once it sits still, sees the
  * flavours the note names as **suggested** chips (the AI's mark, dashed) that
  * do nothing until tapped; a tap makes one a tag of theirs; "Not these" hides
  * them; tags typed by hand are normalised; friends toggle for "Who with".
+ * The sheet reads "Check in" and keeps a closed draft until it is sent or
+ * cleared (RSH-18).
  * The suggestion is answered by an `ssrExchange` keyed on the exact document
  * and variables the form sends, so a change in what it asks fails here.
  */
@@ -132,9 +134,11 @@ const button = (name: string | RegExp) =>
   );
 
 const yourTags = () =>
-  [...container.querySelectorAll('[aria-label="Your tags"] li')].map((li) =>
-    li.textContent?.trim(),
-  );
+  [
+    ...container.querySelectorAll(
+      '[aria-label="Your flavours"] [data-slot="flavour-tag"]',
+    ),
+  ].map((chip) => chip.textContent?.trim());
 
 describe("LogDrinkForm", () => {
   test("opens on the glass's score, with the pickers closed", async () => {
@@ -188,10 +192,26 @@ describe("LogDrinkForm", () => {
     assert.equal(container.querySelector('[data-ai-draft="suggested"]'), null);
   });
 
+  test("no labels and no hint: a note that asks, and an Add flavour chip (ITM-71)", async () => {
+    await mount(answering([]));
+    const text = container.textContent ?? "";
+    assert.doesNotMatch(text, /Tasting note|Flavour tags|Tap or slide/);
+    const note = container.querySelector("textarea");
+    assert.equal(note?.getAttribute("aria-label"), "Tasting note");
+    assert.equal(note?.getAttribute("placeholder"), "What did you notice?");
+    assert.ok(button("Add flavour"), "the chip that adds a flavour");
+    assert.equal(
+      container.querySelector('input[aria-label="Add flavour"]'),
+      null,
+      "no text field until the chip is tapped",
+    );
+  });
+
   test("tags typed by hand are normalised, and removable", async () => {
     await mount(answering([]));
+    await act(async () => button("Add flavour")?.click());
     const input = container.querySelector<HTMLInputElement>(
-      'input[placeholder="Add a flavour"]',
+      'input[aria-label="Add flavour"]',
     );
     assert.ok(input);
     await typeInto(input, "  Dry   Finish ");
@@ -266,5 +286,61 @@ describe("LogDrinkSheet", () => {
       [],
       "an untouched note is not sent to the model again",
     );
+  });
+});
+
+describe("Check in sheet", () => {
+  const client = () =>
+    new Client({
+      url: "http://test.invalid/graphql",
+      exchanges: [ssrExchange({ isClient: true, initialState: {} })],
+    });
+  const inDoc = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
+    );
+  const sheet = (c: InstanceType<typeof Client>, open: boolean) => (
+    <Provider value={c}>
+      <LogDrinkSheet
+        open={open}
+        onOpenChange={() => {}}
+        subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo" }}
+      />
+    </Provider>
+  );
+
+  test("is titled Check in and sends with Check in (ITM-70)", async () => {
+    const c = client();
+    await act(async () => root.render(sheet(c, true)));
+    await flush(20);
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.match(dialog.textContent ?? "", /Check in/);
+    assert.doesNotMatch(dialog.textContent ?? "", /Log a drink|Log it/);
+    assert.ok(inDoc("Check in"), "its one action is Check in");
+    assert.equal(inDoc("Clear"), undefined, "nothing to clear yet");
+  });
+
+  test("a closed sheet keeps its draft until Clear (RSH-18)", async () => {
+    const c = client();
+    await act(async () => root.render(sheet(c, true)));
+    await flush(20);
+    const note = document.querySelector("textarea");
+    assert.ok(note);
+    await typeInto(note, "Softer than the last one");
+    await act(async () => root.render(sheet(c, false)));
+    await flush(20);
+    await act(async () => root.render(sheet(c, true)));
+    await flush(20);
+    assert.equal(
+      document.querySelector("textarea")?.value,
+      "Softer than the last one",
+      "reopened on the draft",
+    );
+    const clear = inDoc("Clear");
+    assert.ok(clear, "a kept draft offers Clear");
+    await act(async () => clear.click());
+    assert.equal(document.querySelector("textarea")?.value, "");
+    assert.equal(inDoc("Clear"), undefined);
   });
 });
