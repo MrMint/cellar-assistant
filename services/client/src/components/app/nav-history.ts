@@ -220,7 +220,32 @@ export function litTabFor(path: string): TabKey | undefined {
   return originTab(path, stack, readOrigins());
 }
 
-const noSubscribe = () => () => {};
+/**
+ * A list's map (`/map?list=<id>`, L40) is a page of that list: it lights
+ * Lists, wherever it was opened from (H5-93). The bare `/map` is Map's root.
+ * Pure; `search` is `location.search`. Exported for tests.
+ */
+export function listMapTab(path: string, search: string): TabKey | undefined {
+  if (path !== "/map") return undefined;
+  return new URLSearchParams(search).get("list") ? "lists" : undefined;
+}
+
+/**
+ * Re-read the lit tab when the URL's query changes without a new pathname
+ * (`/map` → `/map?list=`): `usePathname` does not change, so nothing else
+ * re-renders the bar. The Navigation API reports pushes and replaces;
+ * `popstate` covers Back and Forward where it is missing.
+ */
+function subscribeToEntries(onChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener?.("currententrychange", onChange);
+  window.addEventListener("popstate", onChange);
+  return () => {
+    navigation?.removeEventListener?.("currententrychange", onChange);
+    window.removeEventListener("popstate", onChange);
+  };
+}
 
 /**
  * The lit tab for `pathname`, read during render — before the tracker
@@ -230,8 +255,11 @@ const noSubscribe = () => () => {};
  */
 export function useLitTab(pathname: string): TabKey | undefined {
   const key = useSyncExternalStore(
-    noSubscribe,
-    () => litTabFor(pathname) ?? "",
+    subscribeToEntries,
+    () =>
+      listMapTab(pathname, window.location.search) ??
+      litTabFor(pathname) ??
+      "",
     () => litTab(pathname) ?? "",
   );
   return key === "" ? undefined : (key as TabKey);

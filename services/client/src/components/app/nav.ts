@@ -56,7 +56,19 @@ export const BAR_TABS: readonly Tab[] = [
     icon: Cellar,
     keys: "G C",
     // Recipes is a Cellars segment (RA-18 (3)); makers are reached from it.
-    also: ["/recipes", "/makers", "/brands"],
+    // An item's page is a bottle in a cellar (FI2-27): opened cold, or from
+    // a page of no tab, it lights Cellars.
+    also: [
+      "/recipes",
+      "/makers",
+      "/brands",
+      "/beers",
+      "/wines",
+      "/spirits",
+      "/coffees",
+      "/teas",
+      "/sakes",
+    ],
   },
   {
     key: "lists",
