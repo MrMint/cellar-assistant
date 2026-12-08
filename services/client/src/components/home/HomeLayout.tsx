@@ -8,7 +8,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ShellBlocks } from "@/components/app/LoadingShell";
-import { WineGlyph } from "@/components/app/parts/glyphs";
+import { OpenBottleGlyph } from "@/components/app/parts/glyphs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -91,7 +91,7 @@ export function NewPersonHero() {
       <EmptyState
         illustration={
           <span className="flex size-24 items-center justify-center rounded-full bg-raised">
-            <WineGlyph
+            <OpenBottleGlyph
               aria-hidden
               strokeWidth={ICON_STROKE}
               className="size-10 text-ink-2"
