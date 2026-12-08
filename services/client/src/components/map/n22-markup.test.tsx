@@ -73,4 +73,12 @@ describe("MapErrorBanner (D14 follow-up)", () => {
     const html = render(<MapErrorBanner message="Couldn't load places." />);
     assert.doesNotMatch(html, /aria-label="Dismiss"/);
   });
+
+  test("a failed places fetch is the pill with Try again, never the transport's words (STATES-2)", () => {
+    const html = render(<MapErrorBanner message="[Network] Failed to fetch" />);
+    assert.match(html, /role="alert"/);
+    assert.ok(html.includes("Couldn&#x27;t load places"));
+    assert.ok(html.includes("Try again"));
+    assert.doesNotMatch(html, /Failed to fetch/);
+  });
 });

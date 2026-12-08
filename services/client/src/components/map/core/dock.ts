@@ -47,3 +47,15 @@ export function dockRelease(
   }
   return best;
 }
+
+/**
+ * What a tap on the grabber does (PLC-12): from peek it shows the list at the
+ * half detent; from half or full it gives the map back. Full is a drag's.
+ */
+export function dockTap(detent: DockDetent): {
+  to: DockDetent;
+  label: "Show the list" | "Show the map";
+} {
+  if (detent === "peek") return { to: "rest", label: "Show the list" };
+  return { to: detent === "full" ? "rest" : "peek", label: "Show the map" };
+}

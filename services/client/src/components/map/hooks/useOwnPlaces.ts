@@ -26,6 +26,8 @@ export const MapListChipQuery = graphql(
         id
         name
         createdById
+        privacy
+        itemCount
       }
       ...ActorErrorFields
     }
@@ -74,4 +76,40 @@ export function useListChip(listId: string | null) {
   });
   const list = data?.tierList?.__typename === "TierList" ? data.tierList : null;
   return listChip({ listId, list, viewerId: data?.me?.id ?? null });
+}
+
+const PRIVACY_WORDS = {
+  PRIVATE: "Private",
+  FRIENDS: "Friends",
+  PUBLIC: "Public",
+} as const;
+
+/** What a list's map's top bar says (PLC-20): its name, who sees it, its size. */
+export type MapListBar = {
+  readonly id: string;
+  readonly name: string;
+  /** "Friends · 113 places"; null until the list is read. */
+  readonly meta: string | null;
+  readonly count: number | null;
+};
+
+/** The top bar of a `/map?list=<id>` link (PLC-20); null without one. */
+export function useListBar(listId: string | null): MapListBar | null {
+  const [{ data }] = useQuery({
+    query: MapListChipQuery,
+    variables: { id: listId ?? "" },
+    pause: listId === null,
+  });
+  const list = data?.tierList?.__typename === "TierList" ? data.tierList : null;
+  return useMemo(() => {
+    if (listId === null) return null;
+    if (list === null) return { id: listId, name: "", meta: null, count: null };
+    const places = list.itemCount === 1 ? "place" : "places";
+    return {
+      id: listId,
+      name: list.name,
+      meta: `${PRIVACY_WORDS[list.privacy]} · ${list.itemCount} ${places}`,
+      count: list.itemCount,
+    };
+  }, [listId, list]);
 }

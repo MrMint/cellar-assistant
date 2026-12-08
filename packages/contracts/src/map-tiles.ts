@@ -50,6 +50,14 @@ export type PlacesTileArgs = MapFilters & {
   readonly z: number;
   readonly x: number;
   readonly y: number;
+  /**
+   * The list the map was opened from (`/map?list=`) or the one list a
+   * `tierListIds` filter names (H5-24): the pins' `rank` and `band` are read
+   * on it when it is one of the viewer's own place lists, as the place card
+   * reads them (`PlaceCardArgs.fromListId`). Not a filter. Absent, the rank
+   * is on the viewer's biggest place list holding the place.
+   */
+  readonly fromListId?: string | null;
 };
 
 export type PlacesTileDto = {
@@ -125,7 +133,8 @@ const list = (value: string | null): readonly string[] | null => {
 /**
  * `{z}/{x}/{y}.mvt` plus the query string → the actor's arguments, or the
  * reason they are refused. `categories` and `tierListIds` are comma-separated,
- * `minRating` a number, `visitStatus` `visited` / `unvisited` (either case).
+ * `minRating` a number, `visitStatus` `visited` / `unvisited` (either case),
+ * `fromListId` one uuid.
  */
 export const parsePlacesTileRequest = (
   tilePath: string,
@@ -164,6 +173,10 @@ export const parsePlacesTileRequest = (
   if (malformedTierListId(tierListIds) !== null) {
     return { error: "tierListIds must be uuids" };
   }
+  const from = query.get("fromListId")?.trim() ?? "";
+  if (from !== "" && !UUID_PATTERN.test(from)) {
+    return { error: "fromListId must be a uuid" };
+  }
   return {
     z,
     x,
@@ -172,6 +185,7 @@ export const parsePlacesTileRequest = (
     minRating,
     tierListIds,
     visitStatus,
+    ...(from !== "" ? { fromListId: from } : {}),
   };
 };
 

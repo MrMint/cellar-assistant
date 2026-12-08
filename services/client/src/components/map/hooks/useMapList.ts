@@ -1,19 +1,28 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import type { Band } from "@/components/app/parts/Rank";
 import {
   clusteredInView,
   type FilterKind,
   kindCounts,
+  listStatus,
   matchesKinds,
   type PlaceKind,
   placesInView,
 } from "../core/map-places";
 import { beyondView, type Edges, type OwnPoint } from "../core/own-places";
+import { type PlaceRank, rankFromListId } from "../core/place-ranks";
 import type { MapBounds, PlaceResult, UserLocation } from "../types";
-import { useMapData, useMapFilters } from "./useMapMachine";
+import { useMapActions, useMapData, useMapFilters } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
-import { useListChip, useOwnPlaces } from "./useOwnPlaces";
+import {
+  type MapListBar,
+  useListBar,
+  useListChip,
+  useOwnPlaces,
+} from "./useOwnPlaces";
+import { usePlaceRanks } from "./usePlaceRanks";
 import { useTierListFilter } from "./useTierListFilter";
 
 export type MapList = {
@@ -33,6 +42,19 @@ export type MapList = {
   /** The search as typed, trimmed, while a search is on; else "". */
   query: string;
   loading: boolean;
+  /** The last places fetch failed (STATES-2): say so, never "no places". */
+  failed: boolean;
+  /** Fetch the places again (the error pill's Try again). */
+  retry: () => void;
+  /** The viewer's rank per place, on the pins' rule (PLC-3, H5-24). */
+  ranks: ReadonlyMap<string, PlaceRank>;
+  /** The list a `/map?list=` link opened (PLC-20), else null. */
+  listId: string | null;
+  /** That list's top bar: name, who sees it, its size (PLC-20). */
+  bar: MapListBar | null;
+  /** A list's map: the band chips lit (none lit is every band). */
+  bands: Band[];
+  setBands: (bands: Band[]) => void;
   kinds: FilterKind[];
   setKinds: (kinds: FilterKind[]) => void;
   mine: boolean;
@@ -73,15 +95,35 @@ export function useMapList({
   userId: string;
 }): MapList {
   const params = useMapSearchParams();
-  const { mapItems, semanticResults, semanticResultsQuery, isLoading } =
-    useMapData();
+  const {
+    mapItems,
+    semanticResults,
+    semanticResultsQuery,
+    isLoading,
+    placesError,
+  } = useMapData();
+  const { refreshPlaces } = useMapActions();
   const { isSemanticSearch, searchQuery } = useMapFilters();
-  const { allTierListIds } = useTierListFilter(params.tierLists, userId);
+  const { allTierListIds, loading: listsLoading } = useTierListFilter(
+    params.tierLists,
+    userId,
+  );
   const chip = useListChip(params.list);
   // On a list link, the list's places; else every place list of yours.
-  const own = useOwnPlaces(
-    params.list !== null ? params.tierLists : allTierListIds,
+  const ownListIds = params.list !== null ? params.tierLists : allTierListIds;
+  const ownPlaces = useOwnPlaces(ownListIds);
+  // H5-14: a viewer with no place lists has nothing to wait for.
+  const own = useMemo(
+    () =>
+      ownPlaces.loaded || listsLoading || ownListIds.length > 0
+        ? ownPlaces
+        : { ...ownPlaces, loaded: true },
+    [ownPlaces, listsLoading, ownListIds.length],
   );
+  const ranks = usePlaceRanks({
+    fromListId: rankFromListId(params.tierLists),
+    active: Boolean(userId),
+  });
   const beyond = useMemo(
     () =>
       bounds === null
@@ -94,6 +136,12 @@ export function useMapList({
   const query = isSemanticSearch ? searchQuery.trim() : "";
   const answered =
     query !== "" && (semanticResultsQuery ?? "").trim() === query;
+  const status = listStatus({
+    fetching: isLoading,
+    query,
+    answeredQuery: semanticResultsQuery,
+    error: placesError,
+  });
 
   const base = useMemo(
     () =>
@@ -106,9 +154,18 @@ export function useMapList({
   );
 
   const kinds = params.kinds;
+  const bar = useListBar(params.list);
+  const [bands, setBands] = useState<Band[]>([]);
   const places = useMemo(
-    () => base.filter((place) => matchesKinds(place, kinds)),
-    [base, kinds],
+    () =>
+      base.filter(
+        (place) =>
+          matchesKinds(place, kinds) &&
+          (bar === null ||
+            bands.length === 0 ||
+            bands.some((band) => ranks.get(place.id)?.band === band)),
+      ),
+    [base, kinds, bar, bands, ranks],
   );
   const counts = useMemo(() => kindCounts(base), [base]);
   // Clusters are drawn whatever the kind chips say, so they count either way.
@@ -129,9 +186,16 @@ export function useMapList({
     clustered,
     inView: places.length + clustered,
     total: base.length + clustered,
-    title: query !== "" ? "Results" : "In view",
+    title: query !== "" ? "Places" : "In view",
     query,
-    loading: isLoading || (query !== "" && !answered),
+    loading: status.loading,
+    failed: status.failed,
+    retry: refreshPlaces,
+    ranks,
+    listId: params.list,
+    bar,
+    bands,
+    setBands,
     kinds,
     setKinds: params.setKinds,
     mine: params.tierLists.length > 0,

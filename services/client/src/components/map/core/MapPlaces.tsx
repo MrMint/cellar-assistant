@@ -1,6 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ICON_STROKE, Lists } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { feedback } from "@/lib/feedback";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { UserLocation } from "../types";
@@ -8,7 +13,8 @@ import { BeyondChip } from "./BeyondChip";
 import type { DockDetent } from "./dock";
 import { MapDock } from "./MapDock";
 import { MapSearchRow } from "./MapSearchRow";
-import { PlaceFilters } from "./PlaceFilters";
+import { MapStatusPill } from "./MapStatusPill";
+import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
 
 type MapPlacesProps = {
@@ -23,15 +29,36 @@ type MapPlacesProps = {
   selectedId?: string | null;
 };
 
+/**
+ * Where an empty list's Add a place goes (Q-98): that list's add sheet, the
+ * same door as the tier list's own "Add a place", never the new-place form.
+ */
+export function listAddHref(listId: string): string {
+  return `/tier-lists/${listId}?add=1`;
+}
+
+/** The list's own page, where a list's map's back goes (PLC-20). */
+export function listHref(listId: string): string {
+  return `/tier-lists/${listId}`;
+}
+
 function Filters({
   list,
   variant,
 }: MapPlacesProps & { variant: "phone" | "desktop" }) {
+  if (variant === "phone" && list.bar !== null) {
+    return (
+      <BandFilters
+        bands={list.bands}
+        onBandsChange={list.setBands}
+        className="-mx-4 px-4 pb-3"
+      />
+    );
+  }
   return (
     <PlaceFilters
       variant={variant}
       kinds={list.kinds}
-      counts={list.counts}
       total={list.total}
       mine={list.mine}
       mineAvailable={list.mineAvailable}
@@ -50,7 +77,8 @@ function Rows({
   onAddPlace,
   onShowBeyond,
   selectedId,
-}: MapPlacesProps) {
+  onShowOnMap,
+}: MapPlacesProps & { onShowOnMap?: () => void }) {
   return (
     <>
       {list.query === "" && (
@@ -63,15 +91,23 @@ function Rows({
       )}
       <PlaceList
         places={list.places}
-        origin={list.query === "" ? origin : null}
+        origin={origin}
         title={list.title}
         loading={list.loading}
+        failed={list.failed}
         query={list.query}
         globalSearch={list.globalSearch}
         selectedId={selectedId}
+        ranks={list.ranks}
         onOpen={onOpen}
         onAddPlace={onAddPlace}
         onSearchEverywhere={() => list.setGlobalSearch(true)}
+        onShowOnMap={onShowOnMap}
+        emptyList={
+          list.bar !== null && list.bar.count === 0
+            ? { href: listAddHref(list.bar.id) }
+            : null
+        }
         clustered={list.clustered}
       />
     </>
@@ -97,14 +133,109 @@ function SearchRow({
       theme={theme}
       onThemeChange={onThemeChange}
       onAddPlace={onAddPlace}
+      onBack={
+        variant === "phone" && list.search.trim() !== ""
+          ? list.clearSearch
+          : undefined
+      }
     />
   );
+}
+
+/**
+ * A list's map's top bar (Map board `list-map`, N-34, PLC-20): back to the
+ * list, its name, who sees it and how many places, as one card over the
+ * map. Loading, the name is a skeleton line (`list-map-loading`).
+ */
+export function MapListBar({ bar }: { bar: NonNullable<MapList["bar"]> }) {
+  return (
+    <header
+      data-slot="map-list-bar"
+      className="flex min-h-14 items-center gap-1 rounded-md bg-surface-1 py-1 pr-3 pl-1 shadow-md"
+    >
+      <Button variant="ghost" size="icon" asChild>
+        <Link href={listHref(bar.id)} aria-label="Back to the list">
+          <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+        </Link>
+      </Button>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {bar.name === "" ? (
+          <Skeleton className="h-5 w-2/3 rounded-sm" />
+        ) : (
+          <h2 className="t-head m-0 truncate font-normal text-ink">
+            {bar.name}
+          </h2>
+        )}
+        {bar.meta !== null && (
+          <span className="t-cap truncate text-ink-2">{bar.meta}</span>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/**
+ * The dock's head when the map, not the list, is the point (a list's map;
+ * search hits shown on the map, PLC-18): what is counted, and Show list.
+ */
+function CountHead({
+  title,
+  count,
+  onShowList,
+}: {
+  title: string;
+  count: ReactNode;
+  onShowList: () => void;
+}) {
+  return (
+    <div className="flex min-h-11 items-center gap-2">
+      <h2 className="t-title m-0 font-light text-ink">{title}</h2>
+      <span className="t-cap tabular text-ink-2">{count}</span>
+      <Button
+        variant="outline"
+        className="ml-auto"
+        onClick={() => {
+          feedback("press");
+          onShowList();
+        }}
+      >
+        <Lists aria-hidden strokeWidth={ICON_STROKE} />
+        Show list
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The detent the dock shows: it starts down at peek (N-17, PLC-12), and
+ * follows the renderer's own calls after that (a search lifts it to full).
+ */
+function useDockDetent(
+  detent: DockDetent,
+  onDetentChange: (detent: DockDetent) => void,
+): [DockDetent, (detent: DockDetent) => void] {
+  const [shown, setShown] = useState<DockDetent>("peek");
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setShown(detent);
+  }, [detent]);
+  return [
+    shown,
+    (next) => {
+      setShown(next);
+      onDetentChange(next);
+    },
+  ];
 }
 
 /** The phone's dock over the map (Map board). */
 export function MapPlacesDock({
   mapHeight,
-  detent,
+  detent: askedDetent,
   onDetentChange,
   hidden,
   above,
@@ -116,17 +247,75 @@ export function MapPlacesDock({
   hidden: boolean;
   above?: ReactNode;
 }) {
+  const { list } = props;
+  const [detent, setDetent] = useDockDetent(askedDetent, onDetentChange);
+  // PLC-18: a search's hits shown on the map, the list put away.
+  const [onMap, setOnMap] = useState(false);
+  const searching = list.query !== "";
+  useEffect(() => {
+    if (!searching) setOnMap(false);
+  }, [searching]);
+
+  const firstLoad =
+    list.loading && !searching && list.places.length === 0 && !list.failed;
+  const status = list.failed ? "failed" : firstLoad ? "loading" : null;
+  const top =
+    list.bar !== null || status !== null ? (
+      <>
+        {list.bar !== null && <MapListBar bar={list.bar} />}
+        {status !== null && (
+          <div className="flex justify-center">
+            <MapStatusPill status={status} onRetry={list.retry} />
+          </div>
+        )}
+      </>
+    ) : undefined;
+
+  const listMap = list.bar !== null;
+  const head =
+    searching && onMap ? (
+      <CountHead
+        title="Places"
+        count={list.places.length}
+        onShowList={() => {
+          setOnMap(false);
+          setDetent("full");
+        }}
+      />
+    ) : listMap && !searching ? (
+      <CountHead
+        title="In view"
+        count={
+          list.bar?.count != null
+            ? `${list.inView} of ${list.bar.count}`
+            : list.inView
+        }
+        onShowList={() => setDetent(detent === "peek" ? "rest" : "full")}
+      />
+    ) : (
+      <SearchRow {...props} variant="phone" />
+    );
+
   return (
     <MapDock
       mapHeight={mapHeight}
       detent={detent}
-      onDetentChange={onDetentChange}
+      onDetentChange={setDetent}
       hidden={hidden}
       above={above}
-      head={<SearchRow {...props} variant="phone" />}
+      top={top}
+      head={head}
     >
-      <Filters {...props} variant="phone" />
-      <Rows {...props} />
+      {!searching && <Filters {...props} variant="phone" />}
+      {!(listMap && !searching && detent === "peek") && (
+        <Rows
+          {...props}
+          onShowOnMap={() => {
+            setOnMap(true);
+            setDetent("peek");
+          }}
+        />
+      )}
     </MapDock>
   );
 }
@@ -150,7 +339,7 @@ export function MapPlacesColumn(props: MapPlacesProps) {
             {origin !== null ? "Near you" : "Places"}
           </h2>
           <span className="t-cap tabular text-ink-2">
-            {list.query !== "" ? "Results" : "In view"} {list.inView}
+            {list.query !== "" ? "Places" : "In view"} {list.inView}
           </span>
         </div>
         <SearchRow {...props} variant="desktop" />

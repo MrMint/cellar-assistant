@@ -16,6 +16,7 @@ import {
   CoffeeGlyph,
   FoodGlyph,
   SpiritGlyph,
+  TeaGlyph,
   WineGlyph,
 } from "@/components/app/parts/glyphs";
 import { categoryToIcon } from "../maplibre/utils/geoJsonTransform";
@@ -29,6 +30,9 @@ export const KIND_GLYPH = {
   bar: Cocktail,
   other: FoodGlyph,
 } as const;
+
+/** Tea houses have their own glyph (Map board § Components), as the pins. */
+const TEA_CATEGORIES = new Set(["tea_house", "tea_shop", "bubble_tea"]);
 
 /** The pin's category icon (`categoryToIcon`) as the kit's row glyph. */
 const PIN_ICON_GLYPH: Record<string, (typeof KIND_GLYPH)[PlaceKind]> = {
@@ -50,6 +54,8 @@ const PIN_ICON_GLYPH: Record<string, (typeof KIND_GLYPH)[PlaceKind]> = {
 export function placeGlyph(
   place: Pick<PlaceResult, "primary_category" | "categories">,
 ): (typeof KIND_GLYPH)[PlaceKind] {
+  // H5-14: a tea house's row shows the tea glyph its pin draws.
+  if (TEA_CATEGORIES.has(place.primary_category)) return TeaGlyph;
   return (
     PIN_ICON_GLYPH[categoryToIcon(place.primary_category)] ??
     KIND_GLYPH[placeKind(place)]
