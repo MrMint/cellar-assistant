@@ -54,6 +54,7 @@ import { aiCapabilities, setAiCapabilities } from "./capabilities.ts";
 import { readAIProviderConfig } from "./config.ts";
 import type { ImageLoader } from "./images.ts";
 import { embeddingModelIdentity, installAI } from "./install.ts";
+import { LABEL_READS } from "./seams.ts";
 import type { AIProvider } from "./types.ts";
 import type { ItemVocabulary } from "./vocabulary.ts";
 import { resetItemVocabulary, setItemVocabularyLoader } from "./vocabulary.ts";
@@ -403,6 +404,17 @@ describe("installSeams records what a client may offer (N07, D25)", () => {
   });
 });
 
+/**
+ * The model calls one invocation of each seam makes: one, except the label
+ * read, which reads every label `LABEL_READS` times and is charged per read.
+ */
+const EXPECTED_CHARGES = MODEL_SEAMS.flatMap((seam) =>
+  Array.from(
+    { length: seam === "item_defaults" ? LABEL_READS : 1 },
+    () => seam,
+  ),
+);
+
 describe("installSeams meters every model call (X1c)", () => {
   it("drives one seam per entry in MODEL_SEAMS — the list is the test", () => {
     expect(Object.keys(drive).sort()).toEqual([...MODEL_SEAMS].sort());
@@ -416,11 +428,11 @@ describe("installSeams meters every model call (X1c)", () => {
       await drive[seam]?.(ctx);
     }
 
-    expect(reserved.map((r) => r.seam)).toEqual([...MODEL_SEAMS]);
-    // Seven seams, seven model calls: the 1:1 that makes a per-invocation
-    // charge the right granularity. A seam that grew a second call would
-    // break this rather than silently halve its own accounting.
-    expect(calls).toHaveLength(MODEL_SEAMS.length);
+    expect(reserved.map((r) => r.seam)).toEqual(EXPECTED_CHARGES);
+    // One charge per model call: a seam that grew a second call without
+    // being listed in EXPECTED_CHARGES breaks this rather than silently
+    // halving its own accounting.
+    expect(calls).toHaveLength(EXPECTED_CHARGES.length);
   });
 
   it("attributes every charge to the viewer and names a real model", async () => {
@@ -452,7 +464,7 @@ describe("installSeams meters every model call (X1c)", () => {
 
     for (const seam of MODEL_SEAMS) await drive[seam]?.(ctx);
 
-    expect(reserved.map((r) => r.seam)).toEqual([...MODEL_SEAMS]);
+    expect(reserved.map((r) => r.seam)).toEqual(EXPECTED_CHARGES);
     for (const [i, seen] of ctxs.entries()) {
       expect(seen, reserved[i]?.seam).toEqual(ctx);
     }

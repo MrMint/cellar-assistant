@@ -1,6 +1,6 @@
 services:
   qdrant:
-    image: qdrant/qdrant
+    image: qdrant/qdrant:v1.20.3
     ports:
       - "6333:6333"
     volumes:
@@ -22,7 +22,7 @@ services:
       - SERENA_DOCKER=1
     volumes:
       - ./:/workspace/cellar-assistant
-    command: ["serena-mcp-server", "--transport", "sse", "--port", "9121", "--host", "0.0.0.0", "--project", "/workspace/cellar-assistant"]
+    command: ["serena", "start-mcp-server", "--transport", "sse", "--port", "9121", "--host", "0.0.0.0", "--project", "/workspace/cellar-assistant"]
 volumes:
   qdrant_storage:
 

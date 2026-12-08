@@ -78,6 +78,21 @@ export const toGeminiSchema = (schema: JsonSchema): Record<string, unknown> => {
 };
 
 /**
+ * The ceiling on one completion's output, thinking included.
+ *
+ * Nothing set one before, so a model that loops spends up to its whole output
+ * window. Measured 2026-12-06 (`src/eval/models/`): `gemini-3.5-flash-lite`
+ * looped on one item-suggestions call and emitted 65,521 tokens — 16 cents and
+ * unparseable JSON, where an ordinary answer is under 300 tokens and 0.07
+ * cents. The longest legitimate output here is a long menu's extraction plus
+ * the model's thinking, a few thousand tokens; 16k leaves that room four times
+ * over and caps a loop at a quarter of the window. A capped answer ends with
+ * `finishReason: MAX_TOKENS` and fails to parse, which the seam reports like
+ * any other unparseable answer.
+ */
+export const GEMINI_MAX_OUTPUT_TOKENS = 16_384;
+
+/**
  * Images are inlined as base64, each labelled with the media type its **bytes**
  * say it is.
  *
@@ -109,14 +124,18 @@ export const geminiBody = (
   }
   return {
     contents: [{ role: "user", parts }],
-    ...(request.schema === undefined
-      ? {}
-      : {
-          generationConfig: {
+    generationConfig: {
+      maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+      ...(request.thinkingLevel === undefined
+        ? {}
+        : { thinkingConfig: { thinkingLevel: "LOW" } }),
+      ...(request.schema === undefined
+        ? {}
+        : {
             responseMimeType: "application/json",
             responseSchema: toGeminiSchema(request.schema),
-          },
-        }),
+          }),
+    },
   };
 };
 

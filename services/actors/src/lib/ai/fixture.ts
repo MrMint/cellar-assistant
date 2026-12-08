@@ -18,9 +18,13 @@
  * without a checked-in seed throws a `ConflictError`, the same failure a
  * provider that is down produces. It never invents an item.
  *
- * A scenario's answer may be a list: successive calls take successive answers
- * (the capture queue's six photos), and the list restarts whenever the
- * harness writes the scenario file again. A label answer that names another
+ * A scenario's answer may be a list: successive photos take successive answers
+ * (the capture queue's six photos). A photo is the `images` array a seam
+ * loaded: a label read sends it in several calls and votes on them
+ * (`./label-vote.ts`), and each of those calls gets the same answer, so the
+ * vote is unanimous and the list moves on once per photo. The list restarts
+ * whenever the harness writes the scenario file again. A label answer that
+ * names another
  * kind than the one asked for does not advance it, because the client re-reads
  * that photo as the named kind (F-227) and that second call wants the same
  * answer.
@@ -242,6 +246,12 @@ export const createFixtureProvider = (
     stamp: null,
     next: new Map(),
   };
+  // The listed answer each photo was given, by seam. One label read is
+  // `LABEL_READS` calls that share one loaded `images` array, then a vote
+  // (`./label-vote.ts`); every call for that photo gets the same answer, so
+  // the vote is unanimous and the list advances once per photo, not per call.
+  // A kind redirect re-loads the photo, so its re-read is a new key.
+  const served = new WeakMap<object, Map<FixtureSeam, Answer>>();
 
   const pick = (
     seam: FixtureSeam,
@@ -260,9 +270,16 @@ export const createFixtureProvider = (
     const list = entry as readonly Answer[];
     const stamp = `${name}\n${raw ?? ""}`;
     if (cursor.stamp !== stamp) cursor = { stamp, next: new Map() };
+    const photo = request.images;
+    const earlier = photo === undefined ? undefined : served.get(photo);
+    const again = earlier?.get(seam);
+    if (again !== undefined) return again;
     const at = cursor.next.get(seam) ?? 0;
     const answer = list[at % list.length];
     if (answer === undefined) return null;
+    if (photo !== undefined) {
+      served.set(photo, (earlier ?? new Map()).set(seam, answer));
+    }
     if (
       !(
         seam === "label" && redirectsKind(answer, requestedKind(request.schema))

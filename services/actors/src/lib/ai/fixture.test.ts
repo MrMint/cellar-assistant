@@ -34,6 +34,7 @@ import {
   RECIPE_PHOTO_SCHEMA,
 } from "./prompts.ts";
 import {
+  LABEL_READS,
   providerFlavourTags,
   providerItemDefaults,
   providerMenuExtraction,
@@ -231,6 +232,32 @@ describe("fixture provider · seams", () => {
     expect((await readLabel(provider)).defaults.name).toBe(
       "Norton Reserva Malbec",
     );
+  });
+
+  it("queue: every vote read of one photo gets the same answer, so the vote is unanimous", async () => {
+    const { provider } = scripted("queue");
+    const contents: string[] = [];
+    const recording: AIProvider = {
+      ...provider,
+      generateContent: async (request, quality) => {
+        const response = await provider.generateContent(request, quality);
+        contents.push(response.content);
+        return response;
+      },
+    };
+    const first = await readLabel(recording);
+    expect(contents).toHaveLength(LABEL_READS);
+    expect(new Set(contents).size).toBe(1);
+    expect(first.defaults.name).toBe("Norton Reserva Malbec");
+    expect(first.defaults.fieldConfidence).toEqual({
+      name: "sure",
+      brandName: "sure",
+    });
+    // The next photo is the next answer, not the second vote read's.
+    contents.length = 0;
+    const second = await readLabel(recording);
+    expect(new Set(contents).size).toBe(1);
+    expect(second.detectedItemType).toBe("SPIRIT");
   });
 
   it("an image's hash outranks the scenario", async () => {
