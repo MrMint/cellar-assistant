@@ -54,7 +54,7 @@ import { useMapSearchParams } from "../hooks/useMapSearchParams";
 import { useSearchParamsSync } from "../hooks/useSearchParamsSync";
 import { useViewportInsets } from "../hooks/useViewportInsets";
 import { AddPlaceSheet } from "../places/AddPlaceSheet";
-import { addSheetAsked, mapPaddingFor } from "../places/add-place-sheet";
+import { mapPaddingFor } from "../places/add-place-sheet";
 import { CenterPinOverlay } from "../places/CenterPinOverlay";
 import {
   PlaceDetailsDrawer,
@@ -555,10 +555,9 @@ export function MapLibreRenderer({
 
   // FS-1: `/map?add=1` (a capture sheet's "Add a place") opens the sheet
   // once the map is up.
-  // F-65: read from the URL itself — the shared parser takes only "true".
+  // H5-91: the param's parser reads "1" as well as "true".
   const { clearAdd } = searchParams;
-  const addRequested =
-    searchParams.add || addSheetAsked(currentParams?.get("add"));
+  const addRequested = searchParams.add;
   useEffect(() => {
     if (!addRequested || !mapReady) return;
     // The URL first: the sheet's layer pushes a Back entry as it opens, and a

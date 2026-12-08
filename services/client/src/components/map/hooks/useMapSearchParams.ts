@@ -10,7 +10,7 @@ import {
 import { useCallback } from "react";
 import type { FilterKind } from "../core/map-places";
 import type { ItemType, VisitStatus } from "../types";
-import { kindsFromUrl, tierListIdsFromUrl } from "./map-url";
+import { kindsFromUrl, parseAsFlag, tierListIdsFromUrl } from "./map-url";
 
 const VALID_ITEM_TYPES: ItemType[] = [
   "wine",
@@ -81,7 +81,8 @@ export function useMapSearchParams() {
 
   // FS-1: `/map?add=1` opens the Add a place sheet over the map (the
   // capture sheets' "Add a place", `/map/create-place` without a pin).
-  const [add, setAdd] = useQueryState("add", parseAsBoolean);
+  // H5-91: the doors write "1", which `parseAsBoolean` doesn't read.
+  const [add, setAdd] = useQueryState("add", parseAsFlag);
 
   // Global search defaults to true — semantic search ignores viewport bounds
   const [globalSearch, setGlobalSearchRaw] = useQueryState(
