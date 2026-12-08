@@ -1,6 +1,6 @@
 /**
- * The viewer's AI work (`me.aiJobs`, X10) as the job tray, the "Waiting on
- * you" inbox and the finish toasts say it.
+ * The viewer's AI work (`me.aiJobs`, X10) as the shell's background pill
+ * and the finish toasts say it (the Home tray and inbox are gone, HOM-5).
  *
  * One table of words per kind and status, so the three surfaces never
  * disagree, and failures worded by N07's mapper (`lib/ai/outcome.ts`) from
@@ -93,7 +93,7 @@ export const aiJobOutcome = (
   return outcome;
 };
 
-/** The tray's line while a job runs: "Reading the menu at Cork & Barrel". */
+/** A job's line while it runs: "Reading the menu at Cork & Barrel". */
 export const runningLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
@@ -107,7 +107,7 @@ export const runningLine = (job: AiJob): string => {
   }
 };
 
-/** The inbox's line for a result that waits: "Your wine draft is ready". */
+/** The toast's line for a result: "Your wine label is read". */
 export const readyLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
@@ -147,7 +147,7 @@ export const readyDetail = (job: AiJob): string | null => {
   }
 };
 
-/** The tray's line for a failure: the subject, then N07's title. */
+/** The toast's line for a failure: the subject, then N07's title. */
 export const failedLine = (job: AiJob): string => {
   switch (job.kind) {
     case "LABEL_READ":
@@ -159,18 +159,6 @@ export const failedLine = (job: AiJob): string => {
     case "TIER_LIST_INSIGHTS":
       return `No insights for ${subjectOf(job)} yet`;
   }
-};
-
-/**
- * F-32: the tray's one row for failures folded together — only list
- * insights fold, so "No insights for 4 lists yet".
- */
-export const failedGroupLine = (jobs: readonly AiJob[]): string => {
-  const [first] = jobs;
-  if (first === undefined) return "";
-  return jobs.length === 1
-    ? failedLine(first)
-    : `No insights for ${jobs.length} lists yet`;
 };
 
 export type JobToast = {
