@@ -515,6 +515,15 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
           "(uploaded, unreferenced, older than the grace window). No caller " +
           "input reaches this id.",
       },
+      {
+        module: "actors/place-actor.ts",
+        targetId: "derived",
+        note:
+          "H5-140: `file_id` of the `place_user_photos` row `removeUserPhoto` " +
+          "just deleted, returned by that delete in the same transaction; " +
+          "the row was the viewer's own (`user_id = viewer`). Delayed past " +
+          "the toast's Undo, which re-attaches the file and drops the row.",
+      },
     ],
   }),
 
