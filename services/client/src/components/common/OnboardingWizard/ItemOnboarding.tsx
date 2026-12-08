@@ -64,8 +64,8 @@ import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
 import { opensBackLabel } from "@/lib/capture/back-label";
 import { useOpenBackLabel } from "@/lib/capture/back-label-intent";
+import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import {
-  defaultCellarId,
   defaultItemType,
   readCapturePrefs,
   rememberCapturePrefs,
@@ -602,7 +602,8 @@ const ItemOnboardingRun = ({
       )?.id;
       send({
         type: "SET_CELLAR",
-        cellarId: resumed ?? defaultCellarId(null, prefs, cellars),
+        // FR-27 (F-188): else the home cellar, never the last used.
+        cellarId: resumed ?? defaultCaptureCellarId(cellars),
       });
     }
   }, [
@@ -1106,7 +1107,7 @@ const ItemOnboardingRun = ({
     onClearInto?.();
     send({
       type: "SET_CELLAR",
-      cellarId: defaultCellarId(null, readCapturePrefs(), cellars ?? []),
+      cellarId: defaultCaptureCellarId(cellars ?? []),
     });
   };
   // Capture-Camera 01: the title says where the bottle goes, and is the

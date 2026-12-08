@@ -82,7 +82,8 @@ export async function PinnedCellarCapture({
         sheet={notYours({
           cellarName: cellar.name,
           ownerName: owner,
-          own: own[0] ?? null,
+          // FR-27: the board offers the viewer's home cellar.
+          own: own.find((mine) => mine.home === true) ?? own[0] ?? null,
           ...(chooseType && !typeExplicit ? {} : { type }),
         })}
       />

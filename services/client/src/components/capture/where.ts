@@ -19,6 +19,7 @@ import {
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
+import { homeCellarIdOf } from "./home-cellar";
 
 /**
  * MC-where: where the viewer is, as far as the app can tell without asking.
@@ -325,12 +326,7 @@ export const writableCellars = (
     (node) =>
       node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
   );
-  // The oldest one you made that holds anything: the empty cellar every
-  // account starts with is not home once you keep bottles elsewhere.
-  const own = mine
-    .filter((node) => node.createdById === viewerId)
-    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
-  const home = own.find((node) => node.itemCount > 0) ?? own[0];
+  const homeId = homeCellarIdOf(mine, viewerId);
   return mine.map((node) => {
     const people = [
       ...(node.createdBy == null ? [] : [node.createdBy]),
@@ -349,7 +345,7 @@ export const writableCellars = (
       itemCount: node.itemCount,
       noun: cellarNoun(node.itemCounts),
       with: others,
-      home: node === home,
+      home: node.id === homeId,
     };
   });
 };
