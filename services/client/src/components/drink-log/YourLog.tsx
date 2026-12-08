@@ -313,7 +313,7 @@ export function YourLog({
                     feedback("press");
                     setAll(true);
                   }}
-                  className="t-body flex min-h-12 w-full items-center border-rule border-t px-4 text-left text-act-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-sel"
+                  className="t-body mt-2 flex min-h-11 w-full items-center justify-center rounded-md border border-edge-2 px-4 text-act-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-sel"
                 >
                   All {total} check-ins
                 </button>

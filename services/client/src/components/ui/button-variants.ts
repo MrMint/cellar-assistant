@@ -10,11 +10,13 @@
  *   `secondary` are both the kit's secondary, a 1 px edge-2 outline in ink
  *   (3:1, A11Y-1; ink-3 on raised, by globals.css);
  *   `quiet` is act-ink text (doing), `quiet-muted` ink-2 text ("Finish
- *   later", "Not this", unlink); `quiet-outline` is the act-ink text action
- *   with the secondary's 1 px edge-2 outline (3:1 in both themes): where a
- *   board draws a bare teal text action (`.tbtn`: "Clear", "Jump to a
- *   letter", "Undo"), the app draws this (FR-1, owner rule: every control
- *   keeps a 3:1 fill or outline); `ghost` stays a plain surface hover;
+ *   later", "Not this", unlink); `ghost` is ink text with a surface hover.
+ *   Worded (non-icon) `ghost`, `quiet` and `quiet-muted` buttons all carry
+ *   the secondary's 1 px edge-2 outline (3:1 in both themes): where a board
+ *   draws a bare teal text action (`.tbtn`: "Clear", "Jump to a letter",
+ *   "Undo"), the app draws it outlined (FR-1, FR-21, owner rule: every
+ *   control keeps a 3:1 fill or outline). `quiet-outline` is the same as
+ *   `quiet` now, kept for its callers. Icon sizes stay bare glyphs;
  * - press .97 over `--ca-dur-micro`, transform and colour only; disabled is
  *   the same control at 40 %;
  * - `destructive` is danger text + outline, with its trash glyph beside the
@@ -67,6 +69,14 @@ export const buttonVariants = cva(
         variant: ["quiet", "quiet-muted", "quiet-outline"],
         size: "default",
         class: "px-2.5 has-[>svg]:px-2.5",
+      },
+      // FR-1 / FR-21 (F-163..F-166): a worded button is never bare text. The
+      // text variants draw the secondary's 1 px edge-2 outline (3:1 in both
+      // themes, ink-3 on raised and glass); glyph-only sizes stay bare.
+      {
+        variant: ["ghost", "quiet", "quiet-muted"],
+        size: ["default", "sm", "xs", "lg"],
+        class: "border border-edge-2 bg-transparent",
       },
     ],
     defaultVariants: {

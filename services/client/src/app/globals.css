@@ -320,6 +320,12 @@
   --ca-edge-2: var(--ca-ink-3);
   --ca-dash: var(--ca-ink-3);
 }
+/* The glass (82 % surface-2: ActionBar, floating pills) is raised too: edge-2
+   measured 2.5:1 there in dark (W3-5, F-165), so it takes the same swap. */
+.surface-glass {
+  --ca-edge-2: var(--ca-ink-3);
+  --ca-dash: var(--ca-ink-3);
+}
 
 /* Breakpoints (600/900/1200/1536), shared with the JS `useMediaQuery` helpers
    so CSS and JS flip together. */

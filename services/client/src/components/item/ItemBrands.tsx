@@ -29,9 +29,9 @@ export type ItemBrandsProps = {
   brands: ItemBrand[];
   title?: string;
   /**
-   * D8: the creator's one-tap correction ("Wrong maker? Change it"), drawn
-   * under the list — and, when the item has no brand yet, as the section's
-   * only content, so a missing brand can be added from here too.
+   * An optional slot drawn under the list, and as the section's only content
+   * when the item has no brand yet. No caller passes one today: the maker is
+   * changed from the item's Edit sheet (its Maker row opens MakerSheet).
    */
   change?: ReactNode;
 };

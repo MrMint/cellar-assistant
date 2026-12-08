@@ -88,7 +88,7 @@ export function SearchPageLayout({
               href="/"
               underline="none"
               data-search-cancel
-              className="t-body inline-flex min-h-11 shrink-0 items-center text-act-ink active:opacity-60 md:hidden"
+              className="t-body inline-flex min-h-11 shrink-0 items-center rounded-md border border-edge-2 px-3 text-act-ink active:opacity-60 md:hidden"
             >
               Cancel
             </Link>

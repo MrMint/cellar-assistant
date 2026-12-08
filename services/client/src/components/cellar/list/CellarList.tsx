@@ -563,7 +563,9 @@ export function CellarList({
                         feedback("press");
                         setEditOpen(true);
                       }}
-                      className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                      // FR-1 / W2-6: a worded control keeps a 3:1 outline.
+                      data-slot="cellar-edit"
+                      className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
                     >
                       Edit
                     </button>

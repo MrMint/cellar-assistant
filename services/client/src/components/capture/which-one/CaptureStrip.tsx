@@ -139,7 +139,7 @@ export function CaptureStrip({
               if (line.action === "undo") onUndo(last);
               else onFinish(last);
             }}
-            className="t-head min-h-11 shrink-0 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            className="t-head min-h-11 shrink-0 rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
           >
             {line.action === "undo" ? "Undo" : "Finish"}
           </button>

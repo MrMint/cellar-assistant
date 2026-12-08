@@ -71,7 +71,18 @@ export function OfflineStripView({
  * browser's flag, or a router request that failed for want of a network, so
  * the strip and every "Couldn't load … / You're offline" frame agree.
  */
-export function OfflineStrip({ className }: { className?: string }) {
+export function OfflineStrip({
+  className,
+  placed = false,
+}: {
+  className?: string;
+  /**
+   * The page draws the strip itself, where its board puts it (Home: under
+   * the search field, FI1-8 / H5-96). The shell's own strip, at the top of
+   * the content, hides while a placed one is on the page.
+   */
+  placed?: boolean;
+}) {
   const online = !useConnectionLost();
   const reducedMotion = useReducedMotion() ?? false;
   const [state, setState] = useState<OfflineState>("online");
@@ -94,6 +105,7 @@ export function OfflineStrip({ className }: { className?: string }) {
     <div
       role="status"
       aria-live="polite"
+      data-offline-slot={placed ? "" : undefined}
       className={cn("empty:hidden", className)}
     >
       <AnimatePresence initial={false}>
