@@ -478,6 +478,9 @@ export const RecipeDetails = ({
         privacy={recipe.privacy}
         isOwner={isOwner}
         authorName={recipe.created_by_name}
+        type={recipe.type}
+        about={recipe.description}
+        photoUrl={recipe.image_url}
       />
 
       {isOwner && (
