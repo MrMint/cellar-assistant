@@ -83,14 +83,17 @@ const seedTierList = async (
     privacy?: PermissionType;
     name?: string;
     insightsGeneratedAt?: Date | null;
+    /** W3-15: a list takes only its kind; most cases here rank wines. */
+    listType?: string;
   },
 ): Promise<string> => {
   const id = randomUUID();
   await db.execute(sql`
-    insert into public.tier_lists (id, name, created_by_id, privacy, insights_generated_at)
+    insert into public.tier_lists (id, name, created_by_id, privacy, insights_generated_at, list_type)
     values (${id}::uuid, ${options.name ?? "Tier List"}, ${options.createdById}::uuid,
             ${options.privacy ?? "PRIVATE"}::permission_type,
-            ${options.insightsGeneratedAt?.toISOString() ?? null})
+            ${options.insightsGeneratedAt?.toISOString() ?? null},
+            ${options.listType ?? "wine"})
   `);
   return id;
 };
@@ -459,6 +462,112 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
   });
 
   /* ------------------------------------------------------------------ */
+  /* W3-15 — the wrong kind, or no such item, is a typed refusal          */
+  /* ------------------------------------------------------------------ */
+
+  describe("addItem / addItems refuse what the list cannot hold (W3-15)", () => {
+    const countRows = async (db: DbOrTx, tierListId: string) =>
+      (
+        await db
+          .select({ id: tierListItems.id })
+          .from(tierListItems)
+          .where(eq(tierListItems.tierListId, tierListId))
+      ).length;
+
+    it("a wine on a place list is a ValidationError in plain words, and nothing is written", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const id = await seedTierList(db, {
+          createdById: owner,
+          listType: "place",
+        });
+        const actor = await activate(newTierListActor(id, db));
+        const wineId = await seedWine(db, owner);
+
+        const refused = actor.addItem(userCtx(owner, "r1"), {
+          entry: { type: "WINE", id: wineId },
+        });
+        await expect(refused).rejects.toBeInstanceOf(ValidationError);
+        await expect(refused).rejects.toThrow(
+          "This list ranks places, so it can't take a wine.",
+        );
+        await expect(
+          actor.addItems(userCtx(owner, "r2"), [
+            { entry: { type: "WINE", id: wineId } },
+          ]),
+        ).rejects.toBeInstanceOf(ValidationError);
+        expect(await countRows(db, id)).toBe(0);
+        expect(
+          await db
+            .select({ seq: tierListHistory.seq })
+            .from(tierListHistory)
+            .where(eq(tierListHistory.tierListId, id)),
+        ).toEqual([]);
+      });
+    });
+
+    it("an item that does not exist is NotFound, not the row's foreign key", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const id = await seedTierList(db, { createdById: owner });
+        const actor = await activate(newTierListActor(id, db));
+        await expect(
+          actor.addItem(userCtx(owner, "r1"), {
+            entry: { type: "WINE", id: randomUUID() },
+          }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await countRows(db, id)).toBe(0);
+      });
+    });
+
+    it("a list made before list types, already holding the kind, still takes it", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const id = await seedTierList(db, {
+          createdById: owner,
+          listType: "place",
+        });
+        const first = await seedWine(db, owner, "A");
+        await db.insert(tierListItems).values({
+          id: randomUUID(),
+          tierListId: id,
+          band: 3,
+          position: 0,
+          wineId: first,
+        });
+        const actor = await activate(newTierListActor(id, db));
+        const second = await seedWine(db, owner, "B");
+        await actor.addItem(userCtx(owner, "r1"), {
+          entry: { type: "WINE", id: second },
+        });
+        expect(await countRows(db, id)).toBe(2);
+      });
+    });
+
+    it("a friend's list refuses the add with no id in the message", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const friend = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        const id = await seedTierList(db, {
+          createdById: owner,
+          privacy: "FRIENDS",
+        });
+        const actor = await activate(newTierListActor(id, db));
+        const wineId = await seedWine(db, friend);
+        const refused = actor.addItem(userCtx(friend, "r1"), {
+          entry: { type: "WINE", id: wineId },
+        });
+        await expect(refused).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(refused).rejects.toThrow(
+          "Only the list's owner can add to this list.",
+        );
+        expect(await countRows(db, id)).toBe(0);
+      });
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
   /* Acceptance #3 — an item and a place round-trip correctly            */
   /* ------------------------------------------------------------------ */
 
@@ -466,7 +575,11 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
     it("holds one of each, resolved to the right TierListEntryRef", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
-        const id = await seedTierList(db, { createdById: owner });
+        // An older free-text list type names no kind, so it holds both.
+        const id = await seedTierList(db, {
+          listType: "mixed",
+          createdById: owner,
+        });
         const actor = await activate(newTierListActor(id, db));
         const wineId = await seedWine(db, owner, "Ridge Monte Bello");
         const placeId = await seedPlace(db, "The Wine Bar");
@@ -519,7 +632,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
 
         const mine = await activate(
           newTierListActor(
-            await seedTierList(db, { createdById: creator }),
+            await seedTierList(db, { listType: "place", createdById: creator }),
             db,
           ),
         );
@@ -530,7 +643,10 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
 
         const theirs = await activate(
           newTierListActor(
-            await seedTierList(db, { createdById: stranger }),
+            await seedTierList(db, {
+              listType: "place",
+              createdById: stranger,
+            }),
             db,
           ),
         );
@@ -560,6 +676,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
         const pending = await makeUnshared(db, creator, "Pending Bar");
         const shared = await seedPlace(db, "Shared Bar");
         const id = await seedTierList(db, {
+          listType: "place",
           createdById: creator,
           privacy: "PUBLIC",
         });
@@ -596,7 +713,10 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
     it("F-85: bandCounts holds one count per band, bottom (0) to top (5), past any page size", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
-        const id = await seedTierList(db, { createdById: owner });
+        const id = await seedTierList(db, {
+          listType: "place",
+          createdById: owner,
+        });
         const actor = await activate(newTierListActor(id, db));
         const layout: Array<[band: number, n: number]> = [
           [5, 3],
@@ -628,6 +748,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db, { displayName: "Riley" });
         const id = await seedTierList(db, {
+          listType: "mixed",
           createdById: owner,
           privacy: "PUBLIC",
           name: "Fridge beers",
@@ -793,6 +914,38 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
   /* ------------------------------------------------------------------ */
 
   describe("reorderBand", () => {
+    it("H5-49: a swap of neighbours names the row the caller moved", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const id = await seedTierList(db, { createdById: owner });
+        const actor = await activate(newTierListActor(id, db));
+        const ctx = userCtx(owner, "r");
+        const rows = [];
+        for (const name of ["A", "B", "C"]) {
+          const wineId = await seedWine(db, owner, name);
+          rows.push(
+            await actor.addItem(ctx, {
+              entry: { type: "WINE", id: wineId },
+              band: 3,
+            }),
+          );
+        }
+        const [a, b, c] = rows.map((row) => row.id);
+        // Move down on A: A and B swap. Read alone, B "moved up".
+        await actor.reorderBand(ctx, 3, [b ?? "", a ?? "", c ?? ""], a);
+        expect((await actor.editHistory(ctx))?.undo).toMatchObject({
+          kind: "MOVE",
+          entryName: "A",
+        });
+        // Without the caller's word the history still guesses the riser.
+        await actor.reorderBand(ctx, 3, [b ?? "", c ?? "", a ?? ""]);
+        expect((await actor.editHistory(ctx))?.undo).toMatchObject({
+          kind: "MOVE",
+          entryName: "C",
+        });
+      });
+    });
+
     it("renumbers a within-band reorder to clean sequential positions", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);

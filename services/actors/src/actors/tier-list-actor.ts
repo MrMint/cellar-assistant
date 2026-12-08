@@ -491,13 +491,25 @@ const snapshotOf = (row: TierListItemRow): EntrySnapshot => ({
   createdAt: iso(row.createdAt),
 });
 
+/** A list's kind, as its refusal says it (W3-15). */
+const KIND_PLURAL: Readonly<Record<TierListEntryRef["type"], string>> = {
+  PLACE: "places",
+  WINE: "wines",
+  BEER: "beers",
+  SPIRIT: "spirits",
+  COFFEE: "coffees",
+  SAKE: "sakes",
+  TEA: "teas",
+};
+
 /** The one entry a reorder moved, with what it ranks, or `null`. */
 const subjectOf = (
   before: BandOrders,
   after: BandOrders,
   byId: ReadonlyMap<string, TierListItemRow>,
+  movedId?: string,
 ): MoveSubject | null => {
-  const moved = movedEntry(before, after);
+  const moved = movedEntry(before, after, movedId);
   if (moved === null) return null;
   const row = byId.get(moved.id);
   return row === undefined ? null : { ...moved, entry: entryRefOf(row) };
@@ -890,6 +902,7 @@ export class TierListActor
       throw new ValidationError("a position needs its band");
     }
     const entry = requireEntry(input.entry);
+    this.#requireKind(aggregate, [entry]);
     // X27: a place the viewer cannot see is a place that does not exist —
     // the same answer for a stranger's pending place as for an unknown id,
     // where the insert would otherwise succeed on one and fail its foreign
@@ -899,6 +912,16 @@ export class TierListActor
       !(await placeIsVisible(this.db, ctx, entry.id))
     ) {
       throw new NotFoundError(`place ${entry.id} not found`);
+    }
+    // W3-15: an item that does not exist is refused here, not by the row's
+    // foreign key (an untyped 500).
+    if (
+      entry.type !== "PLACE" &&
+      !(await resolveTierListEntries(this.db, [entry])).has(entryKey(entry))
+    ) {
+      throw new NotFoundError(
+        `${entry.type.toLowerCase()} ${entry.id} not found`,
+      );
     }
     const tierListItemId = requireUuid(
       input.tierListItemId ?? randomUUID(),
@@ -1020,6 +1043,10 @@ export class TierListActor
     if (new Set(asked.map((ask) => ask.id)).size !== asked.length) {
       throw new ValidationError("addItems names one tierListItemId twice");
     }
+    this.#requireKind(
+      aggregate,
+      asked.map((ask) => ask.entry),
+    );
 
     const existingIds = new Set(aggregate.items.map((row) => row.id));
     const retried = asked.filter((ask) => existingIds.has(ask.id));
@@ -1179,11 +1206,17 @@ export class TierListActor
    * the full contract; in short: `orderedIds` becomes `band`'s exact
    * membership and order, every id currently in `band` must be accounted
    * for, and any band that loses a member to this move is renumbered too.
+   *
+   * `movedId` (H5-49) names the row the person moved, so the history's Undo
+   * names it: a swap of neighbours reads the same from either row, and only
+   * the caller knows which one it picked. Optional; an id that did not move
+   * is ignored and the history guesses as before.
    */
   async reorderBand(
     ctx: Ctx,
     band: number,
     orderedIds: readonly string[],
+    movedId?: string,
   ): Promise<readonly TierListItemDto[]> {
     const aggregate = this.requireAggregate();
     await this.#requireCreator(ctx, aggregate, "reorder this tier list");
@@ -1256,7 +1289,14 @@ export class TierListActor
           kind: "MOVE",
           before,
           after,
-          subject: subjectOf(before, after, byId),
+          subject: subjectOf(
+            before,
+            after,
+            byId,
+            movedId === undefined || !isUuid(movedId)
+              ? undefined
+              : movedId.toLowerCase(),
+          ),
         });
         await this.#bumpContentAndEnqueueInsights(tx, ctx);
       }
@@ -1972,6 +2012,28 @@ export class TierListActor
     );
   }
 
+  /**
+   * W3-15: a list of one kind takes only that kind — a wine on a place list
+   * is a typed refusal before any insert. A list whose type names no kind
+   * (an older free-text value) takes anything, and so does a list made
+   * before list types that already holds the asked kind.
+   */
+  #requireKind(
+    aggregate: TierListAggregate,
+    entries: readonly TierListEntryRef[],
+  ): void {
+    const kind = entryTypeOfListType(aggregate.tierList.listType);
+    if (kind === null) return;
+    const held = new Set(aggregate.items.map((row) => entryRefOf(row).type));
+    const wrong = entries.find(
+      (entry) => entry.type !== kind && !held.has(entry.type),
+    );
+    if (wrong === undefined) return;
+    throw new ValidationError(
+      `This list ranks ${KIND_PLURAL[kind]}, so it can't take a ${wrong.type.toLowerCase()}.`,
+    );
+  }
+
   /** Creator only — no co-owner concept exists for tier lists (module doc). */
   async #requireCreator(
     ctx: Ctx,
@@ -1981,7 +2043,8 @@ export class TierListActor
     await this.requireAllowed(
       ctx,
       isOwner(ctx, aggregate.tierList.createdById),
-      `tier list ${this.key} is not yours to ${what}`,
+      // W3-15: plain words, no id — this can reach a toast.
+      `Only the list's owner can ${what.replace("this tier list", "this list")}.`,
       aggregate,
     );
   }
