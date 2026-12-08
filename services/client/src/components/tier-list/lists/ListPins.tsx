@@ -37,7 +37,7 @@ export function ListPins({ counts }: { counts: ListPinCounts | null }) {
     <nav aria-label="Pinned">
       <ul
         data-slot="list-pins"
-        className="m-0 list-none overflow-hidden rounded-lg border border-edge bg-card p-0"
+        className="m-0 list-none overflow-hidden rounded-lg bg-card p-0"
       >
         {LIST_PINS.map(({ key, label, href, icon: Icon }, index) => {
           const count = counts?.[key] ?? null;

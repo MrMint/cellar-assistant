@@ -39,7 +39,7 @@ export type TierListSectionSeed = {
 function NoListsYet({ onNew }: { onNew: () => void }) {
   return (
     <EmptyState
-      className="pt-16"
+      className="pt-24 [&_[data-slot=empty-title]]:t-title [&_[data-slot=empty-title]]:font-light"
       illustration={
         <span className="flex size-24 items-center justify-center rounded-full bg-card">
           <Lists
@@ -142,8 +142,8 @@ function ListsSection({
       data-section={section}
       className="flex flex-col gap-3"
     >
-      <div className="flex min-h-11 items-baseline gap-2">
-        <h2 id={headingId} className="t-head m-0 text-ink">
+      <div className="flex items-baseline gap-2">
+        <h2 id={headingId} className="t-title m-0 font-light text-ink">
           {title}
         </h2>
         {list.failure === null && (
@@ -218,7 +218,7 @@ export function TierListsPage({
   return (
     <div className="flex flex-col gap-6">
       <header className="flex min-h-11 items-center justify-between gap-3">
-        <h1 className="t-title m-0 text-ink">Lists</h1>
+        <h1 className="t-large m-0 text-ink">Lists</h1>
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" onClick={openNew}>
             <Add aria-hidden strokeWidth={ICON_STROKE} />

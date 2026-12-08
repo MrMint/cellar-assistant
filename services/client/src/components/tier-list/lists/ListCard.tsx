@@ -162,7 +162,7 @@ function CardLink({
 }
 
 const CARD =
-  "relative overflow-hidden rounded-lg border border-edge bg-card transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised";
+  "relative overflow-hidden rounded-lg bg-card transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised";
 
 export function ListCard({
   list,
@@ -206,13 +206,13 @@ export function ListCard({
               className="mt-1 size-5 shrink-0 text-ink-3"
             />
           </div>
-          <p className="t-body tabular m-0 text-ink-2">
+          <p className="t-cap tabular m-0 text-ink-2">
             {cardMeta(list.privacy, list.listType, list.itemCount)}
           </p>
           {!empty && names !== null && (
             <p
               data-slot="list-card-top"
-              className="t-body m-0 line-clamp-2 text-ink-2"
+              className="t-cap m-0 line-clamp-2 text-ink-2"
             >
               {names}
             </p>
