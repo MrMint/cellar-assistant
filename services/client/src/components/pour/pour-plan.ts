@@ -315,6 +315,27 @@ export const notYetLevel = (before: BottleBefore): number =>
   Math.max(1, Math.min(NOT_YET_LEVEL, clampLevel(before.percentageRemaining)));
 
 /**
+ * The level Put back writes (Cellars-Pour: "Put back · a drop left"): the
+ * level the read still carries, else the one kept through the finish, else
+ * a drop. Never full: a bottle finished at 0 was poured to the end (W2-14).
+ */
+export const putBackLevel = (
+  percentageRemaining: number,
+  levelBeforeEmpty: number | null,
+): number => {
+  if (percentageRemaining > 0) return clampLevel(percentageRemaining);
+  if (levelBeforeEmpty !== null && levelBeforeEmpty > 0)
+    return clampLevel(levelBeforeEmpty);
+  return NOT_YET_LEVEL;
+};
+
+/** Put back's toast: "Put back · a drop left", "Put back · 40% left". */
+export const putBackMessage = (level: number): string =>
+  level <= NOT_YET_LEVEL
+    ? "Put back · a drop left"
+    : `Put back · ${level}% left`;
+
+/**
  * The toast after a pour: "Poured 150 ml · 40% left", "Steeped 3 g · 97%
  * left"; the last of it is "Poured the rest" (Cellars-Pour `last-pour`).
  */
