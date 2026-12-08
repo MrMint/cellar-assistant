@@ -17,6 +17,7 @@ import type { FilterKind } from "../core/map-places";
 import { LAYER_IDS } from "./constants";
 import type { MapPalette } from "./palette";
 import {
+  CLUSTER_LABEL,
   clusterImageExpression,
   kindsFilter,
   labelOffsetExpression,
@@ -65,14 +66,23 @@ export function placesLayers({
       source,
       "source-layer": PLACES_TILE_LAYERS.clusters,
       layout: {
+        // The count is in the sprite (F-144: touching discs never mix digits).
         "icon-image": clusterImageExpression(),
         "icon-allow-overlap": true,
-        "text-field": ["to-string", ["get", "count"]],
+        "text-field": CLUSTER_LABEL,
         "text-font": LABEL_FONT,
-        "text-size": 13,
-        "text-allow-overlap": true,
+        "text-size": 12,
+        "text-variable-anchor": ["right", "left", "top", "bottom"],
+        "text-radial-offset": 1.6,
+        "text-justify": "auto",
+        "text-max-width": 8,
+        "text-optional": true,
       },
-      paint: { "text-color": palette.clusterInk },
+      paint: {
+        "text-color": palette.label,
+        "text-halo-color": palette.halo,
+        "text-halo-width": 1.5,
+      },
     },
     selectedRing: {
       id: LAYER_IDS.SELECTED_RING,

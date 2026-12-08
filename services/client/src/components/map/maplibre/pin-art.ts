@@ -237,7 +237,15 @@ export type PinImage =
       placeId: string;
       rank: number | null;
     }
-  | { kind: "cluster"; band: Band | null }
+  | {
+      kind: "cluster";
+      band: Band | null;
+      /**
+       * The count, drawn in the sprite: two discs that touch hide each other
+       * whole, never mixing their digits into one garbled number (F-144).
+       */
+      count: number | null;
+    }
   | { kind: "want" };
 
 export const PIN_IMAGE_PREFIX = "ca-";
@@ -280,7 +288,11 @@ export function parsePinImage(name: string): PinImage | null {
         : null;
     }
     case "cluster":
-      return { kind: "cluster", band: asBand(parts[0]) };
+      return {
+        kind: "cluster",
+        band: asBand(parts[0]),
+        count: asRank(parts[1]),
+      };
     case "badge":
       return parts[0] === "want" ? { kind: "want" } : null;
     default:
@@ -299,7 +311,7 @@ export function pinImageName(image: PinImage): string {
     case "photo":
       return `${p}photo:${image.band}:${image.glyph}:${image.placeId}:${image.rank ?? ""}`;
     case "cluster":
-      return `${p}cluster:${image.band ?? 0}`;
+      return `${p}cluster:${image.band ?? 0}:${image.count ?? ""}`;
     case "want":
       return `${p}badge:want`;
   }
@@ -343,12 +355,46 @@ export function placeImageExpression(): ExpressionSpecification {
   ];
 }
 
+/**
+ * A cluster's name label (Map board § Components, F-144): its best place's
+ * name, and under it the rank (when that place is ranked) and how many more
+ * it holds: "Saint Agnes / #2 · +12 more". A cluster with no name says
+ * nothing beside its disc; the count in the disc stands.
+ */
+export const CLUSTER_LABEL: ExpressionSpecification = [
+  "case",
+  ["has", "name"],
+  [
+    "format",
+    ["get", "name"],
+    {},
+    "\n",
+    {},
+    [
+      "concat",
+      [
+        "case",
+        ["has", "rank"],
+        ["concat", "#", ["to-string", ["get", "rank"]], " · "],
+        "",
+      ],
+      "+",
+      ["to-string", ["-", ["coalesce", ["get", "count"], 1], 1]],
+      " more",
+    ],
+    { "font-scale": 0.85 },
+  ],
+  "",
+];
+
 /** The sprite a `clusters` feature draws: ringed in its best band if told. */
 export function clusterImageExpression(): ExpressionSpecification {
   return [
     "concat",
     `${PIN_IMAGE_PREFIX}cluster:`,
     ["to-string", ["coalesce", ["get", "band"], 0]],
+    ":",
+    ["to-string", ["coalesce", ["get", "count"], ""]],
   ];
 }
 

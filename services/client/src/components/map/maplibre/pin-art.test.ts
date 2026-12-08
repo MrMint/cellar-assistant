@@ -21,8 +21,8 @@ describe("pin image names", () => {
       { kind: "rank", band: 5, glyph: "wine", rank: 10 },
       { kind: "rank", band: 1, glyph: "food", rank: null },
       { kind: "photo", band: 3, glyph: "coffee", placeId: "0f9c-11", rank: 47 },
-      { kind: "cluster", band: null },
-      { kind: "cluster", band: 2 },
+      { kind: "cluster", band: null, count: null },
+      { kind: "cluster", band: 2, count: 28 },
       { kind: "want" },
     ];
     for (const image of images) {

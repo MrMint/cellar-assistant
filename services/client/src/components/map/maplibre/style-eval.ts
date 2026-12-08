@@ -66,6 +66,12 @@ export function evaluateStyle(
     }
     case "concat":
       return args.map((arg) => asText(ev(arg))).join("");
+    case "format":
+      // Sections alternate with their options objects: the text alone.
+      return args
+        .filter((_, i) => i % 2 === 0)
+        .map((arg) => asText(ev(arg)))
+        .join("");
     case "to-string":
       return asText(ev(args[0]));
     case "downcase":

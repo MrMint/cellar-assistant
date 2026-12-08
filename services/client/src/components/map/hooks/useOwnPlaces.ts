@@ -12,6 +12,7 @@ import {
   WORLD_BOUNDS,
 } from "../core/own-places";
 import { MAP_FEATURE_LIMIT, MAP_PAGE_SIZE, MapBrowseQuery } from "../queries";
+import { listBarMeta } from "./list-bar";
 
 /** F-191: the name and owner of the list a `/map?list=` link opened. */
 export const MapListChipQuery = graphql(
@@ -78,12 +79,6 @@ export function useListChip(listId: string | null) {
   return listChip({ listId, list, viewerId: data?.me?.id ?? null });
 }
 
-const PRIVACY_WORDS = {
-  PRIVATE: "Private",
-  FRIENDS: "Friends",
-  PUBLIC: "Public",
-} as const;
-
 /** What a list's map's top bar says (PLC-20): its name, who sees it, its size. */
 export type MapListBar = {
   readonly id: string;
@@ -104,11 +99,10 @@ export function useListBar(listId: string | null): MapListBar | null {
   return useMemo(() => {
     if (listId === null) return null;
     if (list === null) return { id: listId, name: "", meta: null, count: null };
-    const places = list.itemCount === 1 ? "place" : "places";
     return {
       id: listId,
       name: list.name,
-      meta: `${PRIVACY_WORDS[list.privacy]} · ${list.itemCount} ${places}`,
+      meta: listBarMeta(list.privacy, list.itemCount),
       count: list.itemCount,
     };
   }, [listId, list]);

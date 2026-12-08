@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import type { Band } from "@/components/app/parts/Rank";
 import {
   clusteredInView,
@@ -121,7 +122,8 @@ export function useMapList({
     [ownPlaces, listsLoading, ownListIds.length],
   );
   const ranks = usePlaceRanks({
-    fromListId: rankFromListId(params.tierLists),
+    // FR-16: the list the map was opened from, as the pins rank.
+    fromListId: params.list ?? rankFromListId(params.tierLists),
     active: Boolean(userId),
   });
   const beyond = useMemo(
@@ -153,6 +155,7 @@ export function useMapList({
     [query, answered, semanticResults, mapItems, bounds, origin],
   );
 
+  const online = useOnline();
   const kinds = params.kinds;
   const bar = useListBar(params.list);
   const [bands, setBands] = useState<Band[]>([]);
@@ -189,7 +192,8 @@ export function useMapList({
     title: query !== "" ? "Places" : "In view",
     query,
     loading: status.loading,
-    failed: status.failed,
+    // F-146: offline, the offline strip says so; the pill is for load errors.
+    failed: status.failed && online,
     retry: refreshPlaces,
     ranks,
     listId: params.list,
