@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import {
-  Back,
-  Cocktail,
-  ErrorIcon,
-  More,
-  Place,
-  Store,
-} from "@/components/app/icons";
+import { Back, Cocktail, ErrorIcon, More, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import {
   BeerGlyph,
@@ -26,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { KnownPlace } from "@/lib/capture/menu-place";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { ShopBag } from "./add/camera-glyphs";
 import {
   categoryFromTypes,
   kindLabel,
@@ -49,7 +43,7 @@ export const KIND_ICON = {
   Bar: Cocktail,
   Beer: BeerGlyph,
   Wine: WineGlyph,
-  Shop: Store,
+  Shop: ShopBag,
 } as const;
 
 export type CreatedPlace = {
