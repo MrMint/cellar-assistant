@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { kindsFromUrl, parseAsFlag, tierListIdsFromUrl } from "./map-url";
+import {
+  kindsFromUrl,
+  parseAsFlag,
+  placePageHref,
+  tierListIdsFromUrl,
+} from "./map-url";
 
 describe("tierListIdsFromUrl (L40: /map?list=<id>)", () => {
   it("reads a tier list's map link into the map's tierListIds", () => {
@@ -29,6 +34,17 @@ describe("kindsFromUrl", () => {
   it("keeps the chips' kinds in the board's order and drops the rest", () => {
     expect(kindsFromUrl(["bar", "wine", "coffee"])).toEqual(["coffee", "bar"]);
     expect(kindsFromUrl([])).toEqual([]);
+  });
+});
+
+describe("placePageHref (FR-14, H5-85)", () => {
+  it("opens the place's page, not the map's sheet", () => {
+    expect(placePageHref("p1", null)).toBe("/places/p1");
+  });
+
+  it("names the list the map was opened on, so the page ranks on it", () => {
+    expect(placePageHref("p1", "l1")).toBe("/places/p1?list=l1");
+    expect(placePageHref("p1", "  ")).toBe("/places/p1");
   });
 });
 

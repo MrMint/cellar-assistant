@@ -3,7 +3,6 @@
 import type * as GeoJSON from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AttributionControl,
@@ -37,6 +36,7 @@ import {
   locationButtonAction,
   locationPrePromptVisible,
 } from "../hooks/geolocation-store";
+import { placePageHref } from "../hooks/map-url";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { useMapDeepLink } from "../hooks/useMapDeepLink";
 import { useMapInitialFlight } from "../hooks/useMapInitialFlight";
@@ -124,8 +124,8 @@ export const ATTRIBUTION_POSITION = {
 /**
  * The Map (Map board; desktop/Places 13). On a phone, the map fills the
  * content area under the dock (search, kind chips, the list in view); a pin
- * or a row opens the quick look, and Open page the place's sheet (the
- * drawer). From `md`, the list is a column beside the map and a place opens
+ * or a row opens the quick look, and Open page the place page (FR-14); a
+ * `?placeId=` link opens the drawer. From `md`, the list is a column beside the map and a place opens
  * in the desktop pane over the map's left edge (P2's `PlacePane`, L32). The
  * map's style and pins follow the app's theme (L23), and Map options can
  * switch the map alone.
@@ -151,7 +151,6 @@ export function MapLibreRenderer({
   const navigate = useNavigate();
   const isDesktop = useMediaQuery(breakpointUp("md"));
   const hasSidebar = useMediaQuery("(min-width: 600px)");
-  const currentParams = useSearchParams();
 
   // URL state sync
   const searchParams = useMapSearchParams();
@@ -263,18 +262,17 @@ export function MapLibreRenderer({
       setPeekId(index === null ? null : (list.places[index]?.id ?? null)),
     [list.places],
   );
-  // Open page lands on `?placeId=` (the drawer): the quick look gives way.
+  // A `?placeId=` deep link opens the drawer: the quick look gives way.
   useEffect(() => {
     if (searchParams.placeId) setPeekId(null);
   }, [searchParams.placeId]);
 
+  // FR-14 (W3-12): Open page is the place's page; on a list's map it names
+  // the list, so the page's rank is the rank the card showed (H5-85).
+  const fromList = searchParams.list;
   const placeHref = useCallback(
-    (place: PlaceResult) => {
-      const next = new URLSearchParams(currentParams?.toString() ?? "");
-      next.set("placeId", place.id);
-      return `/map?${next.toString()}`;
-    },
-    [currentParams],
+    (place: PlaceResult) => placePageHref(place.id, fromList),
+    [fromList],
   );
 
   // Place lookup map — on click we look up the full PlaceResult by ID

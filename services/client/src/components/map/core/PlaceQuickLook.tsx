@@ -145,8 +145,10 @@ function withCard(place: PlaceResult, card: PlaceCardData | null): PlaceResult {
  * The map's quick look (Map board 04–06; KIT § 2 "Quick look"): F2a's card
  * over the places in view, in the list's order, with the counter, swipe for
  * the next, and Open page one tap away. A place adds Directions on its own
- * row. Open page goes to the place's page in the map's sheet (Places-Place
- * ruling 1), through `hrefFor`.
+ * row. Open page goes to the place's page, `/places/<id>` (FR-14), through
+ * `hrefFor`. The verdict or Directions is the card's one solid, so Open page
+ * is outlined, and the pager says "Previous place" as the tier list does
+ * (W3-7).
  */
 export function PlaceQuickLook({
   places,
@@ -216,6 +218,8 @@ export function PlaceQuickLook({
       items={items}
       index={shown}
       onIndexChange={onIndexChange}
+      stepNoun="place"
+      openQuiet
     />
   );
 }

@@ -34,6 +34,17 @@ export function tierListIdsFromUrl({
   return ids;
 }
 
+/**
+ * A place's page from the map (FR-14): `/places/<id>`, and `?list=<id>` when
+ * the map was opened on a list, so the page ranks the place on that list
+ * (H5-85, `PlaceDetails` reads `?list`).
+ */
+export function placePageHref(placeId: string, listId: string | null): string {
+  const path = `/places/${encodeURIComponent(placeId)}`;
+  const list = listId?.trim();
+  return list ? `${path}?list=${encodeURIComponent(list)}` : path;
+}
+
 /** The kind chips' URL value (`kinds=coffee,bar`), unknown words dropped. */
 export function kindsFromUrl(raw: readonly string[]): FilterKind[] {
   return FILTER_KINDS.filter((kind) => raw.includes(kind));
