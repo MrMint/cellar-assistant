@@ -190,7 +190,11 @@ const useRowName = (title: string, text: RowText): string | undefined => {
       const date = new Date(text.at);
       const day = Number.isNaN(date.getTime())
         ? ""
-        : date.toLocaleDateString(undefined, dateFactOptions(date, new Date()));
+        : // after mount only (useEffect): the viewer's zone cannot mismatch SSR.
+          new Intl.DateTimeFormat(
+            undefined,
+            dateFactOptions(date, new Date()),
+          ).format(date);
       sub = `${text.label} ${day}`.trim();
     }
     if (text.where !== null) sub = `${sub} · ${text.where}`;

@@ -565,10 +565,11 @@ export const freshnessDayText = (day: string, now: Date): string => {
   const d = Number(match[3]);
   const date = new Date(Date.UTC(y, m - 1, d));
   if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return "";
-  return date.toLocaleDateString("en-US", {
+  // A fixed locale and UTC: a calendar day prints the same on server and client.
+  return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
     ...(y === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+  }).format(date);
 };
