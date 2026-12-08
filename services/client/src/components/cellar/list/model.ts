@@ -436,6 +436,36 @@ export const bottlesLabel = (count: number, capped = false): string => {
   return `${COUNT.format(count)}${capped ? "+" : ""} ${noun}`;
 };
 
+/**
+ * The shelf header's count line (D18, CEL-31, CEL-42): "27 bottles · 5 open"
+ * on your own shelf, "Test Two · 10 bottles" on a friend's (the owner named,
+ * as the board draws it), "2 finished" under Finished. Null on an empty
+ * cellar, which draws no count (CEL-38).
+ */
+export const shelfCountLine = ({
+  count,
+  open,
+  status,
+  owner,
+  capped = false,
+}: {
+  count: number;
+  /** Open bottles; null when unknown (a search narrows the list). */
+  open: number | null;
+  status: "in-cellar" | "finished" | "all";
+  /** A friend's shelf: the owner's name. */
+  owner?: string | null;
+  capped?: boolean;
+}): string | null => {
+  if (status === "finished") return `${COUNT.format(count)} finished`;
+  if (count === 0 && !capped) return null;
+  const bottles = bottlesLabel(count, capped);
+  if (owner) return `${owner} · ${bottles}`;
+  return open !== null && open > 0
+    ? `${bottles} · ${COUNT.format(open)} open`
+    : bottles;
+};
+
 /** The badge on an open bottle's photo: "Open · 16%". */
 export const openBadge = (bottle: ListBottle): string | null =>
   bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
@@ -444,9 +474,9 @@ export const openBadge = (bottle: ListBottle): string | null =>
 export const needsDetailsLabel = (count: number): string =>
   `${COUNT.format(count)} to finish`;
 
-/** The empty search's title, in the kit's words. */
+/** The empty search's title, in the board's words (CEL-36). */
 export const noMatchTitle = (search: string): string =>
-  `No bottle matches “${search.trim()}”`;
+  `No item matches “${search.trim()}”`;
 
 const DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",

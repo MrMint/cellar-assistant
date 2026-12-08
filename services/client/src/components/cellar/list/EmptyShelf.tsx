@@ -1,11 +1,15 @@
-import { Add } from "@/components/app/icons";
+import { EmptyState } from "@/components/app/EmptyState";
+import { Add, Home } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { LIST_GRID_CLASS } from "./list-grid";
+import { Button } from "@/components/ui/button";
+import { GlyphDisc } from "./ListBody";
 
 /**
- * A cellar with nothing in it (lot-cellars-shelves shelf-empty): a dashed
- * tile that adds the first bottle, and one quiet line under the grid. A
- * friend's empty cellar gets the line alone.
+ * A cellar with nothing in it (Cellars-Shelves `shelf-empty`, Cellar-flow
+ * `empty`; CEL-38, CEL-64, STATES-5): the §4 frame, the house glyph in a
+ * 96 disc, "Nothing in X yet" and a solid "Add an item". The shelf draws no
+ * count, search, sort, toggle or strip over it. A friend's empty cellar gets
+ * the frame without the action.
  */
 export function EmptyShelf({
   cellarId,
@@ -17,22 +21,22 @@ export function EmptyShelf({
   canAdd: boolean;
 }) {
   return (
-    <div data-slot="cellar-empty" className="flex flex-col gap-4">
-      {canAdd && (
-        <div className={LIST_GRID_CLASS}>
-          <Link
-            href={`/cellars/${cellarId}/items/add`}
-            underline="none"
-            className="flex aspect-[171/250] flex-col items-center justify-center gap-4 rounded-md border border-act-ink border-dashed text-ink outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 motion-reduce:active:scale-100"
-          >
-            <span className="flex size-13 items-center justify-center rounded-md border border-act-ink text-act-ink">
-              <Add aria-hidden className="size-6" />
-            </span>
-            <span className="t-head">Add a bottle</span>
-          </Link>
-        </div>
-      )}
-      <p className="t-body m-0 text-ink-2">Nothing in {cellarName} yet</p>
+    <div data-slot="cellar-empty">
+      <EmptyState
+        illustration={<GlyphDisc glyph={Home} />}
+        title={`Nothing in ${cellarName} yet`}
+        action={
+          canAdd ? (
+            <Button asChild>
+              <Link href={`/cellars/${cellarId}/items/add`} underline="none">
+                <Add aria-hidden className="size-5" />
+                Add an item
+              </Link>
+            </Button>
+          ) : undefined
+        }
+        className="py-16"
+      />
     </div>
   );
 }

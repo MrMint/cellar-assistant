@@ -1,10 +1,10 @@
 "use client";
 
 import { EmptyState } from "@/components/app/EmptyState";
-import { NoResults } from "@/components/app/icons";
+import { Add, type AppIcon, NoResults } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { StarGlyph } from "@/components/app/parts/Stars";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
 import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
@@ -99,29 +99,60 @@ export function ListBody({
   );
 }
 
-/** A search that found nothing (KIT § 4): what is missing, one action. */
+/**
+ * A search that found nothing (CEL-36, ADD-86; the §4 frame): a 48 glyph in
+ * a 96 disc, "No item matches “…”", and the ways on. On your own shelf a
+ * solid "Add it" leads (creating is solid) with the hint; "Clear search" is
+ * the ghost beside it.
+ */
 export function NoMatch({
   title,
+  description,
+  addHref,
   action,
   onAction,
   className,
 }: {
   title: string;
+  description?: string;
+  /** Your own shelf: where "Add it" goes. */
+  addHref?: string;
   action: string;
   onAction: () => void;
   className?: string;
 }) {
   return (
-    <EmptyState
-      data-slot="cellar-no-match"
-      illustration={<NoResults aria-hidden className="size-7 text-glyph" />}
-      title={title}
-      action={
-        <Button variant="outline" onClick={onAction}>
-          {action}
-        </Button>
-      }
-      className={cn("py-12", className)}
-    />
+    <div data-slot="cellar-no-match" className={className}>
+      <EmptyState
+        illustration={<GlyphDisc glyph={NoResults} />}
+        title={title}
+        description={description}
+        action={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {addHref !== undefined && (
+              <Button asChild>
+                <Link href={addHref} underline="none">
+                  <Add aria-hidden className="size-5" />
+                  Add it
+                </Link>
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onAction}>
+              {action}
+            </Button>
+          </div>
+        }
+        className="py-12"
+      />
+    </div>
+  );
+}
+
+/** The §4 frame's glyph: 48 px in a 96 px disc (L3-17). */
+export function GlyphDisc({ glyph: Glyph }: { glyph: AppIcon }) {
+  return (
+    <span className="flex size-24 items-center justify-center rounded-full bg-raised">
+      <Glyph aria-hidden className="size-12 text-glyph" />
+    </span>
   );
 }

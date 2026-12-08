@@ -17,6 +17,7 @@ import {
   openBadge,
   parseArrangement,
   parseListFilter,
+  shelfCountLine,
   shelvesOf,
   sortBottles,
   stripCounts,
@@ -206,6 +207,20 @@ describe("words", () => {
     assert.equal(openBadge(bottle({})), null);
     assert.equal(needsDetailsLabel(1), "1 to finish");
     assert.equal(needsDetailsLabel(3), "3 to finish");
-    assert.equal(noMatchTitle(" ipa "), "No bottle matches “ipa”");
+    assert.equal(noMatchTitle(" ipa "), "No item matches “ipa”");
+  });
+
+  test("the shelf's count line (D18, CEL-31, CEL-42, CEL-38)", () => {
+    const line = (over: Partial<Parameters<typeof shelfCountLine>[0]>) =>
+      shelfCountLine({ count: 27, open: 5, status: "in-cellar", ...over });
+    assert.equal(line({}), "27 bottles · 5 open");
+    assert.equal(line({ open: 0 }), "27 bottles");
+    assert.equal(line({ open: null }), "27 bottles");
+    assert.equal(
+      line({ owner: "Test Two", count: 10 }),
+      "Test Two · 10 bottles",
+    );
+    assert.equal(line({ status: "finished", count: 2 }), "2 finished");
+    assert.equal(line({ count: 0, open: 0 }), null);
   });
 });

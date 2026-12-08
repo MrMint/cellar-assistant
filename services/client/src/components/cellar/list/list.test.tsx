@@ -122,14 +122,56 @@ describe("the cellar list", () => {
     const html = render(<CellarList {...props()} />);
     const text = textOf(html);
     assert.match(html, /<h1[^>]*>Home<\/h1>/);
-    assert.match(text, /3 bottles/);
-    assert.match(html, /href="\/cellars\/c1\/edit"/);
+    // D18: the count line names the open bottles.
+    assert.match(text, /3 bottles · 1 open/);
+    // H5-62: Edit opens the sheet in place, not the edit route.
+    assert.match(html, /<button[^>]*>Edit<\/button>/);
+    assert.doesNotMatch(html, /href="\/cellars\/c1\/edit"/);
     assert.match(html, /aria-label="View"/);
     assert.match(html, /aria-label="Search this cellar"/);
-    // Open lead, then kinds in the owner's order; zero kinds hidden.
-    assert.match(text, /1\s*Open/);
-    assert.ok(text.indexOf("Beer") < text.indexOf("Wine"));
+    // CEL-21: the Open lead, then "3 All", then kinds in the owner's order;
+    // count over label, no glyph; zero kinds hidden.
+    assert.match(text, /1\s*Open\s*3\s*All\s*2\s*Beer\s*1\s*Wine/);
+    assert.match(
+      html,
+      /data-slot="count-filters-all"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-slot="count-filters-all"/,
+    );
     assert.doesNotMatch(text, /Spirit/);
+  });
+
+  test("a friend's shelf names its owner and has no Edit (CEL-42)", () => {
+    const html = render(
+      <CellarList {...props({ canEdit: false, ownerName: "Sam" })} />,
+    );
+    assert.match(textOf(html), /Sam · 3 bottles/);
+    assert.doesNotMatch(html, />Edit</);
+  });
+
+  test("an empty cellar: the frame alone, no count, search or strip (CEL-38)", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [],
+          bottleCount: 0,
+          empty: true,
+          body: <p>frame</p>,
+        })}
+      />,
+    );
+    assert.doesNotMatch(html, /Search this cellar/);
+    assert.doesNotMatch(html, /aria-label="View"/);
+    assert.doesNotMatch(html, /data-slot="count-filters"/);
+    assert.doesNotMatch(html, /data-slot="cellar-list-count"/);
+  });
+
+  test("Finished: the header counts finished, a pressed chip clears it (CEL-31)", () => {
+    const html = render(
+      <CellarList
+        {...props({ status: "finished", bottleCount: 1, body: <p>diary</p> })}
+      />,
+    );
+    assert.match(textOf(html), /1 finished/);
+    assert.match(html, /data-slot="cellar-status-chip"/);
   });
 
   test("tiles A–Z by default, with the open badge and the wide note tile", () => {
@@ -168,11 +210,32 @@ describe("the cellar list", () => {
       <CellarList {...props({ bottles: [], search: "smoky" })} />,
     );
     const text = textOf(html);
-    assert.match(text, /No bottle matches “smoky”/);
+    assert.match(text, /No item matches “smoky”/);
     assert.match(text, /Clear search/);
+    // ADD-86: on your own shelf, a solid Add it and the hint.
+    assert.match(text, /Check the spelling, or add it\./);
+    assert.match(html, /href="\/cellars\/c1\/items\/add"[^>]*>.*Add it/);
   });
 
-  test("Needs details: the seeded drafts' count per cellar, linked", () => {
+  test("a search with nothing here: a match elsewhere leads (CEL-39)", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [],
+          search: "pliny",
+          elsewhere: <div data-slot="cellar-search-elsewhere">In Lake</div>,
+        })}
+      />,
+    );
+    assert.ok(html.indexOf("In Lake") < html.indexOf("No item matches"));
+    // The no-match block hides while the elsewhere block is in the frame.
+    assert.match(
+      html,
+      /has-\[\[data-slot=cellar-search-elsewhere\]\]:\[&amp;_\[data-slot=cellar-no-match\]\]:hidden/,
+    );
+  });
+
+  test("To finish: the seeded drafts' count per cellar, as the To finish row (H5-1)", () => {
     // Me's cellars each carry one seeded draft (demo-seed-data DRAFTS).
     for (const cellar of ["home", "lake"]) {
       const seeded = DRAFTS.filter(
@@ -181,9 +244,9 @@ describe("the cellar list", () => {
       assert.equal(seeded, 1, `seeded drafts in ${cellar}`);
       const html = render(<CellarList {...props({ needsDetails: seeded })} />);
       assert.match(html, /href="\/to-finish\?cellar=c1"/);
-      assert.match(textOf(html), /To finish\s*1 to finish/);
+      assert.match(textOf(html), /1 to finish/);
     }
     const none = render(<CellarList {...props({ needsDetails: 0 })} />);
-    assert.doesNotMatch(none, /cellar-needs-details/);
+    assert.doesNotMatch(none, /to-finish/);
   });
 });

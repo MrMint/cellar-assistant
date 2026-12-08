@@ -140,6 +140,8 @@ export default async function CellarItemsPage({
       statusCounts={statusCounts}
       needsDetails={needsDetails}
       canEdit={canAdd}
+      ownerName={cellar.createdBy?.displayName ?? null}
+      empty={empty}
       body={body}
       elsewhere={
         searching ? (
