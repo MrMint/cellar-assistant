@@ -283,7 +283,7 @@ describe("Add entry rows (X23, X16)", () => {
     );
     assert.match(
       html,
-      /^<button type="button" role="checkbox" aria-checked="false" data-slot="add-entry-candidate"[^>]*>[\s\S]*>Barolo<[\s\S]*Nebbiolo · 2016[\s\S]*You 4 ·[\s\S]*>Very Good<\/span><\/span><\/button>$/,
+      /^<button type="button" role="checkbox" aria-checked="false" data-slot="add-entry-candidate"[^>]*>[\s\S]*>Barolo<[\s\S]*Nebbiolo · 2016[\s\S]*data-slot="band-marker"[\s\S]*>Very Good<\/span><\/span><span aria-hidden="true" data-slot="candidate-check"[\s\S]*<\/button>$/,
     );
     assert.doesNotMatch(html, /disabled=""/);
     const unrated = render(
@@ -294,8 +294,9 @@ describe("Add entry rows (X23, X16)", () => {
         onToggle={() => {}}
       />,
     );
-    assert.match(unrated, />Unrated</);
-    assert.doesNotMatch(unrated, /You /);
+    // LST-86: an unrated row carries no band mark (the band step asks).
+    assert.doesNotMatch(unrated, /Unrated|candidate-band/);
+    assert.doesNotMatch(html, /You /);
   });
 
   test("picked: checked; a suggestion says why before what it is", () => {

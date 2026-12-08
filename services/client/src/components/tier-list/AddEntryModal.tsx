@@ -10,26 +10,37 @@ import {
   useState,
 } from "react";
 import { useClient, useQuery } from "urql";
-import { FilterChip } from "@/components/app/FilterChip";
 import {
   Add,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Close,
   ICON_STROKE,
+  Offline,
   Place,
   Search,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { BandMarker, BANDS as RANKED_BANDS } from "@/components/app/parts/Rank";
+import {
+  BandMarker,
+  BANDS as RANKED_BANDS,
+  type Band as RankedBand,
+} from "@/components/app/parts/Rank";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { formatScore } from "@/components/app/Score";
+import { TypeGlyph } from "@/components/app/TypeChip";
 import {
   type CreatedPlace,
   NewPlaceSheet,
 } from "@/components/capture/NewPlaceSheet";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import {
+  describeLoadFailure,
+  RetryButton,
+  useConnectionLost,
+} from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import {
@@ -52,7 +63,6 @@ import {
   type AddEntryCandidate,
   type AddEntrySection,
   addButtonLabel,
-  CAFE_CATEGORIES,
   candidateKey,
   isUnratedPick,
   type Picks,
@@ -63,12 +73,7 @@ import {
   suggestionSections,
   togglePick,
 } from "./add-entry";
-import {
-  BAND_LABELS,
-  BAND_TONES,
-  entryNoun,
-  type TierListEntityType,
-} from "./constants";
+import { BAND_LABELS, entryNoun, type TierListEntityType } from "./constants";
 import { bandForScore } from "./history";
 import { PairwisePlacement } from "./pairwise/PairwisePlacement";
 import {
@@ -161,8 +166,6 @@ export function AddEntryModal({
   const [placing, setPlacing] = useState<AddEntryCandidate | null>(null);
   /** F-175: several picks, one of them unrated: the band step is showing. */
   const [banding, setBanding] = useState(false);
-  /** F-180: a place search keeps only cafés. */
-  const [cafesOnly, setCafesOnly] = useState(false);
   /** F-177: "Add a new place" is showing the new-place sheet. */
   const [creatingPlace, setCreatingPlace] = useState(false);
   const geo = useGeolocation();
@@ -195,7 +198,7 @@ export function AddEntryModal({
           .query(TierListPlacePickerQuery, {
             query: phrase,
             first: PICKER_PAGE_SIZE,
-            filterCategories: cafesOnly ? [...CAFE_CATEGORIES] : null,
+            filterCategories: null,
           })
           .toPromise();
         if (!isCurrent()) return;
@@ -267,7 +270,7 @@ export function AddEntryModal({
         })),
       );
     },
-    [cafesOnly, client, entityType, searchGate],
+    [client, entityType, searchGate],
   );
 
   // F-177: the picker searches as you type, once typing rests; Enter still
@@ -288,11 +291,8 @@ export function AddEntryModal({
   };
 
   const message = searchError ?? error;
-  const placeholder =
-    entityType === "place"
-      ? "Search places by name or what they are"
-      : `Search ${ENTITY_LABELS[entityType]} by name or description`;
-  const SearchGlyph = entityType === "place" ? Place : Search;
+  // LST-91: the board's words and glyph, for every kind.
+  const placeholder = `Search ${ENTITY_LABELS[entityType]}`;
   const picked = Array.from(picks.values());
   const [onlyPick] = picked;
   const showBandStep = banding && picked.length > 1;
@@ -362,13 +362,25 @@ export function AddEntryModal({
       className="md:max-w-[480px]"
       footer={
         showBandStep ? undefined : (
-          <div className="flex w-full flex-col gap-2">
+          <div className="flex w-full gap-2">
+            {/* LST-86: Clear beside the add, as the board draws them. */}
+            <Button
+              variant="outline"
+              className="flex-1 text-ink"
+              disabled={picked.length === 0 || busy}
+              onClick={() => {
+                feedback("press");
+                setPicks(new Map());
+              }}
+            >
+              Clear
+            </Button>
             {/* F-175: nothing lands in Unrated unasked. One pick is placed
               (its band, asked when your rating gives none, then the
               questions and where it landed); several with an unrated one
               ask Which band? first; several rated ones keep their bands. */}
             <Button
-              className="w-full"
+              className="flex-[2]"
               disabled={picked.length === 0 || busy}
               onClick={() => {
                 feedback("press");
@@ -403,7 +415,7 @@ export function AddEntryModal({
         <form onSubmit={search} className="flex gap-2">
           <InputGroup className="flex-1">
             <InputGroupAddon>
-              <SearchGlyph aria-hidden strokeWidth={ICON_STROKE} />
+              <Search aria-hidden strokeWidth={ICON_STROKE} />
             </InputGroupAddon>
             {/* type="text": a search input draws the browser's own ✕ beside
                 ours (F-177). */}
@@ -430,17 +442,6 @@ export function AddEntryModal({
             )}
           </InputGroup>
         </form>
-
-        {entityType === "place" && (
-          <div className="flex flex-wrap gap-2">
-            <FilterChip
-              selected={cafesOnly}
-              onClick={() => setCafesOnly((on) => !on)}
-            >
-              Cafés only
-            </FilterChip>
-          </div>
-        )}
 
         {message !== null && (
           <p role="alert" className="t-body m-0 text-danger">
@@ -516,7 +517,7 @@ function Suggestions({
   busy: boolean;
   onToggle: (candidate: AddEntryCandidate) => void;
 }) {
-  const [{ data, fetching, error }] = useQuery({
+  const [{ data, fetching, error }, reexecute] = useQuery({
     query: TierListAddSuggestionsQuery,
     variables: { id: tierListId, first: SUGGESTIONS_PAGE_SIZE },
     // What you own and taste changes between opens: the last answer shows at
@@ -553,12 +554,20 @@ function Suggestions({
     );
   }
 
-  if (error !== undefined || sections === null || sections.length === 0) {
+  if (error !== undefined) {
+    // Social-Placing add-error: the shared failure words (MC-error), and
+    // that the field above still works.
+    return (
+      <SuggestionsFailed
+        onRetry={() => reexecute({ requestPolicy: "network-only" })}
+      />
+    );
+  }
+
+  if (sections === null || sections.length === 0) {
     return (
       <p className="t-body m-0 text-center text-ink-3">
-        {error !== undefined
-          ? "Couldn't load what you've had just now. Search instead."
-          : `Search for ${entityType === "place" ? "a place" : "an item"} to add.`}{" "}
+        {`Search for ${entityType === "place" ? "a place" : "an item"} to add.`}{" "}
         It lands in the band your rating gives it, or Unrated.
       </p>
     );
@@ -584,8 +593,7 @@ function Suggestions({
               hidden > 0 ? (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="self-start text-ink-2"
+                  className="min-h-11 self-start px-1 text-act"
                   onClick={() =>
                     setExpanded((current) => {
                       const next = new Set(current);
@@ -595,12 +603,41 @@ function Suggestions({
                   }
                 >
                   Show {hidden} more
+                  <ChevronDown aria-hidden strokeWidth={ICON_STROKE} />
                 </Button>
               ) : undefined
             }
           />
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The suggestions failed to load: a disc with the offline glyph, "Couldn't
+ * load suggestions", "Search still works" (or "You're offline"), Try again.
+ */
+function SuggestionsFailed({ onRetry }: { onRetry: () => unknown }) {
+  const offline = useConnectionLost();
+  const copy = describeLoadFailure({ what: "suggestions", offline });
+  return (
+    <div
+      role="alert"
+      data-slot="add-suggestions-failed"
+      className="flex flex-col items-center gap-2 py-8 text-center"
+    >
+      <span
+        aria-hidden
+        className="mb-2 flex size-24 items-center justify-center rounded-full bg-raised text-glyph"
+      >
+        <Offline strokeWidth={ICON_STROKE} className="size-9" />
+      </span>
+      <p className="t-head m-0 text-ink">{copy.title}</p>
+      <p className="t-cap m-0 text-ink-2">
+        {offline ? copy.body : "Search still works"}
+      </p>
+      <RetryButton onRetry={onRetry} className="mt-1" />
     </div>
   );
 }
@@ -636,7 +673,7 @@ function CandidateList({
       <ul
         aria-label={heading ? undefined : label}
         aria-labelledby={heading ? headingId : undefined}
-        className="m-0 flex list-none flex-col divide-y divide-edge overflow-hidden rounded-md border border-edge bg-card p-0"
+        className="m-0 flex list-none flex-col p-0 [&>li+li]:border-edge [&>li+li]:border-t"
       >
         {rows.map((row) => {
           const key = candidateKey(row);
@@ -677,7 +714,6 @@ export function CandidateRow({
   onToggle: (candidate: AddEntryCandidate) => void;
 }) {
   const band = bandForScore(row.myScore);
-  const tone = BAND_TONES[band] ?? BAND_TONES[0];
   const detail = [row.reason, row.subtitle]
     .filter((part): part is string => part !== undefined && part !== "")
     .join(" · ");
@@ -695,23 +731,12 @@ export function CandidateRow({
         onToggle(row);
       }}
       className={cn(
-        "flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors focus-visible:bg-raised enabled:hover:bg-raised enabled:active:bg-raised",
+        "flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2.5 text-left outline-none transition-colors focus-visible:bg-raised enabled:hover:bg-raised enabled:active:bg-raised",
+        picked && "bg-raised",
         busy && !onList && "opacity-60",
       )}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-6 shrink-0 items-center justify-center rounded-full transition-colors",
-          onList
-            ? "text-success"
-            : picked
-              ? "bg-act text-on-act"
-              : "border-2 border-edge-2",
-        )}
-      >
-        {(onList || picked) && <Check strokeWidth={2.25} className="size-4" />}
-      </span>
+      <CandidateThumb entityType={row.entityType} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-head truncate text-ink">{row.name}</span>
         {detail !== "" && (
@@ -721,18 +746,58 @@ export function CandidateRow({
       {onList ? (
         <span className="t-cap shrink-0 text-success">On this list</span>
       ) : (
-        <span className="t-cap flex shrink-0 items-center gap-1.5 text-ink-2">
-          {row.myScore !== null && (
-            <span className="tabular">You {formatScore(row.myScore)} ·</span>
-          )}
+        isRankedBand(band) && (
           <span
-            aria-hidden
-            className={cn("size-2 shrink-0 rounded-full", tone.swatch)}
-          />
-          <span>{BAND_LABELS[band]}</span>
-        </span>
+            data-slot="candidate-band"
+            className="t-micro flex shrink-0 items-center gap-1.5 text-ink-2"
+          >
+            <BandMarker band={band} className="h-4 w-1" />
+            <span>{BAND_LABELS[band]}</span>
+          </span>
+        )
       )}
+      <span
+        aria-hidden
+        data-slot="candidate-check"
+        className={cn(
+          "flex size-6 shrink-0 items-center justify-center rounded-[6px] transition-colors",
+          onList
+            ? "bg-raised text-success"
+            : picked
+              ? "bg-act text-on-act"
+              : "border-2 border-edge-2",
+        )}
+      >
+        {(onList || picked) && <Check strokeWidth={2.25} className="size-4" />}
+      </span>
     </button>
+  );
+}
+
+const isRankedBand = (band: number): band is RankedBand =>
+  band >= 1 && band <= 5;
+
+/**
+ * LST-86: the row's leading tile. The pickers read no photo yet, so it is
+ * the kind's glyph on a raised tile — the board's tile for an entry with no
+ * photo.
+ */
+function CandidateThumb({ entityType }: { entityType: TierListEntityType }) {
+  return (
+    <span
+      aria-hidden
+      data-slot="candidate-thumb"
+      className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-glyph"
+    >
+      {entityType === "place" ? (
+        <Place strokeWidth={ICON_STROKE} className="size-5" />
+      ) : (
+        <TypeGlyph
+          type={entryTypeOf(entityType) as ApiItemType}
+          className="size-5 text-glyph"
+        />
+      )}
+    </span>
   );
 }
 
