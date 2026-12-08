@@ -101,9 +101,13 @@ describe("BrandDetails: About and Places under the shelf (C1)", () => {
     ],
   };
 
-  test("About: plate, type chip, parent link, child chips; no Since (X23)", () => {
+  test("About: no monogram plate, a neutral type chip, parent link, child chips; no Since (X23, CEL-48)", () => {
     const html = render(<BrandDetails brand={brand} />);
-    assert.match(html, /data-slot="brand-plate"[^>]*>(?:<[^>]+>)*V</);
+    assert.doesNotMatch(html, /data-slot="brand-plate"/);
+    const chip = /<span[^>]*data-slot="brand-type-chip"[^>]*>/.exec(html)?.[0];
+    assert.ok(chip, "the type chip");
+    assert.match(chip, /bg-surface-3/);
+    assert.doesNotMatch(chip, /wine|tint/i, "red is for hearts only");
     assert.doesNotMatch(html, /data-next-image/);
     assert.match(html, /<h2[^>]*>About<\/h2>/);
     assert.doesNotMatch(html, /Since/);
@@ -207,10 +211,11 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
     assert.match(html, /<h1[^>]*>Demo Brewing<\/h1>/);
     assert.match(text, /14 beers/);
     assert.doesNotMatch(text, /drinks?\b/);
-    assert.match(html, /aria-label="Show"/);
+    assert.match(html, /aria-label="Which items"/);
     assert.match(text, /In your cellars/);
     assert.equal([...html.matchAll(/data-slot="brand-tile"/g)].length, 14);
-    assert.equal([...html.matchAll(/>In Home</g)].length, 3); // the 3 badges
+    // The 3 badges, in the board's words; the segment says it a fourth time.
+    assert.equal([...html.matchAll(/>In your cellars</g)].length, 4);
     assert.doesNotMatch(html, />Show more</);
   });
 

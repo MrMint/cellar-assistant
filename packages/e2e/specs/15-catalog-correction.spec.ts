@@ -16,7 +16,7 @@ import {
  *   round-trip through Save in both directions.
  * - A coffee needs no description.
  * - The creator corrects the brand from the item page in one tap — "Wrong
- *   brand? Change it" (or "Add the brand") — and the toast's Undo puts the
+ *   maker? Change it" (or "Add the maker") — and the toast's Undo puts the
  *   previous brand back.
  * - The edit form carries the brand, and offers the AI helpers only where
  *   they can work; a suggestion never fills a field by itself.
@@ -79,15 +79,18 @@ test("the item page says NV, and the creator can add the brand in one tap", asyn
   await expect(primary.getByRole("heading", { name: wineName })).toBeVisible();
   expect(await bodyText(primary)).toMatch(/\bNV\b/);
 
-  await primary.getByRole("button", { name: "Add the brand" }).click();
-  const sheet = primary.getByRole("dialog", { name: "Add the brand" });
+  await primary.getByRole("button", { name: "Add the maker" }).click();
+  const sheet = primary.getByRole("dialog", { name: "Maker" });
   await expect(sheet).toBeVisible();
-  const save = sheet.getByRole("button", { name: "Save brand" });
-  await expect(save).toBeDisabled();
-  await sheet.getByRole("combobox", { name: "Brand" }).fill(firstBrand);
-  await save.click();
+  await expect(
+    sheet.getByRole("option", { name: "No maker", selected: true }),
+  ).toBeVisible();
+  await sheet
+    .getByRole("searchbox", { name: "Search or add a maker" })
+    .fill(firstBrand);
+  await sheet.getByRole("button", { name: `Add “${firstBrand}”` }).click();
 
-  await expect(primary.getByText(`Brand changed to ${firstBrand}`)).toBeVisible(
+  await expect(primary.getByText(`Maker changed to ${firstBrand}`)).toBeVisible(
     { timeout: 15_000 },
   );
   await expect(
@@ -98,15 +101,19 @@ test("the item page says NV, and the creator can add the brand in one tap", asyn
   expect(noise.pageErrors).toEqual([]);
 });
 
-test("Wrong brand? Change it — and Undo puts it back", async ({ primary }) => {
+test("Wrong maker? Change it — and Undo puts it back", async ({ primary }) => {
   await primary.goto(`/wines/${wineId}`);
-  await primary.getByRole("button", { name: "Wrong brand? Change it" }).click();
-  const sheet = primary.getByRole("dialog", { name: "Change the brand" });
-  await expect(sheet).toContainText(`filed under ${firstBrand}`);
-  await sheet.getByRole("combobox", { name: "Brand" }).fill(secondBrand);
-  await sheet.getByRole("button", { name: "Save brand" }).click();
+  await primary.getByRole("button", { name: "Wrong maker? Change it" }).click();
+  const sheet = primary.getByRole("dialog", { name: "Maker" });
+  await expect(
+    sheet.getByRole("option", { name: firstBrand, selected: true }),
+  ).toBeVisible();
+  await sheet
+    .getByRole("searchbox", { name: "Search or add a maker" })
+    .fill(secondBrand);
+  await sheet.getByRole("button", { name: `Add “${secondBrand}”` }).click();
 
-  const toast = primary.getByText(`Brand changed to ${secondBrand}`);
+  const toast = primary.getByText(`Maker changed to ${secondBrand}`);
   await expect(toast).toBeVisible({ timeout: 15_000 });
   await expect(
     primary

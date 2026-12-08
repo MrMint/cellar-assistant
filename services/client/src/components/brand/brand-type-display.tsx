@@ -32,9 +32,12 @@ type BrandTypeLook = { glyph: AppIcon; className: string };
 
 const brandTypeLook = (brandType: string): BrandTypeLook => {
   const itemType = PRODUCER_TYPES[brandType];
+  // CEL-48: the chip is neutral; red is for hearts only (design §3.1).
   if (itemType !== undefined) {
-    const { glyph, tintClass, textClass } = itemTypeTokens[itemType];
-    return { glyph, className: cn(tintClass, textClass) };
+    return {
+      glyph: itemTypeTokens[itemType].glyph,
+      className: "bg-surface-3 text-ink-2",
+    };
   }
   return {
     glyph: brandType === "restaurant_chain" ? Place : Business,
