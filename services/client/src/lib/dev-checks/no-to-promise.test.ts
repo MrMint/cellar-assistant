@@ -36,13 +36,15 @@ type Exemption = { readonly calls: number; readonly reason: string };
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
   "capture/where.ts": {
-    calls: 1,
+    calls: 3,
     reason:
-      "MC-where's `useWhere()` reads your nearby places through the urql " +
-      "context directly, not `useQuery`: the shell draws ＋ (which calls it) " +
-      "in trees with no urql provider — the kit gallery, markup tests — " +
-      "where `useQuery` throws. One read per cookie position, from an " +
-      "effect whose `live` flag drops an answer for a position since left.",
+      "MC-where's `useWhere()` reads through the urql context directly, " +
+      "not `useQuery`: the shell draws ＋ (which calls it) in trees with no " +
+      "urql provider — the kit gallery, markup tests — where `useQuery` " +
+      "throws. Three gated reads, each inside an effect whose `live` flag " +
+      "drops a stale answer: the writable-cellars read (F-12, once per " +
+      "client), the 150 m `mapBrowse` box (once per cookie position), and " +
+      "the is-it-yours place read for its nearest few (F-13).",
   },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
