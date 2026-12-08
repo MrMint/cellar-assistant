@@ -29,10 +29,11 @@
  * estimate (`scale_factor`), so a bubble's number is not the number of places
  * behind it (DSB-14's "counts that match clusters"). Here a tile at
  * `CLUSTER_MAX_ZOOM` or below is cut into an 8 × 8 grid; a cell holding two or
- * more shared places is one cluster whose `count` is exactly how many it
- * holds, and a cell holding one draws that place. Every place belongs to one
- * tile and one cell, so the counts add up across tiles too. The viewer's own
- * places under review are never folded into a cluster.
+ * more places is one cluster whose `count` is exactly how many it holds, and
+ * a cell holding one draws that place. Every place belongs to one tile and
+ * one cell, so the counts add up across tiles too. The viewer's own places
+ * under review cluster like any other (F-210): drawn apart from the grid,
+ * they sat on the discs and hid their counts.
  *
  * Marks don't overlap (F-207): a disc sits at its places' mean but held a
  * disc's radius inside its cell, so two discs never touch, and a cell's lone
@@ -431,7 +432,6 @@ export const placesTile = async (
     cell_counts as (
       select cx, cy, count(*)::int as n, avg(x) as ax, avg(y) as ay
       from pts
-      where not unshared
       group by cx, cy
     ),
     -- A cell of two or more is a disc at its places' mean, held DISC_MARGIN_PX
@@ -460,14 +460,12 @@ export const placesTile = async (
         order by (pts.x - d.dx) ^ 2 + (pts.y - d.dy) ^ 2, d.cy, d.cx
         limit 1
       ) d
-      where not pts.unshared
     ),
-    -- Which disc each shared place is counted in, if any.
+    -- Which disc each place is counted in, if any.
     members as materialized (
       select pts.id, d.cx, d.cy
       from pts
       join discs d on d.cx = pts.cx and d.cy = pts.cy
-      where not pts.unshared
       union all
       select id, cx, cy from absorbed
     ),
@@ -512,8 +510,7 @@ export const placesTile = async (
       from pts
       left join ranks rk on rk.place_id = pts.id
       where pts.inside
-        and (pts.unshared
-             or not exists (select 1 from members m where m.id = pts.id))
+        and not exists (select 1 from members m where m.id = pts.id)
     )
     select
       coalesce((select ST_AsMVT(c, ${CLUSTERS_LAYER}, ${TILE_EXTENT}, 'geom') from cluster_rows c), ''::bytea)
