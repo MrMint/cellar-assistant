@@ -559,6 +559,10 @@ export function CreatePlaceForm({
   const categoriesValue = watch("categories");
   const awaitingChoice = duplicates.length > 0 && !duplicatesConfirmed;
   const named = nameValue.trim().length >= 3;
+  // PLC-59 (B1, RA-4): the primary is dim until a name and a kind are set.
+  // `aria-disabled`, not `disabled`: a tap still runs the checks, which say
+  // what is missing, and the button stays in the tab order.
+  const ready = nameValue.trim() !== "" && categoriesValue.length > 0;
   const pickKind = (slug: string) => {
     feedback("toggle");
     const others = categoriesValue.filter(
@@ -735,7 +739,11 @@ export function CreatePlaceForm({
         {/* The pin's address, and More details */}
         <div className="flex min-h-11 items-center gap-2">
           <Place aria-hidden className="size-5 shrink-0 text-glyph" />
-          <span className="t-body min-w-0 flex-1 truncate text-ink-2">
+          {/* PLC-59: the whole address, up to two lines, never cut short. */}
+          <span
+            data-slot="pin-line"
+            className="t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2"
+          >
             {pinLine}
           </span>
           <Button
@@ -1055,13 +1063,25 @@ export function CreatePlaceForm({
         )}
         <Button
           type="submit"
-          disabled={loading || checking || awaitingChoice}
+          // create-busy: "Adding" at full strength, never dimmed; a second
+          // tap while it saves does nothing.
+          disabled={checking || awaitingChoice}
+          aria-disabled={(!ready && !loading) || undefined}
           aria-busy={loading || undefined}
+          onClick={(event) => {
+            if (loading) event.preventDefault();
+          }}
           size="lg"
           className="w-full"
         >
-          {loading && <Spinner />}
-          {editing ? "Send for review" : "Add here"}
+          {loading && <Spinner aria-hidden />}
+          {loading
+            ? editing
+              ? "Sending"
+              : "Adding"
+            : editing
+              ? "Send for review"
+              : "Add here"}
         </Button>
       </div>
     </form>
