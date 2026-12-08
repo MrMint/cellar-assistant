@@ -1,9 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
-import { ConfirmSheet } from "@/components/app/ConfirmSheet";
-import { FilterChip } from "@/components/app/FilterChip";
 import { ErrorIcon } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -15,16 +13,10 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
-  CompanionPicker,
-  type DrinkLogFriend,
-  useDrinkLogFriends,
-} from "@/components/drink-log/CompanionPicker";
-import {
   DeleteDrinkLogMutation,
   DrinkLogEntryFragment,
   LogDrinkMutation,
 } from "@/components/drink-log/queries";
-import { WhenPicker } from "@/components/drink-log/WhenPicker";
 import { useFinishToast } from "@/components/item/FinishBottleDialogs";
 import { useFinishBottle } from "@/components/item/useFinishBottle";
 import { historyStepFailure } from "@/components/tier-list/history";
@@ -35,7 +27,6 @@ import {
 } from "@/components/tier-list/queries";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useSession } from "@/lib/api/auth-client";
 import { UpdateCellarItemMutation } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import {
@@ -50,7 +41,6 @@ import {
   type BottleBefore,
   bandCounts,
   bandMoveOrder,
-  type Companion,
   canPourTo,
   clampLevel,
   containerLabel,
@@ -60,7 +50,6 @@ import {
   type ListPlacement,
   levelAfterPreset,
   levelStops,
-  meAndLabel,
   movedEditSeq,
   notYetLevel,
   ownPlacements,
@@ -72,7 +61,7 @@ import {
   presetAmount,
   rankAfterMove,
   rankOf,
-  rememberedCompanions,
+  removedEditSeq,
   undoPourBottleInput,
 } from "./pour-plan";
 import {
@@ -80,10 +69,6 @@ import {
   PourTierListBandQuery,
   PourTierListHistoryQuery,
 } from "./queries";
-import {
-  readRememberedCompanions,
-  rememberCompanions,
-} from "./remembered-companions";
 
 export type PourBottle = {
   readonly cellarId: string;
@@ -109,13 +94,13 @@ const mintId = (): string => crypto.randomUUID();
  * 1. **Pour.** The liquid in the bottle's silhouette is the control
  *    (`PourLevel`; a plain slider under reduced motion). Per-type glass
  *    presets move it — a glass of wine is 150 ml of 750 — and "The rest"
- *    empties it. "Just me" / "me + Sam" / "Others…" replaces Bulk Check In;
- *    "When" backdates. The button writes `logDrink` (with the bottle) and
+ *    empties it. Who and when are not asked here (RA-14, ITM-57): they are
+ *    the Check in sheet's. The button writes `logDrink` (with the bottle) and
  *    then one `updateCellarItem` — the level, and `openAt` for a sealed
  *    bottle, which is how the first pour opens it. A toast offers Undo:
  *    the log deleted and the level (and the seal) put back.
  * 2. **The last pour** (level 0) does not write a level. The sheet asks
- *    "Finished?" itself (N13a's question, with N13a's Undo toast after):
+ *    "Finished it?" itself (N13a's question, with N13a's Undo toast after):
  *    Finished empties the bottle; Not yet leaves a drop.
  * 3. **Rate** — the review (one per item, D5), not this log: the N30
  *    `RatingInput`, prefilled with your rating if you have one.
@@ -131,15 +116,12 @@ export function PourSheet({
   onOpenChange,
   bottle,
   subject,
-  friends: preloadedFriends,
   onChanged,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   bottle: PourBottle;
   subject: PourSubject;
-  /** The viewer's friends when the page already read them. */
-  friends?: readonly DrinkLogFriend[];
   /** After any write: re-read the page. */
   onChanged?: () => void;
 }) {
@@ -159,17 +141,10 @@ export function PourSheet({
   const from = before.percentageRemaining;
   const [step, setStep] = useState<Step>("pour");
   const [level, setLevel] = useState(() => defaultPour(type, from));
-  const [companionIds, setCompanionIds] = useState<readonly string[]>([]);
-  const [othersOpen, setOthersOpen] = useState(false);
-  const [drankAt, setDrankAt] = useState<string | null>(null);
-  const [whenProblem, setWhenProblem] = useState<string | null>(null);
   const [logId, setLogId] = useState(mintId);
   const [pouredAt, setPouredAt] = useState<string | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  const [remembered, setRemembered] = useState<Companion[]>([]);
-  // Whose "who with" to offer: nobody's until the session says (F-57).
-  const viewerId = useSession().session?.user.id ?? null;
 
   // A fresh pour every time the sheet opens.
   const wasOpen = useRef(false);
@@ -182,30 +157,12 @@ export function PourSheet({
       setBefore(snapshot);
       setStep("pour");
       setLevel(defaultPour(type, snapshot.percentageRemaining));
-      setCompanionIds([]);
-      setOthersOpen(false);
-      setDrankAt(null);
       setLogId(mintId());
       setPouredAt(null);
       setError(null);
     }
     wasOpen.current = open;
   }, [open, bottle.percentageRemaining, bottle.openAt, type]);
-  // Re-read whenever the sheet opens or the account changes under it.
-  useEffect(() => {
-    if (open) setRemembered(readRememberedCompanions(viewerId));
-  }, [open, viewerId]);
-
-  const { friends, known } = useDrinkLogFriends(preloadedFriends, !open);
-  const recent = rememberedCompanions(remembered, known ? friends : null);
-  const companionsOf = (ids: readonly string[]): Companion[] =>
-    ids.flatMap((id) => {
-      const found =
-        friends.find((friend) => friend.id === id) ??
-        recent.find((companion) => companion.id === id);
-      return found === undefined ? [] : [found];
-    });
-
   const [, logDrink] = useMutation(LogDrinkMutation);
   const [, deleteDrinkLog] = useMutation(DeleteDrinkLogMutation);
   const [, updateItem] = useMutation(UpdateCellarItemMutation);
@@ -263,10 +220,6 @@ export function PourSheet({
               cellarId: bottle.cellarId,
               cellarItemId: bottle.cellarItemId,
             },
-            ...(companionIds.length > 0
-              ? { companionIds: [...companionIds] }
-              : {}),
-            ...(drankAt === null ? {} : { drankAt }),
           },
         })
       ).data?.logDrink,
@@ -277,8 +230,6 @@ export function PourSheet({
       setError(logged.error);
       return;
     }
-    if (companionIds.length > 0)
-      rememberCompanions(viewerId, companionsOf(companionIds));
     const at = readFragment(DrinkLogEntryFragment, logged.data.entry)
       .createdAt as string;
     setPouredAt(at);
@@ -358,11 +309,7 @@ export function PourSheet({
 
   const verb = pourVerb(type);
   const title =
-    step === "pour"
-      ? verb
-      : step === "finish"
-        ? "That’s the last of it"
-        : "How was it?";
+    step === "pour" ? verb : step === "finish" ? "Finished it?" : "How was it?";
 
   const moveLevel = (next: number) => {
     if (crossesStop(level, next, levelStops(type, from))) feedback("detent");
@@ -397,15 +344,19 @@ export function PourSheet({
           step === "pour" ? (
             <Button
               className="w-full"
-              disabled={busy || !canPourTo(from, level) || whenProblem !== null}
+              disabled={busy || !canPourTo(from, level)}
               aria-busy={busy || undefined}
               onClick={() => void pour()}
               data-slot="pour-submit"
             >
               {busy && <Spinner aria-hidden />}
-              {error !== null && pouredAt !== null
-                ? "Try again"
-                : pourLabel(type, from, level)}
+              {busy
+                ? verb === "Steep"
+                  ? "Steeping"
+                  : "Pouring"
+                : error !== null && pouredAt !== null
+                  ? "Try again"
+                  : pourLabel(type, from, level)}
             </Button>
           ) : step === "finish" ? (
             <div className="grid w-full grid-cols-2 gap-3">
@@ -469,22 +420,6 @@ export function PourSheet({
                 />
               </div>
             </div>
-
-            <WhoWith
-              recent={recent}
-              selected={companionIds}
-              onChange={setCompanionIds}
-              othersOpen={othersOpen}
-              onOthersOpen={setOthersOpen}
-              preloaded={preloadedFriends}
-            />
-
-            <WhenPicker
-              inline
-              value={drankAt}
-              onChange={setDrankAt}
-              onProblem={setWhenProblem}
-            />
 
             {error !== null &&
               (pouredAt !== null ? (
@@ -625,101 +560,6 @@ function GlassPresets({
         );
       })}
     </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Who with                                                                    */
-/* -------------------------------------------------------------------------- */
-
-/** "Who" / "When": the row label at the left (Cellars-Pour 04). */
-function RowLabel({ id, children }: { id: string; children: string }) {
-  return (
-    <span id={id} className="t-cap w-14 shrink-0 text-ink-2">
-      {children}
-    </span>
-  );
-}
-
-/**
- * "Just me" / "me + Sam" / "With friends" — Bulk Check In, replaced.
- * "me + Sam" is the last table this account poured with on this device
- * (`localStorage`, keyed per account and forgotten on sign-out — see
- * `remembered-companions.ts`), kept to people who are still
- * your friends; "With friends" opens the picker.
- */
-function WhoWith({
-  recent,
-  selected,
-  onChange,
-  othersOpen,
-  onOthersOpen,
-  preloaded,
-}: {
-  recent: readonly Companion[];
-  selected: readonly string[];
-  onChange: (ids: readonly string[]) => void;
-  othersOpen: boolean;
-  onOthersOpen: (open: boolean) => void;
-  preloaded?: readonly DrinkLogFriend[];
-}) {
-  const ids = useId();
-  const recentIds = recent.map((companion) => companion.id);
-  const isRecent =
-    recentIds.length > 0 &&
-    selected.length === recentIds.length &&
-    recentIds.every((id) => selected.includes(id));
-  return (
-    <section className="flex flex-col gap-2" aria-labelledby={`${ids}-who`}>
-      <div className="flex items-center gap-3">
-        <RowLabel id={`${ids}-who`}>Who</RowLabel>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <FilterChip
-            selected={selected.length === 0 && !othersOpen}
-            onClick={() => {
-              onChange([]);
-              onOthersOpen(false);
-            }}
-          >
-            Just me
-          </FilterChip>
-          {recent.length > 0 && (
-            <FilterChip
-              selected={isRecent}
-              onClick={() => {
-                onChange(recentIds);
-                onOthersOpen(false);
-              }}
-            >
-              {meAndLabel(recent)}
-            </FilterChip>
-          )}
-          <FilterChip
-            selected={othersOpen || (selected.length > 0 && !isRecent)}
-            aria-expanded={othersOpen}
-            onClick={() => onOthersOpen(!othersOpen)}
-          >
-            {selected.length > 0 && !isRecent
-              ? `With ${selected.length}`
-              : "With friends"}
-          </FilterChip>
-        </div>
-      </div>
-      {othersOpen && (
-        <CompanionPicker
-          heading={null}
-          preloaded={preloaded}
-          selected={selected}
-          onToggle={(id) =>
-            onChange(
-              selected.includes(id)
-                ? selected.filter((value) => value !== id)
-                : [...selected, id],
-            )
-          }
-        />
-      )}
-    </section>
   );
 }
 
@@ -884,10 +724,6 @@ function ListBand({
   });
   const [, reorder] = useMutation(ReorderBandMutation);
   const [, removeEntry] = useMutation(RemoveItemFromTierListMutation);
-  const [confirming, setConfirming] = useState(false);
-  const confirmingRef = useRef(false);
-  const [removing, setRemoving] = useState(false);
-  const [removeError, setRemoveError] = useState<ApiFailure | null>(null);
   const [, undoEdit] = useMutation(UndoTierListEditMutation);
   const client = useClient();
   const navigate = useNavigate();
@@ -930,6 +766,45 @@ function ListBand({
   const rank = rankOf(items, placement.entryId) ?? 1;
   const listHref = `/tier-lists/${placement.tierListId}`;
 
+  // D4: an Undo names the edit it takes back. Neither the move's nor the
+  // removal's payload carries its `seq`, so read the list's top edit now.
+  const topEdit = async () => {
+    const history = unwrapResult(
+      (
+        await client
+          .query(
+            PourTierListHistoryQuery,
+            { tierListId: placement.tierListId },
+            { requestPolicy: "network-only" },
+          )
+          .toPromise()
+      ).data?.tierList,
+      "TierList",
+    );
+    return history.ok ? history.data.editHistory?.undo : null;
+  };
+  const undoFor = (seq: number | null, what: string) =>
+    seq === null
+      ? undefined
+      : () => {
+          void (async () => {
+            const undone = unwrapResult(
+              (
+                await undoEdit({
+                  tierListId: placement.tierListId,
+                  expectedSeq: seq,
+                })
+              ).data?.undoTierListEdit,
+              "TierListHistoryStep",
+            );
+            if (!undone.ok)
+              notify(`Couldn’t undo that ${what}`, {
+                tone: "error",
+                description: historyStepFailure("undo", undone.error),
+              });
+          })();
+        };
+
   const move = async (to: Band) => {
     const order = bandMoveOrder(items, placement.entryId, to);
     if (order === null) return;
@@ -950,54 +825,18 @@ function ListBand({
       });
       return;
     }
-    // D4: an Undo names the edit it takes back. The move's payload does not
-    // carry its `seq`, so read the list's top edit now and offer Undo only
-    // when it is this move.
-    const history = unwrapResult(
-      (
-        await client
-          .query(
-            PourTierListHistoryQuery,
-            { tierListId: placement.tierListId },
-            { requestPolicy: "network-only" },
-          )
-          .toPromise()
-      ).data?.tierList,
-      "TierList",
-    );
-    const seq = history.ok
-      ? movedEditSeq(history.data.editHistory?.undo, band, to)
-      : null;
+    // Offer Undo only when the list's top edit is this move.
+    const seq = movedEditSeq(await topEdit(), band, to);
     const landed = rankAfterMove(items, placement.entryId, to);
     notify(`Moved to ${bandName(to)} · #${landed} · ${subject.itemName}`, {
       tone: "success",
-      undo:
-        seq === null
-          ? undefined
-          : () => {
-              void (async () => {
-                const undone = unwrapResult(
-                  (
-                    await undoEdit({
-                      tierListId: placement.tierListId,
-                      expectedSeq: seq,
-                    })
-                  ).data?.undoTierListEdit,
-                  "TierListHistoryStep",
-                );
-                if (!undone.ok)
-                  notify("Couldn’t undo that move", {
-                    tone: "error",
-                    description: historyStepFailure("undo", undone.error),
-                  });
-              })();
-            },
+      undo: undoFor(seq, "move"),
     });
   };
 
+  // RSH-17: a removal is reversible, so it goes at once with Undo on the
+  // toast (design §4.7), never behind a confirm.
   const remove = async () => {
-    setRemoving(true);
-    setRemoveError(null);
     const removed = unwrapResult(
       (
         await removeEntry({
@@ -1007,59 +846,32 @@ function ListBand({
       ).data?.removeTierListItem,
       "RemovedTierListItem",
     );
-    setRemoving(false);
     if (!removed.ok) {
-      setRemoveError(removed.error);
+      notify(`Couldn’t remove it from ${placement.name}`, {
+        tone: "error",
+        description: removed.error.message,
+      });
       return;
     }
-    notify(`Removed from ${placement.name}`, { tone: "success" });
-    confirmingRef.current = false;
-    setConfirming(false);
-    onClose();
+    // BandSheet has already closed itself (and moved on to the next list).
+    const seq = removedEditSeq(await topEdit(), subject.itemId);
+    notify(`Removed from ${placement.name}`, { undo: undoFor(seq, "removal") });
   };
 
   return (
-    <>
-      <BandSheet
-        open={open && !confirming}
-        onOpenChange={(next) => {
-          if (next) return;
-          // "Remove from list" closes the sheet before it asks: wait a tick
-          // so the confirm, not the next list, follows.
-          queueMicrotask(() => {
-            if (!confirmingRef.current) onClose();
-          });
-        }}
-        subject={subject.itemName}
-        rank={rank}
-        band={band}
-        listName={placement.name}
-        counts={counts}
-        onChoose={(to) => void move(to)}
-        onExactPosition={() => navigate.push(listHref)}
-        onRemove={() => {
-          confirmingRef.current = true;
-          setConfirming(true);
-        }}
-      />
-      <ConfirmSheet
-        open={open && confirming}
-        onOpenChange={(next) => {
-          if (next || removing) return;
-          // "Keep it": back to the band choice on this list.
-          confirmingRef.current = false;
-          setConfirming(false);
-          setRemoveError(null);
-        }}
-        title={`Remove it from ${placement.name}?`}
-        description="Its place on the list goes. Your rating and your log stay."
-        confirmLabel="Remove"
-        cancelLabel="Keep it"
-        pending={removing}
-        onConfirm={() => void remove()}
-      >
-        {removeError !== null && <ApiError error={removeError} />}
-      </ConfirmSheet>
-    </>
+    <BandSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      subject={subject.itemName}
+      rank={rank}
+      band={band}
+      listName={placement.name}
+      counts={counts}
+      onChoose={(to) => void move(to)}
+      onExactPosition={() => navigate.push(listHref)}
+      onRemove={() => void remove()}
+    />
   );
 }
