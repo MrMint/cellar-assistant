@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
 import {
   NewCellarSheet,
@@ -27,9 +28,14 @@ export function AddCellarClient() {
         if (!next) close();
       }}
       onCreated={(id) => {
+        // F-176: the sheet takes its history entry back off a tick after it
+        // closes; a replace made before that lands on the sheet's entry and
+        // is popped with it, leaving you on /cellars/add (as H5-125 was).
         setOpen(false);
-        navigate.replace(`/cellars/${id}/items`);
-        router.refresh();
+        afterHistorySettles(() => {
+          navigate.replace(`/cellars/${id}/items`);
+          router.refresh();
+        });
       }}
     />
   );
