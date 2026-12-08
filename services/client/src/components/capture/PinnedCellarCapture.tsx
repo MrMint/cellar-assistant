@@ -9,7 +9,22 @@ import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { getViewerId } from "@/utilities/auth-server";
+import { loadAddableCellars } from "./addable-cellars";
 import { CaptureClose, CaptureScope } from "./CaptureChrome";
+import { CaptureCellarOwnerQuery } from "./queries";
+import { notYours } from "./which-one/not-yours";
+import { NotYoursSheet } from "./which-one/NotYoursSheet";
+
+/** The cellar's keeper's name; null when it cannot be read. */
+async function ownerName(cellarId: string): Promise<string | null> {
+  try {
+    const data = await apiServerQuery(CaptureCellarOwnerQuery, { cellarId });
+    const result = unwrapResult(data.cellar, "Cellar");
+    return result.ok ? (result.data.createdBy?.displayName ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A cellar's own add pages — `/cellars/[id]/items/add` (the type picked on
@@ -56,13 +71,29 @@ export async function PinnedCellarCapture({
   const cellar = readFragment(CellarCardFragment, result.data);
 
   if (!canAddToCellar(cellar, viewerId)) {
-    // The old page's note, with inert cards: nothing here can be filed.
+    // ADD-30 (Capture-Camera `not-yours`): the cellar's page with its inert
+    // cards behind, and a sheet over it offering the viewer's own cellar.
+    const [owner, own] = await Promise.all([
+      ownerName(cellarId),
+      loadAddableCellars(),
+    ]);
     return (
-      <AddItemClient
-        cellarId={cellarId}
-        cellarName={cellar.name}
-        canAdd={false}
-      />
+      <>
+        <AddItemClient
+          cellarId={cellarId}
+          cellarName={cellar.name}
+          canAdd={false}
+        />
+        <NotYoursSheet
+          sheet={notYours({
+            cellarName: cellar.name,
+            ownerName: owner,
+            own: own[0] ?? null,
+            ...(chooseType && !typeExplicit ? {} : { type }),
+          })}
+          closeHref={`/cellars/${cellarId}`}
+        />
+      </>
     );
   }
   // ADD-29/H5-10: the camera fills the viewport to its foot in both themes

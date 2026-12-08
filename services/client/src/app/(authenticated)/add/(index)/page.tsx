@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { loadAddableCellars } from "@/components/capture/addable-cellars";
 import { CaptureSurface } from "@/components/capture/CaptureSurface";
+import { CapturePlaceNameQuery } from "@/components/capture/queries";
 import {
   type ApiItemType,
   ITEM_TYPES,
 } from "@/components/cellar-api/itemTypes";
 import { CAPTURE_MODES, type CaptureMode } from "@/lib/capture/capture-prefs";
+import { unwrapResult } from "@/lib/api/result";
+import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { photoTokenFrom } from "@/lib/capture/photo-handoff";
 
@@ -16,10 +19,31 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * Bottle · Menu · Recipe opening on the last mode used. `?mode=` and `?type=`
  * are an entry's explicit asks; `?draft=` reopens a bottle's read left
  * running in the background; `?photo=` carries in a photo taken elsewhere
- * (photo search's fallback, a label read that said "menu").
+ * (photo search's fallback, a label read that said "menu"); `?place=` is
+ * where ＋ was pressed (the "At <place>" chip).
  */
 const one = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
+
+/**
+ * `?place=<id>` (HOM-52, addctx's ＋): the place, read as the viewer, for
+ * the "At <place>" chip. Anything that does not read as a place the viewer
+ * can see is no place.
+ */
+async function contextPlace(
+  id: string | undefined,
+): Promise<{ id: string; name: string } | undefined> {
+  if (id === undefined || id.trim() === "") return undefined;
+  try {
+    const data = await apiServerQuery(CapturePlaceNameQuery, { placeId: id });
+    const result = unwrapResult(data.place, "Place");
+    return result.ok
+      ? { id: result.data.id, name: result.data.name }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export default async function AddPage({
   searchParams,
@@ -29,7 +53,10 @@ export default async function AddPage({
   const params = await searchParams;
   const type = one(params.type);
   const mode = one(params.mode);
-  const cellars = await loadAddableCellars();
+  const [cellars, place] = await Promise.all([
+    loadAddableCellars(),
+    contextPlace(one(params.place)),
+  ]);
   const explicit =
     type !== undefined && (ITEM_TYPES as readonly string[]).includes(type);
   return (
@@ -47,6 +74,7 @@ export default async function AddPage({
       // Checked against `cellars` where it is used: anything else is ignored.
       resumeCellarId={one(params.cellar)}
       photoToken={photoTokenFrom(params.photo)}
+      contextPlace={place}
     />
   );
 }

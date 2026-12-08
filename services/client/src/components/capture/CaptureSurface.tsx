@@ -33,6 +33,11 @@ export type CaptureSurfaceProps = {
   resumeCellarId?: string;
   /** `?photo=<token>`: a photo carried in (`lib/capture/photo-handoff.ts`). */
   photoToken?: string;
+  /**
+   * `?place=<id>`, read as the viewer (HOM-52): where ＋ was pressed. The
+   * label camera's title shows it as `At <place> ×` until it is cleared.
+   */
+  contextPlace?: { id: string; name: string };
 };
 
 type Resolved = { mode: CaptureMode; photo?: string };
@@ -66,8 +71,11 @@ export function CaptureSurface({
   resumeId,
   resumeCellarId,
   photoToken,
+  contextPlace,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
+  // HOM-52: the `At <place>` chip's ×, for this visit (every mode).
+  const [place, setPlace] = useState(contextPlace);
   // Each switch, and each carried photo, starts its mode fresh.
   const [run, setRun] = useState(0);
 
@@ -137,6 +145,12 @@ export function CaptureSurface({
               modeRow={modeRow}
               initialPhoto={resolved.photo}
               onScanAsMenu={(photo) => switchTo("menu", photo)}
+              {...(place === undefined
+                ? {}
+                : {
+                    contextPlace: place,
+                    onClearPlace: () => setPlace(undefined),
+                  })}
             />
           ) : resolved.mode === "menu" ? (
             <MenuCapture

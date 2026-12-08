@@ -37,6 +37,7 @@ import { captureDrafts } from "@/components/capture/drafts";
 import { CaptureFileUrlQuery } from "@/components/capture/queries";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
+import { ContextChip } from "@/components/capture/which-one/ContextChip";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { PhotosSheet } from "@/components/capture/which-one/PhotosSheet";
 import {
@@ -126,6 +127,12 @@ export type ItemOnboardingProps = {
    * photo. Without it, the photo is carried to `/add?mode=menu`.
    */
   onScanAsMenu?: (photo: string | undefined) => void;
+  /**
+   * HOM-52: where ＋ was pressed (`/add?place=`), shown as the title's `At
+   * <place> ×` chip; its × calls `onClearPlace`.
+   */
+  contextPlace?: { id: string; name: string };
+  onClearPlace?: () => void;
 };
 
 /**
@@ -218,6 +225,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     [removeFromCellar, replaceEntry],
   );
   const [resumeId, setResumeId] = useState(() => draftIdFrom(props.resumeId));
+  // H5-67: the `Into <cellar> ×` chip's ×, for this visit: the next runs
+  // open on the remembered cellar, not the one ＋ carried.
+  const [intoCleared, setIntoCleared] = useState(false);
   const restart = useCallback(() => {
     // Drop `?draft=`: the next run is a new bottle.
     if (resumeId !== undefined) navigate.replace(pathname);
@@ -277,6 +287,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         {...props}
         {...(kind === undefined ? {} : { type: kind, typeExplicit: true })}
         resumeId={resumeId}
+        resumeCellarId={intoCleared ? undefined : props.resumeCellarId}
+        onClearInto={() => setIntoCleared(true)}
         // A carried photo is the first bottle's; "Snap another" is a new one.
         initialPhoto={run === 0 ? props.initialPhoto : undefined}
         onRestart={restart}
@@ -373,8 +385,13 @@ const ItemOnboardingRun = ({
   onLeave,
   onResult,
   onUndoFiled,
+  contextPlace,
+  onClearPlace,
+  onClearInto,
 }: ItemOnboardingProps & {
   onRestart: () => void;
+  /** The `Into <cellar> ×` chip's ×. */
+  onClearInto?: () => void;
   /** The capture strip, on the viewfinder from the first photo on. */
   strip?: ReactNode;
   /** Photos on the strip this visit: `Done` shows from the first. */
@@ -841,9 +858,32 @@ const ItemOnboardingRun = ({
     );
   };
 
+  // H5-67/HOM-52 (Shell-Home `Plus`): ＋ pressed in a cellar or at a place
+  // opens with that context as one chip in the title slot; its × clears it
+  // and the title is the picker again. Only for a new bottle (a reopened
+  // draft's cellar is its own) and while the bottle still goes there.
+  const contextCellar =
+    showCellarPicker && resumeId === undefined
+      ? cellars?.find(
+          (cellar) =>
+            cellar.id === resumeCellarId && cellar.id === context.cellarId,
+        )
+      : undefined;
+  const clearInto = () => {
+    onClearInto?.();
+    send({
+      type: "SET_CELLAR",
+      cellarId: defaultCellarId(null, readCapturePrefs(), cellars ?? []),
+    });
+  };
   // Capture-Camera 01: the title says where the bottle goes, and is the
   // "Add to" picker itself when the person may choose.
-  const title = showCellarPicker ? (
+  const title =
+    contextPlace !== undefined && onClearPlace !== undefined ? (
+      <ContextChip kind="at" name={contextPlace.name} onClear={onClearPlace} />
+    ) : contextCellar !== undefined ? (
+      <ContextChip kind="into" name={contextCellar.name} onClear={clearInto} />
+    ) : showCellarPicker ? (
     <CellarPicker
       cellars={cellars ?? []}
       value={context.cellarId ?? null}
