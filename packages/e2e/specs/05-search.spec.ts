@@ -373,7 +373,8 @@ async function createTierList(
          __typename ... on TierList { id } ... on Error { message }
        }
      }`,
-    { input: { name, privacy } },
+    // A list holds one kind (F-93): this one ranks teas.
+    { input: { name, privacy, listType: "tea" } },
   );
   expect(data.createTierList.__typename, JSON.stringify(data)).toBe("TierList");
   return data.createTierList.id;

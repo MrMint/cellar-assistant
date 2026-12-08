@@ -59,10 +59,10 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   // The breadcrumb carries the cellar's name; an empty cellar is the
   // first-run state with its one action (N15), not an empty grid.
   await expect(primary.getByText(name).first()).toBeVisible();
-  // C1's empty shelf (lot-cellars-shelves-07): one dashed "Add a bottle".
+  // The empty shelf (EmptyShelf, kit EmptyState): one solid "Add an item".
   await expect(primary.getByText(`Nothing in ${name} yet`)).toBeVisible();
   await expect(
-    primary.getByRole("main").getByRole("link", { name: /Add a bottle/ }),
+    primary.getByRole("main").getByRole("link", { name: /Add an item/ }),
   ).toHaveAttribute("href", `/cellars/${cellarId}/items/add`);
 
   // The old form's default privacy is FRIENDS; read back what the server

@@ -219,7 +219,10 @@ test("the old overview lands on the cellar list: name, count, strip, tiles", asy
   // C1 (combined-01): no dashboard; the count strip leads with Open.
   await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
   await expect(page.locator('[data-slot="cellar-dashboard"]')).toHaveCount(0);
-  await expect(page.getByText("3 bottles").first()).toBeVisible();
+  // #904: one count line by the name in the kind's own noun, "3 bags · 1 open".
+  await expect(
+    page.locator('[data-slot="cellar-list-count"]').first(),
+  ).toHaveText(/^3 bags · 1 open$/);
   const strip = page.getByRole("group", { name: "Show only" });
   await expect(strip.getByRole("button", { name: /Open/ })).toContainText("1");
   await expect(strip.getByRole("button", { name: /Tea/ })).toContainText("3");
@@ -302,10 +305,12 @@ test("search narrows to the bottle, and says where else it is", async ({
   await expect(tiles(page).first()).toContainText(names.lapsang, {
     timeout: 20_000,
   });
+  // F-156/F-157: a search keeps the shelf's sort and its name; it never
+  // flips the Arrange button to Match.
   await expect(
     page.getByRole("button", { name: /^Arrange: / }),
-    "a search orders by match",
-  ).toContainText("Match");
+    "a search keeps the shelf's sort",
+  ).not.toContainText("Match");
 
   // The other cellar's bottle, by name, under that cellar.
   const elsewhere = page.locator('[data-slot="cellar-search-elsewhere"]');

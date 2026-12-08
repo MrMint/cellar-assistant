@@ -268,38 +268,43 @@ test("the last pour: Finished, then the rating, then the band it reads as", asyn
   await sheet.getByRole("radio", { name: /^The rest/ }).click();
   await sheet.getByRole("button", { name: "Steep the last of it" }).click();
 
-  const last = page.getByRole("dialog", { name: "Finished it?" });
-  await expect(last).toBeVisible({ timeout: 20_000 });
-  await last.getByRole("button", { name: "Finished" }).click();
+  // F-110 (fix-itempour #901): the sheet closes and the bottle block asks
+  // "Finished it?" in the card, with Not yet and Finished.
+  const block = page.getByRole("region", { name: "In your cellar" });
+  await expect(block).toContainText("Finished it?", { timeout: 20_000 });
+  const last = block.locator('[data-slot="finish-ask"]');
+  await expect(last.getByRole("button", { name: "Not yet" })).toBeVisible();
+  await last.getByRole("button", { name: "Finished", exact: true }).click();
   await expect(
     page.getByText("Finished. Moved out of the cellar."),
   ).toBeVisible({ timeout: 20_000 });
 
   const rate = page.getByRole("dialog", { name: "How was it?" });
   await expect(rate).toBeVisible({ timeout: 20_000 });
-  // Save stays disabled until there is a score, and a trial click waits for
-  // an enabled button, so pick the score before the hit test below.
-  // The stars are visually-hidden radios: pick one as a keyboard does.
+  // Leftovers 3: the "Finished" Undo toast sits above the open sheet (M5's
+  // `--sheet-inset`), so it never covers the sheet's action area. Measure
+  // both while the toast is still showing — it stays five seconds
+  // (UNDO_TOAST_MS), so before anything else.
+  const finished = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Finished. Moved out of the cellar." });
+  const save = rate.getByRole("button", { name: /^Save/ });
+  await expect(page.locator("html[data-sheet-open]")).toHaveCount(1);
+  await expect(finished).toBeVisible();
+  const [toastBox, saveBox] = await Promise.all([
+    finished.boundingBox({ timeout: 2_000 }),
+    save.boundingBox({ timeout: 2_000 }),
+  ]);
+  // Save stays disabled until there is a score. The stars are
+  // visually-hidden radios: pick one as a keyboard does.
   const four = rate.getByRole("radio", { name: /^4\.5 stars/ });
   await four.focus();
   await page.keyboard.press("Space");
   await expect(four).toBeChecked();
-  // Leftovers 3: the "Finished" Undo toast sits above the open sheet (M5's
-  // `--sheet-inset`), so it never covers the sheet's action area. Prove it
-  // while the toast is still showing: Save takes a hit-tested tap (a trial
-  // click fails when another element would receive it) and the two boxes do
-  // not overlap.
-  const finished = page
-    .locator("[data-sonner-toast]")
-    .filter({ hasText: "Finished. Moved out of the cellar." });
-  const save = rate.getByRole("button", { name: "Save 4.5" });
-  await expect(page.locator("html[data-sheet-open]")).toHaveCount(1);
-  await expect(finished).toBeVisible();
+  // Save takes a hit-tested tap (a trial click fails when another element
+  // would receive it).
+  await expect(save).toHaveAccessibleName("Save 4.5");
   await save.click({ trial: true });
-  const [toastBox, saveBox] = await Promise.all([
-    finished.boundingBox(),
-    save.boundingBox(),
-  ]);
   expect(toastBox, "the toast has a box").not.toBeNull();
   expect(saveBox, "Save has a box").not.toBeNull();
   if (toastBox !== null && saveBox !== null) {

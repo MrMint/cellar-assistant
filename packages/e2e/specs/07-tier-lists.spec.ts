@@ -115,7 +115,8 @@ test("adds entries to it", async ({ api, primary }) => {
     // tasted"), then the dock's "Add a wine": one at a time either way.
     await primary
       .getByRole("button", {
-        name: index === 0 ? "Add from what you've tasted" : "Add a wine",
+        // LST-9 (typographic apostrophe), beside the empty list's "Add a wine".
+        name: index === 0 ? "Add from what you’ve tasted" : "Add a wine",
         exact: true,
       })
       .click();
@@ -169,7 +170,10 @@ test("adds entries to it", async ({ api, primary }) => {
   // Read-only, each row is a link to its entry.
   for (const item of items.slice(0, 2)) {
     await expect(
-      primary.getByRole("link", { name: item.name, exact: true }),
+      // The row's link reads its rank and vintage too ("#1 <name> 2019").
+      primary.getByRole("link", {
+        name: new RegExp(`\\b${escapeRegExp(item.name)}\\b`),
+      }),
       `"${item.name}" did not land on the board`,
     ).toBeVisible({ timeout: 20_000 });
   }
@@ -362,9 +366,12 @@ test("/tier-lists: your own lists are under Yours and never under Discover (X11)
     (edge: { node: { id: string } }) => edge.node.id,
   );
   await primary.goto("/tier-lists");
-  await expect(primary.getByRole("region", { name: "Yours" })).toBeVisible();
+  // The board names Yours' region "Your lists"; the others by their title.
+  await expect(
+    primary.getByRole("region", { name: "Your lists", exact: true }),
+  ).toBeVisible();
   const discoverLinks = await primary
-    .getByRole("region", { name: "Discover" })
+    .getByRole("region", { name: "Discover", exact: true })
     .locator('a[href^="/tier-lists/"]')
     .evaluateAll((links) =>
       links.map((link) => link.getAttribute("href") ?? ""),

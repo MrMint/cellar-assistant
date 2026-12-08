@@ -249,12 +249,20 @@ test("Try this next explains every card in words", async ({ page }) => {
   test.skip(count === 0, "no list with entries to read insights on");
 
   await page.goto(`/tier-lists/${id}?tab=insights`);
+  // H5-168 (fix-fu-lists #909): the section is left out when there is
+  // nothing to suggest, so wait for the tab to settle and only read it
+  // when it is drawn.
+  await expect(page.getByRole("heading").first()).toBeVisible({
+    timeout: 20_000,
+  });
   const section = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Try this next" }) });
-  await expect(section, "no Try this next section").toBeVisible({
-    timeout: 20_000,
-  });
+  const drawn = await section
+    .waitFor({ state: "visible", timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!drawn) return;
   const cards = section.getByRole("list", { name: "Try this next" });
   const hint = section.getByText(/^Nothing to suggest yet/);
   await expect(cards.or(hint)).toBeVisible({ timeout: 20_000 });
@@ -309,12 +317,18 @@ test.describe("at 320 pt", () => {
     await openEditOrder(page);
     const bar = page.getByRole("region", { name: "Rearranging" });
     await expect(bar).toBeVisible();
+    // The dock (F-91): "Add a <kind>" and Done until a row is picked, then
+    // the moves; no Undo or Redo in the bar (FR-8).
+    for (const name of [/^Add an? \w+$/, /^Done$/]) {
+      await expect(bar.getByRole("button", { name })).toBeVisible();
+    }
+    await page
+      .getByRole("button", { name: /, tap to pick up$/ })
+      .first()
+      .tap();
     for (const name of [
-      /^Undo/,
-      /^Redo/,
-      /^Add entry$/,
-      /^Move up$/,
-      /^Move down$/,
+      /^Move up one$/,
+      /^Move down one$/,
       /^Move to band…$/,
       /^Done$/,
     ]) {

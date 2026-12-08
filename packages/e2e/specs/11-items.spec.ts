@@ -184,10 +184,11 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
       name: /^Add (another bottle|a bottle|to (?!a list$))/,
     }),
   ).toBeVisible();
-  // On the item URL no bottle is named, so there is nothing to delete.
+  // H5-46 (dd5d426f): on the item URL, the next-up bottle you hold here is
+  // the one Delete names, in the kind's own noun.
   await expect(
-    menu.getByRole("button", { name: "Delete this bottle" }),
-  ).toHaveCount(0);
+    menu.getByRole("button", { name: "Delete this bag", exact: true }),
+  ).toBeVisible();
   await primary.keyboard.press("Escape");
   expect(noise.pageErrors).toEqual([]);
 });
@@ -214,16 +215,19 @@ test("the Edit item sheet saves an attribute over the item (D24)", async ({
   await expect(sheet).toBeVisible();
   await expect(primary).toHaveURL(new RegExp(`/teas/${teaId}$`));
 
-  const temperature = sheet.getByLabel("Steeping Temperature");
-  await expect(temperature).toHaveValue("80°C", { timeout: 20_000 });
-  await temperature.fill("85°C");
+  // F-104: the sheet keeps the short set (name, maker, category, form,
+  // region, year, country); steeping lives on the full Edit details page.
+  await expect(sheet.getByLabel("Steeping Temperature")).toHaveCount(0);
+  const region = sheet.getByLabel("Region", { exact: true });
+  await expect(region).toHaveValue("", { timeout: 20_000 });
+  await region.fill("Uji");
   await sheet.getByRole("button", { name: "Save" }).click();
 
   // Save closes the sheet; the page stays on the item.
   await expect(sheet).toBeHidden({ timeout: 20_000 });
   await expect(primary).toHaveURL(new RegExp(`/teas/${teaId}$`));
   await expect(
-    primary.getByTestId("item-facts").getByText("85°C", { exact: true }),
+    primary.getByTestId("item-facts").getByText(/Uji/).first(),
   ).toBeVisible({ timeout: 20_000 });
 });
 
@@ -242,19 +246,23 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
   const noise = watch(primary);
   await primary.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   await expect(primary.getByRole("heading", { name: teaName })).toBeVisible();
-  // The same page: the taste header and "Located in" are here too now.
+  // The same page: the taste header is here too. "Located in" is gone
+  // (F-105/F-106, FR-12): the bottle block names the cellar.
   await expect(
     primary.getByRole("navigation", { name: "Ratings" }),
   ).toBeVisible();
   await expect(
     primary.getByRole("heading", { name: "Located in", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   // The bottle block (bottle #857, RA-14): the selected bottle's row is
   // "This tin", sealed, with Open one as its one ghost act.
   const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
-    bottles.getByRole("button", { name: /^This \w+ Sealed\b/ }),
+    // 0f5afdad: the row is named "This bag, added Dec 8. Dates, price, …";
+    // the block's own heading says Sealed.
+    bottles.getByRole("button", { name: /^This \w+, added\b/ }),
   ).toBeVisible();
+  await expect(bottles).toContainText("Sealed");
 
   // Open one, then the open row's act is Steep… (X03: the sheet opens, logs
   // and sets the level in one action).
@@ -281,7 +289,7 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
 
-  await overflowAction(primary, "Delete this bottle");
+  await overflowAction(primary, "Delete this bag");
   await primary
     .getByRole("alertdialog", { name: /^Delete this/ })
     .getByRole("button", { name: "Delete", exact: true })

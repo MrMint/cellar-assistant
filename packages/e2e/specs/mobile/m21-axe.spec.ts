@@ -128,7 +128,13 @@ test.beforeAll(async () => {
            __typename ... on TierList { id } ... on Error { message }
          }
        }`,
-      { input: { name: unique("E2 Axe List"), privacy: "PRIVATE" } },
+      {
+        input: {
+          name: unique("E2 Axe List"),
+          privacy: "PRIVATE",
+          listType: "tea",
+        },
+      },
     );
     expect(list.createTierList.__typename, JSON.stringify(list)).toBe(
       "TierList",

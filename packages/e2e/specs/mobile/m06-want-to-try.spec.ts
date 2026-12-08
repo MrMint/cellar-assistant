@@ -21,19 +21,25 @@ test("Me › Lists › Want to try fits the phone and filters by kind", async ({
     page.getByRole("heading", { name: "Want to try" }),
   ).toBeVisible();
 
-  const filter = page.getByRole("radiogroup", { name: "Show" });
+  // pin-want (fix-pinned #888): a count strip of kinds ("All", each drink
+  // kind saved, Place, Recipe; kinds with none hidden) that filters in
+  // place, not the old "Show" radios.
+  const filter = page.getByRole("group", { name: "Kinds" });
   await expect(filter).toBeVisible();
   const viewport = page.viewportSize();
   const edges = await edgesOf(filter);
   expect(edges.left).toBeGreaterThanOrEqual(0);
   expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
 
-  await filter.getByRole("radio", { name: "Places" }).click();
-  await expect(page).toHaveURL(/\/want-to-try\?kind=places$/);
-  await expect(filter.getByRole("radio", { name: "Places" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  const all = filter.getByRole("button", { name: /All$/ });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  const cell = filter.getByRole("button").last();
+  if ((await filter.getByRole("button").count()) > 1) {
+    await cell.click();
+    await expect(cell).toHaveAttribute("aria-pressed", "true");
+    await expect(all).toHaveAttribute("aria-pressed", "false");
+    await expect(page).toHaveURL(/\/want-to-try$/);
+  }
 
   // No sideways scroll anywhere on the page at phone width.
   const overflow = await page.evaluate(
