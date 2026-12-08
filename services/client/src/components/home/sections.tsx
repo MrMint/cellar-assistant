@@ -3,15 +3,9 @@ import { cache, type ReactNode } from "react";
 import { HomeTopQuery } from "@/app/(authenticated)/(home)/queries";
 import { WhereBlock } from "@/app/(authenticated)/(home)/WhereBlock";
 import type { WhereCellar } from "@/app/(authenticated)/(home)/where-pick";
-import { localDay } from "@/components/item/freshness";
-import {
-  type NearbyPlace,
-  nearbyPlacesFromNodes,
-} from "@/components/search/adapter";
 import {
   NEARBY_PLACES_LIMIT,
   SearchCollectionStatsQuery,
-  SearchNearbyPlacesQuery,
 } from "@/components/search/queries";
 import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
@@ -20,19 +14,19 @@ import { FIXTURE_NOW_COOKIE, makeClock } from "@/lib/clock";
 import { getGeolocationFromCookie } from "@/lib/geo-cookie/server";
 import type { AiJob } from "./ai-jobs";
 import { ContinueSection } from "./ContinueShelf";
-import { openBottlesFromNodes, sealedSoonFromNodes } from "./continue";
+import { openBottlesFromNodes } from "./continue";
 import { ActivityLoadError, FriendsFeed } from "./FriendsFeed";
 import { HomeInbox } from "./HomeInbox";
 import { NewPersonHero } from "./HomeLayout";
 import { isNewPerson, itemCountLine } from "./landing";
 import { NearbySection } from "./NearbySection";
+import { type NearPlace, nearPlacesFromNodes } from "./near";
 import {
   AiJobFieldsFragment,
-  DRINK_SOON_READ,
   FEED_PAGE_SIZE,
   HomeContinueQuery,
-  HomeDrinkSoonQuery,
   HomeFriendsFeedQuery,
+  HomeNearbyPlacesQuery,
   OPEN_BOTTLES_READ,
 } from "./queries";
 
@@ -59,16 +53,9 @@ const readStats = cache(() =>
 
 const readTop = cache(() => apiServerQuery(HomeTopQuery).catch(() => null));
 
-/** Continue, Drink soon's opened half and "n to check" share this one page. */
+/** The Open rail's page. */
 const readOpenBottles = cache(() =>
   apiServerQuery(HomeContinueQuery, { first: OPEN_BOTTLES_READ }).catch(
-    () => null,
-  ),
-);
-
-// L02: sealed bottles closing soon. Its failure costs only those rows.
-const readDrinkSoon = cache(() =>
-  apiServerQuery(HomeDrinkSoonQuery, { first: DRINK_SOON_READ }).catch(
     () => null,
   ),
 );
@@ -82,8 +69,8 @@ const readFriendsFeed = cache(() =>
 
 const readNearby = cache(async () => {
   const cachedLocation = await getGeolocationFromCookie();
-  const initialPlaces: NearbyPlace[] | undefined = cachedLocation
-    ? await apiServerQuery(SearchNearbyPlacesQuery, {
+  const initialPlaces: NearPlace[] | undefined = cachedLocation
+    ? await apiServerQuery(HomeNearbyPlacesQuery, {
         location: {
           lat: cachedLocation.latitude,
           lng: cachedLocation.longitude,
@@ -93,7 +80,7 @@ const readNearby = cache(async () => {
         first: NEARBY_PLACES_LIMIT,
       })
         .then((data) =>
-          nearbyPlacesFromNodes(
+          nearPlacesFromNodes(
             data.me?.nearbyPlaces.edges.map((edge) => edge.node) ?? [],
           ),
         )
@@ -111,7 +98,6 @@ export function preloadHome(): void {
   void readStats();
   void readTop();
   void readOpenBottles();
-  void readDrinkSoon();
   void readFriendsFeed();
   void readNearby().catch(() => undefined);
 }
@@ -195,28 +181,23 @@ export async function ToFinishSection() {
   return <HomeInbox initialJobs={jobs} toFinish={data.toFinishCount} />;
 }
 
-/** Open (the rail and "Rate the n") and Drink soon (sealed, with Open). */
+/**
+ * The Open rail. Drink soon and "Rate the n" left Home (F-34): Drink soon is
+ * the Cellars index's, with no one-tap Open.
+ */
 export async function ContinueSectionServer() {
-  const [data, soonData] = await Promise.all([
-    readOpenBottles(),
-    readDrinkSoon(),
-  ]);
+  const data = await readOpenBottles();
   const bottles = openBottlesFromNodes(
     data?.me?.openBottles.edges.map((edge) => edge.node) ?? [],
   );
-  // After the reads, which waited for the request (F-25): the clock is safe.
+  if (bottles.length === 0) return null;
+  // After the read, which waited for the request (F-25): the clock is safe.
   // MC-clock, not `Date.now()` (H-43).
   const now = await requestNow();
-  const sealed = sealedSoonFromNodes(
-    soonData?.me?.drinkSoon.edges.map((edge) => edge.node) ?? [],
-    localDay(new Date(now)),
-  );
-  if (bottles.length === 0 && sealed.length === 0) return null;
   return (
     <ContinueSection
       bottles={bottles}
       total={data?.me?.openBottles.totalCount ?? bottles.length}
-      sealed={sealed}
       serverNow={now}
     />
   );

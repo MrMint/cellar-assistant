@@ -33,6 +33,7 @@ export const LovedRecipesQuery = graphql(
             type
             imageUrl
             isLoved
+            prepTimeMinutes
           }
         }
       }
@@ -43,13 +44,8 @@ export const LovedRecipesQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
-/** Which half of Loved: `?kind=recipes`, or drinks. */
+/** Which half of Favorites: `?kind=recipes` (the strip's Recipe cell), or drinks. */
 export type LovedKind = "drinks" | "recipes";
-
-export const LOVED_KINDS: readonly { value: LovedKind; label: string }[] = [
-  { value: "drinks", label: "Drinks" },
-  { value: "recipes", label: "Recipes" },
-];
 
 export const lovedKindFromParam = (
   value: string | string[] | null | undefined,
@@ -58,18 +54,21 @@ export const lovedKindFromParam = (
   return one === "recipes" ? "recipes" : "drinks";
 };
 
-/** The URL for one half: drinks keep the bare path (and its `?types=`). */
-export const lovedHref = (kind: LovedKind): string =>
-  kind === "recipes" ? "/favorites?kind=recipes" : "/favorites";
-
 export type LovedRecipeRow = {
   readonly id: string;
   readonly name: string;
   readonly href: string;
+  /** "Recipe · 4 min". */
   readonly description: string;
   readonly imageUrl: string | null;
   readonly loved: boolean;
 };
+
+/** "4 min", or nothing when the recipe gives no time. */
+export const prepTime = (minutes: number | null | undefined): string | null =>
+  minutes === null || minutes === undefined || minutes <= 0
+    ? null
+    : `${minutes} min`;
 
 type Answer = ResultOf<typeof LovedRecipesQuery>["lovedRecipes"];
 
@@ -85,7 +84,10 @@ export const lovedRecipesPage = (
       id: edge.node.id,
       name: edge.node.name,
       href: `/recipes/${edge.node.id}`,
-      description: edge.node.type === "food" ? "Recipe" : "Cocktail",
+      // The boards call every recipe a Recipe, a cocktail too (pin-want).
+      description: ["Recipe", prepTime(edge.node.prepTimeMinutes)]
+        .filter((part) => part !== null)
+        .join(" · "),
       imageUrl: edge.node.imageUrl ?? null,
       loved: edge.node.isLoved,
     })),

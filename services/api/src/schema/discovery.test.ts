@@ -493,6 +493,50 @@ describe("Viewer.nearbyPlaces (UI parity G31)", () => {
     expect(calls.filter((c) => c.actorType === "PlaceActor")).toHaveLength(3);
   });
 
+  it("carries your band and rank per place; a place on none of your lists asks no card (H5-29)", async () => {
+    const { invoke, calls } = stubSidecar({
+      "MapActor.browse": (_id, _ctx, _input, args) =>
+        offsetPage(
+          [
+            { ...mapPlace(NEAREST, near(0.0005, 0)), myBand: 5 },
+            { ...mapPlace(MIDDLE, near(0, 0.005)), myBand: 0 },
+            { ...mapPlace(FAR, near(0.015, 0.015)), myBand: null },
+          ],
+          args as PageArgs,
+        ),
+      "PlaceActor.card": (id) => ({
+        yourRank:
+          id === NEAREST
+            ? { rank: 2, of: 9, listId: "l1", listName: "Bars" }
+            : null,
+      }),
+    });
+    const result = await run(
+      `{ me { nearbyPlaces(location: { lng: ${HERE.lng}, lat: ${HERE.lat} }) {
+           edges { node { band rank place { id } } }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const edges = (
+      result.data as {
+        me: {
+          nearbyPlaces: {
+            edges: { node: { band: number | null; rank: number | null } }[];
+          };
+        };
+      }
+    ).me.nearbyPlaces.edges;
+    expect(edges.map((e) => [e.node.band, e.node.rank])).toEqual([
+      [5, 2],
+      [null, null],
+      [null, null],
+    ]);
+    const cards = calls.filter((c) => c.method === "card");
+    expect(cards.map((c) => c.actorId)).toEqual([NEAREST]);
+    expect(cards[0]?.args[1]).toEqual({ fromListId: null });
+  });
+
   it("refuses an out-of-range point or limit before addressing any actor", async () => {
     for (const args of [
       "location: { lng: 200, lat: 0 }",

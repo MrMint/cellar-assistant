@@ -59,6 +59,33 @@ export const NeedsDetailsQuery = graphql(
   [NeedsDetailsDraftFragment, ActorErrorFieldsFragment],
 );
 
+/**
+ * L73 (FR-7): the viewer's scans with matches still to confirm, one row each
+ * on To finish beside the drafts. Every cellar's view only: a scan is aimed
+ * at no cellar. 50 scans is more than anyone leaves pending.
+ */
+export const ToFinishMenuMatchesQuery = graphql(
+  `
+  query ToFinishMenuMatches {
+    toFinishMenuMatches(first: 50) {
+      __typename
+      ... on ToFinishMenuMatchConnection {
+        edges {
+          node {
+            menuScanId
+            placeName
+            count
+            latestAt
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** The cellar `?cellar=` names, for the subtitle ("12 bottles · Home"). */
 export const NeedsDetailsCellarQuery = graphql(
   `

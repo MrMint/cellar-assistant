@@ -246,77 +246,43 @@ describe("ContinueSection", () => {
     assert.match(html, /href="\/cellars\/c1\/wines\/old"/);
   });
 
-  test("Rate the n counts the open bottles without the owner's rating, and goes to the first", () => {
+  test("no Rate the n and no Drink soon: Home draws no one-tap write (F-34, RA-18(4))", () => {
     const html = render(
       <ContinueSection
-        bottles={[
-          { ...bottle("rated", null, 1), rating: 4 },
-          bottle("u1", null, 1),
-          bottle("u2", null, 1),
-        ]}
-        serverNow={NOW}
-      />,
-    );
-    assert.match(text(html), /Rate the 2/);
-    assert.match(
-      html,
-      /href="\/cellars\/c1\/wines\/u1"[^>]*>[\s\S]*?Rate the 2/,
-    );
-    const none = render(
-      <ContinueSection
-        bottles={[{ ...bottle("rated", null, 1), rating: 4 }]}
-        serverNow={NOW}
-      />,
-    );
-    assert.doesNotMatch(text(none), /Rate the/);
-  });
-
-  test("Drink soon: sealed rows only, each with a 44 Open, four then Show more", () => {
-    const sealedRow = (id: string) => ({
-      id,
-      cellarId: "c1",
-      href: `/cellars/c1/beers/${id}`,
-      type: "BEER" as const,
-      title: `Hazy ${id}`,
-      name: `Hazy ${id}`,
-      photoUrl: null,
-      placeholder: null,
-      past: true,
-      line: "Sealed · ended Jan 2026",
-      typical: "Typical for IPA",
-    });
-    const html = render(
-      <ContinueSection
-        bottles={[bottle("a", "RED", 6)]}
-        sealed={["s1", "s2", "s3", "s4", "s5"].map(sealedRow)}
+        bottles={[bottle("u1", "RED", 6), bottle("u2", null, 1)]}
         serverNow={NOW}
       />,
     );
     const words = text(html);
-    assert.match(words, /Drink soon 5/, "the rows Show more reaches");
-    assert.match(words, /Sealed · ended Jan 2026/);
-    assert.match(words, /Typical for IPA/);
-    assert.equal(html.match(/data-kind="drink-soon-sealed"/g)?.length, 4);
-    assert.match(words, /Show more · 1/);
-    const open = html.match(/<button[^>]*aria-label="Open Hazy s1"[^>]*>/)?.[0];
-    assert.ok(open !== undefined);
-    assert.match(open, /h-11/, "Open is 44 tall (KIT § 2 buttons)");
-    // The opened bottle is in the rail, never a Drink soon row.
-    assert.doesNotMatch(html, /aria-label="Open Wine a"/);
+    assert.doesNotMatch(words, /Rate the|Rate it|Drink soon|Show more/);
+    // The tiles' hearts are the only buttons; nothing opens a bottle.
+    assert.doesNotMatch(html, /aria-label="Open [^"]*"/);
+    for (const label of html.match(/<button[^>]*aria-label="[^"]*"/g) ?? []) {
+      assert.match(label, /favorites/, label);
+    }
+  });
 
-    // Nothing open: no rail, but the sealed rows still draw.
-    const only = render(
+  test("the Open head has See all: the one cellar's open bottles, else Cellars (F-38)", () => {
+    const one = render(
+      <ContinueSection bottles={[bottle("a", null, 1)]} serverNow={NOW} />,
+    );
+    assert.match(
+      one,
+      /<a[^>]*href="\/cellars\/c1\/items\?open=1"[^>]*aria-label="See all open items"|<a[^>]*aria-label="See all open items"[^>]*href="\/cellars\/c1\/items\?open=1"/,
+    );
+    const two = render(
       <ContinueSection
-        bottles={[]}
-        sealed={[sealedRow("s1")]}
+        bottles={[
+          bottle("a", null, 1),
+          { ...bottle("b", null, 1), cellarId: "c2" },
+        ]}
         serverNow={NOW}
       />,
     );
-    assert.doesNotMatch(
-      html.length > 0 ? text(only) : "",
-      /Past its best|Rate the/,
+    assert.match(
+      two,
+      /href="\/cellars"[^>]*>See all|href="\/cellars"[^>]*aria-label="See all open items"/,
     );
-    assert.match(text(only), /Drink soon/);
   });
 
   test("an Open tile carries the heart, pressed when a favorite (HOM-55)", () => {
@@ -509,6 +475,58 @@ describe("FriendsFeed", () => {
     // A friend's single row ends in the bookmark, 44 square (A11Y-4).
     assert.match(html, /aria-label="Want to try Beer 0"/);
   });
+
+  test("no All / You / Friends chips for someone with no friends (FI1-12)", () => {
+    const nodes = [
+      {
+        __typename: "ActivityEntry",
+        id: "e0",
+        kind: "REVIEWED",
+        occurredAt: new Date().toISOString(),
+        rank: null,
+        cellarItemId: null,
+        user: {
+          __typename: "UserProfile",
+          id: "v",
+          displayName: "Me",
+          avatarUrl: null,
+        },
+        item: {
+          __typename: "Beer",
+          id: "i0",
+          type: "BEER",
+          name: "Beer 0",
+          isWantToTry: false,
+          images: { edges: [] },
+        },
+        place: null,
+        review: { __typename: "ItemReview", id: "r0", score: 4, text: null },
+        tierListItem: null,
+        cellar: null,
+        checkIn: null,
+      },
+    ] as unknown as Parameters<typeof FriendsFeed>[0]["initialNodes"];
+    const feed = (friendCount: number | null) =>
+      render(
+        <FriendsFeed
+          initialNodes={nodes}
+          initialCursor={null}
+          initialHasMore={false}
+          friendCount={friendCount}
+          viewerId="v"
+        />,
+      );
+    const alone = feed(0);
+    assert.doesNotMatch(alone, /Whose activity/);
+    assert.match(alone, /data-slot="activity-row"/);
+    assert.match(alone, /data-slot="invite-row"/);
+    assert.match(feed(2), /Whose activity/);
+    assert.match(
+      feed(null),
+      /Whose activity/,
+      "an unread count claims nothing",
+    );
+  });
 });
 
 describe("NearbySection (D14)", () => {
@@ -533,6 +551,8 @@ describe("NearbySection (D14)", () => {
       rating: null,
       priceLevel: null,
       openingHours: null,
+      rank: null,
+      band: null,
     }));
     const html = render(
       <NearbySection
@@ -551,6 +571,104 @@ describe("NearbySection (D14)", () => {
     assert.equal([...html.matchAll(/data-slot="near-row"/g)].length, 6);
     assert.match(html, /href="\/places\/p0"/);
     assert.match(words, /Show more/);
+  });
+
+  test("a ranked place draws its rank tile and band; the rest say Not ranked (H5-29)", () => {
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    const place = (n: number, rank: number | null, band: 4 | null) => ({
+      id: `p${n}`,
+      name: `Place ${n}`,
+      primaryCategory: "bar",
+      coordinates: [-89.4 + n * 0.01, 43.07] as [number, number],
+      distanceMeters: 100 * (n + 1),
+      photoUrl: null,
+      rating: null,
+      priceLevel: null,
+      openingHours: null,
+      rank,
+      band,
+    });
+    const html = render(
+      <NearbySection
+        initialPlaces={[place(0, 12, 4), place(1, null, null)]}
+        cachedLocation={
+          { latitude: 43.0, longitude: -89.0 } as Parameters<
+            typeof NearbySection
+          >[0]["cachedLocation"]
+        }
+      />,
+    );
+    const tiles = [...html.matchAll(/data-slot="rank-tile"[^>]*>/g)];
+    assert.equal(tiles.length, 1);
+    assert.match(tiles[0]?.[0] ?? "", /data-band="4"/);
+    const words = text(html);
+    assert.match(words, /#12/);
+    assert.match(words, /Bar · 100 m · Very Good/);
+    assert.match(words, /Bar · 200 m · Not ranked/);
+    assert.match(
+      html,
+      /aria-label="Number 12, Place 0, Bar, 100\sm, Very Good"/,
+    );
+  });
+
+  test("offline with nothing read: Near keeps one row, Couldn't load places, Try again (F-37)", async () => {
+    const { createRequest, ssrExchange } = await import("urql");
+    const { HomeNearbyPlacesQuery } = await import("./queries");
+    const { NEAR_READ } = await import("./NearbySection");
+    // The browser's read failed for want of a connection: urql's restore
+    // path hands the hook that failure on its first render.
+    const { key } = createRequest(HomeNearbyPlacesQuery, {
+      location: { lat: 43.0, lng: -89.0 },
+      categories: null,
+      limit: NEAR_READ,
+      first: NEAR_READ,
+    });
+    const failing = new Client({
+      url: "http://test.invalid/graphql",
+      exchanges: [
+        ssrExchange({
+          isClient: true,
+          initialState: {
+            [key]: {
+              hasNext: false,
+              error: { graphQLErrors: [], networkError: "offline" },
+            },
+          },
+        }),
+      ],
+    });
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    const html = stripStyleBlocks(
+      renderToStaticMarkup(
+        <Provider value={failing}>
+          <NearbySection
+            cachedLocation={
+              { latitude: 43.0, longitude: -89.0 } as Parameters<
+                typeof NearbySection
+              >[0]["cachedLocation"]
+            }
+          />
+        </Provider>,
+      ),
+    );
+    assert.match(html, /data-slot="load-error-row"/);
+    assert.match(text(html), /Couldn(&#x27;|.)t load places/);
+    assert.match(text(html), /Try again/);
+    // A read that answered with no places still draws nothing.
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    assert.equal(
+      render(
+        <NearbySection
+          initialPlaces={[]}
+          cachedLocation={
+            { latitude: 43.0, longitude: -89.0 } as Parameters<
+              typeof NearbySection
+            >[0]["cachedLocation"]
+          }
+        />,
+      ),
+      "",
+    );
   });
 
   test("refused: nothing", () => {

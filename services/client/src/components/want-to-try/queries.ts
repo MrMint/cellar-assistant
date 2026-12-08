@@ -64,6 +64,20 @@ export const WantToTryEntryFragment = graphql(`
       name
       country
       isWantToTry
+      brands(first: 1) {
+        edges {
+          node {
+            __typename
+            id
+            isPrimary
+            brand {
+              __typename
+              id
+              name
+            }
+          }
+        }
+      }
       images(first: 1) {
         edges {
           node {
@@ -92,6 +106,7 @@ export const WantToTryEntryFragment = graphql(`
       type
       imageUrl
       isWantToTry
+      prepTimeMinutes
     }
     place {
       __typename

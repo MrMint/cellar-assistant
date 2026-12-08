@@ -4900,6 +4900,11 @@ type MutualFriends {
 
 """A place near the point you asked about, and how far it is."""
 type NearbyPlace {
+  """
+  Your own best band for the place (1–5) across the place lists you made; null when it is on none of them (H5-29). Another person's band never reaches it.
+  """
+  band: Int
+
   """Great-circle distance from the point, in metres."""
   distanceMeters: Float!
 
@@ -4907,6 +4912,11 @@ type NearbyPlace {
   The place, through `PlaceActor.get` — one call per place on the page. The strip's summary fields (`priceLevel`, `enrichment`, `photos`) are each one more `PlaceActor` call per place.
   """
   place: Place!
+
+  """
+  Your rank for the place (1-based), on your biggest place list holding it, as the map's quick card names it (O-2); null when it is on none of yours. One `PlaceActor.card` per place asked.
+  """
+  rank: Int
 }
 
 type NearbyPlaceConnection {
@@ -6442,7 +6452,7 @@ type Query {
   tierList(id: ID!): QueryTierListResult!
 
   """
-  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. `totalCount` is `toFinishCount`.
+  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. Pending menu matches are `toFinishMenuMatches` (L73).
   """
   toFinish(
     """
@@ -6466,9 +6476,32 @@ type Query {
   ): QueryToFinishResult!
 
   """
-  MC-tofinish: how many rows `toFinish` lists — on one cellar, or in all of yours without `cellarId`. To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
+  MC-tofinish: how many rows To finish lists — `toFinish`'s on one cellar, or all of yours plus one per `toFinishMenuMatches` scan without `cellarId` (L73). To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
   """
   toFinishCount(cellarId: ID): Int!
+
+  """
+  L73: your own menu scans with pending match suggestions, newest first, one per scan. `toFinishCount` (without `cellarId`) counts them beside `toFinish`'s rows. Empty when signed out.
+  """
+  toFinishMenuMatches(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): QueryToFinishMenuMatchesResult!
 
   """
   One user's public profile. Any signed-in viewer may read it; `email` comes back null unless the viewer is the owner. An id that names nobody, a malformed id and a profile the viewer may not see all get the same `NotFoundError`, so the answer never says whether an account exists.
@@ -6629,6 +6662,8 @@ union QueryTasteCompareResult = BudgetExceededError | ConflictError | ForbiddenE
 union QueryTasteProfileResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TasteProfile | ValidationError
 
 union QueryTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
+
+union QueryToFinishMenuMatchesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishMenuMatchConnection | ValidationError
 
 union QueryToFinishResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishConnection | ValidationError
 
@@ -9665,6 +9700,39 @@ type ToFinishEdge {
 }
 
 """
+L73: one of your menu scans with match suggestions still to confirm (neither accepted nor rejected). To finish lists it beside your drafts.
+"""
+type ToFinishMenuMatch {
+  """Pending suggestions on the scan, at least 1."""
+  count: Int!
+
+  """When the newest of them was suggested: the row's day."""
+  latestAt: DateTime!
+
+  """The scan whose matches wait; its page confirms them."""
+  menuScanId: ID!
+
+  """The scan's place, when it has one you can see."""
+  placeId: ID
+
+  """That place's name."""
+  placeName: String
+}
+
+type ToFinishMenuMatchConnection {
+  edges: [ToFinishMenuMatchEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ToFinishMenuMatchEdge {
+  cursor: String!
+  node: ToFinishMenuMatch!
+}
+
+"""
 MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `WHICH_ONE`: the read matched two to four catalogue items (`ItemOnboarding.candidates`) and you have not picked one (`resolveItemOnboardingCandidate`). `UNKNOWN_KIND`: the read named no kind of drink. `UNFINISHED`: a draft you set aside with Finish later.
 """
 enum ToFinishReason {
@@ -10103,6 +10171,11 @@ type Viewer {
     """
     after: String
 
+    """
+    H5-29's day view: only this person's rows, among `authors`. An id outside `authors` reads nothing.
+    """
+    authorId: ID
+
     """Whose rows: FRIENDS (the default), VIEWER or ALL."""
     authors: FeedAuthors! = FRIENDS
 
@@ -10114,6 +10187,11 @@ type Viewer {
     """
     first: Int
 
+    """
+    With `until`: only rows at or after this instant (the start of the viewer's local day).
+    """
+    from: DateTime
+
     """Only these kinds; omitted or empty means all of them."""
     kinds: [ActivityKind!]
 
@@ -10121,6 +10199,11 @@ type Viewer {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
+
+    """
+    With `from`: only rows before this instant. The two are at most 25 hours apart; one without the other is a `VALIDATION` error.
+    """
+    until: DateTime
   ): ActivityEntryConnection!
   id: ID!
 

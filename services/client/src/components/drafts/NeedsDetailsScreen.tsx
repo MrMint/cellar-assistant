@@ -11,15 +11,19 @@ import { notify } from "@/components/app/notify";
 import { Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { useNavigate } from "@/components/app/useNavigate";
 import { captureDrafts } from "@/components/capture/drafts";
-import { ResumeFailedSheet } from "@/components/capture/which-one/ResumeFailedSheet";
+import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { unwrapResult } from "@/lib/api/result";
+import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { FinishOneSheet, resumeHref } from "./FinishOneSheet";
+import { FinishOneSheet } from "./FinishOneSheet";
+import { MenuGlyph } from "./glyphs";
 import type { LoadedDraft } from "./load";
 import {
   confirmInput,
@@ -30,8 +34,14 @@ import {
   type FinishPlan,
   finishPlan,
   hasEdits,
+  type MenuMatch,
+  menuMatchHref,
+  menuMatchTitle,
   orderRows,
+  rowAria,
   rowOf,
+  statusLine,
+  verbAria,
   whenLabel,
 } from "./needs";
 import {
@@ -70,12 +80,25 @@ const readingNow = (): Reading[] =>
     .filter((draft) => draft.settled.state === "reading")
     .map((draft) => ({ id: draft.id, photo: draft.meta.photo ?? null }));
 
+/**
+ * C-2 (FR-17): the viewer's clock, read in the browser after mount (the
+ * fixture day under board-shot). Null on the server and the first render, so
+ * both print no day and agree.
+ */
+const useMountedNow = (): number | null => {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(clockNow()), []);
+  return now;
+};
+
 /** The camera, for `Retake` and `Add an item`: into the draft's cellar. */
 const cameraHref = (cellarId: string | null | undefined): string =>
   cellarId ? `/add?cellar=${encodeURIComponent(cellarId)}` : "/add";
 
 const ROW_BODY =
   "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left outline-none focus-visible:bg-raised";
+const ROW_LI =
+  "relative flex items-stretch transition-colors before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden has-[[data-slot=draft-row]:active]:bg-raised has-[[data-slot=draft-row]:active]:before:hidden has-[[data-slot=draft-row]:active]:[&+li]:before:hidden";
 const VERB =
   "t-head flex min-h-11 shrink-0 items-center px-3 text-act-ink outline-none focus-visible:underline";
 
@@ -95,20 +118,22 @@ export function NeedsDetailsScreen({
   drafts,
   endCursor,
   failed,
-  now,
+  menuMatches = [],
 }: {
   cellar: { id: string; name: string } | null;
   count: number;
   drafts: readonly LoadedDraft[];
   endCursor: string | null;
   failed: boolean;
-  /** The page's clock (ms), for the status lines' "when". */
-  now: number;
+  /** L73: the viewer's scans with matches to confirm (every-cellar view). */
+  menuMatches?: readonly MenuMatch[];
 }) {
+  const now = useMountedNow();
   const [, runSave] = useMutation(SaveNeedsDetailsDraftMutation);
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const router = useRouter();
+  const navigate = useNavigate();
   // A ref: a new router object must not re-run the leave-the-page effect.
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -120,8 +145,8 @@ export function NeedsDetailsScreen({
   const [openId, setOpenId] = useState<string | null>(null);
   // H5-3: a `Which one?` row opens MC-whichone-sheet over the list.
   const [whichId, setWhichId] = useState<string | null>(null);
-  // H5-3: a failed row reopens as Capture-Place `resume-failed`.
-  const [failedId, setFailedId] = useState<string | null>(null);
+  // F-4 (W1-4): a `What is it?` row asks only the kind first.
+  const [kindId, setKindId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(endCursor);
@@ -132,7 +157,7 @@ export function NeedsDetailsScreen({
 
   const openRow = rows.find((row) => row.draft.id === openId) ?? null;
   const whichRow = rows.find((row) => row.draft.id === whichId) ?? null;
-  const failedRow = rows.find((row) => row.draft.id === failedId) ?? null;
+  const kindRow = rows.find((row) => row.draft.id === kindId) ?? null;
 
   // Reads in flight on this device: listed after the rest, and gone once
   // they settle (a settled read is a draft the server lists after refresh).
@@ -336,6 +361,68 @@ export function NeedsDetailsScreen({
     setAside(row, null, "Draft deleted");
   };
 
+  /**
+   * F-4 / C-1: the kind picked in `What is it?`. It is written at once
+   * (`saveDraft` with `itemType`, which ends `UNKNOWN_KIND`), so Add files it
+   * as that kind; then the draft sheet asks what is left.
+   */
+  const pickKind = async (row: Row, kind: ApiItemType) => {
+    setKindId(null);
+    setError(null);
+    const plan = finishPlan({ ...row.draft, itemType: kind }, {});
+    setSaving(true);
+    const result = await runSave({
+      input: { onboardingId: row.draft.id, ...plan.save, itemType: kind },
+    });
+    setSaving(false);
+    const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
+    if (!saved.ok) {
+      feedback("refuse");
+      notify(
+        saved.error.code === "TRANSPORT"
+          ? "Not saved. Offline · changes wait."
+          : "Not saved. Try again.",
+        { tone: "error" },
+      );
+      return;
+    }
+    const node = saved.data;
+    const updated = rowWith(
+      {
+        id: node.id,
+        itemType: node.itemType,
+        cellarId: node.cellarId ?? null,
+        displayName: node.displayName ?? null,
+        displayMaker: node.displayMaker ?? null,
+        draftFields: node.draftFields,
+        confirmedFields: node.confirmedFields,
+        vintageAnswer: node.vintageAnswer,
+        imageId: node.imageId ?? null,
+        reason: node.toFinishReason ?? "UNFINISHED",
+        updatedAt: row.draft.updatedAt ?? null,
+      },
+      row.imageUrl,
+    );
+    setRows((current) =>
+      current.map((r) => (r.draft.id === row.draft.id ? updated : r)),
+    );
+    setOpenId(row.draft.id);
+  };
+
+  /**
+   * F-5 (W1-6): `Retake` goes back to the camera, into the draft's cellar,
+   * and the failed read leaves the list (Add-bottle `finVm`: the run is
+   * dropped). Only the owner's own draft is ever discarded (the server's
+   * check).
+   */
+  const retake = (row: Row) => {
+    feedback("press");
+    void runDiscard({ onboardingId: row.draft.id });
+    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+    setCount((n) => Math.max(0, n - 1));
+    navigate.push(cameraHref(row.draft.cellarId));
+  };
+
   const [morePage] = useQuery({
     query: NeedsDetailsQuery,
     variables: { cellarId: cellar?.id ?? null, first: 100, after },
@@ -390,13 +477,16 @@ export function NeedsDetailsScreen({
   };
 
   const parent = cellar === null ? "/" : `/cellars/${cellar.id}/items`;
-  const empty = rows.length === 0 && reading.length === 0;
+  const empty =
+    rows.length === 0 && reading.length === 0 && menuMatches.length === 0;
+  const asking = rows.filter((row) => row.kind !== "failed");
+  const failedRows = rows.filter((row) => row.kind === "failed");
 
   return (
     <Page data-slot="needs-details">
       <div className="flex flex-col gap-1">
         <AppBar title="To finish" parent={parent} />
-        {!failed && !empty && (
+        {!failed && !empty && count > 0 && (
           <p className="t-cap tabular m-0 text-ink-2">
             {countLine(count, reading.length)}
           </p>
@@ -437,35 +527,78 @@ export function NeedsDetailsScreen({
             aria-label="To finish"
             className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
           >
-            {rows.map((row) => (
-              <li
-                key={row.draft.id}
-                data-kind={row.kind}
-                className="relative flex items-stretch transition-colors before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden has-[[data-slot=draft-row]:active]:bg-raised has-[[data-slot=draft-row]:active]:before:hidden has-[[data-slot=draft-row]:active]:[&+li]:before:hidden"
-              >
-                <RowBody
-                  row={row}
-                  now={now}
-                  onOpen={() => {
-                    feedback("press");
-                    setError(null);
-                    if (row.kind === "which") setWhichId(row.draft.id);
-                    else if (row.kind === "failed") setFailedId(row.draft.id);
-                    else setOpenId(row.draft.id);
-                  }}
-                />
-                {row.kind === "new" && row.verb === "Add new" && (
-                  <button
-                    type="button"
-                    data-slot="draft-verb"
-                    onClick={() => add(row, {})}
-                    className={VERB}
+            {[...asking, null, ...failedRows].map((row) =>
+              row === null ? (
+                menuMatches.map((match) => (
+                  <li
+                    key={`scan-${match.menuScanId}`}
+                    data-kind="menu-matches"
+                    className={ROW_LI}
                   >
-                    Add new
-                  </button>
-                )}
-              </li>
-            ))}
+                    <Link
+                      href={menuMatchHref(match)}
+                      underline="none"
+                      data-slot="draft-row"
+                      aria-label={`${menuMatchTitle(match)}, Confirm`}
+                      onClick={() => feedback("press")}
+                      className={cn(ROW_BODY, "pr-3")}
+                    >
+                      <DraftThumb
+                        glyph={
+                          <MenuGlyph
+                            aria-hidden
+                            className="size-6 text-glyph"
+                          />
+                        }
+                        className="size-14 rounded-sm"
+                        sizes="56px"
+                      />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="t-body line-clamp-2 text-ink">
+                          {menuMatchTitle(match)}
+                        </span>
+                        <span
+                          data-slot="draft-status"
+                          className="t-cap font-semibold text-ink"
+                        >
+                          {statusLine("Menu", whenLabel(match.latestAt, now))}
+                        </span>
+                      </span>
+                      <span aria-hidden className={cn(VERB, "pr-0")}>
+                        Confirm
+                      </span>
+                    </Link>
+                  </li>
+                ))
+              ) : (
+                <li key={row.draft.id} data-kind={row.kind} className={ROW_LI}>
+                  <RowBody
+                    row={row}
+                    now={now}
+                    onOpen={() => {
+                      feedback("press");
+                      setError(null);
+                      if (row.kind === "which") setWhichId(row.draft.id);
+                      else if (row.kind === "failed") retake(row);
+                      else if (row.draft.reason === "UNKNOWN_KIND") {
+                        setKindId(row.draft.id);
+                      } else setOpenId(row.draft.id);
+                    }}
+                  />
+                  {row.kind === "new" && row.verb === "Add new" && (
+                    <button
+                      type="button"
+                      data-slot="draft-verb"
+                      aria-label={verbAria(row)}
+                      onClick={() => add(row, {})}
+                      className={VERB}
+                    >
+                      Add new
+                    </button>
+                  )}
+                </li>
+              ),
+            )}
             {reading.map((read) => (
               <li
                 key={read.id}
@@ -482,7 +615,9 @@ export function NeedsDetailsScreen({
                   <span className="t-body truncate text-ink">
                     Reading the label
                   </span>
-                  <span className="t-cap text-ink-2">Today</span>
+                  <span className="t-cap text-ink-2">
+                    {whenLabel(null, now)}
+                  </span>
                   <span
                     role="progressbar"
                     aria-label="Reading the label"
@@ -521,19 +656,15 @@ export function NeedsDetailsScreen({
         />
       )}
 
-      {failedRow !== null && (
-        <ResumeFailedSheet
+      {kindRow !== null && (
+        <KindSheet
           open
           onOpenChange={(open) => {
-            if (!open) setFailedId(null);
+            if (!open) setKindId(null);
           }}
-          draft={{
-            id: failedRow.draft.id,
-            itemType: failedRow.draft.itemType,
-            cellarId: failedRow.draft.cellarId,
-            imageId: failedRow.draft.imageId,
-          }}
-          imageUrl={failedRow.imageUrl}
+          {...(kindRow.imageUrl ? { photo: kindRow.imageUrl } : {})}
+          {...(kindRow.fields.name ? { name: kindRow.fields.name } : {})}
+          onPick={(kind) => void pickKind(kindRow, kind)}
         />
       )}
 
@@ -571,7 +702,7 @@ function RowBody({
   onOpen,
 }: {
   row: Row;
-  now: number;
+  now: number | null;
   onOpen: () => void;
 }) {
   const failed = row.kind === "failed";
@@ -607,7 +738,7 @@ function RowBody({
           )}
         >
           {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
-          {row.status} · {whenLabel(row.draft.updatedAt, now)}
+          {statusLine(row.status, whenLabel(row.draft.updatedAt, now))}
         </span>
       </span>
       {verbInBody && (
@@ -618,43 +749,15 @@ function RowBody({
     </>
   );
   const className = cn(ROW_BODY, verbInBody && "pr-3");
-  if (failed) {
-    // Capture-Place `resume-failed`: the row reopens the failed read as a
-    // sheet (Try again, Type it), a sheet row with `aria-haspopup`.
-    return (
-      <button
-        type="button"
-        data-slot="draft-row"
-        aria-haspopup="dialog"
-        aria-label={`${row.verb}, ${row.title}`}
-        onClick={onOpen}
-        className={className}
-      >
-        {content}
-      </button>
-    );
-  }
-  if (row.kind !== "which" && row.draft.reason === "UNKNOWN_KIND") {
-    // A read that named no kind goes to the capture sheet (`What is it?`):
-    // the draft sheet could only land it as the kind it was started with
-    // (no surprise actions). `Which one?` opens MC-whichone-sheet (H5-3).
-    return (
-      <Link
-        href={resumeHref(row)}
-        underline="none"
-        data-slot="draft-row"
-        onClick={() => feedback("press")}
-        className={className}
-      >
-        {content}
-      </Link>
-    );
-  }
+  // W1-9 (FR-11): one name per row, in the board's words. Every row opens a
+  // sheet (the kind ask, the draft, Which one?) except Retake, which goes to
+  // the camera.
   return (
     <button
       type="button"
       data-slot="draft-row"
-      aria-haspopup="dialog"
+      aria-haspopup={failed ? undefined : "dialog"}
+      aria-label={rowAria(row)}
       onClick={onOpen}
       className={className}
     >
