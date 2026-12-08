@@ -65,7 +65,11 @@ export type MapInViewInput = {
 
 /**
  * A `places` point feature's properties. `band` is the viewer's own best band
- * (0–5) across the tier lists they created; `mine` is a place the viewer
+ * (0–5) across the tier lists they created, or the band on the list a
+ * one-list `tierListIds` filter names when that list is the viewer's own.
+ * `rank` is the place's 1-based rank (band desc, then position) on that same
+ * list, else on the viewer's biggest place list holding it (O-2, L32); both
+ * are absent for a place on none of the viewer's lists. `mine` is a place the viewer
  * created. `reviewStatus` is `approved` except on the viewer's own places
  * under review, which are always points, never folded into a cluster. A null
  * property is absent from the feature (MVT has no null).
@@ -75,6 +79,7 @@ export type PlacePointProps = {
   readonly name: string;
   readonly kind?: string;
   readonly band?: number;
+  readonly rank?: number;
   readonly rating?: number;
   readonly ratingCount: number;
   readonly photoId?: string;
@@ -82,10 +87,19 @@ export type PlacePointProps = {
   readonly reviewStatus: string;
 };
 
-/** A `clusters` feature's properties. `id` is unique across tiles. */
+/**
+ * A `clusters` feature's properties. `id` is unique across tiles. `name` is
+ * the cluster's best place (the Map board's rule 4): the viewer's best band,
+ * then best rank, then rating. `band` is the best band among the places it
+ * holds and `rank` that best place's rank, both absent when none of them is
+ * on the viewer's lists.
+ */
 export type ClusterProps = {
   readonly id: string;
   readonly count: number;
+  readonly name: string;
+  readonly band?: number;
+  readonly rank?: number;
 };
 
 /* -------------------------------------------------------------------------- */
