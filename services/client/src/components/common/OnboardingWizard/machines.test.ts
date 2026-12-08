@@ -55,6 +55,8 @@ const run = ({
   resumePhoto = undefined as string | undefined,
   draftCellarId = undefined as string | undefined,
   readAs = undefined as ApiItemType | undefined,
+  candidateCount = undefined as number | undefined,
+  unknownKind = undefined as boolean | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -103,6 +105,8 @@ const run = ({
               : { frontLabelFileId: storedFrontLabel }),
             ...(draftCellarId === undefined ? {} : { draftCellarId }),
             ...(readAs === undefined ? {} : { itemType: readAs }),
+            ...(candidateCount === undefined ? {} : { candidateCount }),
+            ...(unknownKind === undefined ? {} : { unknownKind }),
           };
         },
       ),
@@ -173,6 +177,51 @@ const settled = (actor: ReturnType<typeof run>["actor"]) =>
       s.matches("form") ||
       ["quickReview", "finalPrompt", "addFailed"].includes(String(s.value)),
   );
+
+describe("the read sorts before anything is looked up (RA-2, MC-whichone)", () => {
+  const sorted = (actor: ReturnType<typeof run>["actor"]) =>
+    waitFor(
+      actor,
+      (s) =>
+        [
+          "asked",
+          "askedKind",
+          "unreadable",
+          "matching",
+          "quickReview",
+        ].includes(String(s.value)) || s.matches("form"),
+    );
+
+  test("two or more look-alikes ask Which one?, at any confidence", async () => {
+    const { actor, searched } = run({ candidateCount: 2, confidence: 0.2 });
+    assert.equal(String((await sorted(actor)).value), "asked");
+    assert.equal(searched.length, 0);
+  });
+
+  test("one candidate is no ask: the read goes on to matching", async () => {
+    const { actor } = run({ candidateCount: 1 });
+    const state = await settled(actor);
+    assert.notEqual(String(state.value), "asked");
+  });
+
+  test("None of these turns the ask into the form", async () => {
+    const { actor } = run({ candidateCount: 3 });
+    await sorted(actor);
+    actor.send({ type: "NONE_OF_THESE" });
+    assert.ok(actor.getSnapshot().matches("form"));
+  });
+
+  test("a camera shot that named no kind asks What is it?", async () => {
+    const { actor } = run({ unknownKind: true });
+    assert.equal(String((await sorted(actor)).value), "askedKind");
+  });
+
+  test("a resumed draft with no kind is never asked again here", async () => {
+    const { actor } = run({ unknownKind: true, resumeId: "draft-1" });
+    const state = await settled(actor);
+    assert.notEqual(String(state.value), "askedKind");
+  });
+});
 
 describe("the kind follows the shot (F-227)", () => {
   test("a read that moved to the label's kind goes on as that kind", async () => {

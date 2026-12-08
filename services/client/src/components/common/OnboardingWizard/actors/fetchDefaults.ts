@@ -13,6 +13,28 @@ import { OnboardingStartMutation } from "../queries";
 import type { DefaultValuesResult, FetchDefaultsInput } from "./types";
 
 /**
+ * Whether the read left anything in `defaults` (a non-empty object, or its
+ * JSON): a read that named no kind but found nothing at all is a failed
+ * photo, not `What is it?`.
+ */
+export const hasRead = (defaults: unknown): boolean => {
+  let value = defaults;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return false;
+    }
+  }
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length > 0
+  );
+};
+
+/**
  * The six `82450ad1:src/components/{type}/actors/fetchDefaults.ts`, as one:
  * `{type}_defaults(hint)` → `startItemOnboarding`.
  *
@@ -129,6 +151,11 @@ export const readDefaults = async (
     ...(draftCellarId === null ? {} : { draftCellarId }),
     itemOnboardingId: onboarding.id,
     confidence: onboarding.confidence ?? 0,
+    candidateCount: result.data.candidates?.edges.length ?? 0,
+    // A read happened (it named something) and gave no kind (ADD-43).
+    ...(sent && detected === null && hasRead(onboarding.defaults)
+      ? { unknownKind: true }
+      : {}),
     // A resumed draft sends no ids; the session remembers what it read.
     labelSent:
       sent ||
