@@ -241,13 +241,24 @@ export function NewPlaceSheet({
               Full form
             </Link>
           </Button>
+          {/* PLC-59 (B1, RA-4), one form with Places-Place create: dim
+              (`aria-disabled`) until a name and a kind are set — a tap then
+              says what is missing; busy at full strength, and a second tap
+              while it saves does nothing. */}
           <Button
             className="flex-1"
-            onClick={() => void submit()}
-            disabled={saving || pinned === null}
+            onClick={() => {
+              if (!saving) void submit();
+            }}
+            disabled={pinned === null}
+            aria-disabled={
+              (!saving && (name.trim() === "" || category === null)) ||
+              undefined
+            }
+            aria-busy={saving || undefined}
           >
             {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            {hasPhoto ? "Add place and scan" : "Add place"}
+            {saving ? "Adding" : hasPhoto ? "Add place and scan" : "Add place"}
           </Button>
         </div>
       }
