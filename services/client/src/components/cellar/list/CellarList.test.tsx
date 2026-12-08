@@ -29,7 +29,16 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { CellarList } = await import("./CellarList");
+// H5-151: the pane's menu, stubbed to show the cellar it was handed.
+mock.module("@/components/item/ItemPane", () => ({
+  ItemPane: () => null,
+  ItemPaneMenu: (props: { cellarId?: string | null }) => (
+    <span data-slot="pane-menu" data-cellar={props.cellarId ?? "none"} />
+  ),
+  useItemPaneSource: () => ({}),
+}));
+
+const { BottlePane, CellarList } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -205,6 +214,21 @@ describe("nouns", () => {
     );
     assert.match(textOf(html), /24 bags/);
     assert.doesNotMatch(textOf(html), /items/);
+  });
+});
+
+describe("the desktop pane", () => {
+  test("H5-151: its menu gets the shelf's cellar, so add opens on it", () => {
+    const html = render(
+      <BottlePane
+        bottle={bottle({})}
+        cellarId="c1"
+        open
+        onClose={() => {}}
+        onExpand={() => {}}
+      />,
+    );
+    assert.match(html, /data-slot="pane-menu" data-cellar="c1"/);
   });
 });
 

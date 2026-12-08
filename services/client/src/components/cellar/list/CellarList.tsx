@@ -156,7 +156,7 @@ const splitByMatch = (sections: ListSection[]): ListSection[] =>
  * The desktop pane for one bottle (MC-panes). It reads the item itself and
  * hands the read to both the pane's body and its glass `⋯` (H-115).
  */
-function BottlePane({
+export function BottlePane({
   bottle,
   cellarId,
   open,
@@ -196,7 +196,8 @@ function BottlePane({
       onPrevious={onPrevious}
       onNext={onNext}
       onExpand={onExpand}
-      more={<ItemPaneMenu source={source} />}
+      // H5-151: the menu's add opens on the cellar the pane opened from.
+      more={<ItemPaneMenu source={source} cellarId={cellarId} />}
     >
       <ItemPane
         itemId={bottle.itemId}
@@ -652,7 +653,7 @@ export function CellarList({
                 <Link
                   href={makerHit.href}
                   data-slot="cellar-search-maker"
-                  className="flex min-h-14 items-center gap-3 rounded-md bg-raised px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                  className="flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
                 >
                   <Factory aria-hidden className="size-5 shrink-0 text-ink-2" />
                   <span className="flex min-w-0 flex-1 flex-col">

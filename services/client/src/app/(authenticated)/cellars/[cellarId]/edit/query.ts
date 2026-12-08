@@ -56,7 +56,8 @@ export const CellarEditQuery = graphql(
  * It lives with the cellar's other route reads, which `documents.test.ts`
  * validates against the schema.
  */
-export const CellarOpenCountQuery = graphql(`
+export const CellarOpenCountQuery = graphql(
+  `
   query CellarOpenCount($cellarId: ID!) {
     cellar(id: $cellarId) {
       __typename
@@ -66,6 +67,9 @@ export const CellarOpenCountQuery = graphql(`
           bottleCount
         }
       }
+      ...ActorErrorFields
     }
   }
-`);
+`,
+  [ActorErrorFieldsFragment],
+);
