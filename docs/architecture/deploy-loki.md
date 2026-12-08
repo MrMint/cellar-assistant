@@ -1348,6 +1348,14 @@ manifest, every retention flag passed through `LOKI_EXTRA_ARGS`,
 are still read by the image's run scripts. 0.41.2 was skipped as younger
 than the 24 h release-age floor.
 
+The 0.42.0 bump (2026-12-07) ran it again. Upstream `prometheus.yaml` (the same
+sha256) and every `run-*.sh`, `run-grafana.sh` included, are byte-identical to
+0.41.1's, and so is the Grafana provisioning tree. Every Loki and Prometheus
+retention flag is still in its server's `-help`. Tempo stays at 3.1.1. The one
+upstream change is to `tempo-config.yaml`, which this repo does not override: it
+adds a `query_frontend` end cutoff and `blocklist_poll: 5s`, so that imported
+traces show up in search sooner.
+
 Everything below was measured on 2026-09-27 against the previous pin,
 `0.32.1` (Grafana 13.2.0, Loki 3.7.7, Prometheus 3.14.0), in two places:
 the shared `cellar-stack` lane (compose files as committed in `cc489371`,
