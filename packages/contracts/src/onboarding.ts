@@ -407,6 +407,16 @@ export type ItemOnboardingActorInterface = {
    */
   closeAsMatched(ctx: Ctx): Promise<ItemOnboardingDto>;
   /**
+   * F-209: Undo on a finished To finish row. A `CONFIRMED` or `MATCHED`
+   * session goes back to `NEEDS_DETAILS`, so it lists on To finish again with
+   * everything its draft held. The caller takes the bottle out first
+   * (`CellarActor.removeItem`); a `CONFIRMED` session's next `confirm` mints a
+   * new item id ({@link FINISHES_UNDONE_KEY}), so finishing it again creates
+   * the item from the fields as they then stand. Owner only. Idempotent on a
+   * `NEEDS_DETAILS` row; any other status is a `ConflictError`.
+   */
+  reopenDraft(ctx: Ctx): Promise<ItemOnboardingDto>;
+  /**
    * X19: read the session's label photographs again, for the item it created.
    * The item's creator only, and only from the onboarding that item records.
    * Not idempotent by design — asking again is the point — and not stored.
@@ -510,6 +520,8 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     confirm: { modelBacked: true },
     // One status write; no model, no outbox.
     closeAsMatched: {},
+    // One status write; no model, no outbox (F-209).
+    reopenDraft: {},
     // One status write; no model, no outbox (H-133).
     discardDraft: {},
     // One select, signed in process (H-133).

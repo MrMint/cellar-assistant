@@ -58,10 +58,28 @@ export const chosenItemTypeOf = (defaults: unknown): ItemType | null => {
   return typeof value === "string" && isItemType(value) ? value : null;
 };
 
+/**
+ * F-209: how many times this session's finish was undone (`reopenDraft`), kept
+ * in `item_onboardings.defaults` under this reserved key. `confirm` mints the
+ * item id from it, so a draft finished, undone and finished again creates its
+ * own item from the fields as they now stand, instead of a no-op `create` of
+ * the first one. Not part of the read, like the keys above.
+ */
+export const FINISHES_UNDONE_KEY = "finishesUndone";
+
+/** How many finishes of this session were undone (F-209); 0 when none. */
+export const finishesUndoneOf = (defaults: unknown): number => {
+  const value = parsedObject(defaults)?.[FINISHES_UNDONE_KEY];
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
+    : 0;
+};
+
 /** The keys in `defaults` that are not the read's own proposal. */
 const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   CATALOG_CANDIDATES_KEY,
   CHOSEN_ITEM_TYPE_KEY,
+  FINISHES_UNDONE_KEY,
 ];
 
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */

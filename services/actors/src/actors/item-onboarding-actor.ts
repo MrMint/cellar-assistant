@@ -110,7 +110,9 @@ import {
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
   draftImageBatchActorId,
+  FINISHES_UNDONE_KEY,
   ForbiddenError,
+  finishesUndoneOf,
   ITEM_ATTRIBUTE_KEY,
   ITEM_TYPE_SPECS,
   ITEM_TYPES,
@@ -1099,8 +1101,14 @@ export class ItemOnboardingActor
       throw new ValidationError("item name must not be blank");
     }
 
+    // F-209: a finish undone (`reopenDraft`) left its item behind, and
+    // `ItemActor.create` is a no-op on an id it already holds; each undone
+    // finish moves the derived ids on, so finishing again creates the item
+    // from the fields as they now stand. Still a pure function of the row.
+    const undone = finishesUndoneOf(aggregate.row.defaults);
+    const generation = undone === 0 ? "" : `:${undone}`;
     const itemId = requireUuid(
-      input.itemId ?? derivedUuid(this.key, "item"),
+      input.itemId ?? derivedUuid(this.key, `item${generation}`),
       "itemId",
     );
     const item: ItemRef = { type: itemType, id: itemId };
@@ -1119,7 +1127,7 @@ export class ItemOnboardingActor
         ? null
         : requireUuid(
             input.cellarItemId ??
-              derivedUuid(this.key, `cellar-item:${cellarId}`),
+              derivedUuid(this.key, `cellar-item:${cellarId}${generation}`),
             "cellarItemId",
           );
 
@@ -1297,6 +1305,49 @@ export class ItemOnboardingActor
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
   }
+
+  /**
+   * F-209: Undo on a finished To finish row (contract doc). The bottle is the
+   * caller's to take out first; this puts the session back to `NEEDS_DETAILS`
+   * with its read, draft fields, kind and cellar untouched, so it lists on To
+   * finish again as it was. A `CONFIRMED` session's item stays (nothing
+   * deletes items), so the undone count moves `confirm`'s derived ids on.
+   */
+  async reopenDraft(ctx: Ctx): Promise<ItemOnboardingDto> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    const { row } = aggregate;
+    if (row.status === "NEEDS_DETAILS") return onboardingRowToDto(row);
+    if (row.status !== "CONFIRMED" && row.status !== "MATCHED") {
+      throw new ConflictError(
+        `onboarding ${this.key} is not finished (${row.status}): there is nothing to undo`,
+      );
+    }
+    const stored =
+      typeof row.defaults === "object" &&
+      row.defaults !== null &&
+      !Array.isArray(row.defaults)
+        ? (row.defaults as Record<string, unknown>)
+        : {};
+    const defaults =
+      row.status === "CONFIRMED"
+        ? {
+            defaults: {
+              ...stored,
+              [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
+            },
+          }
+        : {};
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemOnboardings)
+        .set({ status: "NEEDS_DETAILS", ...defaults, updatedAt: new Date() })
+        .where(eq(itemOnboardings.id, this.key));
+    });
+    await this.reload();
+    return onboardingRowToDto(this.requireAggregate().row);
+  }
+
   /**
    * H-133 (F-65): the owner deletes a draft (contract doc). Owner only, as
    * absent for anyone else. A status write, not a row delete: an item row

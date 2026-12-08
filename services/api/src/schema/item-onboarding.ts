@@ -781,6 +781,26 @@ builder.mutationField("discardDraft", (t) =>
   }),
 );
 
+builder.mutationField("reopenDraft", (t) =>
+  t.field({
+    type: ItemOnboardingType,
+    description:
+      "F-209: Undo on a finished To finish row. Take the bottle out first " +
+      "(`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session " +
+      "back to `NEEDS_DETAILS` with its read and draft fields as they were, " +
+      "so it lists on `toFinish` again. Finishing it again creates a new item " +
+      "from the fields as they then stand. Yours alone: someone else's is a " +
+      "`NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a " +
+      "`ConflictError`.",
+    errors: {},
+    args: { onboardingId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context
+        .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
+        .reopenDraft(),
+  }),
+);
+
 const needsDetailsArgs = (cellarId: string | number | null | undefined) =>
   cellarId === undefined || cellarId === null
     ? {}

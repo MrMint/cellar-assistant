@@ -4702,6 +4702,11 @@ type Mutation {
   removeTierListItem(tierListId: ID!, tierListItemId: ID!): RemoveTierListItemResult!
 
   """
+  F-209: Undo on a finished To finish row. Take the bottle out first (`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session back to `NEEDS_DETAILS` with its read and draft fields as they were, so it lists on `toFinish` again. Finishing it again creates a new item from the fields as they then stand. Yours alone: someone else's is a `NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.
+  """
+  reopenDraft(onboardingId: ID!): ReopenDraftResult!
+
+  """
   orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, so the edit history's Undo names it (a swap of neighbours is otherwise ambiguous); it must be one of orderedIds.
   """
   reorderTierListBand(band: Int!, movedId: ID, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
@@ -7722,6 +7727,8 @@ type RemovedRecipeVote {
 type RemovedTierListItem {
   id: ID!
 }
+
+union ReopenDraftResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
 
 """
 One band's items after a reorder, renumbered to clean sequential positions. A band that lost a member to a cross-band move is renumbered too, in the same call, but is not itself returned here — read it back through `TierList.items` if you need to show it.

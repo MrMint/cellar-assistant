@@ -6085,6 +6085,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "reopenDraft",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "ReopenDraftResult" },
+            },
+          },
+          {
             name: "reorderTierListBand",
             type: {
               kind: "NON_NULL",
@@ -10636,6 +10643,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
         ],
         interfaces: [],
+      },
+      {
+        kind: "UNION",
+        name: "ReopenDraftResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "ItemOnboarding" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
       },
       {
         kind: "OBJECT",

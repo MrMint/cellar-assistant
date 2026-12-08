@@ -2161,6 +2161,106 @@ describe.skipIf(skip)("ItemOnboardingActor.discardDraft (H-133, F-65)", () => {
   });
 });
 
+describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
+  afterAll(closeTestDb);
+
+  const savedDraft = async (db: DbOrTx) => {
+    const owner = await seedUser(db);
+    await seedReferenceValues(db);
+    const cellarId = await seedCellar(db, owner);
+    const onboardingId = randomUUID();
+    const actor = await activate(newOnboardingActor(onboardingId, db));
+    const ctx = userCtx(owner, "r");
+    await actor.openDraft(ctx, { itemType: "WINE" });
+    await actor.saveDraft(ctx, {
+      cellarId,
+      fields: { name: "Demo Rioja", brandName: "Demo Maker" },
+      confirmedFields: [],
+      vintageAnswer: "UNANSWERED",
+    });
+    return { owner, cellarId, onboardingId, actor, ctx };
+  };
+  const rowOf = async (db: DbOrTx, id: string) =>
+    (
+      await db.execute<{ status: string; draft_fields: unknown }>(
+        sql`select status, draft_fields from public.item_onboardings where id = ${id}::uuid`,
+      )
+    ).rows[0];
+  const listed = async (db: DbOrTx, owner: string, ctx: Ctx) =>
+    (await activate(createActor(DraftsCollectionActor, owner, db))).toFinish(
+      ctx,
+      {},
+    );
+
+  it("an undone finish puts the draft back on To finish as it was, and finishing again makes the item from the new fields", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor, ctx } = await savedDraft(db);
+      const before = await rowOf(db, onboardingId);
+      // The client's finish: confirm with no cellar (it files the bottle).
+      const first = await actor.confirm(ctx, {
+        name: "Demo Rioja",
+        cellarId: null,
+        attributes: { vintage: null, style: "RED" },
+      });
+      await drain(db);
+      expect(await listed(db, owner, ctx)).toEqual([]);
+
+      const reopened = await actor.reopenDraft(ctx);
+      expect(reopened.status).toBe("NEEDS_DETAILS");
+      const after = await rowOf(db, onboardingId);
+      expect(after?.draft_fields).toEqual(before?.draft_fields);
+      const rows = await listed(db, owner, ctx);
+      expect(rows.map((row) => row.id)).toEqual([onboardingId]);
+      // Idempotent.
+      expect((await actor.reopenDraft(ctx)).status).toBe("NEEDS_DETAILS");
+
+      const second = await actor.confirm(ctx, {
+        name: "Demo Rioja Reserva",
+        cellarId: null,
+        attributes: { vintage: null, style: "RED" },
+      });
+      expect(second.item.id).not.toBe(first.item.id);
+      await drain(db);
+      const names = (
+        await db.execute<{ name: string }>(
+          sql`select name from public.wines where id = ${second.item.id}::uuid`,
+        )
+      ).rows.map((row) => row.name);
+      expect(names).toEqual(["Demo Rioja Reserva"]);
+      // A retry of the second finish names the same item.
+      expect((await actor.confirm(ctx, { name: "x" } as never)).item.id).toBe(
+        second.item.id,
+      );
+    });
+  });
+
+  it("reopens a +1 of a catalogue item (MATCHED) too", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor, ctx } = await savedDraft(db);
+      await actor.closeAsMatched(ctx);
+      expect((await actor.reopenDraft(ctx)).status).toBe("NEEDS_DETAILS");
+      expect((await listed(db, owner, ctx)).map((row) => row.id)).toEqual([
+        onboardingId,
+      ]);
+    });
+  });
+
+  it("refuses a stranger as absent, and a session that was never finished", async () => {
+    await withOnboardingDb(async (db) => {
+      const { onboardingId, actor, ctx } = await savedDraft(db);
+      await actor.discardDraft(ctx);
+      await expect(actor.reopenDraft(ctx)).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      const stranger = await seedUser(db);
+      await expect(
+        actor.reopenDraft(userCtx(stranger, "r")),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect((await rowOf(db, onboardingId))?.status).toBe("DISCARDED");
+    });
+  });
+});
+
 describe.skipIf(skip)(
   "ItemOnboardingActor.draftImageUrls (H-133, F-71)",
   () => {
