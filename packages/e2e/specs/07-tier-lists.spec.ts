@@ -134,9 +134,7 @@ test("adds entries to it", async ({ api, primary }) => {
         /query TierListItemPicker\b/.test(response.request().postData() ?? ""),
       { timeout: 25_000 },
     );
-    await dialog
-      .getByPlaceholder("Search wines by name or description")
-      .fill(item.name);
+    await dialog.getByPlaceholder("Search wines").fill(item.name);
     await searched;
     // Lexical retrieval (N08) brings back every "E2 Wine …" for any one of
     // their names, so pick the row that *is* this item, not the first row.
