@@ -410,6 +410,128 @@ export async function seedDiscoverLists(email: string): Promise<number> {
   return DISCOVER_LISTS.length;
 }
 
+/* ── A friend's picks for Try this next (H5-195, F-193) ─────────────────────────────── */
+
+/**
+ * Insights' "Try this next" offers what a friend ranked in their top two bands
+ * (`FRIEND_PICK_MIN_BAND`) on a list `me` may see, among places `me` hasn't visited, rated or
+ * logged a drink at (tier-list-suggestions `untriedBy`). `full` had none: "Every place" holds
+ * every approved place, all visited. So these are new, invented places a friend made, approved,
+ * on the friend's FRIENDS list, and never touched by `me`.
+ */
+export const FRIEND_PICKS = {
+  by: "maya.chen@demo.test",
+  list: "Maya's Madison picks",
+  places: [
+    {
+      key: "place:friend-pick:lantern-row",
+      name: "Lantern Row Cocktail Bar",
+      categories: ["cocktail_bar"],
+      street: "118 King St",
+      postcode: "53703",
+      lat: 43.0749,
+      lng: -89.3816,
+      band: 5,
+    },
+    {
+      key: "place:friend-pick:prairie-smoke",
+      name: "Prairie Smoke Taproom",
+      categories: ["brewery", "taproom"],
+      street: "2210 Atwood Ave",
+      postcode: "53704",
+      lat: 43.0921,
+      lng: -89.3502,
+      band: 5,
+    },
+    {
+      key: "place:friend-pick:foxglove",
+      name: "Foxglove Coffee Works",
+      categories: ["coffee_shop"],
+      street: "1406 Regent St",
+      postcode: "53711",
+      lat: 43.0681,
+      lng: -89.4092,
+      band: 4,
+    },
+  ],
+} as const;
+
+const CREATE_FRIEND_PLACE = gql`
+  mutation FixtureCreateFriendPick($input: CreatePlaceInput!) {
+    createPlace(input: $input) {
+      __typename
+      ... on CreatePlacePayload { place { id } }
+      ... on Error { message }
+    }
+  }
+`;
+
+/** H5-195: FRIEND_PICKS made (once), approved and ranked by the friend; throws if `me` touched one. */
+export async function seedFriendPicks(email: string): Promise<string[]> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const p = FRIEND_PICKS;
+  const owner = await userIdFor(p.by, "run `bun run dev:seed` first");
+  const friend = await one<{ n: number }>(sql`
+    select count(*)::int n from friends
+     where (user_id = ${me}::uuid and friend_id = ${owner}::uuid)
+        or (user_id = ${owner}::uuid and friend_id = ${me}::uuid)
+  `);
+  if ((friend?.n ?? 0) === 0)
+    throw new Error(`${p.by} is not ${email}'s friend: no friend's picks`);
+  const listId = fixtureId(`friend-picks:${p.list}`);
+  await db().execute(sql`
+    insert into tier_lists (id, name, created_by_id, privacy, list_type)
+    values (${listId}::uuid, ${p.list}, ${owner}::uuid, 'FRIENDS', 'place')
+    on conflict (id) do nothing
+  `);
+  for (const [n, place] of p.places.entries()) {
+    const id = fixtureId(place.key);
+    if (!(await exists(sql`select 1 from places where id = ${id}::uuid`)))
+      await run(
+        p.by,
+        CREATE_FRIEND_PLACE,
+        {
+          input: {
+            placeId: id,
+            name: place.name,
+            categories: place.categories,
+            location: { lat: place.lat, lng: place.lng },
+            streetAddress: place.street,
+            locality: "Madison",
+            region: "WI",
+            postcode: place.postcode,
+            countryCode: "US",
+          },
+        },
+        "CreatePlacePayload",
+      );
+    await db().execute(sql`
+      update places
+         set review_status = 'approved', reviewed_at = coalesce(reviewed_at, now()), updated_at = now()
+       where id = ${id}::uuid and review_status is distinct from 'approved'
+    `);
+    const touched = await exists(sql`
+      select 1 from user_place_interactions
+       where place_id = ${id}::uuid and user_id = ${me}::uuid
+         and (is_visited or rating is not null)
+      union all
+      select 1 from check_ins where place_id = ${id}::uuid and user_id = ${me}::uuid
+      union all
+      select 1 from tier_list_items i join tier_lists l on l.id = i.tier_list_id
+       where i.place_id = ${id}::uuid and l.created_by_id = ${me}::uuid
+    `);
+    if (touched)
+      throw new Error(`${email} has been to or ranked ${place.name}`);
+    await db().execute(sql`
+      insert into tier_list_items (id, tier_list_id, band, position, place_id)
+      values (${fixtureId(`friend-picks:${place.key}`)}::uuid, ${listId}::uuid,
+        ${place.band}, ${p.places.slice(0, n).filter((q) => q.band === place.band).length}, ${id}::uuid)
+      on conflict (id) do nothing
+    `);
+  }
+  return p.places.map((place) => place.name);
+}
+
 /* ── Ready insights (H5-74) ─────────────────────────────────────────────────────────── */
 
 /** The insights panel's payload (tier-list adapter `aiInsightsFromJson`); every heading shows. */
@@ -424,13 +546,20 @@ export const READY_INSIGHTS = {
   recommendation: "Try a natural-wine bar with a by-the-glass list.",
 } as const;
 
+/**
+ * H5-194 / F-192: when the READY insights were written. A fixed moment before the fixture clock
+ * (2026-12-02T18:00 local) and the Tier-list board's byline (`generatedAt: '2026-11-30'`), at
+ * midday across US zones, so the byline reads the same day on every apply.
+ */
+export const READY_INSIGHTS_AT = "2026-11-30T18:00:00.000Z";
+
 /** H5-74: READY insights on `me`'s PHOTO_LIST, so no AI call is needed to show them. */
 export async function seedReadyInsights(email: string): Promise<string> {
   const me = await userIdFor(email, "run `bun run dev:seed` first");
   const done = await db().execute<{ id: string }>(sql`
     update tier_lists
-       set ai_insights = ${JSON.stringify({ ...READY_INSIGHTS, generatedAt: new Date().toISOString() })}::jsonb,
-           insights_generated_at = now(), insights_requested_at = null,
+       set ai_insights = ${JSON.stringify({ ...READY_INSIGHTS, generatedAt: READY_INSIGHTS_AT })}::jsonb,
+           insights_generated_at = ${READY_INSIGHTS_AT}::timestamptz, insights_requested_at = null,
            insights_failure = null, insights_failed_at = null, insights_retry_at = null
      where created_by_id = ${me}::uuid and name = ${PHOTO_LIST}
      returning id
