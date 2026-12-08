@@ -21,15 +21,24 @@ import type {
   ModelReserveInput,
   ModelSettleInput,
 } from "../../actors/budget-actor.ts";
+import { DECISION_SEAM_NAMES } from "../../actors/budget-actor.ts";
 import type { ModelBudget, SeamModels } from "./budget.ts";
 import {
+  DECISION_IMAGE_TOKENS,
   EMBEDDING_IMAGE_TEXT_TOKENS,
+  estimateDecisionTokens,
   estimateImageTokens,
   estimateTextTokens,
   measuredTokens,
+  meteredDeciderFor,
   meteredProviderFor,
   OUTPUT_TOKEN_ESTIMATES,
 } from "./budget.ts";
+import type {
+  Decider,
+  DecisionRequest,
+  DecisionResponse,
+} from "./decider-types.ts";
 import { noModelResponse } from "./no-response.ts";
 import type { AIProvider, GenerateContentResponse } from "./types.ts";
 
@@ -619,6 +628,185 @@ describe("D17: a call that got no model response gives its reservation back", ()
       expect(warn).toHaveBeenCalled();
     } finally {
       warn.mockRestore();
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The metered decider (decisions build A.3)                                  */
+/* -------------------------------------------------------------------------- */
+
+describe("meteredDeciderFor", () => {
+  const ANSWERED: DecisionResponse = {
+    answers: {
+      is_wine: { type: "noul", value: true, probability: 0.9, confidence: 0.9 },
+    },
+    inputTokens: 321,
+    model: "gemini-decision-1",
+  };
+
+  const fakeDecider = (
+    behaviour: () => Promise<DecisionResponse> = async () => ANSWERED,
+  ): { decider: Decider; calls: DecisionRequest[] } => {
+    const calls: DecisionRequest[] = [];
+    return {
+      calls,
+      decider: {
+        name: "gemini-decisions",
+        decide: async (request) => {
+          calls.push(request);
+          return behaviour();
+        },
+      },
+    };
+  };
+
+  const REQUEST: DecisionRequest = {
+    input: [
+      { kind: "text", text: "x".repeat(30) },
+      {
+        kind: "image",
+        bytes: new Uint8Array([1]),
+        mimeType: "image/jpeg",
+        resolution: "medium",
+      },
+      {
+        kind: "image",
+        bytes: new Uint8Array([1]),
+        mimeType: "image/jpeg",
+        resolution: "high",
+      },
+    ],
+    questions: {
+      a: { type: "noul", instructions: "q", whenTrue: "t", whenFalse: "f" },
+      b: {
+        type: "choice",
+        instructions: "q",
+        options: { X: "x", Y: "y" },
+      },
+    },
+  };
+
+  it("reserves once per call, however many questions, at text plus per-image tokens and no output", async () => {
+    const rec = recorder();
+    const { decider } = fakeDecider();
+    await meteredDeciderFor(decider, "label_decision", {
+      budget: rec.budget,
+      entityType: "item_onboarding",
+    })(ctx).decide(REQUEST);
+
+    expect(rec.reserved).toHaveLength(1);
+    const [reserved] = rec.reserved;
+    expect(reserved).toMatchObject({
+      seam: "label_decision",
+      provider: "gemini-decisions",
+      model: "gemini-decision-1",
+      outputTokens: 0,
+      entityType: "item_onboarding",
+      metadata: { requestId: "r-1", questions: 2, images: 2 },
+    });
+    expect(reserved?.inputTokens).toBe(estimateDecisionTokens(REQUEST));
+    expect(estimateDecisionTokens(REQUEST)).toBeGreaterThanOrEqual(
+      Math.ceil(30 / 3) +
+        DECISION_IMAGE_TOKENS.medium +
+        DECISION_IMAGE_TOKENS.high,
+    );
+    expect(DECISION_IMAGE_TOKENS).toEqual({
+      low: 280,
+      medium: 560,
+      high: 1120,
+    });
+    expect(rec.ctxs[0]).toBe(ctx);
+  });
+
+  it("settles to the reported input tokens, with no output", async () => {
+    const rec = recorder();
+    const { decider } = fakeDecider();
+    await meteredDeciderFor(decider, "label_decision", { budget: rec.budget })(
+      ctx,
+    ).decide(REQUEST);
+    expect(rec.settled).toEqual([
+      {
+        usageId: "u-1",
+        seam: "label_decision",
+        provider: "gemini-decisions",
+        model: "gemini-decision-1",
+        inputTokens: 321,
+        outputTokens: 0,
+      },
+    ]);
+  });
+
+  it("leaves the estimate standing when the API reported no usage", async () => {
+    const rec = recorder();
+    const { decider } = fakeDecider(async () => ({
+      ...ANSWERED,
+      inputTokens: 0,
+    }));
+    await meteredDeciderFor(decider, "label_decision", { budget: rec.budget })(
+      ctx,
+    ).decide(REQUEST);
+    expect(rec.settled).toEqual([]);
+  });
+
+  it("an already-aborted call reserves nothing and calls nothing", async () => {
+    const rec = recorder();
+    const { decider, calls } = fakeDecider();
+    const error = await meteredDeciderFor(decider, "label_decision", {
+      budget: rec.budget,
+    })(ctx)
+      .decide({ ...REQUEST, signal: AbortSignal.abort() })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(rec.reserved).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("a refusal throws BudgetExceededError and calls nothing", async () => {
+    const rec = recorder({ allowed: false, usageId: null });
+    const { decider, calls } = fakeDecider();
+    await expect(
+      meteredDeciderFor(decider, "label_decision", { budget: rec.budget })(
+        ctx,
+      ).decide(REQUEST),
+    ).rejects.toBeInstanceOf(BudgetExceededError);
+    expect(calls).toEqual([]);
+  });
+
+  it("releases on a throw that got no answer, settles nothing, and rethrows the call's error", async () => {
+    const rec = recorder();
+    const thrown = noModelResponse(new ConflictError("402"));
+    const { decider } = fakeDecider(async () => {
+      throw thrown;
+    });
+    const error = await meteredDeciderFor(decider, "label_decision", {
+      budget: rec.budget,
+    })(ctx)
+      .decide(REQUEST)
+      .catch((e: unknown) => e);
+    expect(error).toBe(thrown);
+    expect(rec.released).toEqual([{ usageId: "u-1", seam: "label_decision" }]);
+    expect(rec.settled).toEqual([]);
+  });
+
+  it("keeps the reservation for a throw after an answer may have run", async () => {
+    const rec = recorder();
+    const thrown = new ValidationError("malformed answer");
+    const { decider } = fakeDecider(async () => {
+      throw thrown;
+    });
+    await expect(
+      meteredDeciderFor(decider, "label_decision", { budget: rec.budget })(
+        ctx,
+      ).decide(REQUEST),
+    ).rejects.toBe(thrown);
+    expect(rec.released).toEqual([]);
+    expect(rec.settled).toEqual([]);
+  });
+
+  it("prices every decision seam's output at zero", () => {
+    for (const seam of DECISION_SEAM_NAMES) {
+      expect(OUTPUT_TOKEN_ESTIMATES[seam], seam).toBe(0);
     }
   });
 });

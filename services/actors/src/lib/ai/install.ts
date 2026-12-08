@@ -23,9 +23,13 @@
  * stop. `no-silent-fallback.test.ts` holds all three rows.
  */
 
-import type { ModelSeam } from "../../actors/budget-actor.ts";
+import { NO_AI_CAPABILITIES } from "@cellar-assistant/contracts";
+import type {
+  DecisionSeam,
+  GenerativeSeam,
+} from "../../actors/budget-actor.ts";
 import {
-  MODEL_SEAMS,
+  GENERATIVE_SEAMS,
   readModelBudgetPolicy,
 } from "../../actors/budget-actor.ts";
 import {
@@ -50,12 +54,20 @@ import type { ModelBudget, SeamModels } from "./budget.ts";
 import { meteredProviderFor } from "./budget.ts";
 import {
   capabilitiesForInstalledProvider,
+  decisionCapabilities,
   setAiCapabilities,
 } from "./capabilities.ts";
 import type { EmbeddingInputDialect, Env } from "./config.ts";
-import { readAIProviderConfig, selectProvider } from "./config.ts";
+import {
+  readAIProviderConfig,
+  readDeciderConfig,
+  selectProvider,
+} from "./config.ts";
+import type { Decider, MeteredDecider } from "./decider-types.ts";
+import { DECISION_IMPLS, installDeciders } from "./decision-install.ts";
 import { createAIProvider } from "./factory.ts";
 import { isGeminiEmbedding2 } from "./gemini.ts";
+import { createGeminiDecider } from "./gemini-decisions.ts";
 import type { ImageLoader } from "./images.ts";
 import { daprImageLoader } from "./images.ts";
 import { LLAMACPP_EMBEDDING_VARIANT } from "./openai-compatible.ts";
@@ -74,9 +86,15 @@ import {
 import type { AIProvider, ProviderFor } from "./types.ts";
 
 export type InstallResult =
-  | { readonly installed: false; readonly reason: string }
+  | {
+      readonly installed: false;
+      readonly reason: string;
+      /** Whether the decider is installed (`GOOGLE_AI_API_KEY`, L4). */
+      readonly decider?: boolean;
+    }
   | {
       readonly installed: true;
+      readonly decider?: boolean;
       readonly provider: string;
       readonly models: readonly string[];
     };
@@ -87,7 +105,15 @@ export type InstallOptions = {
   readonly loadImages?: ImageLoader;
   /** Injected by `install.test.ts`; production always gets the sidecar hop. */
   readonly budget?: ModelBudget;
+  /**
+   * Injected by tests in place of the Gemini decider. Only consulted when
+   * `GOOGLE_AI_API_KEY` is set: the key decides whether there is a decider.
+   */
+  readonly decider?: Decider;
 };
+
+/** What a builder's `decider` dependency is: one metered decider per seam. */
+export type DeciderFactory = (seam: DecisionSeam) => MeteredDecider;
 
 /**
  * One model seam, as installed: which kind of entity its spend is attributed
@@ -173,7 +199,7 @@ export const SEAMS = {
     install: (provider) =>
       setInsightsGenerator(providerInsightsGenerator(provider)),
   },
-} satisfies Record<ModelSeam, SeamSpec>;
+} satisfies Record<GenerativeSeam, SeamSpec>;
 
 /**
  * The identity `embedding_model` records for this provider and model.
@@ -234,6 +260,7 @@ export const installSeams = (
   models: SeamModels = modelsFor(provider),
   budget?: ModelBudget,
   embeddingInput: EmbeddingInputDialect = "openai",
+  decider: DeciderFactory | null = null,
 ): void => {
   // Not a seam, but installed with the embedder and from the same answer:
   // which embedding every vector this process writes is recorded as, and what
@@ -248,19 +275,25 @@ export const installSeams = (
   setAiCapabilities(
     capabilitiesForInstalledProvider({
       embeddingAcceptsImages: identity.acceptsImages,
+      deciderInstalled: decider !== null,
     }),
   );
-  for (const seam of MODEL_SEAMS) {
+  for (const seam of GENERATIVE_SEAMS) {
     const spec: SeamSpec = SEAMS[seam];
-    spec.install(
-      meteredProviderFor(provider, seam, models, {
-        ...(budget === undefined ? {} : { budget }),
-        ...(spec.entityType === undefined
-          ? {}
-          : { entityType: spec.entityType }),
-      }),
-      loadImages,
-    );
+    const metered = meteredProviderFor(provider, seam, models, {
+      ...(budget === undefined ? {} : { budget }),
+      ...(spec.entityType === undefined ? {} : { entityType: spec.entityType }),
+    });
+    // L5: a moved seam takes its decision-backed implementation when there is
+    // a decider and its builder offers one; otherwise today's generative one.
+    const moved = DECISION_IMPLS[seam];
+    if (
+      decider !== null &&
+      moved?.tryInstall({ decider, generative: metered, loadImages }) === true
+    ) {
+      continue;
+    }
+    spec.install(metered, loadImages);
   }
 };
 
@@ -292,10 +325,39 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
   // not: it must stop the boot. See `readModelBudgetPolicy`.
   readModelBudgetPolicy(env);
 
+  // L4/L18: the decider, from `GOOGLE_AI_API_KEY` alone and before the
+  // `AI_PROVIDER` early return — it does not depend on a generative provider.
+  // The key is never logged: the log line names the model, not the secret.
+  const deciderConfig = readDeciderConfig(env);
+  const decider =
+    deciderConfig === null
+      ? null
+      : (options.decider ?? createGeminiDecider(deciderConfig));
+  const deciderFor = installDeciders(decider, options.budget);
+  if (decider !== null) {
+    console.log("[ai] decider gemini-decision-1 installed (GOOGLE_AI_API_KEY)");
+  }
+
   // Throws on a value that is not one of the three — a typo is a
   // misconfiguration, not a request to run without a model.
   const selected = selectProvider(env);
   if (selected === null && options.provider === undefined) {
+    // L18: with no generative provider, a moved seam whose builder needs none
+    // still installs its decision-backed implementation; the rest stay
+    // unconfigured.
+    if (deciderFor !== null) {
+      for (const seam of GENERATIVE_SEAMS) {
+        DECISION_IMPLS[seam]?.tryInstall({
+          decider: deciderFor,
+          generative: null,
+          loadImages: options.loadImages ?? daprImageLoader,
+        });
+      }
+    }
+    setAiCapabilities({
+      ...NO_AI_CAPABILITIES,
+      ...decisionCapabilities(deciderFor !== null),
+    });
     const reason =
       "AI_PROVIDER is unset, so no AI provider is wired. Semantic search, " +
       "menu scanning, recipe photos, item onboarding, tier-list insights and " +
@@ -303,7 +365,7 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
       "AI_PROVIDER=ollama for a local model with no credentials — see " +
       "services/actors/README.md.";
     console.warn(`[ai] ${reason}`);
-    return { installed: false, reason };
+    return { installed: false, reason, decider: deciderFor !== null };
   }
 
   // Throws if a required value for the selected provider is missing. Not
@@ -316,6 +378,7 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
     { ...config.models, embedding: config.embeddingModel },
     options.budget,
     config.provider === "openai-compatible" ? config.embeddingInput : "openai",
+    deciderFor,
   );
 
   const models = [
@@ -329,5 +392,10 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
     `high=${config.models.high}`,
   ];
   console.log(`[ai] provider ${provider.name}; ${models.join(" ")}`);
-  return { installed: true, provider: provider.name, models };
+  return {
+    installed: true,
+    provider: provider.name,
+    models,
+    decider: deciderFor !== null,
+  };
 };
