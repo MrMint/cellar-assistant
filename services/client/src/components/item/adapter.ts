@@ -261,7 +261,12 @@ export const itemMetaPhrases = (
         ];
       case "TEA": {
         const category = word(formatEnum(str(attributes.category)));
-        return [year, category === undefined ? undefined : `${category} tea`];
+        // A tea's year is its harvest year (FI2-28), an integer on the wire.
+        const harvest = num(attributes.harvestYear);
+        return [
+          harvest === undefined ? year : String(harvest),
+          category === undefined ? undefined : `${category} tea`,
+        ];
       }
     }
   })();

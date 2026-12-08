@@ -104,7 +104,18 @@ export function ItemAppBar({
 
   const bar = (
     <AppBar
-      title={title}
+      title={
+        // FI2-2: the edit page's compact bar title (Cellars-Pour `edit`,
+        // 22/26 light), not the pushed page's 28/32 screen title.
+        title === undefined ? undefined : (
+          <h1
+            data-slot="item-bar-heading"
+            className="m-0 truncate font-light text-[22px] text-ink leading-[26px] tracking-[-0.01em]"
+          >
+            {title}
+          </h1>
+        )
+      }
       parent={parent}
       backLabel={
         floating && cellarName !== undefined ? `Back to ${cellarName}` : "Back"
