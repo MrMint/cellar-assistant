@@ -40,6 +40,7 @@ import {
   placeMenuItems,
   placeMenus,
   places,
+  placeUserPhotos,
   tierListItems,
   tierLists,
   userPlaceInteractions,
@@ -52,6 +53,7 @@ import type { DbOrTx } from "../lib/db.ts";
 import {
   type FileReferentsChanged,
   recordingFileReferentsChanged,
+  type VerifyFile,
 } from "../lib/file-verification.ts";
 import type {
   GooglePlaceDetails,
@@ -156,6 +158,7 @@ const newPlaceActor = (
     reserve?: BudgetReserver;
     storePhoto?: PlacePhotoStore;
     referentsChanged?: FileReferentsChanged;
+    verifyFile?: VerifyFile;
   } = {},
 ): PlaceActor =>
   new PlaceActor(
@@ -166,7 +169,20 @@ const newPlaceActor = (
     seams.reserve ?? allowAll,
     seams.storePhoto ?? noPhotoStore,
     seams.referentsChanged ?? recordingFileReferentsChanged(),
+    seams.verifyFile ?? dbVerifyFile(db),
   );
+
+/** `FileActor.verify` without a sidecar: reads `files.verified_at`. */
+const dbVerifyFile =
+  (db: DbOrTx): VerifyFile =>
+  async (_ctx, fileId) => {
+    const [row] = await db
+      .select({ verifiedAt: files.verifiedAt })
+      .from(files)
+      .where(eq(files.id, fileId));
+    if (row === undefined) throw new NotFoundError(`file ${fileId} not found`);
+    return { id: fileId, verifiedAt: row.verifiedAt?.toISOString() ?? null };
+  };
 
 const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
 
@@ -2424,6 +2440,161 @@ describe.skipIf(skip)("PlaceActor.card (MC-placecard)", () => {
         ratingCount: 12,
         isFavorite: true,
       });
+    });
+  });
+});
+
+describe.skipIf(skip)("PlaceActor user photos (F-75)", () => {
+  afterAll(closeTestDb);
+
+  const seedUpload = async (
+    db: DbOrTx,
+    uploadedBy: string,
+    verified = true,
+  ): Promise<string> => {
+    const [row] = await db
+      .insert(files)
+      .values({
+        key: `place-photo/${crypto.randomUUID()}.jpg`,
+        uploadedBy,
+        verifiedAt: verified ? new Date() : null,
+      })
+      .returning({ id: files.id });
+    if (row === undefined) throw new Error("seedUpload: no row");
+    return row.id;
+  };
+  const photoRows = async (db: DbOrTx, placeId: string) =>
+    db
+      .select({
+        userId: placeUserPhotos.userId,
+        fileId: placeUserPhotos.fileId,
+      })
+      .from(placeUserPhotos)
+      .where(eq(placeUserPhotos.placeId, placeId));
+
+  it("the uploader attaches their own verified upload; everyone who sees the place reads it", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const fileId = await seedUpload(db, owner);
+      const actor = await activate(newPlaceActor(placeId, db));
+
+      const photo = await actor.addUserPhoto(userCtx(owner, "r1"), { fileId });
+      expect(photo).toMatchObject({ placeId, userId: owner, fileId });
+      // Idempotent on the file.
+      const again = await actor.addUserPhoto(userCtx(owner, "r2"), { fileId });
+      expect(again.id).toBe(photo.id);
+      expect(await photoRows(db, placeId)).toEqual([{ userId: owner, fileId }]);
+
+      const read = await actor.userPhotos(userCtx(stranger, "r3"));
+      expect(read.map((p) => p.id)).toEqual([photo.id]);
+    });
+  });
+
+  it("nobody attaches someone else's upload, an unverified one, or as anonymous", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const ownersFile = await seedUpload(db, owner);
+      const unverified = await seedUpload(db, stranger, false);
+      const actor = await activate(newPlaceActor(placeId, db));
+
+      await expect(
+        actor.addUserPhoto(userCtx(stranger, "r1"), { fileId: ownersFile }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.addUserPhoto(userCtx(stranger, "r2"), { fileId: MISSING }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.addUserPhoto(userCtx(stranger, "r3"), { fileId: unverified }),
+      ).rejects.toBeInstanceOf(ConflictError);
+      await expect(
+        actor.addUserPhoto(anonymousCtx("r4"), { fileId: ownersFile }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(
+        actor.addUserPhoto(userCtx(owner, "r5"), { fileId: "nope" }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(await photoRows(db, placeId)).toEqual([]);
+    });
+  });
+
+  it("one file is one place's photo: the same upload on a second place is a conflict", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const first = await seedPlace(db, { name: "First" });
+      const second = await seedPlace(db, { name: "Second" });
+      const fileId = await seedUpload(db, owner);
+      await (await activate(newPlaceActor(first, db))).addUserPhoto(
+        userCtx(owner, "r1"),
+        { fileId },
+      );
+      await expect(
+        (await activate(newPlaceActor(second, db))).addUserPhoto(
+          userCtx(owner, "r2"),
+          { fileId },
+        ),
+      ).rejects.toBeInstanceOf(ConflictError);
+      expect(await photoRows(db, second)).toEqual([]);
+    });
+  });
+
+  it("a place under review: only its creator adds or reads photos; a stranger is told it is absent", async () => {
+    await withTestDb(async (db) => {
+      const creator = await seedUser(db);
+      const stranger = await seedUser(db);
+      const placeId = await seedPlace(db, {
+        createdById: creator,
+        reviewStatus: "pending",
+      });
+      const actor = await activate(newPlaceActor(placeId, db));
+      const strangersFile = await seedUpload(db, stranger);
+      await expect(
+        actor.addUserPhoto(userCtx(stranger, "r1"), { fileId: strangersFile }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(await photoRows(db, placeId)).toEqual([]);
+
+      const fileId = await seedUpload(db, creator);
+      await actor.addUserPhoto(userCtx(creator, "r2"), { fileId });
+      expect(await actor.userPhotos(userCtx(creator, "r3"))).toHaveLength(1);
+      await expect(
+        actor.userPhotos(userCtx(stranger, "r4")),
+      ).rejects.toBeInstanceOf(NotFoundError);
+    });
+  });
+
+  it("only the uploader removes their photo; anyone else's attempt is NotFound and deletes nothing", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const placeId = await seedPlace(db);
+      const otherPlace = await seedPlace(db, { name: "Other" });
+      const fileId = await seedUpload(db, owner);
+      const actor = await activate(newPlaceActor(placeId, db));
+      const photo = await actor.addUserPhoto(userCtx(owner, "r1"), { fileId });
+
+      await expect(
+        actor.removeUserPhoto(userCtx(stranger, "r2"), { photoId: photo.id }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.removeUserPhoto(anonymousCtx("r3"), { photoId: photo.id }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      // Through another place's actor: not this place's photo.
+      await expect(
+        (await activate(newPlaceActor(otherPlace, db))).removeUserPhoto(
+          userCtx(owner, "r4"),
+          { photoId: photo.id },
+        ),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(await photoRows(db, placeId)).toHaveLength(1);
+
+      expect(
+        await actor.removeUserPhoto(userCtx(owner, "r5"), {
+          photoId: photo.id,
+        }),
+      ).toEqual({ removed: true });
+      expect(await photoRows(db, placeId)).toEqual([]);
     });
   });
 });

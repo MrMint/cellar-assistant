@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { ThemeFallback } from "@/components/share/ThemeFallback";
 import { requestOrigin } from "@/lib/share/origin";
 
 /**
@@ -30,5 +31,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function ShareLayout({ children }: { children: ReactNode }) {
-  return children;
+  return (
+    <>
+      {/* FI3-19: a gone link's or a redirect's client-built <html>. */}
+      <ThemeFallback />
+      {children}
+    </>
+  );
 }

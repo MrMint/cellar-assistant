@@ -35,9 +35,9 @@ const settle = <T,>(section: string, pending: Promise<T>) =>
 /**
  * `/search?q=` (X12): the seven kinds' searches side by side, then one
  * render, so the page settles once instead of six times under the reader's
- * thumb. With `?in=` only that section is read (`sectionsToRead`: Drinks
- * reads your bottles too: they are its first rows). Lists and cellars are
- * your own, read whole and matched by name here (WALK-25).
+ * thumb. With `?in=` every kind is still read, so the chips keep their
+ * counts (`sectionsToRead`, FI1-15); only that section is drawn. Lists and
+ * cellars are your own, read whole and matched by name here (WALK-25).
  *
  * Places are searched around the viewer's last known position (the
  * geolocation cookie the map and Home write) when there is one; without it
@@ -52,7 +52,7 @@ export async function UniversalSearchResults({
 }) {
   const location = await getGeolocationFromCookie();
   const bounds = location === null ? null : boundsAround(location);
-  const reads = sectionsToRead(focus);
+  const reads = sectionsToRead();
   const wants = (read: SearchRead) => reads.includes(read);
   const term = query;
 

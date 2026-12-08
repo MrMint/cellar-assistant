@@ -25,6 +25,30 @@ describe("the Menu section's scan (O-7)", () => {
     });
   });
 
+  test("a stopped scan is skipped: the section shows the scan before it (H5-86)", () => {
+    const state = placeScanState(
+      [
+        row({ id: "stopped", processingStatus: "failed", stopped: true }),
+        row({ id: "old" }),
+      ],
+      "p1",
+      NOW,
+    );
+    assert.deepEqual(state, {
+      kind: "read",
+      id: "old",
+      at: "2026-11-24T17:01:00Z",
+    });
+    assert.deepEqual(
+      placeScanState(
+        [row({ processingStatus: "failed", stopped: true })],
+        "p1",
+        NOW,
+      ),
+      { kind: "none" },
+    );
+  });
+
   test("the newest scan of this place wins (rows come newest first)", () => {
     const state = placeScanState(
       [

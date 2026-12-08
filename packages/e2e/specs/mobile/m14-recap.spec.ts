@@ -109,13 +109,16 @@ test("Me → recap → next card → share falls back to download", async ({
   const deck = page.locator('[data-slot="recap-deck"]');
   await expect(deck).toBeVisible();
   const overline = deck.locator('[data-slot="recap-overline"]');
-  await expect(overline).toHaveText("New to you");
+  // Me's recap row opens the last complete month (me #866), whose first card
+  // depends on what that month held, so the first card is read, not assumed.
+  await expect(overline).not.toHaveText("");
+  const firstCard = (await overline.textContent()) ?? "";
 
   const next = page.getByRole("button", { name: "Next card" });
   const box = await next.boundingBox();
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
   await next.click();
-  await expect(overline).not.toHaveText("New to you");
+  await expect(overline).not.toHaveText(firstCard);
 
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Share" });

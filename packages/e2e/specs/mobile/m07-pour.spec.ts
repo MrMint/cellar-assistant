@@ -137,26 +137,32 @@ const bottleState = async () => {
   };
 };
 
-test("a sealed bottle pours: the first pour opens it, and Undo seals it again", async ({
+test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", async ({
   page,
   noise,
 }) => {
   await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   await expect(page.getByRole("heading", { name: teaName })).toBeVisible();
 
-  // The item page has no bottom bar now: Pour is the bottle row's own
-  // action ("Steep from <cellar>"), before the bottle is opened too, since
-  // the first pour opens it. Scrolled to, it is on screen above the tab bar.
-  const pour = page.getByRole("button", { name: /^Steep from /, exact: false });
+  // The bottle block (RA-14, Cellars-Pour): a sealed bottle's row offers
+  // Open one; once open, its ghost act is Steep… (Pour… for a bottle).
+  const block = page.getByRole("region", { name: "In your cellar" });
+  const openOne = block.getByRole("button", { name: "Open one" });
+  await openOne.scrollIntoViewIfNeeded();
+  await expect(openOne).toBeVisible({ timeout: 20_000 });
+  await expect(block.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
+  await openOne.click();
+  await expect
+    .poll(async () => (await bottleState()).openAt, { timeout: 20_000 })
+    .not.toBeNull();
+
+  const pour = block.getByRole("button", { name: /^Steep…$/ });
   await pour.scrollIntoViewIfNeeded();
   await expect(pour).toBeVisible({ timeout: 20_000 });
   const viewport = page.viewportSize();
   expect((await edgesOf(pour)).bottom).toBeLessThanOrEqual(
     viewport?.height ?? 844,
   );
-  await expect(
-    page.getByRole("button", { name: "Mark as opened" }),
-  ).toBeVisible();
 
   await pour.click();
   const sheet = page.getByRole("dialog", { name: "Steep" });
@@ -212,29 +218,24 @@ test("a sealed bottle pours: the first pour opens it, and Undo seals it again", 
   await expect
     .poll(async () => (await bottleState()).percentageRemaining)
     .toBe(97);
-  expect(
-    (await bottleState()).openAt,
-    "the first pour opened it",
-  ).not.toBeNull();
-  await expect(page.getByText("Remaining: 97%")).toBeVisible({
-    timeout: 20_000,
-  });
   // The pour logged the drink: it is in "Your log".
   const log = page
-    .locator("section", {
-      has: page.getByRole("heading", { name: "Your log" }),
-    })
-    .locator('[data-slot="drink-log-entry"]');
+    .getByRole("region", { name: "Your log" })
+    .getByRole("listitem");
   await expect(log).toHaveCount(1, { timeout: 20_000 });
 
-  // Undo: the log goes, the level comes back, the seal too.
-  await page.getByRole("button", { name: "Undo" }).click();
+  // Undo the pour: the log goes and the level comes back; the bottle stays
+  // open (Open one was its own step, with its own Undo).
+  await page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Steeped 3 g" })
+    .getByRole("button", { name: "Undo" })
+    .click();
   await expect
-    .poll(async () => await bottleState(), { timeout: 20_000 })
-    .toMatchObject({ openAt: null, percentageRemaining: 100 });
-  await expect(
-    page.getByRole("button", { name: "Mark as opened" }),
-  ).toBeVisible({ timeout: 20_000 });
+    .poll(async () => (await bottleState()).percentageRemaining, {
+      timeout: 20_000,
+    })
+    .toBe(100);
   await expect(log).toHaveCount(0, { timeout: 20_000 });
 
   expect(noise.pageErrors).toEqual([]);
@@ -258,7 +259,11 @@ test("the last pour: Finished, then the rating, then the band it reads as", asyn
   expect(set.updateCellarItem.__typename).toBe("CellarItem");
 
   await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
-  await page.getByRole("button", { name: /^Steep from / }).click();
+  // The open bottle's ghost act in the block (bottle #857, RA-14).
+  await page
+    .getByRole("region", { name: "In your cellar" })
+    .getByRole("button", { name: /^Steep…$/ })
+    .click();
   const sheet = page.getByRole("dialog", { name: "Steep" });
   await sheet.getByRole("radio", { name: /^The rest/ }).click();
   await sheet.getByRole("button", { name: "Steep the last of it" }).click();

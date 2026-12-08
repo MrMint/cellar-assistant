@@ -1,7 +1,7 @@
 import { eventually, unique } from "../../fixtures/data.ts";
 import { deleteTeas } from "../../fixtures/db.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * L09 at 390x844 — pairwise placement. A tea list with four teas in Very
@@ -165,8 +165,12 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
   const api = await Gql.forAccount("primary");
   try {
     await page.goto(`/tier-lists/${listId}`);
-    await page.getByRole("button", { name: "Edit order", exact: true }).tap();
-    await page.getByRole("button", { name: "Add entry", exact: true }).tap();
+    await openEditOrder(page);
+    // The Rearranging dock's add names the kind (TierListView "Add a <noun>").
+    await page
+      .getByRole("region", { name: "Rearranging" })
+      .getByRole("button", { name: /^Add an? \w+$/ })
+      .tap();
     const sheet = page.getByRole("dialog", { name: /^Add an? / });
     await expect(sheet).toBeVisible();
 

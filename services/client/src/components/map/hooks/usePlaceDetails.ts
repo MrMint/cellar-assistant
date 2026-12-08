@@ -16,6 +16,7 @@ import {
   menuItemFrom,
   photosFrom,
   tierListEntriesFrom,
+  userPhotosFrom,
 } from "../adapter";
 import type { ReviewStatus } from "../places/place-review";
 import {
@@ -202,6 +203,7 @@ export function usePlaceDetails(placeId: string | undefined) {
         menuRows.length,
       enrichment: enrichmentFrom(raw.enrichment),
       googlePhotos: photosFrom(raw.photos.edges.map((edge) => edge.node)),
+      userPhotos: userPhotosFrom(raw.userPhotos.edges.map((edge) => edge.node)),
       tierListEntries: tierListEntriesFrom(
         raw.tierListEntries.edges.map((edge) => edge.node),
       ),
@@ -252,6 +254,7 @@ export function usePlaceDetails(placeId: string | undefined) {
       menuItemCount: 0,
       enrichment: null,
       googlePhotos: [],
+      userPhotos: [],
       tierListEntries: [],
     }),
     hasMoreMenuItems: menuIsCurrent

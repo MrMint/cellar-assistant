@@ -33,6 +33,7 @@ import { feedback } from "@/lib/feedback";
 import { CameraCapture } from "../../common/CameraCapture";
 import { type MenuScanStatus, usePlaceActions } from "../actions";
 import { ScanSteps } from "./ScanSteps";
+import { StopScan } from "./StopScan";
 import {
   isExtractionDone,
   isScanSettled,
@@ -238,7 +239,23 @@ export function MenuScanner({
   return (
     <div data-slot="menu-scanner" className="flex flex-col gap-3">
       {running ? (
-        <ScanSteps phase={phase} slow={gaveUp} className="bg-transparent p-0" />
+        <ScanSteps
+          phase={phase}
+          slow={gaveUp}
+          // H5-86: a scan that has left the phone can be stopped.
+          action={
+            scanId !== null && phase !== "uploading" ? (
+              <StopScan
+                scanId={scanId}
+                onStopped={() => {
+                  handleReset();
+                  setIsScanning(false);
+                }}
+              />
+            ) : undefined
+          }
+          className="bg-transparent p-0"
+        />
       ) : uploadError || isFailed ? (
         <ScanFailed onTryAgain={start} sent={uploadError === null} />
       ) : opensResults && scanId ? (

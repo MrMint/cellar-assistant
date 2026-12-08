@@ -30,6 +30,8 @@ import {
   pourLabel,
   presetFor,
   presetPercent,
+  putBackLevel,
+  putBackMessage,
   rememberedCompanions,
   removedEditSeq,
   undoPourBottleInput,
@@ -175,6 +177,14 @@ describe("what the writes send", () => {
     assert.equal(pouredMessage("WINE", 60, 40), "Poured 150 ml · 40% left");
     assert.equal(pouredMessage("SPIRIT", 60, 48), "Poured 84 ml · 48% left");
     assert.equal(pouredMessage("SPIRIT", 60, 47), "Poured 90 ml · 47% left");
+    assert.equal(pouredMessage("WINE", 15, 0), "Poured the rest");
+    assert.equal(pouredMessage("TEA", 15, 0), "Steeped the rest");
+    assert.equal(putBackLevel(0, 40), 40);
+    assert.equal(putBackLevel(0, 0), 5);
+    assert.equal(putBackLevel(0, null), 5);
+    assert.equal(putBackLevel(30, 80), 30);
+    assert.equal(putBackMessage(5), "Put back · a drop left");
+    assert.equal(putBackMessage(40), "Put back · 40% left");
   });
 
   test("tea steeps, in grams (ruling 6)", () => {
@@ -187,7 +197,7 @@ describe("what the writes send", () => {
     assert.equal(pourAmount("SPIRIT", 86, 0), "602 ml");
     assert.equal(pourAmount("SPIRIT", 86, 80), "45 ml");
     assert.equal(containerLabel("SPIRIT"), "700\u202fml bottle");
-    assert.equal(containerLabel("TEA"), "100\u202fg tin");
+    assert.equal(containerLabel("TEA"), "100\u202fg bag");
   });
 });
 

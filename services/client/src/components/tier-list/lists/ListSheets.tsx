@@ -18,6 +18,7 @@ import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { DeleteTierListButton } from "../DeleteTierListButton";
 import { TierListForm } from "../TierListForm";
+import { landOnCreatedList } from "./land-on-list";
 import { asPrivacy, canEditList } from "./model";
 import {
   clearDraft,
@@ -69,8 +70,11 @@ export function NewListSheet({
       // WALK-17 / LST-76: land on the new list; the draft is spent.
       created.current = true;
       clearDraft(draftStorage());
-      onOpenChange(false);
-      navigate.push(`/tier-lists/${id}`);
+      landOnCreatedList(
+        id,
+        () => onOpenChange(false),
+        (href) => navigate.push(href),
+      );
     },
     [navigate, onOpenChange],
   );

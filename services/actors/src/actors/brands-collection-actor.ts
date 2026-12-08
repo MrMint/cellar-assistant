@@ -167,9 +167,14 @@ export class BrandsCollectionActor
       filter.brandType == null
         ? sql`true`
         : sql`b.brand_type = ${filter.brandType}::brand_types`;
+    // The index (no parent) lists only makers with something of theirs
+    // (J-9, H5-53): a maker whose last item moved to another maker keeps its
+    // page but is not a row. Filtering here, in the scope the `count(*)`
+    // shares, is what makes "N makers" match the rows. `childBrands` (a
+    // parent given) keeps every child: "Makers it owns" names them all.
     const parent =
       filter.parentBrandId == null
-        ? sql`true`
+        ? sql`exists (select 1 from public.item_brands ib0 where ib0.brand_id = b.id)`
         : sql`b.parent_brand_id = ${requireUuidValue(
             filter.parentBrandId,
             "parentBrandId",

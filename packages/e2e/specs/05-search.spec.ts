@@ -476,26 +476,33 @@ test("Home's Friends feed shows a friend's review and their FRIENDS list — nev
       exact: true,
     });
     await expect(friends).toBeVisible({ timeout: 20_000 });
+    // homefeed (#842): one row per person per day, a list item that says
+    // who did what ("Test Two rated"), its stars as an image.
     const rated = friends
-      .getByRole("article")
+      .getByRole("listitem")
       .filter({ hasText: teaName })
-      .filter({ hasText: "★4.5" });
-    await expect(rated.first()).toContainText(/ rated /);
-    // Ratings by one friend within three hours fold into "rated N things"
-    // (X10), and the shared account rates in other specs too (m07 runs
-    // beside this one), so the review may be one name in a fold rather than
-    // its own sentence. Only the sentence links the item.
-    const folded = /rated \d+ things/.test(
+      .filter({
+        has: primary.getByRole("img", { name: "Rated 4.5 out of 5" }),
+      });
+    await expect(rated.first()).toContainText(/\brated/);
+    // A friend's ratings on one day fold into one row ("rated 3"), and the
+    // shared account rates in other specs too (m07 runs beside this one), so
+    // the review may be one name in a fold. A row of one links the item.
+    const folded = /\brated\s?\d/.test(
       (await rated.first().textContent()) ?? "",
     );
     if (!folded) {
-      await expect(
-        rated.first().getByRole("link", { name: teaName }),
-      ).toHaveAttribute("href", `/teas/${teaId}`);
+      await expect(rated.first().getByRole("link")).toHaveAttribute(
+        "href",
+        `/teas/${teaId}`,
+      );
     }
-    await expect(
-      friends.getByText(new RegExp(`#1 in ${sharedName}`)).first(),
-    ).toBeVisible();
+    // The ranked row names the rank and the FRIENDS list it is in.
+    const ranked = friends
+      .getByRole("listitem")
+      .filter({ hasText: teaName })
+      .filter({ hasText: sharedName });
+    await expect(ranked.first()).toContainText("#1");
     expect(await bodyText(primary)).not.toContain(secretName);
     expect(noise.pageErrors, "Home threw").toEqual([]);
   } finally {
@@ -528,23 +535,25 @@ test("Home's Nearby Places renders from the geolocation cookie, nearest first (X
       ]);
     const noise = watch(primary);
     await primary.goto("/");
-    // The board's head: "Nearby", or "Near <place>" when you're at one.
-    const nearby = primary.getByRole("region", { name: /^Near(?:by)?\b/ });
+    // Landing's head: "Near you" with its count, kind chips, a Map link.
+    const nearby = primary.getByRole("region", { name: /^Near\b/ });
     await expect(nearby).toBeVisible();
-    const cards = nearby.locator('[data-slot="place-row"]');
+    const cards = nearby.getByRole("listitem");
     await expect(cards).toHaveCount(2);
     await expect(cards.nth(0)).toContainText(near.name);
-    await expect(cards.nth(0)).toContainText("Wine Bar");
-    // Short form, narrow no-break space, the origin named (CROSS-LOT).
-    await expect(cards.nth(0)).toContainText(/\d+\u202fm from you/);
+    await expect(cards.nth(0)).toContainText("Wine bar");
+    // Short form, narrow no-break space or a plain space before the unit.
+    await expect(cards.nth(0)).toContainText(/\d+[\u202f ]m\b/);
+    // A row opens the place page (FR-14's door, Landing).
     await expect(cards.nth(0).getByRole("link")).toHaveAttribute(
       "href",
-      `/map?placeId=${near.id}`,
+      `/places/${near.id}`,
     );
     await expect(cards.nth(1)).toContainText(far.name);
-    await expect(
-      visibleOnly(primary.getByText("View all on map")).first(),
-    ).toBeVisible();
+    await expect(nearby.getByRole("link", { name: "Map" })).toHaveAttribute(
+      "href",
+      "/map",
+    );
     expect(noise.pageErrors, "Home threw").toEqual([]);
   } finally {
     await deletePlace(near.id);
@@ -633,9 +642,8 @@ test("a text search has a Makers section, its rows into /makers (D1, D10, L19)",
   await primary.goto(`/search?q=${encodeURIComponent(brand.name)}`);
   // Brands are makers now (L19, CEL-51, F-20): the section is titled
   // "Makers" and a row opens `/makers/<id>`.
-  const brands = primary.locator(
-    '[data-search-section="brands"], [data-search-section="makers"]',
-  );
+  // J-33: each kind is a region named by its header ("Makers 1").
+  const brands = primary.getByRole("region", { name: /^Makers\b/ });
   await expect(brands.getByRole("heading", { name: /^Makers\b/ })).toBeVisible({
     timeout: 30_000,
   });

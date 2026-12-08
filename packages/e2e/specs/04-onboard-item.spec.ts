@@ -198,14 +198,22 @@ test.describe("onboard → cellar → check in", () => {
       .first()
       .click();
 
-    const pour = primary.getByRole("button", { name: /^Pour from / });
-    await expect(pour.first(), "no Pour on the item page").toBeVisible({
+    // The bottle block (RA-14, Cellars-Pour): a sealed bottle offers Open
+    // one; once open, its ghost act is Pour…, which opens the Pour sheet.
+    const block = primary.getByRole("region", { name: "In your cellar" });
+    const openOne = block.getByRole("button", { name: "Open one" });
+    await expect(openOne.first(), "no Open one on the item page").toBeVisible({
+      timeout: 20_000,
+    });
+    await openOne.first().click();
+    const pour = block.getByRole("button", { name: /^Pour…$/ });
+    await expect(pour.first(), "no Pour… once the bottle is open").toBeVisible({
       timeout: 20_000,
     });
     await pour.first().click();
     await primary
       .getByRole("dialog", { name: "Pour" })
-      .getByRole("button", { name: /^Pour (\d+ ml|the last of it)$/ })
+      .locator('[data-slot="pour-submit"]')
       .click();
 
     // The log is written by `CheckInActor` and read back through the cellar:

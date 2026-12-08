@@ -83,7 +83,9 @@ async function openMapOptions(page: Page): Promise<Locator> {
 async function openArrange(page: Page): Promise<Locator> {
   await page.goto("/cellars");
   const cellar = page
-    .locator('main a[href^="/cellars/"]:not([href="/cellars/add"])')
+    // A cellar card opens its shelf; the index also links Drink soon
+    // (cellars #871), which is not a cellar.
+    .locator('main a[href^="/cellars/"][href$="/items"]')
     .filter({ visible: true });
   await expect(cellar.first(), "the seeded account has a cellar").toBeVisible({
     timeout: 30_000,

@@ -49,6 +49,7 @@ import { usePlaceToggles } from "../hooks/usePlaceToggles";
 import { PlaceCardQuery } from "../queries";
 import { GoogleAttribution } from "./GoogleAttribution";
 import { reportedFirst, useOwnListEntries } from "./own-list-entries";
+import { PlaceAppBar, placeOverflowLabel } from "./PlaceAppBar";
 import {
   PlaceDetailsShell,
   type PlaceHero as PlaceHeroData,
@@ -56,6 +57,11 @@ import {
 import { PlaceEntryEdit, type PlaceEntryEditMode } from "./PlaceEntryEdit";
 import { PlaceHero } from "./PlaceHero";
 import { PlaceMenuSection } from "./PlaceMenuItems";
+import {
+  PlaceAddPhotoDialog,
+  placeHeroPhoto,
+  usePlacePhotos,
+} from "./PlacePhotos";
 import {
   PlaceDeleteSheet,
   PlaceReviewPanel,
@@ -172,6 +178,7 @@ export function PlaceDetails({
     loadMoreMenuItems,
     enrichment,
     googlePhotos,
+    userPhotos,
     tierListEntries: visibleListEntries,
     fetching,
     failure,
@@ -191,6 +198,7 @@ export function PlaceDetails({
     wantToTry: userInteraction?.want_to_visit === true,
     setInteraction,
   });
+  const photos = usePlacePhotos({ placeId, onChanged: refetch });
   const distanceMeters = useDistanceMeters(
     placeData?.location.coordinates[1] ?? 0,
     placeData?.location.coordinates[0] ?? 0,
@@ -262,7 +270,20 @@ export function PlaceDetails({
       : `${window.location.origin}/places/${placeData.id}`;
 
   const openList = () => setListModalOpen(true);
+  // F-75: the hero is the viewer's own photo, else Google's, else another's.
+  const heroPhoto = placeHeroPhoto({ googlePhotos, userPhotos });
+  const ownHeroPhoto = heroPhoto?.own ?? null;
   const overflow: AppBarOverflowItem[] = [
+    { label: "Add a photo", onSelect: photos.openAdd },
+    ...(ownHeroPhoto
+      ? [
+          {
+            label: "Remove your photo",
+            onSelect: () => void photos.remove(ownHeroPhoto),
+            destructive: true,
+          },
+        ]
+      : []),
     ...(mine
       ? [
           {
@@ -310,7 +331,7 @@ export function PlaceDetails({
         name={placeData.name}
         category={heroCategory}
         categoryLabel={meta}
-        photoUrl={googlePhotos[0]?.url}
+        photoUrl={heroPhoto?.url}
         location={{
           lat: placeData.location.coordinates[1],
           lng: placeData.location.coordinates[0],
@@ -322,14 +343,6 @@ export function PlaceDetails({
             "mx-0 [&>div:first-child]:h-[360px] [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]]:hidden [&>div:last-child]:px-0",
         )}
       />
-      {!pane && !desktop && (
-        <AppBar
-          tone="photo"
-          parent="/map"
-          backLabel="Map"
-          overflow={overflow}
-        />
-      )}
     </div>
   );
 
@@ -385,12 +398,14 @@ export function PlaceDetails({
       placeId={placeData.id}
       placeName={placeData.name}
       visited={visit}
+      ranked={rank !== null}
       loved={love}
       wantToTry={userInteraction?.want_to_visit ?? false}
       onShare={() => setShareOpen(true)}
       closed={closedForGood}
       shareable={!mine}
       mine={mine}
+      onAddPhoto={photos.openAdd}
     />
   );
 
@@ -421,7 +436,7 @@ export function PlaceDetails({
     // The Places terms require Google's blocks wherever its data shows.
     <GoogleAttribution
       enrichment={enrichment}
-      photos={googlePhotos.slice(0, 1)}
+      photos={heroPhoto?.google ? [heroPhoto.google] : []}
       className="mb-0 text-center"
     />
   );
@@ -449,6 +464,11 @@ export function PlaceDetails({
         onModeChange={setEntryMode}
         onChanged={refetch}
       />
+      <PlaceAddPhotoDialog
+        open={photos.adding}
+        onClose={photos.closeAdd}
+        onCapture={photos.add}
+      />
       {mine && (
         <PlaceDeleteSheet
           placeId={placeData.id}
@@ -464,6 +484,8 @@ export function PlaceDetails({
     // A phone, and the pane at any width: one column.
     return (
       <Page>
+        {/* FI3-9: pinned, so Back and ⋯ never scroll away with the hero. */}
+        {!pane && <PlaceAppBar name={placeData.name} overflow={overflow} />}
         <div data-slot="place-head" className="flex flex-col">
           {heroBlock}
           {intro}
@@ -493,6 +515,7 @@ export function PlaceDetails({
           { label: placeData.name },
         ]}
         overflow={overflow}
+        overflowLabel={placeOverflowLabel(placeData.name)}
       />
       <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-6">
         <div className="flex min-w-0 flex-col gap-4">
