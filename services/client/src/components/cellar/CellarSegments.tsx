@@ -11,12 +11,17 @@ export type CellarSegment = "cellars" | "bar";
  *
  * Links, not a `SegmentedControl`: each segment is a page with its own URL,
  * Back and deep link, so it is navigation (`aria-current`), not a radio
- * choice inside one page (and this stays a server component). It wears the
- * segmented control's exact classes (`app/SegmentedControl.tsx`, KIT § 2-3:
- * the 46 card strip with an edge, 44 `t-head` segments at r7, the current
- * one `bg-sel` in ink, the rest ink-3, the act-ink inset outline on focus),
- * so the two are the same switch to the eye (visual audit 7). Change one,
- * change both.
+ * choice inside one page (and this stays a server component). The board's
+ * a11y table draws toggle buttons with `aria-pressed`; `aria-pressed` is not
+ * allowed on a link, and a page door is a link (RA-17 (1)), so the current
+ * page is `aria-current="page"` (A11Y-13, answered in the cellars PR).
+ *
+ * It wears the segmented control's exact classes (`app/SegmentedControl.tsx`,
+ * KIT § 2-3: the 46 card strip outlined as a group in `edge-2` for 3:1
+ * (A11Y-2), 44 `t-head` segments at r7, the current one `sel` with an inset
+ * 1 px ink ring in ink (A11Y-13), the rest ink-3, the act-ink inset outline
+ * on focus), so the two are the same switch to the eye (visual audit 7).
+ * Change one, change both.
  *
  * X04 grows this into the cellar switcher plus Collection · Open · Finished ·
  * Bar; until then it is the two pages that exist.
@@ -42,7 +47,7 @@ export function CellarSegments({
       aria-label="Cellars or Recipes"
       data-slot="cellar-segments"
       className={cn(
-        "inline-flex h-[46px] w-full items-stretch rounded-md border border-edge bg-card sm:max-w-80",
+        "inline-flex h-[46px] w-full items-stretch rounded-md border border-edge-2 bg-card sm:max-w-80",
         className,
       )}
     >
@@ -56,7 +61,9 @@ export function CellarSegments({
             aria-current={active ? "page" : undefined}
             className={cn(
               "t-head flex h-11 min-w-0 flex-1 items-center justify-center rounded-segment px-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2",
-              active ? "bg-sel text-ink" : "text-ink-3",
+              active
+                ? "bg-sel text-ink inset-ring inset-ring-ink"
+                : "text-ink-3 active:bg-raised",
             )}
           >
             {segment.label}
