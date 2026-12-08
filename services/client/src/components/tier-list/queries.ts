@@ -391,11 +391,17 @@ export const RemoveItemFromTierListMutation = graphql(
  */
 export const ReorderBandMutation = graphql(
   `
-    mutation ReorderBand($tierListId: ID!, $band: Int!, $orderedIds: [ID!]!) {
+    mutation ReorderBand(
+      $tierListId: ID!
+      $band: Int!
+      $orderedIds: [ID!]!
+      $movedId: ID
+    ) {
       reorderTierListBand(
         tierListId: $tierListId
         band: $band
         orderedIds: $orderedIds
+        movedId: $movedId
       ) {
         __typename
         ... on ReorderBandPayload {
