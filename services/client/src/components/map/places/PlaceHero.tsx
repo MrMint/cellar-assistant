@@ -272,8 +272,15 @@ export function PlaceHero({
   className,
 }: PlaceHeroProps) {
   const tone = placeTone(category);
+  // F-77 (FI3-10): a photo whose bytes won't load (a stale or missing file)
+  // left the frame an empty gradient with no pin. It falls back to the map
+  // and the pin, as a place with no photo shows.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const hasPhoto =
-    photoUrl !== null && photoUrl !== undefined && photoUrl !== "";
+    photoUrl !== null &&
+    photoUrl !== undefined &&
+    photoUrl !== "" &&
+    photoUrl !== brokenUrl;
   return (
     <div
       data-slot="place-hero"
@@ -304,6 +311,7 @@ export function PlaceHero({
             <Image
               src={photoUrl}
               alt=""
+              onError={() => setBrokenUrl(photoUrl)}
               fill
               sizes="(max-width: 720px) 100vw, 720px"
             />
