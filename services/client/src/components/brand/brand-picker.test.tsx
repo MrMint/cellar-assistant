@@ -121,10 +121,10 @@ const options = () => [
 ];
 
 describe("BrandPicker (free-solo combobox)", () => {
-  test("labelled Brand; the matches appear after the debounce, none highlighted", async () => {
+  test("labelled Maker by default (L19); the matches appear after the debounce, none highlighted", async () => {
     const input = await mount(answering("Viet", ["Vietti", "Vietti Moscato"]));
     const label = container.querySelector("label");
-    assert.equal(label?.textContent, "Brand");
+    assert.equal(label?.textContent, "Maker");
     assert.equal(label?.getAttribute("for"), input.id);
     assert.equal(input.getAttribute("aria-expanded"), "false");
 
@@ -197,13 +197,13 @@ describe("BrandPicker (free-solo combobox)", () => {
     await settle();
     assert.match(
       container.textContent ?? "",
-      /“Viet” will be added as a new brand\./,
+      /“Viet” will be added as a new maker\./,
     );
     const noteId = input.getAttribute("aria-describedby");
     assert.ok(noteId, "the note describes the box");
     assert.match(
       document.getElementById(noteId)?.textContent ?? "",
-      /will be added as a new brand/,
+      /will be added as a new maker/,
     );
 
     const exact = await mount(answering("vietti", ["Vietti"]));

@@ -45,3 +45,21 @@ describe("AppBar first paint", () => {
     assert.doesNotMatch(html, SLOT);
   });
 });
+
+describe("AppBar per the boards", () => {
+  test("a pushed page's title is the light screen title (H5-8)", () => {
+    const html = renderToStaticMarkup(<AppBar title="To finish" parent="/" />);
+    assert.match(html, /<h1 class="[^"]*\bt-screen\b[^"]*">To finish<\/h1>/);
+    assert.doesNotMatch(html, /\bt-title\b/);
+  });
+  test("Back is a chevron, named for where it goes (H5-32)", () => {
+    const html = renderToStaticMarkup(
+      <AppBar title="Bars" parent="/tier-lists" backLabel="Back to Lists" />,
+    );
+    const back =
+      /<button[^>]*aria-label="Back to Lists"[^>]*>(.*?)<\/button>/.exec(html);
+    assert.ok(back, "no Back named Back to Lists");
+    assert.match(back[1] ?? "", /lucide-chevron-left/);
+    assert.doesNotMatch(back[1] ?? "", /lucide-arrow-left/);
+  });
+});

@@ -250,8 +250,8 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, /aria-label="Rate it"/);
     assert.match(html, />Add a note</);
     assert.match(html, /id="your-log"/);
-    // The creator's one-tap brand change (D8).
-    assert.match(html, />Wrong brand\? Change it</);
+    // The creator's one-tap maker change (D8).
+    assert.match(html, />Wrong maker\? Change it</);
   });
 
   test("the menu disc, and no bottom ActionBar (Cellars-Bottles)", () => {

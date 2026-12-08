@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "@/components/app/Link";
 import { cn } from "@/lib/utils";
 import {
   ClientSearchInterface,
@@ -8,7 +9,7 @@ import {
   SearchNavigationProvider,
   SearchResultsRegion,
 } from "./SearchNavigation";
-import type { SearchSection } from "./universal-search";
+import type { SearchKind } from "./universal-search";
 
 type SearchPageLayoutProps = {
   /** The `?q=` this render is for (trimmed), or null. */
@@ -25,7 +26,7 @@ type SearchPageLayoutProps = {
   /** A barcode or photo search: the field's token. */
   token?: SearchToken;
   /** `?in=`: the section the field looks in. */
-  scope?: SearchSection | null;
+  scope?: SearchKind | null;
   /** `?with=`: the scan or photo sheet to open on arrival (F-102). */
   openWith?: "barcode" | "photo" | null;
   /** The landing view's discovery section, or the results. */
@@ -48,7 +49,7 @@ type SearchPageLayoutProps = {
  * search (Recipes-Search ruling 3).
  *
  * The field sits in a sticky bar with a hairline under it (Recipes-Search
- * 01, 08): it never scrolls away.
+ * 01, 08): it never scrolls away. Cancel ends it on a phone (HOM-27).
  */
 export function SearchPageLayout({
   urlQuery,
@@ -72,12 +73,26 @@ export function SearchPageLayout({
             landing && "w-full max-w-150 self-center",
           )}
         >
-          <ClientSearchInterface
-            urlQuery={urlQuery}
-            token={token}
-            scope={scope}
-            openWith={openWith}
-          />
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <ClientSearchInterface
+                urlQuery={urlQuery}
+                token={token}
+                scope={scope}
+                openWith={openWith}
+              />
+            </div>
+            {/* HOM-27: Cancel leaves search for Home, whose tab stays lit
+                here. A phone's; the desktop searches from its header. */}
+            <Link
+              href="/"
+              underline="none"
+              data-search-cancel
+              className="t-body inline-flex min-h-11 shrink-0 items-center text-act-ink active:opacity-60 md:hidden"
+            >
+              Cancel
+            </Link>
+          </div>
         </div>
         <SearchResultsRegion
           showingResults={urlQuery !== null || token !== null}

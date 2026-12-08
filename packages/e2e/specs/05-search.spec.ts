@@ -99,7 +99,7 @@ test("semantic item search returns ranked results", async ({ api }) => {
  * button, an animated placeholder.
  */
 
-test("the search page on a desktop: Look in, Photo, no Scan — and no quick-link chips (X01, X10)", async ({
+test("the search page on a desktop: the field, Photo, no Scan — and no quick-link chips (X01, X10)", async ({
   api,
   primary,
 }) => {
@@ -122,8 +122,10 @@ test("the search page on a desktop: Look in, Photo, no Scan — and no quick-lin
   await expect(
     primary.getByRole("button", { name: "Close search" }),
   ).toBeHidden();
-  // No query: the Look in tiles, one per section.
-  await expect(primary.getByRole("heading", { name: "Look in" })).toBeVisible();
+  // No query: the field and Recent (HOM-27) — no Look in tiles any more.
+  await expect(primary.getByRole("heading", { name: "Look in" })).toHaveCount(
+    0,
+  );
   await expect(
     primary.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
   ).toHaveCount(0);
@@ -206,7 +208,7 @@ test("typing searches on the debounce and renders sections or one empty state (X
   // empty state. Never a blank results area: with no embedding provider
   // every section still matches by name (D25), so "nothing" is honest.
   const sections = primary.locator("[data-search-sections]");
-  const empty = primary.getByText("Nothing matches “a bold red wine”");
+  const empty = primary.getByText("Nothing called “a bold red wine”");
   await expect(sections.or(empty)).toBeVisible({ timeout: 30_000 });
   await settleNetwork(primary);
   if ((await sections.count()) > 0) {
@@ -216,7 +218,15 @@ test("typing searches on the debounce and renders sections or one empty state (X
         el.getAttribute("data-search-section"),
       ),
     );
-    const d10 = ["bottles", "items", "places", "recipes", "people", "brands"];
+    const d10 = [
+      "items",
+      "places",
+      "lists",
+      "recipes",
+      "people",
+      "brands",
+      "cellars",
+    ];
     expect(order).toEqual(d10.filter((name) => order.includes(name)));
     // Six rows a section at most from md (three on a phone), before See all.
     for (const name of order) {
