@@ -11,7 +11,15 @@
         "brandName": "Bodega Norton",
         "country": "ARGENTINA",
         "confidence": 0.95,
-        "fieldConfidence": { "name": "sure", "brandName": "sure" }
+        "fieldConfidence": {
+          "name": "sure",
+          "brandName": "sure"
+        },
+        "wine": {
+          "vintage": "2006-01-01",
+          "style": "RED",
+          "variety": "MALBEC"
+        }
       }
     },
     "add-new": {
@@ -25,7 +33,10 @@
         "brandName": "Boon",
         "country": "BELGIUM",
         "confidence": 0.93,
-        "fieldConfidence": { "name": "sure", "brandName": "sure" }
+        "fieldConfidence": {
+          "name": "sure",
+          "brandName": "sure"
+        }
       }
     },
     "needs-you": {
@@ -39,7 +50,9 @@
         "brandName": "Hacienda Los Arcos",
         "country": "MEXICO",
         "confidence": 0.7,
-        "fieldConfidence": { "name": "check" }
+        "fieldConfidence": {
+          "name": "check"
+        }
       }
     },
     "ask-kind": {
@@ -74,7 +87,15 @@
           "brandName": "Bodega Norton",
           "country": "ARGENTINA",
           "confidence": 0.95,
-          "fieldConfidence": { "name": "sure", "brandName": "sure" }
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
         },
         {
           "imageDescription": "A tequila bottle, its front label square to the camera.",
@@ -85,7 +106,9 @@
           "brandName": "Hacienda Los Arcos",
           "country": "MEXICO",
           "confidence": 0.7,
-          "fieldConfidence": { "name": "check" }
+          "fieldConfidence": {
+            "name": "check"
+          }
         },
         {
           "imageDescription": "A red wine bottle, its front label square to the camera.",
@@ -96,7 +119,15 @@
           "brandName": "Bodega Norton",
           "country": "ARGENTINA",
           "confidence": 0.95,
-          "fieldConfidence": { "name": "sure", "brandName": "sure" }
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
         },
         {
           "imageDescription": "A plain bottle with a hand-written paper label.",
@@ -115,7 +146,15 @@
           "brandName": "Bodega Norton",
           "country": "ARGENTINA",
           "confidence": 0.95,
-          "fieldConfidence": { "name": "sure", "brandName": "sure" }
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
         },
         {
           "imageDescription": "A red wine bottle, its front label square to the camera.",
@@ -126,7 +165,15 @@
           "brandName": "Bodega Norton",
           "country": "ARGENTINA",
           "confidence": 0.95,
-          "fieldConfidence": { "name": "sure", "brandName": "sure" }
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
         }
       ]
     },
@@ -188,7 +235,9 @@
     },
     "place-approved": {
       "note": "A place submitted for review is approved.",
-      "placeReview": { "approved": true }
+      "placeReview": {
+        "approved": true
+      }
     },
     "insights": {
       "note": "A tier list's insights.",
@@ -201,7 +250,12 @@
       "note": "Flavour tags grounded in a note that says cherry.",
       "flavourTags": {
         "noteDescribesTaste": true,
-        "tags": [{ "evidence": "cherry", "tag": "cherry" }]
+        "tags": [
+          {
+            "evidence": "cherry",
+            "tag": "cherry"
+          }
+        ]
       }
     }
   },
