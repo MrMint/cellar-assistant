@@ -42,7 +42,8 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
 
 const { HomeInbox } = await import("./HomeInbox");
 const { ContinueSection } = await import("./ContinueShelf");
-const { FriendsFeed } = await import("./FriendsFeed");
+const { ActivityFeed, ActivityLoadError, ActivityLoading, FriendsFeed } =
+  await import("./FriendsFeed");
 const { NearbySection, HOME_LOCATION_COPY } = await import("./NearbySection");
 const { TodayHeader } = await import("./TodayHeader");
 const { NewPersonHero } = await import("./HomeLayout");
@@ -246,6 +247,7 @@ describe("ContinueSection", () => {
     form: null,
     styleFields: { style, variety: null, form: null },
     rating: null as number | null,
+    favorite: false,
     maker: null,
   });
 
@@ -343,13 +345,33 @@ describe("ContinueSection", () => {
     assert.match(text(only), /Drink soon/);
   });
 
+  test("an Open tile carries the heart, pressed when a favorite (HOM-55)", () => {
+    const html = render(
+      <ContinueSection
+        bottles={[
+          { ...bottle("loved", "RED", 1), favorite: true },
+          bottle("plain", "RED", 2),
+        ]}
+        serverNow={NOW}
+      />,
+    );
+    assert.match(
+      html,
+      /aria-pressed="true" aria-label="Remove Wine loved from favorites"/,
+    );
+    assert.match(
+      html,
+      /aria-pressed="false" aria-label="Add Wine plain to favorites"/,
+    );
+  });
+
   test("nothing open, nothing drawn", () => {
     assert.equal(render(<ContinueSection bottles={[]} serverNow={NOW} />), "");
   });
 });
 
 describe("FriendsFeed", () => {
-  test("no friends: one line and Invite (N15)", () => {
+  test("no friends and nothing yet: the invite row alone (HOM-19)", () => {
     const html = render(
       <FriendsFeed
         initialNodes={[]}
@@ -359,7 +381,9 @@ describe("FriendsFeed", () => {
         viewerId="v"
       />,
     );
-    assert.match(text(html), /Taste is better compared/);
+    assert.match(text(html), /Invite a friend/);
+    assert.match(text(html), /See what they drink and rank/);
+    assert.match(html, /aria-haspopup="dialog"/);
   });
 
   test("friends with nothing yet: the section stays out of the way", () => {
@@ -415,19 +439,101 @@ describe("FriendsFeed", () => {
         viewerId="v"
       />,
     );
-    assert.match(text(html), /Sam made Negroni/);
+    assert.match(text(html), /Sam made/);
+    assert.match(text(html), /Negroni/);
     assert.match(html, /data-thumb="recipe"/);
     assert.doesNotMatch(html, /data-thumb="place"/);
-    // F2b's activity card, under the four chips with All on.
-    assert.match(html, /data-slot="activity-item"/);
+    // The board's row, in its card, under the whose chips only (L47).
+    assert.match(html, /data-slot="activity-row"/);
+    assert.match(html, /data-slot="activity-list"/);
     assert.deepEqual(
       [
         ...html.matchAll(
           /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g,
         ),
       ].map((m) => `${m[2]}:${m[1]}`),
-      ["All:true", "Rated:false", "Ranked:false", "Added:false"],
+      ["All:true", "You:false", "Friends:false"],
     );
+    assert.doesNotMatch(text(html), /Rated|Ranked|Added/);
+    assert.match(text(html), /See all/);
+  });
+
+  test("/activity: the whose chips, then the kind chips with no second All (L47)", () => {
+    const html = render(
+      <ActivityFeed
+        initialNodes={[]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+      />,
+    );
+    assert.deepEqual(
+      [
+        ...html.matchAll(
+          /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g,
+        ),
+      ].map((m) => `${m[2]}:${m[1]}`),
+      [
+        "All:true",
+        "You:false",
+        "Friends:false",
+        "Rated:false",
+        "Ranked:false",
+        "Had:false",
+        "Added:false",
+      ],
+    );
+    assert.match(text(html), /Nothing here yet/);
+  });
+
+  test("the loading and failed frames Home composes (feed-loading, feed-error)", () => {
+    assert.match(render(<ActivityLoading />), /aria-label="Loading activity"/);
+    const failed = text(render(<ActivityLoadError />));
+    assert.match(failed, /Couldn.{1,6}t load activity/);
+    assert.match(failed, /Try again/);
+  });
+
+  test("Home shows six rows, then See all; no Show more (HOM-67)", () => {
+    const nodes = Array.from({ length: 9 }, (_, n) => ({
+      __typename: "ActivityEntry",
+      id: `e${n}`,
+      kind: "REVIEWED",
+      occurredAt: new Date(Date.now() - n * 60_000).toISOString(),
+      rank: null,
+      cellarItemId: null,
+      user: {
+        __typename: "UserProfile",
+        id: "u2",
+        displayName: "Sam",
+        avatarUrl: null,
+      },
+      item: {
+        __typename: "Beer",
+        id: `i${n}`,
+        type: "BEER",
+        name: `Beer ${n}`,
+        isWantToTry: false,
+        images: { edges: [] },
+      },
+      place: null,
+      review: { __typename: "ItemReview", id: `r${n}`, score: 4, text: null },
+      tierListItem: null,
+      cellar: null,
+      checkIn: null,
+    })) as unknown as Parameters<typeof FriendsFeed>[0]["initialNodes"];
+    const html = render(
+      <FriendsFeed
+        initialNodes={nodes}
+        initialCursor="c"
+        initialHasMore
+        friendCount={2}
+        viewerId="v"
+      />,
+    );
+    assert.equal([...html.matchAll(/data-slot="activity-row"/g)].length, 6);
+    assert.doesNotMatch(text(html), /Show more/);
+    // A friend's single row ends in the bookmark, 44 square (A11Y-4).
+    assert.match(html, /aria-label="Want to try Beer 0"/);
   });
 });
 
@@ -438,6 +544,39 @@ describe("NearbySection (D14)", () => {
     assert.match(words, new RegExp(HOME_LOCATION_COPY));
     assert.match(words, /Use my location/);
     assert.match(words, /Not now/);
+  });
+
+  test("near: kind chips with counts, six rows in one card, Show more (HOM-65)", () => {
+    geo = { ...geo, permission: "granted", error: null, location: null };
+    const kinds = ["coffee_shop", "bar", "coffee_shop", "pub"];
+    const places = Array.from({ length: 8 }, (_, n) => ({
+      id: `p${n}`,
+      name: `Place ${n}`,
+      primaryCategory: kinds[n % kinds.length] ?? "",
+      coordinates: [-89.4 + n * 0.01, 43.07] as [number, number],
+      distanceMeters: 100 * (n + 1),
+      photoUrl: null,
+      rating: null,
+      priceLevel: null,
+      openingHours: null,
+    }));
+    const html = render(
+      <NearbySection
+        initialPlaces={places}
+        cachedLocation={
+          { latitude: 43.0, longitude: -89.0 } as Parameters<
+            typeof NearbySection
+          >[0]["cachedLocation"]
+        }
+      />,
+    );
+    const words = text(html);
+    assert.match(words, /Near you/);
+    assert.match(words, /All 8/);
+    assert.match(words, /Coffee Shop 4/i);
+    assert.equal([...html.matchAll(/data-slot="near-row"/g)].length, 6);
+    assert.match(html, /href="\/places\/p0"/);
+    assert.match(words, /Show more/);
   });
 
   test("refused: nothing", () => {

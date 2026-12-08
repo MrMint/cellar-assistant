@@ -1,14 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "urql";
 import { ICON_STROKE, Star } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { CellarTile } from "@/components/app/parts/CellarTile";
+import { Heart } from "@/components/app/parts/Heart";
 import { itemTypeTokens } from "@/components/app/TypeChip";
+import { useFavorite } from "@/components/cellar/list/useFavorite";
 import { Button } from "@/components/ui/button";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import {
@@ -111,6 +113,7 @@ export function ContinueSection({
                   }
                   rating={bottle.rating}
                   badge={badge.text}
+                  heart={<OpenHeart bottle={bottle} />}
                 />
               </li>
             ))}
@@ -131,6 +134,36 @@ export function ContinueSection({
       )}
       {sealed.length > 0 && <DrinkSoon rows={sealed} />}
     </>
+  );
+}
+
+/**
+ * HOM-55 (Landing "home", WALK-15): the Open tile's heart toggles the item's
+ * favorite in place, with Undo. Undo sets the value back through the latest
+ * toggle, not the one the tap closed over.
+ */
+function OpenHeart({ bottle }: { bottle: OpenBottle }) {
+  const favorite = useFavorite(bottle.itemId, bottle.type, bottle.favorite);
+  const latest = useRef(favorite.set);
+  latest.current = favorite.set;
+  return (
+    <Heart
+      on={favorite.on}
+      label={
+        favorite.on
+          ? `Remove ${bottle.name} from favorites`
+          : `Add ${bottle.name} to favorites`
+      }
+      onToggle={(next) => {
+        favorite.set(next);
+        notify(
+          next
+            ? `${bottle.name} added to favorites`
+            : `${bottle.name} removed from favorites`,
+          { undo: () => latest.current(!next) },
+        );
+      }}
+    />
   );
 }
 

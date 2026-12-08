@@ -184,6 +184,68 @@ const bandSql = (viewerId: string | null, placeId: SQL): SQL =>
           and tl.created_by_id = ${viewerId}::uuid
       )`;
 
+/**
+ * The list a tile's rank is read from when the request names one: a filter of
+ * exactly one tier list stands for the list the viewer came from (O-2). It is
+ * honoured only when it is the viewer's own place list (see {@link ranksSql}).
+ */
+const fromListOf = (filter: TierListFilter): string | null =>
+  filter.kind === "filter" && filter.ids.length === 1
+    ? (filter.ids[0] ?? null)
+    : null;
+
+/**
+ * One row per place in `pts` that sits on one of the viewer's own place lists:
+ * `place_id`, `rank` (1-based, band desc then position, as the list page
+ * orders it) and `band`, both on the list O-2 / L32 picks: `fromListId` when
+ * it is one of those lists, else the biggest, then the most recently updated
+ * (place-card.ts's rule). Without `fromListId`, `band` is the best band across
+ * every list (the map's rule, `bandSql`). Nobody else's list is read, so a
+ * rank is only ever the viewer's own.
+ */
+const ranksSql = (viewerId: string | null, fromListId: string | null): SQL => {
+  if (viewerId === null) {
+    return sql`(select null::uuid as place_id, null::int as rank, null::int as band where false)`;
+  }
+  const from = fromListId === null ? sql`null::uuid` : sql`${fromListId}::uuid`;
+  return sql`(
+    select picked.place_id, picked.rank,
+           case when picked.is_from then picked.band else picked.best_band end as band
+    from (
+      select r.place_id, r.rank, r.band,
+             coalesce(r.list_id = ${from}, false) as is_from,
+             max(r.band) over (partition by r.place_id)::int as best_band,
+             row_number() over (
+               partition by r.place_id
+               order by coalesce(r.list_id = ${from}, false) desc, vl.size desc,
+                        vl.updated_at desc nulls last, vl.id asc, r.rank asc
+             ) as pick
+      from (
+        select tl.id, tl.updated_at,
+               (select count(*)::int from public.tier_list_items c
+                where c.tier_list_id = tl.id) as size
+        from public.tier_lists tl
+        where tl.created_by_id = ${viewerId}::uuid
+          and tl.list_type = 'place'
+      ) vl
+      join (
+        select tli.tier_list_id as list_id, tli.place_id, tli.band::int as band,
+               row_number() over (
+                 partition by tli.tier_list_id
+                 order by tli.band desc, tli.position asc, tli.id asc
+               )::int as rank
+        from public.tier_list_items tli
+        where tli.tier_list_id in (
+          select own.id from public.tier_lists own
+          where own.created_by_id = ${viewerId}::uuid and own.list_type = 'place'
+        )
+      ) r on r.list_id = vl.id
+      where r.place_id in (select id from pts)
+    ) picked
+    where picked.pick = 1
+  )`;
+};
+
 /** `map_points.photo_id`'s rule, for a place that may be the viewer's own. */
 const photoSql = (placeId: SQL): SQL => sql`(
   select pgp.storage_file_id
@@ -238,6 +300,9 @@ export const placesTile = async (
              ${clusters ? cellY : sql`0`} as cy
       from ${points} pts
     ),
+    ranks as materialized (
+      select * from ${ranksSql(viewer, fromListOf(filters.tierListFilter))} rk
+    ),
     cell_counts as (
       select cx, cy, count(*)::int as n,
              ST_SetSRID(ST_MakePoint(avg(x), avg(y)), 3857) as center
@@ -245,17 +310,34 @@ export const placesTile = async (
       where not unshared
       group by cx, cy
     ),
+    cell_best as (
+      select distinct on (pts.cx, pts.cy)
+             pts.cx, pts.cy, pts.name, rk.rank, rk.band,
+             max(rk.band) over (partition by pts.cx, pts.cy) as best_band
+      from pts
+      left join ranks rk on rk.place_id = pts.id
+      where not pts.unshared
+      order by pts.cx, pts.cy, rk.band desc nulls last, rk.rank asc nulls last,
+               pts.rating desc nulls last, pts.rating_count desc,
+               pts.name asc, pts.id asc
+    ),
     cluster_rows as (
-      select ${`${z}/${x}/${y}/`}::text || cx || '/' || cy as id, n as count,
-             ${mvtGeom(sql`center`)} as geom
-      from cell_counts
-      where ${clusters ? sql`n >= 2` : sql`false`}
+      select ${`${z}/${x}/${y}/`}::text || cc.cx || '/' || cc.cy as id,
+             cc.n as count,
+             cb.best_band::int as band,
+             cb.name,
+             case when cb.band is null then null else cb.rank end as rank,
+             ${mvtGeom(sql`cc.center`)} as geom
+      from cell_counts cc
+      join cell_best cb on cb.cx = cc.cx and cb.cy = cc.cy
+      where ${clusters ? sql`cc.n >= 2` : sql`false`}
     ),
     point_rows as (
       select pts.id::text as id,
              pts.name,
              pts.kind,
-             ${bandSql(viewer, sql`pts.id`)} as band,
+             rk.band as band,
+             rk.rank as rank,
              pts.rating::float8 as rating,
              pts.rating_count as "ratingCount",
              ${photoSql(sql`pts.id`)}::text as "photoId",
@@ -263,6 +345,7 @@ export const placesTile = async (
              pts.review_status as "reviewStatus",
              ${mvtGeom(sql`ST_SetSRID(ST_MakePoint(pts.x, pts.y), 3857)`)} as geom
       from pts
+      left join ranks rk on rk.place_id = pts.id
       left join cell_counts cc
         on cc.cx = pts.cx and cc.cy = pts.cy and not pts.unshared
       where pts.unshared
