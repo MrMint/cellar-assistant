@@ -5,6 +5,8 @@ import {
   clusteredInView,
   directionsOf,
   distanceWords,
+  FILTER_KINDS,
+  filterKindOf,
   googleMapsSearchHref,
   kindCounts,
   listStatus,
@@ -140,6 +142,20 @@ describe("kindCounts and matchesKinds", () => {
   it("matches every place when no kind is chosen", () => {
     expect(places.filter((p) => matchesKinds(p, []))).toHaveLength(3);
     expect(places.filter((p) => matchesKinds(p, ["bar"]))).toHaveLength(1);
+  });
+
+  it("has the board's five chips, Beer and Wine taking their bars from Bar (H5-90)", () => {
+    expect([...FILTER_KINDS]).toEqual(["coffee", "food", "bar", "beer", "wine"]);
+    const brewery = place("d", "brewery", [0, 0]);
+    const wineBar = place("e", "wine_bar", [0, 0]);
+    const pub = place("f", "pub", [0, 0]);
+    expect(matchesKinds(brewery, ["beer"])).toBe(true);
+    expect(matchesKinds(brewery, ["bar"])).toBe(false);
+    expect(matchesKinds(wineBar, ["wine"])).toBe(true);
+    expect(matchesKinds(wineBar, ["bar", "beer"])).toBe(false);
+    expect(matchesKinds(pub, ["bar"])).toBe(true);
+    expect(filterKindOf(place("g", "taproom", [0, 0]))).toBe("beer");
+    expect(filterKindOf(place("h", "grocery_store", [0, 0]))).toBe("other");
   });
 });
 
