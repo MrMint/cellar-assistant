@@ -59,6 +59,8 @@ type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
 const { CaptureCamera } = await import("../CaptureCamera");
 const { CaptureHeader } = await import("../CaptureChrome");
+const { CaptureStrip } = await import("../which-one/CaptureStrip");
+type StripEntry = import("../which-one/strip").StripEntry;
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot> | null = null;
@@ -231,5 +233,105 @@ describe("the dock (J-23)", () => {
     assert.equal(pill?.textContent, "Label reading isn’t set up");
     const shutter = container.querySelector('[data-slot="shutter"]');
     assert.equal(shutter?.hasAttribute("aria-disabled"), false);
+  });
+});
+
+describe("camera chrome per the board (FI1-3, W1-16, FI1-20)", () => {
+  const live = async () => {
+    await act(async () => {
+      container.querySelector("video")?.dispatchEvent(new Event("loadeddata"));
+    });
+  };
+
+  test("the reader looks without a pill; no background pill over the camera", async () => {
+    setPermission("granted");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        onBarcode={() => {}}
+        showBackground
+      />,
+    );
+    await live();
+    assert.doesNotMatch(text(), /Looking for a barcode/);
+    assert.doesNotMatch(text(), /ready|reading/);
+  });
+
+  test("a code read still says so", async () => {
+    setPermission("granted");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        onBarcode={() => {}}
+        barcode={{ text: "0123", format: "EAN_13" } as never}
+      />,
+    );
+    await live();
+    assert.match(text(), /Barcode 0123/);
+  });
+
+  test("Label reading isn't set up wears the struck sparkle", async () => {
+    setPermission("granted");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        readingOff="Label reading isn’t set up"
+      />,
+    );
+    await live();
+    const pill = container.querySelector('[data-slot="reading-off-pill"]');
+    assert.ok(pill?.querySelector("svg.lucide-reading-off"));
+  });
+});
+
+describe("the strip's foot and marks (FI1-4)", () => {
+  const entry = (id: string, status: StripEntry["status"]): StripEntry =>
+    ({ id, status, photo: "data:image/jpeg;base64,AA==" }) as StripEntry;
+  const strip = (entries: StripEntry[]) => (
+    <CaptureStrip
+      entries={entries}
+      onOpenPhotos={() => {}}
+      onFinish={() => {}}
+      onAddNew={() => {}}
+      onUndo={() => {}}
+    />
+  );
+  const rail = () => container.querySelector('[data-slot="strip-rail"]');
+
+  test("one photo: the chevron, no sum", async () => {
+    await mount(strip([entry("a", "added")]));
+    assert.equal(container.querySelector('[data-slot="strip-sum"]'), null);
+    assert.doesNotMatch(rail()?.textContent ?? "", /added/);
+    assert.ok(rail()?.querySelector("svg.lucide-chevron-up"));
+  });
+
+  test("more photos: the sum and the chevron", async () => {
+    await mount(strip([entry("a", "added"), entry("b", "which")]));
+    assert.match(rail()?.textContent ?? "", /1 to finish/);
+    assert.ok(rail()?.querySelector("svg.lucide-chevron-up"));
+  });
+
+  test("add-new leads with +; each thumb is marked by its state", async () => {
+    await mount(
+      strip([
+        entry("f", "failed"),
+        entry("r", "reading"),
+        entry("w", "which"),
+        entry("n", "new"),
+      ]),
+    );
+    const lead = container.querySelector('[role="status"] button svg');
+    assert.ok(lead?.classList.contains("lucide-plus"), "add-new's lead is +");
+    const mark = (status: string) =>
+      container
+        .querySelector(`[data-slot="strip-thumb"][data-status="${status}"] svg`)
+        ?.getAttribute("class") ?? "";
+    assert.match(mark("new"), /lucide-plus/);
+    assert.match(
+      mark("which"),
+      /lucide-circle-question-mark|lucide-circle-help/,
+    );
+    assert.match(mark("failed"), /lucide-bang/);
+    assert.match(mark("reading"), /lucide-sparkles/);
   });
 });

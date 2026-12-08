@@ -10,8 +10,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  AI,
-  Barcode as BarcodeGlyph,
   Camera as CameraGlyph,
   CameraOff,
   Check,
@@ -19,7 +17,6 @@ import {
   Idea,
   PhotoLibrary,
 } from "@/components/app/icons";
-import { BackgroundPill } from "@/components/drafts/background/BackgroundPill";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useAutoShutter } from "@/hooks/useAutoShutter";
@@ -41,6 +38,7 @@ import { feedback } from "@/lib/feedback";
 import { focusRing, gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { CameraHelpSheet } from "./add/CameraHelpSheet";
+import { ReadingOff } from "./add/camera-glyphs";
 import {
   failureWords,
   firstAskWords,
@@ -68,13 +66,6 @@ export const CAPTURE_STREAM_CONSTRAINTS = {
     facingMode: { ideal: "environment" },
   },
 } as const satisfies MediaStreamConstraints;
-
-/**
- * A job's start is the server's clock and the camera's opening is the
- * phone's: a read this camera started is never dropped for a few seconds'
- * skew.
- */
-const CLOCK_SLACK_MS = 10_000;
 
 /** How often the live barcode reader looks at the frame (ms). */
 const BARCODE_INTERVAL_MS = 250;
@@ -137,8 +128,9 @@ export type CaptureCameraProps = {
    */
   subject?: "bottle" | "page";
   /**
-   * Mount K2's background-work pill in the viewfinder (L50), counting only
-   * work started while this camera is open (ADD-20: never a stale read).
+   * @deprecated Ignored. FI1-3 / FR-12: no capture board draws a background
+   * pill over the camera; the strip and To finish carry that work. Kept so
+   * the callers still passing it compile; remove it with them.
    */
   showBackground?: boolean;
   className?: string;
@@ -164,7 +156,6 @@ export function CaptureCamera({
   rightAction,
   dimShutter = false,
   subject = "bottle",
-  showBackground = false,
   library = true,
   onNotNow,
   unavailable,
@@ -176,8 +167,6 @@ export function CaptureCamera({
   const consent = useCameraConsent();
   const off = unavailable !== undefined;
   const camera = useCameraStatus(undefined, consent.state !== "go" || off);
-  // ADD-20: the background pill counts what this camera started.
-  const [openedAt] = useState(() => Date.now());
   const [helpOpen, setHelpOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [lightSlot, setLightSlot] = useState<HTMLElement | null>(null);
@@ -623,23 +612,16 @@ export function CaptureCamera({
                   data-slot="reading-off-pill"
                   className={cn(glassChip, "self-center")}
                 >
-                  <AI aria-hidden className="size-4" />
+                  <ReadingOff aria-hidden className="size-4" />
                   {readingOff}
                 </p>
               )}
-              {(onBarcode !== undefined || barcode !== undefined) && (
+              {/* FI1-3, W1-16: the reader looks without a pill (no board
+                  draws "Looking for a barcode"); a code read says so. */}
+              {barcode !== undefined && (
                 <p role="status" className={glassChip}>
-                  {barcode === undefined ? (
-                    <>
-                      <BarcodeGlyph aria-hidden className="size-4" />
-                      Looking for a barcode
-                    </>
-                  ) : (
-                    <>
-                      <Check aria-hidden className="size-4 text-act-on-glass" />
-                      Barcode {barcode.text}
-                    </>
-                  )}
+                  <Check aria-hidden className="size-4 text-act-on-glass" />
+                  Barcode {barcode.text}
                 </p>
               )}
               {autoWaiting && (
@@ -667,12 +649,6 @@ export function CaptureCamera({
             onRetake={shutterCheck.retake}
             onSendAnyway={shutterCheck.sendAnyway}
           />
-        )}
-
-        {showBackground && (
-          <div className="absolute top-3 right-3 z-20">
-            <BackgroundPill since={openedAt - CLOCK_SLACK_MS} />
-          </div>
         )}
 
         {flash > 0 && (

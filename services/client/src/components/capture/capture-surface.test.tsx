@@ -558,4 +558,3 @@ describe("CaptureSurface offline (W1-2, FR-5)", () => {
     }
   });
 });
-
