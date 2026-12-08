@@ -44,6 +44,7 @@ import {
   firstAskWords,
   type NoFeedAction,
   type NoFeedWords,
+  PHOTO_HELP_STEPS,
 } from "./add/camera-words";
 import { DockSlot } from "./add/DockSlot";
 import { NoFeedFrame, type NoFeedFrameProps } from "./add/NoFeedFrame";
@@ -455,6 +456,12 @@ export function CaptureCamera({
     skip: () => onNotNow?.(),
   };
   const shutterOff = !live || dimShutter || off;
+  // F-202 (Cellars-Bottles `photo-denied`): a page with its own library
+  // words is Add photo, whose board draws no shutter under "Camera is off"
+  // and its own help steps. The scan cameras keep the dimmed shutter
+  // (Capture-Camera `blocked`).
+  const photoPage = libraryWords !== undefined;
+  const noShutter = photoPage && failed?.reason === "blocked";
 
   const light =
     torchSupported && failed === null && !off ? (
@@ -746,31 +753,35 @@ export function CaptureCamera({
         <div className="flex min-h-16 items-center justify-center">
           {leftAction}
         </div>
-        <button
-          type="button"
-          aria-label={shutterLabel}
-          aria-disabled={shutterOff || undefined}
-          onClick={() => {
-            if (!shutterOff) shoot();
-          }}
-          data-slot="shutter"
-          data-off={shutterOff || undefined}
-          className={cn(
-            "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
-            // D15: a dimmed shutter is a raised disc in an ink-3 ring,
-            // never an opacity, and never the `disabled` attribute (RA-4).
-            shutterOff
-              ? "border-[3px] border-ink-3"
-              : "border-4 border-ink active:scale-95",
-          )}
-        >
-          <span
+        {noShutter ? (
+          <div data-slot="shutter-slot" className="size-[76px]" />
+        ) : (
+          <button
+            type="button"
+            aria-label={shutterLabel}
+            aria-disabled={shutterOff || undefined}
+            onClick={() => {
+              if (!shutterOff) shoot();
+            }}
+            data-slot="shutter"
+            data-off={shutterOff || undefined}
             className={cn(
-              "size-[60px] rounded-full",
-              shutterOff ? "bg-raised" : "bg-act",
+              "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
+              // D15: a dimmed shutter is a raised disc in an ink-3 ring,
+              // never an opacity, and never the `disabled` attribute (RA-4).
+              shutterOff
+                ? "border-[3px] border-ink-3"
+                : "border-4 border-ink active:scale-95",
             )}
-          />
-        </button>
+          >
+            <span
+              className={cn(
+                "size-[60px] rounded-full",
+                shutterOff ? "bg-raised" : "bg-act",
+              )}
+            />
+          </button>
+        )}
         <div className="size-16" />
         <div className="flex min-h-16 items-center justify-center">
           {rightAction}
@@ -778,7 +789,11 @@ export function CaptureCamera({
       </div>
 
       {light !== null && lightSlot !== null && createPortal(light, lightSlot)}
-      <CameraHelpSheet open={helpOpen} onOpenChange={setHelpOpen} />
+      <CameraHelpSheet
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        {...(photoPage ? { steps: PHOTO_HELP_STEPS } : {})}
+      />
     </CaptureScope>
   );
 }

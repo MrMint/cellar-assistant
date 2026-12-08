@@ -99,6 +99,9 @@ export default async function AddPage({
       // A failed read's stored label (To finish's `Try again`); the server
       // reads only a file the viewer may use.
       retryFileId={draftIdFrom(one(params.retry))}
+      // To finish's `Retake` (F-178): the failed draft the shot replaces,
+      // dropped once the shot is sent. Only the owner's own (server check).
+      replaces={draftIdFrom(one(params.replaces))}
       openBackLabel={wantsBackLabel(params[BACK_LABEL_PARAM])}
     />
   );

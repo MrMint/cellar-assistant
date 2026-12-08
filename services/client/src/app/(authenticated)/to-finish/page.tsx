@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { loadAddableCellars } from "@/components/capture/addable-cellars";
 import { cellarParam, loadNeedsDetails } from "@/components/drafts/load";
 import { NeedsDetailsScreen } from "@/components/drafts/NeedsDetailsScreen";
 
@@ -19,11 +20,17 @@ export default async function ToFinishPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const cellarId = cellarParam((await searchParams).cellar);
-  const loaded = await loadNeedsDetails(cellarId);
+  // F-177: the draft sheet's `Adding to` names the draft's cellar and offers
+  // the others. A failed read only drops that line.
+  const [loaded, cellars] = await Promise.all([
+    loadNeedsDetails(cellarId),
+    loadAddableCellars().catch(() => []),
+  ]);
   return (
     <NeedsDetailsScreen
       key={cellarId ?? "all"}
       cellar={loaded.cellar}
+      cellars={cellars.map(({ id, name }) => ({ id, name }))}
       count={loaded.count}
       drafts={loaded.drafts}
       endCursor={loaded.endCursor}
