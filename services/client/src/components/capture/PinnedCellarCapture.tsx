@@ -9,7 +9,7 @@ import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { getViewerId } from "@/utilities/auth-server";
-import { CaptureClose } from "./CaptureChrome";
+import { CaptureClose, CaptureScope } from "./CaptureChrome";
 
 /**
  * A cellar's own add pages — `/cellars/[id]/items/add` (the type picked on
@@ -65,17 +65,21 @@ export async function PinnedCellarCapture({
       />
     );
   }
+  // ADD-29/H5-10: the camera fills the viewport to its foot in both themes
+  // (no white band under the dock in light), dark while it has a picture.
   return (
-    <div className="mx-auto w-full max-w-[600px]">
-      <ItemOnboarding
-        type={type}
-        typeExplicit={typeExplicit}
-        chooseType={chooseType}
-        cellarId={cellarId}
-        cellarName={cellar.name}
-        resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
-        leading={<CaptureClose fallbackHref={`/cellars/${cellarId}`} />}
-      />
-    </div>
+    <CaptureScope slot="pinned-capture" className="-m-4 min-h-dvh p-4">
+      <div className="mx-auto w-full max-w-[600px]">
+        <ItemOnboarding
+          type={type}
+          typeExplicit={typeExplicit}
+          chooseType={chooseType}
+          cellarId={cellarId}
+          cellarName={cellar.name}
+          resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
+          leading={<CaptureClose fallbackHref={`/cellars/${cellarId}`} />}
+        />
+      </div>
+    </CaptureScope>
   );
 }

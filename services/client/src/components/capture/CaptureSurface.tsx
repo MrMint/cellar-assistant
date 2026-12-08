@@ -13,7 +13,7 @@ import {
 } from "@/lib/capture/capture-prefs";
 import { photoHandoff } from "@/lib/capture/photo-handoff";
 import { ModeRow } from "./add/ModeRow";
-import { CaptureClose } from "./CaptureChrome";
+import { CaptureClose, CaptureScope } from "./CaptureChrome";
 import type { AddableCellar } from "./CellarPicker";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
@@ -95,16 +95,16 @@ export function CaptureSurface({
 
   if (resolved === null) {
     return (
-      <div
-        data-slot="capture-surface"
-        className="keep-dark -m-4 min-h-[calc(100%+2rem)] bg-background p-4 text-ink"
+      <CaptureScope
+        slot="capture-surface"
+        className="-m-4 min-h-[calc(100%+2rem)] p-4"
       >
         <div className="mx-auto flex w-full max-w-[600px] flex-col gap-3">
           <div className="flex min-h-11 items-center gap-1">{leading}</div>
           <Skeleton className="aspect-[3/4] max-h-[64dvh] w-full rounded-lg" />
           <Skeleton className="h-11 w-full rounded-md" />
         </div>
-      </div>
+      </CaptureScope>
     );
   }
 
@@ -113,13 +113,12 @@ export function CaptureSurface({
   );
 
   return (
-    <div
-      data-slot="capture-surface"
-      data-mode={resolved.mode}
-      // Capture-Camera: the camera has the screen and stays dark in both
-      // themes, so the surface root scopes the dark tokens and paints them,
-      // bleeding over the shell's padding.
-      className="keep-dark -m-4 min-h-[calc(100%+2rem)] bg-background p-4 text-ink"
+    <CaptureScope
+      slot="capture-surface"
+      // Capture-Camera § Theme (H5-10): dark while the camera has a picture,
+      // the page's theme on a no-feed page — the surface root is a scope, so
+      // a no-feed page inside turns it, bleeding over the shell's padding.
+      className="-m-4 min-h-[calc(100%+2rem)] p-4"
     >
       {/* One camera stream across the modes: a switch remounts the mode's
           screen, and its camera takes the stream the last one parked. */}
@@ -145,6 +144,8 @@ export function CaptureSurface({
               leading={leading}
               modeRow={modeRow}
               initialPhoto={resolved.photo}
+              // `menu-no-reading`'s Add an item: the label mode, in place.
+              onAddItem={() => switchTo("bottle")}
             />
           ) : (
             <RecipeCapture
@@ -156,6 +157,6 @@ export function CaptureSurface({
           )}
         </div>
       </CameraStreamPool>
-    </div>
+    </CaptureScope>
   );
 }

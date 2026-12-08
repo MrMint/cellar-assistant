@@ -151,24 +151,89 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                 cellarItemId: "ci-1",
               },
             }
-          : operationName === "NeedsDetails"
-            ? {
-                toFinishCount: 4,
-                toFinish: {
-                  __typename: "ToFinishConnection",
-                  // The first page's last draft again, then one new one.
-                  edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
-                    node: { __typename: "ItemOnboarding", ...node },
-                  })),
-                  pageInfo: { hasNextPage: false, endCursor: null },
-                },
-              }
-            : {};
+          : operationName === "WhichOne"
+            ? { itemOnboarding: whichOneAnswer(String(variables.onboardingId)) }
+            : operationName === "AddItemToCellarFromItem"
+              ? {
+                  addItemToCellar: {
+                    __typename: "CellarItem",
+                    id: (variables.input as { cellarItemId: string })
+                      .cellarItemId,
+                  },
+                }
+              : operationName === "ResolveOnboardingCandidate"
+                ? {
+                    resolveItemOnboardingCandidate: {
+                      __typename: "ItemOnboardingCandidateResolution",
+                      item:
+                        variables.itemId === null
+                          ? null
+                          : {
+                              __typename: "Wine",
+                              id: variables.itemId,
+                              type: "WINE",
+                              name: "Candidate",
+                            },
+                      onboarding: {
+                        __typename: "ItemOnboarding",
+                        id: variables.onboardingId,
+                        status: "CONFIRMED",
+                        toFinishReason: null,
+                      },
+                    },
+                  }
+                : operationName === "NeedsDetails"
+                  ? {
+                      toFinishCount: 4,
+                      toFinish: {
+                        __typename: "ToFinishConnection",
+                        // The first page's last draft again, then one new one.
+                        edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
+                          node: { __typename: "ItemOnboarding", ...node },
+                        })),
+                        pageInfo: { hasNextPage: false, endCursor: null },
+                      },
+                    }
+                  : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
 }) as typeof fetch;
+
+/** A `Which one?` session: two look-alikes, aimed at its own cellar. */
+const candidate = (id: string, name: string) => ({
+  node: {
+    __typename: "ItemOnboardingCandidate",
+    confidence: 0.5,
+    item: {
+      __typename: "Wine",
+      id,
+      type: "WINE",
+      name,
+      vintage: null,
+      brands: { __typename: "ItemBrandConnection", edges: [] },
+      myBottles: { __typename: "CellarItemConnection", edges: [] },
+    },
+  },
+});
+const whichOneAnswer = (id: string) => ({
+  __typename: "ItemOnboarding",
+  id,
+  status: "COMPLETED",
+  cellarId: "c-home",
+  itemType: "WINE",
+  displayName: null,
+  displayMaker: "Hillside",
+  imageUrl: null,
+  candidates: {
+    __typename: "ItemOnboardingCandidateConnection",
+    edges: [
+      candidate("cand-1", "First look-alike"),
+      candidate("cand-2", "Second look-alike"),
+    ],
+  },
+});
 
 const GARNACHA_ID = "11111111-1111-4111-8111-111111111111";
 const ROSE_ID = "22222222-2222-4222-8222-222222222222";
@@ -415,7 +480,6 @@ describe("NeedsDetailsScreen", () => {
       ),
     ].map((a) => a.getAttribute("href"));
     assert.deepEqual(links, [
-      `/add?draft=${GARNACHA_ID}&type=WINE`,
       // What is it? with no kind read: the capture sheet, never a landing
       // as the kind the draft was started with.
       "/add?draft=55555555-5555-4555-8555-555555555555&type=WINE",
@@ -423,6 +487,50 @@ describe("NeedsDetailsScreen", () => {
     ]);
     assert.match(document.body.textContent ?? "", /Which one\? · Today/);
     assert.match(document.body.textContent ?? "", /Failed · Today/);
+  });
+
+  test("H5-3: a Which one? row opens the sheet; Add files into the draft's own cellar, then answers", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={1}
+        drafts={[
+          { ...DRAFTS[0], reason: "WHICH_ONE" } as (typeof DRAFTS)[number],
+        ]}
+        endCursor={null}
+        failed={false}
+        now={NOW}
+      />,
+    );
+    const row = document.querySelector('[data-slot="draft-row"]');
+    assert.equal(row?.tagName, "BUTTON");
+    assert.equal(row?.getAttribute("aria-haspopup"), "dialog");
+    await click(row);
+    await flush(20);
+    assert.match(document.body.textContent ?? "", /Second look-alike/);
+    await click(button("Add, Second look-alike"));
+    await flush(20);
+    const writes = sent.filter((s) =>
+      ["AddItemToCellarFromItem", "ResolveOnboardingCandidate"].includes(
+        s.operationName,
+      ),
+    );
+    assert.deepEqual(
+      writes.map((w) => w.operationName),
+      ["AddItemToCellarFromItem", "ResolveOnboardingCandidate"],
+    );
+    assert.equal(writes[0]?.variables.cellarId, "c-home");
+    const input = writes[0]?.variables.input as { item: unknown } | undefined;
+    assert.deepEqual(input?.item, {
+      id: "cand-2",
+      type: "WINE",
+    });
+    assert.deepEqual(writes[1]?.variables, {
+      onboardingId: GARNACHA_ID,
+      itemId: "cand-2",
+    });
+    // Answered: the row leaves To finish.
+    assert.deepEqual(rowTitles(), []);
   });
 
   test("ADD-77: the draft sheet asks only what blocks landing, with Finish later and Add a bottle", async () => {

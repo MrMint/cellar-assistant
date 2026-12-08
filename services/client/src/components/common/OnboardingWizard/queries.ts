@@ -199,6 +199,13 @@ export const OnboardingStartMutation = graphql(
         cellarId
         draftFields
         detectedItemType
+        candidates(first: 4) {
+          edges {
+            node {
+              confidence
+            }
+          }
+        }
       }
       ...ActorErrorFields
     }

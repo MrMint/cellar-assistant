@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test";
+import {
+  countLine,
+  isToFinish,
+  leadLine,
+  rowAction,
+  rowLabel,
+  type StripEntry,
+  stripOrder,
+  stripSum,
+} from "./strip";
+
+const e = (
+  id: string,
+  status: StripEntry["status"],
+  extra = {},
+): StripEntry => ({
+  id,
+  status,
+  ...extra,
+});
+
+describe("strip model (ADD-38/39/44/49)", () => {
+  test("asks first, then reading, then added, in the order taken", () => {
+    const order = stripOrder([
+      e("a", "added"),
+      e("r", "reading"),
+      e("w", "which"),
+      e("f", "failed"),
+      e("k", "what"),
+    ]).map((entry) => entry.id);
+    expect(order).toEqual(["w", "f", "k", "r", "a"]);
+  });
+
+  test("the sum says to finish, else reading, else added", () => {
+    expect(stripSum([e("a", "added"), e("w", "which")])).toBe("1 to finish");
+    expect(stripSum([e("a", "added"), e("r", "reading")])).toBe("1 reading");
+    expect(stripSum([e("a", "added"), e("b", "added")])).toBe("2 added");
+  });
+
+  test("a photo still reading is never counted as to finish", () => {
+    expect(isToFinish(e("r", "reading"))).toBe(false);
+    expect(
+      countLine([e("r", "reading"), e("w", "what"), e("a", "added")]),
+    ).toBe("1 to finish · 1 reading · 1 added");
+  });
+
+  test("an added line names the cellar and offers Undo", () => {
+    expect(
+      leadLine(e("a", "added", { name: "Thing", cellarName: "Home Cellar" })),
+    ).toEqual({
+      name: "Thing",
+      status: "Added to Home Cellar",
+      action: "undo",
+    });
+    expect(
+      leadLine(e("a", "added", { name: "Thing", bottles: 3 })).status,
+    ).toBe("Added · 3 bottles now");
+  });
+
+  test("an ask offers Finish; a failed photo has no action (the shutter retakes)", () => {
+    expect(leadLine(e("w", "which", { maker: "Maker" }))).toEqual({
+      name: "Maker",
+      status: "Which one?",
+      action: "finish",
+    });
+    expect(leadLine(e("k", "what")).action).toBe("finish");
+    expect(leadLine(e("f", "failed")).action).toBeNull();
+    expect(rowAction(e("f", "failed"))).toBe("retake");
+  });
+
+  test("New reads New · kind · maker and offers Add new", () => {
+    const line = leadLine(
+      e("n", "new", { name: "Thing", itemType: "BEER", maker: "Maker" }),
+    );
+    expect(line.status).toBe("New · Beer · Maker");
+    expect(line.action).toBe("add-new");
+  });
+
+  test("a sheet row is named by its place and status", () => {
+    expect(rowLabel(3, 6, e("r", "reading"))).toBe("Photo 3 of 6, reading");
+  });
+});
