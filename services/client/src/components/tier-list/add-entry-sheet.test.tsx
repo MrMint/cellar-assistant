@@ -167,13 +167,35 @@ const searchingClient = () => {
   return value;
 };
 
+/** Suggestions that failed to load (Social-Placing add-error). */
+const failingClient = () => {
+  const { key } = createRequest(TierListAddSuggestionsQuery, {
+    id: "tl-1",
+    first: SUGGESTIONS_PAGE_SIZE,
+  });
+  return new Client({
+    url: "http://test.invalid/graphql",
+    exchanges: [
+      ssrExchange({
+        isClient: true,
+        initialState: {
+          [key]: {
+            error: { graphQLErrors: [], networkError: "Failed to fetch" },
+          },
+        },
+      }),
+    ],
+  });
+};
+
 const render = async (
   onList: ReadonlySet<string> = new Set(),
   listType = "wine",
+  makeClient: () => InstanceType<typeof Client> = searchingClient,
 ) => {
   await act(async () => {
     root.render(
-      <Provider value={searchingClient()}>
+      <Provider value={makeClient()}>
         <AddEntryModal
           open
           onClose={() => {}}
@@ -380,6 +402,18 @@ describe("The board's add sheet (LST-86, LST-91, LST-98)", () => {
     );
     assert.equal(slots[0], "candidate-thumb");
     assert.equal(slots.at(-1), "candidate-check");
+  });
+
+  test("suggestions that fail say so, keep search, and offer Try again", async () => {
+    await render(new Set(), "place", failingClient);
+    const alert = document.querySelector(
+      '[data-slot="add-suggestions-failed"]',
+    );
+    assert.ok(alert, "no failure block");
+    assert.match(alert?.textContent ?? "", /Couldn't load suggestions/);
+    assert.match(alert?.textContent ?? "", /Search still works/);
+    assert.ok(buttonNamed("Try again"), "no Try again");
+    assert.doesNotMatch(document.body.textContent ?? "", /Failed to fetch/);
   });
 
   test("Clear takes back every pick", async () => {

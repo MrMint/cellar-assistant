@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Close,
   ICON_STROKE,
+  Offline,
   Place,
   Search,
 } from "@/components/app/icons";
@@ -35,6 +36,11 @@ import {
 } from "@/components/capture/NewPlaceSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import {
+  describeLoadFailure,
+  RetryButton,
+  useConnectionLost,
+} from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import {
@@ -511,7 +517,7 @@ function Suggestions({
   busy: boolean;
   onToggle: (candidate: AddEntryCandidate) => void;
 }) {
-  const [{ data, fetching, error }] = useQuery({
+  const [{ data, fetching, error }, reexecute] = useQuery({
     query: TierListAddSuggestionsQuery,
     variables: { id: tierListId, first: SUGGESTIONS_PAGE_SIZE },
     // What you own and taste changes between opens: the last answer shows at
@@ -548,12 +554,20 @@ function Suggestions({
     );
   }
 
-  if (error !== undefined || sections === null || sections.length === 0) {
+  if (error !== undefined) {
+    // Social-Placing add-error: the shared failure words (MC-error), and
+    // that the field above still works.
+    return (
+      <SuggestionsFailed
+        onRetry={() => reexecute({ requestPolicy: "network-only" })}
+      />
+    );
+  }
+
+  if (sections === null || sections.length === 0) {
     return (
       <p className="t-body m-0 text-center text-ink-3">
-        {error !== undefined
-          ? "Couldn't load what you've had just now. Search instead."
-          : `Search for ${entityType === "place" ? "a place" : "an item"} to add.`}{" "}
+        {`Search for ${entityType === "place" ? "a place" : "an item"} to add.`}{" "}
         It lands in the band your rating gives it, or Unrated.
       </p>
     );
@@ -596,6 +610,34 @@ function Suggestions({
           />
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * The suggestions failed to load: a disc with the offline glyph, "Couldn't
+ * load suggestions", "Search still works" (or "You're offline"), Try again.
+ */
+function SuggestionsFailed({ onRetry }: { onRetry: () => unknown }) {
+  const offline = useConnectionLost();
+  const copy = describeLoadFailure({ what: "suggestions", offline });
+  return (
+    <div
+      role="alert"
+      data-slot="add-suggestions-failed"
+      className="flex flex-col items-center gap-2 py-8 text-center"
+    >
+      <span
+        aria-hidden
+        className="mb-2 flex size-24 items-center justify-center rounded-full bg-raised text-glyph"
+      >
+        <Offline strokeWidth={ICON_STROKE} className="size-9" />
+      </span>
+      <p className="t-head m-0 text-ink">{copy.title}</p>
+      <p className="t-cap m-0 text-ink-2">
+        {offline ? copy.body : "Search still works"}
+      </p>
+      <RetryButton onRetry={onRetry} className="mt-1" />
     </div>
   );
 }
