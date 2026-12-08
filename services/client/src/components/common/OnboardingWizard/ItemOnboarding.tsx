@@ -36,6 +36,7 @@ import {
 import { captureDrafts } from "@/components/capture/drafts";
 import { CaptureFileUrlQuery } from "@/components/capture/queries";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
+import { addNew, isSureNew } from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { ContextChip } from "@/components/capture/which-one/ContextChip";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
@@ -49,6 +50,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -71,7 +73,11 @@ import { feedback } from "@/lib/feedback";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { QuickAddCard } from "../QuickAddCard";
-import { emptyDefaults, finishedHref } from "./adapter";
+import {
+  emptyDefaults,
+  finishedHref,
+  type OnboardingDefaults,
+} from "./adapter";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { catalogMatchSummary } from "./catalog-match";
 import {
@@ -155,6 +161,10 @@ type VisitEntry = StripEntry & {
   bottle?: FiledBottle;
   /** Where its bottle goes (the camera title's cellar when it was shot). */
   cellarId?: string;
+  /** New: the read, which `Add new` creates the item from. */
+  defaults?: OnboardingDefaults;
+  /** New: its draft save (To finish lists it as New), awaited before Add new. */
+  saved?: Promise<unknown>;
 };
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
@@ -224,6 +234,56 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [removeFromCellar, replaceEntry],
   );
+  // ADD-39/56: `Add new` creates the read item from its own session, into
+  // the cellar it was shot for; the ghost button spins while it is in flight.
+  const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
+  const addNewEntry = useCallback(
+    async (entry: VisitEntry) => {
+      const { defaults, itemType } = entry;
+      if (entry.busy || defaults === undefined || itemType === undefined) {
+        return;
+      }
+      replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
+      try {
+        // Its draft first, so the confirm finds the session saved.
+        await entry.saved?.catch(() => undefined);
+        const added = await addNew({
+          confirm: (variables) => confirmOnboarding(variables),
+          onboardingId: entry.id,
+          itemType,
+          defaults,
+          cellarId: entry.cellarId ?? null,
+        });
+        feedback("success");
+        replaceEntry(entry.id, (now) => ({
+          ...now,
+          status: "added",
+          busy: false,
+          itemType: added.itemType,
+          href: finishedHref({
+            type: added.itemType,
+            itemId: added.itemId,
+            cellarId: now.cellarId,
+            cellarItemId: added.cellarItemId,
+          }),
+          ...(() => {
+            const bottle = filedBottleOf({
+              cellarId: now.cellarId,
+              cellarItemId: added.cellarItemId,
+            });
+            return bottle === undefined ? {} : { bottle };
+          })(),
+        }));
+      } catch (error) {
+        feedback("refuse");
+        replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        notify(error instanceof Error ? error.message : "It wasn't added.", {
+          tone: "error",
+        });
+      }
+    },
+    [confirmOnboarding, replaceEntry],
+  );
   const [resumeId, setResumeId] = useState(() => draftIdFrom(props.resumeId));
   // H5-67: the `Into <cellar> ×` chip's ×, for this visit: the next runs
   // open on the remembered cellar, not the one ＋ carried.
@@ -276,7 +336,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         entries={entries}
         onOpenPhotos={() => setPhotosOpen(true)}
         onFinish={(entry) => setAsking(entry as VisitEntry)}
-        onAddNew={() => {}}
+        onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
         onUndo={(entry) => void undoEntry(entry as VisitEntry)}
       />
     );
@@ -306,7 +366,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           setPhotosOpen(false);
           setAsking(entry as VisitEntry);
         }}
-        onAddNew={() => {}}
+        onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
         onUndo={(entry) => void undoEntry(entry as VisitEntry)}
         onRetake={(entry) => {
           replaceEntry(entry.id, () => null);
@@ -720,6 +780,72 @@ const ItemOnboardingRun = ({
     context.cellarId,
     cellarName,
     itemType,
+    saveDraft,
+    onResult,
+    onRestart,
+  ]);
+
+  // ADD-39 (RA-2): a sure read of something the catalog does not hold goes
+  // onto the strip as `New · <kind> · <maker>` with one tap, `Add new`; no
+  // form. Its draft is saved so that, unanswered, it waits in To finish.
+  const newOnce = useRef(false);
+  useEffect(() => {
+    if (!state.matches("form") || newOnce.current) return;
+    const { defaults } = context;
+    if (
+      defaults === undefined ||
+      !isSureNew({
+        shotHere: shotFromCamera && !context.resumed,
+        labelSent: context.labelSent,
+        confidence: context.confidence,
+        unknownKind: context.unknownKind,
+        hasCatalogMatch:
+          context.catalogMatch !== undefined ||
+          context.declinedMatch !== undefined,
+        itemType,
+        defaults,
+      })
+    ) {
+      return;
+    }
+    newOnce.current = true;
+    const name = defaults.values.name.trim();
+    const maker = defaults.brandName.trim() || undefined;
+    const saved = saveOnboardingDraft({
+      save: (variables) => saveDraft(variables),
+      type: itemType,
+      onboardingId: context.itemOnboardingId,
+      cellarId: context.cellarId ?? null,
+      values: defaults.values,
+      brandName: defaults.brandName,
+      guessed: [],
+      touched: new Set(),
+    });
+    // Unsaved, it is still on the strip; `Add new` reports its own refusal.
+    saved.catch(() => undefined);
+    feedback("press");
+    onResult?.({
+      id: context.itemOnboardingId,
+      status: "new",
+      name,
+      itemType,
+      defaults,
+      saved,
+      ...(maker === undefined ? {} : { maker }),
+      ...(context.displayImageDataUrl === undefined
+        ? {}
+        : { photo: context.displayImageDataUrl }),
+      ...(context.cellarId === undefined
+        ? {}
+        : { cellarId: context.cellarId, cellarName }),
+    });
+    onRestart();
+  }, [
+    state,
+    context,
+    shotFromCamera,
+    itemType,
+    cellarName,
     saveDraft,
     onResult,
     onRestart,
