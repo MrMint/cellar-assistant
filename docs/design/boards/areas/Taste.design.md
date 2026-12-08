@@ -1,60 +1,88 @@
-# Taste · design note (decisions round, part 2 · 2026-12-07)
+# Taste · design note (decisions round, part 2 · revised 2026-12-07)
 
-The taste profile page (`/taste-profile`), redrawn with its new **Your flavour** section. Before this
-round no board drew the page. This board draws it as the app builds it today, plus the new section,
-with the containers tonal per the kit's "today, refined" amendment. The app's current `border-edge`
-outlines are not drawn.
+The taste profile page (`/taste-profile`), with its new **Your flavor** section. Before this round no
+board drew the page. This board draws it as the app builds it today, plus the new section, with
+four changes tasteui makes to the shipped page:
+
+1. The cards are tonal, without the `border-edge` outlines the app draws today (the kit's "today,
+   refined" amendment).
+2. The Built from bars and the locked-archetype cells move from teal to ink-2. Teal means action, and
+   a chart is not one.
+3. Agree with friends draws one bar per friend instead of a wrapping grid of cells. The grid showed
+   at most 16 cells, so 38 of 50 was drawn as 12 of 16.
+4. The archetype's count line drops `· 6 kinds`, because the line under it already says `across 6
+   types`. The right-hand captions are sentence case (`Styles`, `Rated`, `Within ½ star`).
+
+User-facing words are US spelling (`Your flavor`, `flavor read`). Code identifiers keep `flavour`,
+including the board's state names (`flavour-few` and the rest).
 
 ## What is primary
 
-Your archetype, the one line that sums the person up. Your flavour comes second: it is where the
-archetype's claim is shown axis by axis.
+Your archetype, the one line that sums the person up. Your flavor comes second: it shows the
+archetype's claim axis by axis.
 
 ## Blocks, top to bottom
 
-1. **Your archetype**: title, `224 ratings · 6 kinds`, and the line.
-2. **Your flavour** (new): head with the AI mark (sparkle and `AI estimate`), then a 6-segment strip
-   in the order Beer · Wine · Spirit · Coffee · Tea · Sake (the order of the person's ratings by
-   type), then a card:
-   - a line `From 71 rated beers`;
-   - one row per axis, in the same grid as the item section (label, five-cell meter, word);
-   - a meter that fills **continuously** from the person's lean: L = (lean + 1) × 2 on the 0–4
-     scale, so it lights L + 1 cells with the last one partly filled. The word is the lexicon's
-     word for round(L). A lean of 0 reads as the middle word, not as "no data".
-3. **Rated highest**: styles with their averages.
-4. **What it's built from**: rated counts by type, with bars as the app draws them.
-5. **Insights** and **Agree with friends**: below the fold, unchanged.
+1. **Your archetype**: title, `224 ratings`, and the line.
+2. **Your flavor** (new), shown once the archetype has unlocked (10 ratings). Before that, the page
+   asks for only one thing: the archetype's 10.
+   - The head carries the AI mark (sparkle and `AI estimate`), but only while the selected type
+     shows an estimate.
+   - Below it, a strip with one segment per type the person has rated, in the kit's order (Beer ·
+     Wine · Spirit · Coffee · Tea · Sake).
+   - Then a panel. Its height holds the longest type (seven axes), so switching types never moves
+     the page.
+3. **Rated highest**: styles with the owner's gold stars. It is a reading, so it has 36 px rows and
+   no hairlines.
+4. **What it's built from**: rated counts by type with ink-2 bars. Each row opens Rankings for that
+   type.
+5. **Insights** and **Agree with friends**.
 
-## The 8-item floor
+## Your flavor: a person leans, a drink has a level
 
-A type's flavour shows only when the person has at least **8 rated items of that type that have
-profiles**. Below the floor, the segment stays in the strip (tappable, so the person can see what is
-missing), and the card shows 8 cells with N lit, `5 of 8`, and `Rate 3 more sakes to see this`. It
-has no button: rating happens on an item page, not here. (Owner question 3.)
+- The panel opens with the line `Your 79 rated beers with a flavor read lean`, and the rows read on
+  from it. The N is the person's rated items of that type that have a flavor read, and the line says
+  so. It agrees with Built from: beer 79 of 79 and wine 61 of 65.
+- Each row is a label, a **lean bar** and a word.
+  - The bar is one hollow track with a centre tick. The fill runs from the centre toward the low or
+    the high end, sized by the lean (−1 to 1). It is deliberately not the item's four cells, so a
+    person never reads like a drink.
+  - The word is the lexicon's level word nearest the mean, round((lean + 1) × 2). A mean over
+    dozens of drinks sits near the centre, so most words are middle words, and the bar shows which
+    way the person leans.
 
-With no type at the floor, the whole section is the empty card `Rate 8 of one kind to see its
-flavour`.
+## The floor: 8 rated items of the type with a flavor read
+
+A type below the floor keeps its segment, marked with a small dashed cell, which is the floor card's
+own mark. Selecting it shows the floor card, which has no AI mark (it holds no estimate) and no
+button. The floor has two causes, and each has its own words:
+
+| Case | Drawn on | Card |
+|---|---|---|
+| Fewer than 8 rated | `flavour-rate`: test2, Spirit, 6 rated (Built from: Spirit 6) | 8 cells, 6 lit · `6 of 8 rated` · `Rate 2 more spirits to see your spirit lean` |
+| 8 or more rated, fewer than 8 with a flavor read | `flavour-few`: test, Sake, 13 rated, 5 read (Built from: Sake 13) | 8 cells, 5 lit · `5 of your 13 sakes have a flavor read · 8 needed`. There is no "rate more": more ratings would not help. |
 
 ## States
 
 | Step | Setup | What it shows |
 |---|---|---|
-| `today` | `ai off` | The page as it ships now (archetype, rated highest, built from). With the AI capability off, Your flavour is not drawn. |
-| `more` | scroll | Built from, Insights, Agree with friends |
+| `today` | `ai off` | The page with the AI capability off: archetype, Rated highest, Built from. Your flavor is not drawn. |
+| `more` | scroll to the end | Built from, Insights, Agree with friends. The last row sits above the tab bar. |
 | `more-pressed` | press | The `Compare with Test Two` row pressed (raised fill, edge to edge) |
 | `flavour` | — | Default. Beer selected, 7 axes |
-| `flavour-wine` | tap Wine | Wine selected, 6 axes |
-| `flavour-few` | tap Sake | Sake below the floor: 5 of 8 |
-| `empty` | `first-run` | Locked archetype (`Rate 10 drinks to see yours`, 0 of 10, `Find drinks`), the flavour empty card, and friends empty (`Add friend`) |
-| `loading` | — | Skeleton blocks |
-| `error` | — | `Couldn't load your taste profile` · `Try again` |
+| `flavour-wine` | tap Wine | Wine selected, 6 axes, 61 of 65 with a read |
+| `flavour-few` | tap Sake | Rated enough, read too few |
+| `flavour-rate` | test2, tap Spirit | Rated too few |
+| `empty` | `first-run` | Locked archetype (`Rate 10 drinks to see yours`, 0 of 10, `Find drinks`) and friends empty (`Add friend`). Your flavor is hidden. |
+| `loading` | — | Skeleton blocks (board only: no setup verb holds the query) |
+| `error` | — | `Couldn't load your taste profile` · `Try again` (board only, for the same reason) |
 
 ## Doors
 
 | Tap | Goes to |
 |---|---|
-| A type segment | Switches the card to that type in place, with a `tick` haptic. The route does not change. |
-| A flavour row | Nothing (a reading, not a control) |
+| A type segment | Switches the panel in place, with a `tick` haptic. The route does not change. |
+| A flavor row | Nothing (a reading) |
 | A rated-highest row | Nothing (as today) |
 | A built-from row | `/rankings`, that type only (as today) |
 | Insights | `/tier-lists` (as today) |
@@ -68,48 +96,51 @@ flavour`.
 
 | Control | Role | Name pattern | Announcement |
 |---|---|---|---|
-| Type strip | `tablist`, labelled `Flavour by type` | — | — |
-| Type segment | `tab`, `aria-selected` | `<Type>` | the card's line, `From 60 rated wines`, politely |
-| Card | `tabpanel` | labelled by the selected tab | — |
-| Axis row | `img` within `listitem` | `<Axis>: leans <word>` | — |
-| Below-floor card | `status` | `<N> of 8 rated <plural>. Rate <8−N> more to see this.` | — |
-| Friend row | `link` | `Compare with <name>, <agree> of <shared> agree` | — |
+| Type strip | `tablist` | `Flavor by type` | — |
+| Type segment | `tab`, `aria-selected` | `<Type>`; a type below the floor adds the description `Not enough yet` | the panel's first line, politely |
+| Panel | `tabpanel` | `<Type> flavor` | — |
+| Lean rows | `list` of `listitem` (as on the item page) | `<Axis>: leans <word>` | — |
+| Floor card line | `status` | the line as written | — |
+| Friend row | `link` | `Compare with <name>, you agree on <agreed> of <shared>` | — |
 | Built-from row | `link` | `<Type>, <n> rated, see them ranked` | — |
 
 ## Data
 
 - **Source:** `PersonFlavourProfileDto.byType[{ type, axes[{ axis, lean −1..1 }], items }]`, exposed
   in GraphQL as `TypeFlavourLean { type, items, axes[FlavourLean { axis, label, low, high, lean }] }`.
+  The floor needs the rated count per type next to `items` (the cast's typeCounts gives it), so that
+  the two floor cases can be told apart.
 - **Lexicon:** `packages/contracts/src/flavour.ts` on `claude/decisions-probes`, lexicon version 1,
-  with axis names and level words drawn verbatim.
+  drawn verbatim.
 - **Computed from the `full` cast with the app's own functions** (`archetypeOf`, `fallbackLine`,
-  `typeCounts`, `agreementOf`, run over the cast's rows dump of 2026-12-02): the archetype
-  `Cross-cellar explorer`, 224 ratings, 6 kinds; the line; Rated highest (Mezcal 4.8, Saison 4.5,
-  India pale ale 4.4, Namazake 4.3); Built from (Beer 79, Wine 65, Spirit 35, Coffee 18, Tea 14,
-  Sake 13); and friends (Test Two 38 of 50, Maya Chen 35 of 37, Omar Haddad 16 of 32).
-- **The one set of values without a fixture:** the flavour **leans** and the **profiled-item counts**
-  (Beer 71, Wine 60, Spirit 31, Coffee 16, Tea 12, Sake 5). The app computes them from item
-  profiles that no fixture holds yet. They are plausible values chosen below each type's rated
-  count, with Sake set below the floor on purpose.
+  `typeCounts`, `agreementOf`, over the cast's rows dump of 2026-12-02).
+  - test: `Cross-cellar explorer`, 224 ratings; Beer 79, Wine 65, Spirit 35, Coffee 18, Tea 14,
+    Sake 13; friends Test Two 38 of 50, Maya Chen 35 of 37, Omar Haddad 16 of 32.
+  - test2: `Cross-cellar explorer`, 50 ratings; Beer 23, Wine 14, Spirit 6, Coffee 5, Tea 2.
+- **The one set of values without a fixture:** the **leans** and the **counts with a flavor read**.
+  The app computes them from item profiles that no fixture holds yet. The counts are capped by the
+  rated counts above, and the leans sit near the centre, as means do.
+
+## Amendment candidates (for AMENDMENTS.md, lead's call)
+
+- **Charts are not actions.** Where the kit's Chart pilot says "one hue (act)", the teal rule wins:
+  chart marks are ink-2. That applies here to Built from, the locked-archetype cells and the
+  agreement bars.
 
 ## Words
 
-Visible words, not counting names or data: about 45 on `flavour`, about 30 on `empty`, and 9 on
-`error`. The page ceiling is 60.
+Visible words, not counting names or data: about 40 on `flavour`, about 35 on the floor states,
+about 25 on `empty`, and 9 on `error`. The page ceiling is 60.
 
 ## Desktop (next round)
 
-On md+ the page goes to two columns. The archetype goes in the left column with **Your flavour**
-under it (the strip becomes a vertical list of types beside the card, which leaves room for every
-axis without the strip). Rated highest, Built from, Insights and Friends go in the right column.
-That needs a board in the desktop round. This one draws 390 only.
+On md+ the page goes to two columns. The archetype goes in the left column with **Your flavor** under
+it (the strip becomes a vertical list of types beside the panel). Rated highest, Built from, Insights
+and Friends go in the right column. That needs a board in the desktop round; this one draws 390
+only.
 
 ## Flags
 
-- No route shots: the local stack was down, so the cast figures came from the app's functions run
-  over the rows dump, not from a live page.
-- Built-from bars stay teal, as the app draws them. That breaks "teal means action" (they are not
-  controls). The flavour meters use ink-2. Either the bars move to ink-2 as well, or the app keeps
-  its exception. Flagged rather than changed, because changing them is outside this part.
-- `Rate 3 more sakes` assumes every newly rated item gets a profile. If profiling lags rating, the
-  count can say 3 and still need 4.
+- **Fixture gap, for tasteui's fixture work:** no stored profiles, so the flavor states are drawn,
+  not shot. The live route has no Your flavor section yet.
+- `loading` and `error` have no route: no setup verb can hold or fail the profile query.

@@ -3700,7 +3700,7 @@
       "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Flavour"],
+      "setup": ["scroll ~Your log"],
       "owner": "tasteui"
     },
     {
@@ -3709,7 +3709,7 @@
       "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Flavour"],
+      "setup": ["scroll ~Your log"],
       "owner": "tasteui"
     },
     {
@@ -3718,7 +3718,7 @@
       "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~About"],
+      "setup": ["scroll ~Your log"],
       "owner": "tasteui"
     },
     {
@@ -3731,11 +3731,20 @@
     },
     {
       "board": "Cellars-Flavour",
+      "step": "beer-long",
+      "route": "/beers/{item:Boon Oude Geuze Mariage Parfait}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Your log"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
       "step": "wine-full",
       "route": "/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Flavour"],
+      "setup": ["scroll ~Your log"],
       "owner": "tasteui"
     },
     {
@@ -3744,7 +3753,7 @@
       "route": "/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Flavour"],
+      "setup": ["scroll ~Your log"],
       "owner": "tasteui"
     },
     {
@@ -3753,7 +3762,7 @@
       "route": "/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~About"],
+      "setup": ["scroll ~Your log"],
       "owner": "tasteui"
     },
     {
@@ -3807,6 +3816,16 @@
       "viewport": "phone",
       "fixture": "full",
       "setup": ["tap tab:Sake"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour-rate",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "user": "test2",
+      "setup": ["tap tab:Spirit"],
       "owner": "tasteui"
     },
     {

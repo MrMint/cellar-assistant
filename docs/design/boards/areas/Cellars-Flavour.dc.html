@@ -10,7 +10,7 @@
 <helmet>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
 <style>
-/* Cellars-Flavour: the item page's flavour section (decisions build, part K · L44), drawn in the item page as
+/* Cellars-Flavour: the item page's flavor section (decisions build, part K · L44), drawn in the item page as
    Cellars-Bottles `page-more` draws it. Only the Flavour section is new; every other block is Cellars-Bottles'. */
 
 /* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
@@ -88,17 +88,28 @@
 /* the AI mark: the sparkle and its words, never a colour */
 .ai{display:flex;align-items:center;gap:4px;color:var(--ink-2);white-space:nowrap}
 
-/* flavour rows: label, a five-step meter, the level's words */
-.flx{display:grid;grid-template-columns:92px minmax(0,1fr) 132px;align-items:center;column-gap:12px;min-height:44px;padding:8px 0}
+/* flavour rows: a reading, not a list of controls (no hairlines, no press state, 32 px rows).
+   Label, a four-cell meter (level k lights k cells, so level 0 lights none), the level's words.
+   Unlit cells are hollow with a glyph-ink ring (3:1); lit cells are filled ink-2; the word is the reading. */
+.flv{display:flex;flex-direction:column;gap:0;padding:var(--s3) var(--s4);background:var(--card);border-radius:var(--r-l)}
+.flx{display:grid;grid-template-columns:96px 64px minmax(0,1fr);align-items:center;column-gap:10px;min-height:32px;padding:4px 0}
 .flx-l{font-size:16px;line-height:20px}
 .flx-w{font-size:13px;line-height:16px;color:var(--ink-2);text-align:right}
 .flx.unk .flx-w{color:var(--ink-3)}
-.mt{position:relative;display:flex;gap:3px;height:8px}
-.mt i{flex:1;display:block;height:8px;border-radius:2px;background:var(--sel)}
-.mt i.on{background:var(--ink-2)}
-.flx.unk .mt i{background:transparent;box-shadow:inset 0 0 0 1px var(--dash)}
-.mt i.part{background:linear-gradient(90deg,var(--ink-2) var(--p),var(--sel) var(--p))}
-.flx.sk .mt i{background:var(--skel)}
+.mt{display:flex;gap:3px;height:8px}
+.mt i{flex:1;display:block;height:8px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--glyph)}
+.mt i.on{background:var(--ink-2);box-shadow:none}
+/* unknown: no cells, a dashed line where the reading would be */
+.mt.unk{align-items:center}
+.mt.unk b{display:block;width:100%;height:0;border-top:2px dashed var(--dash)}
+/* a person's lean: one bar from a centre tick, not cells, so a person never reads like a drink */
+.flx.pl{grid-template-columns:96px 100px minmax(0,1fr)}
+.ln{position:relative;height:14px}
+.ln::before{content:'';position:absolute;left:0;right:0;top:3px;height:8px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--glyph)}
+.ln i{position:absolute;top:3px;height:8px;background:var(--ink-2)}
+.ln::after{content:'';position:absolute;left:calc(50% - 1px);top:0;width:2px;height:14px;border-radius:1px;background:var(--ink)}
+/* loading: one bar across meter and word per row, under the real labels */
+.flx.sk .skb{grid-column:2 / 4;height:10px}
 
 /* tab bar (RA-18, RA-19) */
 .tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card)}
@@ -136,12 +147,12 @@ body{margin:0;background:#111015}
 <div class="card" style="flex-direction: row; align-items: center"><span class="mono" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"></path></svg></span><p class="t-body" style="flex: 1; min-width: 0">Seen it on a menu?</p><button class="ghost" onClick="{{go.scan}}">Scan a menu</button></div>
 </section>
 
-<!-- NEW · Flavour. Hidden when the profile is null, when every axis is null, on a failed read, and with flavourProfiles off. -->
+<!-- NEW · Flavor. Hidden when the profile is null, when every axis is null, on a failed read, and with flavourProfiles off. -->
 <sc-if value="{{fl.show}}" hint-placeholder-val="{{true}}">
 <section class="psec" aria-labelledby="flv-h">
-<div class="shead"><h2 class="t-sec" id="flv-h">Flavour</h2><span class="ai t-cap"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>AI estimate</span></div>
-<div class="card rows" role="list" aria-busy="{{fl.loading}}">
-<sc-for list="{{fl.rows}}" as="r" hint-placeholder-count="7"><div class="flx {{r.cls}}" role="listitem" aria-label="{{r.aria}}"><span class="flx-l">{{r.label}}</span><span class="mt" aria-hidden="true"><sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5"><i class="{{c.cls}}"></i></sc-for></span><span class="flx-w">{{r.word}}</span></div></sc-for>
+<div class="shead"><h2 class="t-sec" id="flv-h">Flavor</h2><span class="ai t-cap"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{spk}}"></path></svg>{{fl.mark}}</span></div>
+<div class="flv" role="list" aria-busy="{{fl.loading}}">
+<sc-for list="{{fl.rows}}" as="r" hint-placeholder-count="7"><div class="flx {{r.cls}}" role="listitem" aria-label="{{r.aria}}"><span class="flx-l">{{r.label}}</span><sc-if value="{{r.kn}}" hint-placeholder-val="{{true}}"><span class="mt" aria-hidden="true"><sc-for list="{{r.cells}}" as="c" hint-placeholder-count="4"><i class="{{c.cls}}"></i></sc-for></span><span class="flx-w">{{r.word}}</span></sc-if><sc-if value="{{r.unk}}" hint-placeholder-val="{{false}}"><span class="mt unk" aria-hidden="true"><b></b></span><span class="flx-w">Not known</span></sc-if><sc-if value="{{r.sk}}" hint-placeholder-val="{{false}}"><span class="skb" aria-hidden="true"></span></sc-if></div></sc-for>
 </div>
 </section>
 </sc-if>
@@ -170,7 +181,7 @@ body{margin:0;background:#111015}
 </div>
 </x-dc>
 
-<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["beer-full","beer-partial","beer-none","beer-loading","wine-full","wine-partial","wine-none"],"default":"beer-full"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["beer-full","beer-partial","beer-none","beer-loading","beer-long","wine-full","wine-partial","wine-none"],"default":"beer-full"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Haptics come from the kit (KIT.md § Motion, haptics, sound). This board has no gesture of its own.
 const HAPTIC = { tick: [10] };
 const SPARKLE = 'M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5';
@@ -197,8 +208,11 @@ const AXES = {
   ]
 };
 
-// The cast: fixture `full`, the two items Cellars-Bottles draws (its CAST and FACTS rows).
+// The cast: fixture `full`, the two items Cellars-Bottles draws (its CAST and FACTS rows), and the cast's Boon
+// geuze for the longest level words the lexicon has (beer-long).
 const ITEMS = {
+  geuze: { name: 'Boon Oude Geuze Mariage Parfait', maker: 'Boon', mark: 'BO', logs: 1,
+    facts: [['Style', 'Geuze'], ['Strength', '8%'], ['Country', 'Belgium']] },
   beer: { name: 'Pliny the Elder', maker: 'Russian River Brewing Company', mark: 'RR', logs: 3,
     facts: [['Style', 'India pale ale'], ['Strength', '8%'], ['Country', 'United States']] },
   wine: { name: 'Ridge Lytton Springs', maker: 'Ridge Vineyards', mark: 'RV', logs: 4,
@@ -209,12 +223,15 @@ const ITEMS = {
 // 0..4 per axis, null where the top level's probability is under 0.4. These are plausible levels for the two
 // items, the one value this board draws without a fixture behind it (brief, part 2). `partial` nulls about one
 // axis in five, as real items do.
+// `partial` nulls axes a label would not settle (body and fizz on the IPA, acidity and oak on the Zinfandel).
 const LEVELS = {
   'beer-full': { bitterness: 3, sweetness: 1, body: 2, roast: 0, hoppy: 4, sourness: 0, fizz: 2 },
-  'beer-partial': { bitterness: 3, sweetness: 1, body: 2, roast: null, hoppy: 4, sourness: 0, fizz: null },
+  'beer-partial': { bitterness: 3, sweetness: 1, body: null, roast: 0, hoppy: 4, sourness: 0, fizz: null },
+  'beer-long': { bitterness: 0, sweetness: 0, body: 1, roast: 0, hoppy: 0, sourness: 4, fizz: 4 },
   'wine-full': { sweetness: 1, acidity: 2, body: 3, tannin: 2, fruit: 4, oak: 2 },
-  'wine-partial': { sweetness: 1, acidity: 2, body: 3, tannin: null, fruit: 4, oak: null }
+  'wine-partial': { sweetness: 1, acidity: null, body: 3, tannin: 2, fruit: 4, oak: null }
 };
+const count = (n, w) => n + ' ' + (n === 1 ? w[0] : w[1]);
 
 class Component extends DCLogic {
   constructor() {
@@ -237,17 +254,18 @@ class Component extends DCLogic {
   renderVals() {
     const st = this.props.start || 'beer-full';
     const kind = st.startsWith('wine') ? 'wine' : 'beer';
-    const it = ITEMS[kind];
+    const it = ITEMS[st === 'beer-long' ? 'geuze' : kind];
     const loading = st === 'beer-loading';
     const lv = LEVELS[st] || null;
     const show = loading || lv !== null;
     const rows = AXES[kind].map(([id, label, words]) => {
-      if (loading) return { cls: 'sk', label, aria: label + ', loading', word: '', cells: [0, 1, 2, 3, 4].map(() => ({ cls: '' })) };
+      const base = { label, kn: false, unk: false, sk: false, word: '', cells: [] };
+      if (loading) return Object.assign(base, { cls: 'sk', sk: true, aria: label });
       const v = lv ? lv[id] : null;
-      if (v === null || v === undefined) {
-        return { cls: 'unk', label, aria: label + ', not known', word: 'Not known', cells: [0, 1, 2, 3, 4].map(() => ({ cls: '' })) };
-      }
-      return { cls: '', label, aria: label + ', ' + words[v] + ', ' + (v + 1) + ' of 5', word: words[v], cells: [0, 1, 2, 3, 4].map((k) => ({ cls: k <= v ? 'on' : '' })) };
+      if (v === null || v === undefined) return Object.assign(base, { cls: 'unk', unk: true, aria: label + ': not known' });
+      // level v lights v of four cells: level 0 lights none, level 4 all four
+      return Object.assign(base, { cls: '', kn: true, aria: label + ': ' + words[v], word: words[v],
+        cells: [0, 1, 2, 3].map((k) => ({ cls: k < v ? 'on' : '' })) });
     });
     return {
       themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
@@ -255,10 +273,10 @@ class Component extends DCLogic {
       doorOn: !!this.state.doorMsg, doorMsg: this.state.doorMsg,
       it: {
         name: it.name, maker: it.maker, mark: it.mark, makerAria: it.maker + ', maker',
-        logText: 'All ' + it.logs + ' check-ins',
+        logText: 'All ' + count(it.logs, ['check-in', 'check-ins']),
         facts: it.facts.map(([label, val]) => ({ label, val }))
       },
-      fl: { show, loading: loading ? 'true' : 'false', rows },
+      fl: { show, loading: loading ? 'true' : 'false', rows, mark: loading ? 'Reading flavor' : 'AI estimate' },
       go: {
         log: this.door('Your log · Cellars-Bottles'), scan: this.door('Scan a menu · Capture-Camera, Menu'),
         maker: this.door(it.maker + ' · Cellars-Shelves'), edit: this.door('Edit details · Cellars-Bottles'),
