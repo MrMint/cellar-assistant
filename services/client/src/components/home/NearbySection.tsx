@@ -12,6 +12,7 @@ import {
 } from "@/components/app/icons";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { ShowMore } from "@/components/app/ShowMore";
+import { useWhere, useWhereCellars } from "@/components/capture/where";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
@@ -19,12 +20,13 @@ import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
-import { placeYouAreAt } from "./landing";
 import {
   NEAR_READ,
   type NearPlace,
+  type NearSlot,
   nearPlacesFromNodes,
   nearRowWords,
+  nearView,
 } from "./near";
 import { PressLink } from "./PressLink";
 import { HomeNearbyPlacesQuery } from "./queries";
@@ -75,14 +77,22 @@ export const HOME_LOCATION_COPY =
 export function NearbySection({
   initialPlaces,
   cachedLocation,
+  slot = "after-open",
 }: {
   initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
+  /**
+   * Which of Home's two Near slots this is (F-182): Home draws both, and
+   * each draws only when Near belongs there, so Near moves up under To
+   * finish when you are at a place.
+   */
+  slot?: NearSlot;
 }) {
   const geo = useGeolocation();
   const hasInitial = initialPlaces !== undefined && initialPlaces.length > 0;
 
   if (!hasInitial && cachedLocation == null && locationPrePromptVisible(geo)) {
+    if (slot === "at-place") return null;
     return (
       <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
         <SectionHead id="nearby-heading" title="Nearby" />
@@ -109,7 +119,11 @@ export function NearbySection({
   }
 
   return (
-    <NearList initialPlaces={initialPlaces} cachedLocation={cachedLocation} />
+    <NearList
+      initialPlaces={initialPlaces}
+      cachedLocation={cachedLocation}
+      slot={slot}
+    />
   );
 }
 
@@ -125,11 +139,19 @@ export function NearbySection({
 function NearList({
   initialPlaces,
   cachedLocation,
+  slot,
 }: {
   initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
+  slot: NearSlot;
 }) {
   const geo = useGeolocation();
+  // MC-where, as the where-block reads it: the place you are at, or the
+  // cellar it names (F-182).
+  const where = useWhere();
+  const cellars = useWhereCellars();
+  const whereCellarName =
+    cellars?.find((cellar) => cellar.id === where.cellarId)?.name ?? null;
   const [kind, setKind] = useState<string | null>(null);
   const [shown, setShown] = useState(NEAR_ROWS);
   const latitude = geo.location?.latitude ?? cachedLocation?.latitude;
@@ -157,10 +179,22 @@ function NearList({
         : null,
     [result.data],
   );
-  const places = fetched ?? initialPlaces ?? [];
+  const read = fetched ?? initialPlaces;
+  const view = useMemo(
+    () =>
+      nearView({
+        places: read ?? [],
+        point: { lat: latitude ?? 0, lng: longitude ?? 0 },
+        wherePlace: where.place ?? null,
+        whereCellarName,
+      }),
+    [read, latitude, longitude, where.place, whereCellarName],
+  );
+  const places = view.places;
   const chips = useMemo(() => nearChips(places), [places]);
 
   if (point === null) return null;
+  if (view.slot !== slot) return null;
   // Landing "offline" (F-37): a failed read with nothing to show keeps the
   // section, one row: "Couldn't load places", "You're offline", Try again.
   if (places.length === 0) {
@@ -177,7 +211,6 @@ function NearList({
     );
   }
 
-  const at = placeYouAreAt(places, point);
   const picked =
     kind === null
       ? places
@@ -188,7 +221,7 @@ function NearList({
     <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
       <SectionHead
         id="nearby-heading"
-        title={at === null ? "Near you" : `Near ${at.place.name}`}
+        title={view.title}
         count={places.length}
         action={
           <PressLink href="/map" className={SEE_ALL_CLASS}>

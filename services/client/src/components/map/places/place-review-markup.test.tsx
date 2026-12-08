@@ -138,6 +138,10 @@ describe("PlaceReviewPanel", () => {
     assert.doesNotMatch(html, />Wine Bar</);
     assert.match(html, />Beer, Wine &amp; Spirits</);
     assert.match(html, /border-dashed/);
+    // F-185 (RV1-7): the dash is full ai (3:1 in both themes); ai/60 measured
+    // 1.07:1 in dark.
+    assert.match(html, /\bborder-ai border-dashed\b/);
+    assert.doesNotMatch(html, /<button[^>]*border-ai\/\d+/);
     assert.match(html, /Use this description/);
     assert.match(html, /aria-label="Dismiss suggestions"/);
     // No review state for a shared place.

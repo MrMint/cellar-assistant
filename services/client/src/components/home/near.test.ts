@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { nearPlacesFromNodes, nearRowWords } from "./near";
+import { nearPlacesFromNodes, nearRowWords, nearView } from "./near";
 
 type Node = Parameters<typeof nearPlacesFromNodes>[0][number];
 
@@ -48,5 +48,55 @@ describe("nearPlacesFromNodes", () => {
         /Not ranked$/,
       );
     }
+  });
+});
+
+describe("nearView (F-182, RV1-5; Landing `bar`, `near`)", () => {
+  const here = { lat: 43.07, lng: -89.4 };
+  // p0 stands where you stand; p1 is about 800 m east.
+  const places = [
+    { id: "p0", name: "Corner Bar", coordinates: [-89.4, 43.07] as const },
+    { id: "p1", name: "Tea House", coordinates: [-89.39, 43.07] as const },
+  ];
+
+  test("at a place: Near <place>, in the at-place slot, without that place", () => {
+    const view = nearView({ places, point: here });
+    assert.equal(view.slot, "at-place");
+    assert.equal(view.title, "Near Corner Bar");
+    assert.deepEqual(
+      view.places.map((place) => place.id),
+      ["p1"],
+    );
+  });
+
+  test("MC-where's place wins, and is left out too", () => {
+    const view = nearView({
+      places,
+      point: { lat: 43.07, lng: -89.39 },
+      wherePlace: { id: "p0", name: "Corner Bar" },
+    });
+    assert.equal(view.slot, "at-place");
+    assert.equal(view.title, "Near Corner Bar");
+    assert.deepEqual(
+      view.places.map((place) => place.id),
+      ["p1"],
+    );
+  });
+
+  test("not at a place: Near <cellar> when MC-where names one, after Open", () => {
+    const far = { lat: 43.2, lng: -89.4 };
+    const view = nearView({
+      places,
+      point: far,
+      whereCellarName: "Home Cellar",
+    });
+    assert.equal(view.slot, "after-open");
+    assert.equal(view.title, "Near Home Cellar");
+    assert.equal(view.places.length, 2);
+  });
+
+  test("not at a place, no cellar: Near you", () => {
+    const view = nearView({ places, point: { lat: 43.2, lng: -89.4 } });
+    assert.deepEqual([view.slot, view.title], ["after-open", "Near you"]);
   });
 });
