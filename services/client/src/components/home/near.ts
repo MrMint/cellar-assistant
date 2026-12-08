@@ -11,7 +11,7 @@ import {
   nearbyPlacesFromNodes,
 } from "@/components/search/adapter";
 import type { ResultOf } from "@/lib/api/graphql";
-import { formatMetres } from "./landing";
+import { formatMetres, placeYouAreAt } from "./landing";
 import type { HomeNearbyPlacesQuery } from "./queries";
 
 /**
@@ -55,7 +55,54 @@ export const nearPlacesFromNodes = (
 };
 
 /**
- * The row's words: "Tea house · 366 m · Good" for a ranked place, "… · Not
+ * Where Home's Near sits (Landing `bar`, `near`; F-182): right under To
+ * finish when you are at a place, else after Open.
+ */
+export type NearSlot = "at-place" | "after-open";
+
+/**
+ * What Near draws (Landing `bar`, `near`; F-182, RV1-5): at a place — the one
+ * MC-where names, else the nearest within `AT_PLACE_METRES` — it is "Near
+ * <place>", in the at-place slot, and leaves that place out of its rows,
+ * count and chips (the where-block already shows it); else "Near <cellar>"
+ * when MC-where names one of your cellars, else "Near you", after Open.
+ */
+export const nearView = <
+  P extends {
+    readonly id: string;
+    readonly name: string;
+    readonly coordinates: readonly [number, number];
+  },
+>({
+  places,
+  point,
+  wherePlace,
+  whereCellarName,
+}: {
+  places: readonly P[];
+  point: { readonly lat: number; readonly lng: number };
+  wherePlace?: { readonly id: string; readonly name: string } | null;
+  whereCellarName?: string | null;
+}): { slot: NearSlot; title: string; places: P[] } => {
+  const at = wherePlace ?? placeYouAreAt(places, point)?.place ?? null;
+  if (at != null)
+    return {
+      slot: "at-place",
+      title: `Near ${at.name}`,
+      places: places.filter((place) => place.id !== at.id),
+    };
+  return {
+    slot: "after-open",
+    title:
+      whereCellarName != null && whereCellarName !== ""
+        ? `Near ${whereCellarName}`
+        : "Near you",
+    places: [...places],
+  };
+};
+
+/**
+ * The row's words:"Tea house · 366 m · Good" for a ranked place, "… · Not
  * ranked" for the rest; the link's name leads with "Number 50" when ranked.
  */
 export const nearRowWords = (

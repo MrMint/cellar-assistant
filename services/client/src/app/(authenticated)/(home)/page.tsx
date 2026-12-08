@@ -42,6 +42,7 @@ const HOME_HEAD_ID = "home-head";
  * 3. **Favorites, Want to try, Top rated** (HOM-4).
  * 4. **To finish**, only when something waits (HOM-5).
  * 5. **Open**, the rail past its best first; **Near**; then **Activity**.
+ *    At a place, Near moves up above Open, right under To finish (F-182).
  *
  * From `md` Activity takes the right column. A new person (no items yet)
  * gets "No items yet" and the one call to action, Add an item, instead of
@@ -90,11 +91,16 @@ export default async function Today() {
               <HomeColumns
                 main={
                   <>
+                    {/* Landing `bar` (F-182): at a place, Near comes
+                        right under To finish; else after Open. */}
+                    <Suspense fallback={null}>
+                      <NearbySectionServer slot="at-place" />
+                    </Suspense>
                     <Suspense fallback={<HomeRowsFallback tiles />}>
                       <ContinueSectionServer />
                     </Suspense>
                     <Suspense fallback={null}>
-                      <NearbySectionServer />
+                      <NearbySectionServer slot="after-open" />
                     </Suspense>
                   </>
                 }
