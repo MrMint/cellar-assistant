@@ -176,7 +176,7 @@ describe("the block's status and level (RA-14, ITM-25, A11Y-14)", () => {
   test("no heading: the block is named, and has no Your bottles title", async () => {
     await render([open]);
     const block = document.querySelector('[data-slot="your-bottles"]');
-    assert.equal(block?.getAttribute("aria-label"), "Your bags");
+    assert.equal(block?.getAttribute("aria-label"), "In your cellar");
     assert.equal(block?.querySelector("h2"), null);
   });
 });

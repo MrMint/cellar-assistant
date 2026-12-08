@@ -315,7 +315,7 @@ export function YourBottles({
     <section
       id="your-bottles"
       data-slot="your-bottles"
-      aria-label={`Your ${noun.many}`}
+      aria-label="In your cellar"
       className="flex flex-col gap-4 rounded-lg bg-card px-4 py-4"
     >
       <div className="flex min-h-11 items-center gap-3">

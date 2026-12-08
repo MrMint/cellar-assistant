@@ -304,7 +304,7 @@ describe("Your bottles (X09)", () => {
       bottlesTotal: 2,
     });
     // A tea's bottles are bags (RA-14's nouns).
-    assert.match(html, /aria-label="Your bags"/);
+    assert.match(html, /aria-label="In your cellar"/);
     assert.match(html, /data-slot="bottle-status"[^>]*>40% left</);
     assert.match(html, />Steep…</);
     // The sealed one can't be opened while another is open.
