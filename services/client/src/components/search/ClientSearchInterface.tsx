@@ -299,7 +299,7 @@ export const ClientSearchInterface = ({
           // biome-ignore lint/a11y/noAutofocus: W-12, the search screen's one job is typing.
           autoFocus={!urlQuery && token === null && openWith === null}
           type="search"
-          aria-label="Search"
+          aria-label="Search items, places, lists"
           enterKeyHint="search"
           placeholder={showToken ? "" : placeholder}
           value={searchQuery}
