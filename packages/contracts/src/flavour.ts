@@ -3,8 +3,9 @@
  * tasting note can carry, per item type (decisions build, part C).
  *
  * `probes` drafted it from common tasting vocabulary and the tags today's
- * flavour-tag seam suggests; the lead rules the final wording (L36), since the
- * P11 coherence probe measures exactly these texts. An empty axis list means
+ * flavour-tag seam suggests; the lead ruled the wording (L36, the lexicon
+ * ruling on draft `d13d9297`), since the P11 coherence probe measures exactly
+ * these texts. An empty axis list means
  * "no lexicon yet", never "this type has no flavour".
  *
  * Axis names are plain words a casual drinker uses. Each axis's five `levels`
@@ -50,8 +51,16 @@ const sweetness = axis("sweetness", "Sweetness", [
   "Sweet",
   "Very sweet",
 ]);
+/** Coffee and tea: "dry" is wine language there (lexicon ruling 5). */
+const plainSweetness = axis("sweetness", "Sweetness", [
+  "Not sweet",
+  "A little sweet",
+  "Some sweetness",
+  "Sweet",
+  "Very sweet",
+]);
 const body = axis("body", "Body", [
-  "Very light and thin",
+  "Very light",
   "Light",
   "Medium",
   "Full",
@@ -65,11 +74,11 @@ const bitterness = axis("bitterness", "Bitterness", [
   "Intensely bitter",
 ]);
 const acidity = axis("acidity", "Acidity", [
-  "Flat, no acidity",
-  "Soft",
-  "Balanced",
-  "Bright",
-  "Sharp and tart",
+  "Very low acidity",
+  "Low acidity",
+  "Medium acidity",
+  "Bright acidity",
+  "Sharp, tart acidity",
 ]);
 const fruit = axis("fruit", "Fruitiness", [
   "No fruit",
@@ -83,14 +92,14 @@ const fizz = axis("fizz", "Fizz", [
   "Gently fizzy",
   "Lively",
   "Very fizzy",
-  "Foaming and sharp",
+  "Very highly carbonated",
 ]);
 const roast = axis("roast", "Roast", [
   "No roast",
   "Lightly toasted",
   "Toasty",
   "Roasty",
-  "Deeply roasted, burnt edges",
+  "Deeply roasted",
 ]);
 const smoke = axis("smoke", "Smokiness", [
   "No smoke",
@@ -174,7 +183,7 @@ export const FLAVOUR_AXES: Readonly<Record<ItemType, readonly FlavourAxis[]>> =
       ]),
       acidity,
       body,
-      sweetness,
+      plainSweetness,
       bitterness,
       fruit,
     ],
@@ -206,7 +215,7 @@ export const FLAVOUR_AXES: Readonly<Record<ItemType, readonly FlavourAxis[]>> =
         "Very strong",
       ]),
       bitterness,
-      sweetness,
+      plainSweetness,
       axis("floral", "Floral", [
         "Not floral",
         "A hint of flowers",
@@ -309,7 +318,7 @@ export const FLAVOUR_TAGS: readonly FlavourTag[] = [
   tag("green_pepper", "Green pepper", [W]),
   tag("hay", "Hay", [B, S, T]),
   tag("vegetal", "Vegetal", [T]),
-  tag("seaweed", "Seaweed", [S, T]),
+  tag("seaweed", "Seaweed", [S, K, T]),
   tag("cucumber", "Cucumber", [W, S, K]),
   // Spice
   tag("pepper", "Pepper", [W, B, S]),
@@ -371,7 +380,7 @@ export const FLAVOUR_TAGS: readonly FlavourTag[] = [
   tag("mineral", "Mineral", [W, S, K, T]),
   tag("flint", "Flint", [W]),
   tag("salty", "Salty", [W, B, S, K]),
-  tag("briny", "Briny", [W, S]),
+  tag("briny", "Briny", [W, S, K]),
   tag("iodine", "Iodine", [S]),
   tag("medicinal", "Medicinal", [S]),
   // Savoury

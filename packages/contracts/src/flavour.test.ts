@@ -50,6 +50,33 @@ describe("FLAVOUR_AXES", () => {
   );
 });
 
+describe("the lexicon ruling's overrides", () => {
+  it("replaces a shared axis rather than duplicating it", () => {
+    for (const type of ITEM_TYPES) {
+      const ids = FLAVOUR_AXES[type].map((axis) => axis.id);
+      expect(ids.filter((id) => id === "sweetness").length).toBeLessThanOrEqual(
+        1,
+      );
+      expect(ids.filter((id) => id === "roast").length).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("gives coffee and tea a sweetness scale without wine's 'dry'", () => {
+    for (const type of ["COFFEE", "TEA"] as const) {
+      const sweetness = FLAVOUR_AXES[type].find((a) => a.id === "sweetness");
+      expect(sweetness?.levels[0]).toBe("Not sweet");
+      expect(sweetness?.levels.join(" ")).not.toMatch(/dry/i);
+    }
+    const wine = FLAVOUR_AXES.WINE.find((a) => a.id === "sweetness");
+    expect(wine?.levels[0]).toBe("Bone dry");
+  });
+
+  it("scores coffee roast on its own light-to-dark scale", () => {
+    const roast = FLAVOUR_AXES.COFFEE.find((a) => a.id === "roast");
+    expect(roast?.levels[0]).toBe("Very light roast");
+  });
+});
+
 describe("FLAVOUR_TAGS", () => {
   it("holds 60 to 150 tags", () => {
     expect(FLAVOUR_TAGS.length).toBeGreaterThanOrEqual(60);
