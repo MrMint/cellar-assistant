@@ -1330,7 +1330,7 @@
     {
       "board": "Cellars-Pour",
       "step": "visitor",
-      "route": "/wines/{item:Ridge Lytton Springs}",
+      "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
       "user": "test2",
