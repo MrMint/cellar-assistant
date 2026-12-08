@@ -28,21 +28,6 @@ export const ADD_ENTRY_SECTIONS: readonly AddEntrySection[] = [
   "FRIENDS_RANKED",
 ];
 
-/**
- * F-180: what "Cafés only" keeps — the map's coffee kinds
- * (`map/core/map-places.ts`), as `places.categories` values.
- */
-export const CAFE_CATEGORIES: readonly string[] = [
-  "coffee_shop",
-  "cafe",
-  "coffee_roastery",
-  "coffee_roaster",
-  "tea_house",
-  "bubble_tea",
-  "bakery",
-  "espresso_bar",
-];
-
 /** A row with no score, or a score below the bands, lands in Unrated. */
 export const isUnratedPick = (candidate: AddEntryCandidate): boolean =>
   bandForScore(candidate.myScore) === 0;
@@ -111,6 +96,8 @@ export type SuggestionFacts = {
   friendName?: string | null;
   friendBand?: number | null;
   friendCount?: number | null;
+  /** Your own score, for a tasted row with no logs: "Rated 4.5". */
+  myScore?: number | null;
 };
 
 /**
@@ -135,7 +122,10 @@ export function suggestionReason(
       if (entityType === "place") {
         return logs > 0 ? `Drank here ${times(logs)}` : "You've been";
       }
-      return logs > 0 ? `Logged ${times(logs)}` : "Rated";
+      if (logs > 0) return `Logged ${times(logs)}`;
+      return facts.myScore === null || facts.myScore === undefined
+        ? "Rated"
+        : `Rated ${facts.myScore.toFixed(1)}`;
     }
     case "FRIENDS_RANKED": {
       const who = facts.friendName?.trim() || "A friend";
@@ -191,6 +181,7 @@ export function suggestionSections(
       friendName: node.friend?.displayName ?? null,
       friendBand: node.friendBand,
       friendCount: node.friendCount,
+      myScore: node.myScore,
     };
     let row: AddEntryCandidate | null = null;
     if (entityType === "place" && node.place !== null) {
