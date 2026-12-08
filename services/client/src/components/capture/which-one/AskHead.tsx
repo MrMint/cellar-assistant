@@ -24,11 +24,7 @@ export function AskHead({
       <span className="block size-18 shrink-0 overflow-hidden rounded-lg bg-raised">
         {photo !== undefined && (
           // biome-ignore lint/performance/noImgElement: the capture (a data URL) or its presigned file URL.
-          <img
-            src={photo}
-            alt="As shot"
-            className="size-full object-cover"
-          />
+          <img src={photo} alt="As shot" className="size-full object-cover" />
         )}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1.5">
