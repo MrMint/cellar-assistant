@@ -457,7 +457,8 @@ async function stepReviews(c: ScaleCorpus): Promise<void> {
         input: {
           reviewId,
           score: r.score,
-          ...(r.text === undefined ? {} : { text: { text: r.text } }),
+          // A plain string: the client reads a string, a Lexical state or `{ body }`, not `{ text }`.
+          ...(r.text === undefined ? {} : { text: r.text }),
         },
       },
       "ItemReview",

@@ -154,6 +154,26 @@ describe("exportCast", () => {
     expect(cast.counts.wantToTry).toBe(3);
   });
 
+  it("marks a wine with a null vintage NV, and neither a dated wine nor a beer (H-54)", async () => {
+    const nv = { id: "i-nv", type: "WINE", name: "Brut", vintage: null };
+    const dated = {
+      id: "i-19",
+      type: "WINE",
+      name: "Zin",
+      vintage: "2019-01-01",
+    };
+    const beer = { id: "i-beer", type: "BEER", name: "Saison" };
+    script("me@x.test", { id: "u-me", rated: [nv, dated, beer] });
+    script("test@x.test", { id: "u-test" });
+    const cast = await exportCast("f", "2026-11-20", users);
+    const byId = new Map(cast.items.map((i) => [i.id, i]));
+    expect(byId.get("i-nv")).toMatchObject({ nv: true });
+    expect(byId.get("i-nv")).not.toHaveProperty("vintage");
+    expect(byId.get("i-19")).toMatchObject({ vintage: 2019 });
+    expect(byId.get("i-19")).not.toHaveProperty("nv");
+    expect(byId.get("i-beer")).not.toHaveProperty("nv");
+  });
+
   it("exports the makers index by name, an empty maker included (FI-14 brand-empty)", async () => {
     script("me@x.test", {
       id: "u-me",

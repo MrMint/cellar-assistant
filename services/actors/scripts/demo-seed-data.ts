@@ -1213,7 +1213,17 @@ export const WANT_TO_TRY: Record<
 };
 
 export const FAVORITES: Record<DemoUserKey, readonly string[]> = {
-  me: ["w_ridge", "b_dupont", "s_lagavulin", "c_kochere"],
+  // Eight: the Lists pins' Favorites count (H-49, DSB-44).
+  me: [
+    "w_ridge",
+    "b_dupont",
+    "s_lagavulin",
+    "c_kochere",
+    "w_musar",
+    "b_pliny",
+    "b_cantillon",
+    "t_castleton",
+  ],
   test2: ["b_pliny"],
   maya: ["w_tempier"],
   omar: [],
@@ -1507,6 +1517,38 @@ export const RECIPES: readonly DemoRecipe[] = [
       ing("Honey syrup", "honey_syrup", "sweetener", 0.75, "oz"),
     ],
     steps: ["Shake with ice.", "Strain over a large cube."],
+  },
+  // H5-54: recipe search matches names only without embeddings, so "whiskey" needs
+  // recipes named for it before Search results shows a Recipes section.
+  {
+    key: "whiskeysour",
+    owner: "me",
+    name: "Whiskey Sour",
+    privacy: "PUBLIC",
+    difficulty: 2,
+    minutes: 4,
+    description: "Bourbon, lemon and sugar, shaken hard.",
+    ingredients: [
+      ing("Bourbon", "bourbon", "base", 2, "oz", "spirit"),
+      ing("Fresh lemon juice", "lemon", "acid", 0.75, "oz"),
+      ing("Simple syrup", "simple_syrup", "sweetener", 0.75, "oz"),
+      ing("Angostura bitters", "aromatic_bitters", "bitters", 2, "dashes"),
+    ],
+    steps: ["Shake with ice.", "Strain over fresh ice."],
+  },
+  {
+    key: "whiskeyhighball",
+    owner: "me",
+    name: "Rye Whiskey Highball",
+    privacy: "PUBLIC",
+    difficulty: 1,
+    minutes: 2,
+    description: "Rye and cold soda over plenty of ice.",
+    ingredients: [
+      ing("Rye", "rye", "base", 2, "oz", "spirit"),
+      ing("Soda water", "soda_water", "mixer", 4, "oz"),
+    ],
+    steps: ["Build over ice in a tall glass.", "Stir once."],
   },
   {
     key: "margarita",

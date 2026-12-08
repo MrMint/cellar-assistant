@@ -48,6 +48,18 @@ export const FIXTURES: readonly Fixture[] = [
     runs: [{ stage: "recast", args: ["--only", "unfriend"] }],
   },
   {
+    name: "ridge-sealed",
+    line: "full with Ridge's opened bottle sealed again: no bottle open, so Ridge offers Open one",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "ridge-sealed"] }],
+  },
+  {
+    name: "ridge-empty",
+    line: "full with Ridge's opened bottle at 0%: the bottle block asks Finished it?",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "ridge-empty"] }],
+  },
+  {
     name: "friends-quiet",
     line: "first-run with test and test2 friends and nothing logged: an empty friends feed (A39)",
     base: "first-run",
