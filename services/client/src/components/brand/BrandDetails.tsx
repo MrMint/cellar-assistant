@@ -2,7 +2,7 @@
 
 /**
  * The rest of a brand's page under C1's `BrandShelf` (lot-cellars-shelves-16):
- * About (the logo or plate, the type chip, the description, the maker it is
+ * About (the logo, the description, the maker it is
  * part of and the makers it owns) and the places that carry it. The drinks
  * themselves are the shelf's.
  *
@@ -15,7 +15,7 @@ import { isNotNil } from "ramda";
 import type { ReactNode } from "react";
 import { ICON_STROKE, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { BrandTypeChip, sentenceCase } from "./brand-type-display";
+import { sentenceCase } from "./brand-type-display";
 
 export type BrandItem = {
   id: string;
@@ -88,7 +88,6 @@ export const BrandDetails = ({
   const hasAbout =
     isNotNil(brand.logo_url) ||
     isNotNil(brand.description) ||
-    isNotNil(brand.brand_type) ||
     isNotNil(brand.parent_brand) ||
     (brand.child_brands?.length ?? 0) > 0;
   const placeCount = placeTotal ?? brand.place_brands.length;
@@ -118,11 +117,8 @@ export const BrandDetails = ({
               </div>
             )}
             <div className="flex min-w-0 flex-col gap-2">
-              {isNotNil(brand.brand_type) && (
-                <div className="flex flex-wrap gap-2">
-                  <BrandTypeChip brandType={brand.brand_type} />
-                </div>
-              )}
+              {/* FI2-22: no board draws the maker's type ("Winery"); the
+                  shelf's count line already names the kind. */}
               {isNotNil(brand.description) && (
                 <p className="t-body m-0 text-ink-2">{brand.description}</p>
               )}

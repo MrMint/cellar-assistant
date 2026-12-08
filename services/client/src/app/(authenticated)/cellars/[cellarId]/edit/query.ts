@@ -22,6 +22,15 @@ export const CellarEditQuery = graphql(
         coOwnerIds
         itemCount
         finishedCount
+        itemCounts {
+          __typename
+          beer
+          wine
+          spirit
+          coffee
+          sake
+          tea
+        }
         coOwners(first: 100) {
           edges {
             node {
@@ -31,6 +40,31 @@ export const CellarEditQuery = graphql(
               avatarUrl
             }
           }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * W2-11 / F-157: the whole cellar's open bottles, read by the shelf beside
+ * a search (whose tiles are only the matches), so its summary keeps
+ * "· N open". The same read the index card makes (`CellarIndexCard.open`).
+ * It lives with the cellar's other route reads, which `documents.test.ts`
+ * validates against the schema.
+ */
+export const CellarOpenCountQuery = graphql(
+  `
+  query CellarOpenCount($cellarId: ID!) {
+    cellar(id: $cellarId) {
+      __typename
+      ... on Cellar {
+        id
+        open: itemGroups(first: 1, status: OPEN) {
+          bottleCount
         }
       }
       ...ActorErrorFields
