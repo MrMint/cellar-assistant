@@ -315,6 +315,7 @@ export function PlaceDetails({
           lat: placeData.location.coordinates[1],
           lng: placeData.location.coordinates[0],
         }}
+        mapHref={`/map?placeId=${encodeURIComponent(placeData.id)}`}
         rank={rank === null ? null : { rank: rank.rank, band: rank.band }}
         className={cn(
           desktop &&
@@ -471,8 +472,10 @@ export function PlaceDetails({
         {where}
         {actionsRow}
         {suggestions}
-        <PlaceListsCard entries={tierListEntries} />
         {menuSection}
+        {/* Past the board's first screen: the rank card names the reported
+            list, and this lists every one the place is on. */}
+        <PlaceListsCard entries={tierListEntries} />
         {info}
         {addedByYou}
         {footer}

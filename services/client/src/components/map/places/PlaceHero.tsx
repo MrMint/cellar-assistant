@@ -9,6 +9,7 @@ import {
   Place,
   Restaurant,
 } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { PageHero } from "@/components/app/Page";
 import { BAND_FILL, type Band } from "@/components/app/parts/Rank";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -150,7 +151,17 @@ function HeroPin({
  * place, in the app's theme. No gestures, no controls; if WebGL is missing
  * the plate stays the raised well and the pin still says where.
  */
-function PlaceMapSnippet({ lat, lng }: { lat: number; lng: number }) {
+function PlaceMapSnippet({
+  lat,
+  lng,
+  mapHref,
+  name,
+}: {
+  lat: number;
+  lng: number;
+  mapHref?: string;
+  name: string;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const theme = useResolvedTheme();
   const [ready, setReady] = useState(false);
@@ -185,15 +196,28 @@ function PlaceMapSnippet({ lat, lng }: { lat: number; lng: number }) {
       setReady(false);
     };
   }, [lat, lng, theme]);
+  // MapLibre sets `position: relative` on its container (`.maplibregl-map`),
+  // which would undo `absolute inset-0` and leave it 0 tall: the map gets an
+  // inner node that fills an absolute frame.
   return (
     <div
-      ref={container}
-      aria-hidden
       data-slot="place-hero-map"
       data-ready={ready ? "true" : "false"}
       style={{ background: MAP_CANVAS_BACKGROUND }}
       className="absolute inset-0"
-    />
+    >
+      <div ref={container} aria-hidden className="size-full" />
+      {mapHref !== undefined && (
+        // The map opens the map at this place (Places-Place `map`).
+        <Link
+          href={mapHref}
+          underline="none"
+          aria-label={`Show ${name} on the map`}
+          data-slot="place-hero-map-link"
+          className="absolute inset-0 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+        />
+      )}
+    </div>
   );
 }
 
@@ -212,6 +236,8 @@ export type PlaceHeroProps = {
   heart?: ReactNode;
   /** Where the place is: with no photo, the hero is the map at its pin. */
   location?: { lat: number; lng: number } | null;
+  /** Where tapping the map goes: the map, at this place. */
+  mapHref?: string;
   /** Your rank, drawn as the pin's tag; null when not ranked. */
   rank?: { rank: number; band: Band } | null;
   className?: string;
@@ -234,6 +260,7 @@ export function PlaceHero({
   actions,
   heart,
   location,
+  mapHref,
   rank = null,
   className,
 }: PlaceHeroProps) {
@@ -276,12 +303,17 @@ export function PlaceHero({
           ) : (
             <>
               {location !== null && location !== undefined && (
-                <PlaceMapSnippet lat={location.lat} lng={location.lng} />
+                <PlaceMapSnippet
+                  lat={location.lat}
+                  lng={location.lng}
+                  mapHref={mapHref}
+                  name={name}
+                />
               )}
               <div
                 aria-hidden
                 data-slot="place-hero-glyph"
-                className="absolute inset-0 flex items-center justify-center pb-6"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center pb-6"
               >
                 <HeroPin tone={tone} rank={rank} />
               </div>

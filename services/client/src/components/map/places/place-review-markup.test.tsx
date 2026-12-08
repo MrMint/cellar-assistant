@@ -361,10 +361,16 @@ describe("the place page's parts (J-36)", () => {
         name="Copper Lantern"
         category="cocktail_bar"
         location={{ lat: 43.07, lng: -89.38 }}
+        mapHref="/map?placeId=p1"
         rank={{ rank: 12, band: 4 }}
       />,
     );
     assert.match(html, /data-slot="place-hero-map"/);
+    // The map opens the map at this place (Places-Place `map`).
+    assert.match(
+      html,
+      /aria-label="Show Copper Lantern on the map"[^>]*href="\/map\?placeId=p1"|href="\/map\?placeId=p1"[^>]*aria-label="Show Copper Lantern on the map"/,
+    );
     assert.match(html, /data-slot="place-hero-pin"[^>]*>.*#12/);
   });
 
