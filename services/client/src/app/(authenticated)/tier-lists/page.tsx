@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import type { SectionKey } from "@/components/common/CollectionSection";
-import { listsIndexQueryFor } from "@/components/tier-list/lists/queries";
+import {
+  type ListPinCounts,
+  ListsPinsQuery,
+  listsIndexQueryFor,
+  NO_PIN_COUNTS,
+  pinCountsFromResult,
+} from "@/components/tier-list/lists/queries";
 import {
   type TierListSectionSeed,
   TierListsPage,
@@ -12,7 +18,7 @@ import { toPage } from "@/lib/paging/paged-connection";
 export const metadata: Metadata = { title: "Lists" };
 
 /**
- * `/tier-lists` — Yours, From friends and Discover (decision D2, X11), each a
+ * `/tier-lists` — the pinned rows' counts (LST-48), then Yours, From friends and Discover (decision D2, X11), each a
  * server-rendered first page of `myTierLists(section:)`, read in parallel. A
  * section that fails renders its error in place.
  */
@@ -32,10 +38,23 @@ async function sectionSeed(section: SectionKey): Promise<TierListSectionSeed> {
       };
 }
 
+/** The pins' counts; a failed read draws the rows without them. */
+async function pinCounts(): Promise<ListPinCounts> {
+  try {
+    return pinCountsFromResult(await apiServerQuery(ListsPinsQuery, {}));
+  } catch (error: unknown) {
+    console.error("Lists pins read failed:", error);
+    return NO_PIN_COUNTS;
+  }
+}
+
 export default async function TierListsIndexPage() {
-  const seeds = await Promise.all(SECTIONS.map(sectionSeed));
+  const [pins, ...seeds] = await Promise.all([
+    pinCounts(),
+    ...SECTIONS.map(sectionSeed),
+  ]);
   const sections = Object.fromEntries(
     SECTIONS.map((section, index) => [section, seeds[index]]),
   ) as Record<SectionKey, TierListSectionSeed>;
-  return <TierListsPage sections={sections} />;
+  return <TierListsPage sections={sections} pins={pins} />;
 }
