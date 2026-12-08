@@ -167,13 +167,35 @@ const searchingClient = () => {
   return value;
 };
 
+/** Suggestions that failed to load (Social-Placing add-error). */
+const failingClient = () => {
+  const { key } = createRequest(TierListAddSuggestionsQuery, {
+    id: "tl-1",
+    first: SUGGESTIONS_PAGE_SIZE,
+  });
+  return new Client({
+    url: "http://test.invalid/graphql",
+    exchanges: [
+      ssrExchange({
+        isClient: true,
+        initialState: {
+          [key]: {
+            error: { graphQLErrors: [], networkError: "Failed to fetch" },
+          },
+        },
+      }),
+    ],
+  });
+};
+
 const render = async (
   onList: ReadonlySet<string> = new Set(),
   listType = "wine",
+  makeClient: () => InstanceType<typeof Client> = searchingClient,
 ) => {
   await act(async () => {
     root.render(
-      <Provider value={searchingClient()}>
+      <Provider value={makeClient()}>
         <AddEntryModal
           open
           onClose={() => {}}
@@ -230,7 +252,7 @@ describe("Add entry without typing (X16)", () => {
       "Friends ranked",
     ]);
     assert.match(named("Barolo").textContent ?? "", /In Garage · 2 bottles/);
-    assert.match(named("Barolo").textContent ?? "", /You 4.5 ·.*Outstanding/);
+    assert.match(named("Barolo").textContent ?? "", /Outstanding/);
     assert.match(named("Chianti").textContent ?? "", /Logged twice/);
     assert.match(named("Barbaresco").textContent ?? "", /Riley: Outstanding/);
     assert.equal(footer().disabled, true);
@@ -349,26 +371,60 @@ describe("Search as you type (F-177)", () => {
   });
 });
 
-describe("Cafés only (F-180)", () => {
-  test("a place list's picker narrows a search to cafés", async () => {
+describe("The board's add sheet (LST-86, LST-91, LST-98)", () => {
+  test("a place list's search reads Search places, with no kind chip", async () => {
     await render(new Set(), "place");
-    const chip = buttonNamed("Cafés only");
-    assert.ok(chip, "no café filter");
-    await click(chip as HTMLElement);
-    assert.equal(chip?.getAttribute("aria-pressed"), "true");
+    const field = document.querySelector<HTMLInputElement>("input");
+    assert.equal(field?.placeholder, "Search places");
+    assert.equal(buttonNamed("Cafés only"), undefined);
     await type("Kopi");
     const sent = searches.at(-1);
     assert.equal(sent?.name, "TierListPlacePicker");
-    assert.ok(
-      (sent?.variables.filterCategories as string[] | undefined)?.includes(
-        "cafe",
-      ),
-      "the search was not narrowed",
-    );
+    assert.equal(sent?.variables.filterCategories, null);
   });
 
-  test("an item list has no café filter", async () => {
+  test("an item list's search reads Search wines", async () => {
     await render();
-    assert.equal(buttonNamed("Cafés only"), undefined);
+    const field = document.querySelector<HTMLInputElement>("input");
+    assert.equal(field?.placeholder, "Search wines");
+  });
+
+  test("a row ends in its band mark and a square check, no You chip", async () => {
+    await render();
+    const row = named("Barolo");
+    assert.doesNotMatch(row.textContent ?? "", /You 4.5/);
+    assert.match(
+      row.querySelector('[data-slot="candidate-band"]')?.textContent ?? "",
+      /Outstanding/,
+    );
+    const slots = [...row.querySelectorAll("[data-slot]")].map((el) =>
+      el.getAttribute("data-slot"),
+    );
+    assert.equal(slots[0], "candidate-thumb");
+    assert.equal(slots.at(-1), "candidate-check");
+  });
+
+  test("suggestions that fail say so, keep search, and offer Try again", async () => {
+    await render(new Set(), "place", failingClient);
+    const alert = document.querySelector(
+      '[data-slot="add-suggestions-failed"]',
+    );
+    assert.ok(alert, "no failure block");
+    assert.match(alert?.textContent ?? "", /Couldn't load suggestions/);
+    assert.match(alert?.textContent ?? "", /Search still works/);
+    assert.ok(buttonNamed("Try again"), "no Try again");
+    assert.doesNotMatch(document.body.textContent ?? "", /Failed to fetch/);
+  });
+
+  test("Clear takes back every pick", async () => {
+    await render();
+    const clear = buttonNamed("Clear") as HTMLButtonElement;
+    assert.equal(clear.disabled, true);
+    await click(named("Barolo"));
+    assert.equal(named("Barolo").getAttribute("aria-checked"), "true");
+    assert.equal(clear.disabled, false);
+    await click(clear);
+    assert.equal(named("Barolo").getAttribute("aria-checked"), "false");
+    assert.equal(footer().textContent?.trim(), "Pick what to add");
   });
 });
