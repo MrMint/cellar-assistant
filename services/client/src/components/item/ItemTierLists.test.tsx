@@ -21,26 +21,96 @@ const list = (id: string, itemCount: number) => ({
 });
 // The real module under the stand-ins, so any other import still resolves.
 const realUrql = await import("urql");
+/** ListRanks: the list's rows, each with the item it ranks. */
+const ranks = (id: string) => ({
+  tierList: {
+    __typename: "TierList",
+    id,
+    itemCount: 1,
+    items: {
+      edges: [
+        {
+          node: {
+            id: id === "l-big" ? "e-big" : "e-small",
+            band: id === "l-big" ? 4 : 2,
+            position: 0,
+            item: { id: "i-1" },
+            place: null,
+          },
+        },
+      ],
+    },
+  },
+});
+/** The list's top edit after a removal: F-198's Undo names it. */
+let topEdit: { seq: number; kind: string; entryId: string } | null = null;
 mock.module("urql", () => ({
   ...realUrql,
-  useQuery: ({ pause }: { pause?: boolean }) => [
+  useQuery: ({
+    pause,
+    variables,
+  }: {
+    pause?: boolean;
+    variables?: { id?: string };
+  }) => [
     {
       data:
         pause === true
           ? undefined
-          : {
-              me: { __typename: "UserProfile", id: "me" },
-              myTierLists: {
-                __typename: "TierListConnection",
-                edges: [list("l-big", 113), list("l-small", 9)],
+          : variables?.id !== undefined
+            ? ranks(variables.id)
+            : {
+                me: { __typename: "UserProfile", id: "me" },
+                myTierLists: {
+                  __typename: "TierListConnection",
+                  edges: [list("l-big", 113), list("l-small", 9)],
+                },
               },
-            },
       fetching: false,
     },
     () => {},
   ],
   useMutation: () => [{ fetching: false }, async () => ({})],
-  useClient: () => ({}),
+  useClient: () => ({
+    query: () => ({
+      toPromise: async () => ({
+        data: {
+          tierList: {
+            __typename: "TierList",
+            id: "l-small",
+            editHistory: { undo: topEdit },
+          },
+        },
+      }),
+    }),
+  }),
+}));
+const actions: string[] = [];
+mock.module("@/components/tier-list/actions", () => ({
+  useTierListActions: () => ({
+    reorderBandAction: async () => ({ success: true }),
+    removeItemFromTierListAction: async (id: string, listId: string) => {
+      actions.push(`remove ${id} ${listId}`);
+      return { success: true };
+    },
+    undoAction: async (listId: string, seq: number) => {
+      actions.push(`undo ${listId} #${seq}`);
+      return { success: true, applied: {}, history: {} };
+    },
+  }),
+}));
+type Toast = {
+  message: string;
+  options?: { undo?: () => void; actionAriaLabel?: string };
+};
+const toasts: Toast[] = [];
+const realNotify = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...realNotify,
+  notify: (message: string, options?: Toast["options"]) => {
+    toasts.push({ message, options });
+    return toasts.length;
+  },
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -115,5 +185,58 @@ describe("Your rank from a list's link (F-124)", () => {
       );
     });
     assert.match(rankRow(), /Big shelf/);
+  });
+});
+
+describe("F-198: Remove from list's toast carries Undo (band-removed)", () => {
+  const buttonNamed = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === name,
+    );
+  const removeFromList = async () => {
+    await act(async () => {
+      root.render(<ItemTierLists entries={entries} itemName="Stout" />);
+    });
+    const row = document.querySelector<HTMLElement>('[data-slot="rank-row"]');
+    assert.ok(row, "no rank row");
+    await act(async () => row.click());
+    const remove = buttonNamed("Remove from list");
+    assert.ok(remove, "no Remove from list in the band sheet");
+    await act(async () => remove.click());
+    const confirm = buttonNamed("Remove");
+    assert.ok(confirm, "no Remove in the confirm sheet");
+    await act(async () => {
+      confirm.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  };
+  beforeEach(() => {
+    actions.length = 0;
+    toasts.length = 0;
+  });
+
+  test("the toast's Undo takes back this removal, by its seq", async () => {
+    topEdit = { seq: 9, kind: "REMOVE", entryId: "i-1" };
+    await removeFromList();
+    assert.deepEqual(actions, ["remove e-small l-small"]);
+    const toast = toasts.at(-1);
+    assert.equal(toast?.message, "Removed from Small shelf");
+    assert.ok(toast?.options?.undo, "no Undo on the removal's toast");
+    assert.equal(
+      toast?.options?.actionAriaLabel,
+      "Undo removing Stout from Small shelf",
+    );
+    await act(async () => {
+      toast?.options?.undo?.();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.deepEqual(actions.slice(1), ["undo l-small #9"]);
+  });
+
+  test("no Undo when the list's top edit is not this removal", async () => {
+    topEdit = { seq: 10, kind: "REMOVE", entryId: "someone-else" };
+    await removeFromList();
+    assert.equal(toasts.at(-1)?.message, "Removed from Small shelf");
+    assert.equal(toasts.at(-1)?.options?.undo, undefined);
   });
 });

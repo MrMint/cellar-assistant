@@ -28,7 +28,13 @@ window.matchMedia = ((query: string) => ({
 
 type Toast = {
   message: string;
-  options?: { undo?: () => void; actionLabel?: string; tone?: string };
+  options?: {
+    undo?: () => void;
+    actionLabel?: string;
+    actionAriaLabel?: string;
+    keepOnAction?: boolean;
+    tone?: string;
+  };
 };
 const toasts: Toast[] = [];
 const calls: string[] = [];
@@ -309,6 +315,14 @@ describe("Arrange (X23 / D4)", () => {
     // another tab can never be the one taken back.
     assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
     assert.equal(toasts.at(-1)?.options?.actionLabel, "Redo");
+    // The step's toast says the row it put back, and its Redo names it too
+    // (the mocked undo answers with its own edit, Barolo's).
+    assert.equal(toasts.at(-1)?.message, "Moved Barolo back to Unrated");
+    assert.equal(
+      toasts.at(-1)?.options?.actionAriaLabel,
+      "Redo: moved Barolo to Outstanding",
+    );
+    assert.equal(toasts.at(-1)?.options?.keepOnAction, true);
     await act(async () => {
       toasts.at(-1)?.options?.undo?.();
       await new Promise((r) => setTimeout(r, 0));
@@ -369,6 +383,10 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls, ["remove row-1", "refresh"]);
     assert.equal(document.body.textContent?.includes("Rioja"), false);
     assert.equal(toasts.at(-1)?.message, "Removed Rioja");
+    assert.equal(
+      toasts.at(-1)?.options?.actionAriaLabel,
+      "Undo removing Rioja",
+    );
 
     // The toast's Undo, tapped before the refresh says which edit the
     // removal was: it waits for that instead of stepping blind…
@@ -463,6 +481,10 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
     assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very Good");
     assert.ok(toasts.at(-1)?.options?.undo, "the move's toast offers Undo");
+    // FR-8 / F-195: the board's words stay; the Undo's name says the row,
+    // and the toast stays up for the step's outcome (with Redo).
+    assert.equal(toasts.at(-1)?.options?.actionAriaLabel, "Undo moving Rioja");
+    assert.equal(toasts.at(-1)?.options?.keepOnAction, true);
     // …then the end of Outstanding, after Barolo…
     await click(button("Move up one"));
     assert.deepEqual(calls.slice(2), ["reorder tl-1 5 row-0,row-1", "refresh"]);

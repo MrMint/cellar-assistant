@@ -83,6 +83,7 @@ import { addedMessage } from "./add-entry";
 import { entryNoun } from "./constants";
 import {
   bandForScore,
+  historyActionLabel,
   historyStepMessage,
   stepSeq,
   type TierListHistoryView,
@@ -338,6 +339,10 @@ export function TierListViewPage({
       notify(historyStepMessage(direction, result.applied), {
         id: TIER_LIST_EDIT_TOAST,
         actionLabel: opposite === "redo" ? "Redo" : "Undo",
+        // FR-8 / F-195: its accessible name says which row it takes back.
+        actionAriaLabel: historyActionLabel(opposite, result.applied),
+        // Stays up when tapped: the next step's outcome replaces it in place.
+        keepOnAction: true,
         // The opposite step is this very edit: name it, so the toast can
         // only ever reverse what it announced.
         undo: () => void step(opposite, result.applied.seq),
