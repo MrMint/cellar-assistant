@@ -181,7 +181,10 @@ export const CellarForm = ({
           name="co_owners"
           control={control}
           render={({ field }) => (
-            <div data-slot="co-owners-step" className="flex flex-col gap-4">
+            <div
+              data-slot="co-owners-step"
+              className="flex flex-col gap-4 pt-2"
+            >
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
@@ -213,12 +216,12 @@ export const CellarForm = ({
       {step === "form" && (
         <>
           {head !== undefined && (
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 className="t-large m-0 wrap-break-word text-ink">
+            <div className="flex min-w-0 items-baseline gap-3 pt-2">
+              <h2 className="t-large m-0 min-w-0 flex-1 wrap-break-word text-ink">
                 {head.title}
               </h2>
               {head.count !== undefined && (
-                <p className="t-cap m-0 text-ink-2 tabular-nums">
+                <p className="t-cap m-0 shrink-0 text-ink-2 tabular-nums">
                   {head.count}
                 </p>
               )}
