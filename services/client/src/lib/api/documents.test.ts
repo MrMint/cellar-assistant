@@ -74,6 +74,7 @@ import * as homeQueries from "@/components/home/queries";
 import * as itemFragments from "@/components/item/fragments";
 import * as itemFriendsRatings from "@/components/item/friends/friends-ratings";
 import * as itemCardFragments from "@/components/item/ItemCard/fragments";
+import * as itemTierLists from "@/components/item/ItemTierLists";
 import * as itemSeenAt from "@/components/item/seen-at";
 import * as makeBrewQueries from "@/components/make/brew-queries";
 import * as mapOwnPlaces from "@/components/map/hooks/useOwnPlaces";
@@ -129,6 +130,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/friend/fragments.ts": friendFragments,
   "components/home/queries.ts": homeQueries,
   "components/item/ItemCard/fragments.ts": itemCardFragments,
+  "components/item/ItemTierLists.tsx": itemTierLists,
   "components/item/fragments.ts": itemFragments,
   "components/item/friends/friends-ratings.ts": itemFriendsRatings,
   "components/item/seen-at.ts": itemSeenAt,
