@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, ICON_STROKE, Lists, Offline } from "@/components/app/icons";
 import { MeAvatar } from "@/components/app/TabBar";
@@ -107,7 +107,6 @@ function ListsSection({
   seed: TierListSectionSeed;
   onNew: () => void;
 }) {
-  const headingId = useId();
   const list = usePagedConnection({
     query: listsIndexQueryFor(section),
     variables: (args: SectionKey, after) => ({
@@ -136,16 +135,13 @@ function ListsSection({
   const count = Math.max(list.totalCount ?? 0, list.rows.length);
   return (
     <section
-      // The board names Yours' region "Your lists"; the others by heading.
-      aria-label={mine ? "Your lists" : undefined}
-      aria-labelledby={mine ? undefined : headingId}
+      // The board names Yours' region "Your lists", the others by title.
+      aria-label={mine ? "Your lists" : title}
       data-section={section}
       className="flex flex-col gap-3"
     >
       <div className="flex items-baseline gap-2">
-        <h2 id={headingId} className="t-title m-0 font-light text-ink">
-          {title}
-        </h2>
+        <h2 className="t-title m-0 font-light text-ink">{title}</h2>
         {list.failure === null && (
           <span className="t-cap tabular text-ink-3">{count}</span>
         )}
