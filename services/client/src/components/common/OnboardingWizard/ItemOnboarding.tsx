@@ -41,6 +41,8 @@ import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { ContextChip } from "@/components/capture/which-one/ContextChip";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { PhotosSheet } from "@/components/capture/which-one/PhotosSheet";
+import { quickAddWords } from "@/components/capture/which-one/quick-add";
+import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
 import {
   isToFinish,
   type StripEntry,
@@ -72,7 +74,6 @@ import {
 import { feedback } from "@/lib/feedback";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
-import { QuickAddCard } from "../QuickAddCard";
 import {
   emptyDefaults,
   finishedHref,
@@ -1150,29 +1151,21 @@ const ItemOnboardingRun = ({
       )}
 
       {state.value === "quickReview" && isNotNil(catalogMatch) && (
-        <div className="flex w-full max-w-[600px] flex-col gap-3">
-          <QuickAddCard
-            heading={
-              inCellar && cellarName !== undefined
-                ? `In ${cellarName} already?`
-                : "Is it this one?"
-            }
-            // The card names the item it will file, in the catalogue's
-            // words — not the label read's, and not its raw enum codes.
-            defaults={{
-              name: catalogMatch.item.name,
-              vintage: catalogMatch.item.vintage,
-              brand_name: catalogMatch.brandName,
-            }}
-            summary={catalogMatchSummary(catalogMatch)}
-            itemType={itemType}
-            confidence={context.confidence ?? 0}
-            confirmLabel={inCellar ? "+1 bottle" : "Use this"}
-            editLabel="Not this"
-            onConfirm={handleQuickAddConfirm}
-            onEdit={handleQuickAddEdit}
-          />
-        </div>
+        // PLC-78 (Capture-Place `quick-add`): the hit as a sheet, named in
+        // the catalogue's words — not the label read's, nor raw enum codes.
+        <QuickAddSheet
+          words={quickAddWords({
+            ...(inCellar ? { cellarName: cellarName ?? "your cellar" } : {}),
+            vintage: catalogMatch.item.vintage,
+            style: catalogMatch.item.subtitle,
+            maker: catalogMatch.brandName,
+          })}
+          name={catalogMatch.item.name}
+          itemType={itemType}
+          photo={displayPhoto}
+          onConfirm={() => void handleQuickAddConfirm()}
+          onNotThis={handleQuickAddEdit}
+        />
       )}
 
       {state.matches("form") && (
