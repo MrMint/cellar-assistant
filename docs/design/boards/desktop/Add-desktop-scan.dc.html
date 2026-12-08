@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add · Add-desktop-scan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+
+/* ---- tokens: copied verbatim from onboarding/Add-bottle (LIGHT.md § 4 + round 6 refined). Dark is the default;
+   `.light` on .app swaps in the light block; a `.keep-dark` subtree (the webcam) keeps the dark values. ---------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* desktop-only tokens, copied from desktop/Home-desktop (KIT: sh-dlg, ring; tooltip keycap edge) */
+.app,.app .keep-dark{--sh-dlg:0 20px 48px rgba(4,3,8,.7);--ring:#e6e3ee;--tip-key:#8a83a0}
+.app.light{--sh-dlg:0 20px 48px rgba(40,36,52,.24);--ring:#17151c;--tip-key:#8a83a0}
+/* ---- end of the token block ---------------------------------------------------------------------------- */
+
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;text-align:left;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none}
+input{font:inherit;color:inherit;margin:0}
+h1,h2,h3,p{margin:0;font:inherit}
+/* D-STANDARD: the pointer on everything clickable; keyboard focus a 2 px inset act-ink ring */
+a,button:not([aria-disabled=true]),[role=button],[role=tab],[role=option]{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,[role=option]:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px}
+.keep-dark{color:var(--ink)}
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-title{font-size:24px;line-height:28px;font-weight:300;letter-spacing:-.015em}
+.t-head{font-size:16px;line-height:20px;font-weight:600}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:17px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:500;letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.q2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}.s48{width:48px;height:48px}.s56{width:56px;height:56px}
+
+/* ---- side rail, copied from desktop/Home-desktop: 88 wide, items 64 tall, glyph over label; Add neutral 48x40; Keys and Me at the foot ---- */
+.srail{position:absolute;left:0;top:0;bottom:0;width:88px;z-index:30;background:var(--card);display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 0}
+.ri{position:relative;width:72px;height:64px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:8px;color:var(--ink-3);text-align:center}
+.ri .tg{position:relative;width:56px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.ri .lb{font-size:11px;line-height:14px;font-weight:500}
+.ri.hv{color:var(--ink)} .ri.hv .tg{background:var(--raised);box-shadow:inset 0 0 0 1px var(--dash)}
+.ri.on{color:var(--ink)} .ri.on .tg{background:var(--sel)} .ri.on .lb{font-weight:700}
+.ri.on .ic{stroke-width:2.25}
+.ri.add .ab{width:48px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:var(--ink)}
+.ri.add{height:64px;gap:2px;color:var(--ink-3)}
+.ri.add.hv .ab{background:var(--sel)}
+.ri.me .ava{width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:var(--sel);border:1px solid var(--edge-2);color:var(--ink);font-size:13px;line-height:16px;font-weight:600}
+.badge{position:absolute;top:-4px;left:34px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--card)}
+.rfoot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:4px}
+.tip{position:absolute;left:84px;z-index:60;height:32px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;border-radius:6px;background:var(--toast);color:var(--toast-ink);box-shadow:inset 0 0 0 1px var(--toast-edge),var(--sh-pop);font-size:13px;line-height:16px;font-weight:500;white-space:nowrap}
+.tip .kc{border-color:var(--tip-key);color:var(--toast-ink)}
+
+/* ---- keycaps ------------------------------------------------------------------------------------------ */
+.kc{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:4px;border:1px solid var(--edge-2);color:var(--ink-2);font-size:12px;line-height:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kcs{display:inline-flex;gap:4px}
+
+/* ---- the page: header 76 (title 28/32 300, a 320 search, then the page's controls on the right) -------- */
+.main{position:absolute;left:88px;top:0;right:0;bottom:0;overflow:hidden}
+.hdr{height:76px;display:flex;align-items:center;gap:12px;padding:0 32px}
+.back{width:44px;height:44px;flex:none;margin-left:-12px;margin-right:-4px;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--ink-2)}
+.htt{display:flex;flex-direction:column;min-width:0}
+.h1{font-size:28px;line-height:32px;font-weight:300;letter-spacing:-.015em;white-space:nowrap}
+.dfield{width:320px;height:44px;flex:none;display:flex;align-items:center;padding:0 8px 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:6px;color:var(--ink-3);overflow:hidden}
+.dfield .fq{flex:1;min-width:0;display:flex;align-items:center;gap:8px;align-self:stretch}
+.dfield .fp{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;line-height:20px}
+.hsp{flex:1}
+.ctl{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink);font-weight:500}
+.ctl .ic{color:var(--ink-3)}
+.vt{height:44px;flex:none;display:flex;border:1px solid var(--edge-2);border-radius:6px}
+.vt button{width:44px;height:42px;display:flex;align-items:center;justify-content:center;color:var(--ink-3);border-radius:5px}
+.vt button.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+
+/* ---- the shelf (Add-bottle's landing, at desktop width): grid columns max(2, ⌊(w+16)/216⌋), gap 16, 3:5 tiles */
+.body{position:absolute;left:0;right:0;top:76px;bottom:0;overflow:hidden;padding:0 32px}
+.segs{display:inline-flex;height:44px;border:1px solid var(--edge-2);border-radius:6px}
+.seg{height:42px;display:flex;align-items:center;gap:8px;padding:0 16px;border-radius:5px;color:var(--ink-2);font-weight:500}
+.seg .n{color:var(--ink-3)}
+.seg.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.seg.on .n{color:var(--ink-2)}
+.prow{width:720px;height:56px;margin:12px 0 16px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--card);border-radius:8px}
+.prow .t-head{flex:1}
+.prow .ic.chev{color:var(--ink-3)}
+.sech{display:flex;align-items:baseline;gap:8px;margin:24px 0 12px}
+.sech h2{font-size:22px;line-height:26px;font-weight:300;letter-spacing:-.01em}
+/* tile: copied from desktop/Cellars-desktop so the landing matches the shelf it lands on */
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+/* the shelf toolbar, as desktop/Cellars-desktop `shelf` draws it */
+.hdr .btn.hb,.fbar .btn.hb{padding:0 14px;gap:6px}
+.fbar{height:64px;display:flex;align-items:center;gap:8px}
+.fchip{height:50px;min-width:60px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--edge-2);border-radius:var(--r-m);color:var(--ink-2)}
+.fchip .n{font-size:17px;line-height:20px;color:var(--ink)}
+.fstrip{display:inline-flex;flex:none;gap:2px;padding:1px;border:1px solid var(--edge-2);border-radius:var(--r-m)}
+.fseg{height:36px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border-radius:var(--r-s);color:var(--ink-2);font-size:15px;line-height:20px;font-weight:var(--w-med);white-space:nowrap}
+.fseg.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.fseg.cl{flex-direction:column;gap:0;height:46px;min-width:58px;padding:0 10px}
+.fseg.cl .n{font-size:17px;line-height:20px;font-weight:var(--w-reg)}
+.vt2 .fseg{width:38px;padding:0}
+.fbar+.grid{margin-top:4px}
+.fbar+.sech{margin-top:8px}
+.tile{position:relative;aspect-ratio:3/5;display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate;border-radius:8px;overflow:hidden;background:var(--card);color:var(--ink)}
+.tile .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1;overflow:hidden}
+.tile .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 160ms}
+.tile .plate{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.tile .plate .ic{width:64px;height:64px;stroke-width:1}
+.tile .tx{display:flex;flex-direction:column;gap:2px;padding:8px 12px 2px}
+.tile .nm{min-height:42px;font-size:17px;line-height:21px;font-weight:300;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .meta{font-size:13px;line-height:16px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tile .foot{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 2px 0 12px}
+.tile.photo{--ink:var(--x-oi);--ink-2:var(--x-oi2);--ink-3:var(--x-oi3);--gold:var(--x-ogold);--glyph:var(--x-oglyph);--heart:var(--x-oheart);color:var(--x-oi);background:var(--x-under)}
+.tile.photo .tx{padding-top:52px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--x-under) 80%,transparent) 22px,var(--x-fade) 48px)}
+.tile.photo .foot{background:var(--x-fade)}
+.tile.hov{background:var(--raised)}
+.tile.photo.hov{background:var(--x-under)}
+.tile.hov .ph img{transform:scale(1.03)}
+.tile .cover{position:absolute;left:0;top:0;right:0;bottom:0;z-index:1;border-radius:8px}
+.tile .hrt,.tile .tpill{z-index:2}
+.tpill{position:absolute;left:8px;top:8px;height:22px;display:flex;align-items:center;padding:0 8px;border-radius:4px;background:var(--glass);color:var(--on-glass);font-size:12px;line-height:15px;font-weight:600}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{width:75px;height:15px;display:block}
+.stars .son{position:absolute;left:0;top:0;height:15px;overflow:hidden;color:var(--gold)}
+.so{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.sf{fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.hrt{position:relative;width:40px;height:40px;flex:none;margin-left:auto;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.hrt.on{color:var(--heart)}
+.hrt.on .ic{fill:currentColor}
+.nostars{height:19px}
+
+/* ---- toast: centred over the content column, 460 wide ---------------------------------------------------- */
+.toast{position:absolute;left:534px;bottom:24px;width:460px;z-index:30;min-height:52px;display:flex;align-items:center;gap:12px;padding:2px 6px 2px 16px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink);box-shadow:var(--sh-pop)}
+.toast .tx{flex:1;min-width:0}
+.toast .tbtn{color:var(--toast-act)}
+
+/* ---- buttons -------------------------------------------------------------------------------------------- */
+.btn{height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;border-radius:6px;font-size:16px;line-height:20px;font-weight:600;white-space:nowrap}
+.btn.solid{background:var(--act);color:var(--on-act)}
+.btn.ghost{border:1px solid var(--edge-2);color:var(--ink)}
+.btn.ghost .ic{color:var(--ink-2)}
+.btn.wide{width:200px}
+.btn.hov{background:var(--raised)}
+.btn.off{background:var(--raised);border-color:transparent;box-shadow:none;color:var(--ink-3);cursor:default} /* D15: raised fill, ink-3 words, never an opacity */
+.cnt .into{gap:4px;padding-right:8px} /* Q-30: the import target is a picker, defaulting to the cellar behind the dialog */
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 10px;border-radius:6px;color:var(--act-ink);font-weight:600;white-space:nowrap}
+.tbtn.plain{color:var(--ink-2);font-weight:500}
+.tbtn.nav{color:var(--ink)}
+.tbtn.nav .ic{color:var(--ink-3)}
+.xb{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--ink-2)}
+
+/* ---- rows (R8 §2): one card panel, inset hairlines in `edge`, selection ring per D-STANDARD ---------------- */
+.rows{display:flex;flex-direction:column;background:var(--card);border-radius:8px;overflow:hidden}
+.row{position:relative;display:flex;align-items:center;gap:12px;min-height:80px;padding:12px 8px 12px 12px}
+.row+.row::before{content:'';position:absolute;left:80px;right:0;top:0;height:1px;background:var(--edge)}
+.row.sm{min-height:68px;padding:10px 8px 10px 12px}
+.row.sm+.row.sm::before{left:72px}
+.row.hov{background:var(--raised)}
+/* kit: on raised or sel, an outline is ink-3 (edge-2 is 2.48:1 there) */
+.row.hov .btn.ghost,.row.sel .btn.ghost,.row.kb .btn.ghost,.plc .btn.ghost,.file .btn.ghost{border-color:var(--ink-3)}
+.row.sel{background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink)}
+.row.kb{background:var(--sel);box-shadow:inset 0 0 0 2px var(--act-ink)}
+.row.hov::before,.row.hov+.row::before,.row.sel::before,.row.sel+.row::before,.row.kb::before,.row.kb+.row::before{display:none}
+.rth{position:relative;width:56px;height:56px;flex:none;border-radius:4px;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.row.sm .rth{width:48px;height:48px}
+.rth img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.rth img.blur{filter:blur(3px);opacity:.55}
+.rth img.dim{opacity:.55}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rname{font-size:16.5px;line-height:22px;font-weight:400}
+.rst{display:flex;align-items:center;gap:4px;font-size:13px;line-height:17px}
+.rst.ask{color:var(--ink);font-weight:600}
+.rst.bad{color:var(--dng);font-weight:600}
+.rst.calm{color:var(--ink-2)}
+.prog{position:absolute;left:80px;right:24px;bottom:10px;height:2px;border-radius:1px;background:var(--rule);overflow:hidden}
+.prog i{display:block;height:2px;width:55%;background:var(--ink-3)}
+.grp{display:flex;align-items:baseline;gap:8px;margin:20px 0 8px;color:var(--ink-2);font-size:13px;line-height:17px;font-weight:600}
+.cur{position:absolute;z-index:80;width:22px;height:26px;pointer-events:none}
+.cur path{fill:var(--ink);stroke:var(--bg);stroke-width:1.5;stroke-linejoin:round}
+
+/* ---- To finish: list column (720 cap) and the 440 detail pane under the header, right ------------------------------------ */
+.tfl{position:absolute;left:32px;top:76px;width:720px;bottom:0;overflow:hidden}
+.tfh{position:absolute;left:0;top:0;right:0}
+.tfh.full{right:0}
+.pane{position:absolute;right:0;top:76px;bottom:0;width:440px;z-index:2;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--hair)}
+.pin{flex:1;min-height:0;display:flex;flex-direction:column;gap:20px;padding:24px 24px 16px;overflow:hidden}
+.phd{display:flex;align-items:center;gap:16px}
+.phd .rth{width:80px;height:80px}
+.phd-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.spkl{display:flex;align-items:center;gap:6px;color:var(--ink-2)}
+.hits{display:flex;flex-direction:column}
+.hits .row{padding-left:0}
+.hits .row+.row::before{left:68px}
+.pf{flex:none;display:flex;align-items:center;gap:12px;padding:16px 24px 24px;border-top:1px solid var(--hair)}
+.pf .hsp{flex:1}
+.fl{display:flex;align-items:center;gap:8px}
+.fl .lab{color:var(--ink-2);font-weight:500}
+.tag{margin-left:auto;padding:2px 7px;border-radius:4px;background:var(--sel);color:var(--ink);font-size:13px;line-height:17px;font-weight:600}
+.inp{width:100%;height:48px;display:flex;align-items:center;padding:0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:6px;color:var(--ink)}
+.inp.focus{border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink)}
+.inp .caret{width:1.5px;height:20px;margin-left:1px;background:var(--ink)}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kchip{height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink);font-weight:500}
+.kchip .ic{color:var(--ink-2)}
+.kchip .kc{margin-left:4px}
+.pbtns{display:flex;gap:12px}
+.why{color:var(--ink-2)}
+
+/* ---- empty, error, skeleton (R8 §4) ------------------------------------------------------------------------- */
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:120px 24px 24px;text-align:center}
+.edisc{width:96px;height:96px;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.ehead{font-size:20px;line-height:24px;font-weight:300;letter-spacing:-.01em}
+.sk .rth,.skb{background:var(--skel)}
+.skb{display:block;height:12px;border-radius:4px}
+.skb.w1{width:58%}.skb.w2{width:34%;height:10px;margin-top:10px}.skb.w3{width:46%;height:24px}
+.skp{display:block;width:96px;height:96px;border-radius:4px;background:var(--skel)}
+
+/* ---- dialogs: 560 for forms, 880 for the two table jobs; centred on the content column ------------------------ */
+.scrimd{position:absolute;left:0;top:0;right:0;bottom:0;z-index:20;background:var(--scrim)}
+.dwrap{position:absolute;left:88px;top:0;right:0;bottom:0;z-index:21;display:flex;align-items:flex-start;justify-content:center;padding-top:28px}   /* the top edge is pinned: the dialog grows down, never from its centre */
+.dlg{position:relative;width:560px;max-height:844px;display:flex;flex-direction:column;background:var(--card);border-radius:16px;box-shadow:var(--sh-dlg);overflow:hidden}
+.dlg.wide{width:880px}
+.dh{flex:none;display:flex;align-items:center;gap:4px;padding:16px 12px 8px 24px;min-height:68px}
+.dh.bk{padding-left:12px}
+.dtb{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 8px 0 0;border-radius:6px;min-width:0}
+.dtb .ic{color:var(--ink-2)}
+.dh .hsp{flex:1}
+.dtabs{flex:none;display:flex;height:44px;margin:0 24px;border:1px solid var(--edge-2);border-radius:6px}
+.dtab{flex:1;height:42px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:var(--ink-2);font-weight:500}
+.dtab.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink);font-weight:600}
+.dtab .ic{margin-right:6px}
+.kgr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kgr.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kgr .kchip{justify-content:center;height:48px}
+.kgr .kc{margin-left:auto}
+.db{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px 24px 20px;overflow:hidden}
+.dz{height:300px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;border:1.5px dashed var(--edge-2);border-radius:8px}
+.dz .edisc{background:var(--raised)}
+.dz.lit{border:2px solid var(--act-ink);background:var(--raised)}
+.dz.lit .edisc{background:var(--sel);color:var(--act-ink)}
+.dz.lit .ehead{font-weight:400}
+.dzb{display:flex;gap:12px;margin-top:8px}
+.dzs{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px 0 16px;border:1.5px dashed var(--edge-2);border-radius:8px;color:var(--ink-2)}
+.dzs .ic{color:var(--glyph)}
+.dzs .fl1{flex:1}
+.btn.sm{height:40px;padding:0 14px;font-size:15px}
+.qr{display:flex;justify-content:space-between;align-items:center}
+.cnt{display:flex;align-items:center;justify-content:space-between;color:var(--ink-2)}
+.dlist{display:flex;flex-direction:column;min-height:0;overflow:hidden;position:relative}
+.dlist .rows{background:none;border-radius:0}
+.dlist .row{padding-left:0}
+.dlist .row+.row::before{left:60px}
+.dlist .prog{left:60px}
+.dlist.over{max-height:452px}
+.sbar{position:absolute;right:0;top:4px;width:4px;height:96px;border-radius:2px;background:var(--edge-2)}
+.df{flex:none;display:flex;align-items:center;gap:12px;padding:12px 24px 20px;border-top:1px solid var(--hair)}
+.df .hsp{flex:1}
+.offl{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:6px;background:var(--raised);color:var(--ink)}
+.dragg{position:absolute;z-index:70;width:84px;height:84px;pointer-events:none}
+.dragg span{position:absolute;width:64px;height:64px;border-radius:4px;overflow:hidden;border:2px solid var(--card);box-shadow:var(--sh-pop)}
+.dragg img{width:100%;height:100%;object-fit:cover;display:block}
+.dragg .d1{left:14px;top:6px;transform:rotate(8deg)}
+.dragg .d2{left:6px;top:10px;transform:rotate(-6deg)}
+.dragg .d3{left:10px;top:14px}
+.dragg .dn{position:absolute;left:62px;top:0;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:13px;line-height:24px;font-weight:600;text-align:center}
+
+/* webcam (dark in both themes, as the phone's viewfinder) */
+.cam{display:flex;flex-direction:column;gap:8px;padding:12px 12px 8px;border-radius:8px;background:var(--bg);color:var(--ink)}
+.vf{position:relative;height:300px;flex:none;border-radius:6px;overflow:hidden;background:var(--bg)}
+.vf img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;opacity:.72}
+.bcard{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:8px;background:var(--card);color:var(--ink)}
+.bcard .rtx{gap:0}
+.shoot{display:flex;align-items:center;justify-content:space-between;height:64px}
+.shut{width:64px;height:64px;border-radius:32px;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center}
+.shut i{width:50px;height:50px;border-radius:25px;background:var(--ink)}
+.slot{width:150px}
+
+/* menu pages */
+.plc{display:flex;align-items:center;gap:12px;padding:12px 8px 12px 14px;border-radius:8px;background:var(--raised)}
+.plc .ic{color:var(--ink-2)}
+.pages{display:flex;gap:12px}
+.pg{position:relative;width:120px;height:160px;flex:none;display:flex;flex-direction:column;gap:6px;padding:14px 12px;border-radius:6px;background:var(--raised)}
+.pg i{display:block;height:5px;border-radius:2px;background:var(--glyph);opacity:.7}
+.pg i.s{width:60%}
+.pg .pgl{position:absolute;left:0;right:0;bottom:-24px;text-align:center;color:var(--ink-2)}
+.pg .xs{position:absolute;right:2px;top:2px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:16px;color:var(--ink-2)}
+.pg.add{align-items:center;justify-content:center;gap:8px;background:none;border:1.5px dashed var(--edge-2);color:var(--ink-2);font-weight:500}
+
+/* table jobs (Type it as a table; Import a spreadsheet) */
+.tbl{display:grid;column-gap:8px;row-gap:8px;align-items:start}
+.tbl.ty{grid-template-columns:28px minmax(0,1fr) 128px 88px 88px}
+.th{color:var(--ink-2);font-size:13px;line-height:17px;font-weight:600;padding:0 2px}
+.rn{height:44px;display:flex;align-items:center;justify-content:flex-end;color:var(--ink-3);font-size:13px}
+.cell{position:relative;height:44px;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink);min-width:0;white-space:nowrap;overflow:hidden}
+.cell.ph{color:var(--ink-3)}
+.cell.focus{border-color:var(--act-ink);box-shadow:0 0 0 1px var(--act-ink);overflow:visible}
+.cell .ic{color:var(--ink-3)}
+.cell .v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.match{display:flex;align-items:center;gap:4px;margin-top:4px;color:var(--ink-2);font-size:13px;line-height:17px}
+.ncell{display:flex;flex-direction:column;min-width:0}
+.pop{position:absolute;z-index:40;width:420px;display:flex;flex-direction:column;padding:6px;background:var(--card);border:1px solid var(--edge-2);border-radius:8px;box-shadow:var(--sh-pop)}
+.pop.k280{width:280px}
+.opt{position:relative;min-height:52px;display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:6px}
+.opt.hi{background:var(--raised)}
+.opt .rth{width:40px;height:40px}
+.opt .chk{margin-left:auto;color:var(--ink)}
+.opt.sm{min-height:40px}
+.file{display:flex;align-items:center;gap:12px;padding:10px 8px 10px 14px;border-radius:8px;background:var(--raised)}
+.file .ic{color:var(--ink-2)}
+.tbl.im{grid-template-columns:minmax(0,2.4fr) minmax(0,1.4fr) 72px minmax(0,1fr) 96px 104px;row-gap:0;column-gap:12px}
+.mh{height:40px;display:flex;align-items:center;padding:0 2px 0 10px;color:var(--ink-2);font-size:15px;font-weight:500}
+.map{height:40px;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px 0 10px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink);font-weight:600;font-size:15px}
+.map .ic{color:var(--ink-3)}
+.map.open{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.fh{padding:8px 2px 8px 10px;color:var(--ink-3);font-size:13px;line-height:17px}
+.td{min-height:44px;display:flex;align-items:center;padding:0 2px 0 10px;border-top:1px solid var(--edge);font-size:15px;line-height:20px;min-width:0}
+.td .line1{width:100%}
+.td.st{gap:4px;font-size:13px;color:var(--ink-2)}
+.td.st.ask{color:var(--ink);font-weight:600}
+.imwrap{position:relative;min-height:0;overflow:hidden}
+
+/* keys dialog, copied from desktop/Home-desktop: 560, two columns, Anywhere then this page */
+.kbody{padding:0;overflow:hidden}
+.kcols{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:4px}
+.kcol{display:flex;flex-direction:column;gap:20px}
+.kh{margin:0 0 4px;font-size:13px;line-height:16px;font-weight:400;color:var(--ink-2)}
+.kl{margin:0}
+.krw{display:flex;align-items:center;gap:12px;min-height:36px;box-shadow:inset 0 -1px 0 var(--hair)}
+.krw:last-child{box-shadow:none}
+.krw dt{width:72px;flex:none}
+.krw dd{margin:0;font-size:15px;line-height:20px;color:var(--ink)}
+kbd{font:inherit}
+
+/* the board's own scaffold: a door marker names where a tap goes (not UI) */
+.door{position:absolute;left:50%;top:12px;z-index:90;transform:translateX(-50%);padding:6px 12px;border-radius:6px;border:1px dashed var(--dash);background:var(--note);color:var(--ink-2);font-size:13px;line-height:17px}
+@media (prefers-reduced-motion:reduce){.tph img{transition:none}}
+/* critic round (2026-12-07): once several photos are in, the dialog is RA-20's To finish in two panes:
+   the photos left, the selected photo's question right */
+.dlg.split{width:1120px;height:844px}
+.dsplit{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 440px}
+.dleft{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden;padding-right:24px}
+.dleft .dlist{flex:1}
+.dleft .dlist.over{max-height:none}
+.dright{display:flex;flex-direction:column;gap:20px;min-height:0;padding:4px 0 0 24px;border-left:1px solid var(--hair)}
+.pfoot{margin-top:auto;display:flex;align-items:center;gap:12px}
+.pfoot .hsp{flex:1}
+.pread{display:flex;flex-direction:column;gap:12px}
+.rth .bdg{position:absolute;right:2px;bottom:2px;width:20px;height:20px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--ink);border:1px solid var(--edge-2)}
+.rth .bdg.bad{color:var(--dng)}
+.rname .ic{display:inline-block;vertical-align:-2px;margin-right:4px;color:var(--ink-2)}
+.nm2{display:block;white-space:normal;max-height:44px;overflow:hidden}
+.likely{display:flex;align-items:center;gap:4px;color:var(--ink);font-weight:600}
+.kn{display:flex;align-items:center;gap:16px;padding:12px;border-radius:8px;background:var(--raised)}
+.kn .rth{width:64px;height:64px}
+.yr{font-weight:600;color:var(--ink)}
+.acts3{display:flex;align-items:center;gap:8px}
+.acts3 .btn.solid{flex:1}
+.dright .pages{margin-bottom:28px}
+</style>
+</helmet>
+
+<div class="app {{themeCls}}" style="width: 1440px; height: 900px">
+
+<!-- ============================== THE SIDE RAIL (D-STANDARD) ============================== -->
+<nav class="srail" aria-label="Main">
+<sc-for list="{{rail.lead}}" as="r" hint-placeholder-count="2"><a href="#" class="ri {{r.cls}}" aria-current="{{r.cur}}" aria-label="{{r.aria}}" onClick="{{r.go}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.path}}"></path></svg><sc-if value="{{r.hasCount}}" hint-placeholder-val="{{false}}"><span class="badge num" aria-hidden="true">{{r.count}}</span></sc-if></span><span class="lb" aria-hidden="true">{{r.label}}</span></a></sc-for>
+<button class="ri add {{rail.addCls}}" aria-label="{{rail.addAria}}" aria-haspopup="dialog" aria-keyshortcuts="N" onClick="{{rail.add}}"><span class="ab"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span class="lb" aria-hidden="true">Add</span></button>
+<sc-if value="{{rail.addTip}}" hint-placeholder-val="{{false}}"><span class="tip" role="tooltip" style="top: 172px">Add<span class="kcs"><kbd class="kc">N</kbd></span></span></sc-if>
+<sc-for list="{{rail.trail}}" as="r" hint-placeholder-count="2"><a href="#" class="ri {{r.cls}}" aria-current="{{r.cur}}" aria-label="{{r.aria}}" onClick="{{r.go}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.path}}"></path></svg></span><span class="lb" aria-hidden="true">{{r.label}}</span></a></sc-for>
+<span class="rfoot">
+<button class="ri {{rail.keysCls}}" aria-haspopup="dialog" aria-keyshortcuts="?" onClick="{{go.keys}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M19 10h0M7 14h10"></path></svg></span><span class="lb">Keys</span></button>
+<a href="#" class="ri me" aria-label="Me, 1 friend request" onClick="{{go.me}}"><span class="tg"><span class="ava" aria-hidden="true">T</span><span class="badge num" aria-hidden="true">1</span></span><span class="lb" aria-hidden="true">Me</span></a>
+</span>
+</nav>
+
+<main class="main">
+
+<!-- ============================== THE SHELF (Home Cellar) ============================== -->
+<sc-if value="{{isShelf}}" hint-placeholder-val="{{true}}">
+<header class="hdr">
+<a href="#" class="back" aria-label="Back to Cellars" onClick="{{go.cellars}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div class="htt"><h1 class="h1">Home Cellar</h1><span class="t-cap sub num">{{sh.sub}}</span></div>
+<span class="hsp"></span>
+<button class="btn ghost hb" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"></path></svg>Share</button>
+<button class="btn ghost hb" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"></path></svg>Edit</button>
+<div class="dfield" role="search"><span class="fq" role="searchbox" aria-label="Search Home Cellar" aria-keyshortcuts="/"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"></path></svg><span class="fp">Search Home Cellar</span><span class="kcs"><kbd class="kc">/</kbd></span></span></div>
+</header>
+<div class="body">
+<div class="fbar"><button class="fchip" aria-pressed="false" aria-label="Open only, {{sh.openN}}"><span class="n num">{{sh.openN}}</span><span class="t-cap">Open</span></button><div class="fstrip" role="radiogroup" aria-label="Kind"><sc-for list="{{sh.kinds}}" as="g" hint-placeholder-count="5"><button class="fseg cl {{g.cls}}" role="radio" aria-checked="{{g.on}}" aria-label="{{g.aria}}"><span class="n num">{{g.n}}</span><span class="t-cap">{{g.word}}</span></button></sc-for></div><span class="hsp"></span><button class="btn ghost hb" onClick="{{go.door}}">Select</button><button class="btn ghost hb" aria-haspopup="dialog" aria-label="Arrange, A to Z" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6"></path></svg>A–Z</button><div class="fstrip vt2" role="radiogroup" aria-label="View"><button class="fseg on" role="radio" aria-checked="true" aria-label="Tiles"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></button><button class="fseg" role="radio" aria-checked="false" aria-label="Table"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v4H4zM11.5 7H20M4 15h4v4H4zM11.5 17H20"></path></svg></button></div></div>
+<sc-if value="{{sh.hasTF}}" hint-placeholder-val="{{false}}"><a href="#" class="prow" onClick="{{go.tf}}"><span class="t-head num">{{sh.tfText}}</span><svg class="ic s16 chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if>
+<sc-if value="{{sh.hasAdded}}" hint-placeholder-val="{{false}}">
+<div class="sech"><h2>Added today</h2><span class="t-cap muted num">1</span></div>
+<div class="grid"><sc-for list="{{sh.added}}" as="t" hint-placeholder-count="1"><div class="tile {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><span class="ph"><img src="{{t.photo}}" alt="" draggable="false"></span></sc-if><sc-if value="{{t.noPhoto}}" hint-placeholder-val="{{false}}"><span class="plate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.glyph}}"></path></svg></span></sc-if><a href="#" class="cover" aria-label="{{t.aria}}" onClick="{{go.door}}"></a><sc-if value="{{t.hasPill}}" hint-placeholder-val="{{false}}"><span class="tpill">{{t.pill}}</span></sc-if><span class="tx"><span class="nm">{{t.name}}</span><span class="meta line1">{{t.meta}}</span></span><span class="foot"><sc-if value="{{t.hasStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path class="so" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="son" style="width: {{t.starW}}px"><svg viewBox="0 2.1 95 19"><path class="sf" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><button class="hrt {{t.hcls}}" aria-label="{{t.hAria}}" aria-pressed="{{t.hOn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></span></div></sc-for></div>
+</sc-if>
+<sc-if value="{{sh.hasAdded}}" hint-placeholder-val="{{false}}"><div class="sech"><h2>A to Z</h2><span class="t-cap muted num">{{sh.azN}}</span></div></sc-if>
+<div class="grid"><sc-for list="{{sh.az}}" as="t" hint-placeholder-count="12"><div class="tile {{t.cls}}"><sc-if value="{{t.hasPhoto}}" hint-placeholder-val="{{true}}"><span class="ph"><img src="{{t.photo}}" alt="" draggable="false"></span></sc-if><sc-if value="{{t.noPhoto}}" hint-placeholder-val="{{false}}"><span class="plate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.glyph}}"></path></svg></span></sc-if><a href="#" class="cover" aria-label="{{t.aria}}" onClick="{{go.door}}"></a><sc-if value="{{t.hasPill}}" hint-placeholder-val="{{false}}"><span class="tpill">{{t.pill}}</span></sc-if><span class="tx"><span class="nm">{{t.name}}</span><span class="meta line1">{{t.meta}}</span></span><span class="foot"><sc-if value="{{t.hasStars}}" hint-placeholder-val="{{true}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path class="so" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><span class="son" style="width: {{t.starW}}px"><svg viewBox="0 2.1 95 19"><path class="sf" d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></span></span></sc-if><button class="hrt {{t.hcls}}" aria-label="{{t.hAria}}" aria-pressed="{{t.hOn}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"></path></svg></button></span></div></sc-for></div>
+</div>
+</sc-if>
+
+<!-- ============================== TO FINISH (two panes) ============================== -->
+<sc-if value="{{isTF}}" hint-placeholder-val="{{false}}">
+<div class="tfh {{tf.hCls}}">
+<header class="hdr">
+<a href="#" class="back" aria-label="Back to Home Cellar" onClick="{{go.door}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div class="htt"><h1 class="h1">To finish</h1><sc-if value="{{tf.hasSub}}" hint-placeholder-val="{{true}}"><span class="t-cap sub num">{{tf.sub}}</span></sc-if></div>
+<span class="hsp"></span>
+<button class="ctl" aria-haspopup="dialog" aria-label="{{tf.scopeAria}}" onClick="{{go.door}}">{{tf.scope}}<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button>
+<div class="dfield" role="search"><span class="fq" role="searchbox" aria-label="Search To finish" aria-keyshortcuts="/"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"></path></svg><span class="fp">Search To finish</span><span class="kcs"><kbd class="kc">/</kbd></span></span></div>
+</header>
+</div>
+<div class="tfl">
+<sc-if value="{{tf.hasRows}}" hint-placeholder-val="{{true}}">
+<div class="rows" role="list" aria-label="To finish">
+<sc-for list="{{tf.rows}}" as="w" hint-placeholder-count="5"><div class="row {{w.cls}}" role="listitem"><button class="rth" tabindex="-1" aria-hidden="true" onClick="{{w.pick}}"><sc-if value="{{w.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="{{w.imgCls}}" src="{{w.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{w.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{w.glyph}}"></path></svg></sc-if></button><button class="rtx" aria-label="{{w.aria}}" aria-haspopup="{{w.pop}}" onClick="{{w.pick}}"><span class="rname q2">{{w.name}}</span><sc-if value="{{w.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1">{{w.meta}}</span></sc-if><span class="rst {{w.stCls}}"><sc-if value="{{w.bad}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></sc-if>{{w.status}}</span></button><sc-if value="{{w.hasVerb}}" hint-placeholder-val="{{true}}"><button class="btn ghost sm" aria-label="{{w.verbAria}}" onClick="{{w.act}}">{{w.verb}}</button></sc-if></div></sc-for>
+</div>
+<sc-if value="{{tf.hasReading}}" hint-placeholder-val="{{true}}">
+<p class="grp">Reading<span class="num">{{tf.readN}}</span></p>
+<div class="rows">
+<sc-for list="{{tf.reading}}" as="w" hint-placeholder-count="1"><div class="row" role="status"><span class="rth"><img class="dim" src="{{w.photo}}" alt="" draggable="false"></span><span class="rtx"><span class="rname">Reading the label</span><span class="rst calm">{{w.when}}</span></span><span class="prog" aria-hidden="true"><i></i></span></div></sc-for>
+</div>
+</sc-if>
+</sc-if>
+<sc-if value="{{tf.isEmpty}}" hint-placeholder-val="{{false}}">
+<div class="empty"><span class="edisc"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><p class="ehead">Nothing to finish</p><button class="btn ghost" aria-haspopup="dialog" onClick="{{rail.add}}">Add an item</button></div>
+</sc-if>
+<sc-if value="{{tf.isError}}" hint-placeholder-val="{{false}}">
+<div class="empty" role="alert"><span class="edisc"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg></span><p class="ehead">Couldn’t load these</p><p class="t-cap sub">Check your connection.</p><button class="btn ghost" onClick="{{go.retry}}">Try again</button></div>
+</sc-if>
+<sc-if value="{{tf.isLoading}}" hint-placeholder-val="{{false}}">
+<div class="rows sk" aria-busy="true" aria-label="Loading"><sc-for list="{{tf.skel}}" as="k" hint-placeholder-count="5"><div class="row"><span class="rth"></span><span class="rtx"><span class="skb w1"></span><span class="skb w2"></span></span></div></sc-for></div>
+</sc-if>
+</div>
+
+<sc-if value="{{tf.hasPane}}" hint-placeholder-val="{{true}}">
+<aside class="pane" aria-label="{{pn.aria}}">
+<!-- Which one? : the read matched more than one catalog item -->
+<sc-if value="{{pn.isWhich}}" hint-placeholder-val="{{true}}">
+<div class="pin">
+<div class="phd"><span class="rth"><img src="{{pn.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">Which one?</h2><span class="t-cap sub">{{pn.meta}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Read from the label</span></div></div>
+<div class="hits" role="list"><sc-for list="{{pn.hits}}" as="h" hint-placeholder-count="2"><div class="row sm {{h.cls}}" role="listitem"><span class="rth"><img src="{{h.photo}}" alt="" draggable="false"></span><a href="#" class="rtx" onClick="{{go.door}}"><span class="rname">{{h.name}}</span><span class="t-cap sub line1">{{h.meta}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{h.have}}</span></sc-if></a><sc-if value="{{h.hasKey}}" hint-placeholder-val="{{false}}"><span class="kc">{{h.key}}</span></sc-if><button class="btn sm {{h.btn}}" aria-label="{{h.aria}}" onClick="{{go.door}}">{{h.go}}</button></div></sc-for></div>
+</div>
+<div class="pf"><button class="tbtn plain t-head" onClick="{{go.door}}">None of these</button></div>
+</sc-if>
+<!-- the draft: only what the read is unsure of (Add-bottle `unsure` and `resume-typed`) -->
+<sc-if value="{{pn.isDraft}}" hint-placeholder-val="{{false}}">
+<div class="pin">
+<div class="phd"><span class="rth"><sc-if value="{{pn.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{pn.photo}}" alt="Your photo" draggable="false"></sc-if><sc-if value="{{pn.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"></path></svg></sc-if></span><div class="phd-t"><h2 class="t-title">{{pn.title}}</h2><sc-if value="{{pn.hasMaker}}" hint-placeholder-val="{{true}}"><span class="t-cap sub">{{pn.maker}}</span></sc-if><sc-if value="{{pn.hasSpk}}" hint-placeholder-val="{{true}}"><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Read from the label</span></sc-if></div></div>
+<div class="fl"><span class="t-cap lab">Name</span><sc-if value="{{pn.nameTag}}" hint-placeholder-val="{{true}}"><span class="tag">Check this</span></sc-if></div>
+<div class="inp {{pn.inpCls}}" role="textbox" aria-label="Name">{{pn.name}}<sc-if value="{{pn.caret}}" hint-placeholder-val="{{true}}"><span class="caret" aria-hidden="true"></span></sc-if></div>
+<sc-if value="{{pn.hasKind}}" hint-placeholder-val="{{false}}">
+<div class="fl"><span class="t-cap lab" id="kindlab">Kind</span><span class="tag" id="kindwhy">Pick one</span></div>
+<div class="kinds" role="radiogroup" aria-labelledby="kindlab"><sc-for list="{{pn.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip" role="radio" aria-checked="false" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg>{{k.word}}</button></sc-for></div>
+</sc-if>
+<div class="pbtns"><sc-if value="{{pn.hasBack}}" hint-placeholder-val="{{true}}"><button class="btn ghost" onClick="{{go.door}}">Back label</button></sc-if><button class="btn ghost" onClick="{{go.door}}">{{pn.more}}</button></div>
+</div>
+<div class="pf"><sc-if value="{{pn.hasWhy}}" hint-placeholder-val="{{false}}"><span class="t-cap why">Pick a kind first</span></sc-if><span class="hsp"></span><button class="btn solid {{pn.goCls}}" aria-disabled="{{pn.goOff}}" aria-describedby="{{pn.goWhy}}" onClick="{{go.door}}">{{pn.goWord}}</button></div>
+</sc-if>
+<!-- What is it? : six kinds, none picked; keycaps 1–6 in the keyboard job -->
+<sc-if value="{{pn.isKind}}" hint-placeholder-val="{{false}}">
+<div class="pin">
+<div class="phd"><span class="rth"><img src="{{pn.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">What is it?</h2><span class="t-cap sub">{{pn.name}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Read from the label</span></div></div>
+<div class="kinds" role="radiogroup" aria-label="Kind"><sc-for list="{{pn.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip" role="radio" aria-checked="false" aria-keyshortcuts="{{k.key}}" onClick="{{go.door}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg>{{k.word}}<span class="kc">{{k.key}}</span></button></sc-for></div>
+</div>
+<div class="pf"><span class="t-cap why kcs"><span class="kc">J</span><span class="kc">K</span></span><span class="t-cap why">Next and previous</span></div>
+</sc-if>
+<sc-if value="{{pn.isSkel}}" hint-placeholder-val="{{false}}">
+<div class="pin sk" aria-hidden="true"><div class="phd"><span class="skp"></span><div class="phd-t"><span class="skb w3"></span><span class="skb w2"></span></div></div><span class="skb w1"></span><span class="skb w1"></span></div>
+</sc-if>
+</aside>
+</sc-if>
+</sc-if>
+</main>
+
+<!-- ============================== THE ADD DIALOG ============================== -->
+<sc-if value="{{hasDlg}}" hint-placeholder-val="{{true}}">
+<div class="scrimd" onClick="{{dl.close}}"></div>
+<div class="dwrap">
+<section class="dlg {{dl.cls}}" role="dialog" aria-modal="true" aria-label="{{dl.aria}}">
+<header class="dh {{dl.hCls}}">
+<sc-if value="{{dl.hasBack}}" hint-placeholder-val="{{false}}"><button class="xb" aria-label="{{dl.backAria}}" onClick="{{dl.back}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button></sc-if>
+<sc-if value="{{dl.canPick}}" hint-placeholder-val="{{true}}"><button class="dtb" aria-haspopup="listbox" aria-label="{{dl.pickAria}}" onClick="{{go.door}}"><h2 class="t-title line1">{{dl.title}}</h2><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-if>
+<sc-if value="{{dl.plainTitle}}" hint-placeholder-val="{{false}}"><h2 class="t-title line1">{{dl.title}}</h2></sc-if>
+<span class="hsp"></span>
+<button class="xb" aria-label="Close" onClick="{{dl.close}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</header>
+<sc-if value="{{dl.hasTabs}}" hint-placeholder-val="{{true}}"><div class="dtabs" role="tablist" aria-label="What to add"><sc-for list="{{dl.tabs}}" as="m" hint-placeholder-count="3"><button class="dtab {{m.cls}}" role="tab" aria-selected="{{m.on}}" aria-label="{{m.aria}}" onClick="{{m.pick}}"><sc-if value="{{m.spark}}" hint-placeholder-val="{{false}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{m.spk}}"></path></svg></sc-if>{{m.word}}</button></sc-for></div></sc-if>
+
+<div class="db">
+<sc-if value="{{dl.hasOffline}}" hint-placeholder-val="{{false}}"><div class="offl t-cap" role="status"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 3.5-2.3M19 12.9a10 10 0 0 0-5.5-2.8M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8a15 15 0 0 0-11-3.7M12 20h.01"></path></svg><span class="t-head">Offline</span><span class="sub num">· {{dl.offN}} waiting</span></div></sc-if>
+
+<!-- the drop zone: it takes a drop or a paste; Choose photos and Type it are equal -->
+<sc-if value="{{dl.hasZone}}" hint-placeholder-val="{{true}}">
+<div class="dz {{dz.cls}}" role="group" aria-label="{{dz.aria}}"><span class="edisc"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dz.glyph}}"></path></svg></span><p class="ehead">{{dz.head}}</p><sc-if value="{{dz.hasLine}}" hint-placeholder-val="{{true}}"><p class="t-cap sub">or paste {{dz.pasteWhat}} <span class="kcs"><span class="kc">⌘</span><span class="kc">V</span></span></p></sc-if><sc-if value="{{dz.hasBtns}}" hint-placeholder-val="{{true}}"><div class="dzb"><button class="btn ghost wide" onClick="{{dz.choose}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5L20 17M15.5 9.5h.01"></path></svg>{{dz.chooseWord}}</button><button class="btn ghost wide" onClick="{{dz.type}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dz.typeGlyph}}"></path></svg>{{dz.typeWord}}</button></div></sc-if></div>
+<sc-if value="{{dz.hasQuiet}}" hint-placeholder-val="{{true}}"><div class="qr"><button class="tbtn nav t-head" onClick="{{dz.webcam}}">Use the webcam<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button><button class="tbtn nav t-head" onClick="{{dz.sheet}}">Import a spreadsheet<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div></sc-if>
+</sc-if>
+
+<!-- once photos are in: the zone shrinks to a strip, and the Photos list sits inline (no sheet) -->
+<sc-if value="{{dl.hasStrip}}" hint-placeholder-val="{{false}}">
+<div class="dsplit"><div class="dleft">
+<div class="dzs" role="group" aria-label="Drop more photos here, or paste"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v5h16v-5"></path></svg><span class="fl1 t-cap">Drop more, or paste</span><button class="btn ghost sm" onClick="{{dz.choose}}">Choose photos</button><button class="btn ghost sm" onClick="{{dz.type}}">Type it</button></div>
+<div class="cnt t-cap num"><span>{{dl.count}}</span></div>
+<div class="dlist {{dl.listCls}}"><div class="rows" role="list" aria-label="Photos"><sc-for list="{{dl.rows}}" as="w" hint-placeholder-count="6"><div class="row sm {{w.cls}}" role="listitem"><span class="rth"><sc-if value="{{w.hasPhoto}}" hint-placeholder-val="{{true}}"><img class="{{w.imgCls}}" src="{{w.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{w.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{w.glyph}}"></path></svg></sc-if><sc-if value="{{w.hasBadge}}" hint-placeholder-val="{{false}}"><span class="bdg {{w.bdgCls}}" aria-hidden="true"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{w.badge}}"></path></svg></span></sc-if></span><button class="rtx" aria-label="{{w.aria}}" aria-current="{{w.cur}}" onClick="{{w.pick}}"><span class="rname line1"><sc-if value="{{w.nameSpk}}" hint-placeholder-val="{{false}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg></sc-if>{{w.name}}</span><sc-if value="{{w.hasMeta}}" hint-placeholder-val="{{true}}"><span class="t-cap sub line1">{{w.meta}}</span></sc-if><sc-if value="{{w.hasStatus}}" hint-placeholder-val="{{true}}"><span class="rst {{w.stCls}}"><sc-if value="{{w.stSpk}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg></sc-if>{{w.status}}</span></sc-if></button><sc-if value="{{w.hasVerb}}" hint-placeholder-val="{{true}}"><button class="btn ghost sm" aria-label="{{w.verbAria}}" onClick="{{w.act}}">{{w.verb}}</button></sc-if><sc-if value="{{w.reading}}" hint-placeholder-val="{{false}}"><span class="prog" aria-hidden="true"><i style="width: {{w.pw}}"></i></span></sc-if></div></sc-for></div><sc-if value="{{dl.hasSbar}}" hint-placeholder-val="{{false}}"><span class="sbar" aria-hidden="true"></span></sc-if></div>
+</div>
+<div class="dright" role="region" aria-label="{{dp.aria}}">
+<!-- a photo still being read: its own photo and the skeleton of what comes -->
+<sc-if value="{{dp.isRead}}" hint-placeholder-val="{{false}}">
+<div class="phd"><span class="rth"><img class="dim" src="{{dp.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">Reading the photo</h2><span class="t-cap sub num">{{dp.sub}}</span></div></div>
+<div class="pread" aria-hidden="true"><span class="skb w3"></span><span class="skb w1"></span><span class="skb w2"></span></div>
+</sc-if>
+<!-- the router found a menu (or a recipe) in the batch: say so, show it, let the person correct it -->
+<sc-if value="{{dp.isPaper}}" hint-placeholder-val="{{true}}">
+<div class="phd"><span class="rth"><svg class="ic s48" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dp.paperGlyph}}"></path></svg></span><div class="phd-t"><h2 class="t-title">{{dp.paperTitle}}</h2><span class="t-cap sub num">{{dp.paperSub}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg>Sorted from the photos</span></div></div>
+<sc-if value="{{dp.hasPages}}" hint-placeholder-val="{{true}}"><div class="pages"><sc-for list="{{dl.pages}}" as="p" hint-placeholder-count="2"><div class="pg" role="img" aria-label="{{p.aria}}"><i></i><i class="s"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i><span class="pgl t-cap">{{p.label}}</span></div></sc-for></div></sc-if>
+<div class="pfoot"><button class="tbtn plain t-head" aria-haspopup="dialog" onClick="{{dp.notIt}}">{{dp.notText}}</button><span class="hsp"></span><button class="btn solid" onClick="{{dp.go}}">{{dp.goText}}</button></div>
+</sc-if>
+<!-- What is it? : the router could not place it; six kinds (1–6), then Menu (7) and Recipe (8) -->
+<sc-if value="{{dp.isWhat}}" hint-placeholder-val="{{false}}">
+<div class="phd"><span class="rth"><img src="{{dp.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">What is it?</h2><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg>Couldn’t tell</span></div></div>
+<div class="kgr" role="group" aria-label="Kind"><sc-for list="{{wt.kinds}}" as="k" hint-placeholder-count="6"><button class="kchip" aria-keyshortcuts="{{k.key}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg>{{k.word}}<span class="kc">{{k.key}}</span></button></sc-for></div>
+<div class="kgr two" role="group" aria-label="Or"><sc-for list="{{wt.papers}}" as="k" hint-placeholder-count="2"><button class="kchip" aria-keyshortcuts="{{k.key}}" onClick="{{k.pick}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg>{{k.word}}<span class="kc">{{k.key}}</span></button></sc-for></div>
+<div class="pfoot"><button class="tbtn plain t-head" onClick="{{dp.later}}">Finish later</button></div>
+</sc-if>
+<!-- Which one? : the look-alikes in order of likelihood (part G), "Likely" on the first when it is; never a number -->
+<sc-if value="{{dp.isWhich}}" hint-placeholder-val="{{false}}">
+<div class="phd"><span class="rth"><img src="{{dp.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">Which one?</h2><span class="t-cap sub">{{dp.meta}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg>Read from the label</span></div></div>
+<div class="hits" role="list"><sc-for list="{{dp.hits}}" as="h" hint-placeholder-count="4"><div class="row sm" role="listitem"><span class="rth"><sc-if value="{{h.hasPhoto}}" hint-placeholder-val="{{true}}"><img src="{{h.photo}}" alt="" draggable="false"></sc-if><sc-if value="{{h.noPhoto}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{h.glyph}}"></path></svg></sc-if></span><span class="rtx"><sc-if value="{{h.likely}}" hint-placeholder-val="{{false}}"><span class="t-cap likely"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg>Likely</span></sc-if><span class="rname nm2">{{h.name}}</span><span class="t-cap sub line1">{{h.meta}}</span><sc-if value="{{h.hasHave}}" hint-placeholder-val="{{false}}"><span class="t-cap sub">{{h.have}}</span></sc-if></span><button class="btn ghost sm" aria-label="{{h.aria}}" aria-keyshortcuts="{{h.key}}" onClick="{{h.pick}}">{{h.go}}<span class="kc">{{h.key}}</span></button></div></sc-for></div>
+<div class="pfoot"><button class="tbtn plain t-head" onClick="{{dp.later}}">Finish later</button><span class="hsp"></span><button class="tbtn plain t-head" onClick="{{dp.none}}">None of these</button></div>
+</sc-if>
+<!-- Is this it? : one catalog item at p ≥ 0.9 for a read that is not an exact match; Accept / Edit / Not this -->
+<sc-if value="{{dp.isSame}}" hint-placeholder-val="{{false}}">
+<div class="phd"><span class="rth"><img src="{{dp.photo}}" alt="Your photo" draggable="false"></span><div class="phd-t"><h2 class="t-title">Is this it?</h2><span class="t-cap sub num"><span class="yr">{{dp.readYear}}</span>{{dp.readRest}}</span><span class="t-cap spkl"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{dl.spk}}"></path></svg>Read from the label</span></div></div>
+<div class="kn" role="group" aria-label="{{dp.cardAria}}"><span class="rth"><img src="{{dp.cPhoto}}" alt="" draggable="false"></span><span class="rtx"><span class="rname nm2">{{dp.name}}</span><span class="t-cap sub num"><span class="yr">{{dp.cYear}}</span>{{dp.cRest}}</span><span class="t-cap sub num">{{dp.have}}</span></span></div>
+<div class="acts3"><button class="tbtn plain t-head" onClick="{{dp.no}}">Not this</button><button class="btn ghost" onClick="{{dp.edit}}">Edit</button><button class="btn solid" aria-label="{{dp.goAria}}" aria-keyshortcuts="Meta+Enter" onClick="{{dp.yes}}">{{dp.yesText}}</button></div>
+<div class="pfoot"><button class="tbtn plain t-head" onClick="{{dp.later}}">Finish later</button></div>
+</sc-if>
+</div></div>
+</sc-if>
+
+
+<!-- the webcam: only where one is granted; a barcode it reads waits as a card -->
+<sc-if value="{{dl.isCam}}" hint-placeholder-val="{{false}}">
+<div class="cam keep-dark" role="region" aria-label="Webcam"><div class="vf"><img src="../photos/x_s003.jpg" alt="Webcam: a bottle of Ron Zacapa Centenario XO" draggable="false"><div class="bcard" role="status"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20.5 6v12"></path></svg><span class="rtx"><span class="t-head line1">Ron Zacapa Centenario XO</span><span class="t-cap sub line1">Rum · Ron Zacapa</span></span><button class="btn ghost sm" aria-label="Add: Ron Zacapa Centenario XO" onClick="{{go.door}}">Add</button></div></div>
+<div class="shoot"><button class="tbtn nav t-head slot" onClick="{{dl.back}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Drop photos instead</button><button class="shut" aria-label="Take the photo" onClick="{{go.door}}"><i></i></button><span class="slot" aria-hidden="true"></span></div></div>
+</sc-if>
+
+<!-- Menu: the place, the pages, Send -->
+<sc-if value="{{dl.isMenu}}" hint-placeholder-val="{{false}}">
+<div class="plc"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"></path></svg><span class="rtx"><span class="t-head line1">At Lakeside Tap House</span><span class="t-cap sub line1">Beer bar · 402 W Gorman St</span></span><button class="btn ghost sm" onClick="{{go.door}}">Change</button></div>
+<div class="dzs" role="group" aria-label="Drop more pages here, or paste"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v5h16v-5"></path></svg><span class="fl1 t-cap">Drop pages, photos or a PDF</span><button class="btn ghost sm" onClick="{{go.door}}">Choose files</button></div>
+<div class="pages" style="margin-bottom: 28px"><sc-for list="{{dl.pages}}" as="p" hint-placeholder-count="2"><div class="pg" role="img" aria-label="{{p.aria}}"><i></i><i class="s"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i><button class="xs" aria-label="{{p.rm}}" onClick="{{go.door}}"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><span class="pgl t-cap">{{p.label}}</span></div></sc-for></div>
+</sc-if>
+
+<!-- Type it, as a table: Tab across cells, Return for the next row; each name is matched as it is typed -->
+<sc-if value="{{dl.isTable}}" hint-placeholder-val="{{false}}">
+<div class="tbl ty">
+<span></span><span class="th">Name</span><span class="th">Kind</span><span class="th">Year</span><span class="th">Bottles</span>
+<sc-for list="{{tb.rows}}" as="r" hint-placeholder-count="6"><span class="rn num">{{r.n}}</span><div class="ncell"><div class="cell {{r.nameCls}}" role="combobox" aria-expanded="{{r.open}}" aria-label="Name, row {{r.n}}"><span class="v">{{r.name}}</span><sc-if value="{{r.caret}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true" style="width: 1.5px; height: 20px; background: var(--ink)"></span></sc-if></div><sc-if value="{{r.hasMatch}}" hint-placeholder-val="{{true}}"><span class="match"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span class="line1">{{r.match}}</span></span></sc-if></div><div class="cell {{r.kindCls}}" role="button" aria-haspopup="listbox" aria-label="Kind, row {{r.n}}"><span class="v">{{r.kind}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></div><div class="cell {{r.yearCls}} num" role="textbox" aria-label="Year, row {{r.n}}">{{r.year}}</div><div class="cell {{r.qtyCls}} num" role="spinbutton" aria-label="Bottles, row {{r.n}}">{{r.qty}}</div></sc-for>
+</div>
+<div class="pop" role="listbox" aria-label="Matches for Lindenhof" style="left: 60px; top: 520px"><sc-for list="{{tb.opts}}" as="o" hint-placeholder-count="3"><div class="opt {{o.cls}}" role="option" aria-selected="{{o.on}}"><span class="rth"><sc-if value="{{o.hasGlyph}}" hint-placeholder-val="{{true}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{o.glyph}}"></path></svg></sc-if></span><span class="rtx"><span class="t-body line1">{{o.name}}</span><span class="t-cap sub line1">{{o.meta}}</span></span></div></sc-for></div>
+</sc-if>
+
+<!-- Import a spreadsheet: map its columns once, check the preview, add -->
+<sc-if value="{{dl.isImport}}" hint-placeholder-val="{{false}}">
+<div class="file"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"></path></svg><span class="rtx"><span class="t-head line1">cellar-export.csv</span><span class="t-cap sub num">42 rows</span></span><button class="btn ghost sm" onClick="{{go.door}}">Change file</button></div>
+<div class="cnt t-cap num"><span>34 match · 5 new · 3 to check</span><button class="btn ghost sm into" aria-haspopup="listbox" aria-label="Into Home Cellar, change cellar" onClick="{{go.door}}">Into Home Cellar<svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+<div class="imwrap">
+<div class="tbl im">
+<sc-for list="{{im.maps}}" as="m" hint-placeholder-count="5"><button class="map {{m.cls}}" aria-haspopup="listbox" aria-expanded="{{m.open}}" aria-label="{{m.aria}}">{{m.word}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-for><span class="mh">Status</span>
+<sc-for list="{{im.heads}}" as="h" hint-placeholder-count="5"><span class="fh">{{h}}</span></sc-for><span class="fh" aria-hidden="true"></span>
+<sc-for list="{{im.cells}}" as="c" hint-placeholder-count="48"><span class="td {{c.cls}}"><sc-if value="{{c.ok}}" hint-placeholder-val="{{false}}"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><span class="line1">{{c.t}}</span></span></sc-for>
+</div>
+<div class="pop k280" role="listbox" aria-label="Column 4 is" style="left: 504px; top: 44px"><sc-for list="{{im.opts}}" as="o" hint-placeholder-count="6"><div class="opt sm {{o.cls}}" role="option" aria-selected="{{o.on}}"><span class="t-body">{{o.word}}</span><sc-if value="{{o.picked}}" hint-placeholder-val="{{false}}"><svg class="ic s20 chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></div></sc-for></div>
+</div>
+</sc-if>
+
+<!-- the keys dialog (?) -->
+<sc-if value="{{dl.isKeys}}" hint-placeholder-val="{{false}}">
+<div class="kbody kcols"><sc-for list="{{ky}}" as="col" hint-placeholder-count="2"><div class="kcol"><sc-for list="{{col}}" as="g" hint-placeholder-count="2"><section><h3 class="kh">{{g.head}}</h3><dl class="kl"><sc-for list="{{g.rows}}" as="k" hint-placeholder-count="4"><div class="krw"><dt><span class="kcs"><sc-for list="{{k.keys}}" as="c" hint-placeholder-count="2"><kbd class="kc">{{c}}</kbd></sc-for></span></dt><dd>{{k.does}}</dd></div></sc-for></dl></section></sc-for></div></sc-for></div>
+</sc-if>
+</div>
+
+<sc-if value="{{dl.hasFoot}}" hint-placeholder-val="{{false}}">
+<footer class="df"><sc-if value="{{dl.hasLink}}" hint-placeholder-val="{{true}}"><a href="#" class="tbtn nav t-head num" onClick="{{go.tf}}">{{dl.link}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{dl.hasLater}}" hint-placeholder-val="{{false}}"><button class="tbtn plain t-head" onClick="{{dl.back}}">Finish later</button></sc-if><sc-if value="{{dl.hasNone}}" hint-placeholder-val="{{false}}"><button class="tbtn plain t-head" onClick="{{go.door}}">None of these</button></sc-if><sc-if value="{{dl.hasHint}}" hint-placeholder-val="{{false}}"><span class="t-cap sub kcs"><span class="kc">Tab</span>next cell<span class="kc" style="margin-left: 8px">↵</span>next row</span></sc-if><sc-if value="{{dl.hasNote}}" hint-placeholder-val="{{false}}"><span class="t-cap sub num">{{dl.note}}</span></sc-if><span class="hsp"></span><sc-if value="{{dl.hasGo}}" hint-placeholder-val="{{true}}"><button class="btn {{dl.goCls}}" onClick="{{dl.go}}">{{dl.goWord}}</button></sc-if></footer>
+</sc-if>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{hasDrag}}" hint-placeholder-val="{{false}}"><span class="dragg" aria-hidden="true" style="left: 840px; top: 430px"><span class="d1"><img src="../photos/x_s007.jpg" alt=""></span><span class="d2"><img src="../photos/x_w004.jpg" alt=""></span><span class="d3"><img src="../photos/x_b003.jpg" alt=""></span><span class="dn num">6</span></span></sc-if>
+
+<sc-if value="{{hasCur}}" hint-placeholder-val="{{false}}"><svg class="cur" viewBox="0 0 22 26" aria-hidden="true" style="left: {{cur.x}}px; top: {{cur.y}}px"><path d="M2 2v19l5-4.6 3.4 7.6 3.4-1.5-3.3-7.4H17z"></path></svg></sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}"><div class="toast" role="status"><span class="tx t-body line1">{{toast.text}}</span><button class="tbtn t-head" onClick="{{toast.act}}">{{toast.actText}}</button></div></sc-if>
+
+<sc-if value="{{hasDoor}}" hint-placeholder-val="{{false}}"><div class="door" role="note">Board note · {{doorText}}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["scan","scan-sorting","scan-mixed","scan-what","scan-which","scan-is-this"],"default":"scan"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+// Add, at desktop (1440 × 900). The phone's camera becomes a 560 dialog (L5-16); To finish becomes two panes.
+// Durations are the kit's; nothing here moves except the toast and the door marker.
+const TIME = { toast: 5000, door: 2500 };
+
+const G = {
+  home: 'M4 20V9l8-5 8 5v11h-5v-6H9v6z',
+  cellars: 'M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2',
+  lists: 'M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  map: 'M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14',
+  wine: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+  beer: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+  spirit: 'M4 4h16l-8 9zM12 13v7M8 20h8',
+  coffee: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+  sake: 'M5 8h14l-2 11H7zM5 8l2-3h10l2 3',
+  tea: 'M5 11h11v3a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 12h1.5a2 2 0 0 1 0 4H16M8 4c-1 1.2 1 2 0 3.5M12 4c-1 1.2 1 2 0 3.5',
+  type: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+  paste: 'M9 4h6v3H9zM7 5.5H5V21h14V5.5h-2M8.5 12h7M8.5 16h5',
+  drop: 'M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v5h16v-5',
+  book: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3',
+  plus: 'M12 5v14M5 12h14',
+  spk: 'M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5',
+  menu: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h4',
+  glass: 'M6 4h12l-1.5 16h-9zM6.6 10h10.8',
+  // a recipe is a chef's hat (lucide chef-hat), so it never reads as Sake's cup
+  recipe: 'M10 11v5M14 11v5M6 12.65c0-.457-.316-.844-.727-1.041A4 4 0 017.52 4.034a1.53 1.53 0 001.367-.547 4 4 0 016.225 0 1.53 1.53 0 001.367.547 4 4 0 012.248 7.575c-.411.197-.727.584-.727 1.04V19a2 2 0 01-2 2H8a2 2 0 01-2-2zM6 16h12',
+  ask: 'M9.2 9.2a2.9 2.9 0 1 1 4.3 2.5c-.9.5-1.5 1.1-1.5 2.1M12 17.4h.01',
+  bang: 'M12 6.5v7M12 17.4h.01',
+  ok: 'M5 12.5l4.5 4.5L19 7.5'
+};
+const KW = { w: 'Wine', b: 'Beer', s: 'Spirit', c: 'Coffee', t: 'Tea', k: 'Sake' };
+const KG = { w: G.wine, b: G.beer, s: G.spirit, c: G.coffee, t: G.tea, k: G.sake };
+const KORDER = ['b', 'w', 's', 'c', 't', 'k'];
+
+// CAST:begin full
+// Copied from onboarding/Add-bottle's cast block (generated by E4-Add-bottle.mjs from the full cast). Rows:
+// [name, kind, maker, year, style, my stars, photo, open, left %, bottles in Home Cellar]
+const HQ = 'Home Cellar';
+const HQITEMS = [["Billecart-Salmon Brut Rosé","w","Billecart-Salmon","","Sparkling",4.5,"",1,50,1],["Cascina Tessaro Vigna Alta","w","Cascina Tessaro","2016","Red",4,"",0,100,1],["Catena Zapata Malbec Argentino","w","Bodega Catena Zapata","2019","Red",4,"",1,70,1],["Château Guiraud Sauternes","w","Château Guiraud","2015","Dessert",null,"",1,60,1],["Château Kfardane Cuvée des Cèdres","w","Château Kfardane","2015","Red",3.5,"",0,100,1],["Château Maucourt Terrasses du Midi","w","Château Maucourt","2017","Dessert",3,"",0,100,1],["Château Musar Rouge","w","Château Musar","2016","Red",4.5,"",0,100,1],["Cloudy Bay Sauvignon Blanc","w","Cloudy Bay","2023","White",3.5,"",1,40,1],["Corralejo Blanco","s","Tequila Corralejo","","Tequila",null,"../photos/x_s013.jpg",0,100,1],["Dog Days","b","Quiet Barn Brewing Company","","Witbier",5,"",0,100,1],["Domaine Tempier Bandol Rouge","w","Domaine Tempier","2018","Red",4.5,"",0,100,1],["Dr. Loosen Blue Slate Riesling Kabinett","w","Dr. Loosen","2021","White",4,"",0,100,1],["Draught Pils","b","","","Pilsener pilsner pils",4,"../photos/x_b015.jpg",0,100,1],["López de Heredia Viña Tondonia Blanco Reserva","w","R. López de Heredia","2011","White",4.5,"",0,100,1],["Muga Reserva Rioja","w","Bodegas Muga","2019","Red",3.5,"",0,100,1],["Norton Reserva Malbec","w","Bodega Norton","2006","Red",3.5,"../photos/x_w004.jpg",0,100,1],["Old Lockworks 8 Year Old Straight Bourbon Single Barrel","s","Old Lockworks","","Bourbon",null,"",1,60,1],["Petrus Oud Bruin","b","Petrus","","Oud bruin",4.5,"../photos/x_b025.jpg",0,100,1],["Produttori del Barbaresco","w","Produttori del Barbaresco","2017","Red",4,"",0,100,1],["Ridge Lytton Springs","w","Ridge Vineyards","2019","Red",4.5,"",0,100,2],["Second Flush Estate Black, 2023 Harvest","t","Paper Lantern Teas","2023","Black",5,"",0,100,1],["Vietti Barbera d'Asti Tre Vigne","w","Vietti","2021","Red",null,"",0,100,1],["Viña Don Francisco Grand Coupage","w","Viña Don Francisco","1996","White",4.5,"../photos/x_w014.jpg",0,100,1],["Viñedos Montalbán Viñas Viejas","w","Viñedos Montalbán","2019","Red",4.5,"",0,100,1],["Weingut Lindenhof Alte Reben","w","Weingut Lindenhof","2023","White",5,"",0,100,1],["Weingut Lindenhof Kabinett trocken","w","Weingut Lindenhof","2022","White",3.5,"",0,100,1]];
+// The landed item (Add-bottle `landed`): a sure read of a thing the catalog did not hold, added with one tap.
+const BOON = ["Boon Oude Geuze Mariage Parfait","b","Boon","","Geuze",null,"../photos/x_b051.jpg",0,100,1];
+// Cast items a photo can show, by key: [name, kind, maker, year, style, photo, bottles in Home Cellar]
+const IT = {
+  norton: ["Norton Reserva Malbec","w","Bodega Norton","2006","Red","../photos/x_w004.jpg",1],
+  zacapa: ["Ron Zacapa Centenario XO","s","Ron Zacapa","","Rum","../photos/x_s003.jpg",0],
+  reposado: ["Corralejo Reposado","s","Tequila Corralejo","","Tequila","../photos/x_s007.jpg",0],
+  blanco: ["Corralejo Blanco","s","Tequila Corralejo","","Tequila","../photos/x_s013.jpg",1],
+  aero: ["ÆRØ India Pale Ale","b","ÆRØ","","India pale ale","../photos/x_b003.jpg",0],
+  oolong: ["Dark Roast Oolong","t","","2025","Black","../photos/x_t008.jpg",0],
+  vanilla: ["Gold Emblem French Vanilla","c","Gold Emblem","","Light","../photos/x_c009.jpg",0],
+  calsq: ["California Square Paso Robles Red Blend","w","California Square","2012","Red","../photos/x_w022.jpg",0],
+  boon: ["Boon Oude Geuze Mariage Parfait","b","Boon","","Geuze","../photos/x_b051.jpg",0],
+  hayloft: ["Hay Loft Pils","b","Ironweed Kettle Brewing Company","","Pilsener pilsner pils","",0],
+  housered: ["House Red","w","","","Red","../photos/x_w048.jpg",0],
+  wunder: ["Wunderbraeu Helles","b","Wunderbraeu","","Helles","../photos/x_b035.jpg",0],
+  barefoot: ["Barefoot White Zinfandel","w","Barefoot","","Rose","../photos/x_w034.jpg",0],
+  bellegems: ["Bellegems Bruin","b","","","Oud bruin","../photos/x_b041.jpg",0],
+  blanche: ["Blanche de Namur","b","","","Witbier","../photos/x_b013.jpg",0],
+  magneau: ["Château Magneau Graves","w","Château Magneau","2011","White","../photos/x_w000.jpg",0],
+  chatt: ["Chattanooga Whiskey 1816 Reserve","s","Chattanooga Whiskey Co.","","Whiskey","../photos/x_s029.jpg",0],
+  floridene: ["Clos Floridène Graves","w","Clos Floridène","2011","White","../photos/x_w012.jpg",0],
+  enebral: ["Enebral Tinta de Toro","w","Enebral","2009","Red","../photos/x_w028.jpg",0],
+  rothaus: ["Rothaus Hefe Weizen Zäpfle","b","Badische Staatsbrauerei Rothaus","","Hefeweizen","../photos/x_b005.jpg",0],
+  hendricks: ["Hendrick's Gin","s","Hendrick's","","Gin","../photos/x_s001.jpg",0],
+  coopers: ["Coopers Best Extra Stout","b","Coopers Brewery","","Stout","../photos/x_b031.jpg",0],
+  gloger: ["Głoger Wilczy Dół","b","Głoger","","Pale ale","../photos/x_b047.jpg",0],
+  nevel: ["Nevel Minne","b","Nevel","","Wild beer","../photos/x_b009.jpg",0],
+  kokomani: ["Kantina Kokomani Shesh i Zi","w","Kantina Kokomani","2009","Red","../photos/x_w044.jpg",0],
+  zlatan: ["Zlatan Otok Zlatan Crljenak","w","Zlatan Otok","2013","Red","../photos/x_w008.jpg",0],
+  // Add-bottle-duplicate's near match: the label says 2010; the cellar holds the 2012 of the same wine
+  grao: ["Grão Vasco Dão","w","Grão Vasco","2010","Red","../photos/x_w006.jpg",0],
+  graoCat: ["Grão Vasco Dão","w","Grão Vasco","2012","Red","../photos/x_w006.jpg",1],
+  tres: ["Tres Cerros Tequila Reposado","s","Tres Cerros","","Tequila","",0],
+  valdefrio: ["Casa Valdefrío Tequila Añejo","s","Casa Valdefrío","","Tequila","",0]
+};
+// Needs seed: the runs. One run of six photos (the phone's queue, with this board's photos); a bulk drop of 20.
+const RUN = [['reposado', 'which'], ['aero', 'failed'], ['oolong', 'reading'], ['vanilla', 'reading'], ['zacapa', 'added'], ['norton', 'added']];
+const BULK = [['reposado', 'which'], ['housered', 'what'], ['wunder', 'new'], ['aero', 'failed'],
+  ['rothaus', 'reading'], ['hendricks', 'reading'], ['coopers', 'reading'], ['gloger', 'reading'], ['nevel', 'reading'], ['kokomani', 'reading'], ['zlatan', 'reading'],
+  ['norton', 'added'], ['zacapa', 'added'], ['barefoot', 'added'], ['bellegems', 'added'], ['blanche', 'added'], ['magneau', 'added'], ['chatt', 'added'], ['floridene', 'added'], ['enebral', 'added']];
+// Capture-Scan · drops in Auto, in the list's order (what needs you first). `routing`: uploaded, the router not yet answered;
+// `label`: the router said LABEL and the read is on; `route`: the router could not place it; `menu`/`recipe`: the router found
+// one in a batch (a menu's pages are grouped into one row). Every photo is a cast row's; a menu or recipe has no cast photo.
+const SORTING = [['rothaus', 'routing'], ['coopers', 'routing'], ['hendricks', 'routing'], ['oolong', 'routing'], ['gloger', 'label'], ['nevel', 'label'], ['vanilla', 'added'], ['norton', 'added']];
+const MIXED = [['menu', 'menu'], ['recipe', 'recipe'], ['oolong', 'route'], ['reposado', 'which'], ['grao', 'same'], ['aero', 'failed'], ['gloger', 'label'], ['nevel', 'routing'], ['norton', 'added'], ['zacapa', 'added'], ['vanilla', 'added']];
+// how far each reading row is (a frozen queue reads as stuck)
+const PW = ['72%', '38%', '15%', '54%', '81%', '27%'];
+// Needs seed: To finish (Add-bottle `to-finish`): [key, status, when]. Earlier rows are the phone's three kept drafts.
+const TF = [['reposado', 'which', 'Today'], ['calsq', 'what', 'Yesterday'], ['boon', 'new', '2 days ago'], ['hayloft', 'typed', 'Nov 24'], ['aero', 'failed', 'Today']];
+const TF_BULK = [['reposado', 'which', 'Today'], ['housered', 'what', 'Today'], ['wunder', 'new', 'Today'], ['calsq', 'what', 'Yesterday'], ['boon', 'new', '2 days ago'], ['hayloft', 'typed', 'Nov 24'], ['aero', 'failed', 'Today']];
+// Type it, as a table: five rows the catalog matched, and a sixth being typed.
+const TABLE = [['Château Musar Rouge', 'w', '2016', '1'], ['Ridge Lytton Springs', 'w', '2019', '2'], ['Amaro Montenegro', 's', '', '1'], ['Ayinger Celebrator Doppelbock', 'b', '', '1'], ['Allagash White', 'b', '', '1']];
+const TABLE_MATCH = ['Château Musar · Red · 1 in Home Cellar', 'Ridge Vineyards · Red · 2 in Home Cellar', 'Montenegro · Amaro, Aperitif & Vermouth', 'Privatbrauerei Ayinger · Doppelbock', 'Allagash Brewing Company · Witbier'];
+// Import: the file's first eight rows (cast items; the file itself is an illustration, board only).
+const IMPORT = [['Amaro Montenegro', 'Montenegro', '', 'Amaro', '1', 'ok'], ['Anxi Tieguanyin Oolong', 'Seven Cups', '2025', 'Oolong', '2', 'ok'],
+  ['Ardcraig 15 Year Old Single Malt Cask Strength', 'Ardcraig', '', 'Scotch', '1', 'ok'], ['Augustiner Lagerbier Hell', 'Augustiner-Bräu', '', 'Helles', '6', 'ok'],
+  ['Boon Oude Geuze Mariage Parfait', 'Boon', '', 'Geuze', '2', 'new'], ['Corralejo', 'Tequila Corralejo', '', 'Tequila', '1', 'which'],
+  ['Ayinger Celebrator Doppelbock', 'Privatbrauerei Ayinger', '', 'Doppelbock', '4', 'ok'], ['Allagash White', 'Allagash Brewing Company', '', 'Witbier', '6', 'ok']];
+// CAST:end
+
+const STARS_W = 75;
+// photos, metas and hearts as desktop/Cellars-desktop draws the same shelf
+const SHELF = {"Billecart-Salmon Brut Rosé": ["../photos/x_w034.jpg", "Open · 50%", 0], "Cascina Tessaro Vigna Alta": ["../photos/x_w048.jpg", "Barbera · 2016", 0], "Catena Zapata Malbec Argentino": ["../photos/x_w044.jpg", "Open · 70%", 0], "Château Guiraud Sauternes": ["../photos/x_w040.jpg", "Open · 60%", 0], "Château Kfardane Cuvée des Cèdres": ["", "Red Blend · 2015", 0], "Château Maucourt Terrasses du Midi": ["../photos/x_w038.jpg", "Semillon · 2017", 0], "Château Musar Rouge": ["", "Red Blend · 2016", 0], "Cloudy Bay Sauvignon Blanc": ["../photos/x_w050.jpg", "Open · 40%", 0], "Corralejo Blanco": ["../photos/x_s013.jpg", "Tequila", 0], "Dog Days": ["", "Witbier", 0], "Domaine Tempier Bandol Rouge": ["", "Mourvedre/Monastrell · 2018", 0], "Dr. Loosen Blue Slate Riesling Kabinett": ["", "Riesling · 2021", 0], "Draught Pils": ["../photos/x_b015.jpg", "Pilsner", 0], "López de Heredia Viña Tondonia Blanco Reserva": ["", "Blend · 2011", 0], "Muga Reserva Rioja": ["", "Tempranillo · 2019", 0], "Norton Reserva Malbec": ["../photos/x_w004.jpg", "Malbec · 2006", 0], "Old Lockworks 8 Year Old Straight Bourbon Single Barrel": ["", "Open · 60%", 0], "Petrus Oud Bruin": ["../photos/x_b025.jpg", "Oud Bruin", 0], "Produttori del Barbaresco": ["", "Nebbiolo · 2017", 0], "Ridge Lytton Springs": ["", "Zinfandel · 2019", 1], "Second Flush Estate Black, 2023 Harvest": ["", "Black · 2023", 0], "Vietti Barbera d'Asti Tre Vigne": ["", "Barbera · 2021", 0], "Viña Don Francisco Grand Coupage": ["../photos/x_w014.jpg", "Blend · 1996", 0], "Viñedos Montalbán Viñas Viejas": ["", "Mourvedre/Monastrell · 2019", 0], "Weingut Lindenhof Alte Reben": ["", "Riesling · 2023", 0], "Weingut Lindenhof Kabinett trocken": ["", "Riesling · 2022", 0], "Boon Oude Geuze Mariage Parfait": ["../photos/x_b051.jpg", "Geuze", 0]};
+const n = () => {};
+
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.base(); this.timers = []; }
+  componentDidMount() { this.applyStart(this.props.start ?? 'scan'); }
+  componentDidUpdate(prev) { if ((prev.start ?? 'scan') !== (this.props.start ?? 'scan')) this.applyStart(this.props.start ?? 'scan'); }
+  componentWillUnmount() { this.timers.forEach((t) => clearTimeout(t)); }
+  base() {
+    return { page: 'shelf', added: false, tfRow: false, hover: -1, dlg: null, run: null, tf: 'list', tfSet: TF, sel: 0, kb: false,
+      tfHover: -1, pane: 'auto', keys: false, toast: null, door: '', drag: false, cur: null, addTip: false, tab: 'auto', routed: '', dsel: 0 };
+  }
+  after(ms, fn) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  door(text) { this.setState({ door: text }); this.after(TIME.door, () => this.setState({ door: '' })); }
+  toast(text, actText, act) { this.setState({ toast: { text, actText, act } }); }
+  applyStart(st) {
+    const S = this.base();
+    const dlg = (view, o) => Object.assign(S, { dlg: view }, o || {});
+    if (st === 'scan') dlg('drop');
+    // several photos in: two panes, the selected photo's question on the right
+    if (st === 'scan-sorting') dlg('run', { run: SORTING, dsel: 0 });
+    if (st === 'scan-mixed') dlg('run', { run: MIXED, dsel: 0 });
+    if (st === 'scan-what') dlg('run', { run: MIXED, dsel: 2 });
+    if (st === 'scan-which') dlg('run', { run: MIXED, dsel: 3 });
+    if (st === 'scan-is-this') dlg('run', { run: MIXED, dsel: 4 });
+    this.setState(S);
+  }
+
+  // ---- what a row says (one vocabulary with Capture-Camera and Add-bottle) ----
+  styleOf(it) { return it[1] === 'w' ? it[4] + ' wine' : (it[1] === 'c' ? it[4] + ' roast' : it[4]); }
+  facts(a) { return a.filter((x) => !!x).join(' · '); }
+  runRow(key, st, i, total) {
+    const it = IT[key] || ['', '', '', '', '', '', 0];
+    const r = { nameSpk: false, stSpk: false, hasBadge: false, badge: '', bdgCls: '', pw: PW[i % PW.length], cur: 'false', photo: it[5], imgCls: '', hasMeta: true, meta: '', hasStatus: true, status: '', stCls: '', bad: false, hasVerb: true, verb: '', verbAria: '', reading: false, cls: '', act: n, pick: n,
+      aria: 'Photo ' + (i + 1) + ' of ' + total };
+    if (st === 'which') Object.assign(r, { name: it[2], meta: this.styleOf(it), status: 'Which one?', stCls: 'ask', verb: 'Finish', verbAria: 'Finish: ' + it[2], act: () => this.setState({ dsel: i }), pick: () => this.setState({ dsel: i }), hasBadge: true, badge: G.ask });
+    if (st === 'what') Object.assign(r, { name: it[0], meta: KW[it[1]], status: 'What is it?', stCls: 'ask', verb: 'Finish', verbAria: 'Finish: ' + it[0] });
+    if (st === 'new') Object.assign(r, { name: it[0], meta: this.facts([it[4], it[2]]), status: 'New', stCls: 'ask', verb: 'Add new', verbAria: 'Add new: ' + it[0] });
+    if (st === 'failed') Object.assign(r, { name: 'Too blurry to read', imgCls: 'blur', hasMeta: false, hasStatus: false, status: '', stCls: 'bad', verb: 'Replace photo', verbAria: 'Replace photo ' + (i + 1), hasBadge: true, badge: G.bang, bdgCls: 'bad' });
+    if (st === 'reading') Object.assign(r, { name: 'Reading the label', imgCls: 'dim', hasMeta: false, hasStatus: false, hasVerb: false, reading: true });
+    if (st === 'routing') Object.assign(r, { name: 'Reading the photo', imgCls: 'dim', hasMeta: false, hasStatus: false, hasVerb: false, reading: true });
+    if (st === 'label') Object.assign(r, { name: 'Reading the label', imgCls: 'dim', meta: KW[it[1]], hasStatus: false, hasVerb: false, reading: true });
+    if (st === 'route') Object.assign(r, { name: 'What is it?', hasMeta: false, status: 'Couldn’t tell', stSpk: true, stCls: 'ask', verb: 'Finish', verbAria: 'Finish: what is this photo?', act: () => this.setState({ dsel: i }), pick: () => this.setState({ dsel: i }), hasBadge: true, badge: G.ask });
+    if (st === 'same') { const c = IT.graoCat; Object.assign(r, { name: c[0], meta: this.facts([it[3], this.styleOf(it)]), status: 'Is this it?', stCls: 'ask', verb: 'Finish', verbAria: 'Finish: is this ' + c[0] + '?', act: () => this.setState({ dsel: i }), pick: () => this.setState({ dsel: i }) }); }
+    if (st === 'menu') Object.assign(r, { name: 'Looks like a menu', nameSpk: true, pick: () => this.setState({ dsel: i }), meta: '2 pages', hasStatus: false, verb: 'Scan it', verbAria: 'Scan the menu: 2 pages', act: () => this.setState({ tab: 'menu', routed: 'menu', dlg: 'menu', run: null }) });
+    if (st === 'recipe') Object.assign(r, { name: 'Looks like a recipe', nameSpk: true, pick: () => this.setState({ dsel: i }), hasMeta: false, hasStatus: false, verb: 'Read it', verbAria: 'Read the recipe', act: () => this.door('The recipe read, then its draft · Recipes-Page') });
+    r.hasPhoto = !!r.photo; r.noPhoto = !r.photo; r.glyph = st === 'menu' ? G.menu : G.recipe;
+    if (st === 'waiting') Object.assign(r, { name: 'Waiting to send', imgCls: 'dim', hasMeta: false, status: 'Offline', stCls: 'calm', hasVerb: false });
+    if (st === 'added') Object.assign(r, { name: it[0], hasMeta: false, meta: '', hasStatus: !!it[6], status: it[6] ? (it[6] + 1) + ' bottles now' : '', hasBadge: true, badge: G.ok, stCls: 'calm', verb: 'Undo', verbAria: 'Undo: ' + it[0], pick: () => this.door('The item page · Cellars-Pour') });
+    r.aria += ', ' + (st === 'reading' || st === 'label' || st === 'routing' ? 'reading' : (st === 'menu' ? 'a menu' : (st === 'recipe' ? 'a recipe' : '')) || (st === 'reading' ? 'reading' : (st === 'added' ? 'added' : (st === 'failed' ? 'failed' : (st === 'waiting' ? 'waiting to send' : 'needs you')))));
+    if (this.state.dlg === 'run' && this.state.dsel === i) { r.cls += ' sel'; r.cur = 'true'; }
+    return r;
+  }
+  tfRow(row, i, s) {
+    const [key, st, when] = row; const it = IT[key];
+    const r = { hasPhoto: !!it[5], noPhoto: !it[5], photo: it[5], glyph: G.type, imgCls: '', hasMeta: true, meta: '', status: '', stCls: 'ask', bad: false, hasVerb: true, verb: 'Finish', pop: 'dialog', cls: '',
+      pick: () => this.setState({ sel: i, kb: false, pane: 'auto' }), act: () => this.setState({ sel: i, kb: false, pane: 'auto' }) };
+    if (st === 'which') Object.assign(r, { name: it[2], meta: this.styleOf(it), status: 'Which one? · ' + when });
+    if (st === 'what') Object.assign(r, { name: it[2] || it[0], meta: it[2] ? this.styleOf(it) : KW[it[1]], status: 'What is it? · ' + when });
+    if (st === 'typed') Object.assign(r, { name: it[0], hasMeta: false, status: 'What is it? · ' + when });
+    if (st === 'new') Object.assign(r, { name: it[0], meta: this.facts([it[4], it[2]]), status: 'New · ' + when, verb: 'Add new', pop: 'false', act: () => this.door('Adds it, no form · toast Added ' + it[0] + ' · Undo') });
+    if (st === 'failed') Object.assign(r, { name: 'Too blurry to read', hasMeta: false, imgCls: 'blur', status: 'Failed · ' + when, stCls: 'bad', bad: true, verb: 'Replace photo', pop: 'false', act: () => this.door('Choose a new photo for it (file picker)') });
+    r.aria = r.name + ', ' + r.status.replace(' · ', ', ');
+    r.verbAria = r.verb + ': ' + r.name;
+    if (i === s.sel) r.cls = s.kb ? 'kb' : 'sel';
+    else if (i === s.tfHover) r.cls = 'hov';
+    return r;
+  }
+  hits(it, keys) {
+    return [['reposado', 'Add'], ['blanco', 'Add one more']].map(([k, go], j) => {
+      const h = IT[k];
+      return { photo: h[5], name: h[0], meta: h[4], hasHave: !!h[6], have: h[6] + ' bottle in ' + HQ, go, aria: go + ': ' + h[0], hasKey: !!keys, key: String(j + 1), cls: '', btn: j === 0 ? 'solid' : 'ghost' };
+    });
+  }
+  tile(r, i, s, isNew) {
+    const [name, k, , , , stars, , open, left] = r;
+    const [photo, meta, heart] = SHELF[name] || ['', '', 0];
+    const rate = stars ? ', ' + stars + ' stars' : '';
+    return { name, meta, hasPhoto: !!photo, noPhoto: !photo, photo, glyph: KG[k], hasPill: isNew, pill: 'New',
+      hasStars: stars !== null, starW: stars ? (STARS_W * stars / 5).toFixed(1) : 0,
+      cls: (photo ? 'photo ' : '') + (!isNew && i === s.hover ? 'hov' : ''), aria: name + (isNew ? ', New' : '') + (open ? ', ' + meta : '') + rate,
+      hcls: heart ? 'on' : '', hOn: heart ? 'true' : 'false', hAria: 'Favorite ' + name };
+  }
+
+
+  renderVals() {
+    const s = this.state;
+    const isShelf = s.page === 'shelf'; const isTF = s.page === 'tf';
+    const here = isTF ? 'home' : 'cellars';
+    const railItem = (key, label, path, keys) => ({ label, path, cls: key === here ? 'on' : '', cur: key === here ? 'page' : 'false',
+      aria: label, hasCount: false, count: '',
+      go: () => this.door(label + ' · ' + keys) });
+    const rail = {
+      lead: [railItem('home', 'Home', G.home, 'G H'), railItem('cellars', 'Cellars', G.cellars, 'G C')],
+      trail: [railItem('lists', 'Lists', G.lists, 'G L'), railItem('map', 'Map', G.map, 'G M')],
+      addCls: s.addTip ? 'hv' : '', addTip: s.addTip, keysCls: s.dlg === 'keys' ? 'hv' : '', addAria: 'Add, into ' + HQ, add: () => this.applyStart('add')
+    };
+    const go = { keys: () => this.setState({ dlg: 'keys' }), me: () => this.door('Me · the Me hub'), cellars: () => this.door('Cellars index'),
+      tf: () => this.applyStart('to-finish'), door: () => this.door('Drawn on another board'), retry: () => this.applyStart('to-finish') };
+
+    // ---- the shelf ----
+    const azRows = HQITEMS;
+    const sh = {
+      sub: (s.added ? '28' : '27') + ' bottles · 5 open', // D18
+      openN: '5',
+      kinds: [['All', s.added ? '28' : '27'], ['Beer', s.added ? '4' : '3'], ['Wine', '21'], ['Spirit', '2'], ['Tea', '1']].map(([word, c]) => ({ word, n: c, aria: word + ', ' + c, cls: word === 'All' ? 'on' : '', on: word === 'All' ? 'true' : 'false' })),
+      hasTF: s.tfRow, tfText: '5 to finish',
+      hasAdded: s.added, added: s.added ? [this.tile(BOON, 0, s, true)] : [],
+      azN: String(azRows.length + 1), az: azRows.slice(0, 18).map((r, i) => this.tile(r, i, s, false))
+    };
+
+    // ---- To finish ----
+    const set = s.tfSet;
+    const rows = set.map((r, i) => this.tfRow(r, i, s));
+    const readN = set === TF_BULK ? 7 : 1;
+    const readKeys = set === TF_BULK ? ['rothaus', 'hendricks', 'coopers'] : ['oolong'];
+    const tfList = s.tf === 'list';
+    const tf = {
+      hasSub: tfList, sub: set.length + ' to finish · ' + readN + ' reading', scope: HQ, scopeAria: 'Showing ' + HQ + ', change',
+      hasRows: tfList, rows, hasReading: tfList, readN: String(readN), reading: readKeys.map((k) => ({ photo: IT[k][5], when: 'Today' })),
+      isEmpty: s.tf === 'empty', isError: s.tf === 'error', isLoading: s.tf === 'loading', skel: [1, 2, 3, 4, 5],
+      hasPane: tfList || s.tf === 'loading', hCls: (tfList || s.tf === 'loading') ? '' : 'full'
+    };
+    // the pane follows the selected row
+    const selRow = set[s.sel] || set[0]; const selIt = IT[selRow[0]];
+    let paneKind = s.pane !== 'auto' ? s.pane : ({ which: 'which', what: 'draft', typed: 'draft', new: 'draft', failed: 'draft' })[selRow[1]];
+    if (s.tf === 'loading') paneKind = 'skel';
+    const typed = selRow[1] === 'typed';
+    const pn = {
+      aria: paneKind === 'which' ? 'Which one?' : (paneKind === 'kind' ? 'What is it?' : 'Draft'),
+      isWhich: paneKind === 'which', isDraft: paneKind === 'draft', isKind: paneKind === 'kind', isSkel: paneKind === 'skel',
+      photo: selIt[5], hasPhoto: !!selIt[5], noPhoto: !selIt[5], meta: this.facts([selIt[4], selIt[2]]),
+      hits: this.hits(selIt, false),
+      title: typed ? 'New item' : 'New ' + KW[selIt[1]].toLowerCase(), hasMaker: !typed, maker: selIt[2], hasSpk: !typed,
+      nameTag: !typed, name: selIt[0], inpCls: s.kb && !typed ? 'focus' : '', caret: s.kb && !typed,
+      hasKind: typed, hasBack: !typed, more: typed ? 'Suggest details' : 'More fields',
+      kinds: KORDER.map((k, j) => ({ word: KW[k], glyph: KG[k], key: String(j + 1) })),
+      goWord: typed ? 'Add an item' : 'Add a bottle', goCls: typed ? 'off' : '', goOff: typed ? 'true' : 'false', goWhy: typed ? 'kindwhy' : '', hasWhy: typed
+    };
+    if (paneKind === 'kind') { pn.name = selIt[0]; }
+
+    // ---- the dialog ----
+    const v = s.dlg;
+    const runSet = v === 'offline' ? s.run.map(([k]) => [k, 'waiting']) : (s.run || []);
+    // Capture-Scan · with photoRouting on, Auto leads the tabs and is the default; the tab the router chose carries the sparkle
+    const tabs = [['auto', 'Auto'], ['label', 'Label'], ['menu', 'Menu'], ['recipe', 'Recipe']].map(([id, word]) => ({ word, cls: s.tab === id ? 'on' : '', on: s.tab === id ? 'true' : 'false',
+      spark: s.routed === id, spk: G.spk, aria: s.routed === id ? word + ', chosen from the photos' : word,
+      pick: () => this.setState({ tab: id, routed: '', dlg: id === 'menu' ? 'menu' : 'drop', run: null }) }));
+    const nAsk = runSet.filter(([, x]) => x === 'which' || x === 'what' || x === 'new' || x === 'failed' || x === 'route' || x === 'menu' || x === 'recipe' || x === 'same').length;
+    const nRead = runSet.filter(([, x]) => x === 'reading' || x === 'routing' || x === 'label').length;
+    const nAdd = runSet.filter(([, x]) => x === 'added').length;
+    const isRun = v === 'run' || v === 'offline';
+    const isBulk = s.run === BULK || s.run === MIXED;
+    const title = s.tab === 'menu' ? 'Scan a menu' : (s.tab === 'recipe' ? 'Add a recipe' : 'Add to ' + HQ);
+    const dl = {
+      cls: v === 'table' || v === 'import' ? 'wide' : (isRun ? 'split' : ''), spk: G.spk,
+      aria: v === 'keys' ? 'Keys' : (v === 'table' ? 'Type it' : (v === 'import' ? 'Import a spreadsheet' : (v === 'which' ? 'Which one?' : (v === 'what' ? 'What is it?' : title)))),
+      hasBack: v === 'which' || v === 'what' || v === 'table' || v === 'import' || v === 'cam', hCls: (v === 'which' || v === 'what' || v === 'table' || v === 'import' || v === 'cam') ? 'bk' : '',
+      backAria: v === 'which' ? 'Back to the photos' : 'Back', back: () => this.setState({ dlg: s.run ? 'run' : 'drop' }),
+      canPick: (v === 'drop' || isRun || v === 'cam') && (s.tab === 'label' || s.tab === 'auto'), pickAria: HQ + ', change where it goes',
+      plainTitle: !((v === 'drop' || isRun || v === 'cam') && (s.tab === 'label' || s.tab === 'auto')),
+      title: v === 'which' ? 'Which one?' : v === 'what' ? 'What is it?' : (v === 'table' ? 'Type it' : (v === 'import' ? 'Import a spreadsheet' : (v === 'keys' ? 'Keys' : title))),
+      hasTabs: v === 'drop' || isRun || v === 'menu' || v === 'cam', tabs,
+      hasOffline: v === 'offline', offN: String(runSet.length),
+      hasZone: v === 'drop', hasStrip: isRun,
+      count: isRun ? runSet.length + ' photos' + (v !== 'offline' && nAsk ? ' · ' + nAsk + ' to finish' : '') : '',
+      rows: runSet.map(([k, x], i) => this.runRow(k, x, i, runSet.length)), listCls: isBulk ? 'over' : '', hasSbar: isBulk,
+      isWhich: v === 'which', isWhat: v === 'what', isCam: v === 'cam', isMenu: v === 'menu', isTable: v === 'table', isImport: v === 'import', isKeys: v === 'keys',
+      pages: [1, 2].map((p) => ({ label: 'Page ' + p, aria: 'Menu page ' + p, rm: 'Remove page ' + p })),
+      hasFoot: isRun || v === 'which' || v === 'what' || v === 'menu' || v === 'table' || v === 'import',
+      hasLink: isRun, link: s.run === BULK ? nAsk + ' to finish' : '3 earlier to finish',
+      hasLater: v === 'which' || v === 'what', hasNone: v === 'which', hasHint: v === 'table',
+      hasNote: v === 'import', note: '8 go to To finish',
+      hasGo: isRun || v === 'menu' || v === 'table' || v === 'import',
+      goCls: 'solid', goWord: v === 'menu' ? 'Send 2 pages' : (v === 'table' ? 'Add 5 to ' + HQ : (v === 'import' ? 'Add 34 to ' + HQ : 'Done')),
+      go: isRun ? () => this.applyStart('kept') : () => this.door('Adds them; a toast says how many · Undo'),
+      close: () => this.setState({ dlg: null, drag: false })
+    };
+    const recipe = s.tab === 'recipe';
+    const dz = {
+      cls: s.drag ? 'lit' : '', aria: recipe ? 'Drop a recipe photo here, or paste' : (s.tab === 'auto' ? 'Drop labels, menus or recipes here, or paste' : 'Drop label photos here, or paste'),
+      glyph: recipe ? G.book : G.drop, head: s.drag ? 'Drop 6 photos' : (recipe ? 'Drop a recipe photo' : (s.tab === 'auto' ? 'Drop labels, menus or recipes' : 'Drop label photos')),
+      hasLine: !s.drag, pasteWhat: recipe ? 'it' : 'them', hasBtns: !s.drag, hasQuiet: !s.drag && !recipe,
+      chooseWord: recipe ? 'Choose a photo' : 'Choose photos', typeWord: recipe ? 'Paste it' : 'Type it', typeGlyph: recipe ? G.paste : G.type,
+      choose: () => this.applyStart('add-run'), type: recipe ? () => this.door('The recipe editor, with the text read in · Recipes-Page') : () => this.applyStart('type-table'),
+      webcam: () => this.applyStart('add-webcam'), sheet: () => this.applyStart('import-map')
+    };
+    const wt = { photo: IT.oolong[5],
+      kinds: KORDER.map((k, j) => ({ word: KW[k], glyph: KG[k], key: String(j + 1), pick: () => this.door('Reads it as a ' + KW[k].toLowerCase() + ' label; the row reads on') })),
+      papers: [['Menu', G.menu, '7'], ['Recipe', G.recipe, '8']].map(([word, glyph, key]) => ({ word, glyph, key, pick: () => this.door(word === 'Menu' ? 'The Menu tab, with this photo as page 1' : 'The recipe read, then its draft · Recipes-Page') })) };
+    // the right pane: the selected photo's question
+    const dRow = isRun ? runSet[s.dsel] || null : null;
+    const sk = dRow ? dRow[1] : '';
+    const dIt = dRow ? IT[dRow[0]] || null : null;
+    const later = () => this.door('Closes the question; the photo waits in To finish');
+    const grao = IT.grao, gc = IT.graoCat;
+    const dp = {
+      aria: sk === 'same' ? 'Is this it?' : (sk === 'which' ? 'Which one?' : (sk === 'route' ? 'What is it?' : 'The selected photo')),
+      isRead: sk === 'routing' || sk === 'label' || sk === 'reading', isPaper: sk === 'menu' || sk === 'recipe', isWhat: sk === 'route', isWhich: sk === 'which', isSame: sk === 'same',
+      photo: dIt ? dIt[5] : '', sub: 'Photo ' + (s.dsel + 1) + ' of ' + runSet.length,
+      paperTitle: sk === 'recipe' ? 'Looks like a recipe' : 'Looks like a menu', paperSub: sk === 'menu' ? '2 pages' : '1 photo', hasPages: sk === 'menu', paperGlyph: sk === 'recipe' ? G.recipe : G.menu,
+      notText: sk === 'recipe' ? 'Not a recipe' : 'Not a menu', goText: sk === 'recipe' ? 'Read it' : 'Scan it',
+      notIt: () => this.door('What is it? for these pages, with the six kinds'),
+      go: sk === 'recipe' ? () => this.door('The recipe read, then its draft · Recipes-Page') : () => this.setState({ tab: 'menu', routed: 'menu', dlg: 'menu', run: null }),
+      meta: this.facts([IT.reposado[4], IT.reposado[2]]),
+      hits: ['reposado', 'blanco', 'tres', 'valdefrio'].map((k, j) => {
+        const h = IT[k];
+        const go = h[6] ? 'Add one more' : 'Add';
+        return { photo: h[5], hasPhoto: !!h[5], noPhoto: !h[5], glyph: KG[h[1]], likely: j === 0, name: h[0], meta: this.facts([this.styleOf(h), h[2] === IT.reposado[2] ? '' : h[2]]),
+          hasHave: !!h[6], have: h[6] + ' bottle in ' + HQ, go, key: String(j + 1), aria: go + ': ' + h[0] + (j === 0 ? ', likely' : ''), pick: () => this.door('Adds it · the row says Added, with Undo') };
+      }),
+      readYear: grao[3], readRest: ' · ' + this.facts([this.styleOf(grao), grao[2]]), cPhoto: gc[5], name: gc[0], cYear: gc[3], cRest: ' · ' + this.styleOf(gc), have: gc[6] + ' bottle in ' + HQ,
+      cardAria: gc[0] + ', ' + gc[3] + ', ' + gc[6] + ' bottle in ' + HQ, yesText: 'Add the ' + grao[3], goAria: 'Yes: add the ' + grao[3] + ' ' + gc[0],
+      yes: () => this.door('Adds a 2010 bottle of Grão Vasco Dão · Undo'), edit: () => this.door('The draft, every field, from this read · Add-bottle board'),
+      no: () => this.door('The read becomes New · Add new'), none: () => this.door('The draft, every field · Add-bottle board'), later
+    };
+    if (v === 'which') Object.assign(pn, { photo: IT.reposado[5], meta: this.facts([IT.reposado[4], IT.reposado[2]]), hits: this.hits(IT.reposado, false) });
+
+    // Type it, as a table
+    const tb = {
+      rows: TABLE.map(([name, k, year, qty], i) => ({ n: String(i + 1), name, nameCls: '', open: 'false', caret: false, hasMatch: true, match: TABLE_MATCH[i], kind: KW[k], kindCls: '', year: year || '–', yearCls: year ? '' : 'ph', qty, qtyCls: '' }))
+        .concat([{ n: '6', name: 'Lindenhof', nameCls: 'focus', open: 'true', caret: true, hasMatch: false, match: '', kind: 'Kind', kindCls: 'ph', year: 'Year', yearCls: 'ph', qty: '1', qtyCls: '' },
+          ...['7', '8', '9'].map((n) => ({ n, name: n === '7' ? 'Name' : '', nameCls: 'ph', open: 'false', caret: false, hasMatch: false, match: '', kind: n === '7' ? 'Kind' : '', kindCls: 'ph', year: n === '7' ? 'Year' : '', yearCls: 'ph', qty: '', qtyCls: '' }))]),
+      opts: [{ name: 'Weingut Lindenhof Alte Reben', meta: '2023 · White wine · 1 in Home Cellar', cls: 'hi', on: 'true', hasGlyph: true, glyph: G.wine },
+        { name: 'Weingut Lindenhof Kabinett trocken', meta: '2022 · White wine · 1 in Home Cellar', cls: '', on: 'false', hasGlyph: true, glyph: G.wine },
+        { name: 'Add “Lindenhof” as new', meta: 'You pick the kind', cls: '', on: 'false', hasGlyph: true, glyph: G.plus }]
+    };
+    // Import a spreadsheet
+    const im = {
+      maps: [['Name', ''], ['Maker', ''], ['Year', ''], ['Kind', 'open'], ['Bottles', '']].map(([word, c], j) => ({ word, cls: c, open: c ? 'true' : 'false', aria: 'Column ' + (j + 1) + ' is ' + word })),
+      heads: ['Wine', 'Producer', 'Vintage', 'Type', 'Qty'],
+      cells: [].concat(...IMPORT.map(([a, b, c, d, e, st]) => [{ t: a }, { t: b }, { t: c || '–' }, { t: d }, { t: e, cls: 'num' },
+        { t: st === 'ok' ? 'Matches' : (st === 'new' ? 'New' : 'Which one?'), cls: 'st' + (st === 'ok' ? '' : ' ask'), ok: st === 'ok' }].map((x) => Object.assign({ cls: '', ok: false }, x)))),
+      opts: ['Name', 'Maker', 'Year', 'Kind', 'Bottles', 'Skip this column'].map((word) => ({ word, on: word === 'Kind' ? 'true' : 'false', picked: word === 'Kind', cls: word === 'Kind' ? 'hi' : '' }))
+    };
+
+    const kg = (head, rows) => ({ head, rows: rows.map(([keys, does]) => ({ keys, does })) });
+    const ky = [
+      [kg('Anywhere', [[['G', 'H'], 'Home'], [['G', 'C'], 'Cellars'], [['G', 'L'], 'Lists'], [['G', 'M'], 'Map'], [['G', 'P'], 'Me'], [['/'], 'Search'], [['N'], 'Add'], [['?'], 'Keys'], [['Esc'], 'Close what is on top']])],
+      [kg('On To finish', [[['J', 'K'], 'Next, previous row'], [['Enter'], 'The row’s verb'], [['1–6'], 'Pick a kind or a match'], [['⌘', 'Enter'], 'Add it']]),
+       kg('In Add', [[['⌘', 'V'], 'Paste photos'], [['⌘', 'O'], 'Choose photos'], [['T'], 'Type it']])]
+    ];
+
+    const t = s.toast;
+    return {
+      themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '',
+      rail, go, isShelf, isTF, sh, tf, pn,
+      hasDlg: !!v, dl, dz, tb, im, ky, wt, dp,
+      hasDrag: s.drag, hasCur: !!s.cur, cur: s.cur || { x: 0, y: 0 },
+      hasToast: !!t, toast: t ? { text: t.text, actText: t.actText, act: t.act === 'tf' ? () => this.applyStart('to-finish') : () => this.setState({ toast: null, added: false }) } : { text: '', actText: '', act: n },
+      hasDoor: !!s.door, doorText: s.door
+    };
+  }
+}
+</script>
+</body>
+</html>
