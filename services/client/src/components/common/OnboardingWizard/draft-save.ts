@@ -94,6 +94,11 @@ export type SaveDraftArgs = {
   brandName: string;
   guessed: Iterable<string>;
   touched: ReadonlySet<string>;
+  /**
+   * Keep the session's kind: a read that named none is kept as it stands
+   * (the camera's `What is it?`), not given the kind the form defaulted to.
+   */
+  keepKind?: boolean;
 };
 
 /**
@@ -111,6 +116,7 @@ export const saveOnboardingDraft = async ({
   brandName,
   guessed,
   touched,
+  keepKind = false,
 }: SaveDraftArgs): Promise<{ status: string }> => {
   const result = unwrapResult(
     (
@@ -118,6 +124,10 @@ export const saveOnboardingDraft = async ({
         input: {
           onboardingId,
           cellarId,
+          // H5-22: the kind the draft sheet holds. An `UNKNOWN_KIND` draft
+          // (the read named none) is finished as this kind; for any other
+          // draft it is the kind it already has.
+          ...(keepKind ? {} : { itemType: type }),
           fields: draftFieldsFrom(type, values, brandName),
           confirmedFields: confirmedFieldsFrom(guessed, touched),
           vintageAnswer: vintageAnswerFor(type, values),
@@ -201,7 +211,7 @@ export const differsFrom = (
       (snapshot[path] ?? "").trim() !== (flat[path] ?? "").trim(),
   );
 
-const TO_FINISH_HREF = "/to-finish";
+export const TO_FINISH_HREF = "/to-finish";
 
 /**
  * ADD-63: the toast after "Finish later" — "Kept in To finish · View", per

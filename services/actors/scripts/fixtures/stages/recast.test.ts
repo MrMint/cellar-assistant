@@ -41,6 +41,16 @@ describe("stage recast", () => {
     expect(parseStoredFailure(error).code).toBe("VALIDATION");
   });
 
+  it("puts the failed scan at its own place, so scan-failed and scan-slow draw two pages (H-46)", () => {
+    const failed = RECAST.scans.find((s) => s.status === "failed");
+    const waiting = RECAST.scans.find((s) => s.status === "pending");
+    expect(failed !== undefined && "place" in failed && failed.place).toBe(
+      "Hollow Oak Brewing",
+    );
+    // The waiting scan stays at the demo scan's place (Lakeside Tap House).
+    expect(waiting !== undefined && "place" in waiting).toBe(false);
+  });
+
   it("names the empty list the manifest expects", () => {
     expect(RECAST.tierList.name).toBe("Empty list");
   });

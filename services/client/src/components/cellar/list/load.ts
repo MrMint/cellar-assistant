@@ -39,13 +39,24 @@ type ListGroups = Extract<
  */
 export async function loadWholeCellar(
   cellarId: string,
-  args: { search: string; status: CellarStatus },
+  args: {
+    search: string;
+    status: CellarStatus;
+    /** The API order; Activity is the server's alone (CEL-26). */
+    sort?: "NAME_ASC" | "ACTIVITY_DESC";
+  },
 ): Promise<WholeCellar> {
   const search = args.search.trim();
   const status =
     CELLAR_STATUSES.find((entry) => entry.value === args.status)?.api ??
     "ACTIVE";
-  const filters = { cellarId, first: PAGE, status, search: search || null };
+  const filters = {
+    cellarId,
+    first: PAGE,
+    status,
+    search: search || null,
+    sort: args.sort ?? "NAME_ASC",
+  };
   /** Page 1 and the cursor walk: no `$offset`, so an older API takes it. */
   const read = (after: string | null) =>
     apiServerQuery(GetCellarListQuery, { ...filters, after });

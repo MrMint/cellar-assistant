@@ -27,6 +27,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
+import { PRODUCER_TITLE } from "@/components/item/item-page-model";
 import {
   entryPath,
   formLayout,
@@ -462,6 +463,8 @@ export const OnboardingItemForm = ({
                   field(
                     "brandName",
                     <BrandPicker
+                      // H-55: the maker by its kind's word (Winery, Brewery…).
+                      label={PRODUCER_TITLE[type].one}
                       value={brandName}
                       onChange={(next) => {
                         touch("brandName");

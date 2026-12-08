@@ -21,6 +21,10 @@ export interface Cast {
   fixture: string;
   today: string;
   users: { key: string; id: string; name: string; email: string }[];
+  /**
+   * `bottleCount` is `Cellar.itemCount`: the bottles still in the cellar, finished ones excluded
+   * (CEL-18, H5-23), the number the shelf and the index card show.
+   */
   cellars: { id: string; owner: string; name: string; bottleCount: number }[];
   items: {
     id: string;
@@ -28,6 +32,8 @@ export interface Cast {
     name: string;
     producer?: string;
     vintage?: number;
+    /** A wine whose vintage is answered non-vintage (`vintage: null`, X19): the boards draw "NV" (H-54). */
+    nv?: true;
   }[];
   ratings: { user: string; item: string; score: number }[];
   tierLists: {
@@ -154,6 +160,11 @@ function producerOf(item: Data): string | undefined {
   return typeof name === "string" ? name : undefined;
 }
 
+/** A wine answered non-vintage: the Wine fragment read, and its vintage null (X19). */
+export function isNonVintage(item: Data): boolean {
+  return "vintage" in item && item.vintage === null;
+}
+
 function vintageOf(item: Data): number | undefined {
   const v = item.vintage;
   if (typeof v !== "string" || v.length < 4) return undefined;
@@ -218,6 +229,7 @@ export async function exportCast(
         name: item.name,
         ...(producer === undefined ? {} : { producer }),
         ...(vintage === undefined ? {} : { vintage }),
+        ...(isNonVintage(item) ? { nv: true as const } : {}),
       });
     }
     const score = item.myReview?.score;

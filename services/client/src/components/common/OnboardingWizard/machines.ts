@@ -113,6 +113,16 @@ type DraftInput = {
  *   remembers the label's file (`frontLabelFileId` from the read), which is
  *   what its photo and display image come back from.
  */
+/** A photo taken in this run, not a draft reopened from To finish. */
+const shotHere = (context: {
+  frontLabel?: string;
+  resumed: boolean;
+}): boolean => context.frontLabel !== undefined && !context.resumed;
+
+/** ADD-44: the photo itself could not be read ("Too blurry to read"). */
+export const unreadable = (outcome: AiOutcome | undefined): boolean =>
+  outcome?.kind === "nothing-read" || outcome?.kind === "rejected";
+
 export const OnboardingMachine = createMachine(
   {
     id: "onboarding-wizard",
@@ -203,6 +213,10 @@ export const OnboardingMachine = createMachine(
         error?: string;
         /** The display photo could not be saved; the item was. */
         imageError?: string;
+        /** MC-whichone: the session's catalogue look-alikes, counted. */
+        candidateCount: number;
+        /** The read named no kind of drink (ADD-43). */
+        unknownKind: boolean;
       };
       events:
         | {
@@ -231,6 +245,8 @@ export const OnboardingMachine = createMachine(
         | { type: "CONFIRM" }
         | { type: "EDIT" }
         | { type: "RETRY" }
+        /** `Which one?` answered None of these: the draft, in the form. */
+        | { type: "NONE_OF_THESE" }
         | {
             type: "xstate.done.actor.imageSearch";
             output: ExistingItem[];
@@ -295,6 +311,8 @@ export const OnboardingMachine = createMachine(
       frontLabel: input.resumePhoto,
       displayImageDataUrl: input.resumePhoto,
       onRestart: input.onRestart,
+      candidateCount: 0,
+      unknownKind: false,
     }),
     on: {
       // The photo search runs beside the read and lands whenever it lands
@@ -461,9 +479,11 @@ export const OnboardingMachine = createMachine(
             target: "retryAnalyze",
           },
           onDone: {
-            target: "matching",
+            target: "sorting",
             actions: [
               assign({
+                candidateCount: ({ event }) => event.output.candidateCount ?? 0,
+                unknownKind: ({ event }) => event.output.unknownKind === true,
                 itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>
@@ -504,6 +524,45 @@ export const OnboardingMachine = createMachine(
           },
         },
       },
+      // Capture-Camera § The rule for a read (RA-2): what the read asks
+      // before anything is looked up or filled in.
+      sorting: {
+        always: [
+          // MC-whichone: two or more look-alikes ask `Which one?`, by the
+          // server's list (no confidence threshold here, so a reranker's
+          // "same item" answer drives it unchanged).
+          {
+            guard: ({ context }) => context.candidateCount >= 2,
+            target: "asked",
+          },
+          // A photo shot here that named no kind asks `What is it?`.
+          {
+            guard: ({ context }) => shotHere(context) && context.unknownKind,
+            target: "askedKind",
+          },
+          // A photo shot here that could not be read: the strip says so and
+          // the next photo replaces it.
+          {
+            guard: ({ context }) =>
+              shotHere(context) && unreadable(context.extractionError),
+            target: "unreadable",
+          },
+          { target: "matching" },
+        ],
+      },
+      // `Which one?`: a camera shot goes back to the camera with the ask on
+      // the strip (the session lists on To finish by itself); a draft
+      // reopened here shows the sheet over the page.
+      asked: {
+        on: {
+          NONE_OF_THESE: {
+            target: "form",
+            actions: assign({ candidateCount: 0 }),
+          },
+        },
+      },
+      askedKind: {},
+      unreadable: {},
       matching: {
         // The lookup is a convenience, so it never holds the form hostage: a
         // search that has not answered in time is the old path to the form.

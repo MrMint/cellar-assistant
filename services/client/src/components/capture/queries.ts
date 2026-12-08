@@ -110,3 +110,103 @@ export const CaptureFileUrlQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/**
+ * MC-whichone-sheet (J-24): the read's look-alikes for `Which one?`, each
+ * with what its row says (year, maker) and whether a bottle of it is already
+ * in one of your cellars (`Add one more` rather than `Add`). Best first, at
+ * most four; the sheet keeps the server's order and never re-ranks.
+ */
+export const WhichOneQuery = graphql(
+  `
+  query WhichOne($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+        cellarId
+        itemType
+        displayName
+        displayMaker
+        imageUrl
+        candidates(first: 4) {
+          edges {
+            node {
+              confidence
+              item {
+                __typename
+                id
+                type
+                name
+                ... on Wine {
+                  vintage
+                }
+                ... on Beer {
+                  vintage
+                }
+                ... on Spirit {
+                  vintage
+                }
+                brands(first: 1) {
+                  edges {
+                    node {
+                      id
+                      brand {
+                        id
+                        name
+                      }
+                    }
+                  }
+                }
+                myBottles(first: 20) {
+                  edges {
+                    node {
+                      id
+                      cellarId
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * MC-whichone: answer `Which one?`. `itemId: null` is None of these. The
+ * bottle is filed first (`addItemToCellar`), then this closes the session.
+ */
+export const ResolveOnboardingCandidateMutation = graphql(
+  `
+  mutation ResolveOnboardingCandidate($onboardingId: ID!, $itemId: ID) {
+    resolveItemOnboardingCandidate(
+      onboardingId: $onboardingId
+      itemId: $itemId
+    ) {
+      __typename
+      ... on ItemOnboardingCandidateResolution {
+        item {
+          __typename
+          id
+          type
+          name
+        }
+        onboarding {
+          id
+          status
+          toFinishReason
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

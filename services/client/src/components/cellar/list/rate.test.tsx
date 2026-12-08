@@ -73,6 +73,8 @@ const bottle: Bottle = {
   type: "BEER",
   name: "Demo Ale",
   maker: null,
+  year: null,
+  makerId: null,
   style: null,
   photoUrl: null,
   photoPlaceholder: null,
@@ -220,5 +222,23 @@ describe("the list's key writes (polish § 3)", () => {
     assert.equal(shown?.rating, 2);
     assert.equal(toasts.at(-1)?.message, "Couldn't save your rating");
     assert.equal(sent.at(-1)?.vars.reviewId, "r0");
+  });
+
+  test("the tile's rating sheet: ready once your own review is read, and only that item is written (H5-27)", async () => {
+    myReview = { id: "r0", score: 2 };
+    await render([{ ...bottle, rating: 2 }]);
+    assert.equal(writes.ready, true);
+    // A bottle other than the one whose review was read writes nothing.
+    await act(async () =>
+      writes.rate({ ...bottle, key: "b2", itemId: "i2" }, 5),
+    );
+    assert.deepEqual(sent, []);
+    answers.UpdateItemReview = async () => review("r0", 4);
+    await act(async () => writes.rate({ ...bottle, rating: 2 }, 4));
+    await settle();
+    assert.deepEqual(
+      sent.map((s) => [s.op, s.vars.itemId, s.vars.reviewId]),
+      [["UpdateItemReview", "i1", "r0"]],
+    );
   });
 });

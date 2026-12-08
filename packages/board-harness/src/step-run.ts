@@ -23,9 +23,12 @@ import {
 } from "./lib.ts";
 import { parseAction } from "./manifest.ts";
 import {
+  API_MODES,
+  type ApiMode,
   CAMERA_MODES,
   type CameraMode,
   stubAiOff,
+  stubApi,
   stubCamera,
   stubGeolocationDeny,
 } from "./stubs.ts";
@@ -237,9 +240,21 @@ export async function act(
       await stubAiOff(page);
       return ctx.visit(pathOf(page));
     }
+    case "api": {
+      const mode = rest.trim();
+      if (!(API_MODES as readonly string[]).includes(mode))
+        return failWith(`names no api mode (${API_MODES.join(", ")})`);
+      await stubApi(page, mode as ApiMode);
+      return ctx.visit(pathOf(page));
+    }
+    case "network": {
+      if (rest.trim() !== "offline")
+        return failWith("names no network setting (offline)");
+      return page.context().setOffline(true);
+    }
     default:
       return failWith(
-        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, down)",
+        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, api, network, down)",
       );
   }
 }

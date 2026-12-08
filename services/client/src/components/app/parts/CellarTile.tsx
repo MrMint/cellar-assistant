@@ -9,22 +9,33 @@ export type CellarTileProps = {
   /** The name; put an `app/Link` with `overlay` here to make the tile a link. */
   name: ReactNode;
   maker?: string | null;
-  /** The style line under the maker, with its kind glyph. */
+  /** The year ("2016", "NV"), first on the meta line. */
+  year?: string | null;
+  /** The style, after the year on the meta line ("2016 · Barbera"). */
   style?: string | null;
+  /** The kind's glyph: the no-photo face draws it at 64. */
   glyph?: AppIcon;
-  /** The photo, or `plate` (a `LabelPlate`) when there is none. */
+  /** The photo, or the no-photo face when there is none. */
   photoUrl?: string | null;
   /**
    * The photo's stored placeholder (`item_image.placeholder`: a ThumbHash or
    * a legacy data URL), shown blurred while the photo loads.
    */
   photoPlaceholder?: string | null;
+  /** The no-photo face when no `glyph` is given (a `LabelPlate`). */
   plate?: ReactNode;
-  /** The owner's rating; null draws empty stars and no score. */
+  /** The rating the foot shows; null or absent draws no stars (CEL-43). */
   rating?: number | null;
+  /** Whose stars: gold for yours, `ink-2` for someone else's (Q-23). */
+  ratingTone?: "owner" | "other";
+  /**
+   * In place of the foot's stars and score: e.g. a button around them that
+   * opens the rating sheet (H5-27).
+   */
+  verdict?: ReactNode;
   /** The photo badge, e.g. "Open · 16%". */
   badge?: string | null;
-  /** A `Heart`, sitting at the right of the style line. */
+  /** A `Heart`, the last mark of the verdict foot. */
   heart?: ReactNode;
   /** Wide tile: spans two columns with the note beside the photo. */
   wide?: { note: string; date?: string };
@@ -32,48 +43,101 @@ export type CellarTileProps = {
 };
 
 /**
- * KIT § 2 "Cellar tile": a card with a 1 px edge, r8; a square photo (or the
- * no-photo plate); the name in t-head (two lines then an ellipsis), the maker
- * in t-cap; a raised foot of the owner's stars and their score, or empty
- * stars when not rated (amendments: no "Rate" in the foot, no action in the
- * foot). The wide tile spans two columns and sets the note in t-quote beside
- * the photo, the date at the foot's end. Press .97 while its link is held.
- * The owner's stars never move.
+ * KIT § 2 "Cellar tile", as Cellars-Shelves draws it (N-05, N-06, CEL-23): no
+ * outline; the photo fills the tile, 173 by 300, with the caption on its
+ * fade. A tile without a photo is the raised face with the kind's glyph at
+ * 64 (S4). The caption: the name, always two lines tall so a row of tiles
+ * ends level; the meta "year · style"; the maker; then one verdict foot of
+ * the stars, the score and the heart as its last mark. An unrated tile's
+ * foot holds just the heart (CEL-43, L3-14). Nothing sits over the caption
+ * (CEL-45). The wide tile spans two columns and sets the note in t-quote
+ * beside it. Press .97 while its link is held.
  */
 export function CellarTile({
   name,
   maker,
+  year,
   style,
   glyph: Glyph,
   photoUrl,
   photoPlaceholder,
   plate,
   rating,
+  ratingTone = "owner",
+  verdict,
   badge,
   heart,
   wide,
   className,
 }: CellarTileProps) {
   const rated = rating !== null && rating !== undefined;
-  const photo = (
-    <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-raised">
+  const photo = Boolean(photoUrl);
+  const meta = [year, style].filter(Boolean).join(" · ");
+  const quiet = photo ? "text-on-glass/80" : "text-ink-2";
+  const face = (
+    <div
+      data-slot="cellar-tile-face"
+      data-photo={photo ? "" : undefined}
+      className="relative flex aspect-[173/300] w-full flex-col justify-end overflow-hidden bg-raised"
+    >
       {photoUrl ? (
-        <Image
-          src={photoUrl}
-          alt=""
-          fill
-          sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
-          placeholder={getNextPlaceholder(photoPlaceholder)}
-          className="object-cover"
-        />
+        <>
+          <Image
+            src={photoUrl}
+            alt=""
+            fill
+            sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
+            placeholder={getNextPlaceholder(photoPlaceholder)}
+            className="object-cover"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/85 via-black/60 to-transparent"
+          />
+        </>
+      ) : Glyph !== undefined ? (
+        <span className="absolute inset-x-0 top-0 flex h-3/5 items-center justify-center">
+          <Glyph
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="size-16 text-glyph"
+          />
+        </span>
       ) : (
         plate
       )}
       {badge && (
-        <span className="t-micro tabular absolute bottom-2.5 left-2 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
+        <span className="t-micro tabular absolute top-2 left-2 z-10 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
           {badge}
         </span>
       )}
+      <div
+        className={cn(
+          "relative flex flex-col pt-2 pr-1.5 pl-3",
+          photo ? "text-on-glass" : "text-ink",
+        )}
+      >
+        <h3 className="m-0 line-clamp-2 min-h-10 break-words font-light text-lg leading-5">
+          {name}
+        </h3>
+        <span className={cn("t-cap truncate", quiet)}>{meta || " "}</span>
+        <span className={cn("t-cap truncate", quiet)}>{maker || " "}</span>
+        <div
+          data-slot="cellar-tile-foot"
+          className="flex h-11 items-center gap-2"
+        >
+          {verdict ??
+            (rated && (
+              <>
+                <Stars value={rating} tone={ratingTone} size="md" />
+                <span className="t-head tabular">{formatKitScore(rating)}</span>
+              </>
+            ))}
+          {heart !== undefined && (
+            <span className="relative z-10 -mr-1.5 ml-auto">{heart}</span>
+          )}
+        </div>
+      </div>
     </div>
   );
   return (
@@ -81,55 +145,20 @@ export function CellarTile({
       data-slot="cellar-tile"
       data-wide={wide !== undefined ? "" : undefined}
       className={cn(
-        "touch-none-select relative flex flex-col overflow-hidden rounded-md border border-edge bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 has-[a[data-slot=link]:focus-visible]:outline-2 has-[a[data-slot=link]:focus-visible]:outline-act-ink motion-reduce:has-[a[data-slot=link]:active]:scale-100",
-        wide !== undefined && "col-span-2",
+        "touch-none-select relative overflow-hidden rounded-md bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 has-[a[data-slot=link]:focus-visible]:outline-2 has-[a[data-slot=link]:focus-visible]:outline-act-ink motion-reduce:has-[a[data-slot=link]:active]:scale-100",
+        wide !== undefined && "col-span-2 grid grid-cols-2",
         className,
       )}
     >
-      {wide !== undefined ? (
-        <div className="flex">
-          <div className="w-[min(46%,180px)] shrink-0">{photo}</div>
-          <p className="t-quote m-0 min-w-0 flex-1 overflow-hidden border-rule border-l px-3.5 py-3 text-ink">
-            {wide.note}
-          </p>
-        </div>
-      ) : (
-        photo
-      )}
-      <div className="flex min-h-[69px] flex-col px-3 pt-[5px] pb-1.5">
-        <h3 className="t-head m-0 line-clamp-2 text-ink">{name}</h3>
-        <div className="flex flex-col gap-0.5">
-          {maker && <span className="t-cap truncate text-ink-2">{maker}</span>}
-          {style && (
-            <span className="mr-[26px] flex h-[17px] min-w-0 items-center gap-1.5 text-ink-2">
-              {Glyph && (
-                <Glyph
-                  aria-hidden
-                  strokeWidth={ICON_STROKE}
-                  className="size-3.5 shrink-0 text-glyph"
-                />
-              )}
-              <span className="t-cap truncate">{style}</span>
-            </span>
+      {face}
+      {wide !== undefined && (
+        <div className="flex min-w-0 flex-col justify-between gap-2 px-3.5 py-3">
+          <p className="t-quote m-0 overflow-hidden text-ink">{wide.note}</p>
+          {wide.date !== undefined && (
+            <span className="t-cap tabular text-ink-3">{wide.date}</span>
           )}
         </div>
-      </div>
-      {heart !== undefined && (
-        <div className="absolute right-0 bottom-[38px] z-10">{heart}</div>
       )}
-      <div className="mt-auto flex h-[45px] items-center gap-2 border-rule border-t bg-raised pr-2.5 pl-[11px]">
-        <Stars value={rating} size="md" />
-        {rated && (
-          <span className="t-title tabular text-ink">
-            {formatKitScore(rating)}
-          </span>
-        )}
-        {wide?.date !== undefined && (
-          <span className="t-cap tabular mr-[30px] ml-auto text-ink-3">
-            {wide.date}
-          </span>
-        )}
-      </div>
     </article>
   );
 }

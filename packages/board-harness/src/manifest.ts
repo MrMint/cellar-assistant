@@ -45,6 +45,9 @@
 //   geolocation deny       every position request fails PERMISSION_DENIED; the page reloads
 //   ai off                 the API's aiCapabilities answer every flag false (the app's AI-off
 //                          state); the page reloads
+//   api hold | api fail    every GraphQL query the browser sends waits unanswered (loading) or
+//                          answers 503 (error); the page reloads. Mutations pass (H5-19)
+//   network offline        the browser goes offline where it stands, no reload (H5-19)
 //
 // Top level, beside `steps`: `fixtureClock`, an ISO local date-time (default
 // 2026-12-02T18:00:00, the boards' day, L13). `board-shot routes` sets the `ca-fixture-now` cookie
@@ -62,7 +65,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { type BoardProps, isEnum, stateProp } from "./board-rules.ts";
-import { CAMERA_MODES, DEFAULT_FIXTURE_CLOCK } from "./stubs.ts";
+import { API_MODES, CAMERA_MODES, DEFAULT_FIXTURE_CLOCK } from "./stubs.ts";
 
 export type Viewport = "phone" | "desktop";
 export type Theme = "dark" | "light";
@@ -113,6 +116,8 @@ export const SETUP_VERBS = [
   "camera",
   "geolocation",
   "ai",
+  "api",
+  "network",
 ] as const;
 
 /** Fettle's health-only verbs: an entry using one is an error naming it (L13). */
@@ -232,6 +237,14 @@ export function setupProblem(action: unknown): string | null {
         : `setup "${action}": geolocation takes deny`;
     case "ai":
       return rest.trim() === "off" ? null : `setup "${action}": ai takes off`;
+    case "api":
+      return (API_MODES as readonly string[]).includes(rest.trim())
+        ? null
+        : `setup "${action}": api takes ${API_MODES.join(", ")}`;
+    case "network":
+      return rest.trim() === "offline"
+        ? null
+        : `setup "${action}": network takes offline`;
     default:
       return null;
   }
