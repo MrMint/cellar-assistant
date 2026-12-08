@@ -40,7 +40,7 @@ const CONTAINER_NOUN: Readonly<Record<ApiItemType, string>> = {
   SPIRIT: "bottle",
   SAKE: "bottle",
   COFFEE: "bag",
-  TEA: "tin",
+  TEA: "bag",
 };
 
 export type GlassPreset = {
@@ -138,7 +138,7 @@ export const presetFor = (
     (preset) => levelAfterPreset(type, from, preset) === to && to > 0,
   ) ?? null;
 
-/** "700 ml bottle", "100 g tin": the line under the level (Cellars-Pour). */
+/** "700 ml bottle", "100 g bag": the line under the level (Cellars-Pour). */
 export const containerLabel = (type: ApiItemType): string =>
   `${CONTAINER[type].amount}\u202f${CONTAINER[type].unit} ${CONTAINER_NOUN[type]}`;
 
@@ -284,10 +284,10 @@ export type BottleBefore = {
 };
 
 /**
- * The one `updateCellarItem` a pour ends with (a level above 0): the new
+ * The one `updateCellarItem` a pour ends with: the new
  * level, and for a sealed bottle `openAt` — the pour's time, so the bottle
- * reads as opened when it was. The last pour (0) is not this: it asks
- * "Finished?" first (N13a).
+ * reads as opened when it was. The last pour writes 0 too, and the bottle
+ * block then asks "Finished it?" in the card (FI2-7).
  */
 export const pourBottleInput = (
   before: BottleBefore,
@@ -314,13 +314,19 @@ export const NOT_YET_LEVEL = 5;
 export const notYetLevel = (before: BottleBefore): number =>
   Math.max(1, Math.min(NOT_YET_LEVEL, clampLevel(before.percentageRemaining)));
 
-/** The toast after a pour: "Poured 150 ml · 40% left", "Steeped 3 g · 97% left". */
+/**
+ * The toast after a pour: "Poured 150 ml · 40% left", "Steeped 3 g · 97%
+ * left"; the last of it is "Poured the rest" (Cellars-Pour `last-pour`).
+ */
 export const pouredMessage = (
   type: ApiItemType,
   from: number,
   to: number,
-): string =>
-  `${type === "TEA" ? "Steeped" : "Poured"} ${pourAmount(type, from, to)} · ${to}% left`;
+): string => {
+  const past = type === "TEA" ? "Steeped" : "Poured";
+  if (to === 0) return `${past} the rest`;
+  return `${past} ${pourAmount(type, from, to)} · ${to}% left`;
+};
 
 /** The primary button: "Pour 45 ml", "Steep 3 g", "Pour the last of it". */
 export const pourLabel = (

@@ -229,7 +229,7 @@ export const freshnessModel = (
     bottle.openAt !== null && bottle.emptyAt === null ? opened : sealed;
   const entry = window === opened ? openEntry : sealedEntry;
 
-  // W-20: a tin of tea is packed and best by, a bag of coffee roasted.
+  // W-20: a bag of tea is packed and best by, a bag of coffee roasted.
   const words = typeWords(item.type);
   const rows: FreshnessRow[] = [
     {

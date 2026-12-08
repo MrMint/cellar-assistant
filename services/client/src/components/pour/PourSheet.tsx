@@ -17,8 +17,6 @@ import {
   DrinkLogEntryFragment,
   LogDrinkMutation,
 } from "@/components/drink-log/queries";
-import { useFinishToast } from "@/components/item/FinishBottleDialogs";
-import { useFinishBottle } from "@/components/item/useFinishBottle";
 import { historyStepFailure } from "@/components/tier-list/history";
 import {
   RemoveItemFromTierListMutation,
@@ -50,7 +48,6 @@ import {
   levelAfterPreset,
   levelStops,
   movedEditSeq,
-  notYetLevel,
   ownPlacements,
   pourAmount,
   pourBottleInput,
@@ -74,6 +71,11 @@ export type PourBottle = {
   readonly cellarItemId: string;
   readonly openAt: string | null;
   readonly percentageRemaining: number;
+  /**
+   * Where the sheet opens: the pour (the default), or "How was it?" after
+   * the bottle block's inline Finished (Cellars-Pour `rate`).
+   */
+  readonly start?: "rate";
 };
 
 export type PourSubject = {
@@ -82,7 +84,7 @@ export type PourSubject = {
   readonly itemName: string;
 };
 
-type Step = "pour" | "finish" | "rate" | "band";
+type Step = "pour" | "rate" | "band";
 
 const mintId = (): string => crypto.randomUUID();
 
@@ -98,14 +100,18 @@ const mintId = (): string => crypto.randomUUID();
  *    then one `updateCellarItem` — the level, and `openAt` for a sealed
  *    bottle, which is how the first pour opens it. A toast offers Undo:
  *    the log deleted and the level (and the seal) put back.
- * 2. **The last pour** (level 0) does not write a level. The sheet asks
- *    "Finished it?" itself (N13a's question, with N13a's Undo toast after):
- *    Finished empties the bottle; Not yet leaves a drop.
+ * 2. **The last pour** (level 0) writes 0% and closes, with Undo; the
+ *    bottle block then asks "Finished it?" in the card (Cellars-Pour
+ *    `last-pour`, FI2-7). Its Finished opens this sheet on step 3
+ *    (`bottle.start`).
  * 3. **Rate** — the review (one per item, D5), not this log: the N30
  *    `RatingInput`, prefilled with your rating if you have one.
  * 4. **A band from that rating** (`bandForScore`, X23's rule) for each of
  *    your tier lists the item is on: "Move to Outstanding" in one tap,
  *    with Undo through the list's own history.
+ *
+ * A failed write says "The level didn't save." under the presets and the
+ * primary turns into Try again (`pour-error`, FI2-20).
  *
  * Retrying after a failure is safe: the log's id is minted once per opening,
  * so a second "Pour" is the same log (§8.4) and then the level it missed.
@@ -125,11 +131,7 @@ export function PourSheet({
   onChanged?: () => void;
 }) {
   const type = subject.itemType;
-  const finish = useFinishBottle({
-    cellarId: bottle.cellarId,
-    cellarItemId: bottle.cellarItemId,
-  });
-  useFinishToast(finish);
+  const startStep: Step = bottle.start ?? "pour";
 
   // What the bottle was when the sheet opened: what the level starts from
   // and what Undo puts back.
@@ -138,10 +140,9 @@ export function PourSheet({
     openAt: bottle.openAt,
   });
   const from = before.percentageRemaining;
-  const [step, setStep] = useState<Step>("pour");
+  const [step, setStep] = useState<Step>(startStep);
   const [level, setLevel] = useState(() => defaultPour(type, from));
   const [logId, setLogId] = useState(mintId);
-  const [pouredAt, setPouredAt] = useState<string | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -154,14 +155,13 @@ export function PourSheet({
         openAt: bottle.openAt,
       };
       setBefore(snapshot);
-      setStep("pour");
+      setStep(startStep);
       setLevel(defaultPour(type, snapshot.percentageRemaining));
       setLogId(mintId());
-      setPouredAt(null);
       setError(null);
     }
     wasOpen.current = open;
-  }, [open, bottle.percentageRemaining, bottle.openAt, type]);
+  }, [open, bottle.percentageRemaining, bottle.openAt, type, startStep]);
   const [, logDrink] = useMutation(LogDrinkMutation);
   const [, deleteDrinkLog] = useMutation(DeleteDrinkLogMutation);
   const [, updateItem] = useMutation(UpdateCellarItemMutation);
@@ -231,15 +231,9 @@ export function PourSheet({
     }
     const at = readFragment(DrinkLogEntryFragment, logged.data.entry)
       .createdAt as string;
-    setPouredAt(at);
 
-    if (level === 0) {
-      // The last of it: a question, not a write (N13a).
-      setBusy(false);
-      setStep("finish");
-      onChanged?.();
-      return;
-    }
+    // The last of it writes 0% too: the bottle block then asks "Finished
+    // it?" in the card (FI2-7), never this sheet.
     const saved = await setBottle(pourBottleInput(before, level, at));
     setBusy(false);
     if (!saved.ok) {
@@ -259,38 +253,6 @@ export function PourSheet({
     });
   };
 
-  const notYet = async () => {
-    setBusy(true);
-    setError(null);
-    const saved = await setBottle(
-      pourBottleInput(
-        before,
-        notYetLevel(before),
-        pouredAt ?? new Date().toISOString(),
-      ),
-    );
-    setBusy(false);
-    if (!saved.ok) {
-      setError(saved.error);
-      return;
-    }
-    onOpenChange(false);
-    onChanged?.();
-    const id = logId;
-    const snapshot = before;
-    notify("Poured · a drop left", {
-      tone: "success",
-      undo: () => void undoPour(id, snapshot),
-    });
-  };
-
-  // "Finished" → once the bottle is empty, on to the rating.
-  const finishPhase = finish.state.phase;
-  const finishError = finish.state.phase === "idle" ? finish.state.error : null;
-  useEffect(() => {
-    if (step === "finish" && finishPhase === "finished") setStep("rate");
-  }, [step, finishPhase]);
-
   // After the last pour: your rating and the lists it is on.
   const [followUp, refetchFollowUp] = useQuery({
     query: PourFollowUpQuery,
@@ -307,8 +269,7 @@ export function PourSheet({
   ).filter((placement) => isBand(placement.band));
 
   const verb = pourVerb(type);
-  const title =
-    step === "pour" ? verb : step === "finish" ? "Finished it?" : "How was it?";
+  const title = step === "pour" ? verb : "How was it?";
 
   const moveLevel = (next: number) => {
     if (crossesStop(level, next, levelStops(type, from))) feedback("detent");
@@ -321,16 +282,9 @@ export function PourSheet({
         open={open && step !== "band"}
         onOpenChange={(next) => {
           if (busy) return;
-          // Closing on "Finished?" is "Not yet": the drink is already logged,
-          // and the bottle must not keep reading as if it had not been
-          // poured. Not yet leaves a drop, closes the sheet and offers Undo.
-          if (!next && step === "finish" && finishPhase === "idle") {
-            void notYet();
-            return;
-          }
           onOpenChange(next);
         }}
-        dismissible={!busy && finishPhase !== "finishing"}
+        dismissible={!busy}
         title={title}
         description={
           step === "rate"
@@ -353,33 +307,10 @@ export function PourSheet({
                 ? verb === "Steep"
                   ? "Steeping"
                   : "Pouring"
-                : error !== null && pouredAt !== null
+                : error !== null
                   ? "Try again"
                   : pourLabel(type, from, level)}
             </Button>
-          ) : step === "finish" ? (
-            <div className="grid w-full grid-cols-2 gap-3">
-              <Button
-                variant="outline"
-                disabled={busy || finishPhase === "finishing"}
-                onClick={() => void notYet()}
-              >
-                Not yet
-              </Button>
-              <Button
-                disabled={busy || finishPhase === "finishing"}
-                aria-busy={finishPhase === "finishing" || undefined}
-                onClick={() =>
-                  finish.finishNow({
-                    percentageRemaining: before.percentageRemaining,
-                    openAt: before.openAt,
-                  })
-                }
-              >
-                {finishPhase === "finishing" && <Spinner aria-hidden />}
-                Finished
-              </Button>
-            </div>
           ) : null
         }
       >
@@ -408,34 +339,16 @@ export function PourSheet({
               onPick={setLevel}
             />
 
-            {error !== null &&
-              (pouredAt !== null ? (
-                <p
-                  role="alert"
-                  className="t-cap m-0 flex items-center gap-1.5 text-danger"
-                  data-slot="pour-level-error"
-                >
-                  <ErrorIcon aria-hidden className="size-4 shrink-0" />
-                  Logged, but the level didn’t save.
-                </p>
-              ) : (
-                <ApiError error={error} />
-              ))}
-          </div>
-        )}
-
-        {open && step === "finish" && (
-          <div className="flex flex-col gap-3 pb-2">
-            <p className="t-body m-0 text-ink-2">
-              Finish the bottle? It leaves the cellar. Your log keeps every
-              glass.
-            </p>
-            {finishError !== null && (
-              <p role="alert" className="t-cap m-0 text-danger">
-                {finishError}
+            {error !== null && (
+              <p
+                role="alert"
+                className="t-cap m-0 flex items-center gap-1.5 text-danger"
+                data-slot="pour-level-error"
+              >
+                <ErrorIcon aria-hidden className="size-4 shrink-0" />
+                The level didn’t save.
               </p>
             )}
-            {error !== null && <ApiError error={error} />}
           </div>
         )}
 
@@ -536,7 +449,7 @@ function GlassPresets({
             }}
             className={cn(
               "flex min-h-11 items-center justify-between gap-3 rounded-md border px-4 text-left outline-none transition-transform active:scale-[.97] focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              on ? "border-edge-2 bg-sel text-ink" : "border-edge text-ink-2",
+              on ? "border-edge-2 bg-sel text-ink" : "border-edge-2 text-ink-2",
             )}
           >
             <span className="t-head min-w-0 truncate">{row.label}</span>
