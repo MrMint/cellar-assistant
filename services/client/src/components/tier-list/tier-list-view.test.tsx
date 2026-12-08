@@ -87,8 +87,14 @@ describe("TierListViewPage title morph (H-7)", () => {
       html,
       /<span data-morph="\(self\)"><h1\b[^>]*>Best Bars<\/h1><\/span>/,
     );
-    // W-10: a pushed page has Back, as every other one does.
-    assert.match(html, /aria-label="Back"/);
+    // W-10: a pushed page has Back, as every other one does, named for
+    // where it goes (H5-32 / H5-64, F-88).
+    assert.match(html, /aria-label="Back to Lists"/);
+    // FI3-20a: the title sits in the bar's row, beside the chevron.
+    assert.match(
+      html,
+      /<header data-slot="app-bar"[^>]*><div[^>]*>(?:(?!<\/header>).)*aria-label="Back to Lists"(?:(?!<\/header>).)*<h1\b/s,
+    );
     assert.equal(html.match(/<h1\b/g)?.length, 1, "one h1: the list's name");
   });
 });

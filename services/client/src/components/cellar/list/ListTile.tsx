@@ -15,6 +15,7 @@ import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
 import { CellarTile } from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
+import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { feedback } from "@/lib/feedback";
@@ -88,6 +89,21 @@ export const ShelfHrefContext = createContext<(href: string) => string>(
 );
 
 /**
+ * F-126 (FR-10, Q-23): set on a friend's shelf. Its tiles and rows show the
+ * owner's rating (`ownerRating`) in the read-only `other` tone, named for
+ * the owner; a tap on it never opens the rate sheet, so it never writes the
+ * viewer's rating (the viewer rates from the item page). Null on a shelf
+ * you can edit.
+ */
+export const ShelfVisitorContext = createContext<{
+  ownerName: string | null;
+} | null>(null);
+
+/** "Sam's rating 4.5 stars", or "Owner's rating …" without a name. */
+const ownerRatingLabel = (ownerName: string | null, score: number): string =>
+  `${ownerName ?? "Owner"}'s rating ${formatKitScore(score)} stars`;
+
+/**
  * A tile of the cellar list (Cellars-Shelves `shelf`; CEL-23): the kit's
  * `CellarTile` with the name as the page link over the whole tile
  * (A11Y-15), "year · style" then the maker, the open badge, ×N for
@@ -107,7 +123,9 @@ export function ListTile({
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const overlay = useContext(ListOverlayContext);
   const shelfHref = useContext(ShelfHrefContext);
+  const visitor = useContext(ShelfVisitorContext);
   const [rating, setRating] = useState(false);
+  const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
   const itemId = bottle.itemId;
   const recordFavourite = useCallback(
     (favorited: boolean) => {
@@ -164,7 +182,19 @@ export function ListTile({
         photoPlaceholder={bottle.photoPlaceholder}
         badge={badge ?? openBadge(bottle)}
         verdict={
-          overlay === null || bottle.rating === null ? undefined : (
+          visitor !== null ? (
+            shown === null ? undefined : (
+              <span
+                role="img"
+                aria-label={ownerRatingLabel(visitor.ownerName, shown)}
+                data-slot="cellar-tile-owner-rating"
+                className="flex min-w-0 items-center gap-1.5"
+              >
+                <Stars value={shown} tone="other" size="sm" />
+                <span className="t-head tabular">{formatKitScore(shown)}</span>
+              </span>
+            )
+          ) : overlay === null || bottle.rating === null ? undefined : (
             <RateButton
               bottle={bottle}
               onRate={() => {
@@ -174,7 +204,8 @@ export function ListTile({
             />
           )
         }
-        rating={bottle.rating}
+        rating={shown}
+        ratingTone={visitor === null ? "owner" : "other"}
         heart={
           <Heart
             on={favourite.on}
@@ -199,7 +230,7 @@ export function ListTile({
           ×{bottle.count}
         </span>
       )}
-      {overlay !== null && rating && (
+      {overlay !== null && visitor === null && rating && (
         <RateSheet bottle={bottle} open={rating} onOpenChange={setRating} />
       )}
     </div>
@@ -225,9 +256,9 @@ function RateButton({
       data-slot="cellar-tile-rate"
       aria-label={`Your rating ${score}, change it`}
       onClick={onRate}
-      className="relative z-10 -ml-1.5 flex h-11 items-center gap-2 rounded-md px-1.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+      className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
     >
-      <Stars value={bottle.rating} size="md" />
+      <Stars value={bottle.rating} size="sm" />
       <span className="t-head tabular">{score}</span>
     </button>
   );
@@ -273,37 +304,23 @@ function RateChoices({
     bottle,
     overlay ?? { set: () => 0, settle: () => {}, drop: () => {} },
   );
-  const current = Math.round(bottle.rating ?? 0);
+  // F-128 (FR-9): the one rating scale, half stars 0.5 to 5, showing the
+  // true current value (never rounded), as the item page's Check in sheet.
   return (
     <div
-      role="radiogroup"
-      aria-label="Your rating"
       aria-busy={!writes.ready}
       data-slot="cellar-rate-choices"
-      className="flex justify-center gap-1 py-4"
+      className="flex justify-center py-4"
     >
-      {[1, 2, 3, 4, 5].map((score) => (
-        // biome-ignore lint/a11y/useSemanticElements: star buttons, one tap each.
-        <button
-          key={score}
-          type="button"
-          role="radio"
-          aria-checked={current === score}
-          aria-label={score === 1 ? "1 star" : `${score} stars`}
-          disabled={!writes.ready}
-          onClick={() => {
-            writes.rate(bottle, score);
-            onDone();
-          }}
-          className="flex size-12 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-act-ink disabled:opacity-40"
-        >
-          <StarGlyph
-            fraction={score <= current ? 1 : 0}
-            fillClass="text-gold"
-            className="size-9"
-          />
-        </button>
-      ))}
+      <RatingInput
+        value={bottle.rating}
+        label="Your rating"
+        disabled={!writes.ready}
+        onChange={(score) => {
+          writes.rate(bottle, score);
+          onDone();
+        }}
+      />
     </div>
   );
 }
@@ -317,6 +334,9 @@ function RateChoices({
 export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const shelfHref = useContext(ShelfHrefContext);
+  const visitor = useContext(ShelfVisitorContext);
+  // F-126: a friend's shelf leads with the owner's rating, in ink-2.
+  const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
   const line = [openBadge(bottle), bottle.year, bottle.style, bottle.maker]
     .filter(Boolean)
     .join(" · ");
@@ -362,18 +382,22 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
           {bottle.name}
         </Link>
         <span className="t-cap flex min-w-0 items-center gap-1 text-ink-2">
-          {bottle.rating !== null && (
+          {shown !== null && (
             <span
               data-slot="cellar-row-rating"
               className="inline-flex shrink-0 items-center gap-0.5 text-ink"
             >
-              <span className="tabular">{formatKitScore(bottle.rating)}</span>
+              <span className="tabular">{formatKitScore(shown)}</span>
               <StarGlyph
                 fraction={1}
-                fillClass="text-gold"
+                fillClass={visitor === null ? "text-gold" : "text-ink-2"}
                 className="size-3.5"
               />
-              <span className="sr-only">your rating</span>
+              <span className="sr-only">
+                {visitor === null
+                  ? "your rating"
+                  : `${visitor.ownerName ?? "Owner"}'s rating`}
+              </span>
               {line !== "" && (
                 <span aria-hidden className="text-ink-2">
                   {" "}

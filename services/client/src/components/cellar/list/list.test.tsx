@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Client, Provider } from "urql";
 import { stripStyleBlocks, textOf } from "@/test-support/markup";
 import { DRAFTS } from "../../../../../actors/scripts/demo-seed-data";
+import { LIST_GRID_CLASS } from "./list-grid";
 
 mock.module("next/image", () => ({
   default: (props: { alt: string }) => (
@@ -31,7 +32,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { CellarList } = await import("./CellarList");
+const { AddedToday, CellarList } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -150,6 +151,27 @@ describe("the cellar list", () => {
     assert.doesNotMatch(html, />Edit</);
   });
 
+  test("a friend's shelf shows the owner's rating, read-only (F-126, FR-10)", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          canEdit: false,
+          ownerName: "Sam",
+          // The viewer rated the amber 4; Sam rated it 3.5.
+          bottles: bottles.map((b) =>
+            b.name === "Copper Kettle Amber" ? { ...b, ownerRating: 3.5 } : b,
+          ),
+        })}
+      />,
+    );
+    assert.match(html, /aria-label="Sam&#x27;s rating 3\.5 stars"/);
+    assert.doesNotMatch(html, /data-slot="cellar-tile-rate"/);
+    assert.doesNotMatch(html, /Your rating 4\.0/);
+    // Your own shelf keeps your stars and the sheet behind them.
+    const own = render(<CellarList {...props()} />);
+    assert.match(own, /aria-label="Your rating 4\.0, change it"/);
+  });
+
   test("an empty cellar: the frame alone, no count, search or strip (CEL-38)", () => {
     const html = render(
       <CellarList
@@ -199,12 +221,21 @@ describe("the cellar list", () => {
       ),
     ].map((m) => m[1]);
     assert.deepEqual(headers, ["Demo Brewing", "Others"]);
-    // CEL-28: the maker's head is a door to its page, and folds.
+    // CEL-28: the maker's head is a door to its page; F-129 (FI2-5): its
+    // control is the board's up-and-down "Jump to a maker", not a fold.
     assert.match(
       html,
       /href="\/makers\/m1"[^>]*data-slot="cellar-section-door"|data-slot="cellar-section-door"[^>]*href="\/makers\/m1"/,
     );
-    assert.match(html, /aria-expanded="true" aria-label="Hide Demo Brewing"/);
+    assert.match(
+      html,
+      /aria-label="Jump to a maker" data-slot="cellar-section-jump"[\s\S]*?<path d="M8 9\.5l4-4 4 4M8 14\.5l4 4 4-4"/,
+    );
+    assert.doesNotMatch(html, /aria-expanded="true" aria-label="Hide /);
+    // F-129: a group's tiles are standard tiles, two to a row; the note
+    // tile (A to Z's wide tile) does not stand in a group.
+    assert.doesNotMatch(html, /data-wide=""|Bright, then dusty/);
+    assert.equal([...html.matchAll(/col-span-2/g)].length, 0);
     // CEL-30: Others draws no average (its one bottle is unrated anyway;
     // the Demo Brewing average of 4.0 is the only one).
     assert.equal([...html.matchAll(/your average/g)].length, 1);
@@ -285,5 +316,25 @@ describe("the cellar list", () => {
       /Copper Kettle Amber\s*4\.0\s*your rating\s*·\s*Amber · Demo Brewing/,
     );
     assert.doesNotMatch(html, /data-slot="cellar-list-row"[^>]*border/);
+  });
+});
+
+describe("Added today (F-130, W2-13)", () => {
+  test("its tiles are a grid column wide, so the rail's edge meets the grid's", () => {
+    const html = render(
+      <AddedToday bottles={bottles.slice(0, 2)} onPeek={() => {}} />,
+    );
+    const tiles = [
+      ...html.matchAll(/data-slot="cellar-added-today-tile" class="([^"]*)"/g),
+    ].map((m) => m[1] ?? "");
+    assert.equal(tiles.length, 2);
+    // LIST_GRID_CLASS: two columns 16 apart, so a column is half less 8,
+    // and the rail keeps the same 16 between tiles.
+    assert.match(LIST_GRID_CLASS, /grid-cols-2 gap-4/);
+    for (const cls of tiles) {
+      assert.match(cls, /(^| )w-\[calc\(50%-0\.5rem\)\]( |$)/);
+      assert.doesNotMatch(cls, /(^| )w-40( |$)/);
+    }
+    assert.match(html, /class="-mx-4 flex snap-x gap-4 /);
   });
 });

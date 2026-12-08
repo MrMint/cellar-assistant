@@ -26,6 +26,9 @@ const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, createRequest, ssrExchange } = await import("urql");
 const { YourLog } = await import("./YourLog");
+const { ItemFriendsCheckInsQuery } = await import(
+  "@/components/item/fragments"
+);
 const { ItemDrinkLogQuery } = await import("./queries");
 const { useOverlayLayer, resetLayers } = await import(
   "@/components/app/overlays/layers"
@@ -72,18 +75,60 @@ const entry = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const answering = (nodes: unknown[]) => {
+/** F-119: the Friends' check-ins read — friends, who you are, every entry. */
+type FriendsAnswer = { friendIds: string[]; nodes: unknown[] };
+
+const answering = (nodes: unknown[], friends?: FriendsAnswer) => {
   const { key } = createRequest(ItemDrinkLogQuery, {
     type: "WINE",
     itemId: "w1",
     first: 20,
   });
+  const friendsKey = createRequest(ItemFriendsCheckInsQuery, {
+    type: "WINE",
+    itemId: "w1",
+  }).key;
+  const friendsState =
+    friends === undefined
+      ? {}
+      : {
+          [friendsKey]: {
+            data: JSON.stringify({
+              me: { __typename: "UserProfile", id: "u1" },
+              myFriends: {
+                __typename: "FriendConnection",
+                edges: friends.friendIds.map((id) => ({
+                  __typename: "FriendEdge",
+                  node: {
+                    __typename: "Friend",
+                    user: { __typename: "UserProfile", id },
+                  },
+                })),
+              },
+              item: {
+                __typename: "QueryItemSuccess",
+                data: {
+                  __typename: "Wine",
+                  id: "w1",
+                  checkIns: {
+                    __typename: "ItemCheckInConnection",
+                    edges: friends.nodes.map((node) => ({
+                      __typename: "ItemCheckInEdge",
+                      node,
+                    })),
+                  },
+                },
+              },
+            }),
+          },
+        };
   return new Client({
     url: "http://test.invalid/graphql",
     exchanges: [
       ssrExchange({
         isClient: true,
         initialState: {
+          ...friendsState,
           [key]: {
             data: JSON.stringify({
               item: {
@@ -123,10 +168,10 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-const mount = async (nodes: unknown[]) => {
+const mount = async (nodes: unknown[], friends?: FriendsAnswer) => {
   await act(async () =>
     root.render(
-      <Provider value={answering(nodes)}>
+      <Provider value={answering(nodes, friends)}>
         <YourLog
           subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo" }}
         />
@@ -183,22 +228,36 @@ describe("YourLog", () => {
     );
   });
 
-  test("a score with no note reads Rated; nothing scored reads Checked in (A13)", async () => {
+  test("a score with nothing else said reads Rated; nothing scored reads Checked in (A13)", async () => {
+    const bare = {
+      note: null,
+      tags: [],
+      companionIds: [],
+      companions: { __typename: "UserProfileConnection", edges: [] },
+      place: null,
+    };
     await mount([
-      entry({
-        id: "a",
-        note: null,
-        companionIds: [],
-        companions: { __typename: "UserProfileConnection", edges: [] },
-        place: null,
-      }),
+      entry({ id: "a", ...bare }),
       entry({ id: "b", score: null, note: null }),
+      // Cellars-Pour `your-log`: a place (or company, tags, a photo) is
+      // something said, so the row is its stars, not "Rated".
+      entry({
+        id: "c",
+        ...bare,
+        place: {
+          __typename: "Place",
+          id: "p1",
+          name: "corner",
+          displayName: "The Corner Bar",
+        },
+      }),
     ]);
     const rows = [
       ...container.querySelectorAll('[data-slot="drink-log-entry"]'),
     ].map((row) => row.textContent ?? "");
     assert.match(rows[0] ?? "", /^Rated.*4\.5/);
     assert.match(rows[1] ?? "", /^Checked in/);
+    assert.doesNotMatch(rows[2] ?? "", /Rated/);
   });
 
   test("the latest three, then All n check-ins (ITM-56)", async () => {
@@ -277,6 +336,82 @@ function TwoSheets({ a, b }: { a: boolean; b: boolean }) {
   useOverlayLayer(b, () => {});
   return null;
 }
+
+describe("Friends' check-ins (F-119, O-8)", () => {
+  const friendEntry = (id: string, userId: string, name: string, over = {}) =>
+    entry({
+      id,
+      isMine: false,
+      canRemove: false,
+      userId,
+      createdById: userId,
+      user: {
+        __typename: "UserProfile",
+        id: userId,
+        displayName: name,
+        avatarUrl: null,
+      },
+      companionIds: [],
+      companions: { __typename: "UserProfileConnection", edges: [] },
+      note: null,
+      place: null,
+      ...over,
+    });
+
+  test("one collapsed row under Your log; it opens to friends' entries only", async () => {
+    await mount([entry({ id: "mine" })], {
+      friendIds: ["u-ana", "u-ben"],
+      nodes: [
+        friendEntry("f1", "u-ana", "Ana Ruiz", {
+          score: 4,
+          companionIds: ["u1"],
+          place: {
+            __typename: "Place",
+            id: "p2",
+            name: "shop",
+            displayName: "Bottle Shop",
+          },
+        }),
+        entry({ id: "mine-too" }),
+        // A stranger's entry, seen only through a cellar: never listed.
+        friendEntry("s1", "u-zed", "Zed Stranger", { fromCellar: true }),
+        friendEntry("f2", "u-ben", "Ben", { score: null }),
+      ],
+    });
+    const log = container.querySelector('[data-slot="your-log"]');
+    const row = log?.querySelector('[data-slot="friends-log"] button');
+    assert.ok(row, "no Friends' check-ins row in Your log");
+    assert.equal(row.getAttribute("aria-expanded"), "false");
+    assert.equal(
+      row.getAttribute("aria-label"),
+      "Friends’ check-ins: Ana Ruiz, Ben, 2 check-ins",
+    );
+    assert.match(row.textContent ?? "", /Friends’ check-ins/);
+    assert.doesNotMatch(container.textContent ?? "", /Zed/);
+    await act(async () => (row as HTMLButtonElement).click());
+    assert.equal(row.getAttribute("aria-expanded"), "true");
+    const rows = [
+      ...container.querySelectorAll('[data-slot="friends-log"] li'),
+    ].map((li) => li.textContent ?? "");
+    assert.equal(rows.length, 2);
+    assert.match(rows[0] ?? "", /Ana Ruiz★ 4\.0.*with you · Bottle Shop/);
+    assert.match(rows[1] ?? "", /^BBen/);
+    assert.doesNotMatch(rows[1] ?? "", /★/);
+    // The friend's stars are ink-2, never the owner's gold.
+    assert.equal(
+      container.querySelector('[data-slot="friends-log"] [data-tone="owner"]'),
+      null,
+    );
+  });
+
+  test("no friend has checked in: no row", async () => {
+    await mount([entry({ id: "mine" })], {
+      friendIds: ["u-ana"],
+      nodes: [entry({ id: "mine" })],
+    });
+    assert.equal(container.querySelector('[data-slot="friends-log"]'), null);
+  });
+});
 
 describe("sheet history (F-167)", () => {
   test("⋯ → Edit → Cancel leaves no dead entry: Back then leaves the page", async () => {

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback } from "react";
 import { useClient, useMutation } from "urql";
+import { TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { UploadRejectedError, uploadFile } from "@/lib/api/files";
 import { readFragment } from "@/lib/api/graphql";
@@ -14,14 +15,35 @@ import { ItemImage } from "./ItemImage";
 interface ItemImageWithCaptureClientProps {
   url?: string | null;
   placeholder?: string | null;
-  /** The bottle's LabelPlate, for a bottle with no photo. */
-  fallback: ReactNode;
+  /**
+   * What shows with no photo, or one that failed to load. `null` (or none):
+   * the board's no-photo plate, the type's glyph over "Add photo" (W2-4).
+   */
+  fallback?: ReactNode;
   itemId: string;
   itemType: ApiItemType;
   cellarId: string;
   cellarItemId: string;
   /** Passed to `ItemImage`: the tile's shape. */
   className?: string;
+}
+
+/**
+ * The no-photo plate for your own bottle (Cellars-Bottles page top): the
+ * type's glyph over "Add photo". It fills whatever tile it is in, so a hero
+ * whose photo failed to load (W2-4) draws the same plate as one with none,
+ * and the tap that opens the camera is the one the words promise.
+ */
+export function AddPhotoPlate({ type }: { type: ApiItemType }) {
+  return (
+    <span
+      data-slot="add-photo-plate"
+      className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised"
+    >
+      <TypeGlyph type={type} className="size-7 text-glyph" />
+      <span className="t-micro text-act-ink">Add photo</span>
+    </span>
+  );
 }
 
 /**
@@ -101,7 +123,7 @@ export function ItemImageWithCaptureClient({
     <ItemImage
       url={url}
       placeholder={placeholder}
-      fallback={fallback}
+      fallback={fallback ?? <AddPhotoPlate type={itemType} />}
       onCaptureImage={handleCaptureImage}
       className={className}
     />

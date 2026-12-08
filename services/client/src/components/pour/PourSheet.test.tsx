@@ -324,6 +324,7 @@ const ops = (name: string) => sent.filter((s) => s.operationName === name);
 
 let closes = 0;
 const sheet = (bottle: {
+  start?: "rate";
   percentageRemaining: number;
   openAt: string | null;
 }) => (
@@ -442,7 +443,7 @@ describe("PourSheet", () => {
     });
   });
 
-  test("the last pour asks Finished? instead of writing a level; Not yet leaves a drop", async () => {
+  test("the last pour writes 0% and closes with Undo; Finished it? is the card's, not the sheet's (FI2-7)", async () => {
     await render(
       sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
     );
@@ -452,41 +453,24 @@ describe("PourSheet", () => {
     await click(button("Pour the last of it"));
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.equal(ops("UpdateCellarItem").length, 0, "no level yet");
-    assert.match(document.body.textContent ?? "", /Finished it\?/);
-    assert.ok(button("Finished"));
-
-    await click(button("Not yet"));
-    await flush(50);
-    assert.deepEqual(ops("UpdateCellarItem")[0]?.variables.input, {
-      percentageRemaining: 5,
-    });
-  });
-
-  test("closing on Finished? is Not yet: the poured bottle keeps a drop, with Undo", async () => {
-    await render(
-      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
-    );
-    await flush(20);
-    await click(button("Pour the last of it"));
-    await flush(50);
-    assert.match(document.body.textContent ?? "", /Finished it\?/);
-    assert.equal(closes, 0);
-
-    await act(async () => {
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
-    await flush(50);
     assert.deepEqual(
-      ops("UpdateCellarItem")[0]?.variables.input,
-      { percentageRemaining: 5 },
-      "the level is written as Not yet would write it",
+      ops("UpdateCellarItem")[0]?.variables,
+      { cellarId: "c1", cellarItemId: "b1", input: { percentageRemaining: 0 } },
+      "this bottle's level, at 0, so the card behind is not stale",
     );
-    assert.equal(ops("EmptyCellarItem").length, 0, "never finished silently");
-    assert.ok(closes > 0, "and the sheet closes");
-    assert.match(document.body.textContent ?? "", /a drop left/);
+    assert.equal(ops("EmptyCellarItem").length, 0, "never finished here");
+    assert.doesNotMatch(document.body.textContent ?? "", /Finished it\?/);
+    assert.equal(button("Not yet"), undefined);
+    assert.ok(closes > 0, "the sheet closes");
+    assert.ok(changes > 0, "the page is re-read");
+    assert.match(document.body.textContent ?? "", /Poured the rest/);
+
+    await click(button("Undo"));
+    await flush(50);
+    assert.equal(ops("DeleteDrinkLog").length, 1);
+    assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
+      percentageRemaining: 15,
+    });
   });
 
   test("a bottle at 0% that was never finished pours the last of it", async () => {
@@ -499,7 +483,77 @@ describe("PourSheet", () => {
     await click(pour);
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.match(document.body.textContent ?? "", /Finished it\?/);
+    assert.deepEqual(ops("UpdateCellarItem")[0]?.variables.input, {
+      percentageRemaining: 0,
+    });
+  });
+
+  test("a failed level says so inline and the primary becomes Try again (FI2-20)", async () => {
+    override = { UpdateCellarItem: { errors: [{ message: "offline" }] } };
+    await render(
+      sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    const line = document.querySelector('[data-slot="pour-level-error"]');
+    assert.equal(line?.textContent?.trim(), "The level didn’t save.");
+    assert.equal(line?.getAttribute("role"), "alert");
+    assert.ok(button("Try again"), "the primary is Try again");
+    assert.equal(button("Pour 150 ml"), undefined);
+    assert.equal(closes, 0);
+
+    // Try again is the same log (its id), then the level.
+    override = {};
+    await click(button("Try again"));
+    await flush(50);
+    const logs = ops("LogDrink");
+    assert.equal(logs.length, 2);
+    assert.equal(logs[0]?.variables.id, logs[1]?.variables.id);
+    assert.ok(closes > 0);
+  });
+
+  test("a failed log says the same line, never a boxed server error (FI2-20)", async () => {
+    override = { LogDrink: { errors: [{ message: "offline" }] } };
+    await render(
+      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    await click(button("Pour the last of it"));
+    await flush(50);
+    assert.match(document.body.textContent ?? "", /The level didn’t save\./);
+    assert.doesNotMatch(document.body.textContent ?? "", /offline/);
+    assert.ok(button("Try again"));
+    assert.equal(ops("UpdateCellarItem").length, 0);
+  });
+
+  test("the slider is the board's: ink fill and a white ringed thumb, no type hue (FI2-26)", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    const level = document.querySelector('[data-slot="pour-level"]');
+    const markup = level?.outerHTML ?? "";
+    assert.match(markup, /\bbg-ink-2\b/, "ink fill");
+    assert.doesNotMatch(markup, /bg-type-/);
+    assert.match(slider().className, /\bbg-on-glass\b/);
+    assert.match(slider().className, /0_0_0_1px/, "ringed");
+    assert.doesNotMatch(slider().className, /\bbg-ink\b/);
+  });
+
+  test("unselected amount rows keep a 3:1 outline (W2-5)", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>("[data-preset]"),
+    ].filter((row) => row.getAttribute("aria-checked") === "false");
+    assert.ok(rows.length >= 2);
+    for (const row of rows) {
+      assert.ok(row.classList.contains("border-edge-2"), row.textContent ?? "");
+      assert.equal(row.classList.contains("border-edge"), false);
+    }
   });
 
   test("the Pour sheet asks no who and no when: those are Check in's (RA-14, ITM-57)", async () => {
@@ -524,22 +578,18 @@ describe("PourSheet", () => {
     assert.equal("drankAt" in input, false);
   });
 
-  test("Finished, then rate — the review — then the band sheet on your own lists", async () => {
+  test("opened on rate (the card's Finished): the review, then the band sheet on your own lists", async () => {
     await render(
-      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+      sheet({
+        start: "rate",
+        percentageRemaining: 0,
+        openAt: "2026-10-01T00:00:00Z",
+      }),
     );
-    await flush(20);
-    await click(button("Pour the last of it"));
-    await flush(50);
-    await click(button("Finished"));
     await flush(80);
-    assert.deepEqual(ops("EmptyCellarItem")[0]?.variables, {
-      cellarId: "c1",
-      cellarItemId: "b1",
-    });
-    // N13a's toast, with its Undo.
-    assert.match(document.body.textContent ?? "", /Finished\. Moved out/);
     assert.match(document.body.textContent ?? "", /How was it\?/);
+    assert.equal(ops("LogDrink").length, 0, "rating logs nothing");
+    assert.equal(ops("EmptyCellarItem").length, 0, "the card finished it");
 
     const five = document.querySelector<HTMLInputElement>(
       'input[type="radio"][value="5"]',
@@ -730,15 +780,15 @@ const currentBand = () =>
     '[data-slot="band-sheet"] [role="radio"][aria-checked="true"]',
   );
 
-/** Pour the last of it, finish, rate 5: the band step opens. */
+/** Opened on rate (the card's Finished), rate 5: the band step opens. */
 const toBandStep = async () => {
   await render(
-    sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+    sheet({
+      start: "rate",
+      percentageRemaining: 0,
+      openAt: "2026-10-01T00:00:00Z",
+    }),
   );
-  await flush(20);
-  await click(button("Pour the last of it"));
-  await flush(50);
-  await click(button("Finished"));
   await flush(80);
   await click(
     document.querySelector<HTMLInputElement>('input[type="radio"][value="5"]'),

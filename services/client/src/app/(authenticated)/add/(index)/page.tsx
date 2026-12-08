@@ -8,6 +8,7 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
+import { BACK_LABEL_PARAM, wantsBackLabel } from "@/lib/capture/back-label";
 import { CAPTURE_MODES, type CaptureMode } from "@/lib/capture/capture-prefs";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { photoTokenFrom } from "@/lib/capture/photo-handoff";
@@ -20,7 +21,8 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * are an entry's explicit asks; `?draft=` reopens a bottle's read left
  * running in the background; `?photo=` carries in a photo taken elsewhere
  * (photo search's fallback, a label read that said "menu"); `?place=` is
- * where ＋ was pressed (the "At <place>" chip).
+ * where ＋ was pressed (the "At <place>" chip); `?back=1` beside `?draft=`
+ * opens that draft's back-label camera (H5-5, To finish's `Back label`).
  */
 const one = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -78,6 +80,7 @@ export default async function AddPage({
       // A failed read's stored label (To finish's `Try again`); the server
       // reads only a file the viewer may use.
       retryFileId={draftIdFrom(one(params.retry))}
+      openBackLabel={wantsBackLabel(params[BACK_LABEL_PARAM])}
     />
   );
 }

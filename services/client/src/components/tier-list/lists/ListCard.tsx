@@ -9,6 +9,7 @@
  */
 
 import Image from "next/image";
+import { useState } from "react";
 import { ChevronRight, ICON_STROKE, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { BAND_FILL, type Band, bandName } from "@/components/app/parts/Rank";
@@ -87,11 +88,14 @@ const placeholderOf = (entry: TopEntry): string | null =>
 
 function StripCell({ entry, rank }: { entry: TopEntry; rank: number }) {
   const url = photoOf(entry);
+  // F-82 (W3-16): a photo that fails to load falls back to the no-photo
+  // plate, never the browser's broken-image glyph.
+  const [failed, setFailed] = useState<string | null>(null);
   const type = entry.entryType;
   const band = (entry.band >= 1 && entry.band <= 5 ? entry.band : 1) as Band;
   return (
     <div className="relative aspect-square overflow-hidden bg-raised">
-      {url !== null ? (
+      {url !== null && failed !== url ? (
         // A quarter of the card's width: about 90 px on a phone, never
         // more than 200 (the smallest optimiser width) on a wide screen.
         <Image
@@ -101,6 +105,7 @@ function StripCell({ entry, rank }: { entry: TopEntry; rank: number }) {
           sizes="(min-width: 600px) 200px, 25vw"
           placeholder={getNextPlaceholder(placeholderOf(entry))}
           className="object-cover"
+          onError={() => setFailed(url)}
         />
       ) : (
         <span className="flex size-full items-center justify-center">
@@ -239,7 +244,8 @@ export function ListCard({
           id={list.id}
           name={list.name}
           onNavigate={onNavigate}
-          className="t-head"
+          // FI3-25: the board's card names are all 24/28 light, Discover's too.
+          className="t-title font-light"
         />
         <p className="t-body m-0 flex min-w-0 items-center gap-2 text-ink-2">
           <span className="truncate">

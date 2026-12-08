@@ -28,6 +28,15 @@ export type ShareSheetProps = {
 
 const noop = () => () => {};
 
+/**
+ * The code's framed card (Cellars-Bottles `share-code`, FI2-6): a 216 px
+ * white plate with a 16 px quiet zone, outlined in `edge-2` on the light
+ * theme, where white on white would leave it unframed. The dark theme
+ * needs no frame.
+ */
+export const QR_CARD_CLASS =
+  "mx-auto w-54 max-w-full p-4 ring-1 ring-edge-2 ring-inset dark:ring-0";
+
 /** Whether this browser has the system share sheet. */
 export function useCanShare(): boolean {
   return useSyncExternalStore(
@@ -101,7 +110,7 @@ export function ShareSheetBody({
       <QrCode
         value={url}
         label={`QR code for ${title}`}
-        className="mx-auto w-54 max-w-full"
+        className={QR_CARD_CLASS}
       />
       <ul className="flex flex-col">
         <ShareRow

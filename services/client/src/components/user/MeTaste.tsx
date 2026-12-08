@@ -1,5 +1,6 @@
 "use client";
 
+import { Award as StampGlyph, ChartPie as TasteGlyph } from "lucide-react";
 /**
  * Me's "Your taste" block (Shell-Home Me, RA-18 (2)): Taste profile with how
  * many ratings it is drawn from, Your recap naming the last complete month
@@ -12,7 +13,7 @@
  */
 import { useEffect, useState } from "react";
 import { useQuery } from "urql";
-import { CalendarDays, Explore, Medal } from "@/components/app/icons";
+import { CalendarDays } from "@/components/app/icons";
 import {
   lastCompleteRecapMonth,
   recapPeriodKey,
@@ -71,7 +72,7 @@ export function MeTasteRows({
       <MeLinkRow
         label="Taste profile"
         href="/taste-profile"
-        icon={Explore}
+        icon={TasteGlyph}
         description={ratingsLine(ratings)}
       />
       <MeLinkRow
@@ -83,7 +84,7 @@ export function MeTasteRows({
       <MeLinkRow
         label="Stamps"
         href="/me/stamps"
-        icon={Medal}
+        icon={StampGlyph}
         description={kindsLine(kinds)}
       />
     </MeSection>

@@ -432,6 +432,16 @@ export const PlaceDetailsQuery = graphql(
           detailsFetchedAt
           photosFetchedAt
         }
+        userPhotos(first: $photos) {
+          edges {
+            node {
+              id
+              fileId
+              mine
+              url
+            }
+          }
+        }
         photos(first: $photos) {
           edges {
             node {
@@ -862,6 +872,60 @@ export const CreateMenuScanMutation = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Stop (H5-86): the owner gives up on a scan still reading. */
+export const StopMenuScanMutation = graphql(
+  `
+  mutation MapStopMenuScan($menuScanId: ID!) {
+    stopMenuScan(menuScanId: $menuScanId) {
+      __typename
+      ... on MenuScan {
+        id
+        processingStatus
+        processingError
+        stopped
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** F-75 (H5-86): attach the viewer's own verified upload to a place. */
+export const AddPlacePhotoMutation = graphql(
+  `
+  mutation MapAddPlacePhoto($placeId: ID!, $fileId: ID!) {
+    addPlacePhoto(placeId: $placeId, fileId: $fileId) {
+      __typename
+      ... on PlaceUserPhoto {
+        id
+        fileId
+        mine
+        url
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** F-75: remove a photo the viewer added. */
+export const RemovePlacePhotoMutation = graphql(
+  `
+  mutation MapRemovePlacePhoto($placeId: ID!, $photoId: ID!) {
+    removePlacePhoto(placeId: $placeId, photoId: $photoId) {
+      __typename
+      ... on RemovedPlaceUserPhoto {
+        removed
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** `getMenuScanStatus`. */
 export const MenuScanStatusQuery = graphql(
   `
@@ -903,6 +967,7 @@ export const ScanHistoryQuery = graphql(
             id
             processingStatus
             processingError
+            stopped
             itemsDetected
             confidenceScore
             scannedAt

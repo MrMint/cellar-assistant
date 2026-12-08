@@ -22,6 +22,7 @@ import {
   anonymousCtx,
   ConflictError,
   ForbiddenError,
+  MENU_SCAN_STOPPED,
   NotFoundError,
   pageArgs,
   systemCtx,
@@ -1803,6 +1804,7 @@ describe.skipIf(skip)("MenuScanActor concealment", () => {
           action: "ACCEPT",
         }),
     ],
+    ["stop", "NOT_FOUND", (actor, ctx) => actor.stop(ctx)],
     ["process", "FORBIDDEN", (actor, ctx) => actor.process(ctx)],
     ["match", "FORBIDDEN", (actor, ctx) => actor.match(ctx)],
     [
@@ -1830,6 +1832,143 @@ describe.skipIf(skip)("MenuScanActor concealment", () => {
       );
       expect(hidden).toEqual(missing);
       expect(hidden.code).toBe(code);
+    });
+  });
+});
+
+describe.skipIf(skip)("MenuScanActor.stop (H5-86)", () => {
+  afterAll(closeTestDb);
+
+  const rowOf = async (db: DbOrTx, scanId: string) => {
+    const [row] = await db
+      .select({
+        status: menuScans.processingStatus,
+        error: menuScans.processingError,
+      })
+      .from(menuScans)
+      .where(eq(menuScans.id, scanId));
+    return row;
+  };
+
+  it("the owner stops a scan still reading: failed, with the stop as its error", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const scanId = await seedScan(db, {
+        userId: owner,
+        status: "processing",
+      });
+      const actor = await activate(newScanActor(scanId, db));
+
+      const stopped = await actor.stop(userCtx(owner, "r-stop"));
+      expect(stopped.processingStatus).toBe("failed");
+      expect(stopped.processingError).toBe(MENU_SCAN_STOPPED);
+      // Idempotent: a second Stop answers the same.
+      const again = await actor.stop(userCtx(owner, "r-stop-2"));
+      expect(again.processingStatus).toBe("failed");
+      expect(await rowOf(db, scanId)).toEqual({
+        status: "failed",
+        error: MENU_SCAN_STOPPED,
+      });
+    });
+  });
+
+  it("nobody else can stop it: a stranger and an anonymous caller get NotFound, and the scan reads on", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const scanId = await seedScan(db, { userId: owner });
+      const actor = await activate(newScanActor(scanId, db));
+
+      await expect(
+        actor.stop(userCtx(stranger, "r-stranger")),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(actor.stop(anonymousCtx("r-anon"))).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      expect(await rowOf(db, scanId)).toEqual({
+        status: "pending",
+        error: null,
+      });
+    });
+  });
+
+  it("a read scan can't be stopped", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const scanId = await seedScan(db, {
+        userId: owner,
+        status: "completed",
+      });
+      const actor = await activate(newScanActor(scanId, db));
+      await expect(actor.stop(userCtx(owner, "r1"))).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      expect((await rowOf(db, scanId))?.status).toBe("completed");
+    });
+  });
+
+  it("process after a stop reads nothing and writes nothing", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const scanId = await seedScan(db, { userId: owner, placeId });
+      const actor = await activate(newScanActor(scanId, db));
+      await actor.stop(userCtx(owner, "r-stop"));
+      const mark = await outboxHighWater(db);
+
+      // `neverExtract` fails the test if the model is reached.
+      const result = await actor.process(testDelivery("row-1"), {});
+      expect(result.status).toBe("failed");
+      expect(result.alreadyProcessed).toBe(true);
+      expect(await rowOf(db, scanId)).toEqual({
+        status: "failed",
+        error: MENU_SCAN_STOPPED,
+      });
+      expect(await outboxSince(db, mark)).toEqual([]);
+    });
+  });
+
+  it("a stop while the model reads wins: the read files no menu and queues no match", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const scanId = await seedScan(db, { userId: owner, placeId });
+      const stopper = await activate(newScanActor(scanId, db));
+      const actor = await activate(
+        newScanActor(scanId, db, async () => {
+          await stopper.stop(userCtx(owner, "r-stop"));
+          return extraction();
+        }),
+      );
+      const mark = await outboxHighWater(db);
+
+      const result = await actor.process(testDelivery("row-1"), {});
+      expect(result.status).toBe("failed");
+      const scan = await actor.get(userCtx(owner, "r1"));
+      expect(scan.processingStatus).toBe("failed");
+      expect(scan.processingError).toBe(MENU_SCAN_STOPPED);
+      expect(scan.extractedText).toBeNull();
+      expect(await outboxSince(db, mark)).toEqual([]);
+    });
+  });
+
+  it("a stop while a failing read retries keeps its stop, and asks for no retry", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const scanId = await seedScan(db, { userId: owner });
+      const stopper = await activate(newScanActor(scanId, db));
+      const actor = await activate(
+        newScanActor(scanId, db, async () => {
+          await stopper.stop(userCtx(owner, "r-stop"));
+          throw new ConflictError("the model was unavailable");
+        }),
+      );
+      const result = await actor.process(testDelivery("row-1"), {});
+      expect(result.status).toBe("failed");
+      expect(await rowOf(db, scanId)).toEqual({
+        status: "failed",
+        error: MENU_SCAN_STOPPED,
+      });
     });
   });
 });

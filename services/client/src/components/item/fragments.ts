@@ -50,6 +50,7 @@
  * oldest that are held back.
  */
 
+import { DrinkLogEntryFragment } from "@/components/drink-log/queries";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import {
@@ -673,4 +674,53 @@ export const RestoreCellarItemMutation = graphql(
   }
 `,
   [ActorErrorFieldsFragment],
+);
+
+/**
+ * O-8 / F-119: what "Friends' check-ins" reads — the item's check-ins any
+ * scope can show, your friends, and who you are; `friendCheckIns` keeps your
+ * friends' own and drops yours and anyone else's (a stranger's entry seen
+ * only through a cellar). At most 100 of each are read.
+ */
+export const ItemFriendsCheckInsQuery = graphql(
+  `
+  query ItemFriendsCheckIns($type: ItemType!, $itemId: ID!) {
+    me {
+      __typename
+      id
+    }
+    myFriends(first: 100) {
+      __typename
+      ... on FriendConnection {
+        edges {
+          node {
+            user {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+    item(type: $type, id: $itemId) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          checkIns(first: 100, scope: ALL) {
+            edges {
+              node {
+                ...DrinkLogEntry
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [DrinkLogEntryFragment, ActorErrorFieldsFragment],
 );

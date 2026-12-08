@@ -752,6 +752,59 @@ describe.skipIf(skip)("FileActor (A8)", () => {
       });
     });
 
+    it("F-75: a place photo is readable wherever its place is, and nowhere else", async () => {
+      await withTestDb(async (db) => {
+        const uploaderId = await seedUser(db);
+        const strangerId = await seedUser(db);
+        const seedPlaceRow = async (reviewStatus: string) => {
+          const { rows } = await db.execute<{ id: string }>(sql`
+            insert into public.places
+              (name, categories, location, created_by, source, review_status)
+            values ('Test Bar', array['bar'],
+                    st_setsrid(st_makepoint(-122.42, 37.77), 4326)::geography,
+                    ${uploaderId}::uuid, 'user', ${reviewStatus})
+            returning id
+          `);
+          const id = rows[0]?.id;
+          if (id === undefined) throw new Error("no place");
+          return id;
+        };
+        const attach = async (fileId: string, placeId: string) =>
+          db.execute(sql`
+            insert into public.place_user_photos (place_id, user_id, file_id)
+            values (${placeId}::uuid, ${uploaderId}::uuid, ${fileId}::uuid)
+          `);
+
+        // On an approved place: a stranger may read it.
+        const shared = await verifiedFile(db, uploaderId);
+        await expect(
+          shared.actor.get(userCtx(strangerId, "r1")),
+        ).rejects.toThrow(NotFoundError);
+        await attach(shared.fileId, await seedPlaceRow("approved"));
+        expect((await shared.actor.get(userCtx(strangerId, "r2"))).id).toBe(
+          shared.fileId,
+        );
+
+        // On a place still under review: its creator only.
+        const pending = await verifiedFile(db, uploaderId);
+        await attach(pending.fileId, await seedPlaceRow("pending"));
+        await expect(
+          pending.actor.presignRead(userCtx(strangerId, "r3")),
+        ).rejects.toThrow(NotFoundError);
+        expect((await pending.actor.get(userCtx(uploaderId, "r4"))).id).toBe(
+          pending.fileId,
+        );
+
+        // Removed: private to its uploader again, at once.
+        await db.execute(
+          sql`delete from public.place_user_photos where file_id = ${shared.fileId}::uuid`,
+        );
+        await expect(
+          shared.actor.get(userCtx(strangerId, "r5")),
+        ).rejects.toThrow(NotFoundError);
+      });
+    });
+
     it("SV-D: a profile picture is for anyone who may see the profile, and only once it is one", async () => {
       await withTestDb(async (db) => {
         const ownerId = await seedUser(db);

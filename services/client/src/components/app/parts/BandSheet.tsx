@@ -4,7 +4,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "../BottomSheet";
-import { Check, Delete, ICON_STROKE, Ranked } from "../icons";
+import { Check, ChevronRight, Delete, ICON_STROKE, Ranked } from "../icons";
 import { BANDS, type Band, BandMarker, bandName } from "./Rank";
 
 export type BandSheetProps = {
@@ -111,14 +111,23 @@ export function BandSheetContent({
                 {name}
               </span>
               <span className="t-cap tabular text-ink-3">{n}</span>
-              <Check
+              {/* FI2-19: every band draws its radio — a 1.5 px ink-3 ring,
+                  filled with a check on the current one (Cellars-Pour .rad). */}
+              <span
                 aria-hidden
-                strokeWidth={ICON_STROKE}
+                data-slot="band-radio"
                 className={cn(
-                  "size-5 shrink-0 text-act-ink",
-                  !current && "invisible",
+                  "ml-3 flex size-[22px] shrink-0 items-center justify-center rounded-full",
+                  current
+                    ? "bg-act text-on-act"
+                    : "shadow-[inset_0_0_0_1.5px_var(--color-ink-3)]",
                 )}
-              />
+              >
+                <Check
+                  strokeWidth={2.5}
+                  className={cn("size-3", !current && "invisible")}
+                />
+              </span>
             </button>
           );
         })}
@@ -140,7 +149,12 @@ export function BandSheetContent({
                 strokeWidth={ICON_STROKE}
                 className="size-5 text-act-ink"
               />
-              <span className="t-body">Exact position…</span>
+              <span className="t-body min-w-0 flex-1">Exact position…</span>
+              <ChevronRight
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-5 shrink-0 text-ink-3"
+              />
             </button>
           )}
           {onRemove !== undefined && (

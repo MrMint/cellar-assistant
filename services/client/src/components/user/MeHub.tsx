@@ -1,4 +1,5 @@
-import { People, Person, PersonAdd, Settings } from "@/components/app/icons";
+import { SlidersVertical as SettingsGlyph } from "lucide-react";
+import { People, Person } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { StatCell, StatStrip } from "@/components/app/parts/StatTile";
@@ -9,12 +10,14 @@ import { MeLinkRow, MeSection } from "./MeRow";
 import { MeTaste, MeTasteRows } from "./MeTaste";
 import {
   countTiles,
+  EDIT_PROFILE_LINE,
   EMPTY_ME_EXTRAS,
   EMPTY_ME_HUB,
   friendsLine,
   type MeCounts,
   type MeExtras,
   type MeHubData,
+  SETTINGS_LINE,
 } from "./me-hub-data";
 import { PressLink } from "./PressLink";
 import { SignOutButton } from "./SignOutButton";
@@ -24,9 +27,13 @@ export type { MeLink } from "./MeRow";
 /** The Settings row's label; the row opens `/me/settings`. */
 export const SETTINGS_LABEL = "Settings";
 
-/** Where each number opens; check-ins have no list of their own. */
+/**
+ * Where each number opens (W3-13: every tile alike): check-ins open the
+ * Activity page, where your own are.
+ */
 const TILE_HREF: Readonly<Partial<Record<keyof MeCounts, string>>> = {
   bottles: "/cellars",
+  logs: "/activity",
   places: "/places",
   tierLists: "/tier-lists",
 };
@@ -76,14 +83,14 @@ function AccountRows() {
       <MeLinkRow
         label={SETTINGS_LABEL}
         href="/me/settings"
-        icon={Settings}
-        description="Theme, sound, units"
+        icon={SettingsGlyph}
+        description={SETTINGS_LINE}
       />
       <MeLinkRow
         label="Edit profile"
         href="/users/edit"
         icon={Person}
-        description="Name, photo, email"
+        description={EDIT_PROFILE_LINE}
       />
     </>
   );

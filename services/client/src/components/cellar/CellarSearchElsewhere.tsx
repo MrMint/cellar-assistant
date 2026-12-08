@@ -10,6 +10,43 @@ import { BottleThumb } from "./BottleThumb";
 import { elsewhereGroups, elsewhereMeta } from "./CellarSearchSummary";
 import { CellarSearchElsewhereQuery } from "./fragments";
 
+/**
+ * An elsewhere row's meta line (H5-78, Cellars-Shelves `elsewhere`): your
+ * rating ("4.5 ★") then the subtitle and ×N, set apart by the line's gap as
+ * the board's `.rl` draws it, never by a " · " that would start the line
+ * when the rating is read as an image.
+ */
+export function ElsewhereMeta({
+  mine,
+  meta,
+}: {
+  mine: number | null | undefined;
+  meta: string;
+}) {
+  return (
+    <span
+      data-slot="elsewhere-meta"
+      className="flex min-w-0 items-center gap-2"
+    >
+      {mine !== null && mine !== undefined && (
+        <span
+          role="img"
+          aria-label={`Your rating: ${ratingSummary(mine)}`}
+          className="tabular inline-flex shrink-0 items-center gap-0.5"
+        >
+          {formatScore(mine)}
+          <Star
+            aria-hidden
+            className="size-[0.9em] fill-current text-gold"
+            strokeWidth={0}
+          />
+        </span>
+      )}
+      {meta !== "" && <span className="truncate">{meta}</span>}
+    </span>
+  );
+}
+
 /** How many hits the fan-out shows. */
 export const ELSEWHERE_SHOWN = 6;
 
@@ -93,28 +130,7 @@ export async function CellarSearchElsewhere({
                       {cell.item.name}
                     </Link>
                   }
-                  description={
-                    <>
-                      {mine !== null && mine !== undefined && (
-                        <>
-                          <span
-                            role="img"
-                            aria-label={`Your rating: ${ratingSummary(mine)}`}
-                            className="tabular inline-flex items-center gap-0.5"
-                          >
-                            {formatScore(mine)}
-                            <Star
-                              aria-hidden
-                              className="size-[0.9em] fill-current text-gold"
-                              strokeWidth={0}
-                            />
-                          </span>
-                          {meta !== "" && " · "}
-                        </>
-                      )}
-                      {meta}
-                    </>
-                  }
+                  description={<ElsewhereMeta mine={mine} meta={meta} />}
                   trailing={<ChevronRight aria-hidden className="size-5" />}
                 />
               );
