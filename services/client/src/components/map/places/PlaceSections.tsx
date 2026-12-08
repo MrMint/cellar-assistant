@@ -510,12 +510,11 @@ export function PlaceActionsRow({
   });
   return (
     <div data-slot="place-actions" className="flex flex-col gap-2">
-      <fieldset
+      {/* biome-ignore lint/a11y/useSemanticElements: a row of toggles, not a form; the boards' outline reads it as the Actions group. */}
+      <div
+        role="group"
         aria-label="Actions"
-        className={cn(
-          "m-0 grid min-w-0 gap-2 border-0 p-0",
-          mine ? "grid-cols-3" : "grid-cols-4",
-        )}
+        className={cn("grid gap-2", mine ? "grid-cols-3" : "grid-cols-4")}
       >
         {!mine && (
           <ActionTile
@@ -557,7 +556,7 @@ export function PlaceActionsRow({
           disabledWhy={shareable ? undefined : PLACE_SHARE_WHY}
           glyph={<ShareOut strokeWidth={ICON_STROKE} className="size-5" />}
         />
-      </fieldset>
+      </div>
       {!shareable && (
         <p id={PLACE_SHARE_WHY} className="t-cap m-0 text-center text-ink-2">
           Share opens once it’s checked
