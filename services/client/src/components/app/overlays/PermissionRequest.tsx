@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CAMERA_HELP_STEPS } from "@/components/capture/add/camera-words";
+import { PHOTO_HELP_STEPS } from "@/components/capture/add/camera-words";
 import { Button } from "@/components/ui/button";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -79,8 +79,9 @@ export const PERMISSION_WORDS: Record<
 /**
  * How to turn the camera back on (Cellars-Bottles photo-denied-help, L2-05):
  * steps, not a link, because a web app cannot open the phone's Settings.
- * H5-17: one list, the camera's (`capture/add/camera-words.ts`, Capture-Camera
- * `blocked-help`), so the photo sheet and the camera say the same steps.
+ * H5-191: the request is Cellars-Bottles' photo-denied, so its steps are that
+ * board's, `PHOTO_HELP_STEPS` (`capture/add/camera-words.ts`), the same list
+ * Add photo's denied camera shows (F-202), not a copy of its own.
  */
 export const CAMERA_HELP_TITLE = "Turn on the camera";
 
@@ -88,9 +89,11 @@ export const CAMERA_HELP_TITLE = "Turn on the camera";
 export function CameraHelpSteps({
   onDone,
   className,
+  steps = PHOTO_HELP_STEPS,
 }: {
   onDone: () => void;
   className?: string;
+  steps?: readonly string[];
 }) {
   return (
     <div
@@ -99,7 +102,7 @@ export function CameraHelpSteps({
     >
       <p className="t-title text-ink">{CAMERA_HELP_TITLE}</p>
       <ol data-slot="camera-help-steps" className="flex flex-col gap-3">
-        {CAMERA_HELP_STEPS.map((step, index) => (
+        {steps.map((step, index) => (
           <li key={step} className="flex items-center gap-3">
             <span
               aria-hidden
