@@ -1,17 +1,23 @@
+import { ChevronRight, Star } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { InsetSection, ListRow } from "@/components/app/Page";
+import { ListRow } from "@/components/app/Page";
+import { formatScore } from "@/components/app/Score";
+import { ratingSummary } from "@/components/common/rating/rating";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { cellarBottleHref, cellarGroupCell } from "./adapter";
 import { BottleThumb } from "./BottleThumb";
+import { elsewhereGroups, elsewhereMeta } from "./CellarSearchSummary";
 import { CellarSearchElsewhereQuery } from "./fragments";
 
 /** How many hits the fan-out shows. */
 export const ELSEWHERE_SHOWN = 6;
 
 /**
- * "Lagavulin 16 is in Bar Cart" (X04's cross-cellar fan-out): while you
- * search one cellar, the same phrase asked of your other cellars, by name.
+ * "Pliny is in Lake House Fridge" (X04's cross-cellar fan-out): while you
+ * search one cellar, the same phrase asked of your other cellars. One group
+ * per cellar, headed "In <cellar>" with its count (CEL-40), each hit the
+ * board's item row: thumb, name, your rating leading the meta, chevron.
  * Streams in under its own Suspense after the results, and is silent when
  * there is nothing elsewhere — or when asking failed, since it is a hint and
  * not the answer.
@@ -36,32 +42,83 @@ export async function CellarSearchElsewhere({
   );
   if (!result.ok || result.data.edges.length === 0) return null;
 
+  const groups = elsewhereGroups(
+    result.data.edges.map((edge) => {
+      const cell = cellarGroupCell(edge.node.group);
+      return {
+        cellar: edge.node.cellar,
+        cell,
+        count: cell.group?.count ?? 1,
+      };
+    }),
+  );
+
   return (
-    <InsetSection
-      label="In your other cellars"
-      data-slot="cellar-search-elsewhere"
-    >
-      {result.data.edges.map((edge) => {
-        const { cellar } = edge.node;
-        const cell = cellarGroupCell(edge.node.group);
-        const count = cell.group?.count ?? 1;
-        return (
-          <ListRow
-            key={`${cellar.id}/${cell.item.id}`}
-            leading={<BottleThumb cell={cell} className="w-8" />}
-            title={
-              <Link
-                overlay
-                underline="none"
-                href={cellarBottleHref(cellar.id, cell)}
-              >
-                {cell.item.name}
-              </Link>
-            }
-            description={`is in ${cellar.name}${count > 1 ? ` · ×${count}` : ""}`}
-          />
-        );
-      })}
-    </InsetSection>
+    <div data-slot="cellar-search-elsewhere" className="flex flex-col gap-6">
+      {groups.map((group) => (
+        <section
+          key={group.cellarId}
+          aria-labelledby={`elsewhere-${group.cellarId}`}
+          data-slot="cellar-search-elsewhere-group"
+          className="flex flex-col gap-2"
+        >
+          <div className="flex min-h-11 items-center gap-2">
+            <h2
+              id={`elsewhere-${group.cellarId}`}
+              className="t-title m-0 truncate text-ink"
+            >
+              {group.title}
+            </h2>
+            <span className="t-cap tabular text-ink-3">{group.count}</span>
+          </div>
+          <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card">
+            {group.hits.map(({ cellar, cell, count }) => {
+              const mine = cell.item.myScore;
+              const meta = elsewhereMeta({
+                subtitle: cell.item.subtitle,
+                count,
+              });
+              return (
+                <ListRow
+                  key={`${cellar.id}/${cell.item.id}`}
+                  leading={<BottleThumb cell={cell} className="w-10" />}
+                  title={
+                    <Link
+                      overlay
+                      underline="none"
+                      href={cellarBottleHref(cellar.id, cell)}
+                      className="line-clamp-2 whitespace-normal"
+                    >
+                      {cell.item.name}
+                    </Link>
+                  }
+                  description={
+                    <>
+                      {mine !== null && mine !== undefined && (
+                        <span
+                          role="img"
+                          aria-label={`Your rating: ${ratingSummary(mine)}`}
+                          className="tabular inline-flex items-center gap-0.5"
+                        >
+                          {formatScore(mine)}
+                          <Star
+                            aria-hidden
+                            className="size-[0.9em] fill-current text-gold"
+                            strokeWidth={0}
+                          />
+                          {meta !== "" && <span aria-hidden> · </span>}
+                        </span>
+                      )}
+                      {meta}
+                    </>
+                  }
+                  trailing={<ChevronRight aria-hidden className="size-5" />}
+                />
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
