@@ -566,7 +566,7 @@ describe("PourSheet", () => {
     assert.equal(
       radios.find((r) => r.getAttribute("aria-checked") === "true")
         ?.textContent,
-      "Good1",
+      "Good1 item",
       "the current band is checked, with its count",
     );
     await click(radios.find((r) => r.textContent?.startsWith("Outstanding")));

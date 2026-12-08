@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { initialsOf } from "../UserAvatar";
+import { BandSheetContent, bandCount } from "./BandSheet";
 import { barShares } from "./Chart";
 import { countLine } from "./CountStrip";
 import { parseDecimal } from "./Field";
@@ -158,5 +159,46 @@ describe("History and stats", () => {
     assert.equal(m.match(/data-slot="stat-cell"/g)?.length, 2);
     assert.match(m, /225<\/span><span[^>]*>items/);
     assert.doesNotMatch(m, /stat-tile/);
+  });
+});
+
+describe("BandSheet (pour #848)", () => {
+  const sheet = (over: Partial<Parameters<typeof BandSheetContent>[0]> = {}) =>
+    html(
+      <BandSheetContent
+        open
+        onOpenChange={() => {}}
+        subject="Sencha"
+        rank={3}
+        band={4}
+        listName="Teas"
+        counts={{ 5: 1, 4: 9 }}
+        onChoose={() => {}}
+        onRemove={() => {}}
+        {...over}
+      />,
+    );
+
+  test("A5: each band's count carries its noun, and the row is named by it", () => {
+    assert.equal(bandCount(1), "1 item");
+    assert.equal(bandCount(1240), "1,240 items");
+    assert.equal(bandCount(2, ["place", "places"]), "2 places");
+    const markup = sheet();
+    assert.match(markup, /aria-label="Outstanding, 1 item"/);
+    assert.match(markup, /aria-label="Very Good, 9 items, Sencha is here"/);
+    assert.match(markup, />9 items</);
+    assert.match(markup, /aria-label="Bad, 0 items"/);
+  });
+
+  test("A4: Remove from list is an outlined danger button", () => {
+    const remove =
+      /<button[^>]*data-slot="band-sheet-remove"[^>]*class="([^"]*)"|<button[^>]*class="([^"]*)"[^>]*data-slot="band-sheet-remove"/.exec(
+        sheet(),
+      );
+    assert.ok(remove, "no Remove button");
+    const classes = remove[1] ?? remove[2] ?? "";
+    assert.match(classes, /\bborder-destructive\b/);
+    assert.match(classes, /\btext-destructive\b/);
+    assert.match(classes, /\bw-full\b/);
   });
 });

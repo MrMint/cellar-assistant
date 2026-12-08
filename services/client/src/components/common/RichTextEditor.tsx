@@ -28,7 +28,7 @@ export const RichTextEditorFrame = ({
     <div
       data-slot="rich-text-editor"
       aria-busy="true"
-      className="relative rounded-sm border border-input dark:bg-input/30"
+      className="relative rounded-md border border-edge-2 bg-card transition-[border-color] focus-within:border-act-ink"
     >
       <div className={cn(RICH_TEXT_CONTENT, "rounded-sm")}>
         <p>{words === "" ? " " : words}</p>
