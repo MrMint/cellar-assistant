@@ -156,7 +156,8 @@ const toAnswer = (answer: DecisionAnswer): Answer => {
     case "score":
       return {
         type: "score",
-        score: answer.value,
+        // The wire score (the weighted mean level), as the probes read it.
+        score: answer.expected,
         probabilities: Object.fromEntries(
           answer.probabilities.map((p, level) => [String(level), p]),
         ),

@@ -70,7 +70,13 @@ export type DecisionAnswer =
     }
   | {
       readonly type: "score";
+      /** The most probable level's index; a tie goes to the lower level (L45). */
       readonly value: number;
+      /**
+       * The probability-weighted mean level, as the wire's `score` reports
+       * it: a float in [0, levels - 1], not an index (L45).
+       */
+      readonly expected: number;
       /** Index-aligned with the question's `levels`. */
       readonly probabilities: readonly number[];
       readonly confidence: number;
