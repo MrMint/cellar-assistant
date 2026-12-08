@@ -14,6 +14,7 @@ import { useTierListActions } from "@/components/tier-list/actions";
 import { bandMapOf, rankOf } from "@/components/tier-list/adapter";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
 import { UnratedBandSheet } from "@/components/tier-list/UnratedBandSheet";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -57,7 +58,8 @@ export const BAND_CLASS: Record<number, string> = {
  * "of 113". `Item.tierListEntries` is every list the viewer may *see*, so
  * this read is what tells the page which of them are the viewer's.
  */
-export const MyRankListsQuery = graphql(`
+export const MyRankListsQuery = graphql(
+  `
   query MyRankLists {
     me {
       id
@@ -74,9 +76,12 @@ export const MyRankListsQuery = graphql(`
           }
         }
       }
+      ...ActorErrorFields
     }
   }
-`);
+`,
+  [ActorErrorFieldsFragment],
+);
 
 /** One of the viewer's lists: who made it and how many it ranks. */
 export type OwnList = { id: string; createdById: string; itemCount: number };
