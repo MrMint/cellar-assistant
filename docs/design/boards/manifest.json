@@ -1637,7 +1637,7 @@
       "owner": "E2",
       "setup": [
         "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
-        "cookie user_location = 43.0747,-89.3870",
+        "cookie user_location = 43.07967,-89.37621",
         "scroll ~Near"
       ]
     },
