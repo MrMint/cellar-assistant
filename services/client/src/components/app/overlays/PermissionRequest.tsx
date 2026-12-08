@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CAMERA_HELP_STEPS } from "@/components/capture/add/camera-words";
 import { Button } from "@/components/ui/button";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -78,13 +79,10 @@ export const PERMISSION_WORDS: Record<
 /**
  * How to turn the camera back on (Cellars-Bottles photo-denied-help, L2-05):
  * steps, not a link, because a web app cannot open the phone's Settings.
+ * H5-17: one list, the camera's (`capture/add/camera-words.ts`, Capture-Camera
+ * `blocked-help`), so the photo sheet and the camera say the same steps.
  */
 export const CAMERA_HELP_TITLE = "Turn on the camera";
-export const CAMERA_HELP_STEPS = [
-  "Open Settings on this phone",
-  "Apps › Safari › Camera",
-  "Choose Allow",
-] as const;
 
 /** The three steps and `Done`, drawn where the camera-off request was. */
 export function CameraHelpSteps({

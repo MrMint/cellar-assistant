@@ -14,7 +14,7 @@
  */
 import type { ActorDescriptor } from "./actors.ts";
 import type { Ctx } from "./ctx.ts";
-import type { ItemRef } from "./items.ts";
+import type { ItemRef, ItemType } from "./items.ts";
 import { isItemType } from "./items.ts";
 import type { ItemOnboardingDto } from "./onboarding.ts";
 
@@ -41,6 +41,28 @@ export type NeedsDetailsArgs = {
  * - two to four: `WHICH_ONE`.
  */
 export const CATALOG_CANDIDATES_KEY = "catalogCandidates";
+
+/**
+ * C-1 (FR-18): the kind the owner chose for a read that named none, kept in
+ * `item_onboardings.defaults` under this reserved key by `saveDraft`. The
+ * read's own record (`raw_defaults`, `detectedItemType`) stays what the model
+ * said; this says the person has answered "What is it?", so the row stops
+ * being `UNKNOWN_KIND`. Like {@link CATALOG_CANDIDATES_KEY} it is not part
+ * of the read: `hasRead` skips it and `readDefaultsOf` takes it out.
+ */
+export const CHOSEN_ITEM_TYPE_KEY = "chosenItemType";
+
+/** The kind the owner chose for this row (C-1), or `null` when none was. */
+export const chosenItemTypeOf = (defaults: unknown): ItemType | null => {
+  const value = parsedObject(defaults)?.[CHOSEN_ITEM_TYPE_KEY];
+  return typeof value === "string" && isItemType(value) ? value : null;
+};
+
+/** The keys in `defaults` that are not the read's own proposal. */
+const RESERVED_DEFAULTS_KEYS: readonly string[] = [
+  CATALOG_CANDIDATES_KEY,
+  CHOSEN_ITEM_TYPE_KEY,
+];
 
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */
 export const ONBOARDING_CANDIDATES_MAX = 4;
@@ -113,16 +135,22 @@ export const onboardingCandidatesOf = (
 ): OnboardingCandidateDto[] => storedCandidatesOf(defaults) ?? [];
 
 /**
- * The read's own proposal: `defaults` without {@link CATALOG_CANDIDATES_KEY},
- * as JSON. What `ItemOnboarding.defaults` answers, so the form never sees the
+ * The read's own proposal: `defaults` without {@link CATALOG_CANDIDATES_KEY}
+ * or {@link CHOSEN_ITEM_TYPE_KEY}, as JSON. What `ItemOnboarding.defaults` answers, so the form never sees the
  * candidates as a field it cannot hold.
  */
 export const readDefaultsOf = (defaults: string | null): string | null => {
   if (defaults === null) return null;
   const object = parsedObject(defaults);
-  if (object === null || !(CATALOG_CANDIDATES_KEY in object)) return defaults;
-  const { [CATALOG_CANDIDATES_KEY]: _candidates, ...rest } = object;
-  return JSON.stringify(rest);
+  if (object === null) return defaults;
+  if (!RESERVED_DEFAULTS_KEYS.some((key) => key in object)) return defaults;
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(object).filter(
+        ([key]) => !RESERVED_DEFAULTS_KEYS.includes(key),
+      ),
+    ),
+  );
 };
 
 /** The read matched several items and the owner has not picked one yet. */
@@ -144,8 +172,9 @@ export const isWhichOne = (
  *   one?" is blocking without the person having pressed Finish later. Ahead
  *   of `UNKNOWN_KIND` because picking a candidate answers the kind too; "None
  *   of these" clears the candidates and leaves the row to the reasons below.
- * - `UNKNOWN_KIND`: a read happened (`defaults` is a non-empty object) and it
- *   named no kind (`detectedItemType` is null).
+ * - `UNKNOWN_KIND`: a read happened (`defaults` is a non-empty object), it
+ *   named no kind (`detectedItemType` is null), and the owner has not chosen
+ *   one since ({@link CHOSEN_ITEM_TYPE_KEY}, C-1).
  * - `UNFINISHED`: any other saved draft (`NEEDS_DETAILS`): "Finish later" is
  *   the person's own choice not to land it yet (L25).
  *
@@ -173,7 +202,7 @@ const hasRead = (defaults: string | null): boolean => {
   const object = parsedObject(defaults);
   return (
     object !== null &&
-    Object.keys(object).some((key) => key !== CATALOG_CANDIDATES_KEY)
+    Object.keys(object).some((key) => !RESERVED_DEFAULTS_KEYS.includes(key))
   );
 };
 
@@ -189,10 +218,31 @@ export const toFinishReasonOf = (
   if (row.status === "FAILED") return failedListed ? "FAILED_PHOTO" : null;
   if (isWhichOne(row)) return "WHICH_ONE";
   if (row.status !== "NEEDS_DETAILS") return null;
-  if (hasRead(row.defaults) && row.detectedItemType === null) {
+  if (
+    hasRead(row.defaults) &&
+    row.detectedItemType === null &&
+    chosenItemTypeOf(row.defaults) === null
+  ) {
     return "UNKNOWN_KIND";
   }
   return "UNFINISHED";
+};
+
+/**
+ * L73 / FR-7: one of the viewer's own menu scans with match suggestions still
+ * to confirm (§2.2's pending: neither accepted nor rejected). To finish draws
+ * it as "N menu matches to confirm · <place>", verb Confirm, opening the
+ * scan's matches page (IA § 5).
+ */
+export type ToFinishMenuMatchDto = {
+  readonly menuScanId: string;
+  /** The scan's place, when it has one. */
+  readonly placeId: string | null;
+  readonly placeName: string | null;
+  /** Pending suggestions on the scan, at least 1. */
+  readonly count: number;
+  /** When the newest of them was suggested (ISO 8601): the row's day. */
+  readonly latestAt: string;
 };
 
 export type DraftsCollectionActorInterface = {
@@ -205,8 +255,18 @@ export type DraftsCollectionActorInterface = {
     ctx: Ctx,
     args: NeedsDetailsArgs,
   ): Promise<readonly ToFinishRowDto[]>;
-  /** How many rows `toFinish` lists. Never `unconfirmedBottleCount` (L2). */
+  /**
+   * How many rows To finish lists: `toFinish`'s, plus one per
+   * `toFinishMenuMatches` scan when no cellar is named (a scan is aimed at no
+   * cellar, so one cellar's count is its drafts alone; L73). Never
+   * `unconfirmedBottleCount` (L2).
+   */
   toFinishCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number>;
+  /**
+   * L73: the viewer's own menu scans with pending match suggestions, one
+   * entry per scan, newest suggestion first. Never another person's scan.
+   */
+  toFinishMenuMatches(ctx: Ctx): Promise<readonly ToFinishMenuMatchDto[]>;
   /** Deprecated alias of `toFinish` (L27): the same rows. */
   needsDetails(
     ctx: Ctx,
@@ -239,6 +299,7 @@ export const DraftsCollectionActorDescriptor: ActorDescriptor<DraftsCollectionAc
     methods: {
       toFinish: {},
       toFinishCount: {},
+      toFinishMenuMatches: {},
       needsDetails: {},
       needsDetailsCount: {},
       unconfirmedFields: {},

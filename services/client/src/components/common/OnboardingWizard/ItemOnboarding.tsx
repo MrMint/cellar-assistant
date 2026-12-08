@@ -12,17 +12,11 @@ import {
 } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
-import {
-  Camera,
-  ErrorIcon,
-  Scan,
-  Success,
-  Warning,
-} from "@/components/app/icons";
+import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { TypeChip } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
-import { DockSlot } from "@/components/capture/add/DockSlot";
+import { DoneButton } from "@/components/capture/add/DoneButton";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import {
   CaptureHeader,
@@ -68,6 +62,8 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
+import { opensBackLabel } from "@/lib/capture/back-label";
+import { useOpenBackLabel } from "@/lib/capture/back-label-intent";
 import {
   defaultCellarId,
   defaultItemType,
@@ -571,8 +567,11 @@ const ItemOnboardingRun = ({
   // visit clean. A resumed draft (`?draft=`) and a run past the shutter keep
   // what they have: that is the person's work.
   const atCamera = state.matches("wizard");
+  // W1-2: a run restarts once. An offline shot restarts it at the camera;
+  // its unmount must not restart the run that replaced it (React #185).
+  const restarted = useRef(false);
   useOnHide(() => {
-    if (atCamera && resumeId === undefined) onRestart();
+    if (atCamera && resumeId === undefined && !restarted.current) onRestart();
   });
   // The scanner's code, as read off the label — not a stored (canonical)
   // one, so it is shown and sent as printed.
@@ -644,6 +643,7 @@ const ItemOnboardingRun = ({
             cellarId: context.cellarId,
           }),
         );
+        restarted.current = true;
         onRestart();
         return;
       }
@@ -942,15 +942,12 @@ const ItemOnboardingRun = ({
     onRestart();
   }, [stripAsk, context, itemType, cellarName, saveDraft, onResult, onRestart]);
 
-  // `Done` (R8 §5): a plain button in the shoot row's last slot, from the
-  // first photo on; it leaves for where the bottles went.
+  // `Done` (R8 §5, FI1-4): the board's plain text button in the shoot row's
+  // last slot, from the first photo on; it leaves for where the bottles went.
   const trayButton =
     shotCount === 0 ? undefined : (
-      <DockSlot
-        glyph={<Success />}
-        word="Done"
+      <DoneButton
         label={`Done, ${shotCount} ${shotCount === 1 ? "photo" : "photos"}`}
-        className="border border-edge-2"
         onClick={() => onLeave?.(context.cellarId)}
       />
     );
@@ -1006,6 +1003,25 @@ const ItemOnboardingRun = ({
   };
 
   const [backOpen, setBackOpen] = useState(false);
+  // H5-5: `/add?draft=…&back=1` (To finish's `Back label`) opens the
+  // back-label camera once, when the reopened draft's form first shows.
+  const openBackLabel = useOpenBackLabel();
+  const backAsked = useRef(false);
+  const atForm = state.matches("form") && stripAsk === null;
+  useEffect(() => {
+    if (
+      !opensBackLabel({
+        asked: openBackLabel,
+        opened: backAsked.current,
+        atForm,
+        labelSent: context.labelSent === true,
+        hasBackLabel: context.backLabelFileId !== undefined,
+      })
+    )
+      return;
+    backAsked.current = true;
+    setBackOpen(true);
+  }, [openBackLabel, atForm, context.labelSent, context.backLabelFileId]);
   // `Which one?` over a reopened draft: whether its close was an answer.
   const answered = useRef(false);
   const inCellar = isNotNil(context.cellarId);

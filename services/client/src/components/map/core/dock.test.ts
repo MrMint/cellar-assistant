@@ -3,6 +3,7 @@ import {
   DOCK_PEEK_PX,
   DOCK_REST_PX,
   dockHeights,
+  dockPeekFor,
   dockRelease,
   dockTap,
 } from "./dock";
@@ -19,6 +20,27 @@ describe("dockHeights", () => {
   it("never rests taller than the map allows on a short screen", () => {
     const h = dockHeights(420);
     expect(h.rest).toBeLessThan(420);
+    expect(h.full).toBeGreaterThanOrEqual(h.rest);
+  });
+});
+
+describe("peek fits its head (F-67, F-72)", () => {
+  it("a head with a chip row under the search shows the chips whole at peek", () => {
+    // The search row (44) + 8 + a chip row (44) + the head's pad (12).
+    const peek = dockPeekFor(108);
+    expect(peek).toBe(36 + 108);
+    const h = dockHeights(800, peek);
+    expect(h.peek).toBe(peek);
+    expect(h.rest).toBeGreaterThan(h.peek);
+  });
+
+  it("an unmeasured head keeps the search row's peek", () => {
+    expect(dockPeekFor(0)).toBe(DOCK_PEEK_PX);
+  });
+
+  it("rest is never shorter than peek", () => {
+    const h = dockHeights(420, dockPeekFor(300));
+    expect(h.rest).toBeGreaterThanOrEqual(h.peek);
     expect(h.full).toBeGreaterThanOrEqual(h.rest);
   });
 });

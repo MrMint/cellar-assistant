@@ -3,6 +3,8 @@
  * photo is a well-formed RGB PNG and the top four are the list's own order (LST-49), and the two
  * Ridge modes write what open-bottle and finish-ask need (H5-45).
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { FRIENDSHIPS, RECIPES, USERS } from "../../demo-seed-data.ts";
@@ -19,6 +21,7 @@ import {
   PHOTO_COUNT,
   PHOTO_TINTS,
   READY_INSIGHTS,
+  RIDGE_FIXTURES,
   RIDGE_MODES,
   tintedPng,
   topOf,
@@ -87,7 +90,7 @@ describe("Ridge's bottle", () => {
   });
 
   it("is a fixture on top of full, each a recast --only mode", () => {
-    for (const mode of ["ridge-sealed", "ridge-empty"] as const) {
+    for (const mode of RIDGE_FIXTURES) {
       const runs = resolveRuns(mode);
       expect(runs.map((r) => r.stage)).toEqual([
         "demo",
@@ -98,8 +101,19 @@ describe("Ridge's bottle", () => {
       expect(recastMode(runs.at(-1)?.args ?? [])).toBe(mode);
     }
     expect(() => recastMode(["--only", "ridge-full"])).toThrow(
-      /takes unfriend, befriend, ridge-sealed, ridge-empty/,
+      /takes unfriend, befriend, ridge-open, ridge-empty, ridge-sealed, ridge-guess/,
     );
+  });
+
+  it("is left as the boards draw it by full: recast opens no bottle and seeds no guess (FR-2)", () => {
+    const src = readFileSync(
+      fileURLToPath(new URL("../stages/recast.ts", import.meta.url)),
+      "utf8",
+    );
+    const main = src.slice(src.indexOf("async function main()"));
+    const all = main.slice(main.indexOf('if (mode !== "all")'));
+    const fullRun = all.slice(all.indexOf("return;\n  }") + 1);
+    expect(fullRun).not.toMatch(/seedOpenedBottle|seedAiGuess|setRidgeBottle/);
   });
 });
 

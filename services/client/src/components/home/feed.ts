@@ -140,6 +140,8 @@ export type FeedRow = {
   readonly timestamp: string;
   /** Newest first; more than one only for a day's check-ins. */
   readonly entries: readonly ActivityEntry[];
+  /** "You", or the person's name: the day view's header names them. */
+  readonly who: string;
   /** "You checked in 2", "Maya Chen rated". */
   readonly eyebrow: string;
   /** The thing's name; a group's names, each once, comma-separated. */
@@ -246,7 +248,27 @@ const whereOf = (group: readonly FeedEntry[]): string | null => {
   return first.target?.name ?? null;
 };
 
-const rowOf = (group: readonly FeedEntry[]): FeedRow => {
+/**
+ * "2026-12-7" (a {@link localDay} key) or "2026-12-07" as "2026-12-07": the
+ * day view's `day=` parameter.
+ */
+const paddedDay = (key: string): string =>
+  key
+    .split("-")
+    .map((part, index) => (index === 0 ? part : part.padStart(2, "0")))
+    .join("-");
+
+/**
+ * The day view (Landing "Doors", H5-29): `/activity` scoped to one person
+ * and one calendar day, the day the grouped row was keyed by.
+ */
+export const dayViewHref = (userId: string, day: string): string =>
+  `/activity?${new URLSearchParams({ person: userId, day: paddedDay(day) })}`;
+
+const rowOf = (
+  group: readonly FeedEntry[],
+  dayOf: (iso: string) => string = utcDay,
+): FeedRow => {
   const [first] = group;
   if (first === undefined) throw new Error("an empty row");
   const { entry } = first;
@@ -261,11 +283,15 @@ const rowOf = (group: readonly FeedEntry[]): FeedRow => {
     own,
     timestamp: entry.timestamp,
     entries: group.map((e) => e.entry),
+    who,
     eyebrow: `${who} ${verbWord(first)}${many ? ` ${group.length}` : ""}`,
     title: distinctNames(group).join(", "),
     verdict: many ? null : verdictOf(first),
     where: whereOf(group),
-    href: entry.itemHref,
+    // A grouped check-in row opens its day view; a single one its item.
+    href: many
+      ? dayViewHref(entry.userId, dayOf(entry.timestamp))
+      : entry.itemHref,
     save: !many && !own ? (entry.save ?? null) : null,
   };
 };
@@ -297,7 +323,41 @@ export const groupRows = (
       group.push(entry);
     }
   }
-  return groups.map(rowOf);
+  return groups.map((group) => rowOf(group, dayOf));
+};
+
+/** The day view's rows: one per entry, never folded (H5-29). */
+export const singleRows = (entries: readonly FeedEntry[]): FeedRow[] =>
+  entries.map((entry) => rowOf([entry]));
+
+const DAY_PARAM = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * The day view's window: a "yyyy-mm-dd" as the browser's own midnight to the
+ * next, as ISO instants for `friendsFeed(from:, until:)`. Null for anything
+ * that is not a real calendar day. Call it after mount: the zone is the
+ * browser's.
+ */
+export const localDayWindow = (
+  day: string,
+): { from: string; until: string } | null => {
+  const match = DAY_PARAM.exec(day);
+  if (match === null) return null;
+  const [year, month, date] = [match[1], match[2], match[3]].map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const start = new Date(year, month - 1, date);
+  if (
+    start.getFullYear() !== year ||
+    start.getMonth() !== month - 1 ||
+    start.getDate() !== date
+  ) {
+    return null;
+  }
+  const end = new Date(year, month - 1, date + 1);
+  return { from: start.toISOString(), until: end.toISOString() };
 };
 
 /**

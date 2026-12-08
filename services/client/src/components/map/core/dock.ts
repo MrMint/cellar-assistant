@@ -15,10 +15,30 @@ export const DOCK_REST_PX = 348;
 /** The map left showing above a full dock. */
 export const DOCK_MAP_STRIP_PX = 56;
 
-export function dockHeights(mapHeight: number): Record<DockDetent, number> {
-  const full = Math.max(DOCK_PEEK_PX, mapHeight - DOCK_MAP_STRIP_PX);
-  const rest = Math.min(DOCK_REST_PX, Math.round(mapHeight * 0.6), full);
-  return { peek: DOCK_PEEK_PX, rest, full };
+/** The grabber's row less its overlap (44 - 8), above the head. */
+export const DOCK_GRABBER_PX = 36;
+/**
+ * Peek for a measured head box (its bottom pad included; F-67, F-72): the
+ * grabber and the head,
+ * so a head that carries chips (the kind row, a list's band row) shows them
+ * whole at peek, as the Map board's peek does. Unmeasured: the search row's.
+ */
+export function dockPeekFor(headPx: number): number {
+  if (!(headPx > 0)) return DOCK_PEEK_PX;
+  return Math.max(DOCK_PEEK_PX, Math.ceil(DOCK_GRABBER_PX + headPx));
+}
+
+export function dockHeights(
+  mapHeight: number,
+  peekPx: number = DOCK_PEEK_PX,
+): Record<DockDetent, number> {
+  const full = Math.max(peekPx, mapHeight - DOCK_MAP_STRIP_PX);
+  const peek = Math.min(peekPx, full);
+  const rest = Math.max(
+    peek,
+    Math.min(DOCK_REST_PX, Math.round(mapHeight * 0.6), full),
+  );
+  return { peek, rest, full };
 }
 
 const ORDER: readonly DockDetent[] = ["peek", "rest", "full"];

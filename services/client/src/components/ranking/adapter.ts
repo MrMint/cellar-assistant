@@ -1,11 +1,14 @@
 /**
- * `/rankings` ("Top rated" on the Me hub, D1) adapters: the scope control's
- * value → the server's scope, a `RankingEntry` → a `{ item, type }` grid row,
- * and the rank numerals.
+ * `/rankings` ("Top rated", Social-Lists `pin-top`) adapters: the `?scope=`
+ * value → the server's scope, and a `RankingEntry` → a `{ item, type }` row.
  */
 
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { itemCardFromFragment } from "@/components/item/ItemCard/adapter";
+import {
+  itemCardFromFragment,
+  primaryBrandName,
+} from "@/components/item/ItemCard/adapter";
+import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import type { ItemCardItem } from "@/components/item/ItemCard/types";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import { RankingEntryFragment } from "./fragments";
@@ -47,7 +50,12 @@ export const scopeOfSegment = (segment: RankingSegment): RankingScope =>
   RANKING_SEGMENTS.find((candidate) => candidate.value === segment)?.scope ??
   "ME";
 
-export type RankingGridRow = { item: ItemCardItem; type: ApiItemType };
+export type RankingGridRow = {
+  item: ItemCardItem;
+  type: ApiItemType;
+  /** The primary maker, for the row's "Beer · Maker" (pin-top). */
+  maker?: string;
+};
 
 /**
  * One entry → one card. The card's score and review count are the entry's —
@@ -60,6 +68,7 @@ export const rankingRowFromEntry = (
   const entry = readFragment(RankingEntryFragment, node);
   return {
     type: entry.itemType,
+    maker: primaryBrandName(readFragment(ItemCardFragment, entry.item)),
     item: {
       ...itemCardFromFragment(entry.item),
       score: entry.score,
@@ -104,16 +113,6 @@ export const rankingsEmptyState = (
   return { title: "Nothing rated yet", action: null };
 };
 
-/** The grid's cache key, so scroll restore stays per filter. */
-export const rankingsCacheKey = (
-  types: readonly string[] | null | undefined,
-  segment: RankingSegment,
-): string => `rankings-${types?.join(",") || "all"}-${segment}`;
-
-/** Rank numerals: the board's own order, 1-based (a global rank, not per page). */
-export const withRanks = <T>(rows: readonly T[]): (T & { rank: number })[] =>
-  rows.map((row, index) => ({ ...row, rank: index + 1 }));
-
 /** The kinds in the owner's order (KIT amendments): Beer, Wine, Spirit, Coffee, Tea, Sake. */
 export const RANKING_KINDS: readonly ApiItemType[] = [
   "BEER",
@@ -147,14 +146,3 @@ export const rankingCountLine = (
   const n = rankingCount(total, cap);
   return segment === "me" ? `${n} rated` : `${n} rated by friends`;
 };
-
-/**
- * The crown sits beside the owner's own #1 only (CROSS-LOT ruling 1): their
- * own board, unfiltered, first row. Every other rank is a plain numeral: no
- * band exists on a board ranked by stars.
- */
-export const wearsCrown = (
-  segment: RankingSegment,
-  filtered: boolean,
-  rank: number,
-): boolean => segment === "me" && !filtered && rank === 1;

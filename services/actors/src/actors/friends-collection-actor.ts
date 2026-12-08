@@ -70,6 +70,7 @@ import {
   ConflictError,
   compareFeedEntries,
   emptyPage,
+  FEED_DURING_MAX_MS,
   FriendsCollectionActorDescriptor,
   isActivityKind,
   isFeedAuthors,
@@ -236,9 +237,16 @@ const requireLatestActivityFilter = (filter: LatestActivityFilter): void => {
   }
 };
 
-/** Refuses anything but `{ kinds: ActivityKind[], authors?: FeedAuthors }`. */
+/**
+ * Refuses anything but `{ kinds, authors?, authorId?, during? }`: a known
+ * kind list, a known `authors`, a uuid `authorId`, and a `during` of two ISO
+ * instants with `from < until` no more than a local day apart.
+ */
 const requireFeedFilter = (input: unknown): FriendsFeedFilter => {
   const candidate = input as Partial<FriendsFeedFilter> | null;
+  const refuse = (): never => {
+    throw new ValidationError(`unknown feed filter ${JSON.stringify(input)}`);
+  };
   if (
     candidate === null ||
     typeof candidate !== "object" ||
@@ -246,13 +254,66 @@ const requireFeedFilter = (input: unknown): FriendsFeedFilter => {
     !candidate.kinds.every(
       (kind) => typeof kind === "string" && isActivityKind(kind),
     ) ||
-    (candidate.authors !== undefined && !isFeedAuthors(candidate.authors))
+    (candidate.authors !== undefined && !isFeedAuthors(candidate.authors)) ||
+    (candidate.authorId !== undefined && !isUuid(candidate.authorId))
   ) {
-    throw new ValidationError(`unknown feed filter ${JSON.stringify(input)}`);
+    return refuse();
   }
-  return candidate.authors === undefined
-    ? { kinds: candidate.kinds }
-    : { kinds: candidate.kinds, authors: candidate.authors };
+  const during = candidate.during;
+  if (during !== undefined) {
+    const from =
+      typeof during?.from === "string" ? Date.parse(during.from) : Number.NaN;
+    const until =
+      typeof during?.until === "string" ? Date.parse(during.until) : Number.NaN;
+    if (
+      Number.isNaN(from) ||
+      Number.isNaN(until) ||
+      until <= from ||
+      until - from > FEED_DURING_MAX_MS
+    ) {
+      return refuse();
+    }
+  }
+  return {
+    kinds: candidate.kinds,
+    ...(candidate.authors === undefined ? {} : { authors: candidate.authors }),
+    ...(candidate.authorId === undefined
+      ? {}
+      : { authorId: candidate.authorId }),
+    ...(during === undefined
+      ? {}
+      : {
+          during: {
+            from: new Date(during.from).toISOString(),
+            until: new Date(during.until).toISOString(),
+          },
+        }),
+  };
+};
+
+/**
+ * The tighter of the page's cursor and `during.until`: a cursor that sits on
+ * `until` itself and after every row stamped there (the last kind, the
+ * smallest id), so `[from, until)` stays half-open.
+ */
+const feedStart = (
+  after: ActivityFeedCursor | null,
+  until: string | undefined,
+): ActivityFeedCursor | null => {
+  if (until === undefined) return after;
+  const bound: ActivityFeedCursor = {
+    at: new Date(until).toISOString(),
+    kind: [...ACTIVITY_KINDS].sort().at(-1) ?? ACTIVITY_KINDS[0],
+    id: "00000000-0000-0000-0000-000000000000",
+  };
+  if (after === null) return bound;
+  const asEntry = (cursor: ActivityFeedCursor) => ({
+    occurredAt: cursor.at,
+    kind: cursor.kind,
+    id: cursor.id,
+  });
+  // The one later in the feed's order (older) starts the page.
+  return compareFeedEntries(asEntry(after), asEntry(bound)) > 0 ? after : bound;
 };
 
 /**
@@ -454,8 +515,10 @@ export class FriendsCollectionActor
     filter: FriendsFeedFilter,
     page: PageArgs,
   ): Promise<Page<ActivityEntryDto>> {
-    const after =
-      page.after === null ? null : parseActivityFeedCursor(page.after);
+    const after = feedStart(
+      page.after === null ? null : parseActivityFeedCursor(page.after),
+      filter.during?.until,
+    );
     return await this.batch(
       ctx,
       filter,
@@ -478,7 +541,13 @@ export class FriendsCollectionActor
             : who === "VIEWER"
               ? [viewer]
               : [viewer, ...friendIds.filter((id) => id !== viewer)];
-        const authors = uuidArray(authorIds, "author id");
+        // H5-29: one person of `who`, never anyone outside it.
+        const narrowed =
+          filter.authorId === undefined
+            ? authorIds
+            : authorIds.filter((id) => id === filter.authorId);
+        if (narrowed.length === 0) return emptyPage();
+        const authors = uuidArray(narrowed, "author id");
         const kinds: readonly ActivityKind[] =
           filter.kinds.length === 0 ? ACTIVITY_KINDS : filter.kinds;
         const limit = page.first + 1;
@@ -500,8 +569,17 @@ export class FriendsCollectionActor
             ...(await this.#checkedIn(authors, scope, viewer, limit, after)),
           );
         }
+        // `during.from`: every kind read `first + 1` rows from `until` down,
+        // so what is left after the cut is the day's, and more than `first`
+        // of it still means a next page.
+        const from =
+          filter.during === undefined ? null : Date.parse(filter.during.from);
+        const kept =
+          from === null
+            ? entries
+            : entries.filter((entry) => Date.parse(entry.occurredAt) >= from);
         return keysetPage(
-          entries.sort(compareFeedEntries),
+          kept.sort(compareFeedEntries),
           page,
           activityFeedCursor,
         );
