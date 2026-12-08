@@ -368,3 +368,30 @@ describe("Done is the board's text button (FI1-4)", () => {
     assert.equal(done, 1);
   });
 });
+
+describe("the viewfinder fills the screen (FI1-3 d)", () => {
+  test("on a page, the picture runs to the modes; in a sheet it keeps 3:4", async () => {
+    setPermission("granted");
+    await mount(
+      <div>
+        <CaptureHeader title="Add to Home Cellar" />
+        <div>
+          <CaptureCamera onCapture={() => {}} />
+        </div>
+      </div>,
+    );
+    const page = container.querySelector<HTMLElement>(
+      '[data-slot="viewfinder"]',
+    );
+    assert.ok(page?.hasAttribute("data-fill"));
+    assert.doesNotMatch(page?.className ?? "", /aspect-\[3\/4\]/);
+    await act(async () => root?.unmount());
+    root = null;
+    await mount(<CaptureCamera onCapture={() => {}} />);
+    const sheet = container.querySelector<HTMLElement>(
+      '[data-slot="viewfinder"]',
+    );
+    assert.equal(sheet?.hasAttribute("data-fill"), false);
+    assert.match(sheet?.className ?? "", /aspect-\[3\/4\]/);
+  });
+});

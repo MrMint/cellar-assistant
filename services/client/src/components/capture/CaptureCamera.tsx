@@ -47,6 +47,7 @@ import {
 } from "./add/camera-words";
 import { DockSlot } from "./add/DockSlot";
 import { NoFeedFrame, type NoFeedFrameProps } from "./add/NoFeedFrame";
+import { useViewfinderFill } from "./add/viewfinder-fill";
 import { CaptureScope } from "./CaptureChrome";
 import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
 
@@ -173,6 +174,10 @@ export function CaptureCamera({
   useEffect(() => {
     setLightSlot(findLightSlot(rootRef.current));
   }, []);
+  // FI1-3(d): a camera on a page (its Light in the header) runs its picture
+  // down to the modes; one in a sheet keeps the 3:4 frame.
+  const viewfinderRef = useRef<HTMLDivElement | null>(null);
+  const fill = useViewfinderFill(rootRef, viewfinderRef, lightSlot !== null);
   const reduceMotion = useReducedMotion();
   const libraryRef = useRef<HTMLInputElement | null>(null);
   const [libraryError, setLibraryError] = useState<string | null>(null);
@@ -471,11 +476,16 @@ export function CaptureCamera({
         onChange={handleLibraryPick}
       />
       <div
+        ref={viewfinderRef}
         data-slot="viewfinder"
+        data-fill={fill === null ? undefined : ""}
         className={cn(
-          "relative aspect-[3/4] max-h-[64dvh] w-full overflow-hidden md:rounded-lg",
+          "relative w-full overflow-hidden md:rounded-lg",
+          fill === null && "aspect-[3/4] max-h-[64dvh]",
           words === null && !off && "bg-raised",
         )}
+        // The measured fill (`add/viewfinder-fill.ts`), known only at runtime.
+        style={fill === null ? undefined : { height: fill }}
       >
         {!off && (
           <video
