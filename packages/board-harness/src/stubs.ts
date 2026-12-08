@@ -7,11 +7,14 @@
 //   camera fake          getUserMedia resolves a canvas stream (a grey frame with a bottle shape)
 //   geolocation deny     getCurrentPosition / watchPosition fail PERMISSION_DENIED; permissions "denied"
 //   ai off               every `aiCapabilities` flag the API answers is false (the app's AI-off state)
+//   api hold             every GraphQL query the page sends waits unanswered: its loading state
+//   api fail             every GraphQL query the page sends answers 503: its error state
+//   network offline      the browser goes offline where it stands (no reload): its offline state
 //
 // Each runs before the page's own scripts (an init script, or a route on /api/graphql), so the
 // verb reloads the page it stands on: the app reads these at mount.
 import type { BrowserContext, Page, Route } from "playwright";
-import { GRAPHQL_PATH } from "./lib.ts";
+import { GRAPHQL_PATH, isMutation } from "./lib.ts";
 
 export const CAMERA_MODES = [
   "denied",
@@ -188,6 +191,33 @@ export async function stubAiOff(page: Page): Promise<void> {
       return route.fulfill({ response: res });
     }
     return route.fulfill({ response: res, json: aiOffBody(json) });
+  });
+}
+
+/* ── loading, error and offline (H5-19) ─────────────────────────────────────────────────── */
+
+export const API_MODES = ["hold", "fail"] as const;
+export type ApiMode = (typeof API_MODES)[number];
+
+/** What `api fail` answers: a 503 with a GraphQL error body, as a gateway in trouble sends. */
+export const API_FAIL_BODY = {
+  errors: [{ message: "Service unavailable (board-shot api fail)" }],
+};
+
+/**
+ * Every GraphQL query from the page after this either waits for ever (`hold`: the page's loading
+ * state) or answers 503 (`fail`: its error state). Mutations pass, so the stub never eats a write.
+ * A page rendered on the server already holds its data, so only what the browser fetches shows it.
+ */
+export async function stubApi(page: Page, mode: ApiMode): Promise<void> {
+  await page.route(`**${GRAPHQL_PATH}*`, async (route: Route) => {
+    if (isMutation(route.request())) return route.fallback();
+    if (mode === "hold") return; // never answered
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify(API_FAIL_BODY),
+    });
   });
 }
 

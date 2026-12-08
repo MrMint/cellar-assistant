@@ -25,6 +25,10 @@ export type ListBottle = {
   type: ApiItemType;
   name: string;
   maker: string | null;
+  /** The maker's id, for the by-maker group's door to its page (CEL-28). */
+  makerId: string | null;
+  /** "2016", "NV" for a non-vintage wine; null when it has none. */
+  year: string | null;
   style: string | null;
   photoUrl: string | null;
   /** The photo's stored placeholder, blurred while it loads. */
@@ -50,6 +54,26 @@ export type ListBottle = {
   href: string;
 };
 
+/**
+ * The API order a shelf reads in: by name, except Activity, which only the
+ * server can order (the latest check-in is not on the tile).
+ */
+export const listSortOf = (
+  sort: string | null | undefined,
+): "NAME_ASC" | "ACTIVITY_DESC" =>
+  parseArrangement(sort) === "activity" ? "ACTIVITY_DESC" : "NAME_ASC";
+
+/**
+ * MC-pager: a tile's link with the shelf it came from and its order, so the
+ * item page's Previous/Next walks the shelf (`?from=<cellarId>&sort=<sort>`).
+ */
+export const shelfItemHref = (
+  href: string,
+  cellarId: string,
+  arrangement: Arrangement,
+): string =>
+  `${href}${href.includes("?") ? "&" : "?"}from=${encodeURIComponent(cellarId)}&sort=${arrangement}`;
+
 /* ------------------------------------------------------------------ */
 /* Arrangements                                                        */
 /* ------------------------------------------------------------------ */
@@ -60,6 +84,12 @@ export const ARRANGEMENTS = [
   { value: "style", label: "By style", short: "Style", group: "order" },
   { value: "shelves", label: "Shelves", short: "Shelves", group: "order" },
   { value: "newest", label: "Newest first", short: "Newest", group: "sort" },
+  {
+    value: "activity",
+    label: "Latest activity first",
+    short: "Activity",
+    group: "sort",
+  },
   {
     value: "rating",
     label: "My rating, best first",
@@ -124,6 +154,8 @@ export type ListSection = {
   count: number;
   /** The owner's average rating over the rated bottles in it. */
   average: number | null;
+  /** A maker group's door: the maker's page (CEL-28). */
+  href?: string;
   bottles: readonly ListBottle[];
 };
 
@@ -159,6 +191,10 @@ export const sortBottles = (
       );
     case "least-left":
       return list.sort((a, b) => a.percent - b.percent || byName(a, b));
+    case "activity":
+      // CEL-26: the server read the shelf by its latest check-in
+      // (ACTIVITY_DESC, never-logged last); keep that order.
+      return list;
     default:
       return list.sort(byName);
   }
@@ -175,6 +211,7 @@ export const OTHERS = "Others";
 const groupBy = (
   bottles: readonly ListBottle[],
   keyOf: (bottle: ListBottle) => string | null,
+  doorOf?: (members: readonly ListBottle[]) => string | undefined,
 ): ListSection[] => {
   const groups = new Map<string, ListBottle[]>();
   const others: ListBottle[] = [];
@@ -204,6 +241,7 @@ const groupBy = (
       title,
       count: sorted.length,
       average: averageRating(sorted),
+      href: doorOf?.(sorted),
       bottles: sorted,
     });
   }
@@ -213,11 +251,28 @@ const groupBy = (
       key: "g:\0others",
       title: OTHERS,
       count: sorted.length,
-      average: averageRating(sorted),
+      // CEL-30: the board draws no average on Others.
+      average: null,
       bottles: sorted,
     });
   }
   return sections;
+};
+
+/**
+ * A name under its maker's head, without the maker (CEL-29): "Weingut
+ * Lindenhof Alte Reben" under "Weingut Lindenhof" reads "Alte Reben". A
+ * name that is the maker alone, or does not start with it, stays whole.
+ */
+export const withoutMaker = (name: string, maker: string): string => {
+  const head = maker.trim();
+  if (head === "" || name.length <= head.length) return name;
+  const start = name.slice(0, head.length);
+  const rest = name.slice(head.length);
+  if (collator.compare(start, head) !== 0 || !/^[\s,:–—-]/.test(rest))
+    return name;
+  const trimmed = rest.replace(/^[\s,:–—-]+/, "");
+  return trimmed === "" ? name : trimmed;
 };
 
 /**
@@ -229,7 +284,28 @@ export const arrange = (
   bottles: readonly ListBottle[],
   arrangement: Arrangement,
 ): ListSection[] => {
-  if (arrangement === "maker") return groupBy(bottles, (b) => b.maker);
+  if (arrangement === "maker") {
+    return groupBy(
+      bottles,
+      (b) => b.maker,
+      (members) => {
+        const id = members.find((b) => b.makerId !== null)?.makerId;
+        return id ? `/makers/${encodeURIComponent(id)}` : undefined;
+      },
+    ).map((section) =>
+      section.title === OTHERS
+        ? section
+        : {
+            ...section,
+            bottles: section.bottles
+              .map((b) => ({
+                ...b,
+                name: withoutMaker(b.name, section.title ?? ""),
+              }))
+              .sort(byName),
+          },
+    );
+  }
   if (arrangement === "style") return groupBy(bottles, (b) => b.style);
   if (bottles.length === 0) return [];
   const sorted = sortBottles(bottles, arrangement);
@@ -241,6 +317,32 @@ export const arrange = (
       bottles: sorted,
     },
   ];
+};
+
+/**
+ * The "Added today" rail (ADD-67, RSH-3): bottles added on `now`'s local
+ * day, newest first. Read after mount, so the server and the browser never
+ * disagree about the day.
+ */
+export const addedTodayOf = (
+  bottles: readonly ListBottle[],
+  now: number,
+): ListBottle[] => {
+  const today = new Date(now);
+  const sameDay = (iso: string | null): boolean => {
+    if (iso === null) return false;
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return false;
+    const d = new Date(t);
+    return (
+      d.getFullYear() === today.getFullYear() &&
+      d.getMonth() === today.getMonth() &&
+      d.getDate() === today.getDate()
+    );
+  };
+  return bottles
+    .filter((b) => sameDay(b.addedAt))
+    .sort((a, b) => time(b.addedAt) - time(a.addedAt) || byName(a, b));
 };
 
 /* ------------------------------------------------------------------ */
@@ -436,6 +538,36 @@ export const bottlesLabel = (count: number, capped = false): string => {
   return `${COUNT.format(count)}${capped ? "+" : ""} ${noun}`;
 };
 
+/**
+ * The shelf header's count line (D18, CEL-31, CEL-42): "27 bottles · 5 open"
+ * on your own shelf, "Test Two · 10 bottles" on a friend's (the owner named,
+ * as the board draws it), "2 finished" under Finished. Null on an empty
+ * cellar, which draws no count (CEL-38).
+ */
+export const shelfCountLine = ({
+  count,
+  open,
+  status,
+  owner,
+  capped = false,
+}: {
+  count: number;
+  /** Open bottles; null when unknown (a search narrows the list). */
+  open: number | null;
+  status: "in-cellar" | "finished" | "all";
+  /** A friend's shelf: the owner's name. */
+  owner?: string | null;
+  capped?: boolean;
+}): string | null => {
+  if (status === "finished") return `${COUNT.format(count)} finished`;
+  if (count === 0 && !capped) return null;
+  const bottles = bottlesLabel(count, capped);
+  if (owner) return `${owner} · ${bottles}`;
+  return open !== null && open > 0
+    ? `${bottles} · ${COUNT.format(open)} open`
+    : bottles;
+};
+
 /** The badge on an open bottle's photo: "Open · 16%". */
 export const openBadge = (bottle: ListBottle): string | null =>
   bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
@@ -444,9 +576,9 @@ export const openBadge = (bottle: ListBottle): string | null =>
 export const needsDetailsLabel = (count: number): string =>
   `${COUNT.format(count)} to finish`;
 
-/** The empty search's title, in the kit's words. */
+/** The empty search's title, in the board's words (CEL-36). */
 export const noMatchTitle = (search: string): string =>
-  `No bottle matches “${search.trim()}”`;
+  `No item matches “${search.trim()}”`;
 
 const DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",
