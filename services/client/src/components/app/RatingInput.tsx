@@ -4,10 +4,8 @@ import { motion } from "motion/react";
 import { useRef, useState } from "react";
 
 import {
-  formatRating,
   RATING_STARS,
   RATING_STEP,
-  ratingLabel,
   ratingOptionName,
   ratingSummary,
   starFractions,
@@ -43,6 +41,9 @@ export type RatingInputProps = {
  * `touch-action: pan-y` (never `none`), so a vertical swipe over the stars
  * still scrolls the page and sets nothing, and `data-vaul-no-drag` so a
  * sideways sweep inside a sheet does not move the sheet.
+ *
+ * No prose under the stars (ITM-71, the boards): the stars and the score say
+ * it, and each radio's name carries the word ("3.5 stars, Good+").
  */
 export function RatingInput({
   value,
@@ -86,7 +87,6 @@ export function RatingInput({
   /* Each commit the person makes pops the filled stars once (0: none yet). */
   const [pops, setPops] = useState(0);
   const fractions = starFractions(current);
-  const word = ratingLabel(current);
 
   return (
     <div
@@ -161,13 +161,6 @@ export function RatingInput({
           {formatKitScore(current)}
         </span>
       )}
-      <p className="t-cap m-0 basis-full text-ink-2">
-        {current === null
-          ? "Tap or slide across the stars to rate"
-          : `${formatRating(current)} · ${word ?? ""}${
-              Number.isInteger(current) ? " — tap again for a half" : ""
-            }`}
-      </p>
       {onClear !== undefined && current !== null && (
         <Button variant="quiet-muted" onClick={clear} disabled={disabled}>
           Clear rating

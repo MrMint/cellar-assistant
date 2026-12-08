@@ -475,6 +475,29 @@ export const movedEditSeq = (
     : null;
 
 /**
+ * The `seq` of the removal just made, for "Removed from Wine shelf · Undo"
+ * (RSH-17): the list's top edit when it is a REMOVE of this item. `null`
+ * otherwise, so the toast never offers to take back an edit it did not make.
+ */
+export const removedEditSeq = (
+  undo:
+    | {
+        readonly seq: number;
+        readonly kind: string;
+        readonly entryId?: string | null;
+      }
+    | null
+    | undefined,
+  itemId: string,
+): number | null =>
+  undo !== null &&
+  undo !== undefined &&
+  undo.kind === "REMOVE" &&
+  undo.entryId === itemId
+    ? undo.seq
+    : null;
+
+/**
  * `reorderTierListBand`'s `orderedIds` for moving one entry into `band`:
  * the band as it is (by position), with the entry at its end — a rating
  * says which band, not where in it. `null` when it is already there.
