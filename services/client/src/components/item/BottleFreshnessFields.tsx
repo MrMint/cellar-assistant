@@ -18,11 +18,13 @@ import {
 } from "@/lib/api/cellars";
 import { type ResultOf, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
+import { cn } from "@/lib/utils";
 import {
   draftOf,
   type FreshnessBottle,
   type FreshnessDraft,
   type FreshnessItem,
+  freshnessDayText,
   freshnessPatch,
 } from "./freshness";
 import { LoadingButton } from "./LoadingButton";
@@ -97,6 +99,47 @@ const fieldsFor = (
   ];
 };
 
+/**
+ * A date as the board writes it (FI2-26): "Oct 9, 2025", or a quiet
+ * "Choose" when unset — never the browser's mm/dd/yyyy. The day picker is
+ * the platform's, opened by a tap anywhere on the field (a transparent date
+ * input over the text), so the field stays one 44 px target.
+ */
+function DayField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const text = freshnessDayText(value, new Date());
+  return (
+    <div
+      data-slot="day-field"
+      className="relative flex h-11 items-center rounded-md border border-edge-2 px-3 focus-within:ring-[3px] focus-within:ring-ring/50"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "t-body tabular truncate",
+          text ? "text-ink" : "text-ink-3",
+        )}
+      >
+        {text || "Choose"}
+      </span>
+      <input
+        id={id}
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
+    </div>
+  );
+}
+
 /** The fields, once the bottle has been read. */
 function ThisBottleForm({
   bottle,
@@ -150,7 +193,9 @@ function ThisBottleForm({
   return (
     <form
       id={formId}
-      className="flex flex-col gap-4 px-4 pb-4"
+      // FI2-26: the sheet's body already insets by 16 px; the fields line up
+      // with the title.
+      className="flex flex-col gap-4 pb-4"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -160,11 +205,10 @@ function ThisBottleForm({
         {fieldsFor(itemType).map((field) => (
           <div key={field.key} className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={`fresh-${field.key}`}>{field.label}</Label>
-            <Input
+            <DayField
               id={`fresh-${field.key}`}
-              type="date"
               value={draft[field.key]}
-              onChange={(e) => set(field.key)(e.target.value)}
+              onChange={set(field.key)}
             />
           </div>
         ))}
@@ -330,7 +374,7 @@ export function ThisBottleSheet({
           }}
         />
       ) : error !== undefined ? (
-        <p role="alert" className="t-body px-4 pb-4 text-ink-2">
+        <p role="alert" className="t-body pb-4 text-ink-2">
           Couldn’t load this {noun.one}. Close the sheet and try again.
         </p>
       ) : (
