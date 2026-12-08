@@ -1443,6 +1443,11 @@ type CellarItem {
   openAt: DateTime
 
   """
+  F-126 (Q-23): the cellar creator's own score for this item (0.5–5), for a friend's shelf, where the tile shows the owner's rating, read-only. Null when the owner has not rated it, or for an anonymous viewer. Never the viewer's own score unless the viewer is the owner.
+  """
+  ownerScore: Float
+
+  """
   Bottled, canned, roasted or packed on. Owners only; null to anyone else.
   """
   packagedOn: Date
