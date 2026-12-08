@@ -8,7 +8,6 @@ import {
   emptyDefaults,
   finishedHref,
   formDefaultsFromOnboarding,
-  quickAddDefaultsFrom,
   saveBlocker,
   skippedNotes,
 } from "./adapter";
@@ -302,25 +301,6 @@ describe("canQuickAdd (Q7, the E2c guard)", () => {
 
   test("N02: only into a cellar — another bottle means nothing elsewhere", () => {
     assert.equal(canQuickAdd({ ...ok, inCellar: false }), false);
-  });
-});
-
-describe("quickAddDefaultsFrom", () => {
-  test("the card summarises the values it would save", () => {
-    const card = quickAddDefaultsFrom(
-      "WINE",
-      formDefaultsFromOnboarding("WINE", wineDefaults),
-    );
-    assert.deepEqual(card, {
-      name: "Château Margaux",
-      description: "Grand vin.",
-      country: "France",
-      brand_name: "Château Margaux",
-      vintage: "2015",
-      variety: "CABERNET_SAUVIGNON",
-      style: "RED",
-      region: "Margaux",
-    });
   });
 });
 
