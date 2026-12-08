@@ -140,6 +140,7 @@ enum ActorErrorCode {
 A stable sub-classification of an ActorError, for the cases where `code` alone is too coarse to act on. Additive: new values may appear, so treat an unrecognised one as if `reason` were null and fall back to `code`.
 """
 enum ActorErrorReason {
+  AI_BILLING
   AI_UNCONFIGURED
   ALREADY_FRIENDS
   CANNOT_FRIEND_SELF

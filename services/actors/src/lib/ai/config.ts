@@ -374,6 +374,26 @@ export const aiRequestTimeoutMs = (env: Env = process.env): number =>
   positiveInt(env, "AI_REQUEST_TIMEOUT_MS", DEFAULT_AI_REQUEST_TIMEOUT_MS);
 
 /**
+ * The decider's configuration (decisions build, L4): set whenever
+ * `GOOGLE_AI_API_KEY` is, **whatever `AI_PROVIDER` says** — production runs
+ * the generative seams on Vertex and the decider on an AI Studio key (L1).
+ * `null` when the key is unset or blank (compose passes an unset variable as
+ * empty): no decider, which is not a failure (L5). There is no new variable.
+ */
+export type DeciderConfig = {
+  readonly apiKey: string;
+  readonly timeoutMs: number;
+};
+
+export const readDeciderConfig = (
+  env: Env = process.env,
+): DeciderConfig | null => {
+  const apiKey = read(env, "GOOGLE_AI_API_KEY");
+  if (apiKey === undefined) return null;
+  return { apiKey, timeoutMs: aiRequestTimeoutMs(env) };
+};
+
+/**
  * Which provider the operator asked for, or `null` for "none".
  *
  * A value that is not one of the three **throws**: `AI_PROVIDER=vertex` is a
