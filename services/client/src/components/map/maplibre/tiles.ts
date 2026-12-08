@@ -29,6 +29,13 @@ import type { VectorSourceSpecification } from "maplibre-gl";
 // (`image-inputs.test.ts`).
 export { CLUSTER_MAX_ZOOM, type MapFilters };
 
+/**
+ * The tile route's query: the filters, plus the list the map was opened from
+ * (`/map?list=`, FR-16). `fromListId` is not a filter: the pins' rank and
+ * band read on that list, so a pin's "#1" is the place card's "#1 on L".
+ */
+export type TileFilters = MapFilters & { readonly fromListId?: string | null };
+
 /** The browser-facing URL template, relative to the app's origin. */
 export const PLACES_TILE_URL_TEMPLATE = "/api/tiles/places/{z}/{x}/{y}.mvt";
 
@@ -54,10 +61,12 @@ export const PLACES_TILE_MAX_ZOOM = CLUSTER_MAX_ZOOM + 1;
  * value. Keys sorted and empty filters dropped, so equal filters give an
  * equal URL (and MapLibre's tile cache can tell them apart from others).
  */
-export const placesTileQuery = (filters: MapFilters = {}): string => {
+export const placesTileQuery = (filters: TileFilters = {}): string => {
   const params = new URLSearchParams();
   const categories = [...(filters.categories ?? [])].sort();
   if (categories.length > 0) params.set("categories", categories.join(","));
+  const from = filters.fromListId?.trim() ?? "";
+  if (from !== "") params.set("fromListId", from);
   if (filters.minRating != null) {
     params.set("minRating", String(filters.minRating));
   }
@@ -74,7 +83,7 @@ export const placesTileQuery = (filters: MapFilters = {}): string => {
  * The tile URL for `filters`. MapLibre fetches tiles from a worker, so the URL
  * must be absolute: pass `window.location.origin`.
  */
-export const placesTileUrl = (origin: string, filters?: MapFilters): string =>
+export const placesTileUrl = (origin: string, filters?: TileFilters): string =>
   `${origin.replace(/\/$/, "")}${PLACES_TILE_URL_TEMPLATE}${placesTileQuery(filters)}`;
 
 /**
@@ -83,7 +92,7 @@ export const placesTileUrl = (origin: string, filters?: MapFilters): string =>
  */
 export const placesTileSource = (
   origin: string,
-  filters?: MapFilters,
+  filters?: TileFilters,
 ): VectorSourceSpecification => ({
   type: "vector",
   tiles: [placesTileUrl(origin, filters)],

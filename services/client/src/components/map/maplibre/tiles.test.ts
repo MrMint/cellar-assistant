@@ -96,6 +96,18 @@ describe("the places tile source", () => {
       `${APP_ORIGIN}/api/tiles/places/{z}/{x}/{y}.mvt?minRating=4`,
     );
   });
+
+  test("sends the list the map was opened from as fromListId (FR-16, C-3)", () => {
+    const list = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const query = placesTileQuery({ fromListId: list });
+    assert.equal(query, `?fromListId=${list}`);
+    const parsed = parsePlacesTileRequest(
+      "1/0/1.mvt",
+      new URLSearchParams(query),
+    );
+    assert.equal("fromListId" in parsed ? parsed.fromListId : null, list);
+    assert.equal(placesTileQuery({ fromListId: null }), "");
+  });
 });
 
 describe("the tile route (cookie → bearer)", () => {

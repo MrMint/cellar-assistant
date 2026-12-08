@@ -658,6 +658,7 @@ export function MapLibreRenderer({
             : listTierKey === ""
               ? []
               : listTierKey.split(","),
+        fromListId: searchParams.list,
       }),
     [
       mapFilters.selectedItemTypes,
@@ -666,6 +667,7 @@ export function MapLibreRenderer({
       openedOnList,
       nearOn,
       listTierKey,
+      searchParams.list,
     ],
   );
 
