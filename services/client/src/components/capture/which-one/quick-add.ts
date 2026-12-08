@@ -33,7 +33,9 @@ export const quickAddWords = ({
     // Asked, not told: the match says what the bottle is, not that this
     // cellar already holds one.
     title:
-      cellarName === undefined ? "Is it this one?" : `In ${cellarName} already?`,
+      cellarName === undefined
+        ? "Is it this one?"
+        : `In ${cellarName} already?`,
     meta: parts.join(" · "),
     confirmText: cellarName === undefined ? "Use this" : "Add one more",
   };

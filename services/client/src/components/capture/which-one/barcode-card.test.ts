@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { barcodeCard } from "./barcode-card";
 
-const item = (name: string, extra: { vintage?: string; subtitle?: string }) => ({
+const item = (
+  name: string,
+  extra: { vintage?: string; subtitle?: string },
+) => ({
   type: "SPIRIT" as const,
   item: { id: name, itemId: name, name, ...extra },
 });
