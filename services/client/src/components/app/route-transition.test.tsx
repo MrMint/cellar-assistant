@@ -115,17 +115,7 @@ function CellarPage() {
 
 /** The bottle page's hero. */
 function BottlePage() {
-  return (
-    <ItemHero
-      itemId="item-1"
-      type="WINE"
-      name="Barolo"
-      isFavorite={false}
-      producer={null}
-      subtitle={[]}
-      picture={<div />}
-    />
-  );
+  return <ItemHero name="Barolo" meta="" picture={<div />} />;
 }
 
 /** The tier-list card's shape: the morph is a span inside the link. */

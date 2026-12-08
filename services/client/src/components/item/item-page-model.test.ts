@@ -4,11 +4,16 @@ import { ITEM_TYPES_IN_ORDER } from "@/components/app/TypeChip";
 import {
   bottleStateLine,
   bottlesCountLabel,
+  checkFields,
+  confirmCheckVariables,
   cookingRecipes,
   defaultLogBottle,
   itemFacts,
   PRODUCER_TITLE,
   producerTitle,
+  sentence,
+  shelfOrigin,
+  shelfPager,
   tasteCells,
   type YourBottle,
 } from "./item-page-model";
@@ -85,7 +90,7 @@ describe("tasteCells (X09: You · Friends · Everyone)", () => {
 });
 
 describe("itemFacts (X09: a fact sheet for all six types)", () => {
-  test("wine: vintage, style, variety, region, country, designations, ABV", () => {
+  test("wine, in the board's order: style, variety, region, strength, country, vintage", () => {
     assert.deepEqual(
       itemFacts("WINE", core, {
         vintage: "2016-01-01",
@@ -97,14 +102,14 @@ describe("itemFacts (X09: a fact sheet for all six types)", () => {
         alcoholContentPercentage: 13.5,
       }),
       [
-        { label: "Vintage", value: "2016" },
         { label: "Style", value: "Rosé" },
         { label: "Variety", value: "Syrah/Shiraz" },
         { label: "Region", value: "Rhône" },
+        { label: "Strength", value: "13.5%" },
         { label: "Country", value: "France" },
+        { label: "Vintage", value: "2016" },
         { label: "Designation", value: "Grand Cru" },
         { label: "Vineyard", value: "La Landonne" },
-        { label: "ABV", value: "13.5%" },
       ],
     );
   });
@@ -116,7 +121,7 @@ describe("itemFacts (X09: a fact sheet for all six types)", () => {
     );
   });
 
-  test("beer: style, ABV, IBU", () => {
+  test("beer: style, strength, IBU (H5-47: 'Strength', not ABV)", () => {
     assert.deepEqual(
       itemFacts(
         "BEER",
@@ -129,13 +134,13 @@ describe("itemFacts (X09: a fact sheet for all six types)", () => {
       ),
       [
         { label: "Style", value: "Ipa" },
-        { label: "ABV", value: "6.5%" },
+        { label: "Strength", value: "6.5%" },
         { label: "IBU", value: "60" },
       ],
     );
   });
 
-  test("spirit: type, free-text style, ABV, country", () => {
+  test("spirit: type, free-text style, strength, country", () => {
     assert.deepEqual(
       itemFacts("SPIRIT", core, {
         spiritType: "BRANDY_COGNAC",
@@ -145,7 +150,7 @@ describe("itemFacts (X09: a fact sheet for all six types)", () => {
       [
         { label: "Type", value: "Brandy & Cognac" },
         { label: "Style", value: "VSOP" },
-        { label: "ABV", value: "40%" },
+        { label: "Strength", value: "40%" },
         { label: "Country", value: "France" },
       ],
     );
@@ -186,21 +191,21 @@ describe("itemFacts (X09: a fact sheet for all six types)", () => {
     );
     assert.deepEqual(facts, [
       { label: "Category", value: "Junmai" },
-      { label: "Polish Grade", value: "50%" },
-      { label: "Amino Acid", value: "1.2" },
+      { label: "Polish grade", value: "50%" },
+      { label: "Amino acid", value: "1.2" },
       { label: "Region", value: "Niigata" },
       { label: "Country", value: "Japan" },
     ]);
   });
 
-  test("tea keeps the restored labels ('Steep Temp', 'Organic')", () => {
+  test("tea keeps the restored labels, in sentence case ('Steep temp')", () => {
     const facts = itemFacts(
       "TEA",
       { ...core, country: null },
       { steepingTemperature: "80°C", isOrganic: true },
     );
     assert.deepEqual(facts, [
-      { label: "Steep Temp", value: "80°C" },
+      { label: "Steep temp", value: "80°C" },
       { label: "Organic", value: "Yes" },
     ]);
   });
@@ -304,5 +309,158 @@ describe("cookingRecipes", () => {
       cookingRecipes([row("a", "cocktail"), row("b", "food")]).map((r) => r.id),
       ["b"],
     );
+  });
+});
+
+describe("sentence (H5-47: About's values in sentence case)", () => {
+  test("lowers each later capitalised word, keeps acronyms and the first letter", () => {
+    assert.equal(sentence("Loose Leaf"), "Loose leaf");
+    assert.equal(sentence("Medium Dark Roast"), "Medium dark roast");
+    assert.equal(sentence("VSOP"), "VSOP");
+    assert.equal(sentence(undefined), undefined);
+  });
+});
+
+describe("checkFields / confirmCheckVariables (RA-11's check card)", () => {
+  test("each guess with a value, labelled as About labels it, in the server's order", () => {
+    assert.deepEqual(
+      checkFields(
+        [
+          "beerStyle",
+          "alcohol_content_percentage",
+          "country",
+          "brandName",
+          "vintage",
+        ],
+        { name: "X", country: "BELGIUM" },
+        { beerStyle: "GEUZE", alcoholContentPercentage: 6, vintage: null },
+        "A maker",
+      ),
+      [
+        { key: "beerStyle", label: "Style", value: "Geuze" },
+        { key: "alcohol_content_percentage", label: "Strength", value: "6%" },
+        { key: "country", label: "Country", value: "Belgium" },
+        { key: "brandName", label: "Maker", value: "A maker" },
+      ],
+    );
+  });
+
+  test("an unnamed key reads as words", () => {
+    assert.deepEqual(
+      checkFields(["polishGrade"], { name: "X" }, { polishGrade: 50 }, null),
+      [{ key: "polishGrade", label: "Polish grade", value: "50" }],
+    );
+  });
+
+  test("Looks right confirms that one guess and changes no value", () => {
+    assert.deepEqual(
+      confirmCheckVariables(
+        { itemId: "i1", type: "BEER", unconfirmed: ["beerStyle", "country"] },
+        "beerStyle",
+      ),
+      { itemId: "i1", type: "BEER", confirmedFields: ["beerStyle"], input: {} },
+    );
+  });
+
+  test("a field the label read never guessed is never confirmed (no write)", () => {
+    assert.equal(
+      confirmCheckVariables(
+        { itemId: "i1", type: "BEER", unconfirmed: ["beerStyle"] },
+        "name",
+      ),
+      null,
+    );
+  });
+});
+
+describe("shelfPager (RSH-10, MC-pager)", () => {
+  const tile = (key: string, itemId: string, name: string) => ({
+    key,
+    itemId,
+    type: "WINE" as const,
+    name,
+    href: `/cellars/c1/wines/${key}`,
+    photoUrl: null,
+    photoPlaceholder: null,
+  });
+  const sections = [
+    { bottles: [tile("b1", "i1", "Alpha"), tile("b2", "i2", "Beta")] },
+    { bottles: [tile("b3", "i3", "Gamma")] },
+  ];
+  const link = (href: string) => `${href}?from=c1&sort=a-z`;
+
+  test("finds the tile by its bottle, counts tiles across sections, links both ways", () => {
+    const pager = shelfPager(
+      sections,
+      { itemId: "i2", bottleId: "b2" },
+      link,
+      "A–Z",
+    );
+    assert.deepEqual(pager, {
+      line: "2 of 3 items · A–Z",
+      previous: {
+        name: "Alpha",
+        href: "/cellars/c1/wines/b1?from=c1&sort=a-z",
+        type: "WINE",
+        photoUrl: null,
+        photoPlaceholder: null,
+      },
+      next: {
+        name: "Gamma",
+        href: "/cellars/c1/wines/b3?from=c1&sort=a-z",
+        type: "WINE",
+        photoUrl: null,
+        photoPlaceholder: null,
+      },
+    });
+  });
+
+  test("on the item's URL it finds the tile by the item; the ends have one side", () => {
+    const first = shelfPager(
+      sections,
+      { itemId: "i1", bottleId: null },
+      link,
+      "A–Z",
+    );
+    assert.equal(first?.line, "1 of 3 items · A–Z");
+    assert.equal(first?.previous, null);
+    assert.equal(first?.next?.name, "Beta");
+    const last = shelfPager(
+      sections,
+      { itemId: "i3", bottleId: null },
+      link,
+      "A–Z",
+    );
+    assert.equal(last?.next, null);
+  });
+
+  test("a tile drawn twice (shelves) counts once", () => {
+    const twice = [...sections, { bottles: [tile("b1", "i1", "Alpha")] }];
+    assert.equal(
+      shelfPager(twice, { itemId: "i3", bottleId: "b3" }, link, "Shelves")
+        ?.line,
+      "3 of 3 items · Shelves",
+    );
+  });
+
+  test("not on that shelf (moved, stale link): no pager", () => {
+    assert.equal(
+      shelfPager(sections, { itemId: "zz", bottleId: "zz" }, link, "A–Z"),
+      null,
+    );
+  });
+});
+
+describe("shelfOrigin (MC-pager's ?from=&sort=)", () => {
+  test("one value each, else null", () => {
+    assert.deepEqual(shelfOrigin({ from: "c1", sort: "maker" }), {
+      from: "c1",
+      sort: "maker",
+    });
+    assert.deepEqual(shelfOrigin({ from: ["a", "b"], sort: "" }), {
+      from: null,
+      sort: null,
+    });
+    assert.deepEqual(shelfOrigin({}), { from: null, sort: null });
   });
 });

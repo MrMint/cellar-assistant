@@ -53,10 +53,11 @@ describe("the shared route shells", () => {
     assert.doesNotMatch(unknown, /t-title/);
   });
 
-  test("the item shell has the hero's Back and More discs and the bleed photo", () => {
+  test("the item shell has Back and More discs and the plate beside the name (CEL-67)", () => {
     const out = html(<ItemPageShell />);
     assert.match(out, /rounded-disc/);
-    assert.match(out, /-mx-4 -mt-4 h-\[300px\]/);
+    assert.match(out, /h-24 w-\[72px\]/);
+    assert.doesNotMatch(out, /h-\[300px\]/);
     assert.match(out, /Loading the drink…/);
   });
 });

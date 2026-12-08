@@ -54,10 +54,15 @@ export async function CellarItemPage({
   type,
   cellarId,
   id,
+  from = null,
+  sort = null,
 }: {
   type: ApiItemType;
   cellarId: string;
   id: string;
+  /** MC-pager: the shelf a tile opened this from, and its order. */
+  from?: string | null;
+  sort?: string | null;
 }) {
   const data = await loadCellarItemPage(cellarId, id);
   const cellarResult = unwrapResult(data.cellar, "Cellar");
@@ -102,6 +107,8 @@ export async function CellarItemPage({
       type={type}
       itemId={bottle.item.id}
       parent={`/cellars/${cellarId}/items`}
+      from={from}
+      sort={sort}
       selected={{
         id: bottle.id,
         cellarId,
@@ -109,6 +116,10 @@ export async function CellarItemPage({
         openAt: (bottle.openAt as string | null) ?? null,
         emptyAt: (bottle.emptyAt as string | null) ?? null,
         percentageRemaining: bottle.percentageRemaining,
+        // H5-40/H5-44: the delete sheet's "Sealed · <date>", the row's
+        // "Added <date> · <place>".
+        createdAt: (bottle.createdAt as string | null) ?? null,
+        location: bottle.location ?? null,
         isOwner: isCellarOwner(cellar, viewerId),
         displayImage:
           bottle.displayImage === null || bottle.displayImage === undefined

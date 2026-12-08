@@ -1,4 +1,9 @@
-import { ItemPage, itemPageMetadata } from "@/components/item/ItemPage";
+import {
+  ItemPage,
+  itemPageMetadata,
+  type RouteSearchParams,
+  shelfOrigin,
+} from "@/components/item/ItemPage";
 
 /**
  * `/sakes/[itemId]` — the old `SakeDetails` page, restored as the shared
@@ -14,9 +19,17 @@ export function generateMetadata({
 
 export default async function SakeItemPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ itemId: string }>;
+  searchParams: RouteSearchParams;
 }) {
   const { itemId } = await params;
-  return <ItemPage type="SAKE" itemId={itemId} />;
+  return (
+    <ItemPage
+      type="SAKE"
+      itemId={itemId}
+      {...shelfOrigin(await searchParams)}
+    />
+  );
 }
