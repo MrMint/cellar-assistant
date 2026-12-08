@@ -122,19 +122,23 @@ export function CellarTile({
         </h3>
         <span className={cn("t-cap truncate", quiet)}>{meta || " "}</span>
         <span className={cn("t-cap truncate", quiet)}>{maker || " "}</span>
+        {/* The board's foot (F-127, FI2-9): 75-wide stars, 6 apart, so a
+            rated foot keeps the 44 heart inside a 171 tile. */}
         <div
           data-slot="cellar-tile-foot"
-          className="flex h-11 items-center gap-2"
+          className="flex h-11 min-w-0 items-center gap-1.5"
         >
           {verdict ??
             (rated && (
               <>
-                <Stars value={rating} tone={ratingTone} size="md" />
+                <Stars value={rating} tone={ratingTone} size="sm" />
                 <span className="t-head tabular">{formatKitScore(rating)}</span>
               </>
             ))}
           {heart !== undefined && (
-            <span className="relative z-10 -mr-1.5 ml-auto">{heart}</span>
+            <span className="relative z-10 -mr-1.5 ml-auto shrink-0">
+              {heart}
+            </span>
           )}
         </div>
       </div>
