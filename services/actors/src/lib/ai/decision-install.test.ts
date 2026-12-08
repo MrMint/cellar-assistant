@@ -110,13 +110,15 @@ describe("the decision tables", () => {
       itemDefaultsDecision,
       menuMatchDecision,
       placeReviewDecision,
-      flavourTagsDecision,
+      // verifiers: wraps the generative extraction, so declines without it (L18).
       recipePhotoDecision,
     ];
     for (const build of builders) expect(build(deps)).toBeNull();
     for (const seam of GENERATIVE_SEAMS) {
       // labelread: `item_suggestions` needs no generative provider (L26).
       if (seam === "item_suggestions") continue;
+      // verifiers: nor does `flavour_tags` (L18).
+      if (seam === "flavour_tags") continue;
       expect(DECISION_IMPLS[seam]?.tryInstall(deps) ?? false, seam).toBe(false);
     }
   });
@@ -128,6 +130,15 @@ describe("the decision tables", () => {
       loadImages: async () => [],
     };
     expect(typeof itemSuggestionsDecision(deps)).toBe("function");
+  });
+
+  it("flavour_tags builds with no generative provider (L18)", () => {
+    const deps = {
+      decider: () => () => decider,
+      generative: null,
+      loadImages: async () => [],
+    };
+    expect(typeof flavourTagsDecision(deps)).toBe("function");
   });
 });
 
