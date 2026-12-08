@@ -5,8 +5,11 @@ import { Gql, visibleOnly } from "../../fixtures/test.ts";
 /**
  * K2 · To finish on a phone (H-13: /needs-details redirects to /to-finish) (390x844, Capture-Place 08 to 15): a saved
  * draft is listed as one row with its reason, the row opens the draft sheet,
- * its Add a bottle takes it off the list with an Undo, and Undo puts it back
- * (tofinish #836: the field chips and the old Save form are gone).
+ * whose Add a bottle refuses while the style is missing and names Edit
+ * details; there the style and No vintage are answered, Add a bottle lands
+ * it with an Undo, and it leaves the list (tofinish #836: the field chips
+ * and the old Save form are gone; H5-193: Style and No vintage live behind
+ * Edit details).
  *
  * The draft is made through the API: `startItemOnboarding` with no photo
  * leaves an open session (refused, nothing to read), and `saveDraft` files
@@ -97,20 +100,38 @@ test("To finish lists the draft, and Add a bottle lands it with an Undo", async 
   await expect(
     sheet.getByRole("button", { name: "Delete draft" }),
   ).toBeVisible();
-  const style = sheet.getByLabel("Style");
-  if ((await style.count()) > 0) await style.selectOption({ index: 1 });
-  const noVintage = sheet.getByRole("button", { name: "No vintage" });
-  if ((await noVintage.count()) > 0) await noVintage.click();
+  // H5-193: the sheet has no form (RA-2); Style and the vintage live behind
+  // Edit details, the full form (`/add?draft=`). A wine with no style can't
+  // land from the sheet: its Add a bottle names where to answer it.
   await sheet.getByRole("button", { name: "Add a bottle" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "Pick a style in Edit details.",
+  );
+  await sheet.getByRole("link", { name: "Edit details" }).click();
+  await expect(page).toHaveURL(/\/add\?draft=/);
 
-  // Landed: the row leaves, and the toast offers Undo before it is filed.
-  const toast = page
-    .locator("[data-sonner-toast]")
-    .filter({ hasText: `Added ${name}` });
-  await expect(toast).toBeVisible();
+  // The name is the draft's, still to check (Looks right); then the style
+  // and No vintage, and Add a bottle counts nothing left to check.
+  await page.getByRole("button", { name: "Looks right" }).click();
+  await page.getByLabel("Style").click();
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "NV" }).click();
+  const add = page.getByRole("button", { name: /^Add a bottle/ });
+  await expect(add).toHaveText("Add a bottle");
+  await add.click();
+
+  // Landed: the done sheet names it and offers Undo.
+  const done = page.getByRole("dialog").filter({ hasText: "+1 bottle" });
+  await expect(done).toBeVisible();
+  await expect(done).toContainText(name);
+  await expect(done.getByRole("button", { name: "Undo" })).toBeVisible();
+
+  // Landed, it leaves To finish.
+  await page.goto("/to-finish");
+  await expect(
+    page.getByRole("heading", { name: "To finish" }),
+  ).toBeVisible();
   await expect(row).toHaveCount(0);
-  await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(row).toBeVisible();
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
