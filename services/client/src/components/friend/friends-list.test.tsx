@@ -165,7 +165,6 @@ const { handleAppKey } = await import("@/components/app/overlays/app-keys");
 const shell = {
   navigate: () => {},
   openKeys: () => {},
-  openMore: () => {},
   focusSearch: () => false,
 };
 /** A key through the app element's dispatcher: whether the shell took it

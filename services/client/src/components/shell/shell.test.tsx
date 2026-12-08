@@ -4,15 +4,23 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { stripStyleBlocks } from "@/test-support/markup";
-import { BoundaryError } from "./BoundaryError";
-import { NotFoundMessage } from "./NotFoundMessage";
-import {
-  describeBoundaryError,
-  errorReference,
-  NOT_FOUND_COPY,
-} from "./shell-copy";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/cellars" });
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { stripStyleBlocks } = await import("@/test-support/markup");
+const { BoundaryError } = await import("./BoundaryError");
+const { NotFoundMessage } = await import("./NotFoundMessage");
+const { LoadingShell } = await import("@/components/app/LoadingShell");
+const { OfflineStrip } = await import("@/components/app/overlays/OfflineStrip");
+const { describeLoadFailure, LoadError, LoadErrorRow, StalledLoad } =
+  await import("./ShellMessage");
+const { describeBoundaryError, errorReference, NOT_FOUND_COPY } = await import(
+  "./shell-copy"
+);
 
 const render = (node: React.ReactNode) =>
   stripStyleBlocks(renderToStaticMarkup(node)).replaceAll("&#x27;", "'");
@@ -86,5 +94,181 @@ describe("BoundaryError", () => {
     assert.ok(html.includes("Reference: abc123"));
     // Never the error's own message.
     assert.ok(!html.includes("secret internals"));
+  });
+});
+
+/** Render into a live DOM (effects run), and a way to tear it down. */
+async function mount(node: React.ReactNode) {
+  (
+    globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(node));
+  return {
+    host,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+
+/** Set what `navigator.onLine` says, and tell the listeners. */
+function setOnline(online: boolean): void {
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    get: () => online,
+  });
+  window.dispatchEvent(new Event(online ? "online" : "offline"));
+}
+
+describe("describeLoadFailure (MC-error)", () => {
+  test("says what failed in the viewer's words, and offline when that is why", () => {
+    assert.deepEqual(describeLoadFailure({ what: "places", offline: false }), {
+      title: "Couldn't load places",
+      body: "",
+    });
+    assert.deepEqual(describeLoadFailure({ what: "places", offline: true }), {
+      title: "Couldn't load places",
+      body: "You're offline",
+    });
+  });
+});
+
+describe("LoadError / LoadErrorRow (MC-error)", () => {
+  test("the frame is an alert with the title, the reason and Try again", () => {
+    const html = render(
+      <LoadError what="this place" offline onRetry={() => {}} />,
+    );
+    assert.match(html, /role="alert"/);
+    assert.ok(html.includes("Couldn't load this place"), html);
+    assert.ok(html.includes("You're offline"));
+    assert.match(html, /<button[^>]*>.*Try again/);
+    // Never a transport's words.
+    assert.doesNotMatch(html, /Network|Failed to fetch/);
+  });
+
+  test("online, no reason line: it says what failed and the way out", () => {
+    const html = render(
+      <LoadError what="places" offline={false} onRetry={() => {}} />,
+    );
+    assert.ok(html.includes("Couldn't load places"));
+    assert.ok(!html.includes("You're offline"));
+  });
+
+  test("the row is one alert line with a quiet Try again", () => {
+    const html = render(
+      <LoadErrorRow what="places" offline onRetry={() => {}} />,
+    );
+    assert.match(html, /role="alert"[^>]*data-slot="load-error-row"/);
+    assert.ok(html.includes("Couldn't load places"));
+    assert.ok(html.includes("Try again"));
+  });
+
+  test("Try again runs the retry in place", async () => {
+    let retried = 0;
+    const { host, unmount } = await mount(
+      <LoadError
+        what="places"
+        offline={false}
+        onRetry={() => (retried += 1)}
+      />,
+    );
+    const button = host.querySelector("button");
+    assert.ok(button);
+    await act(async () => button.click());
+    assert.equal(retried, 1);
+    await unmount();
+  });
+});
+
+describe("StalledLoad (STATES-9)", () => {
+  test("nothing on the server: a load that answers in time never shows a failure", () => {
+    const html = render(<StalledLoad what="cellars" afterMs={10} />);
+    assert.equal(html, "");
+  });
+
+  test("online, the wait ends in the frame; Try again waits again", async () => {
+    setOnline(true);
+    const { host, unmount } = await mount(
+      <StalledLoad what="your cellars" afterMs={30} />,
+    );
+    assert.equal(host.textContent, "", "nothing while it may still answer");
+    await wait(60);
+    assert.ok(host.textContent?.includes("Couldn't load your cellars"));
+    assert.ok(!host.textContent?.includes("You're offline"));
+    const button = host.querySelector("button");
+    assert.ok(button);
+    await act(async () => button.click());
+    assert.equal(host.textContent, "", "the retry begins the wait again");
+    await wait(60);
+    assert.ok(host.textContent?.includes("Couldn't load your cellars"));
+    await unmount();
+  });
+
+  test("offline, a loading shell says so at once instead of waiting", async () => {
+    setOnline(false);
+    try {
+      const { host, unmount } = await mount(
+        <LoadingShell label="cellars">
+          <h1>Cellars</h1>
+          <div data-slot="shell-blocks" />
+        </LoadingShell>,
+      );
+      const frame = host.querySelector("[data-load-stalled]");
+      assert.ok(frame, "the shell's wait is bounded");
+      assert.ok(frame.textContent?.includes("Couldn't load cellars"));
+      assert.ok(frame.textContent?.includes("You're offline"));
+      // The chrome stays; the frame hides the placeholders (CSS :has).
+      assert.ok(host.textContent?.includes("Cellars"));
+      await unmount();
+    } finally {
+      setOnline(true);
+    }
+  });
+});
+
+describe("one offline signal (STATES-1)", () => {
+  test("offline, the strip and a failed load say the same thing", async () => {
+    // happy-dom's Web Animations reject on cancel; the strip's motion is
+    // beside the point here.
+    const { MotionGlobalConfig } = await import("motion/react");
+    MotionGlobalConfig.skipAnimations = true;
+    setOnline(false);
+    try {
+      const { host, unmount } = await mount(
+        <>
+          <OfflineStrip />
+          <LoadError what="your lists" onRetry={() => {}} />
+        </>,
+      );
+      assert.ok(host.querySelector('[data-slot="offline-strip"]'));
+      assert.ok(host.textContent?.includes("Offline · changes wait"));
+      assert.ok(host.textContent?.includes("You're offline"));
+      await unmount();
+    } finally {
+      setOnline(true);
+    }
+  });
+});
+
+describe("BoundaryError offline (STATES-1)", () => {
+  test("it opens by itself when the connection comes back, as it says", async () => {
+    setOnline(false);
+    let retried = 0;
+    const { host, unmount } = await mount(
+      <BoundaryError error={new Error("x")} retry={() => (retried += 1)} />,
+    );
+    assert.ok(host.textContent?.includes("You're offline"));
+    await act(async () => setOnline(true));
+    assert.equal(retried, 1);
+    await unmount();
   });
 });

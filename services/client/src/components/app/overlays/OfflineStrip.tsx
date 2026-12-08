@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { reduced, toastMs, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Check, Offline } from "../icons";
@@ -65,9 +66,13 @@ export function OfflineStripView({
  * comes back it says "Back online" for a toast's time, then goes. A polite
  * live region, so the change is heard once. Sits at the top of the content,
  * under the page's own bar.
+ *
+ * Offline is the shell's one signal (`useConnectionLost`, STATES-1): the
+ * browser's flag, or a router request that failed for want of a network, so
+ * the strip and every "Couldn't load … / You're offline" frame agree.
  */
 export function OfflineStrip({ className }: { className?: string }) {
-  const online = useOnline();
+  const online = !useConnectionLost();
   const reducedMotion = useReducedMotion() ?? false;
   const [state, setState] = useState<OfflineState>("online");
 

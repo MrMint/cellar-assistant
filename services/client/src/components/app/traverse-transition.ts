@@ -77,6 +77,30 @@ export function setTraverseReducedMotion(reduced: boolean): void {
 }
 
 /**
+ * React's eager popstate flush, spent on a no-op (F-40; `PopstateYield` in
+ * `RouteTransition.tsx` says why). The listener has to run before Next's own
+ * `popstate` listener, and listeners on `window` run in the order they were
+ * added, the capture flag notwithstanding (measured in Chromium). This module
+ * is loaded by `instrumentation-client.ts` before the app hydrates, so a
+ * listener added as it loads is first; the component hands it the update.
+ */
+let popstateYield: (() => void) | null = null;
+
+/** The no-op transition to run first on each `popstate` (`PopstateYield`). */
+export function setPopstateYield(run: (() => void) | null): void {
+  popstateYield = run;
+}
+
+/** The listener, exported for tests. */
+export function onPopstateFirst(): void {
+  popstateYield?.();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", onPopstateFirst, { capture: true });
+}
+
+/**
  * Next's client instrumentation hook, re-exported by
  * `instrumentation-client.ts`. A push or replace already carries its types
  * from `useNavigate` and `app/Link`, so only a traversal is typed here. The

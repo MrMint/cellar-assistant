@@ -188,7 +188,6 @@ describe("app keys", () => {
   const actions = {
     navigate: (href: string) => calls.push(`go ${href}`),
     openKeys: () => calls.push("keys"),
-    openMore: () => calls.push("more"),
     focusSearch: () => false,
   };
   const key = (k: string, target: EventTarget | null = document.body) => ({
@@ -488,5 +487,55 @@ describe("F-34: the map's attribution on a phone", () => {
     assert.match(renderToStaticMarkup(<MapMeAvatar />), /top-2 right-2/);
     assert.equal(ATTRIBUTION_POSITION.phone, "top-left");
     assert.equal(ATTRIBUTION_POSITION.desktop, "bottom-right");
+  });
+});
+
+describe("RSH-12: the camera is off", () => {
+  test("the photo library leads, and How to turn it on opens the three steps", async () => {
+    const { PermissionRequest, PERMISSION_WORDS } = await import(
+      "./PermissionRequest"
+    );
+    const off = PERMISSION_WORDS.camera.off;
+    assert.equal(off.body, "Choose one from your photos.");
+    assert.equal(off.action, "From photos");
+    assert.equal(off.quiet, "How to turn it on");
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const changes: boolean[] = [];
+    let photos = 0;
+    await act(async () =>
+      root.render(
+        <PermissionRequest
+          open
+          onOpenChange={(next) => changes.push(next)}
+          kind="camera"
+          state="off"
+          onAction={() => {
+            photos += 1;
+          }}
+        />,
+      ),
+    );
+    const button = (word: string) =>
+      [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === word,
+      );
+    await act(async () => button("From photos")?.click());
+    assert.equal(photos, 1);
+    assert.equal(document.querySelector("[data-slot=camera-help]"), null);
+
+    await act(async () => button("How to turn it on")?.click());
+    const steps = [
+      ...document.querySelectorAll("[data-slot=camera-help-steps] li"),
+    ].map((li) => li.textContent);
+    assert.equal(steps.length, 3);
+    assert.match(steps[2] ?? "", /Choose Allow/);
+
+    await act(async () => button("Done")?.click());
+    assert.deepEqual(changes, [false]);
+    await act(async () => root.unmount());
+    host.remove();
   });
 });
