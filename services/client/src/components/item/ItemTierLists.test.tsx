@@ -15,10 +15,14 @@ GlobalRegistrator.register({ url: "http://localhost/beers/i-1?list=l-small" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const pushed: string[] = [];
 const list = (id: string, itemCount: number) => ({
   node: { __typename: "TierList", id, createdById: "me", itemCount },
 });
+// The real module under the stand-ins, so any other import still resolves.
+const realUrql = await import("urql");
 mock.module("urql", () => ({
+  ...realUrql,
   useQuery: ({ pause }: { pause?: boolean }) => [
     {
       data:
@@ -39,7 +43,11 @@ mock.module("urql", () => ({
   useClient: () => ({}),
 }));
 mock.module("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
+  useRouter: () => ({
+    refresh: () => {},
+    push: (href: string) => pushed.push(href),
+    replace: () => {},
+  }),
   usePathname: () => "/beers/i-1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -83,6 +91,21 @@ describe("Your rank from a list's link (F-124)", () => {
     });
     assert.match(rankRow(), /Small shelf/);
     assert.doesNotMatch(rankRow(), /Big shelf/);
+  });
+
+  test("H5-144: the band sheet's Exact position… opens the list", async () => {
+    await act(async () => {
+      root.render(<ItemTierLists entries={entries} itemName="Stout" />);
+    });
+    const row = document.querySelector<HTMLElement>('[data-slot="rank-row"]');
+    assert.ok(row, "no rank row");
+    await act(async () => row.click());
+    const exact = [...document.querySelectorAll("button")].find((b) =>
+      /^Exact position/.test(b.textContent ?? ""),
+    );
+    assert.ok(exact, "no Exact position… in the band sheet");
+    await act(async () => exact.click());
+    assert.deepEqual(pushed, ["/tier-lists/l-small"]);
   });
 
   test("a list the page passed wins over the URL's", async () => {

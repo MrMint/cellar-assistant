@@ -25,7 +25,10 @@ window.matchMedia = ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 
 const mutations: string[] = [];
+// The real module under the stand-ins, so any other import still resolves.
+const realUrql = await import("urql");
 mock.module("urql", () => ({
+  ...realUrql,
   useQuery: () => [{ data: undefined, fetching: false }, () => {}],
   useMutation: (doc: { definitions: { name?: { value: string } }[] }) => [
     { fetching: false },

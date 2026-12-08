@@ -22,7 +22,10 @@ mock.module("./parts/ItemMenu", () => ({
     return null;
   },
 }));
+// The real module under the stand-ins, so any other import still resolves.
+const realUrql = await import("urql");
 mock.module("urql", () => ({
+  ...realUrql,
   useQuery: () => [{ data: undefined, fetching: true }, () => {}],
   useClient: () => ({}),
 }));

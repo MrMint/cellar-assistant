@@ -6,6 +6,7 @@ import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
 import { BAND_FILL, type Band, bandName } from "@/components/app/parts/Rank";
+import { useNavigate } from "@/components/app/useNavigate";
 import {
   planBandChange,
   planRemove,
@@ -236,6 +237,7 @@ function RankRow({
   const [mode, setMode] = useState<"band" | "remove" | null>(null);
   const [removing, setRemoving] = useState(false);
   const refreshAfterWrite = useRefreshAfterWrite();
+  const navigate = useNavigate();
   const list = entry.tier_list;
   const [{ data }, reexecute] = useQuery({
     query: ListRanksQuery,
@@ -337,6 +339,8 @@ function RankRow({
           listName={list.name}
           counts={counts}
           onChoose={(next) => void choose(next)}
+          // H5-144: "Exact position…" opens the list (Cellars-Pour doors).
+          onExactPosition={() => navigate.push(`/tier-lists/${list.id}`)}
           onRemove={() => setMode("remove")}
         />
       ) : (
