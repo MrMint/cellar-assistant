@@ -363,6 +363,98 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     });
   });
 
+  describe("marks never overlap at a clustered zoom (F-207, H5-188)", () => {
+    // Tile units per CSS px (a 4096 extent drawn 512 px across), and the
+    // client's sizes: a 34 px disc, a pin reaching 34 px from its place.
+    const UNIT = 4096 / 512;
+    const DISC_R = 17 * UNIT;
+    const PIN_REACH = 34 * UNIT;
+    const dist = (a: Feature, b: Feature) =>
+      Math.hypot(a.point[0] - b.point[0], a.point[1] - b.point[1]);
+    const expectNoOverlap = (tile: {
+      clusters: Feature[];
+      places: Feature[];
+    }) => {
+      for (const [i, disc] of tile.clusters.entries()) {
+        for (const other of tile.clusters.slice(i + 1)) {
+          expect(dist(disc, other)).toBeGreaterThanOrEqual(2 * DISC_R);
+        }
+        for (const pin of tile.places) {
+          expect(dist(disc, pin)).toBeGreaterThanOrEqual(DISC_R + PIN_REACH);
+        }
+      }
+    };
+    const seedAt = async (db: DbOrTx, box: MapBounds, fx: number, fy = 0.3) =>
+      seedPlace(db, { name: `P ${fx}`, ...at(box, fx, fy) });
+
+    it("a lone place across a cell edge joins the disc beside it", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        // Two places at the east edge of cell 1, one just over it in cell 2.
+        await seedAt(db, BOX, 0.245);
+        await seedAt(db, BOX, 0.246);
+        await seedAt(db, BOX, 0.255);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([3]);
+        expect(tile.places).toHaveLength(0);
+        expect(tile.drawn).toBe(3);
+        expectNoOverlap(tile);
+      });
+    });
+
+    it("two discs either side of a cell edge are held apart", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        for (const fx of [0.245, 0.246, 0.254, 0.255]) {
+          await seedAt(db, BOX, fx);
+        }
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([2, 2]);
+        expectNoOverlap(tile);
+      });
+    });
+
+    it("a lone place in the next tile joins the disc, counted once", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const next = tileBounds(Z, TX + 1, TY);
+        await seedAt(db, BOX, 0.995);
+        await seedAt(db, BOX, 0.996);
+        await seedAt(db, next, 0.004);
+        const here = await tileOf(db, viewer);
+        const there = await tileOf(db, viewer, { x: TX + 1 });
+        expect(here.clusters.map((c) => c.props.count)).toEqual([3]);
+        expect(here.places).toHaveLength(0);
+        expect(there.drawn).toBe(0);
+        // In view still counts each place in the box it stands in.
+        expect((await inViewOf(db, viewer, next)).total).toBe(1);
+      });
+    });
+
+    it("a lone place past a disc's reach stays a pin", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedAt(db, BOX, 0.2);
+        await seedAt(db, BOX, 0.201);
+        // ~0.13 of a 512 px tile, about 67 px from the disc.
+        await seedAt(db, BOX, 0.33);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([2]);
+        expect(tile.places).toHaveLength(1);
+        expectNoOverlap(tile);
+      });
+    });
+
+    it("the fixture tile keeps its counts and draws no overlap", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedTile(db);
+        const tile = await tileOf(db, viewer);
+        expect(tile.drawn).toBe(ids.length);
+        expectNoOverlap(tile);
+      });
+    });
+  });
+
   describe("the point features", () => {
     it("carry id, name, kind, band, rating, ratingCount, photoId, mine", async () => {
       await withTestDb(async (db) => {
