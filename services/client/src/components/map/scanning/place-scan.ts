@@ -23,6 +23,8 @@ export type PlaceScanRow = {
   readonly processingStatus: string;
   readonly scannedAt: string | null;
   readonly processedAt: string | null;
+  /** Its owner stopped it while it read (H5-86): the section skips it. */
+  readonly stopped?: boolean;
 };
 
 export type PlaceScanState =
@@ -46,7 +48,11 @@ export const placeScanState = (
   placeId: string,
   now: number,
 ): PlaceScanState => {
-  const scan = rows.find((row) => row.placeId === placeId);
+  // A stopped scan is no scan (Places-Place `scanStop`): the section goes
+  // back to what it showed before, an older read scan included.
+  const scan = rows.find(
+    (row) => row.placeId === placeId && row.stopped !== true,
+  );
   if (scan === undefined) return { kind: "none" };
   switch (scan.processingStatus) {
     case "pending":
@@ -93,6 +99,7 @@ export function usePlaceScanRows(): {
         processingStatus: node.processingStatus,
         scannedAt: node.scannedAt ?? null,
         processedAt: node.processedAt ?? null,
+        stopped: node.stopped,
       }),
     );
   }, [data]);

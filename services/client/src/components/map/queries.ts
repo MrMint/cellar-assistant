@@ -862,6 +862,25 @@ export const CreateMenuScanMutation = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Stop (H5-86): the owner gives up on a scan still reading. */
+export const StopMenuScanMutation = graphql(
+  `
+  mutation MapStopMenuScan($menuScanId: ID!) {
+    stopMenuScan(menuScanId: $menuScanId) {
+      __typename
+      ... on MenuScan {
+        id
+        processingStatus
+        processingError
+        stopped
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** `getMenuScanStatus`. */
 export const MenuScanStatusQuery = graphql(
   `
@@ -903,6 +922,7 @@ export const ScanHistoryQuery = graphql(
             id
             processingStatus
             processingError
+            stopped
             itemsDetected
             confidenceScore
             scannedAt

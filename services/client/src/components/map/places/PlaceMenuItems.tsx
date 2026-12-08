@@ -31,6 +31,7 @@ import type { MenuItemView } from "../adapter";
 import { MenuScanner, ScanFailed } from "../scanning/MenuScanner";
 import { placeScanState, usePlaceScanRows } from "../scanning/place-scan";
 import { ScanSteps } from "../scanning/ScanSteps";
+import { StopScan } from "../scanning/StopScan";
 import { usePollWhile } from "../scanning/use-poll-while";
 import { CARD_HEAD, PlaceCard } from "./PlaceSections";
 
@@ -239,6 +240,8 @@ export function PlaceMenuSection({
         phase="reading"
         slow={scan.slow}
         onCheckAgain={recheck}
+        // H5-86: "Reading the menu · Stop".
+        action={<StopScan scanId={scan.id} onStopped={recheck} />}
         className="bg-transparent p-0"
       />
     ) : scan.kind === "failed" && !hasMenu ? (

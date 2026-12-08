@@ -5408,6 +5408,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
           { name: "scannedAt", type: { kind: "SCALAR", name: "DateTime" } },
           {
+            name: "stopped",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
             name: "suggestions",
             type: {
               kind: "NON_NULL",
@@ -6097,6 +6104,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "StartRecipeTextJobResult" },
+            },
+          },
+          {
+            name: "stopMenuScan",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "StopMenuScanResult" },
             },
           },
           {
@@ -11585,6 +11599,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "RecipePhotoJob" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "StopMenuScanResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "MenuScan" },
+          { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
