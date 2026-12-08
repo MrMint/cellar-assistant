@@ -1,6 +1,6 @@
 import { eventually, unique } from "../../fixtures/data.ts";
 import { bottomNav, edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * X23 / D4 / DECISIONS 41 at 390x844: a tier list is read-only until **Edit
@@ -127,8 +127,9 @@ test("read-only until Edit order; the dock sits in the thumb zone above the tabs
   test.skip(before.length < 2, "the account has fewer than two wines to rank");
 
   await page.goto(`/tier-lists/${id}`);
-  const arrange = page.getByRole("button", { name: "Edit order", exact: true });
-  await expect(arrange, "no Edit order for the owner").toBeVisible({
+  // Edit order is in the Arrange sheet (listpage #846).
+  const arrange = page.getByRole("button", { name: /^Arrange: / });
+  await expect(arrange, "no Arrange for the owner").toBeVisible({
     timeout: 20_000,
   });
   // Read-only: no handles, no dock — and no padlock any more.
@@ -138,21 +139,23 @@ test("read-only until Edit order; the dock sits in the thumb zone above the tabs
   await expect(page.getByRole("button", { name: /^Reorder / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /editing$/ })).toHaveCount(0);
 
-  await arrange.tap();
-  const bar = page.getByRole("toolbar", { name: "Arrange" });
+  await openEditOrder(page);
+  const bar = page.getByRole("region", { name: "Rearranging" });
   await expect(bar).toBeVisible();
   await expect(page.locator('[aria-roledescription="sortable"]')).toHaveCount(
     2,
   );
-  for (const name of [
-    /^Undo/,
-    /^Redo/,
-    /^Add entry$/,
-    /^Move up$/,
-    /^Move down$/,
-    /^Move to band…$/,
-    /^Done$/,
-  ]) {
+  // The dock (TierListView "Rearranging"): Add a wine until a row is
+  // picked, then the moves in its place.
+  for (const name of [/^Undo/, /^Redo/, /^Add a wine$/, /^Done$/]) {
+    await expect(bar.getByRole("button", { name })).toBeVisible();
+  }
+  // A row's button reads "<name>, #1 in <band>, …, tap to pick up".
+  await page
+    .getByRole("button", { name: /, tap to pick up$/ })
+    .first()
+    .tap();
+  for (const name of [/^Move up$/, /^Move down$/, /^Move to band…$/]) {
     await expect(bar.getByRole("button", { name })).toBeVisible();
   }
   const nav = await bottomNav(page);
@@ -182,14 +185,19 @@ test("remove lands at once; the toast's Undo and the bar's Redo step the history
     );
 
     await page.goto(`/tier-lists/${id}`);
-    await page.getByRole("button", { name: "Edit order", exact: true }).tap();
+    await openEditOrder(page);
     const handle = page.getByRole("button", { name: /^Reorder / }).first();
     const label = (await handle.getAttribute("aria-label")) ?? "";
     const name = label.replace(/^Reorder /, "");
     // Pick the row, then remove it from the band sheet.
-    await page.getByRole("button", { name, exact: true }).tap();
+    // The row's button reads "<name>, #1 in <band>, …, tap to pick up".
     await page
-      .getByRole("toolbar", { name: "Arrange" })
+      .getByRole("button", {
+        name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, `),
+      })
+      .tap();
+    await page
+      .getByRole("region", { name: "Rearranging" })
       .getByRole("button", { name: "Move to band…" })
       .tap();
     await page
@@ -215,7 +223,7 @@ test("remove lands at once; the toast's Undo and the bar's Redo step the history
       timeout: 15_000,
     });
 
-    const bar = page.getByRole("toolbar", { name: "Arrange" });
+    const bar = page.getByRole("region", { name: "Rearranging" });
     const redo = bar.getByRole("button", { name: `Redo: removed ${name}` });
     await expect(redo, "Redo does not name the removal").toBeEnabled({
       timeout: 15_000,
@@ -244,9 +252,9 @@ test("the history survives a reload: Undo still names the removal and works", as
     );
 
     await page.goto(`/tier-lists/${id}`);
-    await page.getByRole("button", { name: "Edit order", exact: true }).tap();
+    await openEditOrder(page);
     const undo = page
-      .getByRole("toolbar", { name: "Arrange" })
+      .getByRole("region", { name: "Rearranging" })
       .getByRole("button", { name: /^Undo: removed / });
     await expect(undo, "a reload lost the edit history").toBeEnabled({
       timeout: 20_000,

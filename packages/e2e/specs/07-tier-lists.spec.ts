@@ -2,6 +2,7 @@ import { eventually, unique } from "../fixtures/data.ts";
 import {
   bodyText,
   expect,
+  openEditOrder,
   settleNetwork,
   test,
   watch,
@@ -42,10 +43,9 @@ let listName: string;
 
 test("creates a tier list", async ({ api, primary }) => {
   listName = unique("E2 Tier List");
-  // Whether the form will offer "Start with your ratings" for wines, asked
-  // up front: the switch appears only once the form's own templates read
-  // lands, so a bare `isVisible()` raced it and, losing, created the list
-  // pre-filled (the switch is on by default).
+  // Whether the form will offer "From my ratings" for wines, asked up
+  // front: the switch appears only once the form's own templates read lands,
+  // so a bare `isVisible()` raced it. The switch is off by default (Q-87).
   const templates = await api.raw(
     `query { me { tierListTemplates(first: 10) { edges { node { listType ratedCount } } } } }`,
   );
@@ -67,8 +67,7 @@ test("creates a tier list", async ({ api, primary }) => {
     name: /From my ratings/,
   });
   if (ratedWines > 0) {
-    await expect(fromRatings).toBeChecked({ timeout: 15_000 });
-    await fromRatings.click();
+    await expect(fromRatings).toBeVisible({ timeout: 15_000 });
     await expect(fromRatings).not.toBeChecked();
   }
   await primary.getByRole("button", { name: /^(Create|Save)/ }).click();
@@ -197,9 +196,7 @@ test("a drag between bands survives a reload", async ({ api, primary }) => {
   await expect(
     primary.locator('[aria-roledescription="sortable"]'),
   ).toHaveCount(0);
-  await primary
-    .getByRole("button", { name: "Edit order", exact: true })
-    .click();
+  await openEditOrder(primary);
   const handle = primary.locator('[aria-roledescription="sortable"]').first();
   await expect(handle, "no drag handle on the board").toBeVisible({
     timeout: 20_000,

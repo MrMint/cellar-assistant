@@ -239,7 +239,12 @@ test("delete removes it, after a confirm", async ({ page, noise }) => {
   test.skip(placeId === undefined, "no place was created");
   await page.goto(`/places/${placeId}`);
   await page.getByRole("button", { name: "More actions" }).first().click();
-  await page.getByRole("menuitem", { name: "Delete place" }).click();
+  // On a phone the AppBar's ⋯ is an action sheet of buttons (KIT, outlines
+  // #868), not a dropdown of menu items.
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete place" })
+    .click();
 
   const sheet = page.getByRole("alertdialog");
   await expect(sheet.getByText(`Delete ${placeName}?`)).toBeVisible();

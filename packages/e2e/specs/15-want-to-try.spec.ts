@@ -133,15 +133,22 @@ test("Save on the item page, find it on Me › Lists, take it off with Undo", as
   await primary.goto(`/teas/${teaId}`);
   await expect(primary.getByRole("heading", { name: teaName })).toBeVisible();
 
-  const save = primary.getByRole("button", { name: `Want to try ${teaName}` });
+  // Want to try is a labelled button by the heart (CEL-70, itempage #882).
+  const save = primary
+    .getByRole("main")
+    .getByRole("button", { name: "Want to try", exact: true });
   await expect(save).toHaveAttribute("aria-pressed", "false");
   await save.click();
   await expect(save).toHaveAttribute("aria-pressed", "true");
   await expect(primary.getByText(`${teaName} is on Want to try`)).toBeVisible();
 
   // Me › Lists › Want to try.
-  await primary.goto("/me");
-  await primary.getByRole("link", { name: "Want to try" }).click();
+  // Lists › Want to try: pinned on the Lists index (lists #870).
+  await primary.goto("/tier-lists");
+  await primary
+    .getByRole("navigation", { name: "Pinned" })
+    .getByRole("link", { name: /^Want to try/ })
+    .click();
   await expect(primary).toHaveURL(/\/want-to-try$/);
   await expect(
     primary.getByRole("heading", { name: "Want to try" }),
