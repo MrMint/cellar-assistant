@@ -441,6 +441,7 @@ function ActionTile({
   pending = false,
   onPress,
   disabledWhy,
+  lockedWhy,
 }: {
   label: string;
   glyph: ReactNode;
@@ -448,16 +449,19 @@ function ActionTile({
   pending?: boolean;
   onPress: () => void;
   disabledWhy?: string;
+  /** Held in its state (not dimmed): names the reason's element. */
+  lockedWhy?: string;
 }) {
   const disabled = disabledWhy !== undefined;
+  const locked = lockedWhy !== undefined;
   return (
     <button
       type="button"
       aria-pressed={on}
       aria-busy={pending || undefined}
-      aria-disabled={disabled || undefined}
-      aria-describedby={disabledWhy}
-      onClick={disabled ? undefined : onPress}
+      aria-disabled={disabled || locked || undefined}
+      aria-describedby={disabledWhy ?? lockedWhy}
+      onClick={disabled || locked ? undefined : onPress}
       className={cn(
         "t-cap flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border-2 border-edge-2 px-1 py-2 text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100",
         on === true && "border-ink bg-sel",
@@ -473,6 +477,24 @@ function ActionTile({
 }
 
 const PLACE_SHARE_WHY = "place-share-why";
+const PLACE_RANKED_VISITED_WHY = "place-ranked-visited-why";
+
+/**
+ * The Visited tile (W3-3, FI3-17): one word, "Visited", pressed when the
+ * place is visited. A place on one of your lists counts as visited (the
+ * board's S6), so it is drawn pressed even before a visit is recorded, and
+ * it can't be turned off while it's ranked (the sr-only reason says why).
+ */
+export const visitedTile = ({
+  visited,
+  ranked,
+}: {
+  visited: boolean;
+  ranked: boolean;
+}): { on: boolean; locked: boolean } => ({
+  on: visited || ranked,
+  locked: ranked,
+});
 
 /**
  * The four action tiles, in fixed slots (Places-Place rule 2, PLC-30): Want
@@ -491,10 +513,13 @@ export function PlaceActionsRow({
   closed = false,
   shareable = true,
   mine = false,
+  ranked = false,
 }: {
   placeId: string;
   placeName: string;
   visited: { on: boolean; pending: boolean; toggle: () => void };
+  /** On one of the viewer's own lists: counts as visited (FI3-17). */
+  ranked?: boolean;
   loved: { on: boolean; pending: boolean; toggle: () => void };
   wantToTry: boolean;
   onShare: () => void;
@@ -508,6 +533,7 @@ export function PlaceActionsRow({
     initial: wantToTry,
     name: placeName,
   });
+  const visitTile = visitedTile({ visited: visited.on, ranked });
   return (
     <div data-slot="place-actions" className="flex flex-col gap-2">
       {/* biome-ignore lint/a11y/useSemanticElements: a row of toggles, not a form; the boards' outline reads it as the Actions group. */}
@@ -533,9 +559,10 @@ export function PlaceActionsRow({
         )}
         <ActionTile
           label="Visited"
-          on={visited.on}
+          on={visitTile.on}
           pending={visited.pending}
           onPress={visited.toggle}
+          lockedWhy={visitTile.locked ? PLACE_RANKED_VISITED_WHY : undefined}
           glyph={<Check strokeWidth={ICON_STROKE} className="size-5" />}
         />
         <ActionTile
@@ -560,6 +587,12 @@ export function PlaceActionsRow({
       {!shareable && (
         <p id={PLACE_SHARE_WHY} className="t-cap m-0 text-center text-ink-2">
           Share opens once it’s checked
+        </p>
+      )}
+      {visitTile.locked && (
+        <p id={PLACE_RANKED_VISITED_WHY} className="sr-only">
+          It’s on your list, so it counts as visited. Take it off the list to
+          unmark it
         </p>
       )}
       {closed && (

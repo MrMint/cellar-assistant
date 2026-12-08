@@ -49,6 +49,7 @@ import { usePlaceToggles } from "../hooks/usePlaceToggles";
 import { PlaceCardQuery } from "../queries";
 import { GoogleAttribution } from "./GoogleAttribution";
 import { reportedFirst, useOwnListEntries } from "./own-list-entries";
+import { PlaceAppBar, placeOverflowLabel } from "./PlaceAppBar";
 import {
   PlaceDetailsShell,
   type PlaceHero as PlaceHeroData,
@@ -322,14 +323,6 @@ export function PlaceDetails({
             "mx-0 [&>div:first-child]:h-[360px] [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]]:hidden [&>div:last-child]:px-0",
         )}
       />
-      {!pane && !desktop && (
-        <AppBar
-          tone="photo"
-          parent="/map"
-          backLabel="Map"
-          overflow={overflow}
-        />
-      )}
     </div>
   );
 
@@ -385,6 +378,7 @@ export function PlaceDetails({
       placeId={placeData.id}
       placeName={placeData.name}
       visited={visit}
+      ranked={rank !== null}
       loved={love}
       wantToTry={userInteraction?.want_to_visit ?? false}
       onShare={() => setShareOpen(true)}
@@ -464,6 +458,8 @@ export function PlaceDetails({
     // A phone, and the pane at any width: one column.
     return (
       <Page>
+        {/* FI3-9: pinned, so Back and ⋯ never scroll away with the hero. */}
+        {!pane && <PlaceAppBar name={placeData.name} overflow={overflow} />}
         <div data-slot="place-head" className="flex flex-col">
           {heroBlock}
           {intro}
@@ -493,6 +489,7 @@ export function PlaceDetails({
           { label: placeData.name },
         ]}
         overflow={overflow}
+        overflowLabel={placeOverflowLabel(placeData.name)}
       />
       <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-6">
         <div className="flex min-w-0 flex-col gap-4">

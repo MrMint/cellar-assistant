@@ -15,6 +15,7 @@ import { BAND_FILL, type Band } from "@/components/app/parts/Rank";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useResolvedTheme } from "@/lib/theme/client";
 import { cn } from "@/lib/utils";
+import { isShopCategory, ShopGlyph } from "../core/place-glyph";
 import { basemapStyle, MAP_CANVAS_BACKGROUND } from "../maplibre/basemap";
 import { MAPLIBRE_WORKER_URL } from "../maplibre/workerUrl";
 
@@ -105,6 +106,12 @@ export function PlaceKindGlyph({
   category: string | null | undefined;
   className?: string;
 }) {
+  // FI3-16: a shop keeps its tone's hue but draws the bag, not the glass.
+  if (isShopCategory(category)) {
+    return (
+      <ShopGlyph aria-hidden strokeWidth={ICON_STROKE} className={className} />
+    );
+  }
   return <>{TONE_GLYPH[placeTone(category)](className)}</>;
 }
 

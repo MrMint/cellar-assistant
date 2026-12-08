@@ -31,8 +31,8 @@ import {
   Close,
   Edit,
   ICON_STROKE,
-  Pending,
-  Warning,
+  Info,
+  Time,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -94,14 +94,16 @@ export function PlaceReviewPanel({
         id="place-review-title"
         className="t-head m-0 flex items-center gap-2 text-ink"
       >
+        {/* The board's glyphs (FI3-16, FI3-18): an info circle for Not
+            approved, a clock for Under review. */}
         {rejected ? (
-          <Warning
+          <Info
             aria-hidden
             strokeWidth={ICON_STROKE}
             className="size-5 text-glyph"
           />
         ) : (
-          <Pending
+          <Time
             aria-hidden
             strokeWidth={ICON_STROKE}
             className="size-5 text-glyph"
@@ -118,7 +120,8 @@ export function PlaceReviewPanel({
       <Button
         asChild
         variant={rejected ? "default" : "outline"}
-        className={rejected ? "w-full" : "self-start"}
+        // Both full width (FI3-18): Edit is the outline, Fix it the solid.
+        className="w-full"
       >
         <Link href={`/places/${placeId}/edit`} underline="none">
           <Edit aria-hidden strokeWidth={ICON_STROKE} />
