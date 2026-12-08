@@ -141,8 +141,10 @@ describe("every paging root field degrades per field (A7e)", () => {
    * F-114 made it twenty-five: `recipeBaseSpiritCounts`, the kind chips.
    * fin made it twenty-six: `toFinish`, what blocks landing (MC-tofinish).
    * mapbe made it twenty-seven: `mapInView`, the map's "In view" rows (L30).
+   * tofinish made it twenty-eight: `toFinishMenuMatches`, scans with matches
+   * to confirm (L73).
    */
-  it("has twenty-seven of them", () => {
+  it("has twenty-eight of them", () => {
     const queryType = schema.getQueryType();
     const paging = Object.values(queryType?.getFields() ?? {}).filter(
       (field) => {
@@ -150,7 +152,7 @@ describe("every paging root field degrades per field (A7e)", () => {
         return CONNECTION_ARGS.every((argument) => args.has(argument));
       },
     );
-    expect(paging).toHaveLength(27);
+    expect(paging).toHaveLength(28);
   });
 });
 

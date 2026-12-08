@@ -1,6 +1,6 @@
 /**
  * Home's small decisions (`landing.ts`): the count line, the new-person
- * Home, "Rate the n", and the 25 m rule.
+ * Home, and the 25 m rule.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -9,7 +9,6 @@ import {
   isNewPerson,
   itemCountLine,
   placeYouAreAt,
-  rateLabel,
 } from "./landing";
 
 const stats = (wine: number, beer = 0) => ({
@@ -26,14 +25,6 @@ describe("the count line and the new person (CROSS-LOT 3, HOM-7, HOM-16)", () =>
     assert.equal(isNewPerson(stats(1)), false);
     assert.equal(itemCountLine(stats(1)), "1 item");
     assert.equal(itemCountLine(stats(1200, 40)), "1,240 items");
-  });
-});
-
-describe("rateLabel", () => {
-  test("Rate the n, Rate it, or nothing", () => {
-    assert.equal(rateLabel(15), "Rate the 15");
-    assert.equal(rateLabel(1), "Rate it");
-    assert.equal(rateLabel(0), null);
   });
 });
 

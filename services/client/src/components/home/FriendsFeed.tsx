@@ -53,7 +53,9 @@ import {
   HOME_FEED_ROWS,
   KINDS_OF_CHIP,
   localDay,
+  localDayWindow,
   rowLabel,
+  singleRows,
   utcDay,
 } from "./feed";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
@@ -102,6 +104,9 @@ const useRows = (
 type FeedArgs = {
   readonly authors: FeedAuthors;
   readonly kinds: readonly FeedKind[];
+  /** The day view (H5-29): one person, one local day. */
+  readonly authorId?: string;
+  readonly during?: { readonly from: string; readonly until: string };
 };
 
 /**
@@ -126,6 +131,9 @@ const useFeed = ({
       after,
       authors: args.authors,
       kinds: [...args.kinds],
+      authorId: args.authorId ?? null,
+      from: args.during?.from ?? null,
+      until: args.during?.until ?? null,
     }),
     select: (data): ApiResult<Page<FeedNode>> => {
       const connection = data?.me?.friendsFeed;
@@ -243,7 +251,10 @@ export function FriendsFeed({
           </PressLink>
         }
       />
-      <AuthorChips value={author} onChange={changeAuthor} />
+      {/* FI1-12: someone with no friends has nothing to pick between. */}
+      {friendCount !== 0 && (
+        <AuthorChips value={author} onChange={changeAuthor} />
+      )}
       {rows.length === 0 && feed.failure !== null && !resetting ? (
         <LoadErrorRow what="activity" onRetry={() => read(author)} />
       ) : author === "Friends" && friendCount === 0 && rows.length === 0 ? (
@@ -391,6 +402,106 @@ export function ActivityFeed({
         <FeedRows rows={rows} busy={resetting} now={now} empty="" />
       )}
       {!empty && <FeedFooter feed={feed} />}
+    </div>
+  );
+}
+
+/**
+ * The day view (Landing "Doors", H5-29): `/activity?person=&day=`, what a
+ * grouped check-in row opens — that person's check-ins on that day, one row
+ * each, under a "Today · You" header. The day is the browser's calendar day,
+ * so the window is worked out after mount (FR-17) and the first read waits
+ * for it; a day that is no calendar day reads nothing. The server checks the
+ * person is the viewer or a friend: anyone else reads an empty day.
+ */
+export function DayActivityFeed({
+  person,
+  day,
+  viewerId,
+}: {
+  person: string;
+  day: string;
+  viewerId: string;
+}) {
+  const feed = useFeed({
+    initialNodes: [],
+    initialCursor: null,
+    initialHasMore: false,
+    initialArgs: { authors: "ALL", kinds: ["CHECKED_IN"] },
+  });
+  const now = useMountedNow();
+  const span = now === null ? null : localDayWindow(day);
+  const [asked, setAsked] = useState(false);
+  const { reset } = feed;
+  useEffect(() => {
+    if (span === null || asked) return;
+    setAsked(true);
+    void reset(
+      {
+        authors: "ALL",
+        kinds: ["CHECKED_IN"],
+        authorId: person,
+        during: span,
+      },
+      FEED_RESET,
+    );
+  }, [span, asked, reset, person]);
+  const rows = useMemo(
+    () => singleRows(feedEntriesFromNodes(feed.rows, viewerId)),
+    [feed.rows, viewerId],
+  );
+  const loading = !asked || feed.status === "resetting";
+  const who = rows[0]?.who ?? (person === viewerId ? "You" : null);
+  const dayName = now === null || span === null ? "" : dayWord(span.from, now);
+  const header = [dayName, who].filter(
+    (part): part is string => part !== null && part !== "",
+  );
+
+  if (now !== null && span === null) {
+    return (
+      <EmptyState
+        illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
+        title="Nothing on that day"
+        description="This link names no day we can show."
+      />
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {header.length > 0 && (
+        <h2 className="t-head m-0 text-ink" data-slot="day-view-head">
+          {header.join(" · ")}
+        </h2>
+      )}
+      {loading ? (
+        <FeedSkeleton />
+      ) : rows.length === 0 && feed.failure !== null ? (
+        <LoadError
+          what="activity"
+          onRetry={() =>
+            span === null
+              ? undefined
+              : void reset(
+                  {
+                    authors: "ALL",
+                    kinds: ["CHECKED_IN"],
+                    authorId: person,
+                    during: span,
+                  },
+                  FEED_RESET,
+                )
+          }
+        />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
+          title="Nothing on that day"
+          description="Check-ins from that day show here."
+        />
+      ) : (
+        <FeedRows rows={rows} busy={false} now={now} empty="" />
+      )}
+      {!loading && rows.length > 0 && <FeedFooter feed={feed} />}
     </div>
   );
 }

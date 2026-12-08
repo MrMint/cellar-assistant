@@ -4,7 +4,7 @@ import { useMachine } from "@xstate/react";
 import { type ReactNode, useCallback } from "react";
 import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
-import { Write } from "@/components/app/icons";
+import { Keyboard } from "@/components/app/icons";
 import { DockSlot } from "@/components/capture/add/DockSlot";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import { BarcodeCard } from "@/components/capture/which-one/BarcodeCard";
@@ -148,11 +148,10 @@ export const OnboardingWizard = ({
         // `first-ask`'s Not now: the typed draft, without the camera.
         onNotNow={() => send({ type: "MANUAL" })}
         dimShutter={state.matches("chooseExisting")}
-        showBackground
         leftAction={
           state.matches("photo") ? undefined : (
             <DockSlot
-              glyph={<Write />}
+              glyph={<Keyboard />}
               word="Type it"
               onClick={() => send({ type: "MANUAL" })}
             />

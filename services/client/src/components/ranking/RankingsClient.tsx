@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   startTransition,
@@ -10,36 +9,32 @@ import {
   useOptimistic,
 } from "react";
 import { useQuery } from "urql";
-import { AppBar } from "@/components/app/AppBar";
-import { EmptyState, ErrorState } from "@/components/app/EmptyState";
-import { FilterChip } from "@/components/app/FilterChip";
-import { ICON_STROKE, Lists, PersonAdd, Search } from "@/components/app/icons";
-import { LabelPlate } from "@/components/app/LabelPlate";
+import { ErrorState } from "@/components/app/EmptyState";
+import { PersonAdd, Search } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { Page } from "@/components/app/Page";
-import { Crown } from "@/components/app/parts/Rank";
-import {
-  formatKitScore,
-  PublicRating,
-  Stars,
-} from "@/components/app/parts/Stars";
+import { CountFilters } from "@/components/app/parts/CountStrip";
+import { StarGlyph } from "@/components/app/parts/Stars";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
-import { itemTypeTokens } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { itemHref } from "@/components/item-api/itemTypes";
+import {
+  PinnedEmpty,
+  PinnedHeader,
+  PinnedList,
+} from "@/components/favorites/pinned";
+import {
+  groupByStars,
+  itemPinnedRow,
+  kindCells,
+} from "@/components/favorites/pinned-rows";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { unwrapResult } from "@/lib/api/result";
-import { feedback } from "@/lib/feedback";
 import { pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
-import { cn } from "@/lib/utils";
-import { getNextPlaceholder } from "@/utilities";
 import { useTypesFilterState } from "@/utilities/hooks";
 import {
-  RANKING_KINDS,
   RANKING_SEGMENTS,
   type RankingGridRow,
   type RankingSegment,
@@ -48,8 +43,6 @@ import {
   rankingsEmptyState,
   scopeOfSegment,
   segmentFromParam,
-  wearsCrown,
-  withRanks,
 } from "./adapter";
 import {
   GetRankingCountsQuery,
@@ -99,39 +92,18 @@ function useRankingSegment(): [RankingSegment, (next: RankingSegment) => void] {
 }
 
 /**
- * A row's place: a plain tabular numeral (no band exists on a board ranked by
- * stars), with the gold crown above it on the owner's own #1 only (CROSS-LOT
- * ruling 1). Assistive tech hears "Rank N".
- */
-export function RankNumeral({
-  rank,
-  crown = false,
-}: {
-  rank: number;
-  crown?: boolean;
-}) {
-  return (
-    <span
-      data-slot="rank-numeral"
-      className="flex w-10 shrink-0 flex-col items-center justify-center gap-0.5 self-stretch"
-    >
-      {crown && <Crown className="size-4" />}
-      <span className="t-head tabular text-ink-2">
-        <span className="sr-only">Rank </span>
-        {rank}
-      </span>
-    </span>
-  );
-}
-
-/**
- * `/rankings` — "Top rated" (Social-Recap board 22 to 27): Me · Friends ·
- * Everyone, kind chips with their counts (none in Everyone, a top-200 fetch:
- * SR-1, SR-3), the count line, and the rows, a hundred at a time with "Show
- * 100 more". Rows carry the place, the photo or label plate, the name, the
- * scope's stars (the owner's gold on Me, the people glyph and count
- * otherwise) and "maker · Kind". The scope is an enum the server resolves:
- * no reviewer ids leave the browser (`fragments.ts`).
+ * `/rankings` — "Top rated" (Social-Lists `pin-top`, D12, A133): Back and the
+ * title with "n rated", Cellars-Shelves' type strip (count over word, All
+ * first, a cell per kind rated), and the rows grouped under the owner's
+ * stars ("5.0 ★ 21"), best first, in one inset card per group. A row is the
+ * thumb well, the name, "Kind · Maker" and a chevron, and opens the item.
+ * A hundred rows at a time, with "Show 100 more".
+ *
+ * The board draws the owner's own ratings, which is the default. Whose
+ * scores (Me · Friends · Everyone) stays as one small segmented row under
+ * the title: no board draws it, but removing it would drop the job
+ * (FR-12, AMENDMENTS A149). The scope is an enum the server resolves: no
+ * reviewer ids leave the browser (`fragments.ts`).
  */
 export const RankingsClient = () => {
   const { types, setTypes } = useTypesFilterState();
@@ -158,7 +130,7 @@ export const RankingsClient = () => {
       pageOf(unwrapResult(data?.rankings, "RankingsConnection"), (edge) =>
         rankingRowFromEntry(edge.node),
       ),
-    // No server page: the board fetches its own first page.
+    // No server page: the page fetches its own first page.
     initial: null,
     initialArgs: filters,
   });
@@ -177,7 +149,10 @@ export const RankingsClient = () => {
     }
   }, [key, listKey, reset]);
 
-  const [{ data: friendData }] = useQuery({ query: GetRankingFriendsQuery });
+  const [{ data: friendData }] = useQuery({
+    query: GetRankingFriendsQuery,
+    pause: segment !== "friends",
+  });
   const friends = unwrapResult(friendData?.myFriends, "FriendConnection");
   const hasFriends = friends.ok && friends.data.edges.length > 0;
 
@@ -190,75 +165,34 @@ export const RankingsClient = () => {
     return read.ok ? (read.data.totalCount ?? null) : null;
   };
   const allCount = countOf("all");
-  const capped = segment === "everyone";
 
-  const rows = useMemo(() => withRanks(list.rows), [list.rows]);
-  const loading = list.status === "resetting" && rows.length === 0;
-  const empty = !loading && list.failure === null && rows.length === 0;
-  const countLine = rankingCountLine(
-    segment,
-    kind === null ? allCount : countOf(COUNT_FIELD[kind]),
-    kind !== null,
-    RANKINGS_CAP,
-  );
-
-  const pickKind = (next: ApiItemType | null) => {
-    setTypes(next === null || next === kind ? [] : [next]);
-  };
-
-  const chips: {
-    value: ApiItemType | null;
-    label: string;
-    count: number | null;
-  }[] = [
-    { value: null, label: "All", count: allCount },
-    ...RANKING_KINDS.flatMap((value) => {
-      const count = countOf(COUNT_FIELD[value]);
-      // Kinds with none are hidden unless picked (SR-3).
-      if (count === 0 && value !== kind) return [];
-      return [{ value, label: itemTypeTokens[value].label, count }];
-    }),
-  ];
+  const loading = list.status === "resetting" && list.rows.length === 0;
+  const empty = !loading && list.failure === null && list.rows.length === 0;
+  const title = rankingCountLine(segment, allCount, false, RANKINGS_CAP);
 
   return (
-    <Page wide>
-      <AppBar
-        title="Top rated"
-        parent="/me"
-        actions={[{ label: "Lists", icon: Lists, href: "/tier-lists" }]}
+    <Page className="gap-4">
+      <PinnedHeader title="Top rated" count={empty ? null : title} />
+      <SegmentedControl
+        aria-label="Whose scores"
+        size="sm"
+        value={segment}
+        onValueChange={setSegment}
+        options={RANKING_SEGMENTS}
       />
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <SegmentedControl
-          aria-label="Whose scores"
-          value={segment}
-          onValueChange={setSegment}
-          options={RANKING_SEGMENTS}
-          className="md:w-80"
+      {allCount !== null && allCount > 0 && (
+        <CountFilters
+          aria-label="Kinds"
+          all={{ label: "All", count: allCount }}
+          cells={kindCells((value) => countOf(COUNT_FIELD[value]))}
+          value={kind}
+          onValueChange={(next) => setTypes(next === null ? [] : [next])}
         />
-      </div>
-      <div
-        role="toolbar"
-        aria-label="Kinds"
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0"
-      >
-        {chips.map((chip) => (
-          <FilterChip
-            key={chip.value ?? "all"}
-            selected={chip.value === kind}
-            onClick={() => pickKind(chip.value)}
-            count={capped ? undefined : (chip.count ?? undefined)}
-          >
-            {chip.label}
-          </FilterChip>
-        ))}
-      </div>
-      {countLine !== null && !empty && (
-        <p className="t-cap tabular text-ink-2">{countLine}</p>
       )}
 
       {list.failure !== null ? (
         <ErrorState
-          title="Couldn’t load rankings"
+          title="Couldn’t load Top rated"
           action={
             <Button
               variant="outline"
@@ -271,31 +205,21 @@ export const RankingsClient = () => {
       ) : loading ? (
         <div className="flex flex-col gap-2" aria-hidden>
           {[0, 1, 2, 3].map((k) => (
-            <Skeleton key={k} className="h-[72px] w-full rounded-md" />
+            <Skeleton key={k} className="h-14 w-full rounded-md" />
           ))}
         </div>
       ) : empty ? (
         <RankingsEmpty
           segment={segment}
           hasFriends={hasFriends}
-          kind={kind === null ? null : itemTypeTokens[kind].label}
-          onAllKinds={() => pickKind(null)}
+          kind={kind}
+          onAllKinds={() => setTypes([])}
         />
       ) : (
-        <ol className="flex flex-col gap-2" aria-label="Top rated">
-          {rows.map((row) => (
-            <RankingRow
-              key={row.item.id}
-              row={row}
-              rank={row.rank}
-              crown={wearsCrown(segment, kind !== null, row.rank)}
-              mine={segment === "me"}
-            />
-          ))}
-        </ol>
+        <TopRatedGroups rows={list.rows} />
       )}
 
-      {list.hasNextPage && rows.length > 0 && (
+      {list.hasNextPage && list.rows.length > 0 && (
         <Button
           variant="outline"
           disabled={list.status === "loadingMore"}
@@ -309,69 +233,42 @@ export const RankingsClient = () => {
   );
 };
 
-function RankingRow({
-  row,
-  rank,
-  crown,
-  mine,
-}: {
-  row: RankingGridRow;
-  rank: number;
-  crown: boolean;
-  mine: boolean;
-}) {
-  const { item, type } = row;
-  const kind = itemTypeTokens[type].label;
-  const sub = [item.subtitle, kind].filter((part) => part).join(" · ");
-  const score = item.score ?? null;
+/**
+ * pin-top's rows: grouped by stars to the half, best first, each group under
+ * its head ("5.0 ★ 21") in one inset card of "Kind · Maker" rows.
+ */
+export function TopRatedGroups({ rows }: { rows: readonly RankingGridRow[] }) {
+  const groups = useMemo(
+    () => groupByStars(rows, (row) => row.item.score),
+    [rows],
+  );
   return (
-    <li>
-      <Link
-        href={itemHref(type, item.id)}
-        underline="none"
-        onClick={() => feedback("tick")}
-        aria-label={`${rank}. ${item.name}${score === null ? "" : `, ${formatKitScore(score)}`}`}
-        className="flex min-h-[72px] items-stretch overflow-hidden rounded-md border border-edge bg-card text-ink-1 active:bg-sel"
-      >
-        <RankNumeral rank={rank} crown={crown} />
-        <span className="relative w-[54px] shrink-0 self-stretch bg-raised md:w-[72px]">
-          {item.displayImageUrl ? (
-            <Image
-              src={item.displayImageUrl}
-              alt=""
-              fill
-              sizes="72px"
-              placeholder={getNextPlaceholder(item.placeholder)}
-              className="object-cover"
-            />
-          ) : (
-            <LabelPlate
-              type={type}
-              plate={item.plate ?? { name: item.name }}
-              className="absolute inset-0"
-            />
-          )}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2">
-          <span className="t-head line-clamp-2">{item.name}</span>
-          {score !== null &&
-            (mine ? (
-              <span className="flex items-center gap-2">
-                <Stars value={score} tone="owner" size="sm" />
-                <span className="t-cap tabular text-ink-2">
-                  {formatKitScore(score)}
-                </span>
-              </span>
-            ) : (
-              <PublicRating
-                value={score}
-                count={item.reviewCount ?? undefined}
+    <div data-slot="top-rated" className="flex flex-col gap-5">
+      {groups.map((group) => (
+        <PinnedList
+          key={group.label}
+          label={`${group.label} stars`}
+          head={
+            <h2
+              data-slot="star-head"
+              className="t-head m-0 flex items-center gap-1.5 px-0.5 text-ink"
+            >
+              <span className="tabular">{group.label}</span>
+              <StarGlyph
+                fraction={1}
+                fillClass="text-gold"
+                className="size-4"
               />
-            ))}
-          <span className="t-cap truncate text-ink-2">{sub}</span>
-        </span>
-      </Link>
-    </li>
+              <span className="sr-only">stars,</span>
+              <span className="t-cap tabular text-ink-2">
+                {group.rows.length}
+              </span>
+            </h2>
+          }
+          rows={group.rows.map((row) => itemPinnedRow(row))}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -383,19 +280,21 @@ function RankingsEmpty({
 }: {
   segment: RankingSegment;
   hasFriends: boolean;
-  kind: string | null;
+  kind: ApiItemType | null;
   onAllKinds: () => void;
 }) {
-  const copy = rankingsEmptyState(segment, hasFriends, kind);
-  const glyph =
-    segment === "friends" && !hasFriends && kind === null ? (
-      <PersonAdd aria-hidden strokeWidth={ICON_STROKE} />
-    ) : (
-      <Search aria-hidden strokeWidth={ICON_STROKE} />
-    );
+  const copy = rankingsEmptyState(
+    segment,
+    hasFriends,
+    kind === null ? null : kind.charAt(0) + kind.slice(1).toLowerCase(),
+  );
   return (
-    <EmptyState
-      illustration={glyph}
+    <PinnedEmpty
+      glyph={
+        segment === "friends" && !hasFriends && kind === null
+          ? PersonAdd
+          : Search
+      }
       title={copy.title}
       action={
         copy.action === null ? undefined : copy.action === "all-kinds" ? (
@@ -403,15 +302,11 @@ function RankingsEmpty({
             Show all kinds
           </Button>
         ) : (
-          <Link
-            href={copy.action.href}
-            underline="none"
-            onPointerDown={() => feedback("primary", { phase: "down" })}
-            onPointerUp={() => feedback("primary", { phase: "up" })}
-            className={cn(buttonVariants(), "t-head")}
-          >
-            {copy.action.label}
-          </Link>
+          <Button asChild variant="outline" className="text-act-ink">
+            <Link href={copy.action.href} underline="none">
+              {copy.action.label}
+            </Link>
+          </Button>
         )
       }
     />

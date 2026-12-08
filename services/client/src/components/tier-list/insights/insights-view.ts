@@ -83,6 +83,10 @@ const quiet = (hint: string | null = null): InsightsView => ({
 
 const OFF: InsightsView = { ...quiet(), off: true };
 
+/** W3-10: the quiet note under a read whose latest update failed. */
+export const LAST_UPDATE_FAILED =
+  "The last update didn't finish. This is the previous read.";
+
 export const insightsView = (
   input: InsightsViewInput,
   options: { now?: Date; locale?: string; timeZone?: string } = {},
@@ -118,6 +122,9 @@ export const insightsView = (
       return { ...quiet(), generating: soon, poll: soon };
     }
     case "FAILED": {
+      // W3-10: a previous read still stands, so it shows alone; the failed
+      // update is one quiet line under it, never the failure card beside it.
+      if (input.hasInsights) return quiet(LAST_UPDATE_FAILED);
       const outcome = aiOutcome(
         {
           code: null,
