@@ -55,7 +55,7 @@ const appKeys = (event: KeyboardEvent) => {
   if (event.key === "Escape") act(() => void closeTopOnEscape());
 };
 
-const escape = async () => {
+const pressEscape = async () => {
   document.body.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
@@ -84,15 +84,15 @@ afterEach(async () => {
 describe("Escape over the quick card's list picker (F-211)", () => {
   test("the order replayed here closes both when the card is not guarded", async () => {
     await act(async () => root.render(<CardWithSheet guarded={false} />));
-    await escape();
+    await pressEscape();
     assert.deepEqual(closed, ["sheet", "card"]);
   });
 
   test("one Escape closes only the picker; the next closes the card", async () => {
     await act(async () => root.render(<CardWithSheet guarded />));
-    await escape();
+    await pressEscape();
     assert.deepEqual(closed, ["sheet"]);
-    await escape();
+    await pressEscape();
     assert.deepEqual(closed, ["sheet", "card"]);
   });
 });
