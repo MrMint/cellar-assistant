@@ -108,6 +108,13 @@ describe("AI configuration reaches the actor host in both dev lanes", () => {
     expect(listed.size).toBeGreaterThan(20);
     expect([...names].filter((name) => !listed.has(name))).toEqual([]);
   });
+  // The probe above runs the reader per provider, so it would only demand the
+  // decider's key where `google-ai` reads it. The decider reads it whatever
+  // AI_PROVIDER says (L4), so it has to reach both lanes on its own account.
+  it("both lanes pass GOOGLE_AI_API_KEY, which the decider reads under any provider", () => {
+    expect(composeActorsEnvironment()).toContain("GOOGLE_AI_API_KEY");
+    expect(hostRunPassthrough()).toContain("GOOGLE_AI_API_KEY");
+  });
 });
 
 /**
@@ -164,10 +171,19 @@ describe("infra/.env.prod.example configures the deployed provider", () => {
     expect(example.GOOGLE_APPLICATION_CREDENTIALS_JSON).toBe("");
   });
 
+  // The decider's key (decisions plan L1, L4): an AI Studio key that is read
+  // whatever AI_PROVIDER says, so production lists it uncommented and blank,
+  // for the operator to fill in, beside the Vertex settings.
+  it("lists GOOGLE_AI_API_KEY uncommented and blank, for the decider", () => {
+    expect(example.GOOGLE_AI_API_KEY).toBe("");
+  });
+
   it("boots once the project and key are filled in", () => {
     const config = readAIProviderConfig({
       ...example,
       ...PROVIDERS["vertex-ai"],
+      // The decider's key does not change the generative provider.
+      GOOGLE_AI_API_KEY: "k",
     });
     expect(config).toMatchObject({
       provider: "vertex-ai",
