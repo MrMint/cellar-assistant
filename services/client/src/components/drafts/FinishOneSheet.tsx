@@ -39,14 +39,16 @@ export const resumeHref = (row: DraftRow): string => {
   return `/add?${query.toString()}`;
 };
 
-/** The fields the sheet asks: what blocks landing, and a name in question. */
-export const asksOf = (row: DraftRow): Need[] => {
-  const out = new Set<Need>(row.needs);
-  if (row.nameInQuestion) out.add("name");
-  return (["name", "style", "vintage"] as const).filter((need) =>
-    out.has(need),
-  );
-};
+/**
+ * The fields the sheet asks (FI1-7, Add-bottle `resume`): always the Name
+ * (tagged `Check this` while it is in question), then a style or a wine's
+ * vintage only when the server refuses the draft without it (NOT NULL, X19).
+ * RA-11: nothing optional is asked here; the bottle page asks it.
+ */
+export const asksOf = (row: DraftRow): Need[] => [
+  "name",
+  ...row.needs.filter((need) => need !== "name"),
+];
 
 /**
  * Add-bottle `resume` (ADD-70, ADD-77; Capture-Place `resume`): the draft
@@ -77,28 +79,65 @@ export function FinishOneSheet({
   onDelete: (row: DraftRow) => void;
 }) {
   const [edits, setEdits] = useState<Edits>({});
-  const [yearText, setYearText] = useState("");
-  const draftId = row?.draft.id ?? null;
+  // W1-11 (F-9): the last draft shown stays drawn while the sheet slides
+  // away, so closing never swaps its content for a stand-in title.
+  const [shown, setShown] = useState(row);
+  if (row !== null && row !== shown) setShown(row);
+  const open = row !== null;
+  const draftId = shown?.draft.id ?? null;
   // A fresh sheet for each draft.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset per draft
   useEffect(() => {
     setEdits({});
-    setYearText("");
   }, [draftId]);
 
   const ids = useId();
   const { optionsFor } = useReferenceOptions();
 
-  if (row === null) {
-    return (
-      <ResponsiveDialog
-        open={false}
-        onOpenChange={() => {}}
-        title="To finish"
-      />
-    );
-  }
+  if (shown === null) return null;
+  return (
+    <SheetFor
+      key={shown.draft.id}
+      row={shown}
+      open={open}
+      edits={edits}
+      setEdits={setEdits}
+      ids={ids}
+      optionsFor={optionsFor}
+      saving={saving}
+      error={error}
+      onAdd={onAdd}
+      onLater={onLater}
+      onDelete={onDelete}
+    />
+  );
+}
 
+function SheetFor({
+  row,
+  open,
+  edits,
+  setEdits,
+  ids,
+  optionsFor,
+  saving,
+  error,
+  onAdd,
+  onLater,
+  onDelete,
+}: {
+  row: DraftRow & { imageUrl?: string | null };
+  open: boolean;
+  edits: Edits;
+  setEdits: (update: (current: Edits) => Edits) => void;
+  ids: string;
+  optionsFor: ReturnType<typeof useReferenceOptions>["optionsFor"];
+  saving: boolean;
+  error: string | null;
+  onAdd: (row: DraftRow, edits: Edits) => void;
+  onLater: (row: DraftRow, edits: Edits) => void;
+  onDelete: (row: DraftRow) => void;
+}) {
   const type = row.draft.itemType;
   const spec = kindSpec(type);
   const styleField = ITEM_FORM_RULES[type].attributes.find(
@@ -109,8 +148,9 @@ export function FinishOneSheet({
   const nameValue = edits.name ?? row.fields.name ?? "";
   const named = nameValue.trim() !== "";
   const read = row.draft.imageId !== null;
+  const [yearText, setYearText] = useState("");
+  // FI1-7: "New <kind>" while the name is in question, then the name.
   const title = row.nameInQuestion ? newTitle(type) : row.title;
-  const subtitle = row.nameInQuestion ? (row.fields.name ?? "") : row.detail;
 
   const idOf = (need: Need) => `${ids}-${need}`;
   const set = (patch: Edits) =>
@@ -129,7 +169,7 @@ export function FinishOneSheet({
             key={need}
             label="Name"
             htmlFor={idOf(need)}
-            check={row.fields.name !== undefined && edits.name === undefined}
+            check={row.nameInQuestion && edits.name === undefined}
           >
             <Input
               id={idOf(need)}
@@ -207,16 +247,17 @@ export function FinishOneSheet({
 
   return (
     <ResponsiveDialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) onLater(row, edits);
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && open && !saving) onLater(row, edits);
       }}
       title={title}
       hideTitle
       footer={
         <div className="flex w-full items-center gap-3">
+          {/* W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). */}
           <Button
-            variant="quiet-muted"
+            variant="outline"
             onClick={() => onLater(row, edits)}
             disabled={saving}
           >
@@ -261,9 +302,6 @@ export function FinishOneSheet({
             <p className="t-title m-0 line-clamp-2 wrap-break-word font-light text-ink">
               {title}
             </p>
-            {subtitle !== "" && (
-              <p className="t-cap m-0 truncate text-ink-2">{subtitle}</p>
-            )}
             {read && (
               <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
                 <AI aria-hidden className="size-3.5" />

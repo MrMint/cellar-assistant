@@ -10,6 +10,7 @@ import {
   type InsightsViewInput,
   insightsLimitNotice,
   insightsView,
+  LAST_UPDATE_FAILED,
   shouldRequestInsights,
 } from "./insights-view.ts";
 
@@ -168,6 +169,23 @@ describe("insightsView", () => {
       const words = `${result.hint ?? ""} ${result.notice?.title ?? ""} ${result.notice?.message ?? ""}`;
       assert.doesNotMatch(words, /\byour\b|\bRank\b|\bAdd a few\b/i);
     }
+  });
+
+  test("W3-10 / F-97: a failed update under a standing read is one quiet line, never the failure card", () => {
+    for (const failureReason of [null, "NOTHING_READ", "USER_CAP"] as const) {
+      assert.deepEqual(
+        view({ status: "FAILED", hasInsights: true, failureReason }),
+        {
+          generating: false,
+          poll: false,
+          notice: null,
+          hint: LAST_UPDATE_FAILED,
+          off: false,
+        },
+      );
+    }
+    // With nothing written yet, the failure is still the news.
+    assert.notEqual(view({ status: "FAILED" }).notice, null);
   });
 
   test("READY is nothing but the insights", () => {
