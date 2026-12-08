@@ -806,18 +806,64 @@ describe("TabBar", () => {
 
   test("＋ opens Add into the cellar you are in, then the last one visited (WALK-8, ADD-17)", async () => {
     localStorage.clear();
+    const { Provider } = await import("urql");
+    const { LAST_CELLAR_KEY } = await import("@/components/capture/where");
+    const cellarNode = (id: string, createdById: string) => ({
+      __typename: "Cellar",
+      id,
+      name: id,
+      createdAt: "2026-01-01T00:00:00Z",
+      createdById,
+      coOwnerIds: [],
+      itemCount: 1,
+      itemCounts: { wine: 1, beer: 0, spirit: 0, coffee: 0, tea: 0, sake: 0 },
+      createdBy: { id: createdById, displayName: createdById },
+      coOwners: { edges: [] },
+    });
+    // WhereCellars answers: c-home is yours, c-friend is a friend's.
+    const client = {
+      query: () => ({
+        toPromise: async () => ({
+          data: {
+            me: { id: "u-me" },
+            myCellars: {
+              __typename: "CellarConnection",
+              edges: [
+                { node: cellarNode("c-home", "u-me") },
+                { node: cellarNode("c-friend", "u-friend") },
+              ],
+            },
+          },
+        }),
+      }),
+    } as unknown as import("urql").Client;
+    const show = async () => {
+      await render(
+        <Provider value={client}>
+          <TabBar />
+        </Provider>,
+      );
+      await flush();
+    };
     const addHref = () =>
       container.querySelector('a[aria-label="Add"]')?.getAttribute("href");
     pathname = "/cellars/c-home/wines";
-    await render(<TabBar />);
+    await show();
     assert.equal(addHref(), "/add?cellar=c-home");
     // Back on Home, ＋ still means the cellar last visited, not the first.
     pathname = "/";
-    await render(<TabBar />);
+    await show();
     assert.equal(addHref(), "/add?cellar=c-home");
     // `/cellars/add` is the new-cellar route, not a cellar.
     pathname = "/cellars/add";
-    await render(<TabBar />);
+    await show();
+    assert.equal(addHref(), "/add?cellar=c-home");
+    // A friend's cellar is never remembered: Home still means c-home.
+    pathname = "/cellars/c-friend/wines";
+    await show();
+    assert.equal(localStorage.getItem(LAST_CELLAR_KEY), "c-home");
+    pathname = "/";
+    await show();
     assert.equal(addHref(), "/add?cellar=c-home");
     localStorage.clear();
   });

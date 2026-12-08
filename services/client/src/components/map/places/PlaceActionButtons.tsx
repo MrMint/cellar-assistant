@@ -118,7 +118,10 @@ export function LoveToggleButton({
   );
 }
 
-/** "Mark Visited" / "Visited" with the check. */
+/**
+ * "Visited" with the check (H5-141, W3-3): the place page's one word, a
+ * pressed toggle, never "Mark Visited".
+ */
 export function VisitedToggleButton({
   on,
   pending,
@@ -144,7 +147,7 @@ export function VisitedToggleButton({
           <Unrated aria-hidden strokeWidth={ICON_STROKE} />
         )}
       </TogglePop>
-      {on ? "Visited" : "Mark Visited"}
+      Visited
     </Button>
   );
 }

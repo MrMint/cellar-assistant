@@ -1,5 +1,12 @@
 import type { Metadata } from "next";
-import { loadAddableCellars } from "@/components/capture/addable-cellars";
+import {
+  NotYoursOverCellar,
+  notYoursSheetFor,
+} from "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view";
+import {
+  foreignCellarParam,
+  loadAddableCellars,
+} from "@/components/capture/addable-cellars";
 import { CaptureSurface } from "@/components/capture/CaptureSurface";
 import { CapturePlaceNameQuery } from "@/components/capture/queries";
 import {
@@ -61,6 +68,18 @@ export default async function AddPage({
   ]);
   const explicit =
     type !== undefined && (ITEM_TYPES as readonly string[]).includes(type);
+  // H5-136: a friend's cellar in `?cellar=` is the not-yours sheet over that
+  // cellar (F-28), never a camera that silently files elsewhere.
+  const foreign = foreignCellarParam(one(params.cellar), cellars);
+  if (foreign !== undefined) {
+    const sheet = await notYoursSheetFor(
+      foreign,
+      explicit ? (type as ApiItemType) : undefined,
+    );
+    if (sheet !== null) {
+      return <NotYoursOverCellar cellarId={foreign} sheet={sheet} />;
+    }
+  }
   return (
     <CaptureSurface
       type={explicit ? (type as ApiItemType) : "WINE"}

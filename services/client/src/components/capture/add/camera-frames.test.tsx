@@ -139,6 +139,26 @@ describe("no-feed pages (J-22)", () => {
     );
   });
 
+  test("H5-114: Add photo's blocked frame reads From photos in its own words", async () => {
+    setPermission("granted");
+    failure = { name: "NotAllowedError" };
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        library={false}
+        libraryWords={{
+          word: "From photos",
+          body: "Choose one from your photos.",
+        }}
+      />,
+    );
+    assert.match(text(), /Camera is off/);
+    assert.match(text(), /Choose one from your photos\./);
+    assert.ok(button("From photos"));
+    assert.equal(button("Use a photo"), undefined);
+    assert.ok(button("How to turn it on"));
+  });
+
   test("no camera, and a busy one: the board's words, retry is an outline", async () => {
     setPermission("granted");
     failure = { name: "NotFoundError" };
@@ -249,13 +269,7 @@ describe("camera chrome per the board (FI1-3, W1-16, FI1-20)", () => {
 
   test("the reader looks without a pill; no background pill over the camera", async () => {
     setPermission("granted");
-    await mount(
-      <CaptureCamera
-        onCapture={() => {}}
-        onBarcode={() => {}}
-        showBackground
-      />,
-    );
+    await mount(<CaptureCamera onCapture={() => {}} onBarcode={() => {}} />);
     await live();
     assert.doesNotMatch(text(), /Looking for a barcode/);
     assert.doesNotMatch(text(), /ready|reading/);

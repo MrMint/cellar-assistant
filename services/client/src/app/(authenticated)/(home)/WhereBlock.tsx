@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { useQuery } from "urql";
 import {
   Cellar,
@@ -17,9 +17,13 @@ import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
 import {
   cookieValue,
-  rememberLastCellar,
+  rememberWherePick,
   useWhere,
+  useWhereCellars,
+  useWherePick,
+  WherePlaceFactsQuery,
 } from "@/components/capture/where";
+import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,49 +38,37 @@ import {
   cellarCountLine,
   cellarsAtoZ,
   distanceLine,
-  parseWherePick,
   placeAddHref,
-  WHERE_PICK_KEY,
+  placeFactsLine,
   type WhereCellar,
-  type WherePick,
   type WherePlace,
   whereState,
 } from "./where-pick";
 
-// --- the sheet's pick, kept in this browser --------------------------------
-
-const pickListeners = new Set<() => void>();
-
-const readPickRaw = (): string | null => {
-  try {
-    return window.localStorage.getItem(WHERE_PICK_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const writePick = (pick: WherePick): void => {
-  try {
-    window.localStorage.setItem(WHERE_PICK_KEY, JSON.stringify(pick));
-  } catch {
-    // Private mode: the pick lasts as long as the page.
-  }
-  pickListeners.forEach((listener) => {
-    listener();
+/** "Cocktail bar · Madison · Not ranked" under the place's name. */
+function PlaceFacts({ id }: { id: string }) {
+  const [{ data }] = useQuery({
+    query: WherePlaceFactsQuery,
+    variables: { id },
   });
-};
-
-const subscribePick = (listener: () => void) => {
-  pickListeners.add(listener);
-  return () => {
-    pickListeners.delete(listener);
-  };
-};
-
-const usePick = (): WherePick | undefined => {
-  const raw = useSyncExternalStore(subscribePick, readPickRaw, () => null);
-  return useMemo(() => parseWherePick(raw, now()), [raw]);
-};
+  const place = data?.place.__typename === "Place" ? data.place : null;
+  const card =
+    data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
+  if (place === null) return null;
+  const line = placeFactsLine({
+    kind:
+      place.primaryCategory == null
+        ? null
+        : formatCategoryName(place.primaryCategory),
+    city: place.locality ?? null,
+    rank: card?.yourRank?.rank ?? null,
+  });
+  return (
+    <span className="t-cap truncate text-ink-2" data-slot="where-place-facts">
+      {line}
+    </span>
+  );
+}
 
 // --- the block ---------------------------------------------------------------
 
@@ -99,10 +91,22 @@ const NAME = "t-screen min-w-0 text-ink";
  * MC-where settles after mount (it lives in this browser), so the server
  * and the first client render draw the eyebrow over a skeleton line.
  */
-export function WhereBlock({ cellars }: { cellars: readonly WhereCellar[] }) {
-  const mounted = useHasMounted();
+export function WhereBlock(
+  _props: {
+    /**
+     * Unused: the server's `myCellars` holds friends' cellars too and says
+     * nothing of who may add to them (W1-3, FI1-13). The block reads the
+     * cellars the viewer keeps itself (`useWhereCellars`).
+     */
+    cellars?: readonly { id: string; name: string; itemCount: number }[];
+  } = {},
+) {
   const where = useWhere();
-  const pick = usePick();
+  const pick = useWherePick();
+  const read = useWhereCellars();
+  const cellars: readonly WhereCellar[] = read ?? [];
+  // Settled once mounted and the viewer's cellars have answered.
+  const mounted = useHasMounted() && read !== null;
   const [open, setOpen] = useState(false);
   const state = whereState({ where, pick, cellars });
 
@@ -110,13 +114,17 @@ export function WhereBlock({ cellars }: { cellars: readonly WhereCellar[] }) {
     feedback("press");
     setOpen(true);
   };
+  // MC-where keeps the pick, so ＋ files where the person said (H5-81).
   const pickCellar = (cellar: WhereCellar) => {
-    writePick({ kind: "cellar", id: cellar.id, at: now() });
-    // ＋ takes its "Into …" from the last cellar (MC-where).
-    rememberLastCellar(cellar.id);
+    rememberWherePick({ kind: "cellar", id: cellar.id, at: now() });
   };
   const pickPlace = (place: WherePlace) => {
-    writePick({ kind: "place", id: place.id, name: place.name, at: now() });
+    rememberWherePick({
+      kind: "place",
+      id: place.id,
+      name: place.name,
+      at: now(),
+    });
   };
 
   return (
@@ -140,11 +148,19 @@ export function WhereBlock({ cellars }: { cellars: readonly WhereCellar[] }) {
             onClick={openSheet}
             className="-mx-1 flex min-h-11 max-w-full items-center gap-2 self-start rounded-md px-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel"
           >
-            <Home
-              aria-hidden
-              strokeWidth={ICON_STROKE}
-              className="size-6 shrink-0 text-ink-2"
-            />
+            {state.cellar.home ? (
+              <Home
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-6 shrink-0 text-ink-2"
+              />
+            ) : (
+              <Cellar
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-6 shrink-0 text-ink-2"
+              />
+            )}
             <span className={cn(NAME, "truncate")}>{state.cellar.name}</span>
             <ChevronDown
               aria-hidden
@@ -177,7 +193,10 @@ export function WhereBlock({ cellars }: { cellars: readonly WhereCellar[] }) {
               strokeWidth={ICON_STROKE}
               className="size-6 shrink-0 text-ink-2"
             />
-            <span className={cn(NAME, "flex-1")}>{state.place.name}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className={NAME}>{state.place.name}</span>
+              <PlaceFacts id={state.place.id} />
+            </span>
             <ChevronRight
               aria-hidden
               strokeWidth={ICON_STROKE}
@@ -355,6 +374,7 @@ export function WhereSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="Where are you?"
+      hideTitle
       footer={
         <Button asChild variant="outline" className="w-full">
           <Link href="/search?in=places" underline="none">
@@ -365,6 +385,14 @@ export function WhereSheet({
       }
     >
       <div className="flex flex-col gap-4 pb-2">
+        {/* Landing where-sheet's h-m title (22/26 light), not the kit's
+            large sheet title; the dialog keeps it as its accessible name. */}
+        <p
+          aria-hidden
+          className="m-0 font-light text-[22px] text-ink leading-[26px]"
+        >
+          Where are you?
+        </p>
         {cellars.length > 0 && (
           <div>
             <p id="where-cellars" className="t-micro m-0 mb-2 text-ink-2">
@@ -386,13 +414,13 @@ export function WhereSheet({
                     className={ROW}
                     onClick={() => pick(() => onPickCellar(cellar))}
                   >
-                    <Well icon={Cellar} />
+                    <Well icon={cellar.home ? Home : Cellar} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="t-body truncate text-ink">
                         {cellar.name}
                       </span>
                       <span className="t-cap tabular text-ink-2">
-                        {cellarCountLine(cellar.itemCount)}
+                        {cellarCountLine(cellar)}
                       </span>
                     </span>
                     <Radio on={on} />

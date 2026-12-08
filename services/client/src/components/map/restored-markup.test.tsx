@@ -385,6 +385,12 @@ describe("drawer content (restored)", () => {
     // D27: the heart is Favorite (WALK-14); Save is the Want to try bookmark.
     assert.match(html, /Favorite/);
     assert.match(html, /Want to try/);
+    // H5-141 (W3-3): the place page's "Visited", a pressed toggle.
+    assert.doesNotMatch(html, /Mark (as (not )?)?visited/i);
+    assert.match(
+      html,
+      /aria-pressed="false"[^>]*>(?:(?!<\/button>).)*>Visited<\/button>/,
+    );
     assert.match(html, /Menu Items/);
     assert.match(html, /Kubota Junmai/);
     assert.doesNotMatch(html, /Load more/);
