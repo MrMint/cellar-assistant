@@ -94,7 +94,7 @@ export function SearchRecents() {
           type="button"
           onClick={clear}
           {...press}
-          className="t-head inline-flex min-h-11 min-w-11 items-center justify-end text-act-ink active:opacity-60"
+          className="t-head inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-edge-2 px-3 text-act-ink active:opacity-60"
         >
           Clear
           <span className="sr-only"> recent</span>

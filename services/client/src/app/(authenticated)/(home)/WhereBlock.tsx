@@ -168,7 +168,7 @@ export function WhereBlock() {
               type="button"
               aria-haspopup="dialog"
               onClick={openSheet}
-              className="t-body -my-3 flex min-h-11 items-center rounded-md font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+              className="t-body -my-3 flex min-h-11 items-center rounded-md border border-edge-2 px-3 font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
             >
               Not here?
             </button>

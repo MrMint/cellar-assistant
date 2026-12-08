@@ -1037,7 +1037,12 @@ export function TierListViewPage({
           {canArrange && !isEmpty && (
             <button
               type="button"
-              className={cn(SHEET_ROW, "mt-2 border-line border-t")}
+              // W3-5 / F-165: a 3:1 outline (the old `line` hairline was 1.6:1).
+              data-slot="arrange-edit-order"
+              className={cn(
+                SHEET_ROW,
+                "mt-3 rounded-md border border-edge-2 px-3",
+              )}
               onClick={() => {
                 feedback("press");
                 startEditOrder();

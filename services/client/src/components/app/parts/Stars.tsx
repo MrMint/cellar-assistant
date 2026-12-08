@@ -72,9 +72,9 @@ export function StarGlyph({
 }
 
 const STAR_SIZE = {
-  /** 15: desktop tiles, feed lines. */
+  /** 15: tiles (phone and desktop), list rows, feed lines. */
   sm: "size-[15px]",
-  /** 18: a phone tile's foot (KIT `.stars.lg`, 90 wide). */
+  /** 18: a review row's score (recipe reviews, a friend's log). */
   md: "size-[18px]",
   /** 32: a desktop pane. */
   lg: "size-8",

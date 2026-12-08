@@ -103,7 +103,7 @@ export function DrinkSoonPanel({
           <PressLink
             href="/cellars/drink-soon"
             aria-label={seeAllLabel(count)}
-            className="t-head ml-auto flex min-h-11 items-center gap-1 rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            className="t-head ml-auto flex min-h-11 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
           >
             See all
             <ChevronRight

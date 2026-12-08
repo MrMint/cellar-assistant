@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { Page } from "@/components/app/Page";
 import { ActivityLoading } from "@/components/home/FriendsFeed";
 import {
@@ -74,6 +75,8 @@ export default async function Today() {
           <Greeting collectionLine={collectionLine} />
         </Suspense>
       </div>
+      {/* FI1-8 / H5-96: offline-top draws the strip under the search field. */}
+      <OfflineStrip placed />
       <Suspense fallback={<HomeRowsFallback />}>
         <NewPersonGate
           toFinish={toFinish}

@@ -149,7 +149,7 @@ function HeroDescription({ text }: { text: string }) {
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((was) => !was)}
-          className="t-head -mt-1.5 -mb-3 -ml-2.5 inline-flex min-h-11 items-center rounded-md px-2.5 text-act-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-raised"
+          className="t-head mt-1 inline-flex min-h-11 items-center self-start rounded-md border border-edge-2 px-3 text-act-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-raised"
         >
           {open ? "Less" : "More"}
         </button>
