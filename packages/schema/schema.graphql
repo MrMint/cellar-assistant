@@ -4056,6 +4056,27 @@ type MapPlaceRankEdge {
 }
 
 """
+One place on the viewer's chosen lists, wherever it is, with its town (`places.locality`), for the map's town chips.
+"""
+type MapTownPoint {
+  categories: [String!]!
+  lat: Float!
+  lng: Float!
+  placeId: ID!
+  primaryCategory: String
+  town: String
+}
+
+"""`mapTownPoints`' answer: at most 2000 edges, one page."""
+type MapTownPointConnection {
+  edges: [MapTownPointEdge!]!
+}
+
+type MapTownPointEdge {
+  node: MapTownPoint!
+}
+
+"""
 One AI-proposed match between a scanned menu line and something in the catalog. Pending until its scan's owner accepts or rejects it.
 """
 type MatchSuggestion {
@@ -6031,6 +6052,11 @@ type Query {
     visitStatus: VisitStatusFilter
   ): QueryMapInViewResult!
 
+  """
+  The places on the chosen lists (MapActor.towns), wherever they are, each with its town. `tierListIds` goes through the same privacy gate as the pins, so a list the viewer may not see reads nothing. No lists reads nothing. Signed-in only.
+  """
+  mapTownPoints(tierListIds: [ID!]!): QueryMapTownPointsResult!
+
   """The signed-in viewer, or null for an anonymous request."""
   me: Viewer
 
@@ -6705,6 +6731,8 @@ union QueryLovedRecipesResult = BudgetExceededError | ConflictError | ForbiddenE
 union QueryMapBrowseResult = BudgetExceededError | ConflictError | ForbiddenError | MapEntryConnection | NotFoundError | ValidationError
 
 union QueryMapInViewResult = BudgetExceededError | ConflictError | ForbiddenError | MapInViewConnection | NotFoundError | ValidationError
+
+union QueryMapTownPointsResult = BudgetExceededError | ConflictError | ForbiddenError | MapTownPointConnection | NotFoundError | ValidationError
 
 union QueryMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 

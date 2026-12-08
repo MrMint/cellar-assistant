@@ -60,19 +60,21 @@ import type {
   MapEntry,
   MapPlace,
   MapPlaceRank,
+  MapTownPoint,
 } from "@cellar-assistant/contracts";
 import {
   FileActorDescriptor,
   ForbiddenError,
   isMapCluster,
   MAP_RESULT_CAP,
+  MAP_TOWN_POINTS_CAP,
   MapActorDescriptor,
   malformedTierListId,
   mapActorId,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
-import { MAX_PLACE_RANK_IDS } from "../limits.ts";
+import { MAX_PLACE_RANK_IDS, MAX_TOWN_TIER_LIST_IDS } from "../limits.ts";
 import { builder } from "./builder.ts";
 import { FileType } from "./file.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
@@ -449,6 +451,80 @@ builder.queryField("myPlaceRanks", (t) =>
         .actor(MapActorDescriptor, mapActorId(viewerId))
         .ranks({ placeIds, fromListId });
       return { ranks };
+    },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* The chosen lists' places with their towns (H5-156 / F-144)                  */
+/* -------------------------------------------------------------------------- */
+
+const MapTownPointType = builder
+  .objectRef<MapTownPoint>("MapTownPoint")
+  .implement({
+    description:
+      "One place on the viewer's chosen lists, wherever it is, with its town " +
+      "(`places.locality`), for the map's town chips.",
+    fields: (t) => ({
+      placeId: t.exposeID("placeId"),
+      lng: t.exposeFloat("lng"),
+      lat: t.exposeFloat("lat"),
+      town: t.exposeString("town", { nullable: true }),
+      primaryCategory: t.exposeString("primaryCategory", { nullable: true }),
+      categories: t.exposeStringList("categories"),
+    }),
+  });
+
+const MapTownPointEdgeType = builder
+  .objectRef<MapTownPoint>("MapTownPointEdge")
+  .implement({
+    fields: (t) => ({
+      node: t.field({ type: MapTownPointType, resolve: (point) => point }),
+    }),
+  });
+
+/** One page, capped at `MAP_TOWN_POINTS_CAP` rows by the actor; no cursor. */
+const MapTownPointsType = builder
+  .objectRef<{ readonly points: readonly MapTownPoint[] }>(
+    "MapTownPointConnection",
+  )
+  .implement({
+    description: `\`mapTownPoints\`' answer: at most ${MAP_TOWN_POINTS_CAP} edges, one page.`,
+    fields: (t) => ({
+      edges: t.field({
+        type: [MapTownPointEdgeType],
+        resolve: (answer) => [...answer.points],
+      }),
+    }),
+  });
+
+builder.queryField("mapTownPoints", (t) =>
+  t.field({
+    type: MapTownPointsType,
+    description:
+      "The places on the chosen lists (MapActor.towns), wherever they are, " +
+      "each with its town. `tierListIds` goes through the same privacy gate " +
+      "as the pins, so a list the viewer may not see reads nothing. No lists " +
+      "reads nothing. Signed-in only.",
+    errors: {},
+    args: {
+      tierListIds: t.arg.idList({ required: true }),
+    },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) {
+        throw new ForbiddenError("sign in to see your places");
+      }
+      if (args.tierListIds.length > MAX_TOWN_TIER_LIST_IDS) {
+        throw new ValidationError(
+          `tierListIds: at most ${MAX_TOWN_TIER_LIST_IDS} at once`,
+        );
+      }
+      const tierListIds = tierListIdsArg(args.tierListIds) ?? [];
+      const points = await context
+        .actor(MapActorDescriptor, mapActorId(viewerId))
+        .towns({ tierListIds });
+      return { points };
     },
   }),
 );

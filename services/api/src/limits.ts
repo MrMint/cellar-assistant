@@ -74,6 +74,7 @@
 import {
   DEFAULT_PAGE_SIZE,
   MAP_RANKS_MAX_IDS,
+  MAP_TOWNS_MAX_LISTS,
   MAX_PAGE_SIZE,
 } from "@cellar-assistant/contracts";
 import type {
@@ -443,6 +444,13 @@ export type CostLimits = {
  * cannot drift.
  */
 export const MAX_PLACE_RANK_IDS: number = MAP_RANKS_MAX_IDS;
+
+/**
+ * How many lists one `mapTownPoints(tierListIds:)` may name (H5-156 / F-144).
+ * The map's list filter names the lists a viewer picked; 50 is far past any
+ * real pick. It is `MAP_TOWNS_MAX_LISTS`, the actor's own bound.
+ */
+export const MAX_TOWN_TIER_LIST_IDS: number = MAP_TOWNS_MAX_LISTS;
 
 export const DEFAULT_COST_LIMITS = {
   maxDepth: MAX_QUERY_DEPTH,

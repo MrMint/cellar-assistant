@@ -24,6 +24,7 @@ import type {
 import {
   ForbiddenError,
   isMapCluster,
+  MAP_TOWNS_MAX_LISTS,
   pageArgs,
   ValidationError,
 } from "@cellar-assistant/contracts";
@@ -345,9 +346,9 @@ describe.skipIf(skip)("MapActor", () => {
         const s = await scenario(db, "PUBLIC");
         // s.owner's public list holds `listed`; the stranger has no list.
         expect(await ranksOf(db, s.stranger, [s.listed])).toEqual([]);
-        expect(
-          await ranksOf(db, s.stranger, [s.listed], s.tierListId),
-        ).toEqual([]);
+        expect(await ranksOf(db, s.stranger, [s.listed], s.tierListId)).toEqual(
+          [],
+        );
         const mine = await seedTierList(db, {
           createdById: s.stranger,
           name: "Mine",
@@ -366,6 +367,53 @@ describe.skipIf(skip)("MapActor", () => {
           ValidationError,
         );
         await expect(ranksOf(db, viewer, ["nope"])).rejects.toBeInstanceOf(
+          ValidationError,
+        );
+      });
+    });
+
+    it("towns (H5-156): the chosen lists' places with their towns, nobody else's private list", async () => {
+      await withTestDb(async (db) => {
+        const s = await scenario(db, "PRIVATE");
+        const far = await seedPlace(db, {
+          name: "Far Pub",
+          lng: -89.4,
+          lat: 43.07,
+          locality: "Madison",
+        });
+        await seedTierListPlace(db, s.tierListId, far, 3, 1);
+        const towns = (viewer: string, ids: readonly string[]) =>
+          newActor(viewer, db).then((actor) =>
+            actor.towns(userCtx(viewer), { tierListIds: ids }),
+          );
+        const mine = await towns(s.owner, [s.tierListId]);
+        expect(
+          mine
+            .map((p) => [p.placeId, p.town])
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        ).toEqual(
+          [
+            [s.listed, null],
+            [far, "Madison"],
+          ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        );
+        expect(mine.find((p) => p.placeId === far)).toMatchObject({
+          lng: -89.4,
+          lat: 43.07,
+        });
+        for (const point of mine) {
+          expect(Array.isArray(point.categories)).toBe(true);
+        }
+        expect(await towns(s.stranger, [s.tierListId])).toEqual([]);
+        expect(await towns(s.owner, [])).toEqual([]);
+        await expect(towns(s.owner, ["nope"])).rejects.toBeInstanceOf(
+          ValidationError,
+        );
+        const many = Array.from(
+          { length: MAP_TOWNS_MAX_LISTS + 1 },
+          (_, i) => `33333333-3333-4333-8333-${String(i).padStart(12, "0")}`,
+        );
+        await expect(towns(s.owner, many)).rejects.toBeInstanceOf(
           ValidationError,
         );
       });

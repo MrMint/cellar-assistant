@@ -76,10 +76,12 @@ import type {
   MapInViewInput,
   MapInViewPage,
   MapPlace,
-  Page,
-  PageArgs,
   MapPlaceRank,
   MapRanksInput,
+  MapTownPoint,
+  MapTownsInput,
+  Page,
+  PageArgs,
   PlacesTileArgs,
   PlacesTileDto,
 } from "@cellar-assistant/contracts";
@@ -88,8 +90,10 @@ import {
   ForbiddenError,
   MAP_RANKS_MAX_IDS,
   MAP_RESULT_CAP,
-  malformedTierListId,
+  MAP_TOWN_POINTS_CAP,
+  MAP_TOWNS_MAX_LISTS,
   MapActorDescriptor,
+  malformedTierListId,
   offsetCursor,
   parseOffsetCursor,
   searchHash,
@@ -103,6 +107,7 @@ import {
   placeRanksFor,
   placesInView,
   placesTile,
+  placeTownPoints,
 } from "../lib/map-tiles.ts";
 import {
   type ClusteredPlaceRow,
@@ -215,6 +220,31 @@ export class MapActor
       throw new ValidationError(`not a place or list id: ${malformed}`);
     }
     return placeRanksFor(this.db, ctx, input.placeIds, fromListId);
+  }
+
+  /**
+   * H5-156 / F-144: the places on the viewer's chosen lists, wherever they
+   * are, with their towns, for the town chips. The lists go through the same
+   * privacy gate as every map read (L31); none, or none visible, reads nothing.
+   */
+  async towns(
+    ctx: Ctx,
+    input: MapTownsInput,
+  ): Promise<readonly MapTownPoint[]> {
+    if (input.tierListIds.length > MAP_TOWNS_MAX_LISTS) {
+      throw new ValidationError(
+        `name at most ${MAP_TOWNS_MAX_LISTS} lists at once`,
+      );
+    }
+    const bad = malformedTierListId(input.tierListIds);
+    if (bad !== null) {
+      throw new ValidationError(`not a tier list id: ${bad}`);
+    }
+    const filters = await this.#authorizeTiles(ctx, {
+      tierListIds: [...input.tierListIds],
+    });
+    if (filters === null || input.tierListIds.length === 0) return [];
+    return placeTownPoints(this.db, ctx, filters, MAP_TOWN_POINTS_CAP);
   }
 
   /**

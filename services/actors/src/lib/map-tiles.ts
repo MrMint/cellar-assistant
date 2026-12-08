@@ -39,6 +39,7 @@ import type {
   MapBounds,
   MapPlace,
   MapPlaceRank,
+  MapTownPoint,
   PlaceReviewStatus,
   VisitStatusFilter,
 } from "@cellar-assistant/contracts";
@@ -71,6 +72,15 @@ type Box = {
   readonly ymax: SQL;
 };
 
+/** No spatial bound: every place the filters keep, wherever it is (towns). */
+const WORLD: Box = {
+  srid: 4326,
+  xmin: sql`-180::float8`,
+  ymin: sql`-90::float8`,
+  xmax: sql`180::float8`,
+  ymax: sql`90::float8`,
+};
+
 const quote = (value: string): string =>
   `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
@@ -99,7 +109,14 @@ const pointsSql = (
   // The 4326 envelope the gist index on `places.location` can use. For a
   // 3857 box it is the transformed tile, which holds every point the exact
   // test below keeps.
-  const envelope = sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
+  // `WORLD` has no spatial test at all: a whole-world envelope as geography
+  // is degenerate (its two edges meet on the antimeridian) and matches nothing.
+  const world = box === WORLD;
+  const envelope = world
+    ? sql`true`
+    : sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
+  const near = (column: SQL) =>
+    world ? sql`true` : sql`${column} && ${envelope}`;
 
   const own =
     viewerId === null
@@ -116,14 +133,16 @@ const pointsSql = (
           and p.review_status <> 'approved'
           and p.is_active = true
           and p.location is not null
-          and p.location && ${envelope}`;
+          and ${near(sql`p.location`)}`;
 
-  const where: SQL[] = [
-    sql`src.x >= ${box.xmin}`,
-    sql`src.x < ${box.xmax}`,
-    sql`src.y >= ${box.ymin}`,
-    sql`src.y < ${box.ymax}`,
-  ];
+  const where: SQL[] = world
+    ? [sql`true`]
+    : [
+        sql`src.x >= ${box.xmin}`,
+        sql`src.x < ${box.xmax}`,
+        sql`src.y >= ${box.ymin}`,
+        sql`src.y < ${box.ymax}`,
+      ];
   if (filters.categories.length > 0) {
     const cats = textArray(filters.categories);
     where.push(sql`(src.kind = any(${cats}) or src.categories && ${cats})`);
@@ -165,7 +184,7 @@ const pointsSql = (
                mp.rating, mp.rating_count, mp.created_by,
                'approved'::text as review_status, false as unshared
         from public.map_points mp
-        where mp.location && ${envelope}
+        where ${near(sql`mp.location`)}
         ${own}
       ) s
     ) src
@@ -495,3 +514,52 @@ export const placesInView = async (
 
 const reviewStatusOf = (value: string): PlaceReviewStatus =>
   isPlaceReviewStatus(value) ? value : "pending";
+
+/* -------------------------------------------------------------------------- */
+/* Towns                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * H5-156 / F-144: the places on the viewer's chosen lists wherever they are,
+ * each with its town (`places.locality`), for the map's town chips. Read
+ * through {@link pointsSql} over the whole world, so a place is here exactly
+ * when the map would draw it under that list filter, and only through ids
+ * already past `resolveTierListFilter`. No list filter reads nothing: the
+ * chips are about the viewer's own places, never every place on earth.
+ * At most `cap` rows, in id order. Each carries its categories so the chips'
+ * counts follow the map's kind chips.
+ */
+export const placeTownPoints = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  filters: MapPointFilters,
+  cap: number,
+): Promise<readonly MapTownPoint[]> => {
+  if (filters.tierListFilter.kind !== "filter") return [];
+  const points = pointsSql(ctx.viewerId, WORLD, filters);
+  if (points === null) return [];
+  const { rows } = await db.execute<{
+    id: string;
+    lng: number | string;
+    lat: number | string;
+    town: string | null;
+    primary_category: string | null;
+    categories: string[] | null;
+  }>(sql`
+    select pts.id, pts.x as lng, pts.y as lat,
+           nullif(trim(p.locality), '') as town,
+           p.primary_category, p.categories
+    from ${points} pts
+    join public.places p on p.id = pts.id
+    order by pts.id
+    limit ${cap}
+  `);
+  return rows.map((row) => ({
+    placeId: row.id,
+    lng: Number(row.lng),
+    lat: Number(row.lat),
+    town: row.town,
+    primaryCategory: row.primary_category,
+    categories: row.categories ?? [],
+  }));
+};

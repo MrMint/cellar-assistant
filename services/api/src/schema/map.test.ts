@@ -4,7 +4,7 @@
  */
 import { execute, parse } from "graphql";
 import { describe, expect, it } from "vitest";
-import { MAX_PLACE_RANK_IDS } from "../limits.ts";
+import { MAX_PLACE_RANK_IDS, MAX_TOWN_TIER_LIST_IDS } from "../limits.ts";
 import { stubSidecar, testContext } from "../testing.ts";
 import { schema } from "./index.ts";
 
@@ -205,6 +205,77 @@ describe("Query.myPlaceRanks (H5-90 / F-148)", () => {
         | undefined;
       expect(result.errors ?? data?.__typename).toBeDefined();
       expect(data?.__typename ?? "error").not.toBe("MapPlaceRankConnection");
+    }
+  });
+});
+
+describe("Query.mapTownPoints (H5-156 / F-144)", () => {
+  const LIST_ID = "33333333-3333-4333-8333-333333333333";
+  const DOC_TOWNS = (ids: readonly string[]) => `{
+    mapTownPoints(tierListIds: ${JSON.stringify(ids)}) {
+      __typename
+      ... on MapTownPointConnection { edges { node { placeId lng lat town primaryCategory categories } } }
+      ... on Error { message }
+    }
+  }`;
+
+  it("asks the viewer's own MapActor for the lists' places and answers them with their towns", async () => {
+    const rows = [
+      {
+        placeId: PLACE.placeId,
+        lng: -89.4,
+        lat: 43.07,
+        town: "Townsville",
+        primaryCategory: "pub",
+        categories: ["pub", "bar"],
+      },
+      {
+        placeId: PLACE.placeId,
+        lng: -87.9,
+        lat: 43.04,
+        town: null,
+        primaryCategory: null,
+        categories: [],
+      },
+    ];
+    const { invoke, calls } = stubSidecar({ "MapActor.towns": () => rows });
+    const result = await execute({
+      schema,
+      document: parse(DOC_TOWNS([LIST_ID])),
+      contextValue: testContext(invoke, viewer),
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.mapTownPoints).toEqual({
+      __typename: "MapTownPointConnection",
+      edges: rows.map((node) => ({ node })),
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.actorId).toBe(viewer.id);
+    expect(calls[0]?.args[1]).toEqual({ tierListIds: [LIST_ID] });
+  });
+
+  it("refuses an anonymous viewer, a malformed id and too many lists without calling the actor", async () => {
+    const many = Array.from(
+      { length: MAX_TOWN_TIER_LIST_IDS + 1 },
+      (_, i) => `33333333-3333-4333-8333-${String(i).padStart(12, "0")}`,
+    );
+    for (const [ids, who] of [
+      [[LIST_ID], null],
+      [["abc"], viewer],
+      [many, viewer],
+    ] as const) {
+      const { invoke, calls } = stubSidecar({});
+      const result = await execute({
+        schema,
+        document: parse(DOC_TOWNS(ids)),
+        contextValue: testContext(invoke, who),
+      });
+      expect(calls).toHaveLength(0);
+      const data = result.data?.mapTownPoints as
+        | { __typename?: string }
+        | undefined;
+      expect(result.errors ?? data?.__typename).toBeDefined();
+      expect(data?.__typename ?? "error").not.toBe("MapTownPointConnection");
     }
   });
 });
