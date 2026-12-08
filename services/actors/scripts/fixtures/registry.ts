@@ -72,6 +72,18 @@ export const FIXTURES: readonly Fixture[] = [
     runs: [{ stage: "recast", args: ["--only", "ridge-empty"] }],
   },
   {
+    name: "recipe-draft",
+    line: "full with the Espresso Martini an unreviewed AI draft: its page's draft state",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "recipe-draft"] }],
+  },
+  {
+    name: "recipe-private",
+    line: "full with the Espresso Martini private: its Share sheet's private state",
+    base: "full",
+    runs: [{ stage: "recast", args: ["--only", "recipe-private"] }],
+  },
+  {
     name: "friends-quiet",
     line: "first-run with test and test2 friends and nothing logged: an empty friends feed (A39)",
     base: "first-run",
