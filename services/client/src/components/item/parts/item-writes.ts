@@ -2,6 +2,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import type {
   CheckInMutation,
+  OpenCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
 import type { ResultOf, VariablesOf } from "@/lib/api/graphql";
@@ -195,6 +196,51 @@ export async function checkInBottle(
       "DeletedDrinkLogPayload",
     );
     return gone.ok ? { ok: true } : refused(gone.error.message);
+  };
+  return { ok: true, undo };
+}
+
+// ── Open one (RA-14, ITM-27) ────────────────────────────────────────────
+
+/**
+ * The sealed row's ghost **Open one**: one tap opens your own sealed bottle
+ * (`openCellarItem`, which stamps `openAt` now), and Undo clears that stamp
+ * again — a sealed bottle has no other trace of the open. Refused before any
+ * call for a bottle that is not yours, already open, or finished.
+ */
+export async function openBottle(
+  deps: {
+    open: Exec<typeof OpenCellarItemMutation>;
+    update: Exec<typeof UpdateCellarItemMutation>;
+  },
+  bottle: {
+    id: string;
+    cellarId: string;
+    isOwner: boolean;
+    openAt: string | null;
+    emptyAt: string | null;
+  },
+): Promise<UndoableResult> {
+  if (!bottle.isOwner) return refused("Only its owner can open this bottle");
+  if (bottle.emptyAt !== null) return refused("This bottle is finished");
+  if (bottle.openAt !== null) return refused("This bottle is already open");
+  const response = await deps.open({
+    cellarId: bottle.cellarId,
+    cellarItemId: bottle.id,
+  });
+  if (response.error) return transport(response.error);
+  const result = unwrapResult(response.data?.openCellarItem, "CellarItem");
+  if (!result.ok) return refused(result.error.message);
+
+  const undo = async (): Promise<WriteResult> => {
+    const back = await deps.update({
+      cellarId: bottle.cellarId,
+      cellarItemId: bottle.id,
+      input: { openAt: null },
+    });
+    if (back.error) return transport(back.error);
+    const sealed = unwrapResult(back.data?.updateCellarItem, "CellarItem");
+    return sealed.ok ? { ok: true } : refused(sealed.error.message);
   };
   return { ok: true, undo };
 }
