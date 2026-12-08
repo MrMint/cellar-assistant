@@ -63,6 +63,8 @@ export const HomeContinueQuery = graphql(`
               country
               # "n to check" (the inbox): the guessed fields never checked.
               unconfirmedFields
+              # HOM-55: the Open tile's heart.
+              isFavorite
               myReview {
                 __typename
                 id
@@ -399,6 +401,8 @@ export const HomeFriendsFeedQuery = graphql(
             tierListItem {
               __typename
               id
+              # J-7: the rank chip's colour and band word on a ranked row.
+              band
               tierListId
               tierList {
                 __typename
