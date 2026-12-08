@@ -15,7 +15,9 @@ import {
   fromLocalInputValue,
   joinNames,
   type LogDraft,
+  logDate,
   logInput,
+  logMeta,
   openSuggestions,
   removeTag,
   shouldSuggest,
@@ -249,5 +251,43 @@ describe("how an entry reads", () => {
       "at Home",
     );
     assert.equal(entryContext({ companionNames: [], placeName: null }), "");
+  });
+});
+
+describe("Your log rows (ITM-72)", () => {
+  const NOW = new Date(2026, 11, 7, 12);
+  test("logDate: no year this year, the year before it", () => {
+    assert.equal(
+      logDate(new Date(2026, 8, 26, 20).toISOString(), NOW, "en-US"),
+      "Sep 26",
+    );
+    assert.equal(
+      logDate(new Date(2025, 11, 5, 20).toISOString(), NOW, "en-US"),
+      "Dec 5, 2025",
+    );
+    assert.equal(logDate("nope", NOW, "en-US"), "");
+  });
+  test('logMeta: date · with who · where, no "at"', () => {
+    assert.equal(
+      logMeta({
+        date: "Jul 2",
+        companionNames: ["Maya"],
+        placeName: "Isthmus Bottle Shop",
+      }),
+      "Jul 2 · with Maya · Isthmus Bottle Shop",
+    );
+    assert.equal(
+      logMeta({ date: "Sep 26", companionNames: [], placeName: null }),
+      "Sep 26",
+    );
+    assert.equal(
+      logMeta({
+        date: "",
+        companionNames: ["A", "B", "C"],
+        companionCount: 5,
+        placeName: null,
+      }),
+      "with A, B and 3 others",
+    );
   });
 });

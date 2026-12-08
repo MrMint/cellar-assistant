@@ -400,3 +400,38 @@ export const entryContext = (entry: {
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
+
+/**
+ * A Your log row's date (Cellars-Pour your-log): "Sep 26" this year, "Dec 5,
+ * 2025" before it. Device-local through `Intl`; empty for a bad instant.
+ */
+export const logDate = (iso: string, now: Date, locale?: string): string => {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(at);
+};
+
+/**
+ * A Your log row's one meta line (ITM-72): the date, who with and where —
+ * "Jul 2 · with Maya Chen · Isthmus Bottle Shop", with no "at" before the
+ * place.
+ */
+export const logMeta = (entry: {
+  readonly date: string;
+  readonly companionNames: readonly string[];
+  readonly companionCount?: number;
+  readonly placeName: string | null;
+}): string =>
+  [
+    entry.date === "" ? null : entry.date,
+    entry.companionNames.length > 0
+      ? `with ${joinNames(entry.companionNames, entry.companionCount)}`
+      : null,
+    entry.placeName,
+  ]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" · ");

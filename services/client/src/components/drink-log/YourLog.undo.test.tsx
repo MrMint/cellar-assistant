@@ -173,7 +173,12 @@ describe("YourLog — delete with Undo", () => {
       ),
     );
     await flush(30);
-    await click(button("More for this log"));
+    // The row is its own button (ITM-72): "… Edit or delete".
+    await click(
+      [...document.querySelectorAll("button")].find((b) =>
+        /Edit or delete$/.test(b.getAttribute("aria-label") ?? ""),
+      ),
+    );
     await flush(20);
     await click(button("Delete"));
     await flush(50);
