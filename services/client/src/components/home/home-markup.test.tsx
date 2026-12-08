@@ -475,6 +475,58 @@ describe("FriendsFeed", () => {
     // A friend's single row ends in the bookmark, 44 square (A11Y-4).
     assert.match(html, /aria-label="Want to try Beer 0"/);
   });
+
+  test("no All / You / Friends chips for someone with no friends (FI1-12)", () => {
+    const nodes = [
+      {
+        __typename: "ActivityEntry",
+        id: "e0",
+        kind: "REVIEWED",
+        occurredAt: new Date().toISOString(),
+        rank: null,
+        cellarItemId: null,
+        user: {
+          __typename: "UserProfile",
+          id: "v",
+          displayName: "Me",
+          avatarUrl: null,
+        },
+        item: {
+          __typename: "Beer",
+          id: "i0",
+          type: "BEER",
+          name: "Beer 0",
+          isWantToTry: false,
+          images: { edges: [] },
+        },
+        place: null,
+        review: { __typename: "ItemReview", id: "r0", score: 4, text: null },
+        tierListItem: null,
+        cellar: null,
+        checkIn: null,
+      },
+    ] as unknown as Parameters<typeof FriendsFeed>[0]["initialNodes"];
+    const feed = (friendCount: number | null) =>
+      render(
+        <FriendsFeed
+          initialNodes={nodes}
+          initialCursor={null}
+          initialHasMore={false}
+          friendCount={friendCount}
+          viewerId="v"
+        />,
+      );
+    const alone = feed(0);
+    assert.doesNotMatch(alone, /Whose activity/);
+    assert.match(alone, /data-slot="activity-row"/);
+    assert.match(alone, /data-slot="invite-row"/);
+    assert.match(feed(2), /Whose activity/);
+    assert.match(
+      feed(null),
+      /Whose activity/,
+      "an unread count claims nothing",
+    );
+  });
 });
 
 describe("NearbySection (D14)", () => {

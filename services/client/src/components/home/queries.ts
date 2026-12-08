@@ -216,6 +216,9 @@ export const HomeFriendsFeedQuery = graphql(
     $after: String
     $authors: FeedAuthors! = ALL
     $kinds: [ActivityKind!]
+    $authorId: ID
+    $from: DateTime
+    $until: DateTime
   ) {
     myFriends(first: 1) {
       __typename
@@ -231,6 +234,9 @@ export const HomeFriendsFeedQuery = graphql(
         first: $first
         after: $after
         authors: $authors
+        authorId: $authorId
+        from: $from
+        until: $until
         kinds: $kinds
       ) {
         pageInfo {
