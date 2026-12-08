@@ -653,6 +653,14 @@ describe("itemMetaPhrases (CEL-69, ITM-65: one meta line, year · style · stren
     );
   });
 
+  test("tea keeps its harvest year (F-107, FI2-28)", () => {
+    // The fragment reads a tea's year as `harvestYear`, a number.
+    assert.deepEqual(
+      itemMetaPhrases("TEA", { harvestYear: 2026, category: "GREEN" }),
+      ["2026", "Green tea"],
+    );
+  });
+
   test("beer: style and strength", () => {
     assert.deepEqual(
       itemMetaPhrases("BEER", {

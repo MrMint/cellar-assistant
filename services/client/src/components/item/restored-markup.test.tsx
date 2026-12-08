@@ -500,7 +500,7 @@ describe("ItemImage (restored)", () => {
 });
 
 describe("ItemForm (restored {T}Form, edit mode)", () => {
-  test("wine: old order and labels, vintage as a year", () => {
+  test("wine: the Edit details board's order (F-103), vintage as a year", () => {
     const html = render(
       <ItemForm
         id="w1"
@@ -519,15 +519,15 @@ describe("ItemForm (restored {T}Form, edit mode)", () => {
     );
     assert.deepEqual(labels, [
       "Name",
-      "Vintage",
       "Description",
+      "Vintage",
+      "Strength",
       "Style",
       "Variety",
-      "Country",
       "Region",
-      "Alcohol Content",
       "Vineyard Designation",
       "Special Designation",
+      "Country",
     ]);
     assert.match(html, /value="2019"/);
     assert.match(html, /type="submit"[^>]*>Save</);

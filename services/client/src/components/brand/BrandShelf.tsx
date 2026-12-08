@@ -39,7 +39,8 @@ function BrandTileView({
           </Link>
         }
         maker={tile.maker}
-        style={tile.style}
+        // FI2-22: "2019 · Zinfandel", the year first as on every shelf tile.
+        style={[tile.year, tile.style].filter(Boolean).join(" · ") || null}
         glyph={itemTypeTokens[tile.type].glyph}
         photoUrl={tile.photoUrl}
         photoPlaceholder={tile.photoPlaceholder}
@@ -113,7 +114,8 @@ export function BrandShelf({
           <ChevronLeft aria-hidden className="size-6" />
         </Link>
         <div className="flex min-w-0 flex-col">
-          <h1 className="t-title m-0 text-ink">{name}</h1>
+          {/* FI2-22: the board's large, light title, wrapping. */}
+          <h1 className="t-large m-0 text-ink">{name}</h1>
           {/* brand-empty: the empty state says it; no "No bottles yet" here. */}
           {count > 0 && (
             <p className="t-body m-0 tabular text-ink-2">
