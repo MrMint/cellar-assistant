@@ -60,6 +60,7 @@ const { createRoot } = await import("react-dom/client");
 const { CaptureCamera } = await import("../CaptureCamera");
 const { CaptureHeader } = await import("../CaptureChrome");
 const { CaptureStrip } = await import("../which-one/CaptureStrip");
+const { DoneButton } = await import("./DoneButton");
 const { CameraHelpSteps } = await import(
   "@/components/app/overlays/PermissionRequest"
 );
@@ -350,5 +351,20 @@ describe("one camera-off steps list (H5-17)", () => {
       "Tap Safari, then Camera",
       "Choose Allow",
     ]);
+  });
+});
+
+describe("Done is the board's text button (FI1-4)", () => {
+  test("a plain word with an outline, no glyph", async () => {
+    let done = 0;
+    await mount(<DoneButton onClick={() => (done += 1)} />);
+    const el = container.querySelector<HTMLButtonElement>(
+      '[data-slot="capture-done"]',
+    );
+    assert.equal(el?.textContent, "Done");
+    assert.equal(el?.querySelector("svg"), null);
+    assert.match(el?.className ?? "", /border-edge-2/);
+    await act(async () => el?.click());
+    assert.equal(done, 1);
   });
 });
