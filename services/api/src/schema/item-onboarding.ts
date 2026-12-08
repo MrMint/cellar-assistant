@@ -434,6 +434,14 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
       required: false,
       description: "The cellar it is aimed at; yours to write.",
     }),
+    itemType: t.field({
+      type: ItemTypeEnum,
+      required: false,
+      description:
+        "H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft " +
+        "(the read named none) is finished as this kind. Omitted keeps the " +
+        "draft's kind.",
+    }),
     fields: t.field({
       type: "JSON",
       required: true,
@@ -745,6 +753,7 @@ builder.mutationField("saveDraft", (t) =>
             args.input.cellarId === undefined || args.input.cellarId === null
               ? null
               : String(args.input.cellarId),
+          itemType: args.input.itemType ?? null,
           fields: args.input.fields as SaveDraftInputType["fields"],
           confirmedFields: args.input.confirmedFields,
           vintageAnswer: args.input.vintageAnswer,

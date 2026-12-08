@@ -1223,11 +1223,14 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       return { owner, cellarId, actor, ctx, zinfandel, albarino, beer };
     };
 
-    it("G1: counts non-empty bottles per type; itemCount still counts all", async () => {
+    it("G1, CEL-18: counts non-empty bottles per type; itemCount is the shelf's number", async () => {
       await withTestDb(async (db) => {
         const { actor, ctx } = await seedMixed(db);
         const cellar = await actor.get(ctx);
-        expect(cellar.itemCount).toBe(3);
+        // CEL-18: two bottles in the cellar and one finished read "2", as the
+        // shelf header does, not 3; the finished one is finishedCount.
+        expect(cellar.itemCount).toBe(2);
+        expect(cellar.finishedCount).toBe(1);
         expect(cellar.itemCounts).toEqual({
           total: 2,
           byType: { WINE: 1, BEER: 1, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
@@ -1395,6 +1398,36 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
           beer.id,
           zinfandel.id,
         ]);
+      });
+    });
+
+    it("CEL-26: ACTIVITY_DESC puts the latest check-in first, never-logged bottles last", async () => {
+      await withTestDb(async (db) => {
+        const { owner, actor, ctx, zinfandel, albarino, beer } =
+          await seedMixed(db);
+        const at = async (id: string, ago: string) =>
+          db.execute(
+            sql`update public.check_ins set created_at = now() - ${ago}::interval where id = ${id}::uuid`,
+          );
+        const log = (bottle: typeof zinfandel) =>
+          seedCheckIn(db, {
+            userId: owner,
+            cellarItemId: bottle.id,
+            wineId: bottle.item.id,
+          });
+        // The zinfandel's latest log is newest, though its first is oldest:
+        // the key is each bottle's latest check-in, not its first.
+        await at(await log(zinfandel), "5 days");
+        await at(await log(zinfandel), "1 hour");
+        await at(await log(albarino), "2 days");
+        const order = async () =>
+          (
+            await actor.items(ctx, { page, sort: "ACTIVITY_DESC", status: "ALL" })
+          ).entries.map((entry) => entry.node.id);
+        expect(await order()).toEqual([zinfandel.id, albarino.id, beer.id]);
+        // A newer log moves its bottle to the front.
+        await log(albarino);
+        expect(await order()).toEqual([albarino.id, zinfandel.id, beer.id]);
       });
     });
 
