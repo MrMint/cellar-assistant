@@ -527,6 +527,20 @@ describe("PourSheet", () => {
     assert.equal(ops("UpdateCellarItem").length, 0);
   });
 
+  test("the slider is the board's: ink fill and a white ringed thumb, no type hue (FI2-26)", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    const level = document.querySelector('[data-slot="pour-level"]');
+    const markup = level?.outerHTML ?? "";
+    assert.match(markup, /\bbg-ink-2\b/, "ink fill");
+    assert.doesNotMatch(markup, /bg-type-/);
+    assert.match(slider().className, /\bbg-on-glass\b/);
+    assert.match(slider().className, /0_0_0_1px/, "ringed");
+    assert.doesNotMatch(slider().className, /\bbg-ink\b/);
+  });
+
   test("unselected amount rows keep a 3:1 outline (W2-5)", async () => {
     await render(
       sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),

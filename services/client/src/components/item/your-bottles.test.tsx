@@ -426,6 +426,13 @@ describe("This bottle (ITM-74)", () => {
       (document.querySelector("#fresh-acquiredOn") as HTMLInputElement).value,
       "2026-01-10",
     );
+    // FI2-26: the fields read as the board writes a day, or Choose.
+    const days = [...document.querySelectorAll('[data-slot="day-field"]')].map(
+      (el) => el.textContent?.trim(),
+    );
+    assert.equal(days.length, 4);
+    assert.match(days[0] ?? "", /^Jan 10(, 2026)?$/);
+    assert.deepEqual(days.slice(1), ["Choose", "Choose", "Choose"]);
   });
 
   test("Save sends only what changed", async () => {
