@@ -1,19 +1,30 @@
 "use client";
 
-import { useMemo } from "react";
-import { useQuery } from "urql";
+import { useCallback, useMemo } from "react";
+import { useMutation, useQuery } from "urql";
 import { Directions, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { notify } from "@/components/app/notify";
 import {
   QuickLook,
   type QuickLookItem,
 } from "@/components/app/overlays/QuickLook";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
+import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { usePlaceRanks } from "../hooks/usePlaceRanks";
-import { placePrimary, rankLine } from "../places/PlaceSections";
-import { PlaceCardQuery } from "../queries";
+import {
+  type PlaceInteractionPatch,
+  usePlaceToggles,
+} from "../hooks/usePlaceToggles";
+import { PlaceAddPhotoDialog, usePlacePhotos } from "../places/PlacePhotos";
+import {
+  PlaceActionsRow,
+  placePrimary,
+  rankLine,
+} from "../places/PlaceSections";
+import { PlaceCardQuery, RecordPlaceInteractionMutation } from "../queries";
 import type { PlaceResult, UserLocation } from "../types";
 import {
   categoryWords,
@@ -81,16 +92,109 @@ function Verdict({
   );
 }
 
-function PlaceLookExtra({
+/** The viewer's half of the card the four tiles read (F-149). */
+export type PlaceCardViewer = {
+  readonly isFavorite: boolean;
+  readonly isVisited: boolean;
+  readonly wantToTry: boolean;
+};
+
+/**
+ * Map board `place` (F-149 / H5-158): the card's four labelled action tiles
+ * in fixed slots, the place page's own row (`PlaceActionsRow`): Want to try
+ * (Add photo once visited), Visited, Favorite, Share. Each toggles in place;
+ * Visited and Want to try offer Undo. A ranked place shows Visited on.
+ */
+function PlaceCardActions({
+  place,
+  viewer,
+  ranked,
+  onChanged,
+}: {
+  place: PlaceResult;
+  viewer: PlaceCardViewer;
+  ranked: boolean;
+  onChanged: () => void;
+}) {
+  const [, record] = useMutation(RecordPlaceInteractionMutation);
+  const setInteraction = useCallback(
+    async (patch: PlaceInteractionPatch): Promise<string | null> => {
+      const response = await record({ input: { placeId: place.id, ...patch } });
+      if (response.error) return failureFromTransport(response.error).message;
+      const written = unwrapResult(
+        response.data?.recordPlaceInteraction,
+        "PlaceInteraction",
+      );
+      if (!written.ok) return written.error.message;
+      onChanged();
+      return null;
+    },
+    [record, place.id, onChanged],
+  );
+  const { love, visit } = usePlaceToggles({
+    placeId: place.id,
+    loved: viewer.isFavorite,
+    visited: viewer.isVisited,
+    wantToTry: viewer.wantToTry,
+    setInteraction,
+  });
+  const photos = usePlacePhotos({ placeId: place.id, onChanged });
+  const share = () => void sharePlace(place);
+  return (
+    <>
+      <PlaceActionsRow
+        placeId={place.id}
+        placeName={place.name}
+        visited={{ on: visit.on, pending: visit.pending, toggle: visit.toggle }}
+        loved={{ on: love.on, pending: love.pending, toggle: love.toggle }}
+        wantToTry={viewer.wantToTry}
+        ranked={ranked}
+        onShare={share}
+        shareable={(place.review_status ?? "APPROVED") === "APPROVED"}
+        onAddPhoto={photos.openAdd}
+      />
+      <PlaceAddPhotoDialog
+        open={photos.adding}
+        onClose={photos.closeAdd}
+        onCapture={photos.add}
+      />
+    </>
+  );
+}
+
+/** Share → the phone's share sheet, else the link copied (Map board doors). */
+async function sharePlace(place: PlaceResult): Promise<void> {
+  const url = `${window.location.origin}/places/${place.id}`;
+  const data = { title: place.name, url };
+  try {
+    if (navigator.share && navigator.canShare?.(data)) {
+      await navigator.share(data);
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(url);
+      notify("Link copied", { tone: "success" });
+    }
+  } catch (cause) {
+    // Closing the share sheet is not a failure.
+    if (cause instanceof Error && cause.name === "AbortError") return;
+    notify("Couldn’t share", { tone: "error" });
+  }
+}
+
+export function PlaceLookExtra({
   place,
   origin,
   rank,
   href,
+  viewer,
+  onChanged,
 }: {
   place: PlaceResult;
   origin: UserLocation | null;
   rank: PlaceRank | null;
   href: string;
+  /** The card's viewer half once it has answered for this place. */
+  viewer: PlaceCardViewer | null;
+  onChanged: () => void;
 }) {
   const directions = directionsOf(place);
   const primary = placePrimary({
@@ -113,6 +217,15 @@ function PlaceLookExtra({
           {directions.label}
         </a>
       </Button>
+      {/* One order on card and page: verdict, Directions, actions. */}
+      {viewer !== null && (
+        <PlaceCardActions
+          place={place}
+          viewer={viewer}
+          ranked={Boolean(rank?.band)}
+          onChanged={onChanged}
+        />
+      )}
     </div>
   );
 }
@@ -172,7 +285,7 @@ export function PlaceQuickLook({
 }) {
   const shown = Math.min(index, Math.max(0, places.length - 1));
   const currentId = places[shown]?.id ?? null;
-  const [{ data }] = useQuery({
+  const [{ data }, refetchCard] = useQuery({
     query: PlaceCardQuery,
     variables: { id: currentId ?? "", fromListId },
     pause: !open || currentId === null,
@@ -180,6 +293,11 @@ export function PlaceQuickLook({
   });
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
+  // The card is keyed by place, not by interaction: read it again after a write.
+  const onChanged = useCallback(
+    () => refetchCard({ requestPolicy: "network-only" }),
+    [refetchCard],
+  );
   const placeIds = useMemo(() => places.map((place) => place.id), [places]);
   const ranks = usePlaceRanks({ placeIds, fromListId, active: open });
   const items: QuickLookItem[] = useMemo(
@@ -205,12 +323,14 @@ export function PlaceQuickLook({
                 origin={origin}
                 rank={ranks.get(place.id) ?? null}
                 href={hrefFor(place)}
+                viewer={card?.id === place.id ? card : null}
+                onChanged={onChanged}
               />
             ),
             href: hrefFor(place),
           };
         }),
-    [places, card, origin, hrefFor, ranks],
+    [places, card, origin, hrefFor, ranks, onChanged],
   );
   return (
     <QuickLook
