@@ -85,7 +85,7 @@ export function PlaceReviewPanel({
   const rejected = status === "REJECTED";
   return (
     <section
-      aria-labelledby="place-review-title"
+      aria-label="Review"
       data-testid="place-review-panel"
       data-review-status={status}
       className="flex flex-col gap-3 rounded-lg bg-surface-1 p-4"
@@ -312,7 +312,7 @@ export function PlaceSuggestions({
 
   return (
     <section
-      aria-labelledby="place-suggestions-title"
+      aria-label="Suggestions"
       className="flex flex-col gap-3"
       data-testid="place-suggestions"
     >
@@ -346,7 +346,6 @@ export function PlaceSuggestions({
               <li key={category}>
                 <button
                   type="button"
-                  aria-label={`Add category ${label}`}
                   {...pressFeedback()}
                   onClick={() =>
                     void onAccept({ category }, `Tagged as ${label}`)

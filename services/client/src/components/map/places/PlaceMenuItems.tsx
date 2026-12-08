@@ -237,7 +237,7 @@ export function PlaceMenuSection({
     );
 
   return (
-    <PlaceCard data-slot="place-menu" aria-labelledby="place-menu-title">
+    <PlaceCard data-slot="place-menu" aria-label="Menu">
       <div className="flex items-baseline gap-2">
         <h2 id="place-menu-title" className={CARD_HEAD}>
           Menu

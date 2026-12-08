@@ -121,10 +121,15 @@ describe("PlaceReviewPanel", () => {
       suggestedDescription: "A snug natural-wine bar.",
     });
     assert.match(html, /Suggested kinds/);
-    assert.match(html, /aria-label="Add category Cocktail Bar"/);
+    // Each chip is named by its kind, inside the Suggestions region.
+    assert.match(html, /aria-label="Suggestions"/);
+    assert.match(
+      html,
+      /<button[^>]*>(?:(?!<\/button>).)*Cocktail Bar<\/button>/,
+    );
     // Already on the place: not offered again.
-    assert.doesNotMatch(html, /Add category Wine Bar/);
-    assert.match(html, /Add category Beer, Wine &amp; Spirits/);
+    assert.doesNotMatch(html, />Wine Bar</);
+    assert.match(html, />Beer, Wine &amp; Spirits</);
     assert.match(html, /border-dashed/);
     assert.match(html, /Use this description/);
     assert.match(html, /aria-label="Dismiss suggestions"/);
@@ -296,17 +301,17 @@ describe("the place page's parts (J-36)", () => {
   test("Directions trails the address, with the distance in the meta (PLC-31)", () => {
     const ghost = render(<PlaceWhereCard place={place} distance="502 m" />);
     assert.match(ghost, /Madison, WI · 502 m/);
-    assert.match(
-      ghost,
-      /aria-label="Directions to Copper Lantern, 502 m"[^>]*data-variant="outline"/,
-    );
+    const directionsOf = (html: string) =>
+      /<a[^>]*target="_blank"[^>]*>/.exec(html)?.[0] ?? "";
+    assert.match(directionsOf(ghost), /data-variant="outline"/);
+    assert.match(ghost, />Directions<\/a>/);
+    // The card is the Address region; the street opens the map (outline).
+    assert.match(ghost, /aria-label="Address"/);
+    assert.match(ghost, /aria-label="Show Copper Lantern on the map"/);
     const solid = render(
       <PlaceWhereCard place={place} distance={null} directions="solid" />,
     );
-    assert.match(
-      solid,
-      /aria-label="Directions to Copper Lantern"[^>]*data-variant="default"/,
-    );
+    assert.match(directionsOf(solid), /data-variant="default"/);
     assert.doesNotMatch(solid, / · /);
   });
 

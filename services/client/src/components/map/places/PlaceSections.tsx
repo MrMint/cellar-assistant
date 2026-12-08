@@ -65,6 +65,9 @@ export function PlaceCard({
 } & Omit<React.ComponentProps<"section">, "children">) {
   return (
     <section
+      // The card is a named region (the boards' outline): its label, unless
+      // the caller names it.
+      aria-label={props["aria-labelledby"] === undefined ? label : undefined}
       {...props}
       className={cn(
         "flex flex-col gap-3 rounded-lg bg-surface-1 p-4",
@@ -193,7 +196,7 @@ export function PlaceRankBlock({
   return (
     <section
       data-slot="your-rank"
-      aria-labelledby="place-your-rank"
+      aria-label="Your rank"
       className="flex flex-col gap-3 rounded-lg bg-surface-1 p-4"
     >
       <h2 id="place-your-rank" className={CARD_HEAD}>
@@ -389,7 +392,7 @@ export function PlaceWhereCard({
     .filter((part) => part !== "")
     .join(" · ");
   return (
-    <PlaceCard data-slot="place-where">
+    <PlaceCard data-slot="place-where" aria-label="Address">
       <div className="flex items-center gap-3">
         <Place
           aria-hidden
@@ -401,6 +404,7 @@ export function PlaceWhereCard({
             href={`/map?placeId=${place.id}`}
             overlay
             underline="none"
+            aria-label={`Show ${place.name} on the map`}
             className="t-body text-ink"
           >
             {place.street_address || cityLine || "No street address"}
@@ -413,12 +417,7 @@ export function PlaceWhereCard({
             variant={directionsShown === "solid" ? "default" : "outline"}
             className="shrink-0"
           >
-            <a
-              href={directions.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${directions.label} to ${place.name}${distance ? `, ${distance}` : ""}`}
-            >
+            <a href={directions.url} target="_blank" rel="noopener noreferrer">
               <Directions aria-hidden strokeWidth={ICON_STROKE} />
               {directions.label === "Directions" ? "Directions" : "To the pin"}
             </a>
@@ -511,7 +510,11 @@ export function PlaceActionsRow({
   });
   return (
     <div data-slot="place-actions" className="flex flex-col gap-2">
-      <div className={cn("grid gap-2", mine ? "grid-cols-3" : "grid-cols-4")}>
+      <div
+        role="group"
+        aria-label="Actions"
+        className={cn("grid gap-2", mine ? "grid-cols-3" : "grid-cols-4")}
+      >
         {!mine && (
           <ActionTile
             label="Want to try"
