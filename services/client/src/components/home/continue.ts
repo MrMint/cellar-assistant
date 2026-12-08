@@ -1,5 +1,5 @@
 /**
- * Continue and Drink soon (X10): `me.openBottles` as the cards draw them.
+ * Continue (X10): `me.openBottles` as the cards draw them.
  *
  * Pure — `continue.test.ts`.
  */
@@ -15,7 +15,7 @@ import type { ResultOf } from "@/lib/api/graphql";
 import { type LabelPlateData, labelPlateFrom } from "@/lib/items/label-plate";
 import { formatItemVintage } from "@/utilities";
 import { displayItemName } from "@/utilities/smart-title-case";
-import type { HomeContinueQuery, HomeDrinkSoonQuery } from "./queries";
+import type { HomeContinueQuery } from "./queries";
 
 type BottleNode = NonNullable<
   ResultOf<typeof HomeContinueQuery>["me"]
@@ -161,98 +161,15 @@ export const openBottlesFromNodes = (
     return bottle === null ? [] : [bottle];
   });
 
-type DrinkSoonNode = NonNullable<
-  ResultOf<typeof HomeDrinkSoonQuery>["me"]
->["drinkSoon"]["edges"][number]["node"];
-
-/** A sealed bottle whose window closes soon (L02; L18), as its row draws it. */
-export type SealedSoon = {
-  readonly id: string;
-  readonly href: string;
-  readonly type: ApiItemType;
-  readonly title: string;
-  readonly name: string;
-  readonly cellarId: string;
-  readonly photoUrl: string | null;
-  /** The photo's stored placeholder, blurred while it loads. */
-  readonly placeholder: string | null;
-  readonly past: boolean;
-  /** "Sealed · ended Jun", or "Sealed · your date: drink by …". */
-  readonly line: string;
-  /** "Typical for IPA", or null for a date the owner set. */
-  readonly typical: string | null;
-};
-
-const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 /**
- * F-26 (W-15), the kit's `dateFact`: "Jan" this year, "Jan 2027" any other;
- * with no `today` (a "YYYY-MM-DD"), always the year.
+ * The Open head's "See all" (F-38, Landing: "See all (Open) → Open in
+ * Cellars"): the open bottles of the one cellar holding them all, or the
+ * Cellars index when they span several (no cross-cellar Open view exists).
  */
-const monthYear = (date: string, today?: string): string => {
-  const month = MONTHS[Number(date.slice(5, 7)) - 1];
-  return today?.slice(0, 4) === date.slice(0, 4)
-    ? `${month}`
-    : `${month} ${date.slice(0, 4)}`;
-};
-
-/** The server's sealed rows; opened ones are Home's own (drink-soon.ts). */
-export const sealedSoonFromNodes = (
-  nodes: readonly DrinkSoonNode[],
-  today?: string,
-): SealedSoon[] =>
-  nodes.flatMap((node): SealedSoon[] => {
-    const item = node.bottle.item;
-    const until = node.window?.until as string | null | undefined;
-    if (
-      node.reason !== "SEALED" ||
-      item === null ||
-      item === undefined ||
-      !isApiItemType(item.type) ||
-      until === null ||
-      until === undefined
-    ) {
-      return [];
-    }
-    const name = displayItemName(item.name);
-    const vintage =
-      item.__typename === "Wine"
-        ? formatItemVintage("WINE", item.vintage)
-        : undefined;
-    const ends = node.urgency === "PAST" ? "ended" : "ends";
-    const own = node.window?.untilSource === "USER";
-    const line = own
-      ? `Sealed · your date: drink by ${monthYear(until, today)}`
-      : `Sealed · ${ends} ${monthYear(until, today)}`;
-    const typical =
-      own || node.typicalFor === null ? null : `Typical for ${node.typicalFor}`;
-    return [
-      {
-        id: node.bottle.id,
-        href: cellarItemHref(node.bottle.cellarId, item.type, node.bottle.id),
-        cellarId: node.bottle.cellarId,
-        type: item.type,
-        title: vintage === undefined ? name : `${vintage} ${name}`,
-        name,
-        photoUrl: node.bottle.displayImage?.file.url ?? null,
-        placeholder: node.bottle.displayImage?.placeholder ?? null,
-        past: node.urgency === "PAST",
-        line,
-        typical,
-      },
-    ];
-  });
-
-/**
- * What Drink soon's Open sends: the bottle and its cellar, looked up by id in
- * the viewer's own rows (`me.drinkSoon`) — never taken from anywhere else, so
- * a row id that isn't one of theirs opens nothing.
- */
-export const openVariables = (
-  id: string,
-  rows: readonly SealedSoon[],
-): { cellarId: string; cellarItemId: string } | null => {
-  const row = rows.find((candidate) => candidate.id === id);
-  return row === undefined
-    ? null
-    : { cellarId: row.cellarId, cellarItemId: row.id };
+export const openSeeAllHref = (bottles: readonly OpenBottle[]): string => {
+  const only = bottles[0]?.cellarId;
+  return only !== undefined &&
+    bottles.every((bottle) => bottle.cellarId === only)
+    ? `/cellars/${only}/items?open=1`
+    : "/cellars";
 };

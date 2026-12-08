@@ -12,7 +12,9 @@ import {
   feedEntriesFromNodes,
   groupRows,
   HOME_FEED_ROWS,
+  localDayWindow,
   rowLabel,
+  singleRows,
   utcDay,
 } from "./feed";
 
@@ -308,6 +310,60 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     const entries = feedEntriesFromNodes(nodes, VIEWER);
     assert.equal(groupRows(entries, (iso) => iso).length, 2);
     assert.equal(groupRows(entries).length, 1);
+  });
+});
+
+describe("a grouped check-in row opens its day view (H5-29)", () => {
+  test("the group goes to /activity for that person and day; a single one to its item", () => {
+    const [group, single] = rows([
+      drank(SAM, 1, "A"),
+      drank(SAM, 2, "B"),
+      drank(ANA, 3, "C"),
+    ]);
+    assert.equal(group?.href, "/activity?person=sam&day=2026-10-09");
+    assert.notEqual(single?.href, "");
+    assert.doesNotMatch(single?.href ?? "", /^\/activity/);
+  });
+
+  test("a local day key is padded for the link", () => {
+    const entries = feedEntriesFromNodes(
+      [drank(SAM, 1, "A"), drank(SAM, 2, "B")],
+      VIEWER,
+    );
+    const [group] = groupRows(entries, () => "2026-3-7");
+    assert.equal(group?.href, "/activity?person=sam&day=2026-03-07");
+  });
+
+  test("the day view never folds: one row per check-in, each to its item", () => {
+    const entries = feedEntriesFromNodes(
+      [drank(SAM, 1, "A"), drank(SAM, 2, "B")],
+      VIEWER,
+    );
+    const out = singleRows(entries);
+    assert.deepEqual(
+      out.map((row) => [row.title, row.who]),
+      [
+        ["A", "Sam Lee"],
+        ["B", "Sam Lee"],
+      ],
+    );
+    assert.doesNotMatch(out[0]?.href ?? "", /^\/activity/);
+  });
+
+  test("localDayWindow: the browser's midnight to the next, or null for no such day", () => {
+    const span = localDayWindow("2026-12-07");
+    assert.ok(span !== null);
+    assert.equal(
+      new Date(span.from).getTime(),
+      new Date(2026, 11, 7).getTime(),
+    );
+    assert.equal(
+      new Date(span.until).getTime(),
+      new Date(2026, 11, 8).getTime(),
+    );
+    for (const bad of ["2026-02-30", "2026-13-01", "yesterday", "2026-1-1"]) {
+      assert.equal(localDayWindow(bad), null, bad);
+    }
   });
 });
 

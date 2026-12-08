@@ -45,9 +45,11 @@ export function NotYoursSheet({
           {sheet.title}
         </h2>
         <p className="t-body m-0 text-ink-2">{sheet.body}</p>
-        <div className="mt-3 flex flex-col items-center gap-1">
+        {/* F-28 (FI1-6): the solid spans the sheet; Close keeps a boundary
+            in ink (W1-12, FR-1). */}
+        <div className="mt-3 flex flex-col items-stretch gap-2 self-stretch">
           {sheet.addHref !== undefined && (
-            <Button asChild>
+            <Button asChild className="w-full">
               <Link
                 href={sheet.addHref}
                 underline="none"
@@ -57,7 +59,7 @@ export function NotYoursSheet({
               </Link>
             </Button>
           )}
-          <Button variant="quiet" asChild>
+          <Button variant="outline" className="self-center text-ink" asChild>
             <Link
               href={closeHref}
               underline="none"

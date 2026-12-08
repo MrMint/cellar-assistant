@@ -81,7 +81,6 @@ export function PhotosSheet({
             </Button>
           )}
           <Button
-            variant="outline"
             className="flex-1"
             onClick={() => {
               onOpenChange(false);

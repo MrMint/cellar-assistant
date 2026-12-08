@@ -40,6 +40,7 @@ import {
   MapActorDescriptor,
   mapActorId,
   offsetPage,
+  PlaceActorDescriptor,
   pageArgs,
   ValidationError,
   viewerCollectionActorId,
@@ -216,9 +217,38 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
         defaultValue: "FRIENDS",
         description: "Whose rows: FRIENDS (the default), VIEWER or ALL.",
       }),
+      authorId: t.arg.id({
+        required: false,
+        description:
+          "H5-29's day view: only this person's rows, among `authors`. An " +
+          "id outside `authors` reads nothing.",
+      }),
+      from: t.arg({
+        type: "DateTime",
+        required: false,
+        description:
+          "With `until`: only rows at or after this instant (the start of " +
+          "the viewer's local day).",
+      }),
+      until: t.arg({
+        type: "DateTime",
+        required: false,
+        description:
+          "With `from`: only rows before this instant. The two are at most " +
+          "25 hours apart; one without the other is a `VALIDATION` error.",
+      }),
     },
-    resolve: async (viewer, args, context) =>
-      connectionFromPage(
+    resolve: async (viewer, args, context) => {
+      const from = args.from ?? null;
+      const until = args.until ?? null;
+      if ((from === null) !== (until === null)) {
+        throw new ValidationError("friendsFeed takes from and until together");
+      }
+      const authorId =
+        args.authorId === null || args.authorId === undefined
+          ? undefined
+          : String(args.authorId);
+      return connectionFromPage(
         await context
           .actor(
             FriendsCollectionActorDescriptor,
@@ -227,12 +257,18 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
           .friendsFeed(
             // FRIENDS is the actor's own default: the filter (and the
             // actor's batch key) stays `{ kinds }` for it, as before L28.
-            args.authors === "FRIENDS"
-              ? { kinds: args.kinds ?? [] }
-              : { kinds: args.kinds ?? [], authors: args.authors },
+            {
+              kinds: args.kinds ?? [],
+              ...(args.authors === "FRIENDS" ? {} : { authors: args.authors }),
+              ...(authorId === undefined ? {} : { authorId }),
+              ...(from === null || until === null
+                ? {}
+                : { during: { from, until } }),
+            },
             toPageArgs(args),
           ),
-      ),
+      );
+    },
   }),
 );
 
@@ -270,6 +306,8 @@ type NearbyPlace = {
   readonly distanceMeters: number;
   /** A stub: `Place`'s fields resolve through `loadPlace`. */
   readonly place: Pick<PlaceDto, "id">;
+  /** `MapPlace.myBand`: the viewer's own best band, 1–5, else null. */
+  readonly band: number | null;
 };
 
 const NearbyPlaceType = builder
@@ -287,6 +325,29 @@ const NearbyPlaceType = builder
           "page. The strip's summary fields (`priceLevel`, `enrichment`, " +
           "`photos`) are each one more `PlaceActor` call per place.",
         resolve: (row) => row.place,
+      }),
+      band: t.int({
+        nullable: true,
+        description:
+          "Your own best band for the place (1–5) across the place lists " +
+          "you made; null when it is on none of them (H5-29). Another " +
+          "person's band never reaches it.",
+        resolve: (row) => row.band,
+      }),
+      rank: t.int({
+        nullable: true,
+        description:
+          "Your rank for the place (1-based), on your biggest place list " +
+          "holding it, as the map's quick card names it (O-2); null when " +
+          "it is on none of yours. One `PlaceActor.card` per place asked.",
+        resolve: async (row, _args, context) =>
+          row.band === null
+            ? null
+            : ((
+                await context
+                  .actor(PlaceActorDescriptor, row.place.id)
+                  .card({ fromListId: null })
+              ).yourRank?.rank ?? null),
       }),
     }),
   });
@@ -370,6 +431,12 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
           (node): NearbyPlace => ({
             distanceMeters: distanceMeters({ lng, lat }, node.location),
             place: { id: node.placeId },
+            band:
+              node.myBand === undefined ||
+              node.myBand === null ||
+              node.myBand <= 0
+                ? null
+                : node.myBand,
           }),
         )
         .sort((a, b) => a.distanceMeters - b.distanceMeters);
