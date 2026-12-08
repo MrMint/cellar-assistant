@@ -117,8 +117,9 @@ describe("/cellars sections", () => {
       />,
     );
     assert.deepEqual(sectionTitles(html), ["Yours"]);
-    assert.match(textOf(html), /Your cellar is waiting\./);
-    assert.match(html, /href="\/cellars\/add"[^>]*>(?:<[^>]+>)*New cellar/);
+    // Cellars-Shelves `empty` (L3-19): one head, one solid action.
+    assert.match(textOf(html), /No cellar yet/);
+    assert.equal(html.match(/aria-haspopup="dialog"/g)?.length, 2);
   });
 
   test("Discover pages are short; Yours a screenful", () => {
@@ -242,7 +243,7 @@ describe("/cellars cards (lot-cellars-shelves-01)", () => {
     },
   });
 
-  test("yours: the count line, kinds in order, Edit; a friend's: whose it is, no Edit", () => {
+  test("yours: the count line and the kind, no Edit (CEL-5); a friend's: whose it is", () => {
     const html = render(
       <Cellars
         userId="me"
@@ -257,16 +258,103 @@ describe("/cellars cards (lot-cellars-shelves-01)", () => {
     );
     const text = textOf(html);
     assert.match(text, /Cellars/);
-    assert.match(html, /href="\/cellars\/add"/);
-    assert.match(text, /Home\s*Edit\s*2 bottles · 1 open\s*2 Wine/);
-    assert.match(
-      html,
-      /aria-label="Edit Home"[^>]*|href="\/cellars\/c1\/edit"/,
-    );
-    assert.doesNotMatch(html, /href="\/cellars\/c2\/edit"/);
-    assert.match(text, /Lake House\s*.*Test Two ·\s*2 bottles\s*2 Wine/);
-    // Four wells on every card, filled or bare.
+    // D18: "N bottles · M open"; one kind reads as its name alone.
+    assert.match(text, /Home\s*2 bottles · 1 open\s*Wine/);
+    // CEL-5: the index carries no Edit; Edit lives on the shelf.
+    assert.doesNotMatch(html, /\/edit"/);
+    assert.doesNotMatch(text, /\bEdit\b/);
+    assert.match(text, /Lake House\s*(?:TT\s*)?Test Two · 2 bottles\s*Wine/);
     assert.equal(html.match(/data-slot="cellar-card-mosaic"/g)?.length, 2);
+    // Containers lose their outline (CEL-5): no border on a card.
+    const card = html.match(/<article[^>]*data-slot="cellar-card"[^>]*>/)?.[0];
+    assert.ok(card);
+    assert.doesNotMatch(card, /\bborder\b/);
+  });
+
+  test("an empty cellar is one well with the glyph (CEL-11, STATES-4) and sorts last (STATES-11)", () => {
+    const empty = cellarEdge("c0", "Gift Closet", "me");
+    empty.node.itemCounts = { ...empty.node.itemCounts, wine: 0, total: 0 };
+    const html = render(
+      <Cellars
+        userId="me"
+        sections={{
+          MINE: seed([
+            withExtras(empty, 0, []) as never,
+            withExtras(cellarEdge("c1", "Home", "me"), 0, ["Hillside"]),
+          ]),
+          FRIENDS: seed([]),
+          DISCOVER: seed([]),
+        }}
+      />,
+    );
+    const text = textOf(html);
+    assert.ok(text.indexOf("Home") < text.indexOf("Gift Closet"));
+    assert.match(text, /Gift Closet\s*Empty/);
+    const mosaics = [
+      ...html.matchAll(/<div[^>]*data-slot="cellar-card-mosaic"[^>]*>/g),
+    ].map((m) => m[0]);
+    assert.equal(mosaics.length, 2);
+    assert.doesNotMatch(mosaics[0] ?? "", /data-empty/);
+    assert.match(mosaics[1] ?? "", /data-empty/);
+  });
+
+  test("New cellar opens the sheet in place: an outlined button, not a link (CEL-3, H5-61)", () => {
+    const html = render(
+      <Cellars
+        userId="me"
+        sections={{
+          MINE: seed([cellarEdge("c1", "Home", "me")]),
+          FRIENDS: seed([]),
+          DISCOVER: seed([]),
+        }}
+      />,
+    );
+    assert.doesNotMatch(html, /href="\/cellars\/add"/);
+    const button = html.match(
+      /<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>).)*New cellar/,
+    )?.[0];
+    assert.ok(button, "New cellar is a button that opens a dialog");
+    assert.match(button, /border-edge-2/);
+    // The tab root's title (CEL-8, H-40): 34/38 at 300.
+    assert.match(html, /<h1[^>]*class="[^"]*\bt-large\b[^"]*"[^>]*>Cellars</);
+  });
+
+  test("Drink soon sits between the segment and Yours", () => {
+    const html = render(
+      <Cellars
+        userId="me"
+        sections={{
+          MINE: seed([cellarEdge("c1", "Home", "me")]),
+          FRIENDS: seed([]),
+          DISCOVER: seed([]),
+        }}
+        drinkSoon={<section data-slot="drink-soon">soon</section>}
+      />,
+    );
+    const segments = html.indexOf('data-slot="cellar-segments"');
+    const soon = html.indexOf('data-slot="drink-soon"');
+    const yours = html.indexOf('data-section="MINE"');
+    assert.ok(segments < soon && soon < yours);
+  });
+
+  test("Yours that failed to load: the shared error with Try again (H5-18)", () => {
+    const html = render(
+      <Cellars
+        userId="me"
+        sections={{
+          MINE: {
+            page: { rows: [], endCursor: null, hasNextPage: false },
+            failure: { code: "INTERNAL", message: "boom" } as never,
+          },
+          FRIENDS: seed([]),
+          DISCOVER: seed([]),
+        }}
+      />,
+    );
+    assert.match(textOf(html), /Couldn(?:'|&#x27;)t load your cellars/);
+    assert.match(html, /role="alert"/);
+    assert.match(textOf(html), /Try again/);
+    assert.doesNotMatch(textOf(html), /boom/);
   });
 
   test("the mosaic: a label plate for a bottle with no photo", () => {
@@ -286,5 +374,192 @@ describe("/cellars cards (lot-cellars-shelves-01)", () => {
     );
     assert.equal(html.match(/data-slot="label-plate"/g)?.length, 1);
     assert.match(textOf(html), /Hillside Garnacha/);
+  });
+});
+
+describe("/cellars card words (D18, CEL-6)", () => {
+  const kinds = (...pairs: [string, number][]) =>
+    pairs.map(([type, count]) => ({ type, label: type, count })) as never;
+
+  test("the count counts bottles; a cellar of only coffee and tea counts bags", async () => {
+    const { cardCountLine } = await import("./list/index-card");
+    assert.equal(
+      cardCountLine({ bottles: 27, open: 5, kinds: kinds(["WINE", 27]) }),
+      "27 bottles · 5 open",
+    );
+    assert.equal(
+      cardCountLine({ bottles: 1, open: 0, kinds: kinds(["BEER", 1]) }),
+      "1 bottle",
+    );
+    assert.equal(
+      cardCountLine({
+        bottles: 24,
+        open: 4,
+        kinds: kinds(["COFFEE", 11], ["TEA", 13]),
+      }),
+      "24 bags · 4 open",
+    );
+    assert.equal(
+      cardCountLine({
+        bottles: 12,
+        open: 0,
+        kinds: kinds(["COFFEE", 11], ["WINE", 1]),
+      }),
+      "12 bottles",
+    );
+    assert.equal(cardCountLine({ bottles: 0, open: 0, kinds: [] }), "Empty");
+  });
+
+  test("the kinds line: plural nouns in the owner's order; one kind is its name", async () => {
+    const { cardKindsLine } = await import("./list/index-card");
+    assert.equal(
+      cardKindsLine({
+        kinds: kinds(["BEER", 3], ["WINE", 21], ["SPIRIT", 2], ["TEA", 1]),
+      }),
+      "3 beers · 21 wines · 2 spirits · 1 tea",
+    );
+    assert.equal(
+      cardKindsLine({
+        kinds: [{ type: "WINE", label: "Wine", count: 52 }],
+      }),
+      "Wine",
+    );
+    assert.equal(cardKindsLine({ kinds: [] }), "");
+  });
+
+  test("shared by you: who keeps it with you", async () => {
+    const { sharedWithLabel } = await import("./list/index-card");
+    assert.equal(sharedWithLabel([]), null);
+    assert.equal(sharedWithLabel(["Maya Chen"]), "With Maya Chen");
+    assert.equal(sharedWithLabel(["Maya", "Sam"]), "With Maya and Sam");
+    assert.equal(
+      sharedWithLabel(["Maya", "Sam", "Jo"]),
+      "With Maya and 2 others",
+    );
+  });
+
+  test("a co-owned cellar names the others, never the viewer", () => {
+    const edge = cellarEdge("c1", "Lake House", "me");
+    edge.node.coOwnerIds = ["maya"] as never;
+    edge.node.coOwners = {
+      edges: [{ node: person("maya", "Maya Chen") }],
+    } as never;
+    const html = render(
+      <Cellars
+        userId="me"
+        sections={{ MINE: seed([edge]), FRIENDS: seed([]), DISCOVER: seed([]) }}
+      />,
+    );
+    assert.match(textOf(html), /Lake House\s*With Maya Chen · 2 bottles/);
+    assert.doesNotMatch(textOf(html), /With me/);
+  });
+});
+
+describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
+  const node = (
+    id: string,
+    over: Record<string, unknown> = {},
+    item: Record<string, unknown> = {},
+  ) => ({
+    reason: "SEALED",
+    urgency: "PAST",
+    openDays: null,
+    openLifeFromDays: null,
+    openLifeUntilDays: null,
+    window: { until: "2011-01-31", untilSource: "TYPICAL" },
+    bottle: {
+      __typename: "CellarItem",
+      id,
+      cellarId: "c1",
+      displayImage: null,
+      item: {
+        __typename: "Beer",
+        id: `i-${id}`,
+        type: "BEER",
+        name: `Bottle ${id}`,
+        ...item,
+      },
+    },
+    ...over,
+  });
+
+  test("each row says why: ended, ends, your date, or how long it has been open", async () => {
+    const { soonRowsFromNodes } = await import(
+      "@/app/(authenticated)/cellars/(list)/drink-soon"
+    );
+    const rows = soonRowsFromNodes(
+      [
+        node("a"),
+        node("b", {
+          urgency: "SOON",
+          window: { until: "2026-03-01", untilSource: "TYPICAL" },
+        }),
+        node("c", {
+          urgency: "SOON",
+          window: { until: "2027-02-01", untilSource: "USER" },
+        }),
+        node("d", {
+          reason: "OPENED",
+          openDays: 12,
+          openLifeFromDays: 3,
+          openLifeUntilDays: 5,
+          window: null,
+        }),
+        // Nothing to say why: no row.
+        node("e", { window: null }),
+      ] as never,
+      "2026-12-08",
+    );
+    assert.deepEqual(
+      rows.map((row) => row.meta),
+      [
+        "Sealed · ended Jan 2011",
+        "Sealed · ends Mar",
+        "Sealed · your date: drink by Feb 2027",
+        "Open 12 days · keeps 3–5 days",
+      ],
+    );
+    // Each row goes to the bottle's page.
+    assert.equal(rows[0]?.href, "/cellars/c1/beers/a");
+  });
+
+  test("the panel: three rows, links with a chevron and no action; See all with how many", async () => {
+    const { soonRowsFromNodes } = await import(
+      "@/app/(authenticated)/cellars/(list)/drink-soon"
+    );
+    const { DrinkSoonPanel } = await import(
+      "@/app/(authenticated)/cellars/(list)/DrinkSoonPanel"
+    );
+    const rows = soonRowsFromNodes(
+      [node("a"), node("b"), node("c")] as never,
+      "2026-12-08",
+    );
+    const html = render(<DrinkSoonPanel rows={rows} total={79} />);
+    assert.match(textOf(html), /Drink soon\s*79\s*See all/);
+    assert.match(html, /aria-label="See all 79 to drink soon"/);
+    assert.match(html, /href="\/cellars\/drink-soon"/);
+    assert.equal(html.match(/data-kind="drink-soon"/g)?.length, 3);
+    assert.match(
+      html,
+      /aria-label="Bottle a, Sealed · ended Jan 2011"[^>]*>|href="\/cellars\/c1\/beers\/a"/,
+    );
+    // WALK-6: nothing on a row opens the bottle.
+    assert.doesNotMatch(html, /<button/);
+    assert.doesNotMatch(textOf(html), /\bOpen\b/);
+  });
+
+  test("nothing due: no panel; all of it shown: no See all", async () => {
+    const { soonRowsFromNodes } = await import(
+      "@/app/(authenticated)/cellars/(list)/drink-soon"
+    );
+    const { DrinkSoonPanel } = await import(
+      "@/app/(authenticated)/cellars/(list)/DrinkSoonPanel"
+    );
+    assert.equal(render(<DrinkSoonPanel rows={[]} total={0} />), "");
+    const rows = soonRowsFromNodes([node("a")] as never, "2026-12-08");
+    assert.doesNotMatch(
+      render(<DrinkSoonPanel rows={rows} total={1} />),
+      /See all/,
+    );
   });
 });

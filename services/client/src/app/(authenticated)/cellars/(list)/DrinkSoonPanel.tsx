@@ -1,0 +1,118 @@
+import Image from "next/image";
+import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
+import { itemTypeTokens } from "@/components/app/TypeChip";
+import { CELLARS_SECTION_HEAD } from "@/components/cellar/list/index-card";
+import { PressLink } from "@/components/home/PressLink";
+import { getNextPlaceholder } from "@/utilities";
+import { type SoonRow, seeAllLabel, soonRowLabel } from "./drink-soon";
+
+/** A 40 px thumb: the bottle's photo, or its kind's glyph on raised. */
+function Thumb({ row }: { row: SoonRow }) {
+  const Glyph = itemTypeTokens[row.type].glyph;
+  return (
+    <span
+      aria-hidden
+      className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised"
+    >
+      {row.photoUrl !== null ? (
+        <Image
+          src={row.photoUrl}
+          alt=""
+          fill
+          sizes="40px"
+          placeholder={getNextPlaceholder(row.placeholder)}
+          className="object-cover"
+        />
+      ) : (
+        <Glyph strokeWidth={ICON_STROKE} className="size-5 text-glyph" />
+      )}
+    </span>
+  );
+}
+
+/**
+ * Drink soon's rows (Cellars-Shelves `index`, RA-17 (1)): one `card` panel,
+ * no outline, `edge` separators inset to the text. Each row is a link to the
+ * bottle page, the whole row its target, with a quiet chevron; the pressed
+ * row fills (`index-pressed`). No row takes an action (RA-17 (8), WALK-6).
+ */
+export function DrinkSoonRows({ rows }: { rows: readonly SoonRow[] }) {
+  return (
+    <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0">
+      {rows.map((row) => (
+        <li
+          key={row.id}
+          data-kind="drink-soon"
+          className="relative [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-0 [&+&]:before:left-[68px] [&+&]:before:h-px [&+&]:before:bg-edge [&+&]:has-[a:active]:before:hidden"
+        >
+          <PressLink
+            href={row.href}
+            aria-label={soonRowLabel(row)}
+            className="flex min-h-16 items-center gap-3 px-4 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
+          >
+            <Thumb row={row} />
+            <span className="flex min-w-0 flex-1 flex-col gap-px">
+              <span className="line-clamp-2 text-[17px] leading-[22px]">
+                {row.title}
+              </span>
+              <span className="t-cap tabular truncate text-ink-2">
+                {row.meta}
+              </span>
+            </span>
+            <ChevronRight
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-ink-3"
+            />
+          </PressLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Drink soon at the top of the Cellars index (RA-18 (4), CEL-1, WALK-5):
+ * the head with how many, "See all" to the whole list when there are more
+ * than the panel's rows, then at most three rows. The page draws it only
+ * when something is due.
+ */
+export function DrinkSoonPanel({
+  rows,
+  total,
+}: {
+  rows: readonly SoonRow[];
+  total: number;
+}) {
+  if (rows.length === 0) return null;
+  const count = Math.max(total, rows.length);
+  return (
+    <section
+      aria-labelledby="drink-soon-heading"
+      data-slot="drink-soon"
+      className="flex flex-col gap-3"
+    >
+      <div className="flex min-h-11 items-baseline gap-2">
+        <h2 id="drink-soon-heading" className={CELLARS_SECTION_HEAD}>
+          Drink soon
+        </h2>
+        <span className="t-cap tabular text-ink-3">{count}</span>
+        {count > rows.length && (
+          <PressLink
+            href="/cellars/drink-soon"
+            aria-label={seeAllLabel(count)}
+            className="t-head ml-auto flex min-h-11 items-center gap-1 self-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+          >
+            See all
+            <ChevronRight
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-4 text-ink-3"
+            />
+          </PressLink>
+        )}
+      </div>
+      <DrinkSoonRows rows={rows} />
+    </section>
+  );
+}
