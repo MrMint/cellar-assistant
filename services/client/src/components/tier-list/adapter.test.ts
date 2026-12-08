@@ -566,7 +566,11 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
   test("up within a band swaps, and names that band in full", () => {
     const move = moveEntry(map(), "b", { kind: "up" });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 5, orderedIds: ["b", "a"] });
+    assert.deepEqual(move.call, {
+      band: 5,
+      orderedIds: ["b", "a"],
+      movedId: "b",
+    });
     assert.equal(move.rank, 1);
     assert.equal(move.band, 5);
   });
@@ -574,14 +578,18 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
   test("up from the top of a band goes to the end of the band above", () => {
     const move = moveEntry(map(), "c", { kind: "up" });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 5, orderedIds: ["a", "b", "c"] });
+    assert.deepEqual(move.call, {
+      band: 5,
+      orderedIds: ["a", "b", "c"],
+      movedId: "c",
+    });
     assert.equal(move.rank, 3);
   });
 
   test("down from the end of a band goes to the top of the band below, empty or not", () => {
     const move = moveEntry(map(), "c", { kind: "down" });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 3, orderedIds: ["c"] });
+    assert.deepEqual(move.call, { band: 3, orderedIds: ["c"], movedId: "c" });
     assert.equal(move.band, 3);
     assert.equal(move.rank, 3);
   });
@@ -595,7 +603,13 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
   test("Move to band lands last in that band; its own band is no move", () => {
     const move = moveEntry(map(), "d", { kind: "band", band: 5 });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 5, orderedIds: ["a", "b", "d"] });
+    // H5-165: the moved row rides in the call, for the item and place
+    // planners too, which send `moveEntry`'s call as it is.
+    assert.deepEqual(move.call, {
+      band: 5,
+      orderedIds: ["a", "b", "d"],
+      movedId: "d",
+    });
     assert.equal(move.rank, 3);
     assert.equal(moveEntry(map(), "d", { kind: "band", band: 2 }), null);
   });

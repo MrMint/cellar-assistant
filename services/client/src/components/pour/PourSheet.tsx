@@ -714,6 +714,8 @@ function ListBand({
           tierListId: placement.tierListId,
           band: to,
           orderedIds: order,
+          // H5-165: the history's Undo names the row that moved.
+          movedId: placement.entryId,
         })
       ).data?.reorderTierListBand,
       "ReorderBandPayload",

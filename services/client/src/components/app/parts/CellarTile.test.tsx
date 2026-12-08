@@ -65,6 +65,20 @@ describe("CellarTile — anatomy (CEL-23, CEL-43, CEL-45)", () => {
       />,
     );
 
+  test("FI2-23 (H5-160): a one-line name leaves no blank line above the meta", () => {
+    // The board's `.tile .nm2` is height:auto (max two lines): the name
+    // takes the lines it needs, so no reserved second line sits empty
+    // between a short name and its meta. Bottom-aligned, the foot stays put.
+    const out = html({ year: null, name: "Short" });
+    const name = out.match(/<h3 class="([^"]*)"/);
+    assert.ok(name, "the name is drawn");
+    assert.doesNotMatch(name[1], /\bmin-h-/);
+    assert.match(name[1], /\bline-clamp-2\b/);
+    // No year: the style moves up, with no stray separator.
+    assert.match(out, />Barbera</);
+    assert.doesNotMatch(out, /> · Barbera</);
+  });
+
   test("no outline; meta reads year · style, then the maker", () => {
     const out = html({ rating: 4 });
     assert.doesNotMatch(out, /<article[^>]*border-edge/);

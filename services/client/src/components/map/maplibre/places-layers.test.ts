@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { mapPalette } from "./palette";
 import { parsePinImage, REJECTED_OPACITY } from "./pin-art";
-import { placesLayers } from "./places-layers";
+import { LABEL_FONT, placesLayers } from "./places-layers";
 import { evaluateStyle } from "./style-eval";
 import { PLACES_TILE_LAYERS, PLACES_TILE_SOURCE_ID } from "./tiles";
 
@@ -41,6 +41,23 @@ describe("the places layers read the places tiles", () => {
     }
     assert.equal(all.clusters["source-layer"], PLACES_TILE_LAYERS.clusters);
     assert.equal(all.places["source-layer"], PLACES_TILE_LAYERS.places);
+  });
+
+  test("H5-127: labels ask the glyph server for a stack it serves", () => {
+    // The CARTO positron and dark-matter styles' bold label stack (style.json,
+    // Dec 2026): their glyph server answers it, and the basemap's own labels
+    // already hold it. "Open Sans Semibold,Arial Unicode MS Bold" 404'd.
+    const served = [
+      "Montserrat SemiBold",
+      "Open Sans Bold",
+      "Noto Sans Regular",
+      "Noto Sans CJK JP Regular",
+    ];
+    assert.deepEqual(LABEL_FONT, served);
+    for (const layer of Object.values(layers())) {
+      const font = layer.layout?.["text-font"];
+      if (font !== undefined) assert.deepEqual(font, served, layer.id);
+    }
   });
 });
 

@@ -57,7 +57,22 @@ export type AddEntryCandidate = {
   myScore: number | null;
   /** X16: why a suggestion is offered, in words. Absent on a search row. */
   reason?: string;
+  /**
+   * H5-50/H5-166: the entry's first photo (an item's image, a place's
+   * photo), drawn over the kind's glyph; null when it has none.
+   */
+  photoUrl?: string | null;
 };
+
+/** `images(first: 1)` / `photos(first: 1)` as the pickers read them. */
+export type FirstPhotoField =
+  | { edges: readonly { node: { file: { url: string | null } | null } }[] }
+  | null
+  | undefined;
+
+/** The picker reads' first photo URL, or null. */
+export const firstPhotoOf = (photos: FirstPhotoField): string | null =>
+  photos?.edges[0]?.node.file?.url ?? null;
 
 /** A candidate's identity on the list: its board href. */
 export const candidateKey = candidateHref;
@@ -153,9 +168,16 @@ export type SuggestionNode = {
         id: string;
         name: string;
         displayName: string | null;
+        photos?: FirstPhotoField;
       })
     | null;
-  item: (EntryItemFields & { id: string; name: string }) | null;
+  item:
+    | (EntryItemFields & {
+        id: string;
+        name: string;
+        images?: FirstPhotoField;
+      })
+    | null;
 };
 
 const isSection = (value: string): value is AddEntrySection =>
@@ -191,6 +213,7 @@ export function suggestionSections(
         name: node.place.displayName ?? node.place.name,
         subtitle: placeEntrySubtitle(node.place),
         myScore: node.myScore,
+        photoUrl: firstPhotoOf(node.place.photos),
       };
     } else if (
       entityType !== "place" &&
@@ -203,6 +226,7 @@ export function suggestionSections(
         name: displayItemName(node.item.name),
         subtitle: itemEntrySubtitle(node.item),
         myScore: node.myScore,
+        photoUrl: firstPhotoOf(node.item.images),
       };
     }
     if (row === null) continue;
