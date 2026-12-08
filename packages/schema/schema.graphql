@@ -5605,7 +5605,7 @@ type Query {
   ): QueryBrandSearchResult!
 
   """
-  `/makers` — the brand index, the most items first and ties A to Z (L39; C3's `BrandsCollectionActor`, §2.2). A **projection**, not ids: §1.5 names the brand index as the catalog case, and a `BrandDto` is the whole row the card renders. Free text is `brandSearch`, not this.
+  `/makers` — the brand index, the most items first and ties A to Z (L39; C3's `BrandsCollectionActor`, §2.2). A **projection**, not ids: §1.5 names the brand index as the catalog case, and a `BrandDto` is the whole row the card renders. Free text is `brandSearch`, not this. Without `parentBrandId` it lists only makers with at least one item, and `totalCount` counts the same rows (H5-53); with it, every child.
   """
   brands(
     """
@@ -10373,6 +10373,11 @@ type ViewerCounts {
   Distinct places you have been: marked visited, or named on one of your logs.
   """
   places: Int!
+
+  """
+  Distinct items you have scored, on a review or a log — the `TasteProfile.ratingCount` number, read without the model (H5-60).
+  """
+  ratings: Int!
 
   """Tier lists you made, whatever their privacy."""
   tierLists: Int!
