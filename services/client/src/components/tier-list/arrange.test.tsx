@@ -133,6 +133,7 @@ const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListViewPage } = await import("./TierListViewPage");
+const { KEEP_IN_VIEW_GAP, MOVE_TOAST_PX } = await import("./keep-in-view");
 const { TierListInsightsPanel } = await import(
   "./insights/TierListInsightsPanel"
 );
@@ -976,5 +977,146 @@ describe("Quick look (F-151 / F-152 / F-155)", () => {
     const chip = look()?.querySelector('[data-slot="quick-look-band"]');
     assert.equal(chip?.tagName, "SPAN", "the band is shown, not a control");
     assert.deepEqual(calls, []);
+  });
+});
+
+// =============================================================================
+// F-214 / F-215 (V3-5, V3-6): where the page sits on a 390 screen
+// =============================================================================
+
+type Rect = { top: number; bottom: number; height: number };
+const rect = (top: number, bottom: number): Rect => ({
+  top,
+  bottom,
+  height: bottom - top,
+});
+
+describe("F-214 / F-215: geometry on a phone", () => {
+  /** The rect each element reports; zero where this returns null. */
+  let rectOf: (el: Element) => Rect | null = () => null;
+  const realRect = Element.prototype.getBoundingClientRect;
+  const realObserver = globalThis.IntersectionObserver;
+
+  /**
+   * An IntersectionObserver answering from the rects above: a target shows
+   * when its bottom is below the root's top edge (the scroller's, or the
+   * viewport's 0) as a negative top `rootMargin` pulls that edge down.
+   */
+  class GeometryObserver {
+    static live = new Set<GeometryObserver>();
+    targets: Element[] = [];
+    constructor(
+      private callback: IntersectionObserverCallback,
+      private options: IntersectionObserverInit = {},
+    ) {
+      GeometryObserver.live.add(this);
+    }
+    observe(target: Element) {
+      this.targets.push(target);
+      this.fire();
+    }
+    unobserve() {}
+    disconnect() {
+      this.targets = [];
+      GeometryObserver.live.delete(this);
+    }
+    takeRecords() {
+      return [];
+    }
+    fire() {
+      const root = this.options.root;
+      const rootTop =
+        root instanceof Element ? root.getBoundingClientRect().top : 0;
+      const inset = -Number.parseFloat(this.options.rootMargin ?? "0");
+      const entries = this.targets.map((target) => {
+        const box = target.getBoundingClientRect();
+        return {
+          target,
+          boundingClientRect: box,
+          isIntersecting: box.height > 0 && box.bottom > rootTop + inset,
+        };
+      });
+      this.callback(
+        entries as unknown as IntersectionObserverEntry[],
+        this as unknown as IntersectionObserver,
+      );
+    }
+  }
+
+  let scrolls: number[] = [];
+  beforeEach(() => {
+    scrolls = [];
+    container.setAttribute("data-app-scroller", "");
+    container.scrollBy = ((options: ScrollToOptions) => {
+      scrolls.push(options.top ?? 0);
+    }) as typeof container.scrollBy;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const box = rectOf(this) ?? rect(0, 0);
+      return {
+        ...box,
+        left: 0,
+        right: 390,
+        width: 390,
+        x: 0,
+        y: box.top,
+      } as DOMRect;
+    };
+    globalThis.IntersectionObserver =
+      GeometryObserver as unknown as typeof IntersectionObserver;
+  });
+  afterEach(() => {
+    Element.prototype.getBoundingClientRect = realRect;
+    globalThis.IntersectionObserver = realObserver;
+    GeometryObserver.live.clear();
+    rectOf = () => null;
+  });
+
+  const compactBar = () =>
+    document.querySelector('[data-slot="list-compact-bar"]');
+
+  test("F-215: at rest the large title shows alone; the bar folds in once it slides under", async () => {
+    let title = rect(16, 54);
+    rectOf = (el) =>
+      el === container ? rect(0, 700) : el.tagName === "H1" ? title : null;
+    await render();
+    assert.equal(compactBar(), null, "no compact bar over the title at rest");
+    title = rect(6, 44);
+    await act(async () => {
+      for (const observer of GeometryObserver.live) observer.fire();
+    });
+    assert.ok(compactBar(), "the bar folds in once the title is under it");
+  });
+
+  test("F-215: a title not laid out yet (mid transition) is not folded", async () => {
+    rectOf = (el) => (el === container ? rect(0, 700) : null);
+    await render();
+    assert.equal(compactBar(), null);
+  });
+
+  test("F-214: after each move the picked row is scrolled clear of the band head and the dock", async () => {
+    // The clear view: under the band head (56 + 44) and over the dock (640)
+    // less the move's toast above it.
+    const clearBottom = 640 - MOVE_TOAST_PX;
+    let rioja = rect(300, 364);
+    rectOf = (el) => {
+      if (el === container) return rect(0, 700);
+      if (el.getAttribute("data-slot") === "band-bar") return rect(56, 100);
+      if (el.getAttribute("data-slot") === "edit-bar") return rect(640, 700);
+      if (el.firstElementChild?.id === "row-1") return rioja;
+      return null;
+    };
+    await render();
+    await editOrder();
+    await click(row("Rioja"));
+    assert.deepEqual(scrolls, [], "a row already in sight stays put");
+    // A move that leaves it half under the sticky band head…
+    rioja = rect(70, 134);
+    await click(button("Move down one"));
+    assert.deepEqual(scrolls, [70 - 100 - KEEP_IN_VIEW_GAP]);
+    // …and one that leaves it behind the toast and dock: each lands it in
+    // sight.
+    rioja = rect(540, 604);
+    await click(button("Move up one"));
+    assert.deepEqual(scrolls.slice(1), [604 - clearBottom + KEEP_IN_VIEW_GAP]);
   });
 });
