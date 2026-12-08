@@ -235,6 +235,20 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
     assert.ok(placesHeading < second);
   });
 
+  test("a maker with nothing: no count line, the board's empty state and Add an item (brand-empty)", () => {
+    const html = renderClient({
+      brand,
+      initialItems: page([], false, 0),
+      initialChildren: page([], false, 0),
+      initialPlaces: page([], false, 0),
+    });
+    const text = textOf(html);
+    assert.doesNotMatch(text, /No bottles yet/);
+    assert.match(text, /Nothing from Demo Brewing yet/);
+    assert.match(html, /href="\/add"[^>]*>Add an item</);
+    assert.doesNotMatch(html, /aria-label="Which items"/);
+  });
+
   test("an item read the server could not finish still offers Show more", () => {
     const html = renderClient({
       brand,

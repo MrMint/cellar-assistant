@@ -114,9 +114,12 @@ export function BrandShelf({
         </Link>
         <div className="flex min-w-0 flex-col">
           <h1 className="t-title m-0 text-ink">{name}</h1>
-          <p className="t-body m-0 tabular text-ink-2">
-            {brandSubtitle(tiles, count)}
-          </p>
+          {/* brand-empty: the empty state says it; no "No bottles yet" here. */}
+          {count > 0 && (
+            <p className="t-body m-0 tabular text-ink-2">
+              {brandSubtitle(tiles, count)}
+            </p>
+          )}
         </div>
       </header>
       {mine > 0 && (
