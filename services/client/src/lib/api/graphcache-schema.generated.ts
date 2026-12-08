@@ -1639,6 +1639,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "location", type: { kind: "SCALAR", name: "String" } },
           { name: "myLog", type: { kind: "OBJECT", name: "BottleLogSummary" } },
           { name: "openAt", type: { kind: "SCALAR", name: "DateTime" } },
+          { name: "ownerScore", type: { kind: "SCALAR", name: "Float" } },
           { name: "packagedOn", type: { kind: "SCALAR", name: "Date" } },
           {
             name: "percentageRemaining",

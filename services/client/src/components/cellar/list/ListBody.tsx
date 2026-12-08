@@ -1,19 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   Add,
   type AppIcon,
-  ChevronDown,
   ChevronRight,
   NoResults,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { StarGlyph } from "@/components/app/parts/Stars";
 import { Button } from "@/components/ui/button";
-import { feedback } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
 import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
@@ -28,7 +24,10 @@ export const sectionId = (key: string): string =>
  * The arranged list: each section's header (combined-13: the maker, its
  * count, the owner's average with one gold star; Others draws none,
  * CEL-30), then its tiles or rows. A maker's head is a door to the maker's
- * page with a chevron, and a toggle folds the group (CEL-28).
+ * page with a chevron, then the board's up-and-down "Jump to a maker"
+ * control, which opens the jump sheet (F-129, FI2-5; no fold, the board
+ * draws none). A group's tiles are the standard tile, two to a row: the
+ * wide note tile is the A to Z shelf's alone.
  */
 export function ListBody({
   sections,
@@ -37,6 +36,7 @@ export function ListBody({
   onOpen,
   selectedKey,
   selectedBy,
+  onJump,
 }: {
   sections: readonly ListSection[];
   view: ListView;
@@ -44,17 +44,9 @@ export function ListBody({
   onOpen?: (key: string) => void;
   selectedKey: string | null;
   selectedBy: TileSelect;
+  /** Opens the jump sheet; a maker's head draws its jump control with it. */
+  onJump?: () => void;
 }) {
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  const fold = (key: string) => {
-    feedback("tick");
-    setFolded((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
   return (
     <div
       data-slot="cellar-grid"
@@ -70,18 +62,18 @@ export function ListBody({
           className="flex scroll-mt-40 flex-col gap-3"
         >
           {section.title !== undefined && (
-            <SectionHead
-              section={section}
-              folded={folded.has(section.key)}
-              onFold={() => fold(section.key)}
-            />
+            <SectionHead section={section} onJump={onJump} />
           )}
-          {folded.has(section.key) ? null : view === "tiles" ? (
+          {view === "tiles" ? (
             <div className={LIST_GRID_CLASS}>
               {section.bottles.map((bottle) => (
                 <ListTile
                   key={bottle.key}
-                  bottle={bottle}
+                  bottle={
+                    isGroup(section) && bottle.note !== null
+                      ? { ...bottle, note: null }
+                      : bottle
+                  }
                   onPeek={onPeek}
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
@@ -107,19 +99,38 @@ export function ListBody({
   );
 }
 
+/** A maker or style group (not A to Z, not Similar). */
+const isGroup = (section: ListSection): boolean => section.key.startsWith("g:");
+
+/** The board's `.gjmp` glyph: a chevron up over a chevron down. */
+function UpDownGlyph() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-5"
+    >
+      <path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4" />
+    </svg>
+  );
+}
+
 /**
  * A section's head: the title in the board's head style (20/24 at 300), its
  * count, your average; a maker's is a link to the maker's page with a
- * chevron; the fold toggle at the end.
+ * chevron, then the jump control at the end (F-129).
  */
 function SectionHead({
   section,
-  folded,
-  onFold,
+  onJump,
 }: {
   section: ListSection;
-  folded: boolean;
-  onFold: () => void;
+  onJump?: () => void;
 }) {
   const words = (
     <>
@@ -154,21 +165,15 @@ function SectionHead({
       ) : (
         <span className="flex min-w-0 items-center gap-2">{words}</span>
       )}
-      {section.key.startsWith("g:") && (
+      {section.href !== undefined && onJump !== undefined && (
         <button
           type="button"
-          aria-expanded={!folded}
-          aria-label={`${folded ? "Show" : "Hide"} ${section.title}`}
-          onClick={onFold}
+          aria-label="Jump to a maker"
+          data-slot="cellar-section-jump"
+          onClick={onJump}
           className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
         >
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "size-5 transition-transform duration-(--ca-dur-micro) ease-standard",
-              folded && "-rotate-90",
-            )}
-          />
+          <UpDownGlyph />
         </button>
       )}
     </h2>
