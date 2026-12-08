@@ -1213,7 +1213,17 @@ export const WANT_TO_TRY: Record<
 };
 
 export const FAVORITES: Record<DemoUserKey, readonly string[]> = {
-  me: ["w_ridge", "b_dupont", "s_lagavulin", "c_kochere"],
+  // Eight: the Lists pins' Favorites count (H-49, DSB-44).
+  me: [
+    "w_ridge",
+    "b_dupont",
+    "s_lagavulin",
+    "c_kochere",
+    "w_musar",
+    "b_pliny",
+    "b_cantillon",
+    "t_castleton",
+  ],
   test2: ["b_pliny"],
   maya: ["w_tempier"],
   omar: [],

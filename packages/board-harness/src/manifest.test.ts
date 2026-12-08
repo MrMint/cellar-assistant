@@ -60,6 +60,13 @@ describe("phase 5A verbs, signedOut and fixtureClock", () => {
     assert.match(setupProblem("ai on") ?? "", /ai takes off/);
   });
 
+  it("reads api hold, api fail and network offline, and refuses other modes (H5-19)", () => {
+    for (const a of ["api hold", "api fail", "network offline"])
+      assert.equal(setupProblem(a), null, a);
+    assert.match(setupProblem("api slow") ?? "", /api takes hold, fail/);
+    assert.match(setupProblem("network online") ?? "", /network takes offline/);
+  });
+
   it("reads signedOut, and refuses it with a user or as anything but true", () => {
     const [e] = parseManifest(manifest(entry({ signedOut: true })));
     assert.equal(e?.signedOut, true);

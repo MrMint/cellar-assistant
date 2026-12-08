@@ -1,0 +1,254 @@
+/**
+ * Phase 5B's fixture additions, run by `recast` (and two of them as their own fixtures):
+ *
+ *  - **Notes (ITM-52, H5-48).** A review's `text` is a JSON column whose shape the client owns:
+ *    a string, a Lexical state, or `{ body }` (`rich-text.ts` `richTextFromReviewText`). The demo
+ *    seed wrote `{ text: "…" }`, which the client reads as no note, so Ridge's note never showed.
+ *    `normalizeReviewNotes` rewrites every such row to the plain string.
+ *  - **A list with four photos (LST-49, H-46).** Place photos come only from Google enrichment,
+ *    which a dev stack cannot reach. `seedListPhotos` gives the top four places of `me`'s place
+ *    list one photo each: a tinted PNG uploaded through the API, and the `place_google_photos` row
+ *    `PlaceActor`'s enrichment would write.
+ *  - **Ridge's bottle (H5-45).** `recast` opens one Ridge bottle (H-31). `ridge-sealed` closes it
+ *    again, so `Open one` shows (open-bottle); `ridge-empty` leaves it open at 0%, so the bottle
+ *    block asks "Finished it?" (finish-ask).
+ */
+import { deflateSync } from "node:zlib";
+import { fixtureId, gql, run } from "./api.ts";
+import { OPENED_BOTTLE, ownCellar } from "./boards-seed.ts";
+import { db, one, sql, userIdFor } from "./db.ts";
+
+/* ── notes ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The plain note a `{ text: "…" }` review body stands for, or null when `value` is any shape the
+ * client already reads (a string, a Lexical state, `{ body }`) or holds no words.
+ */
+export function legacyNote(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return null;
+  const o = value as Record<string, unknown>;
+  if ("root" in o || "body" in o) return null;
+  const t = o.text;
+  return typeof t === "string" && t.trim() !== "" ? t : null;
+}
+
+/** Every `{ text }` review body rewritten as its plain string; returns how many. */
+export async function normalizeReviewNotes(): Promise<number> {
+  const rows = await db().execute<{ id: string; text: unknown }>(sql`
+    select id, text from item_reviews
+     where text is not null and json_typeof(text) = 'object'
+  `);
+  let n = 0;
+  for (const r of rows.rows) {
+    const note = legacyNote(r.text);
+    if (note === null) continue;
+    await db().execute(sql`
+      update item_reviews set text = ${JSON.stringify(note)}::json where id = ${r.id}::uuid
+    `);
+    n++;
+  }
+  return n;
+}
+
+/* ── place photos ───────────────────────────────────────────────────────────────────── */
+
+/** The place list whose top four get photos; the boards' "Every place" list. */
+export const PHOTO_LIST = "Every place I've been, ranked";
+export const PHOTO_COUNT = 4;
+/** One tint per photo, in rank order: dusk, brick, moss, slate. */
+export const PHOTO_TINTS: readonly (readonly [number, number, number])[] = [
+  [74, 62, 92],
+  [140, 72, 52],
+  [72, 104, 70],
+  [64, 84, 104],
+];
+
+/**
+ * A `w`×`h` RGB PNG in `rgb`, darkening toward the foot: a stand-in photo that reads as one
+ * (`blankPng` is a grey menu nothing can read).
+ */
+export function tintedPng(
+  rgb: readonly [number, number, number],
+  w = 320,
+  h = 240,
+): Buffer {
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const at = y * (w * 3 + 1);
+    raw[at] = 0;
+    const k = 1 - (0.45 * y) / h;
+    for (let x = 0; x < w; x++) {
+      raw[at + 1 + x * 3] = Math.round(rgb[0] * k);
+      raw[at + 2 + x * 3] = Math.round(rgb[1] * k);
+      raw[at + 3 + x * 3] = Math.round(rgb[2] * k);
+    }
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Buffer): number => {
+    let c = 0xffffffff;
+    for (const x of b) c = (crcTable[(c ^ x) & 0xff] ?? 0) ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** A list's entries in the order the list draws them: band high to low, then position. */
+export function topOf<T extends { band: number; position: number }>(
+  entries: readonly T[],
+  n: number,
+): T[] {
+  return [...entries]
+    .sort((a, b) => b.band - a.band || a.position - b.position)
+    .slice(0, n);
+}
+
+const CREATE_UPLOAD_TARGET = gql`
+  mutation FixturePlacePhotoTarget($fileId: ID, $input: CreateUploadTargetInput!) {
+    createUploadTarget(fileId: $fileId, input: $input) {
+      __typename
+      ... on UploadTarget { fileId uploadUrl }
+      ... on Error { message }
+    }
+  }
+`;
+const VERIFY_UPLOAD = gql`
+  mutation FixturePlacePhotoVerify($fileId: ID!) {
+    verifyUpload(fileId: $fileId) {
+      __typename
+      ... on File { id }
+      ... on Error { message }
+    }
+  }
+`;
+
+/** LST-49: one photo on each of the top four places of `me`'s PHOTO_LIST; returns their names. */
+export async function seedListPhotos(email: string): Promise<string[]> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const list = await one<{ id: string }>(sql`
+    select id from tier_lists where created_by_id = ${me}::uuid and name = ${PHOTO_LIST}
+     order by created_at limit 1
+  `);
+  if (list === undefined)
+    throw new Error(`no list “${PHOTO_LIST}” of ${email}`);
+  const entries = await db().execute<{
+    placeId: string;
+    name: string;
+    band: number;
+    position: number;
+  }>(sql`
+    select i.place_id as "placeId", p.name, i.band, i.position
+      from tier_list_items i join places p on p.id = i.place_id
+     where i.tier_list_id = ${list.id}::uuid and i.place_id is not null
+  `);
+  const top = topOf(entries.rows, PHOTO_COUNT);
+  if (top.length < PHOTO_COUNT)
+    throw new Error(
+      `“${PHOTO_LIST}” has ${top.length} places, not ${PHOTO_COUNT}`,
+    );
+  for (const [n, p] of top.entries()) {
+    const has = await one<{ n: number }>(sql`
+      select count(*)::int n from place_google_photos
+       where place_id = ${p.placeId}::uuid and storage_file_id is not null
+    `);
+    if ((has?.n ?? 0) > 0) continue;
+    const fileId = fixtureId(`file:place-photo:${p.placeId}`);
+    const target = await run(
+      email,
+      CREATE_UPLOAD_TARGET,
+      { fileId, input: { kind: "place-photo", contentType: "image/png" } },
+      "UploadTarget",
+    );
+    const put = await fetch(String(target?.uploadUrl), {
+      method: "PUT",
+      headers: { "content-type": "image/png" },
+      body: new Uint8Array(tintedPng(PHOTO_TINTS[n] ?? [96, 96, 96])),
+    });
+    if (!put.ok)
+      throw new Error(`place photo PUT: ${put.status} ${await put.text()}`);
+    await run(email, VERIFY_UPLOAD, { fileId }, "File");
+    await db().execute(sql`
+      insert into place_google_photos (id, place_id, google_photo_name, storage_file_id,
+        width, height, attributions, display_order)
+      values (${fixtureId(`place-photo:${p.placeId}`)}::uuid, ${p.placeId}::uuid,
+        ${`places/fixture-${p.placeId}/photos/0`}, ${fileId}::uuid, 320, 240,
+        ${JSON.stringify([{ displayName: "Fixture" }])}::jsonb, 0)
+      on conflict (id) do nothing
+    `);
+  }
+  return top.map((p) => p.name);
+}
+
+/* ── Ridge's bottle ─────────────────────────────────────────────────────────────────── */
+
+const UPDATE_CELLAR_ITEM = gql`
+  mutation FixtureRidgeBottle($cellarId: ID!, $cellarItemId: ID!, $input: UpdateCellarItemInput!) {
+    updateCellarItem(cellarId: $cellarId, cellarItemId: $cellarItemId, input: $input) {
+      __typename
+      ... on CellarItem { id }
+      ... on Error { message }
+    }
+  }
+`;
+
+/** What each Ridge mode writes on the opened bottle. */
+export const RIDGE_MODES = {
+  /** open-bottle: no bottle open, so the block offers `Open one`. */
+  "ridge-sealed": { openAt: null, percentageRemaining: 100 },
+  /** finish-ask: the open bottle at 0%, so the block asks "Finished it?". */
+  "ridge-empty": { percentageRemaining: 0 },
+} as const;
+export type RidgeMode = keyof typeof RIDGE_MODES;
+
+/** The opened Ridge bottle `recast` made, set as `mode` says. */
+export async function setRidgeBottle(
+  email: string,
+  mode: RidgeMode,
+): Promise<string> {
+  const me = await userIdFor(email, "run `bun run dev:seed` first");
+  const cellarId = await ownCellar(me, OPENED_BOTTLE.cellar);
+  const bottle = await one<{ id: string }>(sql`
+    select ci.id from cellar_items ci join wines w on w.id = ci.wine_id
+     where ci.cellar_id = ${cellarId}::uuid and w.name = ${OPENED_BOTTLE.wine}
+       and ci.open_at is not null and ci.empty_at is null
+     order by ci.created_at, ci.id limit 1
+  `);
+  if (bottle === undefined)
+    throw new Error(`no open ${OPENED_BOTTLE.wine} bottle: run recast first`);
+  const input = RIDGE_MODES[mode];
+  await run(
+    email,
+    UPDATE_CELLAR_ITEM,
+    { cellarId, cellarItemId: bottle.id, input },
+    "CellarItem",
+  );
+  if ("openAt" in input) {
+    // The API may keep an open date it is sent null for; a sealed bottle has none.
+    await db().execute(sql`
+      update cellar_items set open_at = null where id = ${bottle.id}::uuid
+    `);
+  }
+  return `${OPENED_BOTTLE.wine}: ${mode}`;
+}

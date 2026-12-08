@@ -23,8 +23,10 @@ touches the shared `cellar-stack` lane.
 |---|---|
 | `first-run` | `dev:seed` alone: the `test` and `test2` accounts (no starter cellar yet, H-6) |
 | `demo` | exactly what `dev:seed:demo` makes today |
-| `full` | `demo` plus `scale` plus `recast` (an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan), and the boards' cast: the six stand-in label photos, item descriptions, two To finish drafts and a failed label read, and makers linked to three of the viewer's places |
+| `full` | `demo` plus `scale` plus `recast` (an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan), and the boards' cast: the six stand-in label photos, item descriptions, two To finish drafts and a failed label read, and makers linked to three of the viewer's places; 5B's: review notes rewritten as plain strings the client reads (the demo seed writes `{ text }`), a photo on each of the top four places of "Every place I've been, ranked" (LST-49), and the failed menu scan at Hollow Oak Brewing, apart from the waiting one at Lakeside Tap House (H-46) |
 | `empty-cellar` | `full` plus one named empty cellar |
+| `ridge-sealed` | `full` with Ridge's opened bottle sealed again: Ridge has no open bottle, so it offers `Open one` (Cellars-Bottles open-bottle) |
+| `ridge-empty` | `full` with Ridge's opened bottle at 0%: the bottle block asks "Finished it?" (Cellars-Bottles finish-ask) |
 | `home-no-friends` | `full` with every friendship and friend request removed: Home's "No friends" state (A37) |
 | `friends-quiet` | `first-run` with `test` and `test2` friends and nothing logged: an empty friends feed (A39) |
 | `drafts-waiting` | `first-run` plus saved drafts and one item that needs details |
@@ -93,7 +95,7 @@ since the key holds it.
 JSON in the MC-cast shape: `{ fixture, today, users, cellars, items, ratings, tierLists, places,
 recipes, counts }`, read back through the GraphQL API as each fixture user, so it is what the app
 shows them, not what a stage meant to write. `owner` and `user` fields carry the fixture user's
-key (`me`, `test`, …). Scans carry their `status` (`pending`, `failed`, `completed`, …), so a
+key (`me`, `test`, …). `cellars[].bottleCount` is `Cellar.itemCount`, the bottles still in the cellar (finished ones excluded, CEL-18). A wine whose vintage is answered non-vintage carries `nv: true` and no `vintage` (H-54). Scans carry their `status` (`pending`, `failed`, `completed`, …), so a
 board of one scan state can pick its scan; `recast`'s scan ids are also stable across applies
 (hashed from `scan:waiting` and `scan:failed`). Items are those in the users' cellars and tier lists; ratings are each
 user's own review score on those items (the API has no "my reviews" list); places are the users'

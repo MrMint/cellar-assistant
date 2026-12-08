@@ -49,6 +49,12 @@ import {
   unfriendAll,
 } from "../lib/boards-seed.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
+import {
+  normalizeReviewNotes,
+  type RidgeMode,
+  seedListPhotos,
+  setRidgeBottle,
+} from "../lib/seed-5b.ts";
 import type { StageInfo } from "../types.ts";
 
 const ME = "test@test.com";
@@ -104,6 +110,8 @@ export const RECAST = {
       key: "scan:failed",
       status: "failed",
       daysAgo: 1,
+      // H-46: its own place, so the place page draws the failed scan and not the waiting one.
+      place: "Hollow Oak Brewing",
       error:
         "VALIDATION: the menu photo could not be read: the text is too blurred to make out",
     },
@@ -307,13 +315,15 @@ export function blankPng(): Buffer {
 
 /** Direct write (3); each scan's image is uploaded through the API first. */
 async function stepScans(me: string): Promise<void> {
-  // The place `demo`'s completed scan is of, so all three scans sit at one place.
-  const at = await one<{ placeId: string }>(
+  // The place `demo`'s completed scan is of; a scan that names its own place sits there instead.
+  const demoAt = await one<{ placeId: string }>(
     sql`select place_id as "placeId" from menu_scans where user_id = ${me}::uuid and place_id is not null order by created_at limit 1`,
   );
-  if (at === undefined)
+  if (demoAt === undefined)
     throw new Error(`${ME} has no menu scan: run the demo stage first`);
   for (const s of RECAST.scans) {
+    const at =
+      "place" in s ? await placeNamed(s.place) : { placeId: demoAt.placeId };
     const id = fixtureId(s.key);
     if (await exists(sql`select 1 from menu_scans where id = ${id}::uuid`)) {
       console.log(`[recast] scan ${s.key} already there`);
@@ -353,20 +363,40 @@ async function stepScans(me: string): Promise<void> {
   }
 }
 
+/** The place named `name` (the demo seed's places are unique by name). */
+async function placeNamed(name: string): Promise<{ placeId: string }> {
+  const row = await one<{ placeId: string }>(
+    sql`select id as "placeId" from places where name = ${name} order by created_at limit 1`,
+  );
+  if (row === undefined) throw new Error(`no place “${name}”: run demo first`);
+  return row;
+}
+
 /**
  * `--only unfriend`: "items, no friends" (A37) on top of full. `--only befriend`: "friends, no
  * friend activity" (A39) on top of first-run. With no flag, the recast states and the phase 5A
  * additions (To finish rows, makers with places) and the fix round's (visited-unranked places, an
- * opened Ridge bottle, an AI guess on Ridge's variety).
+ * opened Ridge bottle, an AI guess on Ridge's variety) and 5B's (review notes the client reads,
+ * four photos on the place list's top four). `--only ridge-sealed` / `ridge-empty` set that Ridge
+ * bottle sealed again or open at 0% (Cellars-Bottles open-bottle, finish-ask).
  */
-export function recastMode(
-  argv: readonly string[],
-): "all" | "unfriend" | "befriend" {
+export const ONLY_MODES = [
+  "unfriend",
+  "befriend",
+  "ridge-sealed",
+  "ridge-empty",
+] as const;
+export type RecastMode = "all" | (typeof ONLY_MODES)[number];
+
+export function recastMode(argv: readonly string[]): RecastMode {
   const i = argv.indexOf("--only");
   if (i === -1) return "all";
   const v = argv[i + 1];
-  if (v === "unfriend" || v === "befriend") return v;
-  throw new Error(`recast --only takes unfriend or befriend, not ${String(v)}`);
+  const mode = ONLY_MODES.find((m) => m === v);
+  if (mode !== undefined) return mode;
+  throw new Error(
+    `recast --only takes ${ONLY_MODES.join(", ")}, not ${String(v)}`,
+  );
 }
 
 async function main(): Promise<void> {
@@ -378,6 +408,12 @@ async function main(): Promise<void> {
   if (mode === "befriend") {
     await befriend(ME, "test2@test.com");
     console.log("[recast] test and test2 are friends");
+    return;
+  }
+  if (mode === "ridge-sealed" || mode === "ridge-empty") {
+    console.log(
+      `[recast] ${await setRidgeBottle(ME, mode satisfies RidgeMode)}`,
+    );
     return;
   }
   const me = await userIdFor(ME, "run `bun run dev:seed` first");
@@ -393,6 +429,8 @@ async function main(): Promise<void> {
   console.log(`[recast] Ridge bottle: ${await seedOpenedBottle(ME)}`);
   await seedAiGuess(ME);
   console.log("[recast] Ridge variety: an AI guess to check");
+  console.log(`[recast] notes made readable: ${await normalizeReviewNotes()}`);
+  console.log(`[recast] list photos: ${(await seedListPhotos(ME)).join(", ")}`);
 }
 
 if (import.meta.main) await runStage("recast", main);
