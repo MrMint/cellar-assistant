@@ -66,6 +66,7 @@ import type {
   PlacePhotoDto,
   PlaceReview,
   PlaceReviewStatus,
+  PlaceUserPhotoDto,
   RecordedAccess,
 } from "@cellar-assistant/contracts";
 import {
@@ -474,6 +475,52 @@ const PlacePhotoConnection = builder.connectionObject(
   { name: "PlacePhotoEdge" },
 );
 
+/**
+ * F-75 (H5-86): a photo a person added to a place. Its file resolves for
+ * anyone who may see the place (`FileActor.canSee`'s place-photo rule).
+ */
+const PlaceUserPhotoType = builder
+  .objectRef<PlaceUserPhotoDto>("PlaceUserPhoto")
+  .implement({
+    description:
+      "A photo someone added to this place (Add a photo). Readable wherever " +
+      "the place is; only its uploader may remove it.",
+    fields: (t) => ({
+      id: t.exposeID("id"),
+      placeId: t.exposeID("placeId"),
+      fileId: t.exposeID("fileId"),
+      mine: t.boolean({
+        description: "The viewer added it, so may remove it.",
+        resolve: (photo, _args, context) =>
+          context.viewer !== null && photo.userId === context.viewer.id,
+      }),
+      url: t.string({
+        nullable: true,
+        description:
+          "A signed URL to draw it; null when the file can't be read now.",
+        resolve: async (photo, _args, context) => {
+          try {
+            return (await readFile(context, photo.fileId)).url;
+          } catch {
+            return null;
+          }
+        },
+      }),
+      createdAt: t.expose("createdAt", { type: "DateTime" }),
+    }),
+  });
+
+const PlaceUserPhotoConnection = builder.connectionObject(
+  { type: PlaceUserPhotoType, name: "PlaceUserPhotoConnection" },
+  { name: "PlaceUserPhotoEdge" },
+);
+
+const RemovedPlaceUserPhotoType = builder
+  .objectRef<{ readonly removed: boolean }>("RemovedPlaceUserPhoto")
+  .implement({
+    fields: (t) => ({ removed: t.exposeBoolean("removed") }),
+  });
+
 const PlaceMenuConnection = builder.connectionObject(
   { type: PlaceMenuType, name: "PlaceMenuConnection" },
   { name: "PlaceMenuEdge" },
@@ -650,6 +697,19 @@ builder.objectFields(PlaceStubType, (t) => ({
       connectionFromPage(
         offsetPage(
           await context.actor(PlaceActorDescriptor, place.id).photos(),
+          toPageArgs(args),
+        ),
+      ),
+  }),
+  userPhotos: t.field({
+    type: PlaceUserPhotoConnection,
+    description:
+      "F-75: photos people added to this place (Add a photo), newest first.",
+    args: t.arg.connectionArgs(),
+    resolve: async (place, args, context) =>
+      connectionFromPage(
+        offsetPage(
+          await context.actor(PlaceActorDescriptor, place.id).userPhotos(),
           toPageArgs(args),
         ),
       ),
@@ -1375,6 +1435,43 @@ builder.mutationField("linkPlaceBrand", (t) =>
         brandId: String(args.input.brandId),
         relationshipType: args.input.relationshipType as PlaceBrandRelationship,
       }),
+  }),
+);
+
+builder.mutationField("addPlacePhoto", (t) =>
+  t.field({
+    type: PlaceUserPhotoType,
+    description:
+      "F-75 (H5-86): attach your own verified upload (kind `place-photo`) " +
+      "to a place you can see. Someone else's upload is NotFound, an " +
+      "unverified one a Conflict. Idempotent on the file.",
+    errors: {},
+    args: {
+      placeId: t.arg.id({ required: true }),
+      fileId: t.arg.id({ required: true }),
+    },
+    resolve: (_root, args, context) =>
+      context
+        .actor(PlaceActorDescriptor, String(args.placeId))
+        .addUserPhoto({ fileId: String(args.fileId) }),
+  }),
+);
+
+builder.mutationField("removePlacePhoto", (t) =>
+  t.field({
+    type: RemovedPlaceUserPhotoType,
+    description:
+      "F-75: remove a photo you added to this place. Anyone else's photo " +
+      "is NotFound and stays.",
+    errors: {},
+    args: {
+      placeId: t.arg.id({ required: true }),
+      photoId: t.arg.id({ required: true }),
+    },
+    resolve: (_root, args, context) =>
+      context
+        .actor(PlaceActorDescriptor, String(args.placeId))
+        .removeUserPhoto({ photoId: String(args.photoId) }),
   }),
 );
 

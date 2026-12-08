@@ -201,6 +201,7 @@ import type {
   ActorCategory,
   AddMenuFromScanInput,
   AddMenuFromScanResult,
+  AddPlaceUserPhotoInput,
   ApplyPlaceReviewInput,
   BulkUpsertFromOvertureInput,
   BulkUpsertFromOvertureResult,
@@ -238,8 +239,10 @@ import type {
   PlacePhotoDto,
   PlaceReviewOutcome,
   PlaceSuggestionAcceptance,
+  PlaceUserPhotoDto,
   RecordedAccess,
   RefreshFromSourceInput,
+  RemovePlaceUserPhotoInput,
   ReserveInput,
   ScannedMenuItemInput,
   VerifyMenuItemMatchInput,
@@ -258,10 +261,12 @@ import {
   OVERTURE_RELOAD_MAX_BATCH_SIZE,
   offsetPage,
   PLACE_BULK_ACTOR_ID,
+  PLACE_USER_PHOTOS_MAX,
   PlaceActorDescriptor,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  files,
   menuItemRecipes,
   menuScans,
   placeBrands,
@@ -270,11 +275,13 @@ import {
   placeMenuItems,
   placeMenus,
   places,
+  placeUserPhotos,
   tierListItems,
 } from "@cellar-assistant/db";
 import {
   and,
   count,
+  desc,
   eq,
   inArray,
   isNotNull,
@@ -310,7 +317,10 @@ import { causedByOf } from "../lib/delivery.ts";
 import { derivedUuid } from "../lib/derived-uuid.ts";
 import {
   daprFileReferentsChanged,
+  daprVerifyFile,
   type FileReferentsChanged,
+  requireVerifiedFile,
+  type VerifyFile,
 } from "../lib/file-verification.ts";
 import { geocellsWithin } from "../lib/geocell.ts";
 import type {
@@ -323,7 +333,11 @@ import {
   type GoogleEndpoint,
   googlePlacesClient,
 } from "../lib/google-places.ts";
-import { requirePrivileged, requireSignedIn } from "../lib/guards.ts";
+import {
+  requirePrivileged,
+  requireSignedIn,
+  requireViewer,
+} from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { enqueueOutbox, enqueueOutboxOnce } from "../lib/outbox.ts";
@@ -584,6 +598,16 @@ const enrichmentRowToDto = (row: EnrichmentRow): PlaceEnrichmentDto => ({
   updatedAt: requiredIso(row.updatedAt),
 });
 
+const userPhotoRowToDto = (
+  row: typeof placeUserPhotos.$inferSelect,
+): PlaceUserPhotoDto => ({
+  id: row.id,
+  placeId: row.placeId,
+  userId: row.userId,
+  fileId: row.fileId,
+  createdAt: row.createdAt.toISOString(),
+});
+
 const photoRowToDto = (row: PhotoRow): PlacePhotoDto => ({
   id: row.id,
   placeId: row.placeId,
@@ -678,6 +702,7 @@ export class PlaceActor
   readonly #reserve: BudgetReserver;
   readonly #storePhoto: PlacePhotoStore;
   readonly #referentsChanged: FileReferentsChanged;
+  readonly #verifyFile: VerifyFile;
 
   /**
    * Three defaulted seams past `ActorBase`'s three constructor parameters —
@@ -694,12 +719,14 @@ export class PlaceActor
     reserve: BudgetReserver = daprBudgetReserver,
     storePhoto: PlacePhotoStore = daprPlacePhotoStore(),
     referentsChanged: FileReferentsChanged = daprFileReferentsChanged,
+    verifyFile: VerifyFile = daprVerifyFile,
   ) {
     super(daprClient, id, db);
     this.#google = google;
     this.#reserve = reserve;
     this.#storePhoto = storePhoto;
     this.#referentsChanged = referentsChanged;
+    this.#verifyFile = verifyFile;
   }
 
   /**
@@ -853,6 +880,107 @@ export class PlaceActor
   async photos(ctx: Ctx): Promise<readonly PlacePhotoDto[]> {
     const aggregate = await this.#readable(ctx, "view a place");
     return aggregate.photos.map(photoRowToDto);
+  }
+
+  /**
+   * F-75: the photos people added, newest first. Visible exactly as `get`:
+   * an unshared place of another user is NotFound, so are its photos.
+   */
+  async userPhotos(ctx: Ctx): Promise<readonly PlaceUserPhotoDto[]> {
+    await this.#readable(ctx, "view a place");
+    const rows = await this.db
+      .select()
+      .from(placeUserPhotos)
+      .where(eq(placeUserPhotos.placeId, this.key))
+      .orderBy(desc(placeUserPhotos.createdAt), desc(placeUserPhotos.id))
+      .limit(PLACE_USER_PHOTOS_MAX);
+    return rows.map(userPhotoRowToDto);
+  }
+
+  /**
+   * F-75 (H5-86, Places-Place "Add a photo"): attach the viewer's own upload.
+   *
+   * The wrong writes this refuses, in order: a place the viewer can't see
+   * (NotFound, as `get`), anonymous (Forbidden), a file id that is not a
+   * uuid (Validation), a file someone else uploaded (NotFound — the same
+   * answer as no file, so an id tells a stranger nothing), and an upload
+   * whose bytes never landed (Conflict, `requireVerifiedFile`). The row's
+   * `user_id` is the viewer, never an argument. One row per file: a second
+   * attach of the same file to this place by its uploader answers the first
+   * row; to another place it is a Conflict.
+   */
+  async addUserPhoto(
+    ctx: Ctx,
+    input: AddPlaceUserPhotoInput,
+  ): Promise<PlaceUserPhotoDto> {
+    await this.#readable(ctx, "add a photo to a place");
+    const viewer = requireViewer(ctx, "add a photo to a place");
+    const fileId = requireUuid(input?.fileId, "fileId");
+    const [file] = await this.db
+      .select({ uploadedBy: files.uploadedBy })
+      .from(files)
+      .where(eq(files.id, fileId))
+      .limit(1);
+    if (file === undefined || file.uploadedBy !== viewer) {
+      throw new NotFoundError(`file ${fileId} not found`);
+    }
+    await requireVerifiedFile(this.#verifyFile, ctx, fileId, "a place photo");
+
+    const inserted = await this.tx(async (tx) =>
+      tx
+        .insert(placeUserPhotos)
+        .values({ placeId: this.key, userId: viewer, fileId })
+        .onConflictDoNothing({ target: placeUserPhotos.fileId })
+        .returning(),
+    );
+    const row =
+      inserted[0] ??
+      (
+        await this.db
+          .select()
+          .from(placeUserPhotos)
+          .where(eq(placeUserPhotos.fileId, fileId))
+          .limit(1)
+      )[0];
+    if (
+      row === undefined ||
+      row.placeId !== this.key ||
+      row.userId !== viewer
+    ) {
+      throw new ConflictError(
+        `file ${fileId} is already a photo of another place`,
+      );
+    }
+    return userPhotoRowToDto(row);
+  }
+
+  /**
+   * F-75: remove a photo the viewer added. Anyone else's photo, or one of
+   * another place, is NotFound and nothing is deleted. The file itself stays
+   * the uploader's (readable by them alone once no row names it).
+   */
+  async removeUserPhoto(
+    ctx: Ctx,
+    input: RemovePlaceUserPhotoInput,
+  ): Promise<{ readonly removed: boolean }> {
+    const viewer = requireViewer(ctx, "remove a photo");
+    const photoId = requireUuid(input?.photoId, "photoId");
+    const removed = await this.tx(async (tx) =>
+      tx
+        .delete(placeUserPhotos)
+        .where(
+          and(
+            eq(placeUserPhotos.id, photoId),
+            eq(placeUserPhotos.placeId, this.key),
+            eq(placeUserPhotos.userId, viewer),
+          ),
+        )
+        .returning({ id: placeUserPhotos.id }),
+    );
+    if (removed.length === 0) {
+      throw new NotFoundError(`photo ${photoId} not found`);
+    }
+    return { removed: true };
   }
 
   async menus(ctx: Ctx): Promise<readonly PlaceMenuDto[]> {

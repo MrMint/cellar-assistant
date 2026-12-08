@@ -81,3 +81,27 @@ describe("PlaceHero", () => {
     assert.doesNotMatch(html, /place-hero-glyph/);
   });
 });
+
+describe("a shop's glyph (FI3-16)", () => {
+  test("a liquor store draws the bag, in the hero and in the rows", async () => {
+    const { PlaceKindGlyph } = await import("./PlaceHero");
+    const { placeGlyph, ShopGlyph } = await import("../core/place-glyph");
+    const hero = renderToStaticMarkup(
+      <PlaceKindGlyph category="liquor_store" />,
+    );
+    assert.match(hero, /lucide-place-shop/);
+    assert.doesNotMatch(hero, /lucide-martini|lucide-wine/);
+    assert.equal(
+      placeGlyph({ primary_category: "liquor_store", categories: [] }),
+      ShopGlyph,
+    );
+  });
+
+  test("a cocktail bar keeps its glass", async () => {
+    const { PlaceKindGlyph } = await import("./PlaceHero");
+    const bar = renderToStaticMarkup(
+      <PlaceKindGlyph category="cocktail_bar" />,
+    );
+    assert.doesNotMatch(bar, /lucide-place-shop/);
+  });
+});

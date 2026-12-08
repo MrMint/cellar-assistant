@@ -74,6 +74,11 @@ export type AppBarProps = {
   actions?: readonly [AppBarAction?, AppBarAction?];
   /** The `⋯` menu: an action sheet on phones, a dropdown from `md` up. */
   overflow?: readonly AppBarOverflowItem[];
+  /**
+   * The `⋯` trigger's accessible name, naming whose menu it is ("More for
+   * this place", H5-86). Defaults to "More actions".
+   */
+  overflowLabel?: string;
   /** Desktop only (N26): hidden below `md`, where Back does the job. */
   breadcrumbs?: readonly { label: string; href?: string }[];
   /**
@@ -139,6 +144,7 @@ export function AppBar({
   root = false,
   actions = [],
   overflow = [],
+  overflowLabel = "More actions",
   breadcrumbs,
   tone = "page",
   sticky = false,
@@ -295,7 +301,7 @@ export function AppBar({
             // own modal teardown (the same stuck pointer-events as above).
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <BarButton photo={photo} aria-label="More actions">
+                <BarButton photo={photo} aria-label={overflowLabel}>
                   <More />
                 </BarButton>
               </DropdownMenuTrigger>
@@ -325,7 +331,7 @@ export function AppBar({
             <>
               <BarButton
                 photo={photo}
-                aria-label="More actions"
+                aria-label={overflowLabel}
                 aria-haspopup="dialog"
                 onClick={() => setSheetOpen(true)}
               >

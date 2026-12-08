@@ -34,6 +34,7 @@ import {
   MatchSuggestionsCollectionActorDescriptor,
   MENU_SCAN_MATCH_STATUSES,
   MENU_SCAN_STATUSES,
+  MENU_SCAN_STOPPED,
   MenuScanActorDescriptor,
   MenuScansCollectionActorDescriptor,
   SUGGESTION_ACTIONS,
@@ -250,8 +251,18 @@ export const MenuScanType = builder
           "holds the raw text (an endpoint, a status, a body) for operators; " +
           "`failure-summary.ts` says why that must not be what a client gets, " +
           "and `MenuScanActor.process` also emits it as " +
-          "`menu_scan.extraction_failed`. Null while the scan is fine.",
-        resolve: (scan) => failureSummary(scan.processingError),
+          "`menu_scan.extraction_failed`. Null while the scan is fine, and " +
+          "for a scan its owner stopped (`stopped`), which is not a failure.",
+        resolve: (scan) =>
+          scan.processingError === MENU_SCAN_STOPPED
+            ? null
+            : failureSummary(scan.processingError),
+      }),
+      stopped: t.boolean({
+        description:
+          "H5-86: its owner stopped this scan while it read (`stopMenuScan`). " +
+          "Its `processingStatus` is `failed`; a client shows no failure.",
+        resolve: (scan) => scan.processingError === MENU_SCAN_STOPPED,
       }),
       confidenceScore: t.exposeFloat("confidenceScore", { nullable: true }),
       processingModel: t.exposeString("processingModel", { nullable: true }),
@@ -473,6 +484,21 @@ builder.mutationField("createMenuScan", (t) =>
                 },
         });
     },
+  }),
+);
+
+builder.mutationField("stopMenuScan", (t) =>
+  t.field({
+    type: MenuScanType,
+    description:
+      "Stop (H5-86): the scan's owner gives up on a scan still reading. It " +
+      "ends `processingStatus: failed` with `stopped: true`, and a read that " +
+      "finishes afterwards files nothing. Scan owner only; a scan already " +
+      "read is a conflict.",
+    errors: {},
+    args: { menuScanId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context.actor(MenuScanActorDescriptor, String(args.menuScanId)).stop(),
   }),
 );
 

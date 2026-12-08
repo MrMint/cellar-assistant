@@ -166,6 +166,7 @@ import {
   files,
   itemImage,
   placeGooglePhotos,
+  placeUserPhotos,
   user,
 } from "@cellar-assistant/db";
 import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
@@ -190,6 +191,7 @@ import {
   readUrlWindowSettings,
   stableReadWindow,
 } from "../lib/s3-presign.ts";
+import { placeIsVisible } from "../lib/unshared-places.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { visibilityScope } from "../lib/visibility-sql.ts";
 
@@ -894,7 +896,25 @@ export class FileActor
     if (isOwner(ctx, aggregate.file.uploadedBy)) return true;
     if (await this.#hasPublicReferent()) return true;
     if (await this.#isVisibleAvatar(ctx)) return true;
+    if (await this.#hasVisiblePlacePhotoReferent(ctx)) return true;
     return await this.#hasVisibleCheckInReferent(ctx);
+  }
+
+  /**
+   * F-75: a photo someone added to a place (`place_user_photos`) is readable
+   * wherever that place is (`placeIsVisible`: approved, or the viewer's own
+   * unshared place). Read fresh per caller, never held: it depends on who
+   * asks, and a removed row must stop disclosing at once.
+   */
+  async #hasVisiblePlacePhotoReferent(ctx: Ctx): Promise<boolean> {
+    const [photo] = await this.db
+      .select({ placeId: placeUserPhotos.placeId })
+      .from(placeUserPhotos)
+      .where(eq(placeUserPhotos.fileId, this.key))
+      .limit(1);
+    return (
+      photo !== undefined && (await placeIsVisible(this.db, ctx, photo.placeId))
+    );
   }
 
   async #isVisibleAvatar(ctx: Ctx): Promise<boolean> {

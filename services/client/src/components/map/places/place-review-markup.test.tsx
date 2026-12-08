@@ -91,6 +91,10 @@ describe("PlaceReviewPanel", () => {
     assert.match(html, /href="\/places\/p1\/edit"/);
     assert.match(html, />Edit</);
     assert.match(html, /data-variant="outline"/);
+    // FI3-18: a full-width outline Edit, under a clock, not an hourglass.
+    assert.match(html, /class="[^"]*\bw-full"[^>]*data-variant="outline"/);
+    assert.match(html, /lucide-clock/);
+    assert.doesNotMatch(html, /lucide-hourglass/);
     assert.doesNotMatch(html, /Delete/);
   });
 
@@ -103,6 +107,9 @@ describe("PlaceReviewPanel", () => {
     assert.match(html, />Looks like a private residence\.</);
     assert.match(html, /data-variant="default"[^>]*href="\/places\/p1\/edit"/);
     assert.match(html, />Fix it</);
+    // FI3-16: Not approved carries an info circle, not a warning triangle.
+    assert.match(html, /lucide-info/);
+    assert.doesNotMatch(html, /lucide-triangle-alert/);
     assert.doesNotMatch(html, /Delete|Edit &amp; resubmit|Only you can see/);
   });
 
@@ -288,6 +295,64 @@ describe("the place page's parts (J-36)", () => {
     );
   });
 
+  const visitedTile = (html: string) =>
+    html
+      .match(/<button(?:(?!<\/button>).)*?<\/button>/g)
+      ?.find((b) => b.includes(">Visited<")) ?? "";
+
+  test("ranked: Visited is pressed and held, with its reason (W3-3, FI3-17)", () => {
+    const html = tiles({ ranked: true });
+    const visited = visitedTile(html);
+    assert.match(visited, /aria-pressed="true"/);
+    assert.match(
+      visited,
+      /aria-disabled="true" aria-describedby="place-ranked-visited-why"/,
+    );
+    assert.match(
+      html,
+      /id="place-ranked-visited-why"[^>]*>It’s on your list, so it counts as visited/,
+    );
+    // Recorded and ranked: still held while it's ranked.
+    const both = visitedTile(
+      tiles({
+        ranked: true,
+        visited: { on: true, pending: false, toggle: () => {} },
+      }),
+    );
+    assert.match(both, /aria-describedby="place-ranked-visited-why"/);
+  });
+
+  test("slot 1 turns to Add photo once visited, ranked or yours (F-75)", () => {
+    const add = { onAddPhoto: () => {} };
+    // Not yet visited: still Want to try.
+    assert.equal(words(tiles(add))[0], "Want to try");
+    const visited = { on: true, pending: false, toggle: () => {} };
+    for (const extra of [{ visited }, { ranked: true }, { mine: true }]) {
+      assert.deepEqual(words(tiles({ ...add, ...extra })), [
+        "Add photo",
+        "Visited",
+        "Favorite",
+        "Share",
+      ]);
+    }
+    // Add photo opens the camera: an action, not a toggle.
+    const button =
+      tiles({ ...add, visited })
+        .match(/<button(?:(?!<\/button>).)*?<\/button>/g)
+        ?.find((b) => b.includes(">Add photo<")) ?? "";
+    assert.doesNotMatch(button, /aria-pressed/);
+  });
+
+  test("not ranked: Visited toggles freely, pressed only when visited", () => {
+    const html = tiles({
+      visited: { on: true, pending: false, toggle: () => {} },
+    });
+    assert.doesNotMatch(html, /place-ranked-visited-why/);
+    const visited = visitedTile(html);
+    assert.match(visited, /aria-pressed="true"/);
+    assert.doesNotMatch(visited, /aria-disabled/);
+  });
+
   const place = {
     id: "p1",
     name: "Copper Lantern",
@@ -377,6 +442,54 @@ describe("the place page's parts (J-36)", () => {
       /aria-label="Show Copper Lantern on the map"[^>]*href="\/map\?placeId=p1"|href="\/map\?placeId=p1"[^>]*aria-label="Show Copper Lantern on the map"/,
     );
     assert.match(html, /data-slot="place-hero-pin"[^>]*>.*#12/);
+  });
+
+  test("the sample: three compact lines, the ones that matter to you first (H5-86)", () => {
+    const line = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      menu_item_name: `Line ${id}`,
+      menu_item_description: `About ${id}`,
+      menu_item_price: 9,
+      menu_category: "Draft",
+      detected_item_type: "beer",
+      confidence_score: null,
+      is_available: true,
+      created_at: null,
+      extracted_attributes: null,
+      matched_item: null,
+      search_name: null,
+      can_correct_match: false,
+      for_you: null,
+      ...extra,
+    });
+    const html = render(
+      <PlaceMenuSection
+        placeId="p1"
+        placeName="Copper Lantern"
+        menuItems={[
+          line("a"),
+          line("b"),
+          line("c"),
+          line("d", {
+            for_you: {
+              your_score: null,
+              cellar: { id: "c1", name: "Fridge" },
+              friends_who_loved: [],
+              friends_who_loved_count: 0,
+              like_you_rated: null,
+            },
+          }),
+        ]}
+        menuItemCount={4}
+        scanOffered={false}
+      />,
+    );
+    assert.match(html, /data-slot="menu-sample"/);
+    assert.doesNotMatch(html, /data-slot="menu-group"/);
+    assert.doesNotMatch(html, /About a/);
+    const names = [...html.matchAll(/>Line ([a-d])</g)].map((m) => m[1]);
+    assert.deepEqual(names, ["d", "a", "b"]);
+    assert.match(html, /In Fridge/);
   });
 
   test("no menu and no way to scan: no Menu section at all (noscan)", () => {

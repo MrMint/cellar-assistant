@@ -91,6 +91,7 @@ export const tables = {
   place_menu_items: t.placeMenuItems,
   place_menus: t.placeMenus,
   place_vectors: t.placeVectors,
+  place_user_photos: t.placeUserPhotos,
   places: t.places,
   recipe_favorites: t.recipeFavorites,
   recipe_groups: t.recipeGroups,
