@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { stripTags } from "@/test-support/markup";
 import { initialsOf } from "../UserAvatar";
 import { BandSheetContent, bandCount } from "./BandSheet";
 import { barShares } from "./Chart";
@@ -91,7 +92,7 @@ describe("Scrubber helpers", () => {
       /data-slot="scrubber-thumb"[^>]*>([\s\S]*?)<\/span><\/div>/.exec(m);
     assert.ok(thumb, "no thumb");
     assert.match(m, /data-slot="scrubber-thumb"[^>]*rounded-full/);
-    assert.doesNotMatch((thumb[1] ?? "").replace(/<[^>]*>/g, ""), /\d/);
+    assert.doesNotMatch(stripTags(thumb[1] ?? ""), /\d/);
     assert.match(m, /aria-valuetext="#4, Good"/);
   });
 });

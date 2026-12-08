@@ -7,6 +7,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { stripTags } from "@/test-support/markup";
 
 let answer: unknown = null;
 mock.module("@/lib/api/urql-server", () => ({
@@ -61,9 +62,7 @@ describe("CellarSearchElsewhere rows (FI2-23 3, H5-160)", () => {
 
 /** The line as read with the rating image left out. */
 const shownText = (html: string) =>
-  html
-    .replace(/<span role="img"[\s\S]*?<\/svg><\/span>/, "")
-    .replace(/<[^>]+>/g, "");
+  stripTags(html.replace(/<span role="img"[\s\S]*?<\/svg><\/span>/, ""));
 
 describe("CellarSearchElsewhere row meta", () => {
   test("rated: no dot between the rating and the subtitle", () => {

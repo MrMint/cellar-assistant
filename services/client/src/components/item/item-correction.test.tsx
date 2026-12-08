@@ -452,7 +452,7 @@ describe("the Maker row of the edit surfaces (F-104, F-105, FI2-17)", () => {
   );
   const labels = () =>
     [...document.querySelectorAll("label")].map((l) =>
-      l.textContent?.replace("*", "").trim(),
+      l.textContent?.replaceAll("*", "").trim(),
     );
 
   test("the field is labelled Maker, never the type's word (Winery)", async () => {
