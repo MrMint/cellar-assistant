@@ -382,6 +382,11 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
     assert.doesNotMatch(html, />Mark as opened</);
     assert.match(html, /<button[^>]*aria-label="Add a photo"/);
     assert.match(html, />Add photo</);
+    // The board's plate: the type's glyph over the words, not a camera.
+    const tile = html.slice(html.indexOf('aria-label="Add a photo"'));
+    const words = tile.slice(0, tile.indexOf(">Add photo<"));
+    assert.match(words, /text-glyph/);
+    assert.doesNotMatch(words, /lucide-camera/);
     assert.doesNotMatch(html, /data-testid="selected-bottle"/);
     assert.doesNotMatch(html, /This (tin|bag) · Home · Sealed/);
   });

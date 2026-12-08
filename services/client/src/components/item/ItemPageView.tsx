@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Camera } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Page } from "@/components/app/Page";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -174,9 +173,10 @@ export function ItemPageView({
       <ItemImageWithCaptureClient
         url={null}
         fallback={
-          <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised text-act-ink">
-            <Camera aria-hidden className="size-7" />
-            <span className="t-micro">Add photo</span>
+          // The board's plate: the type's glyph over "Add photo".
+          <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised">
+            <TypeGlyph type={item.type} className="size-7 text-glyph" />
+            <span className="t-micro text-act-ink">Add photo</span>
           </span>
         }
         itemId={item.itemId}
