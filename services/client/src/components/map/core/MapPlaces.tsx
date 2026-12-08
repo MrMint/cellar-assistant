@@ -1,7 +1,13 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ICON_STROKE, Lists } from "@/components/app/icons";
+import { EmptyState } from "@/components/app/EmptyState";
+import {
+  ChevronLeft,
+  ICON_STROKE,
+  Lists,
+  Place as PlaceGlyph,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,6 +18,7 @@ import type { UserLocation } from "../types";
 import { BeyondChip } from "./BeyondChip";
 import type { DockDetent } from "./dock";
 import { MapDock } from "./MapDock";
+import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
 import { MapStatusPill } from "./MapStatusPill";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
@@ -51,7 +58,7 @@ function Filters({
       <BandFilters
         bands={list.bands}
         onBandsChange={list.setBands}
-        className="-mx-4 px-4 pb-3"
+        className="-mx-4 px-4"
       />
     );
   }
@@ -65,7 +72,7 @@ function Filters({
       onKindsChange={list.setKinds}
       onMineChange={list.setMine}
       listName={list.listName}
-      className={variant === "phone" ? "-mx-4 px-4 pb-3" : "-mx-6 px-6 pb-4"}
+      className={variant === "phone" ? "-mx-4 px-4" : "-mx-6 px-6 pb-4"}
     />
   );
 }
@@ -147,7 +154,14 @@ function SearchRow({
  * list, its name, who sees it and how many places, as one card over the
  * map. Loading, the name is a skeleton line (`list-map-loading`).
  */
-export function MapListBar({ bar }: { bar: NonNullable<MapList["bar"]> }) {
+export function MapListBar({
+  bar,
+  options,
+}: {
+  bar: NonNullable<MapList["bar"]>;
+  /** F-67: the bar's ⋯, Map options (Map board `list-map`). */
+  options?: ReactNode;
+}) {
   return (
     <header
       data-slot="map-list-bar"
@@ -170,6 +184,7 @@ export function MapListBar({ bar }: { bar: NonNullable<MapList["bar"]> }) {
           <span className="t-cap truncate text-ink-2">{bar.meta}</span>
         )}
       </div>
+      {options}
     </header>
   );
 }
@@ -214,7 +229,7 @@ function useDockDetent(
   detent: DockDetent,
   onDetentChange: (detent: DockDetent) => void,
 ): [DockDetent, (detent: DockDetent) => void] {
-  const [shown, setShown] = useState<DockDetent>("peek");
+  const [shown, setShown] = useState<DockDetent>(DOCK_START);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -230,6 +245,44 @@ function useDockDetent(
       onDetentChange(next);
     },
   ];
+}
+
+/** Where the dock starts (N-17, PLC-12, F-72): down at peek. */
+export const DOCK_START: DockDetent = "peek";
+
+/**
+ * F-66 (Map board `list-map-empty`): a list's map whose list holds nothing
+ * once it has loaded. Its dock stands at rest holding the empty frame.
+ */
+export function isEmptyListMap(list: MapList): boolean {
+  return (
+    list.bar !== null &&
+    list.bar.count === 0 &&
+    !list.loading &&
+    !list.failed &&
+    list.query === ""
+  );
+}
+
+/** The empty list's frame: the pin, the line, a solid Add a place. */
+function EmptyListFrame({ listId }: { listId: string }) {
+  return (
+    <div data-slot="map-list-empty" className="pt-4 pb-2">
+      <EmptyState
+        illustration={
+          <span className="flex size-24 items-center justify-center rounded-full bg-raised text-glyph [&_svg]:size-12">
+            <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+          </span>
+        }
+        title="No places on this list yet"
+        action={
+          <Button asChild>
+            <Link href={listAddHref(listId)}>Add a place</Link>
+          </Button>
+        }
+      />
+    </div>
+  );
 }
 
 /** The phone's dock over the map (Map board). */
@@ -256,13 +309,31 @@ export function MapPlacesDock({
     if (!searching) setOnMap(false);
   }, [searching]);
 
+  const emptyList = isEmptyListMap(list);
+  // F-66: an empty list's dock stands at rest, the frame in full view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it turns empty
+  useEffect(() => {
+    if (emptyList) setDetent("rest");
+  }, [emptyList]);
+
   const firstLoad =
     list.loading && !searching && list.places.length === 0 && !list.failed;
   const status = list.failed ? "failed" : firstLoad ? "loading" : null;
   const top =
     list.bar !== null || status !== null ? (
       <>
-        {list.bar !== null && <MapListBar bar={list.bar} />}
+        {list.bar !== null && (
+          <MapListBar
+            bar={list.bar}
+            options={
+              <MapOptions
+                theme={props.theme}
+                onThemeChange={props.onThemeChange}
+                onAddPlace={props.onAddPlace}
+              />
+            }
+          />
+        )}
         {status !== null && (
           <div className="flex justify-center">
             <MapStatusPill status={status} onRetry={list.retry} />
@@ -273,7 +344,9 @@ export function MapPlacesDock({
 
   const listMap = list.bar !== null;
   const head =
-    searching && onMap ? (
+    emptyList && list.bar !== null ? (
+      <EmptyListFrame listId={list.bar.id} />
+    ) : searching && onMap ? (
       <CountHead
         title="Places"
         count={list.places.length}
@@ -297,7 +370,12 @@ export function MapPlacesDock({
         <Filters {...props} variant="phone" />
       </div>
     ) : (
-      <SearchRow {...props} variant="phone" />
+      // The kind chips ride in the head with the search, so peek shows them
+      // (Map board `places`, F-72).
+      <div className="flex flex-col gap-2">
+        <SearchRow {...props} variant="phone" />
+        {!searching && <Filters {...props} variant="phone" />}
+      </div>
     );
 
   return (
@@ -310,8 +388,7 @@ export function MapPlacesDock({
       top={top}
       head={head}
     >
-      {!searching && !listMap && <Filters {...props} variant="phone" />}
-      {!(listMap && !searching && detent === "peek") && (
+      {!emptyList && !(listMap && !searching && detent === "peek") && (
         <Rows
           {...props}
           onShowOnMap={() => {

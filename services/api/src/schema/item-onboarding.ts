@@ -23,6 +23,7 @@ import type {
   ResolveOnboardingResultDto,
   SaveDraftFields,
   SaveDraftInput as SaveDraftInputType,
+  ToFinishMenuMatchDto,
   ToFinishReason,
 } from "@cellar-assistant/contracts";
 import {
@@ -818,7 +819,8 @@ builder.queryField("toFinish", (t) =>
       "MC-tofinish: what blocks landing — your saved drafts and your " +
       "un-retried failed label reads, newest first, each with its " +
       "`toFinishReason`. One cellar's, or all of yours without `cellarId`. " +
-      "Empty when signed out. `totalCount` is `toFinishCount`.",
+      "Empty when signed out. Pending menu matches are " +
+      "`toFinishMenuMatches` (L73).",
     errors: {},
     args: {
       ...t.arg.connectionArgs(),
@@ -831,6 +833,64 @@ builder.queryField("toFinish", (t) =>
           toPageArgs(args),
         ),
       ),
+  }),
+);
+
+const ToFinishMenuMatchType = builder
+  .objectRef<ToFinishMenuMatchDto>("ToFinishMenuMatch")
+  .implement({
+    description:
+      "L73: one of your menu scans with match suggestions still to confirm " +
+      "(neither accepted nor rejected). To finish lists it beside your drafts.",
+    fields: (t) => ({
+      menuScanId: t.exposeID("menuScanId", {
+        description: "The scan whose matches wait; its page confirms them.",
+      }),
+      placeId: t.exposeID("placeId", {
+        nullable: true,
+        description: "The scan's place, when it has one you can see.",
+      }),
+      placeName: t.exposeString("placeName", {
+        nullable: true,
+        description: "That place's name.",
+      }),
+      count: t.exposeInt("count", {
+        description: "Pending suggestions on the scan, at least 1.",
+      }),
+      latestAt: t.expose("latestAt", {
+        type: "DateTime",
+        description: "When the newest of them was suggested: the row's day.",
+      }),
+    }),
+  });
+
+const ToFinishMenuMatchConnection = builder.connectionObject(
+  { type: ToFinishMenuMatchType, name: "ToFinishMenuMatchConnection" },
+  { name: "ToFinishMenuMatchEdge" },
+);
+
+builder.queryField("toFinishMenuMatches", (t) =>
+  t.field({
+    type: ToFinishMenuMatchConnection,
+    description:
+      "L73: your own menu scans with pending match suggestions, newest " +
+      "first, one per scan. `toFinishCount` (without `cellarId`) counts " +
+      "them beside `toFinish`'s rows. Empty when signed out.",
+    errors: {},
+    args: { ...t.arg.connectionArgs() },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      const rows =
+        viewerId === null
+          ? []
+          : await context
+              .actor(
+                DraftsCollectionActorDescriptor,
+                viewerCollectionActorId(viewerId),
+              )
+              .toFinishMenuMatches();
+      return connectionFromPage(offsetPage(rows, toPageArgs(args)));
+    },
   }),
 );
 
@@ -886,8 +946,9 @@ const toFinishCount = async (
 builder.queryField("toFinishCount", (t) =>
   t.int({
     description:
-      "MC-tofinish: how many rows `toFinish` lists — on one cellar, or in " +
-      "all of yours without `cellarId`. To finish rows only: bottles to " +
+      "MC-tofinish: how many rows To finish lists — `toFinish`'s on one " +
+      "cellar, or all of yours plus one per `toFinishMenuMatches` scan " +
+      "without `cellarId` (L73). To finish rows only: bottles to " +
       "check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when " +
       "signed out, and for a `cellarId` that is not a UUID (`toFinish` " +
       "reports that one).",

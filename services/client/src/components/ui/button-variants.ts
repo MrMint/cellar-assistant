@@ -10,7 +10,11 @@
  *   `secondary` are both the kit's secondary, a 1 px edge-2 outline in ink
  *   (3:1, A11Y-1; ink-3 on raised, by globals.css);
  *   `quiet` is act-ink text (doing), `quiet-muted` ink-2 text ("Finish
- *   later", "Not this", unlink); `ghost` stays a plain surface hover;
+ *   later", "Not this", unlink); `quiet-outline` is the act-ink text action
+ *   with the secondary's 1 px edge-2 outline (3:1 in both themes): where a
+ *   board draws a bare teal text action (`.tbtn`: "Clear", "Jump to a
+ *   letter", "Undo"), the app draws this (FR-1, owner rule: every control
+ *   keeps a 3:1 fill or outline); `ghost` stays a plain surface hover;
  * - press .97 over `--ca-dur-micro`, transform and colour only; disabled is
  *   the same control at 40 %;
  * - `destructive` is danger text + outline, with its trash glyph beside the
@@ -41,6 +45,8 @@ export const buttonVariants = cva(
           "text-act-ink active:scale-100 active:opacity-60 [@media(hover:hover)]:hover:bg-raised",
         "quiet-muted":
           "text-ink-2 active:scale-100 active:opacity-60 [@media(hover:hover)]:hover:bg-raised",
+        "quiet-outline":
+          "border border-edge-2 bg-transparent text-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
         link: "text-act-ink underline-offset-4 hover:underline",
       },
       size: {
@@ -58,7 +64,7 @@ export const buttonVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["quiet", "quiet-muted"],
+        variant: ["quiet", "quiet-muted", "quiet-outline"],
         size: "default",
         class: "px-2.5 has-[>svg]:px-2.5",
       },

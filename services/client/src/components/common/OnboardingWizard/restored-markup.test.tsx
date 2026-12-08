@@ -1,7 +1,7 @@
 /**
  * Render tests for the onboarding flow: the snap-once capture (X05, N21) and
- * the restored pieces it kept — `common/QuickAddCard.tsx` and the old
- * `{T}Form.tsx` in create mode (`82450ad1`).
+ * the restored piece it kept — the old `{T}Form.tsx` in create mode
+ * (`82450ad1`).
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -25,10 +25,7 @@ mock.module("next/navigation", () => ({
 const { ItemOnboarding } = await import("./ItemOnboarding");
 const { OnboardingItemForm } = await import("./OnboardingItemForm");
 const { emptyDefaults } = await import("./adapter");
-const { QuickAddCard } = await import("../QuickAddCard");
-const { formDefaultsFromOnboarding, quickAddDefaultsFrom } = await import(
-  "./adapter"
-);
+const { formDefaultsFromOnboarding } = await import("./adapter");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -108,46 +105,6 @@ const wine = formDefaultsFromOnboarding("WINE", {
   wine: { vintage: "2015-01-01", style: "RED", region: "Margaux" },
 });
 
-describe("QuickAddCard", () => {
-  test("name, summary and the two buttons; no countdown (B-223)", () => {
-    const html = text(
-      render(
-        <QuickAddCard
-          defaults={quickAddDefaultsFrom("WINE", wine)}
-          itemType="WINE"
-          confidence={0.93}
-          onConfirm={async () => undefined}
-          onEdit={noop}
-        />,
-      ),
-    );
-    assert.match(html, /Château Margaux/);
-    assert.match(html, /2015 · RED · Margaux · France/);
-    assert.doesNotMatch(html, /Adding in|% match/);
-    assert.match(html, /Not this/);
-    assert.match(html, /\+1 bottle/);
-  });
-});
-
-describe("QuickAddCard with a known item's summary", () => {
-  test("the summary given replaces the one built from the read", () => {
-    const html = text(
-      render(
-        <QuickAddCard
-          defaults={quickAddDefaultsFrom("WINE", wine)}
-          itemType="WINE"
-          confidence={0.93}
-          summary="2015 · Cabernet Sauvignon"
-          onConfirm={async () => undefined}
-          onEdit={noop}
-        />,
-      ),
-    );
-    assert.match(html, /2015 · Cabernet Sauvignon/);
-    assert.doesNotMatch(html, /RED/);
-  });
-});
-
 describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
   const labels = (html: string) =>
     [...html.matchAll(/<label[^>]*>([^<]*)/g)].map((match) => match[1]);
@@ -194,6 +151,26 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     assert.ok(marks.length >= 2, `open floor fields marked (${marks.length})`);
     assert.match(text(html), new RegExp(`${marks.length} left to check`));
     assert.doesNotMatch(text(html), /Read from label/);
+  });
+
+  test("F-32 (W1-10): 'Add a bottle', and the footer sticks to the scroller's foot", () => {
+    const html = render(
+      <OnboardingItemForm
+        type="WINE"
+        itemOnboardingId="o"
+        defaultValues={wine}
+        onCreated={noop}
+        cellarId="c1"
+      />,
+    );
+    assert.match(text(html), /Add a bottle/);
+    assert.doesNotMatch(text(html), /Add bottle/);
+    const footer = html.match(/<div[^>]*data-slot="draft-footer"[^>]*>/)?.[0];
+    assert.ok(footer !== undefined, "the footer renders");
+    // The main scroller is p-4: a sticky bottom-0 box keeps clear of that
+    // padding, so a field showed under the footer.
+    assert.match(footer, /\bsticky\b/);
+    assert.match(footer, /-bottom-4/);
   });
 
   test("a scanned code pre-fills the Barcode field as printed", () => {
