@@ -86,7 +86,7 @@ const TABS = [
     from: "/cellars",
     tab: "Home",
     path: "/",
-    content: 'a[aria-label="Search bottles, places and recipes"]',
+    content: 'a[aria-label="Search items, places, lists"]',
   },
 ] as const;
 

@@ -220,7 +220,7 @@ test.afterAll(async () => {
 
 const HOME_URL = /^https?:\/\/[^/]+\/(?:[?#].*)?$/;
 const searchField = (page: Page) =>
-  page.getByRole("link", { name: "Search bottles, places and recipes" });
+  page.getByRole("link", { name: "Search items, places, lists" });
 
 test("/ is Home: one h1, and its search field opens the search sheet and comes back", async ({
   page,

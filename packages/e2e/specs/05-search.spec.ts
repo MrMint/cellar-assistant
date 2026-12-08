@@ -179,13 +179,13 @@ test("Home's collection line counts only cellars you own or co-own (G36)", async
     const total = Object.values(
       after.itemCounts as Record<string, number>,
     ).reduce((a, b) => a + b, 0);
-    // Home's line is the bottle count alone now (`home/landing.ts`); the
-    // cellar count it once carried is asserted through the API above, and a
-    // new person's Home draws no count at all.
+    // Home's line is the item count alone now (`home/landing.ts`, HOM-7);
+    // the cellar count it once carried is asserted through the API above,
+    // and a new person's Home reads "No items yet", never 0.
     if (total === 0) {
-      await expect(primary.getByText(/^[\d,]+ bottles?$/)).toHaveCount(0);
+      await expect(primary.getByText(/^[\d,]+ items?$/)).toHaveCount(0);
     } else {
-      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "bottle" : "bottles"}`;
+      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
       await expect(
         primary.getByText(line, { exact: true }).first(),
       ).toBeVisible();
@@ -585,7 +585,7 @@ test("the search sheet and Home draw their box and field once the app runs (L1)"
   await expect(primary).toHaveURL(/\/search\?q=gin/);
   await primary.goto("/");
   await expect(
-    primary.getByRole("link", { name: "Search bottles, places and recipes" }),
+    primary.getByRole("link", { name: "Search items, places, lists" }),
   ).toBeVisible();
   expect(noise.pageErrors, "the search page or Home threw").toEqual([]);
 });
@@ -599,7 +599,7 @@ test("Back from the search sheet returns to the page you came from (leftovers 9,
   await primary.setViewportSize({ width: 390, height: 844 });
   await primary.goto("/");
   await primary
-    .getByRole("link", { name: "Search bottles, places and recipes" })
+    .getByRole("link", { name: "Search items, places, lists" })
     .click();
   await expect(primary).toHaveURL(/\/search/);
   await expect(
