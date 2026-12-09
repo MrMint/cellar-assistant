@@ -119,7 +119,6 @@ const press = async (key: string) => {
       {
         navigate: () => {},
         openKeys: () => {},
-        openMore: () => {},
         focusSearch: () => true,
       },
       { armed: false },

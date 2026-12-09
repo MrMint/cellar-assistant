@@ -53,6 +53,10 @@ import type { Ctx } from "./ctx.ts";
 import type { ItemRef, ItemType } from "./items.ts";
 import type {
   MapInViewInput,
+  MapPlaceRank,
+  MapRanksInput,
+  MapTownPoint,
+  MapTownsInput,
   PlacesTileArgs,
   PlacesTileDto,
 } from "./map-tiles.ts";
@@ -177,6 +181,17 @@ export type MapActorInterface = {
     input: MapInViewInput,
     page: PageArgs,
   ): Promise<MapInViewPage>;
+  /**
+   * H5-90 / F-148: the viewer's rank for each place asked, on the pins' rule
+   * (the same `ranksSql`), with no cap on list count or list length.
+   */
+  ranks(ctx: Ctx, input: MapRanksInput): Promise<readonly MapPlaceRank[]>;
+  /**
+   * H5-156 / F-144: the places on the viewer's chosen lists, wherever they
+   * are, with their towns (the map's town chips). At most
+   * `MAP_TOWN_POINTS_CAP` rows; no lists reads nothing.
+   */
+  towns(ctx: Ctx, input: MapTownsInput): Promise<readonly MapTownPoint[]>;
 };
 
 /** `inView`'s page: `total` is always counted (the drawer shows it). */
@@ -190,6 +205,8 @@ export const MapActorDescriptor: ActorDescriptor<MapActorInterface> = {
     all: {},
     tile: {},
     inView: {},
+    ranks: {},
+    towns: {},
   },
 };
 

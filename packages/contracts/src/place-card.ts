@@ -37,6 +37,10 @@ export type PlaceCardDto = {
   readonly rating: number | null;
   readonly ratingCount: number;
   readonly isFavorite: boolean;
+  /** The viewer has been here (their own interaction row's `is_visited`). */
+  readonly isVisited: boolean;
+  /** The place is on the viewer's Want to try (their row's `want_to_visit`). */
+  readonly wantToTry: boolean;
   /** The band on `fromListId` when honoured, else the best across the viewer's place lists. */
   readonly myBand: number | null;
   readonly yourRank: PlaceCardRank | null;

@@ -135,6 +135,17 @@ export interface DefaultValuesResult {
    * in the session `itemOnboardingId` names. Absent: the picked kind stands.
    */
   itemType?: ApiItemType;
+  /**
+   * MC-whichone: how many catalogue look-alikes the session holds
+   * (`ItemOnboarding.candidates`). Two or more is `Which one?`; the sheet
+   * itself reads the list, by the server's order, with no threshold here.
+   */
+  candidateCount?: number;
+  /**
+   * The read found words on a label but named no kind of drink
+   * (`detectedItemType` null): `What is it?` (ADD-43).
+   */
+  unknownKind?: boolean;
 }
 
 export type UploadItemImageInput = {

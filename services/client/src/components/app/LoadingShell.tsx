@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { StalledLoad } from "@/components/shell/ShellMessage";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,6 +15,11 @@ import { cn } from "@/lib/utils";
  * - **Blocks** (`ShellBlocks`) — grey placeholders where the data will land,
  *   shaped like it. They wait `--ca-skeleton-delay` (120 ms) and then fade
  *   in, so a route that answers quickly never flashes them.
+ *
+ * The wait is bounded (STATES-9): offline at once, or after
+ * `LOAD_STALL_MS` online, the placeholders give way to the shared failure
+ * frame, "Couldn't load <label>" with "Try again" (`StalledLoad`), so a hung
+ * API or a dropped connection never leaves a skeleton up for good.
  *
  * Screen readers get one status line, "Loading <what>…", the chrome as
  * ordinary content, and nothing of the placeholders. `data-loading-shell` marks the shell for tests and for the
@@ -43,13 +49,19 @@ export function LoadingShell({
     <div
       data-loading-shell=""
       aria-busy="true"
-      className={cn("touch-none-select", className)}
+      className={cn(
+        "touch-none-select",
+        // Once the wait has failed, the frame replaces the placeholders.
+        "[&:has([data-load-stalled])_[data-slot=shell-blocks]]:hidden",
+        className,
+      )}
       {...props}
     >
       <p role="status" className="sr-only">
         {announce ?? `Loading ${label}…`}
       </p>
       {children}
+      <StalledLoad what={label} />
     </div>
   );
 }

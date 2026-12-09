@@ -8,7 +8,7 @@ import {
 } from "../../fixtures/data.ts";
 import { backdateOpened, deleteCellarWithContents } from "../../fixtures/db.ts";
 import { bottomNav, expect, test } from "../../fixtures/mobile.ts";
-import { Gql, settleNetwork } from "../../fixtures/test.ts";
+import { Gql, settleNetwork, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * X10 · Home "Today" at 390x844, on touch.
@@ -182,7 +182,7 @@ test.beforeAll(async () => {
       `mutation T($input: CreateTierListInput!) {
          createTierList(input: $input) { __typename ... on TierList { id } }
        }`,
-      { input: { name: secretList, privacy: "PRIVATE" } },
+      { input: { name: secretList, privacy: "PRIVATE", listType: "tea" } },
     );
     secretListId = list.createTierList.id;
     await api2.query(
@@ -220,7 +220,7 @@ test.afterAll(async () => {
 
 const HOME_URL = /^https?:\/\/[^/]+\/(?:[?#].*)?$/;
 const searchField = (page: Page) =>
-  page.getByRole("link", { name: "Search bottles, places and recipes" });
+  page.getByRole("link", { name: "Search items, places, lists" });
 
 test("/ is Home: one h1, and its search field opens the search sheet and comes back", async ({
   page,
@@ -262,7 +262,8 @@ test("Open: past its best leads the rail, the fresh bottle shows its level, no P
   page,
 }) => {
   await page.goto("/");
-  const tiles = page.locator('[data-slot="open-bottle"]');
+  // B25: a streamed segment's hidden twin can match for a moment.
+  const tiles = visibleOnly(page.locator('[data-slot="open-bottle"]'));
   const stale = tiles.filter({ hasText: names.stale });
   const fresh = tiles.filter({ hasText: names.fresh });
   await expect(fresh).toBeVisible({ timeout: 20_000 });
@@ -279,40 +280,29 @@ test("Open: past its best leads the rail, the fresh bottle shows its level, no P
   await expect(fresh.getByRole("button", { name: /^Pour/ })).toHaveCount(0);
 });
 
-test("Drink soon: a sealed bottle whose own date is close, with Open and Undo (L02)", async ({
+test("Drink soon lives on Cellars: a sealed bottle whose own date is close links to the bottle (L02)", async ({
   page,
 }) => {
+  // Drink soon left Home (W1-1, fix-home #886) for the Cellars index's
+  // panel and its See all page, where each row is a link to the bottle and
+  // takes no action (RA-17 (8)).
   await page.goto("/");
-  const section = page.getByRole("region", { name: "Drink soon" });
-  const sealed = section
-    .locator('[data-kind="drink-soon-sealed"]')
-    .filter({ hasText: names.sealed });
-  // Drink soon shows four rows; other runs' sealed teas may fill them.
-  const more = section.getByRole("button", {
-    name: /^Show \d+ more$|^Show more/,
-  });
-  await expect(section).toBeVisible({ timeout: 20_000 });
-  if (!(await sealed.isVisible()) && (await more.count()) > 0) {
-    await more.first().click();
-  }
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Drink soon" })).toHaveCount(0);
+
+  await page.goto("/cellars/drink-soon");
+  const rows = page.locator('[data-kind="drink-soon"]');
+  const sealed = rows.filter({ hasText: names.sealed });
   await expect(sealed).toBeVisible({ timeout: 20_000 });
   await expect(sealed).toContainText(
     `Sealed · your date: drink by ${inAMonth.label}`,
   );
-  // Sealed only: the opened teas are on the Open rail, not here.
-  await expect(section).not.toContainText(names.stale);
-  await expect(section).not.toContainText(names.fresh);
-
-  const open = sealed.getByRole("button", { name: `Open ${names.sealed}` });
-  const box = await open.boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-  expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-  await open.tap();
-  await expect(sealed).toHaveCount(0);
-  await expect(page.getByText(`${names.sealed} opened`)).toBeVisible();
-  // Undo puts it back to sealed.
-  await page.getByRole("button", { name: "Undo" }).tap();
-  await expect(sealed).toBeVisible();
+  // Sealed only: the opened teas are on Home's Open rail, not here.
+  await expect(rows.filter({ hasText: names.stale })).toHaveCount(0);
+  await expect(rows.filter({ hasText: names.fresh })).toHaveCount(0);
+  await expect(sealed.getByRole("button")).toHaveCount(0);
+  await sealed.getByRole("link").tap();
+  await expect(page).toHaveURL(/\/cellars\/[^/]+\//);
 });
 
 test("Friends: a friend's rating reads as a sentence; their PRIVATE list never shows", async ({

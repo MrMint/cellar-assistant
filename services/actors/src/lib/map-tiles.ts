@@ -29,15 +29,27 @@
  * estimate (`scale_factor`), so a bubble's number is not the number of places
  * behind it (DSB-14's "counts that match clusters"). Here a tile at
  * `CLUSTER_MAX_ZOOM` or below is cut into an 8 × 8 grid; a cell holding two or
- * more shared places is one cluster whose `count` is exactly how many it
- * holds, and a cell holding one draws that place. Every place belongs to one
- * tile and one cell, so the counts add up across tiles too. The viewer's own
- * places under review are never folded into a cluster.
+ * more places is one cluster whose `count` is exactly how many it holds, and
+ * a cell holding one draws that place. Every place belongs to one tile and
+ * one cell, so the counts add up across tiles too. The viewer's own places
+ * under review cluster like any other (F-210): drawn apart from the grid,
+ * they sat on the discs and hid their counts.
+ *
+ * Marks don't overlap (F-207): a disc sits at its places' mean but held a
+ * disc's radius inside its cell, so two discs never touch, and a cell's lone
+ * place that a disc would cover is counted in the nearest such disc instead
+ * of drawn as a pin. That disc may be in the next tile, so a clustered tile
+ * reads a two-cell ring around itself and both tiles reach the same answer.
+ * Each place is still drawn exactly once, as a pin or in one disc's count;
+ * a tile's marks can then count a place just over its edge, while "In view"
+ * counts each place in the box it stands in.
  */
 import type {
   Ctx,
   MapBounds,
   MapPlace,
+  MapPlaceRank,
+  MapTownPoint,
   PlaceReviewStatus,
   VisitStatusFilter,
 } from "@cellar-assistant/contracts";
@@ -70,6 +82,15 @@ type Box = {
   readonly ymax: SQL;
 };
 
+/** No spatial bound: every place the filters keep, wherever it is (towns). */
+const WORLD: Box = {
+  srid: 4326,
+  xmin: sql`-180::float8`,
+  ymin: sql`-90::float8`,
+  xmax: sql`180::float8`,
+  ymax: sql`90::float8`,
+};
+
 const quote = (value: string): string =>
   `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
@@ -98,7 +119,14 @@ const pointsSql = (
   // The 4326 envelope the gist index on `places.location` can use. For a
   // 3857 box it is the transformed tile, which holds every point the exact
   // test below keeps.
-  const envelope = sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
+  // `WORLD` has no spatial test at all: a whole-world envelope as geography
+  // is degenerate (its two edges meet on the antimeridian) and matches nothing.
+  const world = box === WORLD;
+  const envelope = world
+    ? sql`true`
+    : sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
+  const near = (column: SQL) =>
+    world ? sql`true` : sql`${column} && ${envelope}`;
 
   const own =
     viewerId === null
@@ -115,14 +143,16 @@ const pointsSql = (
           and p.review_status <> 'approved'
           and p.is_active = true
           and p.location is not null
-          and p.location && ${envelope}`;
+          and ${near(sql`p.location`)}`;
 
-  const where: SQL[] = [
-    sql`src.x >= ${box.xmin}`,
-    sql`src.x < ${box.xmax}`,
-    sql`src.y >= ${box.ymin}`,
-    sql`src.y < ${box.ymax}`,
-  ];
+  const where: SQL[] = world
+    ? [sql`true`]
+    : [
+        sql`src.x >= ${box.xmin}`,
+        sql`src.x < ${box.xmax}`,
+        sql`src.y >= ${box.ymin}`,
+        sql`src.y < ${box.ymax}`,
+      ];
   if (filters.categories.length > 0) {
     const cats = textArray(filters.categories);
     where.push(sql`(src.kind = any(${cats}) or src.categories && ${cats})`);
@@ -164,7 +194,7 @@ const pointsSql = (
                mp.rating, mp.rating_count, mp.created_by,
                'approved'::text as review_status, false as unshared
         from public.map_points mp
-        where mp.location && ${envelope}
+        where ${near(sql`mp.location`)}
         ${own}
       ) s
     ) src
@@ -184,6 +214,111 @@ const bandSql = (viewerId: string | null, placeId: SQL): SQL =>
           and tl.created_by_id = ${viewerId}::uuid
       )`;
 
+/**
+ * The list a tile's rank is read from when the request names one: a filter of
+ * exactly one tier list stands for the list the viewer came from (O-2). It is
+ * honoured only when it is the viewer's own place list (see {@link ranksSql}).
+ */
+const fromListOf = (filter: TierListFilter): string | null =>
+  filter.kind === "filter" && filter.ids.length === 1
+    ? (filter.ids[0] ?? null)
+    : null;
+
+/**
+ * One row per place in `pts` that sits on one of the viewer's own place lists:
+ * `place_id`, `rank` (1-based, band desc then position, as the list page
+ * orders it) and `band`, both on the list O-2 / L32 picks: `fromListId` when
+ * it is one of those lists, else the biggest, then the most recently updated
+ * (place-card.ts's rule). Without `fromListId`, `band` is the best band across
+ * every list (the map's rule, `bandSql`). Nobody else's list is read, so a
+ * rank is only ever the viewer's own.
+ */
+const ranksSql = (viewerId: string | null, fromListId: string | null): SQL => {
+  if (viewerId === null) {
+    return sql`(select null::uuid as place_id, null::int as rank, null::int as band where false)`;
+  }
+  const from = fromListId === null ? sql`null::uuid` : sql`${fromListId}::uuid`;
+  return sql`(
+    select picked.place_id, picked.rank,
+           case when picked.is_from then picked.band else picked.best_band end as band,
+           picked.list_id, picked.size
+    from (
+      select r.place_id, r.rank, r.band, r.list_id, vl.size,
+             coalesce(r.list_id = ${from}, false) as is_from,
+             max(r.band) over (partition by r.place_id)::int as best_band,
+             row_number() over (
+               partition by r.place_id
+               order by coalesce(r.list_id = ${from}, false) desc, vl.size desc,
+                        vl.updated_at desc nulls last, vl.id asc, r.rank asc
+             ) as pick
+      from (
+        select tl.id, tl.updated_at,
+               (select count(*)::int from public.tier_list_items c
+                where c.tier_list_id = tl.id) as size
+        from public.tier_lists tl
+        where tl.created_by_id = ${viewerId}::uuid
+          and tl.list_type = 'place'
+      ) vl
+      join (
+        select tli.tier_list_id as list_id, tli.place_id, tli.band::int as band,
+               row_number() over (
+                 partition by tli.tier_list_id
+                 order by tli.band desc, tli.position asc, tli.id asc
+               )::int as rank
+        from public.tier_list_items tli
+        where tli.tier_list_id in (
+          select own.id from public.tier_lists own
+          where own.created_by_id = ${viewerId}::uuid and own.list_type = 'place'
+        )
+      ) r on r.list_id = vl.id
+      where r.place_id in (select id from pts)
+    ) picked
+    where picked.pick = 1
+  )`;
+};
+
+/**
+ * H5-90 / F-148: the viewer's rank for each of `placeIds`, read through
+ * {@link ranksSql} (the pins' own rule, so a row and its pin agree) with the
+ * list named. No cap on how many lists or entries: only the ids asked are
+ * ranked. A place on none of the viewer's lists has no row; a `fromListId`
+ * that is not the viewer's own changes nothing.
+ */
+export const placeRanksFor = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  placeIds: readonly string[],
+  fromListId: string | null,
+): Promise<readonly MapPlaceRank[]> => {
+  if (ctx.viewerId === null || placeIds.length === 0) return [];
+  const ids = sql.join(
+    placeIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const { rows } = await db.execute<{
+    place_id: string;
+    rank: number;
+    band: number;
+    list_id: string;
+    list_name: string;
+    size: number;
+  }>(sql`
+    with pts as (select unnest(array[${ids}]) as id)
+    select rk.place_id, rk.rank, rk.band, rk.list_id, tl.name as list_name, rk.size
+    from ${ranksSql(ctx.viewerId, fromListId)} rk
+    join public.tier_lists tl on tl.id = rk.list_id
+    order by rk.place_id
+  `);
+  return rows.map((row) => ({
+    placeId: row.place_id,
+    rank: Number(row.rank),
+    band: Number(row.band),
+    listId: row.list_id,
+    listName: row.list_name,
+    of: Number(row.size),
+  }));
+};
+
 /** `map_points.photo_id`'s rule, for a place that may be the viewer's own. */
 const photoSql = (placeId: SQL): SQL => sql`(
   select pgp.storage_file_id
@@ -197,10 +332,46 @@ const photoSql = (placeId: SQL): SQL => sql`(
 /* Tiles                                                                       */
 /* -------------------------------------------------------------------------- */
 
+/*
+ * Marks never overlap at a clustered zoom (F-207, H5-188). The sizes are the
+ * client's (`pin-draw.ts` PIN_SIZE), in CSS px on a tile MapLibre draws
+ * `TILE_PX` across.
+ */
+const TILE_PX = 512;
+/** A cluster cell's side on screen: 64 px. */
+const CELL_PX = (TILE_PX * CLUSTER_CELL) / TILE_EXTENT;
+/** Half a cluster disc (PIN_SIZE.cluster 34). */
+const DISC_RADIUS_PX = 17;
+/**
+ * How far a place's pin reaches from its coordinate: a photo pin's 22 px
+ * radius plus the rank chip's 12 px foot under it, the largest pin drawn.
+ */
+const PIN_REACH_PX = 34;
+/**
+ * A disc's centre stays this far inside its cell, so the discs of two
+ * neighbouring cells are at least twice this apart and never touch.
+ */
+const DISC_MARGIN_PX = DISC_RADIUS_PX + 1;
+/** A lone place nearer a disc's centre than this joins that disc. */
+const ABSORB_PX = DISC_RADIUS_PX + PIN_REACH_PX;
+/**
+ * How many cells around itself a clustered tile reads. A disc reaches only
+ * its eight neighbouring cells (ABSORB_PX < CELL_PX + DISC_MARGIN_PX), and a
+ * place one cell out may be nearer a disc two cells out, so two cells give
+ * both tiles the same answer for a place on their shared edge.
+ */
+const RING_CELLS = 2;
+
 export type TileAddress = {
   readonly z: number;
   readonly x: number;
   readonly y: number;
+  /**
+   * The list the map was opened from (`/map?list=`, H5-24 / FR-16): the
+   * pins' rank and band read on it, else on a one-list filter's list.
+   * Honoured only when it is the viewer's own place list (`ranksSql`).
+   */
+  readonly fromListId?: string | null;
 };
 
 /** One tile as MVT bytes (empty when it holds nothing). */
@@ -212,50 +383,124 @@ export const placesTile = async (
 ): Promise<Buffer> => {
   const { z, x, y } = tile;
   const env = sql`ST_TileEnvelope(${z}::int, ${x}::int, ${y}::int)`;
+  const clusters = z <= CLUSTER_MAX_ZOOM;
+  const cells = TILE_EXTENT / CLUSTER_CELL;
+  // A cell's side and a screen pixel, in EPSG:3857 metres at this zoom.
+  const cell = sql`((ST_XMax(${env}) - ST_XMin(${env})) / ${cells})`;
+  const px = sql`(${cell} / ${CELL_PX})`;
+  // A clustered tile reads a ring of cells around itself (RING_CELLS).
+  const ring = clusters ? sql`(${cell} * ${RING_CELLS})` : sql`0`;
   const box: Box = {
     srid: 3857,
-    xmin: sql`ST_XMin(${env})`,
-    ymin: sql`ST_YMin(${env})`,
-    xmax: sql`ST_XMax(${env})`,
-    ymax: sql`ST_YMax(${env})`,
+    xmin: sql`(ST_XMin(${env}) - ${ring})`,
+    ymin: sql`(ST_YMin(${env}) - ${ring})`,
+    xmax: sql`(ST_XMax(${env}) + ${ring})`,
+    ymax: sql`(ST_YMax(${env}) + ${ring})`,
   };
   const points = pointsSql(ctx.viewerId, box, filters);
   if (points === null) return Buffer.alloc(0);
 
   const viewer = ctx.viewerId;
-  const clusters = z <= CLUSTER_MAX_ZOOM;
-  const cells = TILE_EXTENT / CLUSTER_CELL;
-  // Tile-local cell, 0..cells-1 on each axis, y counted from the north.
-  const cellX = sql`least(${cells - 1}, floor((pts.x - ST_XMin(${env})) / (ST_XMax(${env}) - ST_XMin(${env})) * ${cells}))::int`;
-  const cellY = sql`least(${cells - 1}, floor((ST_YMax(${env}) - pts.y) / (ST_YMax(${env}) - ST_YMin(${env})) * ${cells}))::int`;
+  // The tile's own half-open box; the ring outside it is read, never drawn.
+  const inside = sql`(pts.x >= ST_XMin(${env}) and pts.x < ST_XMax(${env})
+    and pts.y >= ST_YMin(${env}) and pts.y < ST_YMax(${env}))`;
+  // Tile-local cell, y counted from the north: 0..cells-1 inside the tile,
+  // negative or past it in the ring. The grid is the same in every tile at
+  // this zoom, so a ring cell is the neighbour's own cell.
+  const rawX = sql`floor((pts.x - ST_XMin(${env})) / ${cell})::int`;
+  const rawY = sql`floor((ST_YMax(${env}) - pts.y) / ${cell})::int`;
+  const clampCell = (raw: SQL) =>
+    sql`case when ${inside} then least(${cells - 1}, greatest(0, ${raw})) else ${raw} end`;
   const mvtGeom = (geom: SQL) =>
     sql`ST_AsMVTGeom(${geom}, ${env}, ${TILE_EXTENT}, 0, false)`;
+  // A cell's west and north edges.
+  const westOf = (cx: SQL) => sql`(ST_XMin(${env}) + ${cx} * ${cell})`;
+  const northOf = (cy: SQL) => sql`(ST_YMax(${env}) - ${cy} * ${cell})`;
+  const margin = sql`(${DISC_MARGIN_PX} * ${px})`;
 
   const { rows } = await db.execute<{ bytes: Buffer | Uint8Array | null }>(sql`
     with pts as materialized (
       select pts.*,
-             ${clusters ? cellX : sql`0`} as cx,
-             ${clusters ? cellY : sql`0`} as cy
+             ${clusters ? clampCell(rawX) : sql`0`} as cx,
+             ${clusters ? clampCell(rawY) : sql`0`} as cy,
+             ${inside} as inside
       from ${points} pts
     ),
+    ranks as materialized (
+      select * from ${ranksSql(viewer, tile.fromListId ?? fromListOf(filters.tierListFilter))} rk
+    ),
     cell_counts as (
-      select cx, cy, count(*)::int as n,
-             ST_SetSRID(ST_MakePoint(avg(x), avg(y)), 3857) as center
+      select cx, cy, count(*)::int as n, avg(x) as ax, avg(y) as ay
       from pts
-      where not unshared
       group by cx, cy
     ),
+    -- A cell of two or more is a disc at its places' mean, held DISC_MARGIN_PX
+    -- inside the cell so neighbouring discs never touch.
+    discs as materialized (
+      select cc.cx, cc.cy,
+             least(greatest(cc.ax, ${westOf(sql`cc.cx`)} + ${margin}),
+                   ${westOf(sql`cc.cx`)} + ${cell} - ${margin}) as dx,
+             least(greatest(cc.ay, ${northOf(sql`cc.cy`)} - ${cell} + ${margin}),
+                   ${northOf(sql`cc.cy`)} - ${margin}) as dy
+      from cell_counts cc
+      where ${clusters ? sql`cc.n >= 2` : sql`false`}
+    ),
+    -- A cell's lone place that a disc would cover joins the nearest such disc
+    -- (ties to the northmost, then westmost cell, the same in every tile).
+    absorbed as (
+      select pts.id, d.cx, d.cy
+      from pts
+      join cell_counts cc on cc.cx = pts.cx and cc.cy = pts.cy and cc.n = 1
+      cross join lateral (
+        select d.cx, d.cy
+        from discs d
+        where d.cx between pts.cx - 1 and pts.cx + 1
+          and d.cy between pts.cy - 1 and pts.cy + 1
+          and (pts.x - d.dx) ^ 2 + (pts.y - d.dy) ^ 2 < (${ABSORB_PX} * ${px}) ^ 2
+        order by (pts.x - d.dx) ^ 2 + (pts.y - d.dy) ^ 2, d.cy, d.cx
+        limit 1
+      ) d
+    ),
+    -- Which disc each place is counted in, if any.
+    members as materialized (
+      select pts.id, d.cx, d.cy
+      from pts
+      join discs d on d.cx = pts.cx and d.cy = pts.cy
+      union all
+      select id, cx, cy from absorbed
+    ),
+    disc_counts as (
+      select cx, cy, count(*)::int as n from members group by cx, cy
+    ),
+    cell_best as (
+      select distinct on (m.cx, m.cy)
+             m.cx, m.cy, pts.name, rk.rank, rk.band,
+             max(rk.band) over (partition by m.cx, m.cy) as best_band
+      from members m
+      join pts on pts.id = m.id
+      left join ranks rk on rk.place_id = pts.id
+      order by m.cx, m.cy, rk.band desc nulls last, rk.rank asc nulls last,
+               pts.rating desc nulls last, pts.rating_count desc,
+               pts.name asc, pts.id asc
+    ),
     cluster_rows as (
-      select ${`${z}/${x}/${y}/`}::text || cx || '/' || cy as id, n as count,
-             ${mvtGeom(sql`center`)} as geom
-      from cell_counts
-      where ${clusters ? sql`n >= 2` : sql`false`}
+      select ${`${z}/${x}/${y}/`}::text || d.cx || '/' || d.cy as id,
+             dc.n as count,
+             cb.best_band::int as band,
+             cb.name,
+             case when cb.band is null then null else cb.rank end as rank,
+             ${mvtGeom(sql`ST_SetSRID(ST_MakePoint(d.dx, d.dy), 3857)`)} as geom
+      from discs d
+      join disc_counts dc on dc.cx = d.cx and dc.cy = d.cy
+      join cell_best cb on cb.cx = d.cx and cb.cy = d.cy
+      where d.cx between 0 and ${cells - 1} and d.cy between 0 and ${cells - 1}
     ),
     point_rows as (
       select pts.id::text as id,
              pts.name,
              pts.kind,
-             ${bandSql(viewer, sql`pts.id`)} as band,
+             rk.band as band,
+             rk.rank as rank,
              pts.rating::float8 as rating,
              pts.rating_count as "ratingCount",
              ${photoSql(sql`pts.id`)}::text as "photoId",
@@ -263,10 +508,9 @@ export const placesTile = async (
              pts.review_status as "reviewStatus",
              ${mvtGeom(sql`ST_SetSRID(ST_MakePoint(pts.x, pts.y), 3857)`)} as geom
       from pts
-      left join cell_counts cc
-        on cc.cx = pts.cx and cc.cy = pts.cy and not pts.unshared
-      where pts.unshared
-         or ${clusters ? sql`cc.n = 1` : sql`true`}
+      left join ranks rk on rk.place_id = pts.id
+      where pts.inside
+        and not exists (select 1 from members m where m.id = pts.id)
     )
     select
       coalesce((select ST_AsMVT(c, ${CLUSTERS_LAYER}, ${TILE_EXTENT}, 'geom') from cluster_rows c), ''::bytea)
@@ -362,3 +606,52 @@ export const placesInView = async (
 
 const reviewStatusOf = (value: string): PlaceReviewStatus =>
   isPlaceReviewStatus(value) ? value : "pending";
+
+/* -------------------------------------------------------------------------- */
+/* Towns                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * H5-156 / F-144: the places on the viewer's chosen lists wherever they are,
+ * each with its town (`places.locality`), for the map's town chips. Read
+ * through {@link pointsSql} over the whole world, so a place is here exactly
+ * when the map would draw it under that list filter, and only through ids
+ * already past `resolveTierListFilter`. No list filter reads nothing: the
+ * chips are about the viewer's own places, never every place on earth.
+ * At most `cap` rows, in id order. Each carries its categories so the chips'
+ * counts follow the map's kind chips.
+ */
+export const placeTownPoints = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  filters: MapPointFilters,
+  cap: number,
+): Promise<readonly MapTownPoint[]> => {
+  if (filters.tierListFilter.kind !== "filter") return [];
+  const points = pointsSql(ctx.viewerId, WORLD, filters);
+  if (points === null) return [];
+  const { rows } = await db.execute<{
+    id: string;
+    lng: number | string;
+    lat: number | string;
+    town: string | null;
+    primary_category: string | null;
+    categories: string[] | null;
+  }>(sql`
+    select pts.id, pts.x as lng, pts.y as lat,
+           nullif(trim(p.locality), '') as town,
+           p.primary_category, p.categories
+    from ${points} pts
+    join public.places p on p.id = pts.id
+    order by pts.id
+    limit ${cap}
+  `);
+  return rows.map((row) => ({
+    placeId: row.id,
+    lng: Number(row.lng),
+    lat: Number(row.lat),
+    town: row.town,
+    primaryCategory: row.primary_category,
+    categories: row.categories ?? [],
+  }));
+};

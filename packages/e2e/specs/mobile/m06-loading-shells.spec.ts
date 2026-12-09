@@ -86,7 +86,7 @@ const TABS = [
     from: "/cellars",
     tab: "Home",
     path: "/",
-    content: 'a[aria-label="Search bottles, places and recipes"]',
+    content: 'a[aria-label="Search items, places, lists"]',
   },
 ] as const;
 
@@ -177,7 +177,11 @@ test.describe("a place", () => {
 
   test("Love flips on the tap, before the write answers", async ({ page }) => {
     await page.goto(`/places/${place.id}`);
-    const love = page.getByRole("button", { name: /^Favorite / }).first();
+    // Places-Place (place #880): Favorite sits in the Actions group, its
+    // name the verb alone.
+    const love = page
+      .getByRole("group", { name: "Actions" })
+      .getByRole("button", { name: "Favorite", exact: true });
     await expect(love).toBeVisible({ timeout: 20_000 });
     await expect(love).toHaveAttribute("aria-pressed", "false");
 

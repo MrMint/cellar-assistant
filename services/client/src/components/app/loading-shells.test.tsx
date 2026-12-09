@@ -29,7 +29,7 @@ const { PlaceDetailsShell } = await import(
 const { SearchLandingShell } = await import(
   "@/components/search/SearchLandingShell"
 );
-const { MeHubShell, ME_SECTIONS } = await import("@/components/user/MeHub");
+const { MeHubShell } = await import("@/components/user/MeHub");
 const { CaptureShell } = await import("@/components/capture/CaptureShell");
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -92,28 +92,34 @@ describe("the route shells", () => {
     assert.match(out, /Loading the camera…/);
   });
 
-  test("Cellars: the bar's title and a live Add cellar link", () => {
+  test("Cellars: the bar's title, a live New cellar link, Drink soon's band, then the cards (A29)", () => {
     const out = html(<CellarsShell />);
-    assert.match(out, />Cellars</);
+    assert.match(out, /t-large[^"]*"[^>]*>Cellars</);
+    // index-loading's status and, if it stalls, index-error's words.
+    assert.match(out, /Loading your cellars…/);
     assert.match(out, /<a[^>]*href="\/cellars\/add"[^>]*>.*New cellar/);
-    assert.equal(
-      out.match(/overflow-hidden rounded-lg border border-line bg-card/g)
-        ?.length,
-      3,
-    );
-    // The page's Cellars | Bar segment (X11) and its Yours section title,
-    // so the cards land where the shell drew them.
+    // A29: Drink soon's three rows stand in above the card skeletons.
+    const soon = out.indexOf('data-slot="drink-soon-skeleton"');
+    assert.ok(soon > 0);
+    assert.equal(out.match(/min-h-16 items-center/g)?.length, 3);
+    const cards = out.match(/grid h-\[184px\] grid-cols-4/g)?.length;
+    assert.equal(cards, 2);
+    assert.ok(soon < out.indexOf("h-[184px]"));
+    // No outline on a card skeleton: containers lose theirs.
+    assert.doesNotMatch(out, /rounded-lg border/);
+    // The page's Cellars · Recipes segment, so the page lands where the
+    // shell drew it.
     assert.match(out, /data-slot="cellar-segments"/);
     assert.match(out, /<a[^>]*href="\/recipes"[^>]*>Recipes</);
-    assert.match(out, />Yours</);
   });
 
-  test("Cellar home (X04): the shelf with its Pour buttons, four tiles, the trend, then the grid", () => {
+  test("Cellar shelf (Cellar-flow loading): head, toolbar, strip, then 173 by 300 tiles", () => {
     const out = html(<CellarHomeShell />);
     assert.match(out, /Loading cellar…/);
-    assert.equal(out.match(/flex w-34 shrink-0/g)?.length, 3);
-    assert.equal(out.match(/h-24 rounded-lg/g)?.length, 4);
-    assert.match(out, /h-40 rounded-lg/);
+    assert.match(out, /data-slot="cellar-shell-head"/);
+    assert.match(out, /data-slot="cellar-shell-toolbar"/);
+    assert.match(out, /data-slot="cellar-shell-strip"/);
+    assert.equal(out.match(/aspect-\[173\/300\]/g)?.length, 4);
   });
 
   test("Map: the canvas surface and the search pill, no full-screen message", () => {
@@ -136,12 +142,16 @@ describe("the route shells", () => {
 
   test("Me: the hub's fixed rows are real links; the header is a placeholder", () => {
     const out = html(<MeHubShell />);
-    for (const section of ME_SECTIONS) {
-      for (const link of section.links) {
-        assert.match(out, new RegExp(`href="${link.href}"`), link.label);
-      }
+    for (const href of [
+      "/friends",
+      "/taste-profile",
+      "/recap",
+      "/me/stamps",
+      "/me/settings",
+      "/users/edit",
+    ]) {
+      assert.match(out, new RegExp(`href="${href}"`), href);
     }
-    assert.match(out, /href="\/users\/edit"/);
     assert.doesNotMatch(out, /<h1/, "no name until the viewer is known");
   });
 

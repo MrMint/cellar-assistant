@@ -497,6 +497,56 @@ describe("Cellar.item / Cellar.bottleFor (G10)", () => {
   });
 });
 
+describe("Cellar.firstLiveBottleFor (F-208)", () => {
+  it("is the first of the cellar's live bottles of the item, in the actor's order", async () => {
+    const B1 = "10000001-0000-4000-8000-000000000001";
+    const B2 = "10000002-0000-4000-8000-000000000002";
+    const { invoke, calls } = sidecar({
+      "CellarActor.bottlesOf": () => [
+        [bottle(B1, W1, null), bottle(B2, W1, null)],
+      ],
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR}") { ... on Cellar {
+           firstLiveBottleFor(type: WINE, itemId: "${W1}") { id }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.cellar).toEqual({ firstLiveBottleFor: { id: B1 } });
+    expect(callsTo(calls, "bottlesOf")[0]?.args.slice(1)).toEqual([
+      [{ type: "WINE", id: W1 }],
+      "ACTIVE",
+    ]);
+  });
+});
+
+describe("CellarItem.sealedHere (F-208)", () => {
+  it("counts the live sealed bottles of the bottle's item in its cellar", async () => {
+    const B1 = "10000001-0000-4000-8000-000000000001";
+    const { invoke, calls } = sidecar({
+      "CellarActor.item": () => bottle(B1, W1, null),
+      "CellarActor.bottlesOf": () => [
+        [
+          { ...bottle(B1, W1, null), openAt: stamp },
+          bottle("10000002-0000-4000-8000-000000000002", W1, null),
+          bottle("10000003-0000-4000-8000-000000000003", W1, null),
+        ],
+      ],
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR}") { ... on Cellar {
+           item(id: "${B1}") { id sealedHere }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.cellar).toEqual({ item: { id: B1, sealedHere: 2 } });
+    const [ask] = callsTo(calls, "bottlesOf");
+    expect(ask?.args.slice(1)).toEqual([[{ type: "WINE", id: W1 }], "ACTIVE"]);
+  });
+});
+
 describe("CellarItem.checkIns / CellarItem.displayImage (G14, G15)", () => {
   const BOTTLES = [
     bottle("10000001-0000-4000-8000-000000000001", W1, IMAGE),

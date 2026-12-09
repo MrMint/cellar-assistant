@@ -12,11 +12,17 @@ import {
   candidateHref,
   entryHref,
   entryTypeOf,
+  facetKeysFor,
+  facetOptions,
+  filterChips,
+  filterCount,
   insightsItemsFromNodes,
   itemDisplayFromNode,
   itemEntrySubtitle,
   itemTypeOfList,
+  matchesFilter,
   moveEntry,
+  NO_FILTER,
   onListHrefs,
   placeEntrySubtitle,
   rankOf,
@@ -24,6 +30,8 @@ import {
   type TierListItemNode,
   tierListDataFrom,
   tierListOptionsFor,
+  toggleFacet,
+  withoutChip,
 } from "./adapter";
 
 const placeNode = (
@@ -42,6 +50,7 @@ const placeNode = (
     locality: "Austin",
     region: "TX",
     countryCode: "US",
+    location: { lat: 30.27, lng: -97.74 },
     myInteraction: { rating: 4 },
     enrichment: { googleRating: 4.6, googleUserRatingsTotal: 1234 },
   },
@@ -69,20 +78,30 @@ const itemNode = (
 });
 
 describe("itemDisplayFromNode (the old page's per-row resolution)", () => {
-  test("a place: display name, category · locality · country, own rating, Google's", () => {
+  test("a place: display name, kind · city in sentence case (LST-2), own rating, Google's", () => {
     const row = itemDisplayFromNode(placeNode());
     assert.deepEqual(row, {
       id: "row-p",
       band: 4,
       position: 0,
       name: "Bar Nine",
-      subtitle: "Wine Bar · Austin · US",
+      subtitle: "Wine bar · Austin",
       href: "/places/place-1",
       ownerScore: 4,
       viewerScore: 4,
       publicRating: 4.6,
       publicRatingCount: 1234,
       photoUrl: null,
+      facets: {
+        kind: "Wine bar",
+        city: "Austin",
+        state: "TX",
+        style: null,
+        country: null,
+        maker: null,
+      },
+      location: { latitude: 30.27, longitude: -97.74 },
+      addedAt: null,
     });
   });
 
@@ -225,7 +244,7 @@ describe("itemDisplayFromNode (the old page's per-row resolution)", () => {
         locality: null,
         countryCode: "US",
       }),
-      "Fast Food Restaurant · US",
+      "Fast food restaurant",
     );
   });
 
@@ -463,6 +482,28 @@ describe("the in-page add picker (already on the list, refusals in words)", () =
     );
   });
 
+  test("H5-152: a row's page knows its list; the picker still knows the row", () => {
+    const wine = itemNode({ type: "WINE" }, { tierListId: "tl-9" });
+    const place = placeNode({ tierListId: "tl-9" });
+    assert.equal(entryHref(wine), "/wines/item-1?list=tl-9");
+    assert.equal(entryHref(place), "/places/place-1?list=tl-9");
+    assert.equal(itemDisplayFromNode(wine).href, "/wines/item-1?list=tl-9");
+    const onList = onListHrefs([itemDisplayFromNode(wine)]);
+    assert.equal(
+      onList.has(candidateHref({ id: "item-1", entityType: "wine" })),
+      true,
+    );
+  });
+
+  test("H5-104: a row carries when it joined the list, for Added by month", () => {
+    const wine = itemNode(
+      { type: "WINE" },
+      { createdAt: "2026-03-02T10:00:00.000Z" },
+    );
+    assert.equal(itemDisplayFromNode(wine).addedAt, "2026-03-02T10:00:00.000Z");
+    assert.equal(itemDisplayFromNode(itemNode({ type: "WINE" })).addedAt, null);
+  });
+
   test("what is on the board is known by href", () => {
     const onList = onListHrefs([
       itemDisplayFromNode(itemNode({ type: "WINE" })),
@@ -525,7 +566,11 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
   test("up within a band swaps, and names that band in full", () => {
     const move = moveEntry(map(), "b", { kind: "up" });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 5, orderedIds: ["b", "a"] });
+    assert.deepEqual(move.call, {
+      band: 5,
+      orderedIds: ["b", "a"],
+      movedId: "b",
+    });
     assert.equal(move.rank, 1);
     assert.equal(move.band, 5);
   });
@@ -533,14 +578,18 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
   test("up from the top of a band goes to the end of the band above", () => {
     const move = moveEntry(map(), "c", { kind: "up" });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 5, orderedIds: ["a", "b", "c"] });
+    assert.deepEqual(move.call, {
+      band: 5,
+      orderedIds: ["a", "b", "c"],
+      movedId: "c",
+    });
     assert.equal(move.rank, 3);
   });
 
   test("down from the end of a band goes to the top of the band below, empty or not", () => {
     const move = moveEntry(map(), "c", { kind: "down" });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 3, orderedIds: ["c"] });
+    assert.deepEqual(move.call, { band: 3, orderedIds: ["c"], movedId: "c" });
     assert.equal(move.band, 3);
     assert.equal(move.rank, 3);
   });
@@ -554,7 +603,13 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
   test("Move to band lands last in that band; its own band is no move", () => {
     const move = moveEntry(map(), "d", { kind: "band", band: 5 });
     assert.ok(move);
-    assert.deepEqual(move.call, { band: 5, orderedIds: ["a", "b", "d"] });
+    // H5-165: the moved row rides in the call, for the item and place
+    // planners too, which send `moveEntry`'s call as it is.
+    assert.deepEqual(move.call, {
+      band: 5,
+      orderedIds: ["a", "b", "d"],
+      movedId: "d",
+    });
     assert.equal(move.rank, 3);
     assert.equal(moveEntry(map(), "d", { kind: "band", band: 2 }), null);
   });
@@ -563,5 +618,104 @@ describe("moves in Arrange (SPEC 16): one band order, one rank", () => {
     const move = moveEntry(map(), "d", { kind: "band", band: 4 });
     assert.ok(move);
     assert.equal(move.rank, rankOf(move.after, "d"));
+  });
+});
+
+describe("the list's Filter sheet (J-27)", () => {
+  const place = (
+    id: string,
+    band: number,
+    kind: string,
+    city: string,
+    lat = 0,
+  ): TierListItemNode =>
+    placeNode({
+      id,
+      band,
+      place: {
+        ...(placeNode().place ?? ({} as never)),
+        primaryCategory: kind,
+        locality: city,
+        region: "WI",
+        location: { lat, lng: 0 },
+      },
+    });
+  const rows = [
+    place("a", 5, "pub", "Madison", 0.001),
+    place("b", 5, "cocktail_bar", "Madison", 0.05),
+    place("c", 4, "pub", "Chicago", 1),
+    place("d", 3, "coffee_shop", "Chicago", 2),
+    place("e", 3, "pub", "Milwaukee", 3),
+  ].map((node) => itemDisplayFromNode(node));
+
+  test("a place list groups by Place type, City, State and Band; an item list by Style, Country, Maker, Band (LST-87)", () => {
+    assert.deepEqual(facetKeysFor("place"), ["kind", "city", "state", "band"]);
+    assert.deepEqual(facetKeysFor("beer"), [
+      "style",
+      "country",
+      "maker",
+      "band",
+    ]);
+  });
+
+  test("chips order by count, most first, then A to Z; Band in band order with its empty bands", () => {
+    assert.deepEqual(
+      facetOptions(rows, "kind").map((o) => `${o.label} ${o.count}`),
+      ["Pub 3", "Cocktail bar 1", "Coffee shop 1"],
+    );
+    assert.deepEqual(
+      facetOptions(rows, "band").map((o) => `${o.label} ${o.count}`),
+      ["Outstanding 2", "Very Good 1", "Good 2", "Mediocre 0", "Bad 0"],
+    );
+  });
+
+  test("any value within a group, every group across them", () => {
+    let filter = toggleFacet(NO_FILTER, "kind", "Pub");
+    filter = toggleFacet(filter, "kind", "Cocktail bar");
+    filter = toggleFacet(filter, "city", "Madison");
+    assert.deepEqual(
+      rows.filter((r) => matchesFilter(r, filter, null)).map((r) => r.id),
+      ["a", "b"],
+    );
+    assert.equal(filterCount(filter), 3);
+    assert.deepEqual(
+      filterChips(filter).map((c) => c.label),
+      ["Pub", "Cocktail bar", "Madison"],
+    );
+    const fewer = withoutChip(filter, "kind", "Pub");
+    assert.equal(filterCount(fewer), 2);
+    assert.equal(filterCount(toggleFacet(fewer, "kind", "Cocktail bar")), 1);
+  });
+
+  test("Near me narrows by distance from you, and not at all without your location (RSH-23)", () => {
+    const filter = { ...NO_FILTER, near: 10000 as const };
+    const origin = { latitude: 0, longitude: 0 };
+    assert.deepEqual(
+      rows.filter((r) => matchesFilter(r, filter, origin)).map((r) => r.id),
+      ["a", "b"],
+    );
+    assert.equal(rows.filter((r) => matchesFilter(r, filter, null)).length, 5);
+    assert.deepEqual(filterChips(filter), [
+      { key: "near", value: "10000", label: "Within 10 km" },
+    ]);
+  });
+
+  test("an item's maker is its primary brand", () => {
+    const row = itemDisplayFromNode(
+      itemNode({
+        type: "BEER",
+        beerStyle: "SAISON",
+        country: "BELGIUM",
+        brands: {
+          edges: [
+            { node: { isPrimary: false, brand: { name: "Other" } } },
+            { node: { isPrimary: true, brand: { name: "Dupont" } } },
+          ],
+        },
+      }),
+    );
+    assert.equal(row.facets?.maker, "Dupont");
+    assert.equal(row.facets?.country, "Belgium");
+    assert.ok(row.facets?.style);
   });
 });

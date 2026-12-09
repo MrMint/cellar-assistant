@@ -104,25 +104,34 @@ import {
   BarcodeActorDescriptor,
   BrandRegistryActorDescriptor,
   barcodeActorId,
+  CATALOG_CANDIDATES_KEY,
+  CHOSEN_ITEM_TYPE_KEY,
   CONFIRMED_FIELDS_MAX,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
   draftImageBatchActorId,
+  FINISHES_UNDONE_KEY,
   ForbiddenError,
+  finishesUndoneOf,
   ITEM_ATTRIBUTE_KEY,
   ITEM_TYPE_SPECS,
+  ITEM_TYPES,
   ItemOnboardingActorDescriptor,
   isItemType,
   isOnboardingStatus,
   isVintageAnswer,
   itemActorId,
   itemAttributeKeys,
+  NON_VINTAGE,
   normalizeBrandName,
+  ONBOARDING_CANDIDATES_MAX,
+  type OnboardingCandidateDto,
   requireItemAttributes,
+  storedCandidatesOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { files, itemOnboardings } from "@cellar-assistant/db";
-import { and, eq, inArray, isNotNull } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
@@ -342,6 +351,204 @@ const detectedItemTypeOf = (raw: string | null): ItemType | null => {
       ? (answer as { labelItemType?: unknown }).labelItemType
       : undefined;
   return typeof value === "string" && isItemType(value) ? value : null;
+};
+
+/* -------------------------------------------------------------------------- */
+/* MC-whichone (H-44): the catalogue items a read looks like                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `pg_trgm.strict_word_similarity_threshold` for the look-alike lookup: the
+ * read's name has to match a run of whole words in the item's name at least
+ * this well. Item search's lexical arm uses the same value
+ * (`LEXICAL_THRESHOLD`), so "Which one?" offers what a search for the name
+ * would have found first.
+ */
+export const CANDIDATE_WORD_THRESHOLD = 0.5;
+
+/**
+ * How far below the best match a candidate may score and still be offered.
+ * Without it a read of "Duvel" that names one item exactly would also offer
+ * every name that merely contains the word.
+ */
+export const CANDIDATE_SPREAD = 0.25;
+
+type LookAlikeRow = {
+  readonly item_type: string;
+  readonly item_id: string;
+  readonly name: string;
+  readonly score: number;
+  /** The item's vintage column as text (`2015-01-01`, `2015`), or `null`. */
+  readonly vintage?: string | null;
+};
+
+/**
+ * The read's key for each kind's vintage, and the item column it compares
+ * with — `null` for the two kinds with no vintage. The client's quick-add
+ * (`OnboardingWizard/catalog-match.ts`, `VINTAGE_KEY`) uses the same table.
+ */
+const VINTAGE_READ_KEY: Readonly<Record<ItemType, string | null>> = {
+  WINE: "vintage",
+  BEER: "vintage",
+  SPIRIT: "vintage",
+  SAKE: "vintageYear",
+  COFFEE: null,
+  TEA: null,
+};
+
+const NON_VINTAGE_TEXT = /^(n\.?\s*v\.?|non[-\s]?vintage|multi[-\s]?vintage)$/i;
+
+/** A year, or "NV" — `undefined` for anything else (catalog-match's `vintageOf`). */
+const vintageOf = (value: unknown): string | undefined => {
+  if (typeof value === "number" && Number.isInteger(value)) {
+    return vintageOf(String(value));
+  }
+  if (typeof value !== "string") return undefined;
+  if (NON_VINTAGE_TEXT.test(value.trim())) return NON_VINTAGE;
+  const year = value.trim().slice(0, 4);
+  return /^\d{4}$/.test(year) ? year : undefined;
+};
+
+/**
+ * MC-whichone's vintage rule, the client's `sameVintage` (catalog-match.ts):
+ * the same year, or both NV — NV is never a dated bottle, nor a dated one NV.
+ * A wine's `NULL` vintage is NV (X19), and a wine read with no vintage at all
+ * matches nothing: it is not evidence the bottle is the NV one. A beer,
+ * spirit or sake also matches when neither side has one; coffee and tea
+ * have no vintage to compare.
+ */
+export const sameVintage = (
+  type: ItemType,
+  read: Record<string, unknown>,
+  itemVintage: string | null | undefined,
+): boolean => {
+  const key = VINTAGE_READ_KEY[type];
+  if (key === null) return true;
+  const ours = vintageOf(read[key]);
+  if (type === "WINE" && ours === undefined) return false;
+  const theirs =
+    itemVintage === null || itemVintage === undefined
+      ? type === "WINE"
+        ? NON_VINTAGE
+        : undefined
+      : vintageOf(itemVintage);
+  return ours === theirs;
+};
+
+const normalisedName = (name: string): string =>
+  name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Which of the scored rows to keep, best first: a name the read gave exactly
+ * (case and spacing aside) that only one item has is that item alone — the
+ * sure path (RA-2) — and otherwise every row within {@link CANDIDATE_SPREAD}
+ * of the best, at most {@link ONBOARDING_CANDIDATES_MAX}.
+ */
+export const pickCandidates = (
+  readName: string,
+  rows: readonly LookAlikeRow[],
+): OnboardingCandidateDto[] => {
+  const ranked = [...rows]
+    .filter((row) => isItemType(row.item_type))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.name.localeCompare(b.name) ||
+        a.item_id.localeCompare(b.item_id),
+    );
+  const toDto = (row: LookAlikeRow): OnboardingCandidateDto => ({
+    item: { type: row.item_type as ItemType, id: row.item_id },
+    confidence: Math.min(1, Math.max(0, row.score)),
+  });
+  const wanted = normalisedName(readName);
+  const exact = ranked.filter((row) => normalisedName(row.name) === wanted);
+  const [only] = exact;
+  if (exact.length === 1 && only !== undefined) return [toDto(only)];
+  const best = ranked[0]?.score ?? 0;
+  return ranked
+    .filter((row) => row.score >= best - CANDIDATE_SPREAD)
+    .slice(0, ONBOARDING_CANDIDATES_MAX)
+    .map(toDto);
+};
+
+/**
+ * The look-alikes of a read's name among the catalogue's items of `types`.
+ * A direct read of the item tables, which this actor does not own: reading is
+ * not writing (§1.1), the precedent is `#requireItemNotAnotherUsers`, and an
+ * `ItemSearchActor` call would be an entity → collection edge §8.5 does not
+ * allow. Items carry no privacy column, so every signed-in viewer may see
+ * each one. Runs in the caller's transaction, since the threshold is set for
+ * that transaction only.
+ */
+const lookAlikes = async (
+  tx: DbOrTx,
+  read: Record<string, unknown>,
+  readName: string,
+  types: readonly ItemType[],
+): Promise<OnboardingCandidateDto[]> => {
+  const name = readName.trim();
+  if (name.length === 0 || types.length === 0) return [];
+  await tx.execute(sql`
+    select set_config('pg_trgm.strict_word_similarity_threshold',
+                      ${String(CANDIDATE_WORD_THRESHOLD)}, true)
+  `);
+  const arms = sql.join(
+    types.map(
+      (type) => sql`
+        select ${type}::text as item_type, t.id::text as item_id, t.name as name,
+               ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
+               ((strict_word_similarity(${name}, t.name)
+                 + similarity(${name}, t.name)) / 2)::float8 as score
+        from ${ITEM_TABLES[type]} t
+        where ${name} <<% t.name`,
+    ),
+    sql` union all `,
+  );
+  const { rows } = await tx.execute<LookAlikeRow>(sql`
+    select item_type, item_id, name, vintage, score from (${arms}) look_alikes
+    order by score desc, name asc, item_id asc
+    limit ${ONBOARDING_CANDIDATES_MAX * 8}
+  `);
+  return pickCandidates(
+    name,
+    rows.filter(
+      (row) =>
+        isItemType(row.item_type) &&
+        sameVintage(row.item_type, read, row.vintage),
+    ),
+  );
+};
+
+/**
+ * A read's `defaults` with its look-alikes stored under
+ * {@link CATALOG_CANDIDATES_KEY}. Searched in the kind the read named, or
+ * the kind the session was started as when the seam did not say; a read that
+ * named no kind is searched in all six. A read with no name stores no
+ * lookup at all.
+ */
+const withCandidates = async (
+  tx: DbOrTx,
+  defaults: Record<string, unknown>,
+  detected: ItemType | null | undefined,
+  sessionType: ItemType,
+): Promise<Record<string, unknown>> => {
+  const name = defaults.name;
+  if (typeof name !== "string" || name.trim().length === 0) return defaults;
+  const types =
+    detected === undefined
+      ? [sessionType]
+      : detected === null
+        ? ITEM_TYPES
+        : [detected];
+  const candidates = await lookAlikes(tx, defaults, name, types);
+  return {
+    ...defaults,
+    [CATALOG_CANDIDATES_KEY]: candidates.map((candidate) => ({
+      type: candidate.item.type,
+      id: candidate.item.id,
+      confidence: candidate.confidence,
+    })),
+  };
 };
 
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
@@ -693,11 +900,18 @@ export class ItemOnboardingActor
     }
 
     await this.tx(async (tx) => {
+      // MC-whichone (H-44): the catalogue's look-alikes, stored with the read.
+      const defaults = await withCandidates(
+        tx,
+        result.defaults,
+        result.detectedItemType,
+        input.itemType,
+      );
       await tx
         .update(itemOnboardings)
         .set({
           status: "COMPLETED",
-          defaults: result.defaults,
+          defaults,
           rawDefaults: result.raw,
           aiModel: result.model,
           confidence: result.confidence,
@@ -789,6 +1003,15 @@ export class ItemOnboardingActor
     if (cellarId !== null) {
       await this.#requireCellarWriteAccess(cellarId, row.userId);
     }
+    // H5-4: the kind the person chose for an `UNKNOWN_KIND` draft; `confirm`
+    // creates the item from `item_type`, so this is what it is finished as.
+    const itemType =
+      input.itemType === undefined || input.itemType === null
+        ? null
+        : input.itemType;
+    if (itemType !== null && !isItemType(itemType)) {
+      throw new ValidationError(`"${itemType}" is not an item type`);
+    }
     const fields = draftFieldsOf(input.fields);
     const confirmedFields = confirmedFieldsOf(input.confirmedFields);
     // FR-1: every draft set aside is listed until it is finished or deleted,
@@ -796,12 +1019,40 @@ export class ItemOnboardingActor
     // confirm, so a floor check here hid a named one from Needs details; what
     // it still lacks (maker, strength, vintage) is the client's fuller list.
     const status: OnboardingStatus = "NEEDS_DETAILS";
+    // MC-whichone: saving the draft's own fields is describing the bottle
+    // yourself — "None of these" — so a stored lookup becomes `[]` and the
+    // row stops asking "Which one?" (`resolveOnboardingCandidate` with no
+    // item lands here). A row that never had a lookup keeps none.
+    // C-1 (FR-18): a chosen kind is recorded beside the read, so the row
+    // stops asking "What is it?" (`toFinishReasonOf` reads it); the read's
+    // own `raw_defaults` keeps what the model said.
+    const stored =
+      typeof row.defaults === "object" &&
+      row.defaults !== null &&
+      !Array.isArray(row.defaults)
+        ? (row.defaults as Record<string, unknown>)
+        : {};
+    const answeredNone = storedCandidatesOf(row.defaults) !== null;
+    const defaults =
+      !answeredNone && itemType === null
+        ? {}
+        : {
+            defaults: {
+              ...stored,
+              ...(answeredNone ? { [CATALOG_CANDIDATES_KEY]: [] } : {}),
+              ...(itemType === null
+                ? {}
+                : { [CHOSEN_ITEM_TYPE_KEY]: itemType }),
+            },
+          };
 
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
         .set({
           status,
+          ...defaults,
+          ...(itemType === null ? {} : { itemType }),
           cellarId,
           confirmedFields,
           vintageAnswer: input.vintageAnswer,
@@ -850,8 +1101,14 @@ export class ItemOnboardingActor
       throw new ValidationError("item name must not be blank");
     }
 
+    // F-209: a finish undone (`reopenDraft`) left its item behind, and
+    // `ItemActor.create` is a no-op on an id it already holds; each undone
+    // finish moves the derived ids on, so finishing again creates the item
+    // from the fields as they now stand. Still a pure function of the row.
+    const undone = finishesUndoneOf(aggregate.row.defaults);
+    const generation = undone === 0 ? "" : `:${undone}`;
     const itemId = requireUuid(
-      input.itemId ?? derivedUuid(this.key, "item"),
+      input.itemId ?? derivedUuid(this.key, `item${generation}`),
       "itemId",
     );
     const item: ItemRef = { type: itemType, id: itemId };
@@ -870,7 +1127,7 @@ export class ItemOnboardingActor
         ? null
         : requireUuid(
             input.cellarItemId ??
-              derivedUuid(this.key, `cellar-item:${cellarId}`),
+              derivedUuid(this.key, `cellar-item:${cellarId}${generation}`),
             "cellarItemId",
           );
 
@@ -1048,6 +1305,49 @@ export class ItemOnboardingActor
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
   }
+
+  /**
+   * F-209: Undo on a finished To finish row (contract doc). The bottle is the
+   * caller's to take out first; this puts the session back to `NEEDS_DETAILS`
+   * with its read, draft fields, kind and cellar untouched, so it lists on To
+   * finish again as it was. A `CONFIRMED` session's item stays (nothing
+   * deletes items), so the undone count moves `confirm`'s derived ids on.
+   */
+  async reopenDraft(ctx: Ctx): Promise<ItemOnboardingDto> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    const { row } = aggregate;
+    if (row.status === "NEEDS_DETAILS") return onboardingRowToDto(row);
+    if (row.status !== "CONFIRMED" && row.status !== "MATCHED") {
+      throw new ConflictError(
+        `onboarding ${this.key} is not finished (${row.status}): there is nothing to undo`,
+      );
+    }
+    const stored =
+      typeof row.defaults === "object" &&
+      row.defaults !== null &&
+      !Array.isArray(row.defaults)
+        ? (row.defaults as Record<string, unknown>)
+        : {};
+    const defaults =
+      row.status === "CONFIRMED"
+        ? {
+            defaults: {
+              ...stored,
+              [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
+            },
+          }
+        : {};
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemOnboardings)
+        .set({ status: "NEEDS_DETAILS", ...defaults, updatedAt: new Date() })
+        .where(eq(itemOnboardings.id, this.key));
+    });
+    await this.reload();
+    return onboardingRowToDto(this.requireAggregate().row);
+  }
+
   /**
    * H-133 (F-65): the owner deletes a draft (contract doc). Owner only, as
    * absent for anyone else. A status write, not a row delete: an item row
@@ -1417,11 +1717,31 @@ export class ItemOnboardingActor
       aggregate.row.status === "NEEDS_DETAILS" ||
       aggregate.row.status === "DISCARDED";
     await this.tx(async (tx) => {
+      // MC-whichone: a lookup already stored (and any answer the owner gave
+      // to it, `[]` for "None of these") survives a re-read; an open session
+      // without one gets one, a closed one is past asking.
+      const stored = storedCandidatesOf(aggregate.row.defaults);
+      const defaults =
+        stored !== null
+          ? {
+              ...result.defaults,
+              [CATALOG_CANDIDATES_KEY]: (
+                aggregate.row.defaults as Record<string, unknown>
+              )[CATALOG_CANDIDATES_KEY],
+            }
+          : closed
+            ? result.defaults
+            : await withCandidates(
+                tx,
+                result.defaults,
+                result.detectedItemType,
+                dto.itemType,
+              );
       await tx
         .update(itemOnboardings)
         .set({
           status: closed ? aggregate.row.status : "COMPLETED",
-          defaults: result.defaults,
+          defaults,
           rawDefaults: result.raw,
           aiModel: result.model,
           confidence: result.confidence,

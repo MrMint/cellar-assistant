@@ -5,21 +5,24 @@ import { AppBar } from "@/components/app/AppBar";
 import { ErrorState } from "@/components/app/EmptyState";
 import { canAddToCellar } from "@/components/cellar/adapter";
 import { EditCellarClient } from "@/components/cellar/EditCellarClient";
-import { GetCellarEditQuery } from "@/components/cellar/fragments";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser, getViewerId } from "@/utilities/auth-server";
+import { CellarsIndex } from "../../(list)/CellarsIndex";
+import { CellarEditQuery } from "./query";
 
 /**
  * `/cellars/[cellarId]/edit` — the old `EditCellarClient` (`82450ad1`).
  *
  * The old page had no owner check (§7): anyone who could see a cellar got a
  * form whose save then failed. `updateCellar` is the authority; this gate is
- * the courtesy of not offering a form that cannot work.
+ * the courtesy of not offering a form that cannot work. The form is Edit
+ * cellar's sheet, open over the page (CEL-15); the shelf opens the same sheet
+ * in place (`EditCellarSheet`).
  */
 /** One edit read per request, for the page and its title (X21). */
 const loadCellarEdit = cache((cellarId: string) =>
-  apiServerQuery(GetCellarEditQuery, { cellarId }),
+  apiServerQuery(CellarEditQuery, { cellarId }),
 );
 
 export async function generateMetadata({
@@ -78,9 +81,11 @@ export default async function EditCellar({
   const coOwners = cellar.coOwners.edges.map((edge) => edge.node);
   const viewer = await viewerProfile(viewerId, cellar.createdById, coOwners);
 
+  // F-162 (FI2-30): the sheet opens over the Cellars index, as the board
+  // draws it, not over an empty page. The index carries its own h1.
   return (
-    <div className="flex flex-col gap-4">
-      {bar}
+    <>
+      <CellarsIndex />
       <EditCellarClient
         cellar={{
           id: cellar.id,
@@ -90,10 +95,12 @@ export default async function EditCellar({
           coOwnerIds: cellar.coOwnerIds,
           coOwners,
           itemCount: cellar.itemCount,
+          finishedCount: cellar.finishedCount,
+          itemCounts: cellar.itemCounts,
         }}
         viewer={viewer}
       />
-    </div>
+    </>
   );
 }
 

@@ -10,6 +10,7 @@ import {
   type InsightsViewInput,
   insightsLimitNotice,
   insightsView,
+  LAST_UPDATE_FAILED,
   shouldRequestInsights,
 } from "./insights-view.ts";
 
@@ -36,18 +37,53 @@ describe("insightsView", () => {
       poll: true,
       notice: null,
       hint: null,
+      off: false,
     });
   });
 
-  test("UNAVAILABLE: a calm notice, no skeleton, no poll, no operator text", () => {
+  test("UNAVAILABLE is AI off (LST-90): a quiet line, never the red card", () => {
     const result = view({ status: "UNAVAILABLE" });
+    assert.equal(result.off, true);
     assert.equal(result.generating, false);
     assert.equal(result.poll, false);
-    assert.equal(result.notice?.kind, "unavailable");
-    assert.doesNotMatch(
-      `${result.notice?.title} ${result.notice?.message}`,
-      /AI_PROVIDER|ollama|Generating/i,
+    assert.equal(result.notice, null);
+  });
+
+  test("AI off by capability (LST-90): off even when insights were written", () => {
+    for (const status of ["READY", "PENDING", "FAILED", "IDLE"] as const) {
+      const result = view({ status, hasInsights: true, aiOffered: false });
+      assert.equal(result.off, true, status);
+      assert.equal(result.notice, null, status);
+      assert.equal(result.poll, false, status);
+    }
+    assert.equal(view({ status: "READY", aiOffered: true }).off, false);
+    assert.equal(
+      view({ status: "NOT_ENOUGH_ENTRIES", aiOffered: false }).off,
+      false,
     );
+  });
+
+  test("H-43: without an explicit now it reads the app clock, not the wall", () => {
+    const fixtureDay = "2030-01-01T00:00:00.000Z";
+    const holder = globalThis as { document?: { cookie: string } };
+    const before = holder.document;
+    holder.document = {
+      cookie: `ca-fixture-now=${encodeURIComponent(fixtureDay)}`,
+    };
+    try {
+      // A refresh one minute after the fixture instant: soon on the app clock,
+      // years off on the wall clock.
+      const result = insightsView({
+        status: "PENDING",
+        failureReason: null,
+        retryAt: "2030-01-01T00:01:00.000Z",
+        hasInsights: false,
+        itemCount: 5,
+      });
+      assert.equal(result.generating, true);
+    } finally {
+      holder.document = before;
+    }
   });
 
   test("FAILED on a spent allowance says when, and does not poll", () => {
@@ -135,12 +171,30 @@ describe("insightsView", () => {
     }
   });
 
+  test("W3-10 / F-97: a failed update under a standing read is one quiet line, never the failure card", () => {
+    for (const failureReason of [null, "NOTHING_READ", "USER_CAP"] as const) {
+      assert.deepEqual(
+        view({ status: "FAILED", hasInsights: true, failureReason }),
+        {
+          generating: false,
+          poll: false,
+          notice: null,
+          hint: LAST_UPDATE_FAILED,
+          off: false,
+        },
+      );
+    }
+    // With nothing written yet, the failure is still the news.
+    assert.notEqual(view({ status: "FAILED" }).notice, null);
+  });
+
   test("READY is nothing but the insights", () => {
     assert.deepEqual(view({ status: "READY", hasInsights: true }), {
       generating: false,
       poll: false,
       notice: null,
       hint: null,
+      off: false,
     });
   });
 

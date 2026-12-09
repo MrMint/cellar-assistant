@@ -85,11 +85,6 @@ const inDialog = (target: EventTarget | null): boolean =>
 export type ShellKeyActions = {
   navigate: (href: string) => void;
   openKeys: () => void;
-  /**
-   * Unused: More is gone (RA-18 (1)) and `G O` with it. Kept optional so the
-   * screens' key tests that still pass one compile; drop it with them.
-   */
-  openMore?: () => void;
   focusSearch: () => boolean;
 };
 

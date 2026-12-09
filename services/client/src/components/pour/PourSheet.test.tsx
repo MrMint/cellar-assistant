@@ -3,8 +3,8 @@
  * each tap *sends* is the assertion: the level is a slider that a glass
  * preset moves; a pour logs the drink and then sets the level (opening a
  * sealed bottle); its Undo deletes the log and puts the bottle back; the
- * last pour asks "Finished?" instead of writing a level; and "me + Sam"
- * comes from the last pour on this device.
+ * last pour asks "Finished it?" instead of writing a level; and who and
+ * when are not asked here (RA-14): they are the Check in sheet's.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -324,6 +324,7 @@ const ops = (name: string) => sent.filter((s) => s.operationName === name);
 
 let closes = 0;
 const sheet = (bottle: {
+  start?: "rate";
   percentageRemaining: number;
   openAt: string | null;
 }) => (
@@ -374,11 +375,10 @@ describe("PourSheet", () => {
       "40% left, pouring 20%",
     );
     assert.ok(button("Pour 150 ml"), "the button names the glass");
-    // The container under the level, and the pour in its unit.
-    assert.equal(
-      document.querySelector('[data-slot="pour-container"]')?.textContent,
-      "750\u202fml bottle",
-    );
+    // Q-63: a slider that reads as a number, not a bottle picture.
+    assert.equal(slider().getAttribute("aria-label"), "Level after this pour");
+    assert.equal(document.querySelector('[data-slot="pour-container"]'), null);
+    // The pour in its unit.
     assert.match(document.body.textContent ?? "", /left · pouring 150 ml/);
     assert.equal(
       document
@@ -443,7 +443,7 @@ describe("PourSheet", () => {
     });
   });
 
-  test("the last pour asks Finished? instead of writing a level; Not yet leaves a drop", async () => {
+  test("the last pour writes 0% and closes with Undo; Finished it? is the card's, not the sheet's (FI2-7)", async () => {
     await render(
       sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
     );
@@ -453,41 +453,24 @@ describe("PourSheet", () => {
     await click(button("Pour the last of it"));
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.equal(ops("UpdateCellarItem").length, 0, "no level yet");
-    assert.match(document.body.textContent ?? "", /That’s the last of it/);
-    assert.ok(button("Finished"));
-
-    await click(button("Not yet"));
-    await flush(50);
-    assert.deepEqual(ops("UpdateCellarItem")[0]?.variables.input, {
-      percentageRemaining: 5,
-    });
-  });
-
-  test("closing on Finished? is Not yet: the poured bottle keeps a drop, with Undo", async () => {
-    await render(
-      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
-    );
-    await flush(20);
-    await click(button("Pour the last of it"));
-    await flush(50);
-    assert.match(document.body.textContent ?? "", /That’s the last of it/);
-    assert.equal(closes, 0);
-
-    await act(async () => {
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
-    await flush(50);
     assert.deepEqual(
-      ops("UpdateCellarItem")[0]?.variables.input,
-      { percentageRemaining: 5 },
-      "the level is written as Not yet would write it",
+      ops("UpdateCellarItem")[0]?.variables,
+      { cellarId: "c1", cellarItemId: "b1", input: { percentageRemaining: 0 } },
+      "this bottle's level, at 0, so the card behind is not stale",
     );
-    assert.equal(ops("EmptyCellarItem").length, 0, "never finished silently");
-    assert.ok(closes > 0, "and the sheet closes");
-    assert.match(document.body.textContent ?? "", /a drop left/);
+    assert.equal(ops("EmptyCellarItem").length, 0, "never finished here");
+    assert.doesNotMatch(document.body.textContent ?? "", /Finished it\?/);
+    assert.equal(button("Not yet"), undefined);
+    assert.ok(closes > 0, "the sheet closes");
+    assert.ok(changes > 0, "the page is re-read");
+    assert.match(document.body.textContent ?? "", /Poured the rest/);
+
+    await click(button("Undo"));
+    await flush(50);
+    assert.equal(ops("DeleteDrinkLog").length, 1);
+    assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
+      percentageRemaining: 15,
+    });
   });
 
   test("a bottle at 0% that was never finished pours the last of it", async () => {
@@ -500,10 +483,80 @@ describe("PourSheet", () => {
     await click(pour);
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.match(document.body.textContent ?? "", /That’s the last of it/);
+    assert.deepEqual(ops("UpdateCellarItem")[0]?.variables.input, {
+      percentageRemaining: 0,
+    });
   });
 
-  test("me + Sam is the last table this account poured with", async () => {
+  test("a failed level says so inline and the primary becomes Try again (FI2-20)", async () => {
+    override = { UpdateCellarItem: { errors: [{ message: "offline" }] } };
+    await render(
+      sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    const line = document.querySelector('[data-slot="pour-level-error"]');
+    assert.equal(line?.textContent?.trim(), "The level didn’t save.");
+    assert.equal(line?.getAttribute("role"), "alert");
+    assert.ok(button("Try again"), "the primary is Try again");
+    assert.equal(button("Pour 150 ml"), undefined);
+    assert.equal(closes, 0);
+
+    // Try again is the same log (its id), then the level.
+    override = {};
+    await click(button("Try again"));
+    await flush(50);
+    const logs = ops("LogDrink");
+    assert.equal(logs.length, 2);
+    assert.equal(logs[0]?.variables.id, logs[1]?.variables.id);
+    assert.ok(closes > 0);
+  });
+
+  test("a failed log says the same line, never a boxed server error (FI2-20)", async () => {
+    override = { LogDrink: { errors: [{ message: "offline" }] } };
+    await render(
+      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    await click(button("Pour the last of it"));
+    await flush(50);
+    assert.match(document.body.textContent ?? "", /The level didn’t save\./);
+    assert.doesNotMatch(document.body.textContent ?? "", /offline/);
+    assert.ok(button("Try again"));
+    assert.equal(ops("UpdateCellarItem").length, 0);
+  });
+
+  test("the slider is the board's: ink fill and a white ringed thumb, no type hue (FI2-26)", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    const level = document.querySelector('[data-slot="pour-level"]');
+    const markup = level?.outerHTML ?? "";
+    assert.match(markup, /\bbg-ink-2\b/, "ink fill");
+    assert.doesNotMatch(markup, /bg-type-/);
+    assert.match(slider().className, /\bbg-on-glass\b/);
+    assert.match(slider().className, /0_0_0_1px/, "ringed");
+    assert.doesNotMatch(slider().className, /\bbg-ink\b/);
+  });
+
+  test("unselected amount rows keep a 3:1 outline (W2-5)", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>("[data-preset]"),
+    ].filter((row) => row.getAttribute("aria-checked") === "false");
+    assert.ok(rows.length >= 2);
+    for (const row of rows) {
+      assert.ok(row.classList.contains("border-edge-2"), row.textContent ?? "");
+      assert.equal(row.classList.contains("border-edge"), false);
+    }
+  });
+
+  test("the Pour sheet asks no who and no when: those are Check in's (RA-14, ITM-57)", async () => {
     window.localStorage.setItem(
       "ca.pour.lastCompanions:me",
       JSON.stringify([{ id: "sam", displayName: "Sam", avatarUrl: null }]),
@@ -512,71 +565,31 @@ describe("PourSheet", () => {
       sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
     );
     await flush(20);
-    assert.equal(button("Just me")?.getAttribute("aria-pressed"), "true");
-    await click(button("me + Sam"));
-    assert.equal(button("me + Sam")?.getAttribute("aria-pressed"), "true");
+    for (const gone of ["Just me", "me + Sam", "With friends", "Now"])
+      assert.equal(button(gone), undefined, `no ${gone}`);
+    assert.doesNotMatch(document.body.textContent ?? "", /\bWho\b|\bWhen\b/);
     await click(button("Pour 150 ml"));
     await flush(50);
-    const input = ops("LogDrink")[0]?.variables.input as
-      | { companionIds?: string[] }
-      | undefined;
-    assert.deepEqual(input?.companionIds, ["sam"]);
+    const input = ops("LogDrink")[0]?.variables.input as Record<
+      string,
+      unknown
+    >;
+    assert.equal("companionIds" in input, false);
+    assert.equal("drankAt" in input, false);
   });
 
-  test("a second account on the phone never reads the first one's companions (F-57)", async () => {
-    // The first account pours with Sam…
+  test("opened on rate (the card's Finished): the review, then the band sheet on your own lists", async () => {
     await render(
-      sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
+      sheet({
+        start: "rate",
+        percentageRemaining: 0,
+        openAt: "2026-10-01T00:00:00Z",
+      }),
     );
-    await flush(20);
-    await click(button("With friends"));
-    await flush(10);
-    await click(
-      document.querySelector('ul[aria-label="Friends"] button') ?? undefined,
-    );
-    await flush(10);
-    await click(button("Pour 150 ml"));
-    await flush(50);
-    assert.deepEqual(
-      (ops("LogDrink")[0]?.variables.input as { companionIds?: string[] })
-        ?.companionIds,
-      ["sam"],
-    );
-    assert.ok(window.localStorage.getItem("ca.pour.lastCompanions:me"));
-
-    // …then someone else signs in on the same phone, without a sign-out.
-    viewer = "ana";
-    window.dispatchEvent(new Event("focus"));
-    await flush(20);
-    await act(async () => root.unmount());
-    document.body.innerHTML = "";
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    await render(
-      sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
-    );
-    await flush(20);
-    assert.equal(button("me + Sam"), undefined);
-    assert.doesNotMatch(document.body.textContent ?? "", /me \+ Sam/);
-  });
-
-  test("Finished, then rate — the review — then the band sheet on your own lists", async () => {
-    await render(
-      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
-    );
-    await flush(20);
-    await click(button("Pour the last of it"));
-    await flush(50);
-    await click(button("Finished"));
     await flush(80);
-    assert.deepEqual(ops("EmptyCellarItem")[0]?.variables, {
-      cellarId: "c1",
-      cellarItemId: "b1",
-    });
-    // N13a's toast, with its Undo.
-    assert.match(document.body.textContent ?? "", /Finished\. Moved out/);
     assert.match(document.body.textContent ?? "", /How was it\?/);
+    assert.equal(ops("LogDrink").length, 0, "rating logs nothing");
+    assert.equal(ops("EmptyCellarItem").length, 0, "the card finished it");
 
     const five = document.querySelector<HTMLInputElement>(
       'input[type="radio"][value="5"]',
@@ -603,7 +616,7 @@ describe("PourSheet", () => {
     assert.equal(
       radios.find((r) => r.getAttribute("aria-checked") === "true")
         ?.textContent,
-      "Good1",
+      "Good1 item",
       "the current band is checked, with its count",
     );
     await click(radios.find((r) => r.textContent?.startsWith("Outstanding")));
@@ -612,6 +625,8 @@ describe("PourSheet", () => {
       tierListId: "t1",
       band: 5,
       orderedIds: ["e4", "e5", "e1"],
+      // H5-165: the row that moved, so the list's Undo names it.
+      movedId: "e1",
     });
 
     // Its Undo names the move it made (D4's expectedSeq), read back from the
@@ -644,7 +659,63 @@ describe("PourSheet", () => {
     assert.equal(closes, 1, "the sheet is closed, not left open with nothing");
   });
 
-  test("Remove from list, confirmed, takes the drink off that list (F-159)", async () => {
+  test("Remove from list goes at once, with Undo that names the removal (RSH-17)", async () => {
+    override = {
+      RemoveItemFromTierList: {
+        data: {
+          removeTierListItem: { __typename: "RemovedTierListItem", id: "e1" },
+        },
+      },
+      PourTierListHistory: {
+        data: {
+          tierList: {
+            __typename: "TierList",
+            id: "t1",
+            editHistory: {
+              __typename: "TierListEditHistory",
+              undo: {
+                __typename: "TierListEdit",
+                seq: 9,
+                kind: "REMOVE",
+                entryId: "w1",
+                fromBand: 3,
+                toBand: null,
+              },
+            },
+          },
+        },
+      },
+    };
+    await toBandStep();
+    await click(button("Remove from list"));
+    await flush(50);
+    assert.doesNotMatch(
+      document.body.textContent ?? "",
+      /Remove it from Best reds\?/,
+      "no confirm: a removal is undoable",
+    );
+    assert.deepEqual(ops("RemoveItemFromTierList")[0]?.variables, {
+      tierListId: "t1",
+      id: "e1",
+    });
+    assert.equal(closes, 1, "the last list done, the pour is done");
+    const toast = [
+      ...document.querySelectorAll<HTMLElement>("[data-sonner-toast]"),
+    ].find((t) => /Removed from Best reds/.test(t.textContent ?? ""));
+    assert.ok(toast, "the removal's toast");
+    await click(
+      [...toast.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+    );
+    await flush(50);
+    assert.deepEqual(ops("UndoTierListEdit")[0]?.variables, {
+      tierListId: "t1",
+      expectedSeq: 9,
+    });
+  });
+
+  test("a removal whose top edit is someone else's offers no Undo", async () => {
     override = {
       RemoveItemFromTierList: {
         data: {
@@ -652,19 +723,20 @@ describe("PourSheet", () => {
         },
       },
     };
+    // The default history's top edit is a MOVE, not this removal.
     await toBandStep();
     await click(button("Remove from list"));
-    await flush(20);
-    assert.match(document.body.textContent ?? "", /Remove it from Best reds\?/);
-    assert.equal(ops("RemoveItemFromTierList").length, 0, "it asks first");
-    await click(button("Remove"));
     await flush(50);
-    assert.deepEqual(ops("RemoveItemFromTierList")[0]?.variables, {
-      tierListId: "t1",
-      id: "e1",
-    });
-    assert.match(document.body.textContent ?? "", /Removed from Best reds/);
-    assert.equal(closes, 1, "the last list done, the pour is done");
+    const toast = [
+      ...document.querySelectorAll<HTMLElement>("[data-sonner-toast]"),
+    ].find((t) => /Removed from Best reds/.test(t.textContent ?? ""));
+    assert.ok(toast);
+    assert.equal(
+      [...toast.querySelectorAll("button")].some(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+      false,
+    );
   });
 
   test("keeping it where it is on the first list moves on to the next (F-159)", async () => {
@@ -710,15 +782,15 @@ const currentBand = () =>
     '[data-slot="band-sheet"] [role="radio"][aria-checked="true"]',
   );
 
-/** Pour the last of it, finish, rate 5: the band step opens. */
+/** Opened on rate (the card's Finished), rate 5: the band step opens. */
 const toBandStep = async () => {
   await render(
-    sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+    sheet({
+      start: "rate",
+      percentageRemaining: 0,
+      openAt: "2026-10-01T00:00:00Z",
+    }),
   );
-  await flush(20);
-  await click(button("Pour the last of it"));
-  await flush(50);
-  await click(button("Finished"));
   await flush(80);
   await click(
     document.querySelector<HTMLInputElement>('input[type="radio"][value="5"]'),

@@ -9,11 +9,18 @@
  */
 
 import type { MapBounds, MapDataItem } from "../types";
+import type { FilterKind } from "./map-places";
 
 export type OwnPoint = {
   readonly lng: number;
   readonly lat: number;
   readonly count: number;
+  /** The place's id; absent on a cluster's stand-in. */
+  readonly id?: string;
+  /** Its town (`places.locality`); null or absent when it has none. */
+  readonly town?: string | null;
+  /** Its kind chip, for the town chips' counts. */
+  readonly kind?: FilterKind | "other";
 };
 
 export type Edges = {
@@ -94,6 +101,102 @@ export function mainEdge(edges: Edges): Edge | null {
     }
   }
   return best;
+}
+
+/** The chip for places whose town is unknown. */
+export const NO_TOWN = "Elsewhere";
+
+/**
+ * One town chip (H5-156 / F-144, Map board `places`): a town holding places
+ * of yours beyond this view. `fit` when part of the town is in view: it says
+ * how many more (`+N`) and fits them all. Otherwise its arrow turns `turn`
+ * degrees clockwise from up, toward the town, and the chip moves the map
+ * there.
+ */
+export type TownChip = {
+  readonly town: string;
+  /** How many of the town's places lie beyond the view. */
+  readonly count: number;
+  readonly fit: boolean;
+  readonly turn: number;
+  /** Where a tap takes the map: the whole town when `fit`, else its places beyond. */
+  readonly points: readonly OwnPoint[];
+  readonly label: string;
+  readonly aria: string;
+};
+
+/** 1234 → "1,234", the same on the server and in the browser (no toLocale*). */
+const grouped = (n: number): string =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+const placesCount = (n: number): string =>
+  `${grouped(n)} ${n === 1 ? "place" : "places"}`;
+
+/**
+ * The town chips row: your places beyond `view`, grouped by town, nearest
+ * first. Only places that pass the kind chips (`kinds`, none = all) count,
+ * and while a search is on, only its hits (`onlyIds`).
+ */
+export function townChips({
+  points,
+  view,
+  kinds,
+  onlyIds,
+}: {
+  points: readonly OwnPoint[];
+  view: MapBounds;
+  kinds: readonly FilterKind[];
+  onlyIds: ReadonlySet<string> | null;
+}): TownChip[] {
+  const passes = (point: OwnPoint) =>
+    (kinds.length === 0 ||
+      kinds.some((kind) => kind === (point.kind ?? "other"))) &&
+    (onlyIds === null || (point.id !== undefined && onlyIds.has(point.id)));
+  const here = new Set<string>();
+  const all = new Map<string, OwnPoint[]>();
+  const by = new Map<string, { n: number; x: number; y: number }>();
+  for (const point of points) {
+    if (!passes(point)) continue;
+    const town = point.town ?? NO_TOWN;
+    const townPoints = all.get(town);
+    if (townPoints === undefined) all.set(town, [point]);
+    else townPoints.push(point);
+    if (inside(point, view)) {
+      here.add(town);
+      continue;
+    }
+    const group = by.get(town) ?? { n: 0, x: 0, y: 0 };
+    group.n += point.count;
+    group.x += point.lng * point.count;
+    group.y += point.lat * point.count;
+    by.set(town, group);
+  }
+  const cx = (view.west + view.east) / 2;
+  const cy = (view.south + view.north) / 2;
+  const squash = Math.cos((cy * Math.PI) / 180);
+  return Array.from(by.entries())
+    .map(([town, group]) => {
+      const dx = (group.x / group.n - cx) * squash;
+      const dy = group.y / group.n - cy;
+      const fit = here.has(town);
+      const townPoints = all.get(town) ?? [];
+      return {
+        town,
+        count: group.n,
+        fit,
+        turn: Math.round((Math.atan2(dx, dy) * 180) / Math.PI),
+        points: fit
+          ? townPoints
+          : townPoints.filter((point) => !inside(point, view)),
+        label: `${fit ? "+" : ""}${grouped(group.n)}`,
+        aria: fit
+          ? `${placesCount(group.n)} more in ${town}, fit them all in view`
+          : `${placesCount(group.n)} in ${town}, move the map there`,
+        distance: Math.hypot(dx, dy),
+      };
+    })
+    .sort((a, b) => a.distance - b.distance || a.town.localeCompare(b.town))
+    .map(({ distance: _, ...chip }) => chip);
 }
 
 export function extentOf(points: readonly OwnPoint[]): MapBounds | null {

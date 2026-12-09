@@ -39,7 +39,7 @@ import { BarcodeScanner, type ScanMode } from "../common/BarcodeScanner";
 import { barcodeSearchHref, imageSearchHref } from "./adapter";
 import { useSearchNavigation } from "./SearchNavigation";
 import { type SearchNavigation, textSearchHref } from "./search-navigation";
-import { SECTION_LABELS, type SearchSection } from "./universal-search";
+import { SECTION_LABELS, type SearchKind } from "./universal-search";
 import { useSearchQuery } from "./useSearchQuery";
 
 /** What the field holds in place of words: a scanned code or a photo. */
@@ -54,7 +54,7 @@ interface ClientSearchInterfaceProps {
   /** A barcode or photo search: the field shows its token (Recipes-Search 33). */
   token?: SearchToken;
   /** `?in=`: the field says what it looks in ("Search places"). */
-  scope?: SearchSection | null;
+  scope?: SearchKind | null;
   /**
    * `?with=`: Home's Scan or Photo — the sheet opens on arrival, and `with`
    * leaves the URL so Back or a reload doesn't open it again (F-102).
@@ -261,9 +261,7 @@ export const ClientSearchInterface = ({
 
   const press = pressFeedback();
   const placeholder =
-    scope === null
-      ? "Search everything"
-      : `Search ${SECTION_LABELS[scope].toLowerCase()}`;
+    scope === null ? "Search" : `Search ${SECTION_LABELS[scope].toLowerCase()}`;
   const showToken = token !== null && searchQuery === "";
   const canClear = searchQuery !== "" || token !== null;
 
@@ -301,7 +299,7 @@ export const ClientSearchInterface = ({
           // biome-ignore lint/a11y/noAutofocus: W-12, the search screen's one job is typing.
           autoFocus={!urlQuery && token === null && openWith === null}
           type="search"
-          aria-label="Search"
+          aria-label="Search items, places, lists"
           enterKeyHint="search"
           placeholder={showToken ? "" : placeholder}
           value={searchQuery}
@@ -338,26 +336,30 @@ export const ClientSearchInterface = ({
             /
           </kbd>
         </span>
-        <button
-          type="button"
-          aria-label="Scan a barcode"
-          disabled={working !== null}
-          onClick={() => setSheet("barcode")}
-          {...press}
-          className={cn(SEGMENT, "md:hidden")}
-        >
-          {working === "barcode" ? (
-            <Spinner aria-hidden className="size-5" />
-          ) : (
-            <Barcode
-              aria-hidden
-              strokeWidth={ICON_STROKE}
-              className="size-5 text-act-ink"
-            />
-          )}
-          <span className="t-micro">Scan</span>
-        </button>
-        {photoOffered && (
+        {/* Shell-Home "Search": Scan and Photo sit in the empty field; with
+            words in it, Clear takes their place ("Search results"). */}
+        {!canClear && (
+          <button
+            type="button"
+            aria-label="Scan a barcode"
+            disabled={working !== null}
+            onClick={() => setSheet("barcode")}
+            {...press}
+            className={cn(SEGMENT, "md:hidden")}
+          >
+            {working === "barcode" ? (
+              <Spinner aria-hidden className="size-5" />
+            ) : (
+              <Barcode
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-5 text-act-ink"
+              />
+            )}
+            <span className="t-micro">Scan</span>
+          </button>
+        )}
+        {!canClear && photoOffered && (
           <button
             type="button"
             aria-label={

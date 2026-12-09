@@ -201,6 +201,7 @@ import type {
   ActorCategory,
   AddMenuFromScanInput,
   AddMenuFromScanResult,
+  AddPlaceUserPhotoInput,
   ApplyPlaceReviewInput,
   BulkUpsertFromOvertureInput,
   BulkUpsertFromOvertureResult,
@@ -238,8 +239,10 @@ import type {
   PlacePhotoDto,
   PlaceReviewOutcome,
   PlaceSuggestionAcceptance,
+  PlaceUserPhotoDto,
   RecordedAccess,
   RefreshFromSourceInput,
+  RemovePlaceUserPhotoInput,
   ReserveInput,
   ScannedMenuItemInput,
   VerifyMenuItemMatchInput,
@@ -258,23 +261,28 @@ import {
   OVERTURE_RELOAD_MAX_BATCH_SIZE,
   offsetPage,
   PLACE_BULK_ACTOR_ID,
+  PLACE_USER_PHOTOS_MAX,
   PlaceActorDescriptor,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  files,
   menuItemRecipes,
   menuScans,
+  outbox,
   placeBrands,
   placeGoogleEnrichments,
   placeGooglePhotos,
   placeMenuItems,
   placeMenus,
   places,
+  placeUserPhotos,
   tierListItems,
 } from "@cellar-assistant/db";
 import {
   and,
   count,
+  desc,
   eq,
   inArray,
   isNotNull,
@@ -310,7 +318,10 @@ import { causedByOf } from "../lib/delivery.ts";
 import { derivedUuid } from "../lib/derived-uuid.ts";
 import {
   daprFileReferentsChanged,
+  daprVerifyFile,
   type FileReferentsChanged,
+  requireVerifiedFile,
+  type VerifyFile,
 } from "../lib/file-verification.ts";
 import { geocellsWithin } from "../lib/geocell.ts";
 import type {
@@ -323,13 +334,18 @@ import {
   type GoogleEndpoint,
   googlePlacesClient,
 } from "../lib/google-places.ts";
-import { requirePrivileged, requireSignedIn } from "../lib/guards.ts";
+import {
+  requirePrivileged,
+  requireSignedIn,
+  requireViewer,
+} from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { enqueueOutbox, enqueueOutboxOnce } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import {
   loadPlaceCardViewerFacts,
+  NO_PLACE_CARD_VIEWER_FACTS,
   pickPlaceCardRank,
 } from "../lib/place-card.ts";
 import {
@@ -354,6 +370,13 @@ export const ENRICHMENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Today's default in `enrichPlaceFromGoogle`, preserved. */
 export const DEFAULT_MAX_PHOTOS = 3;
+
+/**
+ * H5-140: how long a removed place photo's file waits before it is deleted.
+ * The place page's "Photo removed" toast offers Undo, which re-attaches the
+ * same file; re-attaching cancels the queued delete. Well past any toast.
+ */
+export const REMOVED_PLACE_PHOTO_GRACE_MS = 60 * 60 * 1000;
 const MAX_MAX_PHOTOS = 10;
 
 /** `places.first_cached_reason` for a row the bulk reload created (C4b). */
@@ -454,6 +477,27 @@ export const daprPlacePhotoStore =
 /* -------------------------------------------------------------------------- */
 
 /** The refusal for a method the outbox or a job delivers (admin: the repair path). */
+/**
+ * H5-140: drops a `FileActor.delete` that a photo's removal queued and that
+ * has not run yet, when the same file is attached again (the toast's Undo).
+ */
+const cancelQueuedFileDelete = async (
+  tx: DbOrTx,
+  fileId: string,
+): Promise<void> => {
+  const target = OUTBOX_TARGETS["FileActor.delete"];
+  await tx
+    .delete(outbox)
+    .where(
+      and(
+        eq(outbox.targetActor, target.actorType),
+        eq(outbox.method, target.method),
+        eq(outbox.targetId, fileId),
+        eq(outbox.status, "pending"),
+      ),
+    );
+};
+
 const deliveredOnly = (method: string): string =>
   `PlaceActor.${method} is delivered by the outbox or a job; a request ` +
   "may never call it directly";
@@ -584,6 +628,16 @@ const enrichmentRowToDto = (row: EnrichmentRow): PlaceEnrichmentDto => ({
   updatedAt: requiredIso(row.updatedAt),
 });
 
+const userPhotoRowToDto = (
+  row: typeof placeUserPhotos.$inferSelect,
+): PlaceUserPhotoDto => ({
+  id: row.id,
+  placeId: row.placeId,
+  userId: row.userId,
+  fileId: row.fileId,
+  createdAt: row.createdAt.toISOString(),
+});
+
 const photoRowToDto = (row: PhotoRow): PlacePhotoDto => ({
   id: row.id,
   placeId: row.placeId,
@@ -678,6 +732,7 @@ export class PlaceActor
   readonly #reserve: BudgetReserver;
   readonly #storePhoto: PlacePhotoStore;
   readonly #referentsChanged: FileReferentsChanged;
+  readonly #verifyFile: VerifyFile;
 
   /**
    * Three defaulted seams past `ActorBase`'s three constructor parameters —
@@ -694,12 +749,14 @@ export class PlaceActor
     reserve: BudgetReserver = daprBudgetReserver,
     storePhoto: PlacePhotoStore = daprPlacePhotoStore(),
     referentsChanged: FileReferentsChanged = daprFileReferentsChanged,
+    verifyFile: VerifyFile = daprVerifyFile,
   ) {
     super(daprClient, id, db);
     this.#google = google;
     this.#reserve = reserve;
     this.#storePhoto = storePhoto;
     this.#referentsChanged = referentsChanged;
+    this.#verifyFile = verifyFile;
   }
 
   /**
@@ -855,6 +912,122 @@ export class PlaceActor
     return aggregate.photos.map(photoRowToDto);
   }
 
+  /**
+   * F-75: the photos people added, newest first. Visible exactly as `get`:
+   * an unshared place of another user is NotFound, so are its photos.
+   */
+  async userPhotos(ctx: Ctx): Promise<readonly PlaceUserPhotoDto[]> {
+    await this.#readable(ctx, "view a place");
+    const rows = await this.db
+      .select()
+      .from(placeUserPhotos)
+      .where(eq(placeUserPhotos.placeId, this.key))
+      .orderBy(desc(placeUserPhotos.createdAt), desc(placeUserPhotos.id))
+      .limit(PLACE_USER_PHOTOS_MAX);
+    return rows.map(userPhotoRowToDto);
+  }
+
+  /**
+   * F-75 (H5-86, Places-Place "Add a photo"): attach the viewer's own upload.
+   *
+   * The wrong writes this refuses, in order: a place the viewer can't see
+   * (NotFound, as `get`), anonymous (Forbidden), a file id that is not a
+   * uuid (Validation), a file someone else uploaded (NotFound — the same
+   * answer as no file, so an id tells a stranger nothing), and an upload
+   * whose bytes never landed (Conflict, `requireVerifiedFile`). The row's
+   * `user_id` is the viewer, never an argument. One row per file: a second
+   * attach of the same file to this place by its uploader answers the first
+   * row; to another place it is a Conflict.
+   */
+  async addUserPhoto(
+    ctx: Ctx,
+    input: AddPlaceUserPhotoInput,
+  ): Promise<PlaceUserPhotoDto> {
+    await this.#readable(ctx, "add a photo to a place");
+    const viewer = requireViewer(ctx, "add a photo to a place");
+    const fileId = requireUuid(input?.fileId, "fileId");
+    const [file] = await this.db
+      .select({ uploadedBy: files.uploadedBy })
+      .from(files)
+      .where(eq(files.id, fileId))
+      .limit(1);
+    if (file === undefined || file.uploadedBy !== viewer) {
+      throw new NotFoundError(`file ${fileId} not found`);
+    }
+    await requireVerifiedFile(this.#verifyFile, ctx, fileId, "a place photo");
+
+    const inserted = await this.tx(async (tx) => {
+      const rows = await tx
+        .insert(placeUserPhotos)
+        .values({ placeId: this.key, userId: viewer, fileId })
+        .onConflictDoNothing({ target: placeUserPhotos.fileId })
+        .returning();
+      // H5-140: an Undo re-attaches a removed photo's file; the delete its
+      // removal queued must not run against the photo now shown again.
+      if (rows.length > 0) await cancelQueuedFileDelete(tx, fileId);
+      return rows;
+    });
+    const row =
+      inserted[0] ??
+      (
+        await this.db
+          .select()
+          .from(placeUserPhotos)
+          .where(eq(placeUserPhotos.fileId, fileId))
+          .limit(1)
+      )[0];
+    if (
+      row === undefined ||
+      row.placeId !== this.key ||
+      row.userId !== viewer
+    ) {
+      throw new ConflictError(
+        `file ${fileId} is already a photo of another place`,
+      );
+    }
+    return userPhotoRowToDto(row);
+  }
+
+  /**
+   * F-75: remove a photo the viewer added. Anyone else's photo, or one of
+   * another place, is NotFound and nothing is deleted. H5-140: the file goes
+   * too, through a `FileActor.delete` queued in the same transaction after
+   * {@link REMOVED_PLACE_PHOTO_GRACE_MS}, so the toast's Undo can still
+   * re-attach it (and cancels the delete).
+   */
+  async removeUserPhoto(
+    ctx: Ctx,
+    input: RemovePlaceUserPhotoInput,
+  ): Promise<{ readonly removed: boolean }> {
+    const viewer = requireViewer(ctx, "remove a photo");
+    const photoId = requireUuid(input?.photoId, "photoId");
+    const removed = await this.tx(async (tx) => {
+      const rows = await tx
+        .delete(placeUserPhotos)
+        .where(
+          and(
+            eq(placeUserPhotos.id, photoId),
+            eq(placeUserPhotos.placeId, this.key),
+            eq(placeUserPhotos.userId, viewer),
+          ),
+        )
+        .returning({ id: placeUserPhotos.id, fileId: placeUserPhotos.fileId });
+      for (const row of rows) {
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["FileActor.delete"],
+          { targetId: row.fileId, delayMs: REMOVED_PLACE_PHOTO_GRACE_MS },
+          { attributeTo: ctx },
+        );
+      }
+      return rows;
+    });
+    if (removed.length === 0) {
+      throw new NotFoundError(`photo ${photoId} not found`);
+    }
+    return { removed: true };
+  }
+
   async menus(ctx: Ctx): Promise<readonly PlaceMenuDto[]> {
     const aggregate = await this.#readable(ctx, "view a place");
     return aggregate.menus.map(menuRowToDto);
@@ -878,7 +1051,7 @@ export class PlaceActor
     const viewerId = ctx.viewerId;
     const facts =
       viewerId === null
-        ? { lists: [], isFavorite: false }
+        ? NO_PLACE_CARD_VIEWER_FACTS
         : await loadPlaceCardViewerFacts(this.db, place.id, viewerId);
     const photo = aggregate.photos.find((row) => row.storageFileId !== null);
     return {
@@ -891,6 +1064,8 @@ export class PlaceActor
       rating: place.rating,
       ratingCount: place.reviewCount ?? 0,
       isFavorite: facts.isFavorite,
+      isVisited: facts.isVisited,
+      wantToTry: facts.wantToTry,
       ...pickPlaceCardRank(facts.lists, args.fromListId),
       location: { lat: place.location.lat, lng: place.location.lng },
     };

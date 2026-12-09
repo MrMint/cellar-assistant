@@ -1,96 +1,87 @@
 "use client";
 
 /**
- * The list's band spread (Social-Placing 21 "Bands"): F2b's `Histogram`, one
- * bar per band in the kit's act hue (CROSS-LOT "Chart bars"), best band
- * first, a tap reading the band out. Unrated shows only when something sits
- * in it.
+ * Shape (LST-21, the boards' Insights hero): one horizontal bar per band,
+ * best first, the band's full name at the left, its bar in the band's colour
+ * scaled to the fullest band, and the count at the right. Unrated shows only
+ * when something sits in it.
+ *
+ * A bar is a door only where the page gives one (`onShowBand`: Rankings
+ * showing only that band); without it the rows are plain text, so a tap
+ * never does something unexpected.
  */
 
-import { useState } from "react";
 import { BAND_FILL, type Band } from "@/components/app/parts/Rank";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import type { BandDistribution } from "./computeInsightsStats";
+import { BAND_LABELS } from "../constants";
+import type { BandCount } from "./insights-facts";
 
-const SHORT: Record<number, string> = {
-  5: "Outst.",
-  4: "V. good",
-  3: "Good",
-  2: "Medi.",
-  1: "Bad",
-  0: "Unrated",
-};
+const ROW =
+  "grid min-h-11 w-full grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3 text-left";
 
-/**
- * F-16: bars wear their band's colour (the board's "Bands" chart), where
- * `Histogram` is one hue; the same frame, readout and tap otherwise.
- */
 export function BandDistributionChart({
-  distribution,
+  rows,
   noun = "entries",
+  onShowBand,
 }: {
-  distribution: BandDistribution[];
-  /** "places", "wines": what the readout counts. */
+  rows: readonly BandCount[];
+  /** "places", "wines": what a bar's name counts, for a reader. */
   noun?: string;
+  onShowBand?: (band: number) => void;
 }) {
-  const [on, setOn] = useState<number | null>(null);
-  const total = distribution.reduce((n, d) => n + d.count, 0);
-  const shown = distribution.filter((d) => d.band !== 0 || d.count > 0);
-  const max = Math.max(0, ...shown.map((d) => d.count));
-  const readout = (d: BandDistribution) => `${d.count} in ${d.label}`;
-  const picked = on === null ? undefined : shown[on];
+  const max = Math.max(0, ...rows.map((r) => r.count));
   return (
-    <figure data-slot="chart" className="m-0 flex flex-col gap-2">
-      <figcaption className="flex items-baseline gap-2">
-        <span className="t-head min-w-0 flex-1 truncate text-ink">
-          {`Bands · ${total} ${noun}`}
-        </span>
-        <span aria-live="polite" className="t-cap tabular text-ink-2">
-          {picked ? readout(picked) : ""}
-        </span>
-      </figcaption>
-      <div className="flex h-[132px] items-end gap-0.5 border-edge border-b">
-        {shown.map((d, i) => (
-          <button
-            key={d.band}
-            type="button"
-            aria-pressed={on === i}
-            aria-label={readout(d)}
-            onClick={() => {
-              feedback("tick");
-              setOn(on === i ? null : i);
-            }}
-            className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-          >
-            {d.count > 0 && (
-              <span aria-hidden className="t-micro tabular text-ink-2">
-                {d.count}
-              </span>
-            )}
-            <span
-              aria-hidden
-              data-band={d.band}
-              className={cn(
-                "block w-full rounded-t-xs",
-                d.band === 0 ? "bg-edge-2" : BAND_FILL[d.band as Band],
-                on !== null && on !== i && "opacity-60",
+    <ul
+      data-slot="shape"
+      aria-label="Bands"
+      className="m-0 flex list-none flex-col p-0"
+    >
+      {rows.map((row) => {
+        const name = BAND_LABELS[row.band] ?? `Band ${row.band}`;
+        const body = (
+          <>
+            <span className="t-body truncate text-ink-2">{name}</span>
+            <span aria-hidden className="flex h-4 items-center">
+              {row.count > 0 && (
+                <span
+                  data-band={row.band}
+                  className={cn(
+                    "block h-full rounded-xs",
+                    row.band === 0 ? "bg-edge-2" : BAND_FILL[row.band as Band],
+                  )}
+                  style={{ width: `${max > 0 ? (row.count / max) * 100 : 0}%` }}
+                />
               )}
-              style={{ height: `${max > 0 ? (d.count / max) * 100 : 0}px` }}
-            />
-          </button>
-        ))}
-      </div>
-      <div aria-hidden className="flex gap-0.5">
-        {shown.map((d) => (
-          <span
-            key={d.band}
-            className="t-micro tabular min-w-0 flex-1 text-center text-ink-3"
-          >
-            {SHORT[d.band] ?? d.label}
-          </span>
-        ))}
-      </div>
-    </figure>
+            </span>
+            <span className="t-body tabular text-right text-ink">
+              {row.count}
+            </span>
+          </>
+        );
+        return (
+          <li key={row.band}>
+            {onShowBand === undefined ? (
+              <div className={ROW}>{body}</div>
+            ) : (
+              <button
+                type="button"
+                aria-label={`${name}: ${row.count} ${noun}. Show them`}
+                className={cn(
+                  ROW,
+                  "rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised",
+                )}
+                onClick={() => {
+                  feedback("tick");
+                  onShowBand(row.band);
+                }}
+              >
+                {body}
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

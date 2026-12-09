@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, describe, it } from "node:test";
 import { type Browser, chromium } from "playwright";
+import { currentAiScenario } from "./ai-scenario.ts";
 import { act, reachStep, StepError, untilPattern } from "./step-run.ts";
 import { aiOffBody, setFixtureClock } from "./stubs.ts";
 
@@ -27,6 +28,17 @@ navigator.mediaDevices.getUserMedia({ video: true }).then((s) => put('cam', 'cam
 if (location.search.includes('geo')) navigator.geolocation.getCurrentPosition(() => put('geo', 'geo here'), (e) => put('geo', 'geo ' + e.code));
 fetch('/api/graphql', { method: 'POST', body: JSON.stringify({ query: 'query AiCapabilities { me { aiCapabilities { recipePhoto menuScan } } }' }) })
   .then((r) => r.json()).then((j) => put('ai', 'ai ' + j.data.me.aiCapabilities.recipePhoto + ' ' + j.data.me.aiCapabilities.menuScan));
+</script></body></html>`;
+
+// Sends a query and a mutation, and says what came back and whether the browser is online.
+const API_PROBE = `<!doctype html><html><body><p id="q">q waiting</p><p id="m">m ?</p><p id="net">net ?</p>
+<script>
+const put = (id, t) => { document.getElementById(id).textContent = t; };
+const send = (query) => fetch('/api/graphql', { method: 'POST', headers: { 'x-probe': '1' }, body: JSON.stringify({ query }) });
+send('query Probe { me { id } }').then((r) => put('q', 'q ' + r.status), () => put('q', 'q dropped'));
+send('mutation ProbeWrite { save }').then((r) => put('m', 'm ' + r.status), () => put('m', 'm dropped'));
+put('net', navigator.onLine ? 'net online' : 'net offline');
+addEventListener('offline', () => put('net', 'net offline'));
 </script></body></html>`;
 
 let server: Server;
@@ -55,6 +67,10 @@ before(async () => {
           .writeHead(200, { "content-type": "application/json" })
           .end('{"data":{}}');
       });
+      return;
+    }
+    if (req.url?.startsWith("/api-probe")) {
+      res.writeHead(200, { "content-type": "text/html" }).end(API_PROBE);
       return;
     }
     if (req.url?.startsWith("/probe")) {
@@ -222,6 +238,19 @@ describe("camera, geolocation and ai stubs (phase 5A)", () => {
     await context.close();
   });
 
+  it("ai scenario writes the fixture provider's scenario, and the next step starts with none (L74)", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["ai scenario sure"]), {
+      base,
+      route: "/probe",
+    });
+    assert.equal(currentAiScenario(), "sure");
+    assert.equal(at.writes(), 0);
+    await reachStep(context, step([]), { base, route: "/probe" });
+    assert.equal(currentAiScenario(), null);
+    await context.close();
+  });
+
   it("denies the camera, finds none, or gives a fake stream", async () => {
     for (const [mode, want] of [
       ["denied", "cam NotAllowedError"],
@@ -276,6 +305,89 @@ describe("camera, geolocation and ai stubs (phase 5A)", () => {
         },
       },
     );
+  });
+});
+
+describe("api and network (H5-19)", () => {
+  it("api hold leaves queries unanswered and lets a mutation through", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["api hold", "until m 200"]), {
+      base,
+      route: "/api-probe",
+    });
+    await at.page.waitForTimeout(300);
+    assert.equal(await at.page.locator("#q").textContent(), "q waiting");
+    await context.close();
+  });
+
+  it("api fail answers queries 503 and lets a mutation through", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["api fail", "until q 503"]), {
+      base,
+      route: "/api-probe",
+    });
+    assert.equal(await at.page.locator("#m").textContent(), "m 200");
+    await context.close();
+  });
+
+  it("network offline takes the browser offline where it stands", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["network offline"]), {
+      base,
+      route: "/api-probe",
+    });
+    assert.equal(await at.page.locator("#net").textContent(), "net offline");
+    await context.close();
+  });
+
+  it("storage sets a localStorage key, placeholders filled, then reloads", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["storage ca-where-last-cellar = {cellar:me/Home Cellar}"]),
+      {
+        base,
+        route: "/api-probe",
+        fill: (p) => p.replace("{cellar:me/Home Cellar}", "cellar-1"),
+      },
+    );
+    assert.equal(
+      await at.page.evaluate(() =>
+        window.localStorage.getItem("ca-where-last-cellar"),
+      ),
+      "cellar-1",
+    );
+    assert.equal(new URL(at.page.url()).pathname, "/api-probe");
+    await context.close();
+  });
+
+  it("cookie sets a cookie on the page's origin, then reloads", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["cookie user_location = 43.0762,-89.3849"]),
+      { base, route: "/api-probe" },
+    );
+    const cookies = await context.cookies(base);
+    assert.equal(
+      cookies.find((c) => c.name === "user_location")?.value,
+      "43.0762,-89.3849",
+    );
+    assert.match(
+      await at.page.evaluate(() => document.cookie),
+      /user_location=43\.0762,-89\.3849/,
+    );
+    await context.close();
+  });
+
+  it("refuses an api or network mode it does not know", async () => {
+    const context = await browser.newContext();
+    await assert.rejects(
+      reachStep(context, step(["api slow"]), { base, route: "/api-probe" }),
+      (e: Error) =>
+        e instanceof StepError && /names no api mode/.test(e.message),
+    );
+    await context.close();
   });
 });
 

@@ -1,6 +1,8 @@
 "use client";
 
-import { ICON_STROKE, Public } from "@/components/app/icons";
+import { IconButton } from "@/components/app/IconButton";
+import { ChevronLeft, ICON_STROKE, Public } from "@/components/app/icons";
+import { MeAvatar } from "@/components/app/TabBar";
 import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
@@ -16,6 +18,11 @@ export const MAP_SEARCH_DEBOUNCE_MS = 600;
  * and Map options (⋯). Desktop adds "Everywhere", whether a search looks
  * past the map's view. `resetKey` remounts the field when something outside
  * it empties the search (the field is uncontrolled).
+ *
+ * On a phone the drawer is the map's header (Map board R8 sweep): the Me
+ * avatar ends the row, after Map options, so it is in reach at every drawer
+ * height (PLC-5). While a search is on, a back chevron leads the row and
+ * ends the search (PLC-16), and the avatar gives way.
  */
 export function MapSearchRow({
   search,
@@ -27,6 +34,7 @@ export function MapSearchRow({
   theme,
   onThemeChange,
   onAddPlace,
+  onBack,
   variant = "phone",
   className,
 }: {
@@ -39,11 +47,25 @@ export function MapSearchRow({
   theme: MapTheme;
   onThemeChange: (theme: MapTheme) => void;
   onAddPlace: () => void;
+  /** While a search is on: leave it (the back chevron). */
+  onBack?: () => void;
   variant?: "phone" | "desktop";
   className?: string;
 }) {
   return (
     <div className={cn("flex items-center gap-2", className)}>
+      {onBack !== undefined && (
+        <IconButton
+          aria-label="Back"
+          className="-ml-2 shrink-0"
+          onClick={() => {
+            feedback("press");
+            onBack();
+          }}
+        >
+          <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+        </IconButton>
+      )}
       <SearchField
         key={resetKey}
         className="min-w-0 flex-1"
@@ -73,6 +95,7 @@ export function MapSearchRow({
         onThemeChange={onThemeChange}
         onAddPlace={onAddPlace}
       />
+      {variant === "phone" && onBack === undefined && <MeAvatar />}
     </div>
   );
 }

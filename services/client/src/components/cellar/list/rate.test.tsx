@@ -22,10 +22,10 @@ mock.module("next/navigation", () => ({
   }),
 }));
 
-const toasts: { message: string; tone?: string }[] = [];
+const toasts: { message: string; tone?: string; undo?: () => void }[] = [];
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string, options?: { tone?: string }) => {
-    toasts.push({ message, tone: options?.tone });
+  notify: (message: string, options?: { tone?: string; undo?: () => void }) => {
+    toasts.push({ message, tone: options?.tone, undo: options?.undo });
     return message;
   },
 }));
@@ -73,6 +73,8 @@ const bottle: Bottle = {
   type: "BEER",
   name: "Demo Ale",
   maker: null,
+  year: null,
+  makerId: null,
   style: null,
   photoUrl: null,
   photoPlaceholder: null,
@@ -220,5 +222,65 @@ describe("the list's key writes (polish § 3)", () => {
     assert.equal(shown?.rating, 2);
     assert.equal(toasts.at(-1)?.message, "Couldn't save your rating");
     assert.equal(sent.at(-1)?.vars.reviewId, "r0");
+  });
+
+  test("the tile's rating sheet: ready once your own review is read, and only that item is written (H5-27)", async () => {
+    myReview = { id: "r0", score: 2 };
+    await render([{ ...bottle, rating: 2 }]);
+    assert.equal(writes.ready, true);
+    // A bottle other than the one whose review was read writes nothing.
+    await act(async () =>
+      writes.rate({ ...bottle, key: "b2", itemId: "i2" }, 5),
+    );
+    assert.deepEqual(sent, []);
+    answers.UpdateItemReview = async () => review("r0", 4);
+    await act(async () => writes.rate({ ...bottle, rating: 2 }, 4));
+    await settle();
+    assert.deepEqual(
+      sent.map((s) => [s.op, s.vars.itemId, s.vars.reviewId]),
+      [["UpdateItemReview", "i1", "r0"]],
+    );
+  });
+
+  test("H5-147: a re-rating's toast has Undo, which puts the old score back", async () => {
+    myReview = { id: "r0", score: 2 };
+    await render([{ ...bottle, rating: 2 }]);
+    answers.UpdateItemReview = async (vars) =>
+      review("r0", (vars.input as { score: number }).score);
+    await act(async () => writes.rate({ ...bottle, rating: 2 }, 4));
+    await settle();
+    const rated = toasts.at(-1);
+    assert.equal(rated?.message, "Rated 4.0 · Demo Ale");
+    assert.ok(rated?.undo !== undefined, "the rating toast has no Undo");
+    await act(async () => rated.undo?.());
+    await settle();
+    assert.equal(shown?.rating, 2);
+    assert.deepEqual(
+      sent.map((s) => [s.op, s.vars.reviewId, s.vars.input]),
+      [
+        ["UpdateItemReview", "r0", { score: 4 }],
+        ["UpdateItemReview", "r0", { score: 2 }],
+      ],
+    );
+    assert.equal(toasts.at(-1)?.message, "Change undone");
+  });
+
+  test("H5-147: Undo of a first rating deletes the review it added", async () => {
+    answers.AddItemReview = async () => review("r1", 4);
+    answers.DeleteItemReview = async () => ({
+      data: { deleteItemReview: { __typename: "DeletedItemReview", id: "x" } },
+    });
+    await act(async () => writes.rate(bottle, 4));
+    await settle();
+    await act(async () => toasts.at(-1)?.undo?.());
+    await settle();
+    assert.equal(shown?.rating, null, "the tile is unrated again");
+    const added = (sent[0]?.vars.input as { reviewId?: string } | undefined)
+      ?.reviewId;
+    assert.deepEqual(
+      sent.map((s) => s.op),
+      ["AddItemReview", "DeleteItemReview"],
+    );
+    assert.equal(sent[1]?.vars.reviewId, added);
   });
 });

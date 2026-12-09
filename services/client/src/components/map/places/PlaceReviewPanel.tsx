@@ -3,13 +3,13 @@
 /**
  * X27 / D28 on the place page: the creator's view of a place under review.
  *
- * - **Pending** — "Under review", who can see it, and Edit / Delete. While
+ * - **Pending** — "Under review", who can see it, and Edit. While
  *   the page is open it re-reads the place every few seconds (bounded), and
  *   says so when the verdict lands — "Approved — it's on the map for
  *   everyone", or "Not approved — see why below".
- * - **Rejected** — the reviewer's reason, then Edit (sends it for review
- *   again) as the primary action and Delete beside it.
- * - **Suggestions** (any status) — "Also tagged as …": the review's suggested
+ * - **Rejected** — the reviewer's short reason, then Fix it (the edit form,
+ *   which sends it for review again). Delete is in the page's ⋯ menu.
+ * - **Suggestions** (any status) — "Suggested kinds": the review's suggested
  *   categories as dashed AI chips the creator taps to confirm, and a
  *   suggested description they can use; one × dismisses what is left. Nothing
  *   here is ever applied without a tap (design §3.8: suggestions are dashed
@@ -29,9 +29,10 @@ import {
   Add,
   AI,
   Close,
-  Delete,
   Edit,
   ICON_STROKE,
+  Info,
+  Time,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -46,11 +47,11 @@ import {
   DeletePlaceMutation,
   DismissPlaceSuggestionsMutation,
 } from "../queries";
-import { PlaceReviewBadge } from "./PlaceReviewBadge";
 import {
   isUnshared,
   REVIEW_POLL_INTERVAL_MS,
   type ReviewStatus,
+  reviewBadge,
   reviewExplanation,
   reviewVerdictNotice,
   shouldPollReview,
@@ -60,61 +61,126 @@ import { formatCategoryLabel } from "./userPlaceCategories";
 
 export type PlaceReviewPanelProps = {
   placeId: string;
-  placeName: string;
   status: ReviewStatus;
   rejectionReason: string | null;
-  categories: readonly string[];
-  description: string | null;
-  suggestedCategories: readonly string[];
-  suggestedDescription: string | null;
   /** Re-read the place (network-only). */
   refetch: () => void;
 };
 
+/**
+ * The review card (Places-Place `mine`, `rejected`): "Under review" with who
+ * sees it and Edit; or "Not approved" with the reviewer's short reason and
+ * Fix it, the page's one solid button (D10). Delete lives in the page's ⋯
+ * menu behind its ConfirmSheet (`PlaceDeleteSheet`, L1-10). Renders nothing
+ * for a shared place.
+ */
 export function PlaceReviewPanel({
   placeId,
-  placeName,
   status,
   rejectionReason,
-  categories,
-  description,
-  suggestedCategories,
-  suggestedDescription,
   refetch,
 }: PlaceReviewPanelProps) {
   useReviewPolling(status, refetch);
-
-  const unshared = isUnshared(status);
-  const hasSuggestions =
-    suggestedCategories.length > 0 ||
-    (suggestedDescription !== null && (description ?? "").trim() === "");
-  if (!unshared && !hasSuggestions) return null;
-
+  if (!isUnshared(status)) return null;
+  const rejected = status === "REJECTED";
   return (
     <section
       aria-label="Review"
       data-testid="place-review-panel"
-      className="flex flex-col gap-4 rounded-lg bg-surface-1 p-4"
+      data-review-status={status}
+      className="flex flex-col gap-3 rounded-lg bg-surface-1 p-4"
     >
-      {unshared && (
-        <ReviewState
-          placeId={placeId}
-          placeName={placeName}
-          status={status}
-          rejectionReason={rejectionReason}
-        />
-      )}
-      {hasSuggestions && (
-        <Suggestions
-          placeId={placeId}
-          categories={categories}
-          description={description}
-          suggestedCategories={suggestedCategories}
-          suggestedDescription={suggestedDescription}
-          refetch={refetch}
-        />
-      )}
+      <h2
+        id="place-review-title"
+        className="t-head m-0 flex items-center gap-2 text-ink"
+      >
+        {/* The board's glyphs (FI3-16, FI3-18): an info circle for Not
+            approved, a clock for Under review. */}
+        {rejected ? (
+          <Info
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="size-5 text-glyph"
+          />
+        ) : (
+          <Time
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="size-5 text-glyph"
+          />
+        )}
+        {reviewBadge(status)?.label}
+      </h2>
+      <p
+        className={cn("t-body m-0", rejected ? "text-ink" : "text-ink-2")}
+        data-testid="place-review-explanation"
+      >
+        {reviewExplanation(status, rejectionReason)}
+      </p>
+      <Button
+        asChild
+        variant={rejected ? "default" : "outline"}
+        // Both full width (FI3-18): Edit is the outline, Fix it the solid.
+        className="w-full"
+      >
+        <Link href={`/places/${placeId}/edit`} underline="none">
+          <Edit aria-hidden strokeWidth={ICON_STROKE} />
+          {rejected ? "Fix it" : "Edit"}
+        </Link>
+      </Button>
     </section>
+  );
+}
+
+/**
+ * Delete place, from the page's ⋯ menu (L1-10): a ConfirmSheet, then the map.
+ * Only the creator is ever offered it (an unshared place); the server refuses
+ * anyone else's (`deletePlace` is creator-only).
+ */
+export function PlaceDeleteSheet({
+  placeId,
+  placeName,
+  open,
+  onOpenChange,
+}: {
+  placeId: string;
+  placeName: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const [deleteState, deletePlace] = useMutation(DeletePlaceMutation);
+
+  const onDelete = async () => {
+    const response = await deletePlace({ placeId });
+    const result = response.error
+      ? { ok: false as const, error: failureFromTransport(response.error) }
+      : unwrapResult(response.data?.deletePlace, "DeletedPlace");
+    if (!result.ok) {
+      notify("Couldn't delete this place", {
+        tone: "error",
+        description: result.error.message,
+      });
+      return;
+    }
+    // Close first, then leave once the sheet's Back has landed: a replace in
+    // the same tick is undone by that Back, and the page stays (F-45).
+    // Commit the close before afterHistorySettles' deferred replace (F-37).
+    flushSync(() => onOpenChange(false));
+    notify(`Deleted ${placeName}`, { tone: "success" });
+    afterHistorySettles(() => navigate.replace("/map"));
+  };
+
+  return (
+    <ConfirmSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Delete ${placeName}?`}
+      description="Nobody else can see it yet, so nothing is lost but your own copy. This can't be undone."
+      confirmLabel="Delete"
+      onConfirm={() => void onDelete()}
+      pending={deleteState.fetching}
+    />
   );
 }
 
@@ -156,96 +222,17 @@ function useReviewPolling(status: ReviewStatus, refetch: () => void) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Pending / rejected                                                          */
-/* -------------------------------------------------------------------------- */
-
-function ReviewState({
-  placeId,
-  placeName,
-  status,
-  rejectionReason,
-}: {
-  placeId: string;
-  placeName: string;
-  status: "PENDING" | "REJECTED";
-  rejectionReason: string | null;
-}) {
-  const navigate = useNavigate();
-  const [confirming, setConfirming] = useState(false);
-  const [deleteState, deletePlace] = useMutation(DeletePlaceMutation);
-
-  const onDelete = async () => {
-    const response = await deletePlace({ placeId });
-    const result = response.error
-      ? { ok: false as const, error: failureFromTransport(response.error) }
-      : unwrapResult(response.data?.deletePlace, "DeletedPlace");
-    if (!result.ok) {
-      notify("Couldn't delete this place", {
-        tone: "error",
-        description: result.error.message,
-      });
-      return;
-    }
-    // Close first, then leave once the sheet's Back has landed: a replace in
-    // the same tick is undone by that Back, and the page stays (F-45).
-    // Commit the close before afterHistorySettles' deferred replace (F-37).
-    flushSync(() => setConfirming(false));
-    notify(`Deleted ${placeName}`, { tone: "success" });
-    afterHistorySettles(() => navigate.replace("/map"));
-  };
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col items-start gap-2">
-        <PlaceReviewBadge status={status} />
-        <p
-          className={cn(
-            "t-body",
-            status === "REJECTED" ? "text-ink" : "text-ink-2",
-          )}
-          data-testid="place-review-explanation"
-        >
-          {reviewExplanation(status, rejectionReason)}
-        </p>
-      </div>
-      <div className="flex flex-row gap-2">
-        <Button
-          asChild
-          variant={status === "REJECTED" ? "default" : "secondary"}
-          className="flex-1"
-        >
-          <Link href={`/places/${placeId}/edit`}>
-            <Edit aria-hidden strokeWidth={ICON_STROKE} />
-            {status === "REJECTED" ? "Edit & resubmit" : "Edit"}
-          </Link>
-        </Button>
-        <Button
-          variant="destructive"
-          className="flex-1"
-          onClick={() => setConfirming(true)}
-        >
-          <Delete aria-hidden strokeWidth={ICON_STROKE} />
-          Delete
-        </Button>
-      </div>
-      <ConfirmSheet
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Delete ${placeName}?`}
-        description="Nobody else can see it yet, so nothing is lost but your own copy. This can't be undone."
-        confirmLabel="Delete"
-        onConfirm={() => void onDelete()}
-        pending={deleteState.fetching}
-      />
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Also tagged as …                                                            */
 /* -------------------------------------------------------------------------- */
 
-function Suggestions({
+/**
+ * "Suggested kinds" (Places-Place `mine`): the review's offered kinds as
+ * dashed chips the creator taps to confirm, and a suggested description;
+ * one × dismisses what is left. Nothing is applied without a tap (§3.8).
+ * Only the creator ever receives suggestions, so it renders nothing for
+ * anyone else.
+ */
+export function PlaceSuggestions({
   placeId,
   categories,
   description,
@@ -327,15 +314,22 @@ function Suggestions({
   };
 
   return (
-    <div className="flex flex-col gap-3" data-testid="place-suggestions">
+    <section
+      aria-label="Suggestions"
+      className="flex flex-col gap-3"
+      data-testid="place-suggestions"
+    >
       <div className="flex flex-row items-center justify-between gap-2">
-        <h2 className="t-body flex flex-row items-center gap-1.5 font-semibold text-ink">
+        <h2
+          id="place-suggestions-title"
+          className="t-head m-0 flex flex-row items-center gap-1.5 text-ink"
+        >
           <AI
             aria-hidden
             strokeWidth={ICON_STROKE}
             className="size-4 text-ai"
           />
-          Also tagged as…
+          Suggested kinds
         </h2>
         <IconButton
           aria-label="Dismiss suggestions"
@@ -355,12 +349,12 @@ function Suggestions({
               <li key={category}>
                 <button
                   type="button"
-                  aria-label={`Add category ${label}`}
                   {...pressFeedback()}
                   onClick={() =>
                     void onAccept({ category }, `Tagged as ${label}`)
                   }
-                  className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ai/60 border-dashed px-3.5 t-cap font-medium text-ai outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:bg-ai/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100"
+                  // F-185: the dash at full ai, not ai/60 (3:1 in dark too).
+                  className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ai border-dashed px-3.5 t-cap font-medium text-ai outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] hover:bg-ai/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-97 motion-reduce:active:scale-100"
                 >
                   <Add
                     aria-hidden
@@ -389,6 +383,6 @@ function Suggestions({
           </Button>
         </div>
       )}
-    </div>
+    </section>
   );
 }

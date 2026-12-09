@@ -1,29 +1,33 @@
 "use client";
 
 import { EmptyState } from "@/components/app/EmptyState";
-import { NoResults, Place as PlaceGlyph } from "@/components/app/icons";
+import {
+  ChevronRight,
+  ICON_STROKE,
+  Place as PlaceGlyph,
+  Search,
+} from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
-import { placeWhere } from "./map-places";
+import {
+  googleMapsSearchHref,
+  type PlaceGroup,
+  placeMeta,
+  placeRowLabel,
+  searchGroups,
+} from "./map-places";
 import { placeGlyph } from "./place-glyph";
+import type { PlaceRank } from "./place-ranks";
 
-/**
- * The map's list (Map board "In view"; desktop/Places): a heading with its
- * count and the distance origin ("from you", CROSS-LOT), then the kit's
- * `PlaceRow`s, nearest first. Tapping a row opens it (`onOpen`: the quick
- * look on a phone, the pane on desktop). A search that finds nothing says
- * so in the kit's words with Add a place and, while the search is bound to
- * the view, Search everywhere.
- */
 /**
  * The line under the rows for the places the map draws folded into clusters
  * in view: the heading counts them, and a cluster holds a count, not its
- * places, so the list says where they are (F-12, FR-6) until 5B moves the
- * renderer onto tiles (J-35).
+ * places, so the list says where they are (F-12, FR-6).
  */
 export function clusteredWords(clustered: number, listed: number): string {
   const places = clustered === 1 ? "place" : "places";
@@ -31,63 +35,169 @@ export function clusteredWords(clustered: number, listed: number): string {
   return `${clustered} ${more}${places} in clusters on the map. Zoom in to list them.`;
 }
 
+const NO_RANKS: ReadonlyMap<string, PlaceRank> = new Map();
+
+/** The empty frame (R8): a 48 glyph in a 96 disc, one solid way forward. */
+function EmptyDisc({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex size-24 items-center justify-center rounded-full bg-raised text-glyph [&_svg]:size-12">
+      {children}
+    </span>
+  );
+}
+
+/** The list's heading: "In view 7", "Places 42"; a section head is 20/24. */
+function Heading({
+  title,
+  count,
+  level = 2,
+  action,
+}: {
+  title: string;
+  count: number;
+  level?: 2 | 3;
+  action?: React.ReactNode;
+}) {
+  const H = level === 2 ? "h2" : "h3";
+  return (
+    <div className="flex min-h-11 items-center gap-2">
+      <H className="t-title m-0 font-light text-ink">{title}</H>
+      <span className="t-cap tabular text-ink-2">{count}</span>
+      {action !== undefined && <span className="ml-auto">{action}</span>}
+    </div>
+  );
+}
+
+/**
+ * The map's list (Map board `list`, `search`, `search-none`,
+ * `list-map-empty`; desktop/Places): a heading with its count, then the
+ * kit's place rows (RA-17) in one panel parted by hairlines, nearest first.
+ * A row is one button that opens the quick card (`onOpen`), named "{name},
+ * {band}, #{rank}, {kind}, {distance}". A search reads "Places N" with Show
+ * on map, its hits grouped "Within 2 km" and "Farther away". A search that
+ * finds nothing says "No place called …" with Add a place and Search Google
+ * Maps. While the places load it draws skeleton rows, and while their load
+ * has failed it claims nothing (STATES-2): the map's pill says so.
+ */
 export function PlaceList({
   places,
   origin,
   title,
   loading,
+  failed = false,
   query,
   globalSearch,
   selectedId,
+  ranks = NO_RANKS,
   onOpen,
   onAddPlace,
   onSearchEverywhere,
+  onShowOnMap,
+  emptyList,
   clustered = 0,
   className,
 }: {
   places: readonly PlaceResult[];
   origin: UserLocation | null;
-  /** "In view", or "Results" while searching. */
+  /** "In view", or "Places" while searching. */
   title: string;
   loading: boolean;
+  /** The places' last load failed: no empty claim (STATES-2). */
+  failed?: boolean;
   /** The search as typed, trimmed; "" when not searching. */
   query: string;
   globalSearch: boolean;
   /** Desktop: the row whose pane is open. */
   selectedId?: string | null;
+  /** The viewer's rank per place (`usePlaceRanks`). */
+  ranks?: ReadonlyMap<string, PlaceRank>;
   onOpen: (index: number) => void;
   onAddPlace: () => void;
   onSearchEverywhere: () => void;
+  /** PLC-18: take the search's hits to the map (phone). */
+  onShowOnMap?: () => void;
+  /**
+   * A list's map with nothing on the list (PLC-23, Q-98): its empty frame,
+   * whose Add a place opens the list's add sheet.
+   */
+  emptyList?: { href: string } | null;
   /** Places folded into clusters in view; counted, not listed. */
   clustered?: number;
   className?: string;
 }) {
-  // Nothing listed but clusters in view: the heading and the clusters line,
-  // never "No places in view" over a map full of bubbles.
-  if (places.length === 0 && (query !== "" || clustered === 0)) {
+  const indexOf = new Map(places.map((place, index) => [place.id, index]));
+  const searching = query !== "";
+
+  if (places.length === 0 && (searching || clustered === 0)) {
     if (loading) {
       return (
         <div
           data-slot="map-list"
           aria-busy="true"
-          className={cn("flex flex-col gap-2", className)}
+          className={cn("flex flex-col", className)}
         >
+          <span className="sr-only">Loading places</span>
           {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-14 rounded-md" />
+            <div key={n} className="flex min-h-14 items-center gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-sm" />
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Skeleton className="h-4 w-2/3 rounded-sm" />
+                <Skeleton className="h-3 w-1/2 rounded-sm" />
+              </div>
+            </div>
           ))}
+        </div>
+      );
+    }
+    if (failed) return <div data-slot="map-list" className={className} />;
+    if (emptyList && !searching) {
+      return (
+        <div data-slot="map-list" className={className}>
+          <EmptyState
+            illustration={
+              <EmptyDisc>
+                <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+              </EmptyDisc>
+            }
+            title="No places on this list yet"
+            action={
+              <Button asChild>
+                <Link href={emptyList.href}>Add a place</Link>
+              </Button>
+            }
+          />
         </div>
       );
     }
     return (
       <div data-slot="map-list" className={className}>
-        {query !== "" ? (
+        {searching ? (
           <EmptyState
-            illustration={<NoResults aria-hidden />}
-            title={`No place matches “${query}”`}
+            illustration={
+              <EmptyDisc>
+                <Search aria-hidden strokeWidth={ICON_STROKE} />
+              </EmptyDisc>
+            }
+            title={`No place called “${query}”`}
             action={
               <div className="flex flex-col items-center gap-2">
-                <Button variant="outline" onClick={onAddPlace}>
-                  Add a place
+                <Button onClick={onAddPlace}>Add a place</Button>
+                {/* F-69 (FI3-27): a way out, drawn in ink with an ink-3
+                    chevron (Map search-none), not a teal action. */}
+                <Button variant="quiet" asChild className="gap-1 text-ink">
+                  <a
+                    data-slot="map-search-google"
+                    href={googleMapsSearchHref(query)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Search Google Maps
+                    <ChevronRight
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="text-ink-3"
+                    />
+                  </a>
                 </Button>
                 {!globalSearch && (
                   <Button variant="quiet" onClick={onSearchEverywhere}>
@@ -99,18 +209,60 @@ export function PlaceList({
           />
         ) : (
           <EmptyState
-            illustration={<PlaceGlyph aria-hidden />}
-            title="No places in view"
-            action={
-              <Button variant="outline" onClick={onAddPlace}>
-                Add a place
-              </Button>
+            illustration={
+              <EmptyDisc>
+                <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+              </EmptyDisc>
             }
+            title="No places in view"
+            action={<Button onClick={onAddPlace}>Add a place</Button>}
           />
         )}
       </div>
     );
   }
+
+  const groups: PlaceGroup[] = searching
+    ? searchGroups(places, origin)
+    : [{ title: null, places }];
+
+  const rows = (run: readonly PlaceResult[]) => (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {run.map((place) => {
+        const index = indexOf.get(place.id) ?? 0;
+        const selected = place.id === selectedId;
+        const rank = ranks.get(place.id) ?? null;
+        return (
+          <li key={place.id}>
+            <PlaceRow
+              className={cn(selected && "bg-sel")}
+              glyph={placeGlyph(place)}
+              where={placeMeta(place, origin, rank)}
+              rank={
+                rank?.band
+                  ? { rank: rank.rank, band: rank.band, crown: rank.rank === 1 }
+                  : undefined
+              }
+              name={
+                <button
+                  type="button"
+                  data-slot="map-list-open"
+                  aria-haspopup="dialog"
+                  aria-label={placeRowLabel(place, origin, rank)}
+                  aria-current={selected ? "true" : undefined}
+                  onClick={() => onOpen(index)}
+                  {...pressFeedback()}
+                  className="text-left outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
+                >
+                  {place.name}
+                </button>
+              }
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <section
@@ -118,50 +270,43 @@ export function PlaceList({
       aria-label={title}
       className={cn("flex flex-col gap-2", className)}
     >
-      <div className="flex min-h-8 items-baseline gap-2">
-        <h2 className="t-head text-ink">{title}</h2>
-        <span className="t-cap tabular text-ink-2">
-          {places.length + clustered}
-        </span>
-        {origin !== null && (
-          <span className="t-cap ml-auto text-ink-2">from you</span>
-        )}
-      </div>
-      {places.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {places.map((place, index) => {
-            const Glyph = placeGlyph(place);
-            const selected = place.id === selectedId;
-            return (
-              <li key={place.id}>
-                <PlaceRow
-                  className={cn(
-                    "active:scale-97 motion-reduce:active:scale-100",
-                    selected && "border-edge-2 bg-sel",
-                  )}
-                  glyph={Glyph}
-                  where={placeWhere(place, origin)}
-                  rating={place.rating ?? null}
-                  name={
-                    <button
-                      type="button"
-                      data-slot="map-list-open"
-                      aria-current={selected ? "true" : undefined}
-                      onClick={() => onOpen(index)}
-                      {...pressFeedback()}
-                      className="text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
-                    >
-                      {place.name}
-                    </button>
-                  }
-                />
-              </li>
-            );
-          })}
-        </ul>
+      <Heading
+        title={title}
+        count={places.length + clustered}
+        action={
+          searching && onShowOnMap ? (
+            <Button variant="outline" onClick={onShowOnMap}>
+              <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+              Show on map
+            </Button>
+          ) : undefined
+        }
+      />
+      {groups.map((group) =>
+        group.title === null ? (
+          <div key="all">{rows(group.places)}</div>
+        ) : (
+          <section
+            key={group.title}
+            aria-label={group.title}
+            className="flex flex-col"
+          >
+            <Heading
+              title={group.title}
+              count={group.places.length}
+              level={3}
+            />
+            {rows(group.places)}
+          </section>
+        ),
       )}
       {clustered > 0 && (
-        <p data-slot="map-list-clustered" className="t-cap m-0 text-ink-2">
+        // F-68 (FI3-13): the line stays whole at the foot of the dock's
+        // scroll, over the cut row, never sliced at the dock's edge.
+        <p
+          data-slot="map-list-clustered"
+          className="t-cap sticky bottom-0 m-0 border-hair border-t bg-surface-1 py-2 text-ink-2"
+        >
           {clusteredWords(clustered, places.length)}
         </p>
       )}

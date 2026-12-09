@@ -9,6 +9,10 @@
 //
 //   owns       every changed file is inside a path the brief's check.json names in `owns`
 //              (<brief>.check.json beside the brief, written by tools/slice-briefs.ts);
+//   uncommitted imports
+//              no file committed or staged since the base imports (relative, `@/` or
+//              `@cellar-assistant/*`) a file that is untracked or modified-but-uncommitted: CI
+//              checks out only what was committed (see resolveImport for the resolution);
 //   typecheck  `turbo run typecheck --filter=...[<base>]`: changed packages and their dependents;
 //   biome      `biome check` on the changed files biome covers;
 //   tests      the brief's `tests`, each run in its package (`bun run test <files>`; a file outside
@@ -49,8 +53,14 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { loadPackages, ownerOf, type Package } from "./code-map.ts";
+import { dirname, join } from "node:path";
+import {
+  loadPackages,
+  ownerOf,
+  type Package,
+  resolvePackage,
+  specifiersOf,
+} from "./code-map.ts";
 
 export const USAGE =
   "usage: node tools/pre-pr-check.ts [--brief <brief.md>] [--base <ref>] [--boards-report <report.json>]";
@@ -200,6 +210,129 @@ export function ownsStep(changed: string[], owns: string[] | null): Step {
         ok: false,
         summary: `${strays.length} of ${changed.length} changed file(s) outside \`owns\``,
         tail: strays,
+      };
+}
+
+/** The path a `git status --porcelain` line names (the new side of a rename), unquoted. */
+function porcelainPath(line: string): string {
+  let path = line.slice(3);
+  const arrow = path.indexOf(" -> ");
+  if (arrow >= 0) path = path.slice(arrow + 4);
+  return path.replace(/^"|"$/g, "");
+}
+
+/** What the uncommitted-imports step reads from `git status --porcelain`: the paths staged for
+ *  the next commit (index column set) and the paths whose working-tree copy is not what a commit
+ *  would carry (untracked, or the worktree column set: modified, or deleted, after staging). */
+export function porcelainState(porcelain: string): {
+  staged: string[];
+  dirty: Set<string>;
+} {
+  const staged: string[] = [];
+  const dirty = new Set<string>();
+  for (const line of porcelain.split("\n")) {
+    if (line.length < 4) continue;
+    const x = line[0];
+    const y = line[1];
+    const path = porcelainPath(line);
+    if (x === "?") {
+      dirty.add(path);
+      continue;
+    }
+    if (x === "!") continue;
+    if (x !== " " && x !== "D") staged.push(path);
+    if (y !== " ") dirty.add(path);
+  }
+  return { staged, dirty };
+}
+
+const IMPORTER_FILES = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const PROBE_EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".mts", ".json"];
+export const CLIENT_SRC = "services/client/src";
+
+/** The repo-relative file an import specifier names, or null when it names a third-party package
+ *  or nothing on disk. Deliberately simple, and not the analysis package's resolver:
+ *  - `./x` and `../x` resolve against the importer's directory; `@/x` resolves to
+ *    `services/client/src/x` (the client's path alias); `@cellar-assistant/<pkg>[/sub]`
+ *    resolves through that package's `exports`, as code-map does. Anything else is third-party.
+ *  - Candidates, in order: the path as written; with a source extension
+ *    (`.js .jsx .mjs .ts .tsx .mts`) swapped for each of `.ts .tsx .js .mjs .mts .json` (so
+ *    `./a.js` finds `a.ts`, as TS's ESM resolution does); with each of those appended; then the
+ *    directory's `index.<ext>`. The first candidate `exists` accepts wins. */
+export function resolveImport(
+  from: string,
+  spec: string,
+  exists: (file: string) => boolean,
+  packages: readonly Package[] = [],
+): string | null {
+  let base: string | null;
+  if (spec.startsWith("@/")) base = join(CLIENT_SRC, spec.slice(2));
+  else if (spec.startsWith("./") || spec.startsWith("../"))
+    base = join(dirname(from), spec);
+  else if (spec.startsWith("@cellar-assistant/"))
+    base = resolvePackage(spec, packages);
+  else return null;
+  if (base === null || base.startsWith("..")) return null;
+  const stem = base.replace(/\.(js|jsx|mjs|ts|tsx|mts)$/, "");
+  const candidates = [
+    base,
+    ...PROBE_EXTENSIONS.map((e) => stem + e),
+    ...PROBE_EXTENSIONS.map((e) => base + e),
+    ...PROBE_EXTENSIONS.map((e) => join(base, `index${e}`)),
+  ];
+  return candidates.find(exists) ?? null;
+}
+
+/** `importer -> imported` for every import, in a file this branch has committed or staged, of a
+ *  file that is untracked or changed-but-uncommitted. Such a branch passes here and fails in CI,
+ *  where the imported file is missing or stale (5A: #817 merged importing an untracked file).
+ *  An untracked file nothing committed imports (scratch, PROGRESS.md) is fine. Importers are
+ *  read from the working tree; a file the working tree deleted still counts as existing, so a
+ *  committed import of it is caught. Specifiers come from code-map's `specifiersOf`, which reads
+ *  `import`, `import type`, `export … from`, side-effect imports and `import()`. */
+export function uncommittedImports(
+  diffNames: string,
+  porcelain: string,
+  read: (file: string) => string | null,
+  exists: (file: string) => boolean,
+  packages: readonly Package[] = [],
+): { importers: number; pairs: string[] } {
+  const { staged, dirty } = porcelainState(porcelain);
+  const importers = new Set(
+    [...diffNames.split("\n").map((l) => l.trim()), ...staged].filter(
+      (f) => f !== "" && IMPORTER_FILES.test(f),
+    ),
+  );
+  const known = (f: string) => dirty.has(f) || exists(f);
+  const pairs = new Set<string>();
+  for (const file of [...importers].sort()) {
+    const text = read(file);
+    if (text === null) continue;
+    for (const { spec } of specifiersOf(text)) {
+      const target = resolveImport(file, spec, known, packages);
+      if (target !== null && target !== file && dirty.has(target))
+        pairs.add(`${file} -> ${target}`);
+    }
+  }
+  return { importers: importers.size, pairs: [...pairs] };
+}
+
+export function uncommittedImportsStep(r: {
+  importers: number;
+  pairs: string[];
+}): Step {
+  return r.pairs.length === 0
+    ? {
+        name: "uncommitted imports",
+        ok: true,
+        summary: `${r.importers} committed or staged file(s) import nothing uncommitted`,
+        tail: [],
+      }
+    : {
+        name: "uncommitted imports",
+        ok: false,
+        summary: `${r.pairs.length} import(s) of an untracked or uncommitted file: commit the imported file`,
+        tail: r.pairs,
       };
 }
 
@@ -698,10 +831,9 @@ function main(): void {
     process.exitCode = 2;
     return;
   }
-  const changed = changedFiles(
-    git("diff", "--name-only", `${base}...HEAD`),
-    git("status", "--porcelain", "--untracked-files=all"),
-  );
+  const diffNames = git("diff", "--name-only", `${base}...HEAD`);
+  const porcelain = git("status", "--porcelain", "--untracked-files=all");
+  const changed = changedFiles(diffNames, porcelain);
   console.log(`${changed.length} changed file(s) since ${base}`);
   const packages = loadPackages(process.cwd());
   const steps: Step[] = [];
@@ -726,6 +858,11 @@ function main(): void {
     report(finish(commandStep(name, cmds, outcomes, empty)));
   };
   report(ownsStep(changed, check?.owns ?? null));
+  report(
+    uncommittedImportsStep(
+      uncommittedImports(diffNames, porcelain, readText, existsSync, packages),
+    ),
+  );
   runStep("typecheck", typecheckCmds(base), "nothing to typecheck", (s) =>
     typecheckHint(s, existsSync(NEXT_ENV)),
   );

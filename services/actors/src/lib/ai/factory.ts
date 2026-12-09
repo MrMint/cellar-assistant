@@ -17,6 +17,7 @@
  */
 import type { AIProviderConfig, Env } from "./config.ts";
 import { readAIProviderConfig } from "./config.ts";
+import { createFixtureProvider } from "./fixture.ts";
 import { createGoogleAIProvider } from "./google-ai.ts";
 import { defaultFetch } from "./http.ts";
 import { createOllamaProvider } from "./ollama.ts";
@@ -47,6 +48,10 @@ export const providerFor = (
       return createVertexAIProvider(config, fetchImpl);
     case "openai-compatible":
       return createOpenAICompatibleProvider(config, fetchImpl);
+    // L74: scripted answers, local and board stacks only (config refuses it
+    // under NODE_ENV=production).
+    case "fixture":
+      return createFixtureProvider(config);
   }
 };
 

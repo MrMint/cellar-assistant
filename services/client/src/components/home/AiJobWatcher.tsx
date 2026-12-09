@@ -24,13 +24,13 @@ export const POLL_MS = 4000;
 export const WATCH_LIMIT_MS = 15 * 60 * 1000;
 
 /**
- * The AI job tray's engine (X10), mounted once in the signed-in shell.
+ * The AI jobs' engine (X10), mounted once in the signed-in shell.
  *
  * It does nothing until something **kicks** it (`kickAiJobs`): Home with work
  * still running, a menu scan or a recipe photo just started. Then it polls
  * `me.aiJobs` every {@link POLL_MS} — skipping ticks while the tab is hidden —
- * until nothing runs, publishes each answer to the job store (Home's tray
- * reads it), and toasts each job it saw running that has now settled: the
+ * until nothing runs, publishes each answer to the job store (the background
+ * pill reads it), and toasts each job it saw running that has now settled: the
  * menu is read, the recipe is ready, or N07's words for why not. The toast
  * carries the way there ("Open", "Review", "Try again").
  *
@@ -38,7 +38,7 @@ export const WATCH_LIMIT_MS = 15 * 60 * 1000;
  * label read (the add flow, which knows whether the person left it running,
  * says that itself), and none on the job's own page or the screen that
  * started it and is watching it finish. When anything settles while Home
- * is showing, Home refreshes so its sections agree with the tray.
+ * is showing, Home refreshes so its To finish count follows.
  */
 export function AiJobWatcher() {
   const client = useClient();

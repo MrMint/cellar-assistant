@@ -191,16 +191,17 @@ describe("Sound and haptics (MC-feedback)", () => {
 });
 
 describe("rows", () => {
-  test("Edit profile, Use my location and Sign out are there; Install stays, with how-to words, where the browser cannot install", () => {
+  test("Edit profile and Use my location are there; Install stays, with how-to words, where the browser cannot install", () => {
     const text = container.textContent ?? "";
     for (const label of [
       "Edit profile",
       "Name and picture",
       "Use my location",
-      "Sign out",
     ]) {
       assert.ok(text.includes(label), label);
     }
+    // HOM-38: Sign out is at the foot of Me, not in Settings.
+    assert.ok(!text.includes("Sign out"));
     // happy-dom is no iPhone and has no install prompt: the row says how to
     // do it by hand rather than hiding (H-93).
     assert.ok(text.includes("Install the app"));
@@ -243,7 +244,15 @@ describe("Usage (FR-22, H-132)", () => {
     assert.ok(usage, "no Usage row");
     const text = usage.textContent ?? "";
     // AI: every AI kind together (3 + 12 of 20 + 40); Places its own row.
-    assert.match(text, /AI\s*15 of 60/);
-    assert.match(text, /Places\s*30 of 500/);
+    assert.match(text, /AI\s*15 of 60 calls/);
+    assert.match(text, /Places\s*30 of 500 calls/);
+  });
+
+  test("W3-13: digits grouped, with the unit", async () => {
+    const { usageLine } = await import("./me-hub-data");
+    assert.equal(
+      usageLine({ used: 2143, limit: 56200 }),
+      "2,143 of 56,200 calls",
+    );
   });
 });

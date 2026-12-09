@@ -1,35 +1,35 @@
-import {
-  color as dark,
-  itemTypeColor,
-  itemTypeColorLight,
-  light,
-  type Palette,
-} from "@/lib/tokens";
-import type { PlaceKind } from "../core/map-places";
+import { bandColor, color as dark, light, type Palette } from "@/lib/tokens";
 
 /**
  * The map's colours, from the kit's tokens (L23): MapLibre paint and the pin
  * sprites cannot read a CSS variable, so they read `lib/tokens`, the values
  * `globals.css` mirrors, in the theme the map is drawn in. Nothing here is a
  * raw colour; a token change reaches the map.
+ *
+ * RA-9: on a map, colour means band and nothing else. A mark's body is a
+ * raised neutral disc with its glyph in ink; only a ranked place's chip, a
+ * photo pin's ring and a cluster's ring take a band's colour.
  */
 export type MapTheme = "dark" | "light";
 
 export type MapPalette = {
   theme: MapTheme;
-  /** The pin's body and a cluster's disc: the card surface. */
-  pinBody: string;
-  /** A cluster's ring and count. */
-  clusterRim: string;
+  /** A mark's raised disc, its 3:1 edge and its glyph. */
+  disc: string;
+  discEdge: string;
+  glyph: string;
+  /** The five band colours (the same in both themes) and ink on them. */
+  band: Readonly<Record<1 | 2 | 3 | 4 | 5, string>>;
+  onBand: string;
+  /** A cluster's count. */
   clusterInk: string;
-  /** Each kind's ring and glyph (Map board: pins coloured by kind). */
-  kind: Readonly<Record<PlaceKind, string>>;
-  /** Pin labels and their halo. */
+  /** Pin labels and their halo in the map's paper colour. */
   label: string;
-  labelHover: string;
   halo: string;
-  /** The pin's drop shadow. */
+  /** The marks' drop shadow. */
   shadow: string;
+  /** The selected mark's ring: ink, in both themes (W-19). */
+  selected: string;
   /** "You are here" and its ring. */
   here: string;
   hereRing: string;
@@ -38,29 +38,20 @@ export type MapPalette = {
   badgeInk: string;
 };
 
-/**
- * Kinds by hue, taken from the type hues so the map shares the app's: coffee
- * its own, bar the cool sake hue, food the wine hue; anything else the glyph
- * colour. `text` tones: they are drawn as thin rings and glyphs on the card.
- */
 export function mapPalette(theme: MapTheme): MapPalette {
   const p: Palette = theme === "light" ? light : dark;
-  const hues = theme === "light" ? itemTypeColorLight : itemTypeColor;
   return {
     theme,
-    pinBody: p.surface1,
-    clusterRim: p.edge2,
+    disc: p.surface2,
+    discEdge: p.edge2,
+    glyph: p.ink1,
+    band: bandColor,
+    onBand: p.onBand,
     clusterInk: p.ink1,
-    kind: {
-      coffee: hues.COFFEE.text,
-      bar: hues.SAKE.text,
-      food: hues.WINE.text,
-      other: p.glyph,
-    },
     label: p.ink1,
-    labelHover: p.actInk,
     halo: p.bg,
     shadow: dark.bg,
+    selected: p.ink1,
     here: p.here,
     hereRing: p.onGlass,
     badgeBody: p.bg,

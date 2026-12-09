@@ -5,13 +5,14 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
 const MODES: readonly { value: CaptureMode; label: string }[] = [
-  { value: "bottle", label: "Bottle" },
+  { value: "bottle", label: "Label" },
   { value: "menu", label: "Menu" },
   { value: "recipe", label: "Recipe" },
 ];
 
 /**
- * Capture-Camera 01: Bottle · Menu · Recipe under the picture, as words.
+ * Capture-Camera 01: Label · Menu · Recipe under the picture, as words
+ * (the bottle mode is named for what it reads: ADD-18, HOM-50).
  * The current one is ink and weight; the rest ink-2. A tick on change.
  * `modes` narrows it (typed entry shows none of this row at all).
  */

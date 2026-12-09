@@ -5,7 +5,11 @@ import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
-import { cellarItemRedirect, isCellarOwner } from "./adapter";
+import {
+  cellarBottleForId,
+  cellarItemRedirect,
+  isCellarOwner,
+} from "./adapter";
 import { CellarBottleForQuery, CellarItemPageQuery } from "./fragments";
 import { ItemPage, itemPageMetadata } from "./ItemPage";
 
@@ -54,10 +58,21 @@ export async function CellarItemPage({
   type,
   cellarId,
   id,
+  from = null,
+  sort = null,
+  fromListId = null,
+  startPhoto = false,
 }: {
   type: ApiItemType;
   cellarId: string;
   id: string;
+  /** MC-pager: the shelf a tile opened this from, and its order. */
+  from?: string | null;
+  sort?: string | null;
+  /** The list this was opened from (`?list=`, FR-16), else null. */
+  fromListId?: string | null;
+  /** `?photo=1` (H5-164): the plate's camera opens on arrival. */
+  startPhoto?: boolean;
 }) {
   const data = await loadCellarItemPage(cellarId, id);
   const cellarResult = unwrapResult(data.cellar, "Cellar");
@@ -80,7 +95,9 @@ export async function CellarItemPage({
       type,
     });
     const found = unwrapResult(lookup.cellar, "Cellar");
-    bottleForId = found.ok ? (found.data.bottleFor?.id ?? null) : null;
+    bottleForId = found.ok
+      ? cellarBottleForId(found.data, data.me?.id ?? null)
+      : null;
   }
 
   const target = cellarItemRedirect({
@@ -102,6 +119,10 @@ export async function CellarItemPage({
       type={type}
       itemId={bottle.item.id}
       parent={`/cellars/${cellarId}/items`}
+      from={from}
+      sort={sort}
+      fromListId={fromListId}
+      startPhoto={startPhoto}
       selected={{
         id: bottle.id,
         cellarId,
@@ -109,7 +130,21 @@ export async function CellarItemPage({
         openAt: (bottle.openAt as string | null) ?? null,
         emptyAt: (bottle.emptyAt as string | null) ?? null,
         percentageRemaining: bottle.percentageRemaining,
+        // H5-40/H5-44: the delete sheet's "Sealed · <date>", the row's
+        // "Added <date> · <place>".
+        createdAt: (bottle.createdAt as string | null) ?? null,
+        location: bottle.location ?? null,
         isOwner: isCellarOwner(cellar, viewerId),
+        // F-208: a visitor's card counts the sealed ones ("2 sealed").
+        sealedHere: bottle.sealedHere,
+        // F-199: a visitor's card names whose cellar it is.
+        owner:
+          cellar.createdBy == null
+            ? null
+            : {
+                displayName: cellar.createdBy.displayName ?? null,
+                avatarUrl: cellar.createdBy.avatarUrl ?? null,
+              },
         displayImage:
           bottle.displayImage === null || bottle.displayImage === undefined
             ? null

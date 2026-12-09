@@ -940,9 +940,12 @@ export class CellarActor
     const aggregate = this.requireAggregate();
     await this.#requireCreator(ctx, aggregate, "delete a cellar");
     if (aggregate.items.length > 0) {
+      // CEL-18: `itemCount` no longer counts emptied bottles, but they still
+      // block the delete (their rows hold the finished diary), so name both.
+      const inCellar = activeCounts(aggregate.items).total;
       throw new ConflictError(
-        `cellar ${this.key} still holds ${aggregate.items.length} item(s); ` +
-          "remove them first",
+        `cellar ${this.key} still holds ${inCellar} bottle(s) and ` +
+          `${aggregate.items.length - inCellar} finished; remove them first`,
       );
     }
 
@@ -1463,6 +1466,14 @@ export class CellarActor
     viewerId: string | null,
   ): Promise<CellarItemDto[]> {
     const dtos = rows.map((row) => toItemDto(row, null));
+    if (sort === "ACTIVITY_DESC") {
+      // CEL-26: `dtos` is newest-added first, and the sort is stable, so
+      // bottles never logged keep that order after the logged ones.
+      const latest = await this.#latestCheckIns(dtos.map((dto) => dto.id));
+      return dtos.sort((a, b) =>
+        instantDesc(latest.get(a.id) ?? null, latest.get(b.id) ?? null),
+      );
+    }
     if (sort !== "NAME_ASC" && (sort == null || !(sort in KEYED_SORTS))) {
       return sorted(dtos, sort);
     }
@@ -1473,6 +1484,31 @@ export class CellarActor
     const keyed = KEYED_SORTS[sort as KeyedSort];
     const keys = await itemSortKeys(this.db, refs, keyed, viewerId);
     return dtos.sort(byKey(keys, keyed.descending, byName(names)));
+  }
+
+  /**
+   * CEL-26: bottle id -> its latest check-in (ISO), for `ACTIVITY_DESC`.
+   * Bottles never logged are absent. Read per call, like `#checkInsFor`.
+   */
+  async #latestCheckIns(
+    cellarItemIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const latest = new Map<string, string>();
+    if (cellarItemIds.length === 0) return latest;
+    const rows = await this.db
+      .select({
+        cellarItemId: checkIns.cellarItemId,
+        at: sql<string>`max(${checkIns.createdAt})`.mapWith(String),
+      })
+      .from(checkIns)
+      .where(inArray(checkIns.cellarItemId, [...cellarItemIds]))
+      .groupBy(checkIns.cellarItemId);
+    for (const row of rows) {
+      if (row.cellarItemId !== null) {
+        latest.set(row.cellarItemId, new Date(row.at).toISOString());
+      }
+    }
+    return latest;
   }
 
   /**
@@ -1503,14 +1539,16 @@ export class CellarActor
   }
 
   #toDto(aggregate: CellarAggregate): CellarDto {
+    const itemCounts = activeCounts(aggregate.items);
     return {
       id: aggregate.cellar.id,
       name: aggregate.cellar.name,
       privacy: aggregate.cellar.privacy,
       createdById: aggregate.cellar.createdById,
       coOwnerIds: aggregate.coOwnerIds,
-      itemCount: aggregate.items.length,
-      itemCounts: activeCounts(aggregate.items),
+      // CEL-18: what the shelf header says ("27", not 27 + 2 finished).
+      itemCount: itemCounts.total,
+      itemCounts,
       finishedCount: aggregate.items.filter((row) => row.emptyAt !== null)
         .length,
       createdAt: requiredIso(aggregate.cellar.createdAt),
@@ -1887,6 +1925,7 @@ const sorted = (
     case "MAKER_ASC":
     case "STYLE_ASC":
     case "RATING_DESC":
+    case "ACTIVITY_DESC":
       // Need item data, which `#sorted` reads before it gets here; reaching
       // this arm means a caller skipped that, so say so rather than guess.
       throw new Error(`${sort} is sorted by CellarActor#sorted, not here`);

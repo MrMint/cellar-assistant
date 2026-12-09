@@ -257,6 +257,25 @@ describe("NewPlaceSheet (L10: scan anywhere)", () => {
     ]);
   });
 
+  test("PLC-59: Add place is dim until a name and a kind are set, never `disabled`", async () => {
+    await render(
+      <NewPlaceSheet
+        open
+        onOpenChange={() => {}}
+        location={null}
+        hasPhoto={false}
+        onCreated={() => {}}
+        onPickInstead={() => {}}
+      />,
+    );
+    await flush(30);
+    const primary = button("Add place");
+    // No fix yet: the place has nowhere to go.
+    assert.equal(primary?.hasAttribute("disabled"), true);
+    // No name, no kind: dim, said with aria-disabled (RA-4).
+    assert.equal(primary?.getAttribute("aria-disabled"), "true");
+  });
+
   test("GPS drift while open: one Google read, one placeId, the pin stays at the opening fix (CR-4, N09)", async () => {
     const sheet = (location: { latitude: number; longitude: number }) => (
       <NewPlaceSheet

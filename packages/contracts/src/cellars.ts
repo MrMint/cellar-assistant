@@ -75,7 +75,11 @@ export type CellarDto = {
    * here, because today's `cellar_owners` rows do not include them either.
    */
   readonly coOwnerIds: readonly string[];
-  /** Cheap: §2.1 loads every `cellar_items` row on activate. Every bottle, emptied ones included. */
+  /**
+   * Bottles still in the cellar — `itemCounts.total`, the shelf header's
+   * number. CEL-18: this used to count emptied bottles too, so the edit page
+   * said 29 where the shelf said 27. Emptied ones are `finishedCount`.
+   */
   readonly itemCount: number;
   /**
    * UI parity G1: **non-empty** bottles per item type — the old
@@ -304,6 +308,10 @@ export const CELLAR_ITEM_SORTS = [
   "MAKER_ASC",
   "STYLE_ASC",
   "RATING_DESC",
+  // CEL-26: the Arrange sheet's Activity — the bottle with the latest
+  // check-in first, read fresh per call (X02: `CheckInActor` writes
+  // `check_ins`). A bottle never logged sorts last, newest added first.
+  "ACTIVITY_DESC",
 ] as const;
 
 export type CellarItemSort = (typeof CELLAR_ITEM_SORTS)[number];

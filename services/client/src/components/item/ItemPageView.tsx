@@ -1,31 +1,31 @@
 import type { ReactNode } from "react";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Page } from "@/components/app/Page";
+import { TypeGlyph } from "@/components/app/TypeChip";
 import { ItemCocktails } from "@/components/bar/ItemCocktails";
-import { thisContainerLabel } from "@/components/drink-log/type-words";
+import { blockNoun, bottleBlock } from "@/components/cellar/bottle-state";
 import { YourLog } from "@/components/drink-log/YourLog";
 import { AddReview } from "@/components/review/AddReview";
-import type { ItemView } from "./adapter";
+import type { ItemCellar, ItemView } from "./adapter";
 import { BrewGuideSection } from "./BrewGuideSection";
-import { ChangeBrand } from "./ChangeBrand";
 import { ItemActionsProvider } from "./ItemActions";
-import { ItemBrands, shownItemBrand } from "./ItemBrands";
-import { type ItemCellar, ItemCellars } from "./ItemCellars";
+import { shownItemBrand } from "./ItemBrands";
 import { ItemFacts } from "./ItemFacts";
-import { ItemHero } from "./ItemHero";
+import { CheckCard, ItemHero } from "./ItemHero";
 import { ItemImage } from "./ItemImage";
 import { ItemImageWithCaptureClient } from "./ItemImageWithCaptureClient";
 import { type ItemRecipeIngredient, ItemRecipes } from "./ItemRecipes";
 import { ItemReviews } from "./ItemReviews";
 import { type ItemTierListEntry, ItemTierLists } from "./ItemTierLists";
 import {
-  bottleStateLine,
   cookingRecipes,
   defaultLogBottle,
-  producerTitle,
+  heroMetaLine,
+  makerLink,
   tasteCells,
   type YourBottle,
 } from "./item-page-model";
+import { LoveButton } from "./LoveButton";
 import { AddToListButton } from "./parts/AddToListButton";
 import { ItemTop } from "./parts/ItemTop";
 import { VisitorBottle } from "./parts/VisitorBottle";
@@ -38,6 +38,10 @@ export type SelectedBottle = YourBottle & {
   /** Creator or co-owner of its cellar: may pour, log from, delete it. */
   isOwner: boolean;
   displayImage: { url: string; placeholder: string | null } | null;
+  /** Its cellar's owner, for a visitor's "<name>'s <cellar>" (F-199). */
+  owner?: { displayName: string | null; avatarUrl: string | null } | null;
+  /** Live sealed bottles of this item in its cellar (F-208): "2 sealed". */
+  sealedHere?: number | null;
 };
 
 export type ItemPageViewProps = {
@@ -49,10 +53,15 @@ export type ItemPageViewProps = {
   selected?: SelectedBottle | null;
   /** Where Back goes on a cold deep link. */
   parent: string;
-  /** "Located in" — cellars you may see holding a bottle (G9). */
-  cellars: ItemCellar[];
-  /** Exact counts where the API stops a list at 100 rows (null: unknown). */
+  /**
+   * Cellars you may see holding a bottle (G9). The page no longer draws them:
+   * no board draws a "Located in" card (F-106, FR-12); your own cellars are
+   * the bottle block's cellar rows. Kept for the loader's shape.
+   */
+  cellars?: ItemCellar[];
   cellarsTotal?: number | null;
+  /** `?photo=1` (H5-164): open the plate's camera on arrival. */
+  startPhoto?: boolean;
   tierLists: ItemTierListEntry[];
   tierListsTotal?: number | null;
   recipes: ItemRecipeIngredient[];
@@ -62,6 +71,20 @@ export type ItemPageViewProps = {
   editHref: string | null;
   /** Inside the desktop pane (MC-panes): no bar, no bleed; `⋯` alone. */
   pane?: boolean;
+  /** The page's foot: the shelf's Previous / Next (RSH-10), when opened from one. */
+  foot?: ReactNode;
+  /**
+   * The cellar the page was opened in when no bottle is selected (a pane
+   * opened from a shelf, F-123): the menu's add opens on it.
+   */
+  cellarId?: string | null;
+  /**
+   * The list the page was opened from (`?list=`, H5-47, F-124): its rank
+   * leads Your rank, and the rank sits right under the rating, as the list's
+   * subject page draws it (Social-Lists `add-drink`, F-122). Undefined: Your
+   * rank reads `?list=` itself after mount, in its usual place.
+   */
+  fromListId?: string | null;
 };
 
 function PageBody({ children }: { children: ReactNode }) {
@@ -84,16 +107,17 @@ function PaneBody({ children }: { children: ReactNode }) {
  * bottle id keeps meaning a bottle (D-gating answer 1), it just stops being
  * a different page.
  *
- * One column, phone first (design §2 "Detail screens"): the hero, the taste
- * header (You · Friends · Everyone), "Your bottles" with Pour and Log, "Your
- * log" (D8: `Item.checkIns(scope: MINE)`), the fact sheet for all six types,
- * "Cocktails with this" (X14 — so spirits show recipes), food recipes, your
- * review and everyone's, the producer under one title per type (with D8's
- * one-tap brand change for the creator), where it is, and the lists it is
- * on. There is no bottom bar (Cellars-Bottles 01): Check in and Log sit in
- * the open bottle row, Want to try beside the heart, and everything else in
- * the bar's `⋯` menu (`parts/ItemMenu`). With `pane` the same body renders at
- * pane width, without the full-bleed hero (`ItemPane`).
+ * One column, phone first, in the board's order (Cellars-Pour, RA-14; H5-47):
+ * the hero (photo or plate, title, one meta line, the description) with the
+ * check card (RA-11); the verdict — "Your rating", the compare figures, the
+ * stars with the heart at their end (CEL-70) and the note; the bottle block;
+ * Your rank; Everyone; Your log; Seen at; About (facts, the Maker row and
+ * Edit details; D8's maker change for the creator under it); then brewing,
+ * cocktails and food recipes, the cellars holding it, and the shelf's pager
+ * at the foot (RSH-10). There is no bottom bar (Cellars-Bottles 01): Check
+ * in sits in the bottle block and everything else in the bar's `⋯` menu
+ * (`parts/ItemMenu`). With `pane` the same body renders at pane width,
+ * without the full-bleed hero (`ItemPane`).
  */
 export function ItemPageView({
   item,
@@ -101,62 +125,139 @@ export function ItemPageView({
   bottlesTotal,
   selected = null,
   parent,
-  cellars,
-  cellarsTotal,
+  startPhoto = false,
   tierLists,
   tierListsTotal,
   recipes,
   addableCellars,
   editHref,
   pane = false,
+  foot = null,
+  cellarId = null,
+  fromListId,
 }: ItemPageViewProps) {
   const producer = shownItemBrand(item.brands);
   const owned = selected?.isOwner;
-  // A selected bottle of yours leads the list — a finished one too (the list
-  // itself holds bottles still in the cellar), so its Restore is where its
-  // row is — and the others follow in the API's open-first order.
+  // A selected bottle of yours leads the list — a finished one too, so its
+  // Put back is where its row is — and the others follow in the API's
+  // order: still in the cellar, open first, then finished (H5-44).
   const shownBottles = owned
     ? [selected, ...bottles.filter((bottle) => bottle.id !== selected.id)]
     : bottles;
   const logBottle = defaultLogBottle(shownBottles, owned ? selected.id : null);
+  // What you hold: the bottles still in a cellar, not the finished rows.
+  const held = bottles.filter((bottle) => bottle.emptyAt === null).length;
+  // The menu's Delete with no bottle of yours on the URL: the block's lead,
+  // the next-up bottle (H5-46, H5-143).
+  const lead = owned ? null : bottleBlock(item.type, shownBottles).lead;
+  const nextUp =
+    lead === null
+      ? null
+      : {
+          id: lead.id,
+          cellarId: lead.cellarId,
+          isOwner: true,
+          openAt: lead.openAt,
+          emptyAt: lead.emptyAt,
+          percentageRemaining: lead.percentageRemaining,
+          createdAt:
+            shownBottles.find((bottle) => bottle.id === lead.id)?.createdAt ??
+            null,
+        };
 
-  const plate = (
-    <LabelPlate
-      type={item.type}
-      plate={item.plate}
-      styleFields={item.plateStyle}
-      labelled
-      muted={selected !== null && selected.emptyAt !== null}
-    />
-  );
-  const heroShape = pane
-    ? "aspect-square"
-    : "h-[300px] md:aspect-square md:h-auto";
-  const picture = selected?.isOwner ? (
-    <ItemImageWithCaptureClient
-      url={selected.displayImage?.url ?? item.image?.url}
-      placeholder={
-        selected.displayImage?.placeholder ?? item.image?.placeholder
-      }
-      fallback={plate}
-      itemId={item.itemId}
-      itemType={item.type}
-      cellarId={selected.cellarId}
-      cellarItemId={selected.id}
-      className={heroShape}
-    />
-  ) : (
-    <ItemImage
-      url={selected?.displayImage?.url ?? item.image?.url}
-      placeholder={
-        selected?.displayImage?.placeholder ?? item.image?.placeholder
-      }
-      fallback={plate}
-      className={heroShape}
-    />
-  );
+  const photoUrl = selected?.displayImage?.url ?? item.image?.url ?? null;
+  const photoPlaceholder =
+    selected?.displayImage?.placeholder ?? item.image?.placeholder ?? null;
+  // The bottle a new photo goes on: the selected one when it is yours, else
+  // your one bottle still in a cellar. Anyone else's plate is the glyph.
+  const photoBottle: { cellarId: string; id: string } | null = owned
+    ? selected
+    : selected === null
+      ? (bottles.find((bottle) => bottle.emptyAt === null) ?? null)
+      : null;
+
+  const heroShape =
+    "h-[240px] rounded-none md:aspect-square md:h-auto md:rounded-lg";
+  const picture =
+    photoUrl === null ? null : photoBottle !== null ? (
+      <ItemImageWithCaptureClient
+        url={photoUrl}
+        placeholder={photoPlaceholder}
+        fallback={null}
+        itemId={item.itemId}
+        itemType={item.type}
+        cellarId={photoBottle.cellarId}
+        cellarItemId={photoBottle.id}
+        className={heroShape}
+      />
+    ) : (
+      <ItemImage
+        url={photoUrl}
+        placeholder={photoPlaceholder}
+        fallback={
+          <LabelPlate
+            type={item.type}
+            plate={item.plate}
+            styleFields={item.plateStyle}
+            labelled
+          />
+        }
+        className={heroShape}
+      />
+    );
+  // The board's plate, the type's glyph over "Add photo": on your bottle,
+  // and on the `none` page too (F-106), where the photo is the item's own
+  // public picture. Only someone else's bottle draws the glyph alone (D19).
+  const plate =
+    photoBottle !== null || selected === null ? (
+      <ItemImageWithCaptureClient
+        url={null}
+        fallback={
+          <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised">
+            <TypeGlyph type={item.type} className="size-7 text-glyph" />
+            <span className="t-micro text-act-ink">Add photo</span>
+          </span>
+        }
+        itemId={item.itemId}
+        itemType={item.type}
+        cellarId={photoBottle?.cellarId ?? null}
+        cellarItemId={photoBottle?.id ?? null}
+        className="h-24 w-[72px] shrink-0 rounded-lg"
+        // A list's "Add a photo" link (`?photo=1`, H5-164).
+        startOpen={startPhoto}
+      />
+    ) : (
+      // D19: someone else's bottle, no photo — the glyph, no words.
+      <span
+        data-slot="item-plate"
+        className="flex h-24 w-[72px] shrink-0 items-center justify-center rounded-lg bg-raised"
+      >
+        <TypeGlyph type={item.type} className="size-7 text-glyph" />
+      </span>
+    );
+
+  const checks = item.checks ?? [];
 
   const Body = pane ? PaneBody : PageBody;
+
+  // Your rank (O-2): after the bottle block (Cellars-Pour), or right under
+  // the rating when the page was opened from a list (F-122).
+  const rankLeads = fromListId != null && fromListId !== "";
+  const rank = (
+    <ItemTierLists
+      entries={tierLists}
+      total={tierListsTotal}
+      itemName={item.name}
+      fromListId={fromListId}
+      add={
+        <AddToListButton
+          itemId={item.itemId}
+          itemType={item.type}
+          itemName={item.name}
+        />
+      }
+    />
+  );
 
   return (
     <ItemActionsProvider
@@ -175,13 +276,15 @@ export function ItemPageView({
         <ItemTop
           pane={pane}
           parent={parent}
+          bare={picture === null}
           cellarName={selected?.cellarName ?? undefined}
           itemId={item.itemId}
           itemType={item.type}
           itemName={item.name}
           editHref={editHref}
+          cellarId={selected?.cellarId ?? cellarId}
           addableCellars={addableCellars}
-          held={bottles.length}
+          held={held}
           selected={
             selected === null
               ? null
@@ -192,48 +295,73 @@ export function ItemPageView({
                   openAt: selected.openAt,
                   emptyAt: selected.emptyAt,
                   percentageRemaining: selected.percentageRemaining,
+                  createdAt: selected.createdAt ?? null,
                 }
           }
+          nextUp={nextUp}
+          noun={blockNoun(item.type).one}
           myReview={item.myReview}
         />
         <ItemHero
-          itemId={item.itemId}
-          type={item.type}
           name={item.name}
-          isFavorite={item.isFavorite}
-          isWantToTry={item.isWantToTry}
-          producer={producer}
-          subtitle={item.subTitlePhrases}
+          meta={heroMetaLine(
+            item.meta ?? item.subTitlePhrases,
+            producer?.name ?? null,
+          )}
           picture={picture}
+          plate={plate}
+          description={item.description}
           bleed={!pane}
           pane={pane}
-          stateLine={
-            selected === null || !selected.isOwner ? undefined : (
-              <p data-testid="selected-bottle" className="t-cap text-ink-2">
-                {thisContainerLabel(item.type)} ·{" "}
-                {selected.cellarName ?? "a cellar"} ·{" "}
-                {bottleStateLine(selected)}
-              </p>
-            )
+          after={
+            editHref !== null && checks.length > 0 ? (
+              <CheckCard
+                itemId={item.itemId}
+                type={item.type}
+                fields={checks}
+              />
+            ) : undefined
           }
         />
-        {/* The rating line (C3's taste header: yours, friends, everyone),
-            then your stars and note under the photo. */}
-        <TasteHeader
-          itemId={item.itemId}
-          itemType={item.type}
-          cells={tasteCells({
-            mine: item.myReview?.score ?? null,
-            friends: item.friends,
-            everyone: item.everyone,
-          })}
-          ratedAt={item.myReview?.ratedAt ?? null}
-        />
-        <AddReview
-          itemId={item.itemId}
-          type={item.type}
-          myReview={item.myReview}
-        />
+        {/* The verdict: "Your rating · Nov 5" and the figures to compare
+            it with, then your stars with the heart at their end (CEL-70)
+            and your note. */}
+        <div
+          data-slot="item-verdict"
+          // F-120 (FI2-10): the score beside your stars is the board's hero
+          // numeral, 64/60 at the thin weight, not the kit's bold t-score.
+          className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:font-extralight [&_.t-score]:text-[64px] [&_.t-score]:leading-[60px] [&_.t-score]:tracking-[-0.04em]"
+        >
+          <TasteHeader
+            itemId={item.itemId}
+            itemType={item.type}
+            cells={tasteCells({
+              mine: item.myReview?.score ?? null,
+              friends: item.friends,
+              everyone: item.everyone,
+            })}
+            ratedAt={item.myReview?.ratedAt ?? null}
+          />
+          <div className="relative">
+            <AddReview
+              itemId={item.itemId}
+              type={item.type}
+              myReview={item.myReview}
+            />
+            <div
+              data-slot="item-heart"
+              className="absolute top-0 right-0 flex h-11 items-center"
+            >
+              <LoveButton
+                itemId={item.itemId}
+                type={item.type}
+                name={item.name}
+                isFavorite={item.isFavorite}
+              />
+            </div>
+          </div>
+        </div>
+        {rankLeads && rank}
 
         {selected !== null && !selected.isOwner && (
           <VisitorBottle itemType={item.type} bottle={selected} />
@@ -245,23 +373,19 @@ export function ItemPageView({
             itemName={item.name}
             bottles={shownBottles}
             addableCellars={addableCellars}
-            // `myBottles` counts bottles still in the cellar, which is what
-            // the header counts (F-152): a finished selected bottle is
-            // listed, not counted.
+            cellarId={selected?.cellarId ?? cellarId}
             total={bottlesTotal ?? null}
             selectedId={owned ? selected.id : null}
           />
         )}
-        <ItemTierLists
-          entries={tierLists}
-          total={tierListsTotal}
-          add={
-            <AddToListButton
-              itemId={item.itemId}
-              itemType={item.type}
-              itemName={item.name}
-            />
-          }
+        {!rankLeads && rank}
+        <ItemReviews
+          reviews={item.reviews}
+          itemId={item.itemId}
+          type={item.type}
+          endCursor={item.reviewsEndCursor}
+          hasNextPage={item.reviewsHasNextPage}
+          everyone={item.everyone}
         />
         {/* L38: C3's "Your log", where the board draws the dated history. */}
         <YourLog
@@ -271,15 +395,17 @@ export function ItemPageView({
             itemName: item.name,
           }}
         />
+        <SeenAtSection item={item} />
+        <ItemFacts
+          facts={item.facts}
+          flavorProfile={item.flavorProfile}
+          ingredients={item.ingredients}
+          maker={makerLink(producer)}
+          editHref={editHref}
+        />
         {(item.type === "TEA" || item.type === "COFFEE") && (
           <BrewGuideSection item={item} />
         )}
-        <ItemFacts
-          facts={item.facts}
-          description={item.description}
-          flavorProfile={item.flavorProfile}
-          ingredients={item.ingredients}
-        />
         {/* X14: "Cocktails with this" — every type; nothing when none. */}
         <ItemCocktails itemId={item.itemId} type={item.type} />
         <ItemRecipes
@@ -290,31 +416,7 @@ export function ItemPageView({
           // totalCount (every recipe) is not this list's total.
           total={null}
         />
-        <ItemReviews
-          reviews={item.reviews}
-          itemId={item.itemId}
-          type={item.type}
-          endCursor={item.reviewsEndCursor}
-          hasNextPage={item.reviewsHasNextPage}
-        />
-        <ItemBrands
-          brands={item.brands}
-          title={producerTitle(item.type, item.brands.length)}
-          change={
-            // D8: the creator can correct the brand from here in one tap.
-            editHref === null ? undefined : (
-              <ChangeBrand
-                type={item.type}
-                itemId={item.itemId}
-                itemName={item.name}
-                shown={producer}
-                linkedBrandIds={item.brands.map((link) => link.brand.id)}
-              />
-            )
-          }
-        />
-        <SeenAtSection item={item} />
-        <ItemCellars cellars={cellars} total={cellarsTotal} />
+        {foot}
       </Body>
     </ItemActionsProvider>
   );

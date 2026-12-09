@@ -1,13 +1,8 @@
 import { ListPageShell } from "@/components/app/RouteShells";
 
-/** `/favorites` ("Loved"): the segment, the type chips and the tile grid. */
+/** `/favorites` (Social-Lists pinned page): the title and count, the type strip, the rows. */
 export default function Loading() {
   return (
-    <ListPageShell
-      label="loved drinks"
-      title="Favorites"
-      controls={["segment", "chips"]}
-      body="tiles"
-    />
+    <ListPageShell label="favorites" title="Favorites" controls={["segment"]} />
   );
 }

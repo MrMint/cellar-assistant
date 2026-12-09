@@ -2188,9 +2188,17 @@ doctor_ai() {
         d_hint "set it in infra/.env, or unset AI_PROVIDER"
       fi
       ;;
+    fixture)
+      # L74 / H5-87 HF-3: the scripted provider (services/actors/src/lib/ai/fixture.ts). It makes
+      # no call, so there is nothing to probe; it answers from fixture-answers.json under the
+      # harness's `ai scenario <name>` and refuses to boot under NODE_ENV=production.
+      d_ok "configured: AI_PROVIDER=fixture, scripted answers for local and board stacks (no calls)"
+      d_cont "unknown keys get the seam's abstention; place review, insights and unseeded"
+      d_cont "embeddings fail as a down provider would"
+      ;;
     *)
       d_warn "AI_PROVIDER=\"$effective\" is not one this repo knows (ollama, openai-compatible,"
-      d_cont "google-ai, vertex-ai). A set-but-unrecognised provider is a boot failure, not a"
+      d_cont "google-ai, vertex-ai, fixture). A set-but-unrecognised provider is a boot failure, not a"
       d_cont "degraded mode."
       ;;
   esac

@@ -2,6 +2,10 @@ import {
   CellarItemPage,
   cellarItemPageMetadata,
 } from "@/components/item/CellarItemPage";
+import {
+  type RouteSearchParams,
+  shelfOrigin,
+} from "@/components/item/ItemPage";
 
 /**
  * `/cellars/[cellarId]/wines/[itemId]` — one bottle: `[itemId]` is the
@@ -20,9 +24,18 @@ export function generateMetadata({
 
 export default async function CellarWineItemPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ itemId: string; cellarId: string }>;
+  searchParams: RouteSearchParams;
 }) {
   const { itemId, cellarId } = await params;
-  return <CellarItemPage type="WINE" cellarId={cellarId} id={itemId} />;
+  return (
+    <CellarItemPage
+      type="WINE"
+      cellarId={cellarId}
+      id={itemId}
+      {...shelfOrigin(await searchParams)}
+    />
+  );
 }

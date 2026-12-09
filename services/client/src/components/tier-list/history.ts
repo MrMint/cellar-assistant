@@ -99,6 +99,23 @@ export function historyActionLabel(
 }
 
 /**
+ * A move's or a removal's toast options beside its Undo (FR-8, F-195): the
+ * action's accessible name says which row it puts back ("Undo moving
+ * Barolo") while the toast keeps the board's words, and the toast stays up
+ * when tapped, so the step's outcome (with Redo) lands in it rather than in a
+ * toast still leaving the screen.
+ */
+export function undoToastOptions(
+  doing: "moving" | "removing",
+  name: string,
+): { actionAriaLabel?: string; keepOnAction: true } {
+  const shown = displayItemName(name) ?? name;
+  return shown.trim() === ""
+    ? { keepOnAction: true }
+    : { actionAriaLabel: `Undo ${doing} ${shown}`, keepOnAction: true };
+}
+
+/**
  * The edit an Undo or Redo would take, by `seq` — what the mutation's
  * `expectedSeq` names. Null when the page does not know it yet (just after an
  * edit, before the refreshed history arrives) or there is nothing to take.

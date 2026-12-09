@@ -35,6 +35,17 @@ type Exemption = { readonly calls: number; readonly reason: string };
  * or an effect's `cancelled` flag — and the reason says which.
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
+  "capture/where.ts": {
+    calls: 3,
+    reason:
+      "MC-where's `useWhere()` reads through the urql context directly, " +
+      "not `useQuery`: the shell draws ＋ (which calls it) in trees with no " +
+      "urql provider — the kit gallery, markup tests — where `useQuery` " +
+      "throws. Three gated reads, each inside an effect whose `live` flag " +
+      "drops a stale answer: the writable-cellars read (F-12, once per " +
+      "client), the 150 m `mapBrowse` box (once per cookie position), and " +
+      "the is-it-yours place read for its nearest few (F-13).",
+  },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
     reason:
@@ -75,6 +86,16 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "names the move's `seq` for its toast's Undo (D4 `expectedSeq`) — the " +
       "move payload does not carry it. Its answer is used once, inside that " +
       "move, and only when it is that move (`movedEditSeq`).",
+  },
+  "item/ItemTierLists.tsx": {
+    calls: 1,
+    reason:
+      "After Remove from list (a submit-driven write behind the confirm's " +
+      "`removing` flag, so one at a time), one network-only read of the " +
+      "list's top edit names the removal's `seq` for its toast's Undo (D4 " +
+      "`expectedSeq`, F-198) — the remove payload does not carry it (H5-187). " +
+      "Its answer is used once, inside that removal, and only when it is " +
+      "that removal (`removedEditSeq`).",
   },
   "home/AiJobWatcher.tsx": {
     calls: 1,

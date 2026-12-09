@@ -17,16 +17,27 @@
  * shared: opening a section re-reads nothing the preview did not.
  */
 
+import type { Band } from "@/components/app/parts/Rank";
+import { bandName } from "@/components/app/parts/Rank";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   cellarItemHref,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import {
+  primaryBrandName,
+  subtitleDescriptor,
+} from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { itemHref } from "@/components/item-api/itemTypes";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { type FragmentOf, graphql, type ResultOf } from "@/lib/api/graphql";
-import { formatPlaceCategory } from "@/utilities/formatters";
+import {
+  type FragmentOf,
+  graphql,
+  type ResultOf,
+  readFragment,
+} from "@/lib/api/graphql";
+import { formatEnum, formatPlaceCategory } from "@/utilities/formatters";
 import { formatBrandType } from "../brand/brand-type-display";
 import { kindCount } from "../brand/shelf";
 import { searchResultFromCard } from "./adapter";
@@ -35,47 +46,67 @@ import { searchResultFromCard } from "./adapter";
 /* Sections                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** D10's order. A section with nothing to show is not drawn. */
+/**
+ * The kinds a search finds, in RA-18 (7)'s order: Items · Places · Lists ·
+ * Recipes · People · Makers · Cellars (HOM-40, WALK-25). A kind with nothing
+ * to show is not drawn, and has no chip. Items is one kind: your bottles
+ * first, then the catalog's drinks you do not have (ruling 1).
+ */
 export const SEARCH_SECTIONS = [
-  "bottles",
   "items",
   "places",
+  "lists",
   "recipes",
   "people",
   "brands",
+  "cellars",
 ] as const;
-export type SearchSection = (typeof SEARCH_SECTIONS)[number];
+export type SearchKind = (typeof SEARCH_SECTIONS)[number];
+/**
+ * A scope a link may name. `bottles` is the old "Your bottles" section's
+ * `?in=`, kept so a link or the desktop header's scope still opens: it reads
+ * as Items (`sectionFromParam`).
+ */
+export type SearchSection = SearchKind | "bottles";
 
-export const SECTION_LABELS: Readonly<Record<SearchSection, string>> = {
-  bottles: "Your bottles",
-  items: "Drinks",
+export const SECTION_LABELS: Readonly<Record<SearchKind, string>> = {
+  items: "Items",
   places: "Places",
+  lists: "Lists",
   recipes: "Recipes",
   people: "People",
   brands: "Makers",
+  cellars: "Cellars",
 };
 
 /** How many rows a section shows before "See all" (D10). */
 export const SECTION_PREVIEW_SIZE = 3;
 
+/** The reads a search makes: every kind, and your bottles for Items. */
+export type SearchRead = SearchKind | "bottles";
+
 /**
- * What each section's search holds — also what "See all" shows. `people`
- * is `userSearch`'s cap; the rest are a phone's long scroll.
+ * What each read holds — also what "See all" shows. `people` is
+ * `userSearch`'s cap; lists and cellars are read whole and matched here
+ * (no server search covers them); the rest are a phone's long scroll.
  */
-export const SECTION_LIMITS: Readonly<Record<SearchSection, number>> = {
+export const SECTION_LIMITS: Readonly<Record<SearchRead, number>> = {
   bottles: 50,
   items: 20,
   places: 20,
+  lists: 100,
   recipes: 20,
   people: 10,
   brands: 20,
+  cellars: 100,
 };
 
-/** `?in=<section>`: the one section "See all" opened, or null. */
+/** `?in=<kind>`: the one kind "See all" opened, or null. */
 export const sectionFromParam = (
   value: string | string[] | undefined,
-): SearchSection | null => {
+): SearchKind | null => {
   const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === "bottles") return "items";
   return SEARCH_SECTIONS.find((section) => section === raw) ?? null;
 };
 
@@ -85,11 +116,11 @@ export const sectionFromParam = (
  * survive (Recipes-Search 15). Brands too: there is no brand index (L37).
  * An opened Places section offers the map beside it (`mapSearchHref`).
  */
-export const seeAllHref = (section: SearchSection, query: string): string =>
+export const seeAllHref = (section: SearchKind, query: string): string =>
   `/search?q=${encodeURIComponent(query)}&in=${section}`;
 
-/** A scope chip or a "Look in" tile: the section, with or without a query. */
-export const scopeHref = (section: SearchSection, query: string): string =>
+/** A scope chip: the kind, with or without a query. */
+export const scopeHref = (section: SearchKind, query: string): string =>
   query === ""
     ? `/search?in=${section}`
     : `/search?q=${encodeURIComponent(query)}&in=${section}`;
@@ -167,6 +198,10 @@ export const SearchPlacesSectionQuery = graphql(
     $limit: Int!
     $bounds: MapBoundsInput
   ) {
+    me {
+      __typename
+      id
+    }
     placeSearch(query: $term, bounds: $bounds, limit: $limit, first: $limit) {
       __typename
       ... on PlaceSearchConnection {
@@ -187,6 +222,25 @@ export const SearchPlacesSectionQuery = graphql(
             textRank
             trigramSimilarity
             reviewStatus
+            place {
+              id
+              tierListEntries(first: 20) {
+                edges {
+                  node {
+                    band
+                    position
+                    tierList {
+                      id
+                      createdById
+                      listType
+                      itemCount
+                      bandCounts
+                      contentUpdatedAt
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -293,6 +347,54 @@ export const SearchBrandsSectionQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/**
+ * Your lists (WALK-25, H-36): no server search covers them, so the read is
+ * every list of yours and the match is made here (`listRows`).
+ */
+export const SearchListsSectionQuery = graphql(
+  `
+  query UniversalSearchLists($limit: Int!) {
+    myTierLists(first: $limit, section: MINE) {
+      __typename
+      ... on TierListConnection {
+        edges {
+          node {
+            id
+            name
+            listType
+            itemCount
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** Your cellars, matched here as lists are (`cellarRows`). */
+export const SearchCellarsSectionQuery = graphql(
+  `
+  query UniversalSearchCellars($limit: Int!) {
+    myCellars(first: $limit, section: MINE) {
+      __typename
+      ... on CellarConnection {
+        edges {
+          node {
+            id
+            name
+            itemCount
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /* -------------------------------------------------------------------------- */
 /* Rows                                                                        */
 /* -------------------------------------------------------------------------- */
@@ -318,7 +420,12 @@ export type RowThumb =
    */
   | { readonly kind: "external"; readonly url: string }
   | { readonly kind: "item"; readonly itemType: string }
-  | { readonly kind: "icon"; readonly icon: "place" | "recipe" | "brand" }
+  | {
+      readonly kind: "icon";
+      readonly icon: "place" | "recipe" | "brand" | "list" | "cellar";
+    }
+  /** A place on one of your lists (HOM-43): its rank, in its band's colour. */
+  | { readonly kind: "rank"; readonly rank: number; readonly band: Band }
   | {
       readonly kind: "avatar";
       readonly url: string | null;
@@ -369,7 +476,7 @@ export type SearchRow = {
 };
 
 export type SectionModel = {
-  readonly section: SearchSection;
+  readonly section: SearchKind;
   readonly label: string;
   /** Every row the search held; the preview shows the first three. */
   readonly rows: readonly SearchRow[];
@@ -425,10 +532,29 @@ const joinLine = (parts: readonly (string | null | undefined)[]) => {
 
 type ItemCardNode = FragmentOf<typeof ItemCardFragment>;
 
+/**
+ * An item's line (HOM-43): its style, then its maker — "Whiskey · Chattanooga
+ * Whiskey Co." — the style falling back to the kind's name.
+ */
+const itemLine = (node: ItemCardNode): string | undefined => {
+  const item = readFragment(ItemCardFragment, node);
+  const style =
+    item.__typename === "Spirit"
+      ? (item.spiritType ?? item.spiritStyle)
+      : subtitleDescriptor(item);
+  return joinLine([
+    style != null && style !== ""
+      ? formatEnum(style)
+      : itemTypeLabel(item.type),
+    primaryBrandName(item),
+  ]);
+};
+
 const itemRowParts = (node: ItemCardNode) => {
   const card = searchResultFromCard(node);
   return {
     card,
+    line: itemLine(node),
     title: card.vintage ? `${card.name} ${card.vintage}` : card.name,
     thumb:
       card.displayImageUrl !== undefined
@@ -473,15 +599,15 @@ export const bottleRows = (
   const itemKeys = new Set<string>();
   const cellars = new Set(found.edges.map(({ node }) => node.cellarName));
   const rows = found.edges.map(({ node }): SearchRow => {
-    const { card, title, thumb } = itemRowParts(node.item);
+    const { card, line, title, thumb } = itemRowParts(node.item);
     itemKeys.add(itemKey(card.type, card.itemId));
     return {
       key: `${node.cellarId}:${node.cellarItemId}`,
       title,
-      // One cellar is named once, in the header ("in Garage"); several are
-      // named on each row. Counts name their noun, and one bottle needs none.
+      // Several cellars are named on each row. Counts name their noun, and
+      // one bottle needs none.
       description: joinLine([
-        card.subtitle,
+        line,
         cellars.size > 1 ? node.cellarName : null,
         node.bottleCount > 1 ? `${node.bottleCount} bottles` : null,
       ]),
@@ -520,7 +646,7 @@ export const itemRows = (
   if (hits?.__typename !== "ItemSearchConnection") return NO_ROWS;
   let left = 0;
   const rows = hits.edges.flatMap(({ node }): SearchRow[] => {
-    const { card, title, thumb } = itemRowParts(node.item);
+    const { card, line, title, thumb } = itemRowParts(node.item);
     if (inCellars.has(itemKey(card.type, card.itemId))) {
       left += 1;
       return [];
@@ -529,7 +655,7 @@ export const itemRows = (
       {
         key: `${card.type}:${card.itemId}`,
         title,
-        description: joinLine([card.subtitle ?? itemTypeLabel(card.type)]),
+        description: line,
         href: itemHref(card.type, card.itemId),
         look: { kind: "item", itemId: card.itemId, itemType: card.type },
         thumb,
@@ -577,6 +703,76 @@ export const distanceLabel = (metres: number): string => {
   return `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)}${NNBSP}km`;
 };
 
+/** A place's rows on the lists ranking it, as `placeRank` reads them. */
+type RankEntries = {
+  readonly tierListEntries: {
+    readonly edges: readonly {
+      readonly node: {
+        readonly band: number;
+        readonly position: number;
+        readonly tierList: {
+          readonly createdById: string;
+          readonly listType: string;
+          readonly itemCount: number;
+          readonly bandCounts: readonly number[];
+          readonly contentUpdatedAt: unknown;
+        } | null;
+      };
+    }[];
+  };
+};
+
+const isBand = (band: number): band is Band =>
+  Number.isInteger(band) && band >= 1 && band <= 5;
+
+/**
+ * A place's rank on your own place list (HOM-43, O-2): the biggest list of
+ * yours holding it (most entries, then the latest changed), as the map's
+ * card chooses (`PlaceCardRank`). The rank is the list's order — band high
+ * to low, then position — read off its band counts. Null when no list of
+ * yours holds it, or it sits unrated.
+ */
+export const placeRank = (
+  node: RankEntries,
+  viewerId: string | null,
+): { readonly rank: number; readonly band: Band } | null => {
+  if (viewerId === null) return null;
+  const own = node.tierListEntries.edges
+    .map((edge) => edge.node)
+    .flatMap((entry) =>
+      entry.tierList != null &&
+      entry.tierList.createdById === viewerId &&
+      entry.tierList.listType === "place"
+        ? [{ ...entry, list: entry.tierList }]
+        : [],
+    )
+    .sort(
+      (a, b) =>
+        b.list.itemCount - a.list.itemCount ||
+        String(b.list.contentUpdatedAt).localeCompare(
+          String(a.list.contentUpdatedAt),
+        ),
+    );
+  const chosen = own[0];
+  if (chosen === undefined || !isBand(chosen.band)) return null;
+  const above = chosen.list.bandCounts
+    .slice(chosen.band + 1)
+    .reduce((sum, count) => sum + count, 0);
+  return { rank: above + chosen.position + 1, band: chosen.band };
+};
+
+/** "Whiskey Bar" → "Whiskey bar" (HOM-44): a kind reads in sentence case. */
+export const sentenceCase = (words: string | null | undefined) => {
+  if (words == null || words === "") return null;
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+};
+
+/**
+ * Places (HOM-43): the ones on your lists first, by their rank, each with
+ * its rank tile and band word; then the rest as the search ordered them.
+ * The line is the kind, where (the distance from you, when known, else the
+ * town), and the band.
+ */
 export const placeRows = (
   data: ResultOf<typeof SearchPlacesSectionQuery> | undefined,
   options: {
@@ -590,7 +786,8 @@ export const placeRows = (
   const hits = data?.placeSearch;
   if (hits?.__typename !== "PlaceSearchConnection") return NO_ROWS;
   const origin = options.origin ?? null;
-  const rows = hits.edges
+  const viewerId = data?.me?.id ?? null;
+  const ranked = hits.edges
     .map(({ node }) => node)
     .filter(
       (node) =>
@@ -598,24 +795,38 @@ export const placeRows = (
         node.textRank > 0 ||
         node.trigramSimilarity >= PLACE_NAME_MATCH,
     )
-    .map(
-      (node): SearchRow => ({
-        key: node.id,
-        title: node.name,
-        description: joinLine([
-          formatPlaceCategory(node.primaryCategory),
-          origin !== null && node.location != null
-            ? distanceLabel(metresBetween(origin, node.location))
-            : (node.locality ?? node.region),
-          node.reviewStatus === "APPROVED" ? null : "Under review",
-        ]),
-        href: `/places/${node.id}`,
-        look: { kind: "place", placeId: node.id },
-        thumb: { kind: "icon", icon: "place" },
-        rating: node.rating ?? null,
-        placeCategory: node.primaryCategory ?? null,
-      }),
+    .map((node, order) => ({
+      node,
+      order,
+      rank: placeRank(node.place, viewerId),
+    }))
+    .sort(
+      (a, b) =>
+        (a.rank?.rank ?? Number.POSITIVE_INFINITY) -
+          (b.rank?.rank ?? Number.POSITIVE_INFINITY) || a.order - b.order,
     );
+  const rows = ranked.map(
+    ({ node, rank }): SearchRow => ({
+      key: node.id,
+      title: node.name,
+      description: joinLine([
+        sentenceCase(formatPlaceCategory(node.primaryCategory)),
+        origin !== null && node.location != null
+          ? distanceLabel(metresBetween(origin, node.location))
+          : (node.locality ?? node.region),
+        rank === null ? null : bandName(rank.band),
+        node.reviewStatus === "APPROVED" ? null : "Under review",
+      ]),
+      href: `/places/${node.id}`,
+      look: { kind: "place", placeId: node.id },
+      thumb:
+        rank === null
+          ? { kind: "icon", icon: "place" }
+          : { kind: "rank", rank: rank.rank, band: rank.band },
+      rating: node.rating ?? null,
+      placeCategory: node.primaryCategory ?? null,
+    }),
+  );
   // Name-only filtering drops rows the API counted, so its count would
   // overstate: without a position the count is the rows shown.
   const counted = options.bounded
@@ -623,6 +834,89 @@ export const placeRows = (
     : { rows, total: rows.length, totalIsLowerBound: false };
   // CROSS-LOT: name the origin always.
   return origin !== null ? { ...counted, context: "from you" } : counted;
+};
+
+/** Lower case, no accents: how a typed word meets a name. */
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * Names matched here, as no server search covers them (lists, cellars):
+ * every word typed is in the name; a name that starts with the words comes
+ * first, then the rest in the read's order.
+ */
+export const matchNames = <T extends { readonly name: string }>(
+  nodes: readonly T[],
+  term: string,
+): T[] => {
+  const words = fold(term)
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  if (words.length === 0) return [];
+  const phrase = words.join(" ");
+  return nodes
+    .map((node, order) => ({ node, order, name: fold(node.name) }))
+    .filter(({ name }) => words.every((word) => name.includes(word)))
+    .sort(
+      (a, b) =>
+        Number(b.name.startsWith(phrase)) - Number(a.name.startsWith(phrase)) ||
+        a.order - b.order,
+    )
+    .map(({ node }) => node);
+};
+
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** Your lists whose name holds the words (WALK-25, H-36). */
+export const listRows = (
+  data: ResultOf<typeof SearchListsSectionQuery> | undefined,
+  term: string,
+): SectionRows => {
+  const found = data?.myTierLists;
+  if (found?.__typename !== "TierListConnection") return NO_ROWS;
+  const rows = matchNames(
+    found.edges.map(({ node }) => node),
+    term,
+  ).map(
+    (list): SearchRow => ({
+      key: list.id,
+      title: list.name,
+      description:
+        list.listType === "place"
+          ? plural(list.itemCount, "place", "places")
+          : plural(list.itemCount, "item", "items"),
+      href: `/tier-lists/${list.id}`,
+      thumb: { kind: "icon", icon: "list" },
+    }),
+  );
+  return { rows, total: rows.length, totalIsLowerBound: false };
+};
+
+/** Your cellars whose name holds the words (WALK-25: "Home Cellar"). */
+export const cellarRows = (
+  data: ResultOf<typeof SearchCellarsSectionQuery> | undefined,
+  term: string,
+): SectionRows => {
+  const found = data?.myCellars;
+  if (found?.__typename !== "CellarConnection") return NO_ROWS;
+  const rows = matchNames(
+    found.edges.map(({ node }) => node),
+    term,
+  ).map(
+    (cellar): SearchRow => ({
+      key: cellar.id,
+      title: cellar.name,
+      // CEL-18: a cellar's count is its bottles still in it.
+      description: plural(cellar.itemCount, "bottle", "bottles"),
+      href: `/cellars/${cellar.id}`,
+      thumb: { kind: "icon", icon: "cellar" },
+    }),
+  );
+  return { rows, total: rows.length, totalIsLowerBound: false };
 };
 
 const makeabilityLine = (
@@ -773,15 +1067,31 @@ export type SectionData = {
   readonly bottles?: ResultOf<typeof SearchBottlesQuery>;
   readonly items?: ResultOf<typeof SearchItemsSectionQuery>;
   readonly places?: ResultOf<typeof SearchPlacesSectionQuery>;
+  readonly lists?: ResultOf<typeof SearchListsSectionQuery>;
   readonly recipes?: ResultOf<typeof SearchRecipesSectionQuery>;
   readonly people?: ResultOf<typeof SearchPeopleSectionQuery>;
   readonly brands?: ResultOf<typeof SearchBrandsSectionQuery>;
+  readonly cellars?: ResultOf<typeof SearchCellarsSectionQuery>;
 };
 
 /**
- * Every section that has something to show, in D10's order. A section
- * whose search failed or was not asked is simply absent — the others are
- * the answer.
+ * Items (HOM-40): your bottles first, then the catalog's drinks you do not
+ * have, counted together.
+ */
+const itemsWithBottles = (data: SectionData): SectionRows => {
+  const bottles = bottleRows(data.bottles);
+  const drinks = itemRows(data.items, bottles.itemKeys);
+  return {
+    rows: [...bottles.rows, ...drinks.rows],
+    total: bottles.total + drinks.total,
+    totalIsLowerBound: bottles.totalIsLowerBound || drinks.totalIsLowerBound,
+  };
+};
+
+/**
+ * Every kind that has something to show, in RA-18 (7)'s order. A kind whose
+ * search failed or was not asked is simply absent — the others are the
+ * answer.
  */
 export const buildSections = (
   data: SectionData,
@@ -791,16 +1101,19 @@ export const buildSections = (
       readonly latitude: number;
       readonly longitude: number;
     } | null;
+    /** The words, for the kinds matched here (lists, cellars). */
+    readonly term?: string;
   },
 ): SectionModel[] => {
-  const bottles = bottleRows(data.bottles);
-  const rows: Record<SearchSection, SectionRows> = {
-    bottles,
-    items: itemRows(data.items, bottles.itemKeys),
+  const term = options.term ?? "";
+  const rows: Record<SearchKind, SectionRows> = {
+    items: itemsWithBottles(data),
     places: placeRows(data.places, options),
+    lists: listRows(data.lists, term),
     recipes: recipeRows(data.recipes),
     people: peopleRows(data.people),
     brands: brandRows(data.brands),
+    cellars: cellarRows(data.cellars, term),
   };
   return SEARCH_SECTIONS.flatMap((section): SectionModel[] => {
     const entry = rows[section];
@@ -817,55 +1130,58 @@ export const buildSections = (
     ];
   });
 };
+
 /**
- * Whether a section's search answered at all — found something or found
+ * Whether a kind's search answered at all — found something or found
  * nothing — as opposed to failing: a rejected read (`undefined`), or a root
  * field that answered one of its error types (a spent budget, a refusal)
- * instead of a connection.
+ * instead of a connection. Items answered when either of its reads did.
  */
 export const sectionAnswered = (
-  section: SearchSection,
+  section: SearchKind,
   data: SectionData,
 ): boolean => {
   switch (section) {
-    case "bottles":
-      return data.bottles?.me?.bottleSearch !== undefined;
     case "items":
-      return data.items?.itemSearch.__typename === "ItemSearchConnection";
+      return (
+        data.bottles?.me?.bottleSearch !== undefined ||
+        data.items?.itemSearch.__typename === "ItemSearchConnection"
+      );
     case "places":
       return data.places?.placeSearch.__typename === "PlaceSearchConnection";
+    case "lists":
+      return data.lists?.myTierLists.__typename === "TierListConnection";
     case "recipes":
       return data.recipes?.recipeSearch.__typename === "RecipeSearchConnection";
     case "people":
       return data.people?.userSearch.__typename === "UserSearchConnection";
     case "brands":
       return data.brands?.brandSearch.__typename === "BrandSearchConnection";
+    case "cellars":
+      return data.cellars?.myCellars.__typename === "CellarConnection";
   }
 };
 
 /**
- * Every section asked for failed: the page cannot say "Nothing called …"
- * — it does not know — so it says the search is not answering instead.
- * One section answering, even with nothing, is enough to be believed.
+ * Every kind asked for failed: the page cannot say "Nothing called …" — it
+ * does not know — so it says the search is not answering instead. One kind
+ * answering, even with nothing, is enough to be believed.
  */
 export const searchUnanswered = (
-  asked: readonly SearchSection[],
+  asked: readonly SearchKind[],
   data: SectionData,
 ): boolean =>
   asked.length > 0 && asked.every((section) => !sectionAnswered(section, data));
 
 /**
- * The reads a view makes: every section, or the one See all opened — and,
- * for Drinks, Your bottles too, so the drinks you own stay out of it and the
- * count is the one All showed (ruling 1; F-98).
+ * The reads every view makes: all of them, your bottles included (Items'
+ * first rows, ruling 1; F-98). See all reads them too, because its chips keep
+ * their counts and offer only the kinds that found something (FI1-15).
  */
-export const sectionsToRead = (focus: SearchSection | null): SearchSection[] =>
-  SEARCH_SECTIONS.filter(
-    (section) =>
-      focus === null ||
-      section === focus ||
-      (focus === "items" && section === "bottles"),
-  );
+export const sectionsToRead = (): SearchRead[] => [
+  "bottles",
+  ...SEARCH_SECTIONS,
+];
 
 /** Whether a previewed section needs "See all": it holds more than it shows. */
 export const hasMore = (model: SectionModel): boolean =>

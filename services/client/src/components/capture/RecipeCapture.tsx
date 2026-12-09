@@ -1,8 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { EmptyState } from "@/components/app/EmptyState";
-import { Cocktail, ErrorIcon, Info } from "@/components/app/icons";
+import { ErrorIcon, Info, Paste, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useNavigate } from "@/components/app/useNavigate";
 import {
@@ -15,8 +14,13 @@ import { Progress } from "@/components/ui/progress";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { describeUploadBlockers } from "@/lib/api/files";
 import { dataUrlToFile } from "@/lib/items/data-url";
+import { DockSlot } from "./add/DockSlot";
 import { CaptureCamera } from "./CaptureCamera";
-import { CaptureHeader, CapturePhotoPreview } from "./CaptureChrome";
+import {
+  CaptureHeader,
+  CapturePhotoPreview,
+  CaptureScope,
+} from "./CaptureChrome";
 
 export type RecipeCaptureProps = {
   /** Before the title: the surface's Close. */
@@ -53,6 +57,15 @@ export function RecipeCapture({
   // rather than leave "Read this recipe" doing nothing.
   const [unreadable, setUnreadable] = useState(false);
 
+  // The shoot row's `Paste it` (Capture-Camera: `Type it` in recipe mode).
+  const pasteIt = (
+    <DockSlot
+      glyph={<Paste />}
+      word="Paste it"
+      onClick={() => navigate.push("/recipes/new?source=paste")}
+    />
+  );
+
   const read = (shot: string) => {
     setPhoto(shot);
     const file = dataUrlToFile(shot, `recipe-${Date.now()}.jpg`);
@@ -61,27 +74,33 @@ export function RecipeCapture({
   };
 
   if (!isOffered(capabilities, "recipePhoto") || blockers.length > 0) {
+    // `recipe-no-reading` (ADD-36): the kit's frame in the viewfinder's
+    // place; `Write a recipe` opens the editor, and `Paste it` stays.
     return (
-      <div className="flex flex-col gap-4">
+      <CaptureScope className="-mx-4 flex flex-col gap-2 px-4 pb-3">
         <CaptureHeader leading={leading} title="Snap a recipe" />
-        {modeRow}
-        <EmptyState
-          illustration={<Cocktail aria-hidden className="size-10" />}
-          title="Recipes can't be read here."
-          description={
-            blockers.length > 0
-              ? blockers.join(" ")
-              : "This server has no AI to read a recipe photo with."
-          }
-          action={
-            <Button variant="secondary" asChild>
-              <Link href="/recipes" underline="none">
-                Open the Bar
-              </Link>
-            </Button>
-          }
+        <CaptureCamera
+          onCapture={() => {}}
+          shutterLabel="Take the photo"
+          modeRow={modeRow}
+          subject="page"
+          library={false}
+          leftAction={pasteIt}
+          unavailable={{
+            glyph: <Pour />,
+            title: "Recipe reading isn’t set up",
+            body:
+              blockers.length > 0
+                ? blockers.join(" ")
+                : "You can still write one.",
+            main: {
+              word: "Write a recipe",
+              look: "solid",
+              onClick: () => navigate.push("/recipes/new?source=type"),
+            },
+          }}
         />
-      </div>
+      </CaptureScope>
     );
   }
 
@@ -91,17 +110,17 @@ export function RecipeCapture({
   return (
     <div data-slot="recipe-capture" className="flex flex-col gap-3">
       {photo === null ? (
-        // Capture-Camera: the camera stays dark in both themes.
-        <div className="keep-dark -mx-4 flex flex-col gap-2 bg-background px-4 pb-3 text-ink">
+        // Capture-Camera: dark while it has a picture (`CaptureScope`).
+        <CaptureScope className="-mx-4 flex flex-col gap-2 px-4 pb-3">
           <CaptureHeader leading={leading} title="Snap a recipe" />
           <CaptureCamera
             onCapture={read}
-            shutterLabel="Photograph the recipe"
+            shutterLabel="Take the photo"
             modeRow={modeRow}
             subject="page"
-            showBackground
+            leftAction={pasteIt}
           />
-        </div>
+        </CaptureScope>
       ) : (
         <>
           <CaptureHeader leading={leading} title="Snap a recipe" />
@@ -207,13 +226,6 @@ export function RecipeCapture({
             </p>
           </AlertDescription>
         </Alert>
-      )}
-
-      {photo === null && (
-        <p className="text-center t-cap text-ink-2">
-          A recipe card, a book page or a screenshot. It&rsquo;s read as soon as
-          you snap, into a private draft you can edit.
-        </p>
       )}
     </div>
   );

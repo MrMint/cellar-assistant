@@ -1,7 +1,7 @@
 import { unique } from "../../fixtures/data.ts";
 import { recipeLogIds } from "../../fixtures/db.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * ux-c L08 · Make mode, at 390×844 with a thumb.
@@ -89,7 +89,8 @@ test("recipe → Make → steps → Made it → Undo", async ({ page }) => {
   await page.goto(`/recipes/${recipeId}`);
   await expect(page.getByRole("heading", { name: recipeName })).toBeVisible();
 
-  await page.getByTestId("make-it").click();
+  // B25: a streamed segment's hidden twin can match for a moment.
+  await visibleOnly(page.getByTestId("make-it")).click();
   await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}/make$`));
   await expect(
     page.getByRole("button", { name: "Leave Make mode" }),

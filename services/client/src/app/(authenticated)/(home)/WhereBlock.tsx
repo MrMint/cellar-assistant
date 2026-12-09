@@ -1,0 +1,468 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery } from "urql";
+import {
+  Cellar,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Home,
+  ICON_STROKE,
+  Place,
+  Search,
+} from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
+import {
+  cookieValue,
+  rememberWherePick,
+  useWhere,
+  useWhereCellars,
+  useWherePick,
+  WherePlaceFactsQuery,
+} from "@/components/capture/where";
+import { formatCategoryName } from "@/components/map/places/place-utils";
+import { useHasMounted } from "@/components/search/useHasMounted";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { now } from "@/lib/clock";
+import { feedback } from "@/lib/feedback";
+import {
+  GEOLOCATION_COOKIE_NAME,
+  parseGeolocationCookie,
+} from "@/lib/geo-cookie/parse";
+import { cn } from "@/lib/utils";
+import {
+  cellarCountLine,
+  cellarsAtoZ,
+  distanceLine,
+  placeAddHref,
+  placeFactsLine,
+  type WhereCellar,
+  type WherePlace,
+  whereState,
+} from "./where-pick";
+
+/** "Cocktail bar · Madison · Not ranked" under the place's name. */
+function PlaceFacts({ id }: { id: string }) {
+  const [{ data }] = useQuery({
+    query: WherePlaceFactsQuery,
+    variables: { id },
+  });
+  const place = data?.place.__typename === "Place" ? data.place : null;
+  const card =
+    data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
+  if (place === null) return null;
+  const line = placeFactsLine({
+    kind:
+      place.primaryCategory == null
+        ? null
+        : formatCategoryName(place.primaryCategory),
+    city: place.locality ?? null,
+    rank: card?.yourRank?.rank ?? null,
+  });
+  return (
+    <span className="t-cap truncate text-ink-2" data-slot="where-place-facts">
+      {line}
+    </span>
+  );
+}
+
+// --- the block ---------------------------------------------------------------
+
+const EYEBROW = "t-micro m-0 text-ink-2";
+
+/** The 28/32 light name line ("Home Cellar", the place, "Where are you?"). */
+const NAME = "t-screen min-w-0 text-ink";
+
+/**
+ * Home's where-block (HOM-3, Landing `home`, `bar`, `off`): "You're at" and
+ * where that is, read from MC-where (`useWhere()`) and the sheet's last pick.
+ *
+ * - **A cellar**: its name and a chevron, one button that opens the where
+ *   sheet ("You're at Home Cellar. Change").
+ * - **A place**: its name is the door to its page; "Not here?" opens the
+ *   sheet; then Rate a drink here (the one solid) and Scan menu (outline).
+ * - **Neither**: "Where are you?" with "At <your biggest cellar>" and
+ *   "Pick a place".
+ *
+ * MC-where settles after mount (it lives in this browser), so the server
+ * and the first client render draw the eyebrow over a skeleton line.
+ */
+export function WhereBlock() {
+  const where = useWhere();
+  const pick = useWherePick();
+  const read = useWhereCellars();
+  const cellars: readonly WhereCellar[] = read ?? [];
+  // Settled once mounted and the viewer's cellars have answered.
+  const mounted = useHasMounted() && read !== null;
+  const [open, setOpen] = useState(false);
+  const state = whereState({ where, pick, cellars });
+
+  const openSheet = () => {
+    feedback("press");
+    setOpen(true);
+  };
+  // MC-where keeps the pick, so ＋ files where the person said (H5-81).
+  const pickCellar = (cellar: WhereCellar) => {
+    rememberWherePick({ kind: "cellar", id: cellar.id, at: now() });
+  };
+  const pickPlace = (place: WherePlace) => {
+    rememberWherePick({
+      kind: "place",
+      id: place.id,
+      name: place.name,
+      at: now(),
+    });
+  };
+
+  return (
+    <section
+      aria-label="Where you are"
+      data-slot="home-where"
+      className="flex flex-col gap-1"
+    >
+      {!mounted ? (
+        <>
+          <p className={EYEBROW}>You're at</p>
+          <Skeleton className="h-8 w-56" />
+        </>
+      ) : state.kind === "cellar" ? (
+        <>
+          <p className={EYEBROW}>You're at</p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`You're at ${state.cellar.name}. Change`}
+            onClick={openSheet}
+            className="-mx-1 flex min-h-11 max-w-full items-center gap-2 self-start rounded-md px-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel"
+          >
+            {state.cellar.home ? (
+              <Home
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-6 shrink-0 text-ink-2"
+              />
+            ) : (
+              <Cellar
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-6 shrink-0 text-ink-2"
+              />
+            )}
+            <span className={cn(NAME, "truncate")}>{state.cellar.name}</span>
+            <ChevronDown
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-ink-2"
+            />
+          </button>
+        </>
+      ) : state.kind === "place" ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p className={EYEBROW}>You're at</p>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={openSheet}
+              className="t-body -my-3 flex min-h-11 items-center rounded-md border border-edge-2 px-3 font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            >
+              Not here?
+            </button>
+          </div>
+          <Link
+            href={`/places/${state.place.id}`}
+            underline="none"
+            onClick={() => feedback("press")}
+            className="-mx-1 flex min-h-11 items-center gap-2 rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel"
+          >
+            <Place
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-6 shrink-0 text-ink-2"
+            />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className={NAME}>{state.place.name}</span>
+              <PlaceFacts id={state.place.id} />
+            </span>
+            <ChevronRight
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-ink-3"
+            />
+          </Link>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button asChild>
+              <Link
+                href={placeAddHref(state.place.id, "bottle")}
+                underline="none"
+              >
+                Rate a drink here
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link
+                href={placeAddHref(state.place.id, "menu")}
+                underline="none"
+              >
+                Scan menu
+              </Link>
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className={EYEBROW}>You're at</p>
+          <h2 className={cn(NAME, "m-0")}>Where are you?</h2>
+          <div
+            className={cn(
+              "mt-2 grid gap-2",
+              state.fallback === null ? "grid-cols-1" : "grid-cols-2",
+            )}
+          >
+            {state.fallback !== null && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (state.fallback !== null) pickCellar(state.fallback);
+                }}
+              >
+                <span className="truncate">At {state.fallback.name}</span>
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              aria-haspopup="dialog"
+              onClick={openSheet}
+            >
+              Pick a place
+            </Button>
+          </div>
+        </>
+      )}
+      <WhereSheet
+        open={open}
+        onOpenChange={setOpen}
+        cellars={cellars}
+        selected={
+          !mounted
+            ? null
+            : state.kind === "cellar"
+              ? state.cellar.id
+              : state.kind === "place"
+                ? state.place.id
+                : null
+        }
+        onPickCellar={(cellar) => {
+          pickCellar(cellar);
+          setOpen(false);
+        }}
+        onPickPlace={(place) => {
+          pickPlace(place);
+          setOpen(false);
+        }}
+      />
+    </section>
+  );
+}
+
+// --- the where sheet -------------------------------------------------------
+
+const ROW =
+  "flex min-h-16 w-full min-w-0 items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel";
+
+/** The radio: an ink-3 ring, or the teal disc with a check (as MakerSheet). */
+function Radio({ on }: { on: boolean }) {
+  return on ? (
+    <span
+      aria-hidden
+      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-act text-on-act"
+    >
+      <Check className="size-4" strokeWidth={2.5} />
+    </span>
+  ) : (
+    <span
+      aria-hidden
+      className="size-6 shrink-0 rounded-full border-2 border-ink-3"
+    />
+  );
+}
+
+function Well({ icon: Icon }: { icon: typeof Place }) {
+  return (
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-raised">
+      <Icon
+        aria-hidden
+        strokeWidth={ICON_STROKE}
+        className="size-5 text-ink-2"
+      />
+    </span>
+  );
+}
+
+const readLocation = () => {
+  if (typeof document === "undefined") return null;
+  return parseGeolocationCookie(
+    cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME),
+  );
+};
+
+/** How many places "Near you" lists. */
+const NEAR_YOU_LIMIT = 8;
+
+/**
+ * Landing `where-sheet`: "Where are you?", every cellar of yours A to Z,
+ * then the places near you by distance (from the location the map already
+ * holds; this never asks for it), and Search places pinned at the foot.
+ * Each part is a listbox: a row is an option, and picking one closes the
+ * sheet.
+ */
+export function WhereSheet({
+  open,
+  onOpenChange,
+  cellars,
+  selected,
+  onPickCellar,
+  onPickPlace,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  cellars: readonly WhereCellar[];
+  selected: string | null;
+  onPickCellar: (cellar: WhereCellar) => void;
+  onPickPlace: (place: WherePlace) => void;
+}) {
+  const location = open ? readLocation() : null;
+  const [{ data }] = useQuery({
+    query: WhereNearbyPlacesQuery,
+    variables: {
+      location: {
+        lat: location?.latitude ?? 0,
+        lng: location?.longitude ?? 0,
+      },
+      limit: NEAR_YOU_LIMIT,
+    },
+    pause: location === null,
+  });
+  const places =
+    location === null
+      ? []
+      : (data?.me?.nearbyPlaces.edges.map(({ node }) => ({
+          id: node.place.id,
+          name: node.place.name,
+          distanceMeters: node.distanceMeters,
+        })) ?? []);
+  const pick = (run: () => void) => {
+    feedback("tick");
+    run();
+  };
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Where are you?"
+      hideTitle
+      footer={
+        <Button asChild variant="outline" className="w-full">
+          <Link href="/search?in=places" underline="none">
+            <Search aria-hidden strokeWidth={ICON_STROKE} />
+            Search places
+          </Link>
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4 pb-2">
+        {/* Landing where-sheet's h-m title (22/26 light), not the kit's
+            large sheet title; the dialog keeps it as its accessible name. */}
+        <p
+          aria-hidden
+          className="m-0 font-light text-[22px] text-ink leading-[26px]"
+        >
+          Where are you?
+        </p>
+        {cellars.length > 0 && (
+          <div>
+            <p id="where-cellars" className="t-micro m-0 mb-2 text-ink-2">
+              Your cellars
+            </p>
+            <div
+              role="listbox"
+              aria-labelledby="where-cellars"
+              className="flex flex-col divide-y divide-rule overflow-hidden rounded-md bg-card"
+            >
+              {cellarsAtoZ(cellars).map((cellar) => {
+                const on = cellar.id === selected;
+                return (
+                  <button
+                    key={cellar.id}
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    className={ROW}
+                    onClick={() => pick(() => onPickCellar(cellar))}
+                  >
+                    <Well icon={cellar.home ? Home : Cellar} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="t-body truncate text-ink">
+                        {cellar.name}
+                      </span>
+                      <span className="t-cap tabular text-ink-2">
+                        {cellarCountLine(cellar)}
+                      </span>
+                    </span>
+                    <Radio on={on} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {places.length > 0 && (
+          <div>
+            <p id="where-near" className="t-micro m-0 mb-2 text-ink-2">
+              Near you
+            </p>
+            <div
+              role="listbox"
+              aria-labelledby="where-near"
+              className="flex flex-col divide-y divide-rule overflow-hidden rounded-md bg-card"
+            >
+              {places.map((place) => {
+                const on = place.id === selected;
+                return (
+                  <button
+                    key={place.id}
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    className={ROW}
+                    onClick={() =>
+                      pick(() =>
+                        onPickPlace({ id: place.id, name: place.name }),
+                      )
+                    }
+                  >
+                    <Well icon={Place} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="t-body truncate text-ink">
+                        {place.name}
+                      </span>
+                      <span className="t-cap tabular text-ink-2">
+                        {distanceLine(place.distanceMeters)}
+                      </span>
+                    </span>
+                    <Radio on={on} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </ResponsiveDialog>
+  );
+}

@@ -59,18 +59,22 @@ import type {
   MapCluster,
   MapEntry,
   MapPlace,
+  MapPlaceRank,
+  MapTownPoint,
 } from "@cellar-assistant/contracts";
 import {
   FileActorDescriptor,
   ForbiddenError,
   isMapCluster,
   MAP_RESULT_CAP,
+  MAP_TOWN_POINTS_CAP,
   MapActorDescriptor,
   malformedTierListId,
   mapActorId,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
+import { MAX_PLACE_RANK_IDS, MAX_TOWN_TIER_LIST_IDS } from "../limits.ts";
 import { builder } from "./builder.ts";
 import { FileType } from "./file.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
@@ -347,6 +351,180 @@ builder.queryField("mapInView", (t) =>
           toPageArgs(args),
         ),
       );
+    },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* The viewer's ranks for the places on screen (H5-90 / F-148)                 */
+/* -------------------------------------------------------------------------- */
+
+const MapPlaceRankType = builder
+  .objectRef<MapPlaceRank>("MapPlaceRank")
+  .implement({
+    description:
+      "The viewer's rank for one place, on the pins' rule: the list the map " +
+      "came from when it is one of the viewer's own place lists holding it, " +
+      "else their biggest. Describes the viewer only.",
+    fields: (t) => ({
+      placeId: t.exposeID("placeId"),
+      rank: t.exposeInt("rank", {
+        description: "1-based, band desc then position, on `listId`.",
+      }),
+      band: t.exposeInt("band", {
+        description:
+          "The band on `fromListId` when honoured, else the best band across " +
+          "the viewer's place lists.",
+      }),
+      listId: t.exposeID("listId"),
+      listName: t.exposeString("listName"),
+      of: t.exposeInt("of", {
+        description: "How many entries `listId` holds.",
+      }),
+    }),
+  });
+
+const MapPlaceRankEdgeType = builder
+  .objectRef<MapPlaceRank>("MapPlaceRankEdge")
+  .implement({
+    fields: (t) => ({
+      node: t.field({ type: MapPlaceRankType, resolve: (rank) => rank }),
+    }),
+  });
+
+/**
+ * One page, bounded by the ids asked (at most `MAX_PLACE_RANK_IDS`), so it
+ * keeps §1.5's connection shape without a cursor: there is never a next page.
+ */
+const MapPlaceRanksType = builder
+  .objectRef<{ readonly ranks: readonly MapPlaceRank[] }>(
+    "MapPlaceRankConnection",
+  )
+  .implement({
+    description:
+      "`myPlaceRanks`' answer: one edge per ranked place asked, one page.",
+    fields: (t) => ({
+      edges: t.field({
+        type: [MapPlaceRankEdgeType],
+        resolve: (answer) => [...answer.ranks],
+      }),
+    }),
+  });
+
+builder.queryField("myPlaceRanks", (t) =>
+  t.field({
+    type: MapPlaceRanksType,
+    description:
+      "The viewer's rank for each place asked (MapActor.ranks), read through " +
+      "the same rule the `/tiles/places` pins carry, so a row's rank tile and " +
+      "its pin agree. Only the viewer's own place lists rank a place; a " +
+      "`fromListId` that is not theirs changes nothing. A place on none of " +
+      `their lists has no row. At most ${MAX_PLACE_RANK_IDS} ids. Signed-in only.`,
+    errors: {},
+    args: {
+      placeIds: t.arg.idList({ required: true }),
+      fromListId: t.arg.id({ required: false }),
+    },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) {
+        throw new ForbiddenError("sign in to see your ranks");
+      }
+      if (args.placeIds.length > MAX_PLACE_RANK_IDS) {
+        throw new ValidationError(
+          `placeIds: at most ${MAX_PLACE_RANK_IDS} at once`,
+        );
+      }
+      const placeIds = args.placeIds.map(String);
+      const fromListId =
+        args.fromListId === null || args.fromListId === undefined
+          ? null
+          : String(args.fromListId);
+      const bad = malformedTierListId([
+        ...placeIds,
+        ...(fromListId === null ? [] : [fromListId]),
+      ]);
+      if (bad !== null) {
+        throw new ValidationError(`not a place or list id: ${bad}`);
+      }
+      const ranks = await context
+        .actor(MapActorDescriptor, mapActorId(viewerId))
+        .ranks({ placeIds, fromListId });
+      return { ranks };
+    },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* The chosen lists' places with their towns (H5-156 / F-144)                  */
+/* -------------------------------------------------------------------------- */
+
+const MapTownPointType = builder
+  .objectRef<MapTownPoint>("MapTownPoint")
+  .implement({
+    description:
+      "One place on the viewer's chosen lists, wherever it is, with its town " +
+      "(`places.locality`), for the map's town chips.",
+    fields: (t) => ({
+      placeId: t.exposeID("placeId"),
+      lng: t.exposeFloat("lng"),
+      lat: t.exposeFloat("lat"),
+      town: t.exposeString("town", { nullable: true }),
+      primaryCategory: t.exposeString("primaryCategory", { nullable: true }),
+      categories: t.exposeStringList("categories"),
+    }),
+  });
+
+const MapTownPointEdgeType = builder
+  .objectRef<MapTownPoint>("MapTownPointEdge")
+  .implement({
+    fields: (t) => ({
+      node: t.field({ type: MapTownPointType, resolve: (point) => point }),
+    }),
+  });
+
+/** One page, capped at `MAP_TOWN_POINTS_CAP` rows by the actor; no cursor. */
+const MapTownPointsType = builder
+  .objectRef<{ readonly points: readonly MapTownPoint[] }>(
+    "MapTownPointConnection",
+  )
+  .implement({
+    description: `\`mapTownPoints\`' answer: at most ${MAP_TOWN_POINTS_CAP} edges, one page.`,
+    fields: (t) => ({
+      edges: t.field({
+        type: [MapTownPointEdgeType],
+        resolve: (answer) => [...answer.points],
+      }),
+    }),
+  });
+
+builder.queryField("mapTownPoints", (t) =>
+  t.field({
+    type: MapTownPointsType,
+    description:
+      "The places on the chosen lists (MapActor.towns), wherever they are, " +
+      "each with its town. `tierListIds` goes through the same privacy gate " +
+      "as the pins, so a list the viewer may not see reads nothing. No lists " +
+      "reads nothing. Signed-in only.",
+    errors: {},
+    args: {
+      tierListIds: t.arg.idList({ required: true }),
+    },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) {
+        throw new ForbiddenError("sign in to see your places");
+      }
+      if (args.tierListIds.length > MAX_TOWN_TIER_LIST_IDS) {
+        throw new ValidationError(
+          `tierListIds: at most ${MAX_TOWN_TIER_LIST_IDS} at once`,
+        );
+      }
+      const tierListIds = tierListIdsArg(args.tierListIds) ?? [];
+      const points = await context
+        .actor(MapActorDescriptor, mapActorId(viewerId))
+        .towns({ tierListIds });
+      return { points };
     },
   }),
 );

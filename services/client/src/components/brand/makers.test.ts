@@ -31,7 +31,7 @@ describe("makers index rows (CEL-51, CEL-46)", () => {
   test("name, kind and count in the kind's word, opening /makers/<id>", () => {
     const row = makerRowFromCard(card({}));
     assert.equal(row.href, "/makers/b1");
-    assert.equal(row.description, "Brewery · 3 sakes");
+    assert.equal(row.description, "3 sakes");
     assert.equal(row.label, "Hoshizora Shuzo, maker, 3 sakes");
   });
 
@@ -46,7 +46,7 @@ describe("makers index rows (CEL-51, CEL-46)", () => {
     const row = makerRowFromCard(
       card({ brandType: "winery", firstItemType: null, itemCount: 0 }),
     );
-    assert.equal(row.description, "Winery · No bottles yet");
+    assert.equal(row.description, "No bottles yet");
     assert.equal(row.label, "Hoshizora Shuzo, maker, no bottles yet");
     assert.equal(makerCount(0, null), "No bottles yet");
     assert.equal(makerCount(2, "BEER"), "2 beers");

@@ -2,7 +2,7 @@
 
 import * as nextNavigation from "next/navigation";
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { activeTab, BAR_TABS, litTab, type TabKey } from "./nav";
+import { BAR_TABS, litTab, type TabKey } from "./nav";
 
 /**
  * In-app history, per tab session, so AppBar's Back can tell "there is a page
@@ -33,16 +33,24 @@ const isBarRoot = (path: string): boolean =>
   BAR_TABS.some((tab) => tab.href === path);
 
 /**
+ * Pages that light their own tab however they were reached: the makers list
+ * and a maker's page light Cellars (Cellars-Shelves § Makers, FI2-22: "the
+ * Cellars tab is current on the list and on a maker"), even from search.
+ */
+const OWN_TAB = /^\/makers(?:[/?#]|$)/;
+
+/**
  * The tab lit on `path` (WALK-2, RA-19 (8)), given the stack and origins as
  * they stood *before* `path` was recorded (or after; both answer the same):
  *
- * - a bar tab's own root lights that tab;
+ * - a bar tab's own root, or a page that owns its tab (`OWN_TAB`), lights
+ *   that tab;
  * - a page already in the stack (a reload, or Back to it) keeps the tab it
  *   was opened from;
  * - a push keeps the tab lit on the page it was pushed from — so an item
  *   opened from Home's rail lights Home, and `/me` opened from the avatar on
  *   Cellars lights Cellars;
- * - a cold open lights the tab the route belongs to (`activeTab`).
+ * - a cold open lights the tab the route is lit as (`litTab`).
  *
  * Pure; exported for tests.
  */
@@ -51,13 +59,13 @@ export function originTab(
   stack: readonly string[],
   origins: NavOrigins,
 ): TabKey | undefined {
-  if (isBarRoot(path)) return activeTab(path);
+  if (isBarRoot(path) || OWN_TAB.test(path)) return litTab(path);
   if (stack.at(-1) === path || stack.at(-2) === path) {
-    return origins[path] ?? activeTab(path);
+    return origins[path] ?? litTab(path);
   }
   const from = stack.at(-1);
-  if (from === undefined) return activeTab(path);
-  return origins[from] ?? activeTab(from) ?? activeTab(path);
+  if (from === undefined) return litTab(path);
+  return origins[from] ?? litTab(from) ?? litTab(path);
 }
 
 /** The origins after visiting `path` with `stack` before it (pure). */
@@ -158,19 +166,35 @@ let documentRecorded = false;
  * document was loaded at while nothing has been recorded in it yet, `null`
  * after: a cold load is the landing page itself — typed, a deep link, a
  * cold-opened PWA — unless it is the stack's top, which is a reload and keeps
- * its record. Every later page was pushed (or popped) inside this document.
+ * its record, or the document was loaded from the stack's top (`from`, the
+ * same-origin referrer's path): a full-document navigation out of the app,
+ * which is what Next does for a URL no route matches, so the 404 keeps the
+ * tab it was opened from (CEL-50). Every later page was pushed (or popped)
+ * inside this document.
  */
 export function isColdLoad(
   path: string,
   stack: readonly string[],
   landing: string | null,
+  from: string | null = null,
 ): boolean {
-  return landing === path && stack.at(-1) !== path;
+  if (landing !== path || stack.at(-1) === path) return false;
+  return from === null || from !== stack.at(-1);
 }
 
 /** The landing path while this document has recorded nothing, else `null`. */
 const landingPath = (): string | null =>
   documentRecorded ? null : window.location.pathname;
+
+/** The path of the page that loaded this document, if it was this app's. */
+const referrerPath = (): string | null => {
+  try {
+    const url = new URL(document.referrer);
+    return url.origin === window.location.origin ? url.pathname : null;
+  } catch {
+    return null;
+  }
+};
 
 /** Set whether this document has recorded a page (tests only). */
 export function setDocumentRecordedForTests(recorded: boolean): void {
@@ -184,7 +208,7 @@ export function setDocumentRecordedForTests(recorded: boolean): void {
  */
 export function recordNavigation(path: string): void {
   const stored = read();
-  const cold = isColdLoad(path, stored, landingPath());
+  const cold = isColdLoad(path, stored, landingPath(), referrerPath());
   documentRecorded = true;
   const stack = cold ? [] : stored;
   writeOrigins(nextNavOrigins(stack, cold ? {} : readOrigins(), path));
@@ -198,11 +222,38 @@ export function recordNavigation(path: string): void {
 export function litTabFor(path: string): TabKey | undefined {
   if (typeof window === "undefined") return litTab(path);
   const stack = read();
-  if (isColdLoad(path, stack, landingPath())) return litTab(path);
+  if (isColdLoad(path, stack, landingPath(), referrerPath())) {
+    return litTab(path);
+  }
   return originTab(path, stack, readOrigins());
 }
 
-const noSubscribe = () => () => {};
+/**
+ * A list's map (`/map?list=<id>`, L40) is a page of that list: it lights
+ * Lists, wherever it was opened from (H5-93). The bare `/map` is Map's root.
+ * Pure; `search` is `location.search`. Exported for tests.
+ */
+export function listMapTab(path: string, search: string): TabKey | undefined {
+  if (path !== "/map") return undefined;
+  return new URLSearchParams(search).get("list") ? "lists" : undefined;
+}
+
+/**
+ * Re-read the lit tab when the URL's query changes without a new pathname
+ * (`/map` → `/map?list=`): `usePathname` does not change, so nothing else
+ * re-renders the bar. The Navigation API reports pushes and replaces;
+ * `popstate` covers Back and Forward where it is missing.
+ */
+function subscribeToEntries(onChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener?.("currententrychange", onChange);
+  window.addEventListener("popstate", onChange);
+  return () => {
+    navigation?.removeEventListener?.("currententrychange", onChange);
+    window.removeEventListener("popstate", onChange);
+  };
+}
 
 /**
  * The lit tab for `pathname`, read during render — before the tracker
@@ -212,8 +263,9 @@ const noSubscribe = () => () => {};
  */
 export function useLitTab(pathname: string): TabKey | undefined {
   const key = useSyncExternalStore(
-    noSubscribe,
-    () => litTabFor(pathname) ?? "",
+    subscribeToEntries,
+    () =>
+      listMapTab(pathname, window.location.search) ?? litTabFor(pathname) ?? "",
     () => litTab(pathname) ?? "",
   );
   return key === "" ? undefined : (key as TabKey);

@@ -53,7 +53,7 @@ export function ReadLabelInstead({
       <Link
         href={href}
         underline="none"
-        className="t-head inline-flex min-h-11 items-center text-act-ink"
+        className="t-head inline-flex min-h-11 items-center rounded-md border border-edge-2 px-3 text-act-ink"
       >
         {label}
       </Link>

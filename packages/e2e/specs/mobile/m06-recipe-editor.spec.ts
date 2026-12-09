@@ -16,7 +16,9 @@ import { Gql } from "../../fixtures/test.ts";
  */
 test.describe.configure({ mode: "serial" });
 
-const NOT_SHARED = "Can't open this page";
+// LST-68 (fix-lists #897): the share pages' one message, typographic
+// apostrophe; a recipe's link is a "page".
+const NOT_SHARED = "Can’t open this page";
 
 let recipeId = "";
 const recipeName = unique("E2 X15 Sour");

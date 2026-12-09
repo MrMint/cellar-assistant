@@ -1,0 +1,186 @@
+/**
+ * The capture strip's model (Capture-Camera `.qbar`, J-24): one entry per
+ * photo taken this visit, and the words the strip, its thumbs and the Photos
+ * sheet say about them. Plain functions, no React (`strip.test.ts`).
+ *
+ * One vocabulary with To finish (Capture-Camera § Rules sibling boards keep):
+ * status words `Which one?`, `What is it?`, `New`, `Failed`, `Reading`,
+ * `Added`; actions `Finish`, `Add new`, `Retake`, `Undo`.
+ */
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
+
+export type StripStatus =
+  | "which"
+  | "what"
+  | "new"
+  | "failed"
+  | "reading"
+  | "waiting"
+  | "added";
+
+export type StripEntry = {
+  /** The onboarding session's id, or a local one for a photo never sent. */
+  id: string;
+  status: StripStatus;
+  /** The item's name (added), the read's name, or its maker (which). */
+  name?: string;
+  /** The photo as taken (a data URL), for the thumb. */
+  photo?: string;
+  /** The kind, once known: the thumb's glyph with no photo, and New's line. */
+  itemType?: ApiItemType;
+  /** New's line after the kind: the maker (`New · Geuze · Boon`). */
+  maker?: string;
+  /** Added: the cellar it went into. Absent: catalogued with no bottle. */
+  cellarName?: string;
+  /** Added: bottles of it in that cellar now, this one counted. */
+  bottles?: number;
+  /** Added: the item's page. */
+  href?: string;
+  /** The one tap that adds or takes back is in flight (ADD-56). */
+  busy?: boolean;
+};
+
+/** Asks first, then reading, then added: the strip, thumbs and sheet agree. */
+const RANK: Record<StripStatus, number> = {
+  which: 0,
+  what: 0,
+  new: 0,
+  failed: 0,
+  reading: 1,
+  waiting: 1,
+  added: 2,
+};
+
+/** Waits on the person: asks, a New not yet added, and a failed photo. */
+export const isToFinish = (entry: StripEntry): boolean =>
+  RANK[entry.status] === 0;
+
+/** The entries in strip order; the order taken within each group. */
+export const stripOrder = (
+  entries: readonly StripEntry[],
+): readonly StripEntry[] =>
+  entries
+    .map((entry, index) => ({ entry, index }))
+    .sort(
+      (a, b) =>
+        RANK[a.entry.status] - RANK[b.entry.status] || a.index - b.index,
+    )
+    .map(({ entry }) => entry);
+
+const counted = (entries: readonly StripEntry[]) => ({
+  toFinish: entries.filter(isToFinish).length,
+  reading: entries.filter((entry) => entry.status === "reading").length,
+  waiting: entries.filter((entry) => entry.status === "waiting").length,
+  added: entries.filter((entry) => entry.status === "added").length,
+});
+
+/**
+ * The strip's one sum: `2 to finish`, else `n waiting` (offline, ADD-53),
+ * else `n reading`, else `n added`. A photo still reading or waiting to send
+ * is never counted as to finish.
+ */
+export const stripSum = (entries: readonly StripEntry[]): string => {
+  const { toFinish, reading, waiting, added } = counted(entries);
+  if (toFinish > 0) return `${toFinish} to finish`;
+  if (waiting > 0) return `${waiting} waiting`;
+  if (reading > 0) return `${reading} reading`;
+  return `${added} added`;
+};
+
+/** The Photos sheet's count line: `2 to finish · 2 reading · 2 added`. */
+export const countLine = (entries: readonly StripEntry[]): string => {
+  const { toFinish, reading, waiting, added } = counted(entries);
+  return [
+    toFinish > 0 ? `${toFinish} to finish` : null,
+    waiting > 0 ? `${waiting} waiting` : null,
+    reading > 0 ? `${reading} reading` : null,
+    added > 0 ? `${added} added` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+};
+
+export const STATUS_WORD: Record<StripStatus, string> = {
+  which: "Which one?",
+  what: "What is it?",
+  new: "New",
+  failed: "Failed",
+  reading: "Reading",
+  waiting: "Waiting",
+  added: "Added",
+};
+
+/** What the lead line and a sheet row offer, at most one each. */
+export type StripAction = "finish" | "add-new" | "undo" | "retake" | null;
+
+export type LeadLine = {
+  /** The name line; absent for a photo with nothing read. */
+  name: string | null;
+  status: string;
+  action: StripAction;
+};
+
+/**
+ * The lead line for the last result (Capture-Camera § The rule for a read).
+ * The shutter is the retake, so a failed photo's line has no action.
+ */
+export const leadLine = (entry: StripEntry): LeadLine => {
+  switch (entry.status) {
+    case "added":
+      return {
+        name: entry.name ?? null,
+        status:
+          entry.bottles !== undefined && entry.bottles > 1
+            ? `Added · ${entry.bottles} bottles now`
+            : entry.cellarName === undefined
+              ? "Added"
+              : `Added to ${entry.cellarName}`,
+        action: "undo",
+      };
+    case "new":
+      return {
+        name: entry.name ?? null,
+        status: ["New", newKind(entry), entry.maker]
+          .filter((part) => part !== undefined && part !== "")
+          .join(" · "),
+        action: "add-new",
+      };
+    case "which":
+      return {
+        name: entry.maker ?? entry.name ?? null,
+        status: "Which one?",
+        action: "finish",
+      };
+    case "what":
+      return {
+        name: entry.name ?? null,
+        status: "What is it?",
+        action: "finish",
+      };
+    case "failed":
+      return { name: null, status: "Too blurry to read", action: null };
+    case "reading":
+      return { name: null, status: "Reading the label", action: null };
+    case "waiting":
+      return { name: null, status: "Waiting to send · Offline", action: null };
+  }
+};
+
+const newKind = (entry: StripEntry): string | undefined =>
+  entry.itemType === undefined ? undefined : itemTypeLabel(entry.itemType);
+
+/** A failed photo's second line: what to do, since the shutter retakes. */
+export const FAILED_HINT = "Shoot it again";
+
+/** A Photos sheet row's action (`Retake` drops a failed photo). */
+export const rowAction = (entry: StripEntry): StripAction =>
+  entry.status === "failed" ? "retake" : leadLine(entry).action;
+
+/** L4-13: a Photos sheet row's name, "Photo 3 of 6, reading". */
+export const rowLabel = (
+  position: number,
+  total: number,
+  entry: StripEntry,
+): string =>
+  `Photo ${position} of ${total}, ${STATUS_WORD[entry.status].toLowerCase()}`;

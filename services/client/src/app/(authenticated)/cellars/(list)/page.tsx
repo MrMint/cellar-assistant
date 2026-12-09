@@ -1,50 +1,9 @@
 import type { Metadata } from "next";
-import { type CellarSectionSeed, Cellars } from "@/components/cellar/Cellars";
-import { GetCellarIndexQuery } from "@/components/cellar/fragments";
-import { sectionPageSize } from "@/components/cellar-api/pagination";
-import type { SectionKey } from "@/components/common/CollectionSection";
-import { unwrapResult } from "@/lib/api/result";
-import { apiServerQuery } from "@/lib/api/urql-server";
-import { toPage } from "@/lib/paging/paged-connection";
-import { getViewerId } from "@/utilities/auth-server";
+import { CellarsIndex } from "./CellarsIndex";
 
 export const metadata: Metadata = { title: "Cellars" };
 
-/**
- * `/cellars` — Yours, From friends and Discover (decision D2, X11), each a
- * server-rendered first page of `myCellars(section:)`.
- *
- * The three section reads share one token exchange (`getApiToken()` is
- * `cache()`d per request) and start together, beside the viewer's id, which
- * comes from the session the `(authenticated)` layout already read
- * (`getServerSession()` is `cache()`d per request): no GraphQL `me` read just
- * for the id. A section that fails renders its error in place; the other two
- * still render.
- */
-const SECTIONS: readonly SectionKey[] = ["MINE", "FRIENDS", "DISCOVER"];
-
-const EMPTY_PAGE = { rows: [], endCursor: null, hasNextPage: false };
-
-async function sectionSeed(section: SectionKey): Promise<CellarSectionSeed> {
-  const data = await apiServerQuery(GetCellarIndexQuery, {
-    first: sectionPageSize(section),
-    after: null,
-    section,
-  });
-  const result = unwrapResult(data.myCellars, "CellarConnection");
-  return result.ok
-    ? { page: toPage(result.data), failure: null }
-    : { page: EMPTY_PAGE, failure: result.error };
-}
-
-export default async function CellarsPage() {
-  const [viewerId, ...seeds] = await Promise.all([
-    getViewerId(),
-    ...SECTIONS.map(sectionSeed),
-  ]);
-  const sections = Object.fromEntries(
-    SECTIONS.map((section, index) => [section, seeds[index]]),
-  ) as Record<SectionKey, CellarSectionSeed>;
-
-  return <Cellars userId={viewerId} sections={sections} />;
+/** `/cellars` — the Cellars index (`CellarsIndex`). */
+export default function CellarsPage() {
+  return <CellarsIndex />;
 }

@@ -755,6 +755,8 @@ describe("Query.placeCard (MC-placecard)", () => {
     rating: 4.5,
     ratingCount: 120,
     isFavorite: true,
+    isVisited: true,
+    wantToTry: false,
     myBand: 4,
     yourRank: { rank: 2, of: 9, listId: LIST_ID, listName: "Wine bars" },
     onListsCount: 2,
@@ -764,7 +766,7 @@ describe("Query.placeCard (MC-placecard)", () => {
     __typename
     ... on PlaceCard {
       id name primaryCategory categories photoUrl address rating ratingCount
-      isFavorite myBand onListsCount
+      isFavorite isVisited wantToTry myBand onListsCount
       yourRank { rank of listId listName }
       location { lat lng }
     }
@@ -796,6 +798,8 @@ describe("Query.placeCard (MC-placecard)", () => {
       rating: 4.5,
       ratingCount: 120,
       isFavorite: true,
+      isVisited: true,
+      wantToTry: false,
       myBand: 4,
       onListsCount: 2,
       yourRank: { rank: 2, of: 9, listId: LIST_ID, listName: "Wine bars" },
@@ -841,6 +845,92 @@ describe("Query.placeCard (MC-placecard)", () => {
     expect(result.errors).toBeUndefined();
     expect(result.data?.placeCard).toMatchObject({
       __typename: "NotFoundError",
+    });
+  });
+});
+
+describe("place photos people add (F-75)", () => {
+  const FILE_ID = "44444444-4444-4444-8444-444444444444";
+  const PHOTO_ID = "55555555-5555-4555-8555-555555555555";
+  const photo = (userId: string) => ({
+    id: PHOTO_ID,
+    placeId: PLACE_ID,
+    userId,
+    fileId: FILE_ID,
+    createdAt: "2026-12-08T00:00:00.000Z",
+  });
+
+  it("addPlacePhoto routes the file to PlaceActor.addUserPhoto on that place", async () => {
+    const { invoke, calls } = stubSidecar({
+      "PlaceActor.addUserPhoto": () => photo(viewer.id),
+    });
+    const result = await run(
+      `mutation { addPlacePhoto(placeId: "${PLACE_ID}", fileId: "${FILE_ID}") {
+         __typename ... on PlaceUserPhoto { id fileId mine }
+       } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.addPlacePhoto).toEqual({
+      __typename: "PlaceUserPhoto",
+      id: PHOTO_ID,
+      fileId: FILE_ID,
+      mine: true,
+    });
+    expect(calls[0]).toMatchObject({
+      actorType: "PlaceActor",
+      actorId: PLACE_ID,
+      method: "addUserPhoto",
+    });
+    // The uploader is the ctx's viewer, never an argument.
+    expect(calls[0]?.args[1]).toEqual({ fileId: FILE_ID });
+  });
+
+  it("removePlacePhoto sends only the photo id; the actor decides whose it is", async () => {
+    const { invoke, calls } = stubSidecar({
+      "PlaceActor.removeUserPhoto": () => ({ removed: true }),
+    });
+    const result = await run(
+      `mutation { removePlacePhoto(placeId: "${PLACE_ID}", photoId: "${PHOTO_ID}") {
+         __typename ... on RemovedPlaceUserPhoto { removed }
+       } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toEqual({ photoId: PHOTO_ID });
+  });
+
+  it("Place.userPhotos: a connection with each url; someone else's photo is not the viewer's", async () => {
+    const { invoke } = stubSidecar({
+      "PlaceActor.get": () => placeDto,
+      "PlaceActor.userPhotos": () => [
+        photo("99999999-9999-4999-8999-999999999999"),
+      ],
+      "FileActor.read": () => ({
+        file: { id: FILE_ID },
+        url: "http://minio:9000/cellar-files/place-photo/x",
+        expiresAt: "2026-12-08T00:30:00.000Z",
+      }),
+    });
+    const result = await run(
+      `{ place(id: "${PLACE_ID}") { ... on Place {
+         userPhotos(first: 5) { edges { node { id mine url } } }
+       } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.place).toEqual({
+      userPhotos: {
+        edges: [
+          {
+            node: {
+              id: PHOTO_ID,
+              mine: false,
+              url: "http://minio:9000/cellar-files/place-photo/x",
+            },
+          },
+        ],
+      },
     });
   });
 });

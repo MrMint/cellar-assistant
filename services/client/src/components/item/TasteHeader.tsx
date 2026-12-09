@@ -25,7 +25,8 @@ export const tasteCellLabel = (cell: TasteCell): string =>
 /**
  * The taste header (Cellars-Pour): **Your rating** on the left, and on the
  * right the two numbers to compare it with — "Friends 4.3" and everyone's
- * "4.0 (3)". A number nobody gave is a dash, never a zero, and no match
+ * "4.0 (3)". A number nobody gave is a dash, never a zero (Friends, with no
+ * friend's rating, is left out: F-121), and no match
  * percentage or prediction: each figure is an average of reviews somebody
  * wrote (design §3.7). Your own stars sit under it, on the page.
  *
@@ -49,10 +50,13 @@ export function TasteHeader({
   const you = cells.find((cell) => cell.key === "you");
   const friends = cells.find((cell) => cell.key === "friends");
   // F-151: when everyone's figure is the friends' own (same average, same
-  // count), it is one number said twice; the header says it once.
+  // count), it is one number said twice; the header says it once. F-121
+  // (FI2-14, FR-12): no board draws "Friends –", so with no friend's rating
+  // the Friends figure is left out rather than drawn as a dash.
   const others = cells.filter(
     (cell) =>
       cell.key !== "you" &&
+      !(cell.key === "friends" && cell.value === null) &&
       !(
         cell.key === "everyone" &&
         friends?.value != null &&
@@ -74,11 +78,17 @@ export function TasteHeader({
           className={cn(LINK, "t-cap font-semibold text-ink-2")}
         >
           Your rating
+          {/* F-118 (W2-8): the dot is its own spaced span — a leading space
+              inside the inline-flex link collapses ("Your rating· May 3"). */}
           {you.value !== null && ratedAt !== null && (
-            <span className="num font-normal">
-              {" · "}
-              <Timestamp iso={ratedAt} precision="date" />
-            </span>
+            <>
+              <span aria-hidden className="mx-1 font-normal">
+                ·
+              </span>
+              <span className="num font-normal">
+                <Timestamp iso={ratedAt} precision="date" />
+              </span>
+            </>
           )}
         </a>
       )}

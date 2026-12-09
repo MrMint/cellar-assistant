@@ -11,9 +11,10 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 export const metadata: Metadata = { title: "Want to try" };
 
 /**
- * `/want-to-try` — Me › Lists › "Want to try" (X08, D1, D27): drinks, places
- * and recipes the viewer saved. The first page is read here for the URL's
- * `?kind=` filter; the client pages on and re-reads when the filter changes.
+ * `/want-to-try` — Lists › Want to try (Social-Lists `pin-want`; X08, D27):
+ * drinks, places and recipes the viewer saved. The first page of the whole
+ * list is read here; the client reads the rest and its strip filters in
+ * place (`?kind=places|recipes` opens on that cell).
  *
  * `me` is null for a session that ended between the `(authenticated)`
  * layout's check and this read: a message, not a throw (as `/favorites`).
@@ -26,7 +27,7 @@ export default async function WantToTryPage({
   const filter = filterFromParam((await searchParams).kind);
   const data = await apiServerQuery(
     WantToTryListQuery,
-    wantToTryVariables(filter, null),
+    wantToTryVariables(null),
   );
 
   if (data.me === null || data.me === undefined) {

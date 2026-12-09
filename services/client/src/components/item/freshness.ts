@@ -229,7 +229,7 @@ export const freshnessModel = (
     bottle.openAt !== null && bottle.emptyAt === null ? opened : sealed;
   const entry = window === opened ? openEntry : sealedEntry;
 
-  // W-20: a tin of tea is packed and best by, a bag of coffee roasted.
+  // W-20: a bag of tea is packed and best by, a bag of coffee roasted.
   const words = typeWords(item.type);
   const rows: FreshnessRow[] = [
     {
@@ -445,6 +445,8 @@ function sourceLineOf(
 
 /** The edit sheet's fields, as typed: every one a string, empty for none. */
 export type FreshnessDraft = {
+  /** The day it was opened, in the person's own time zone; "" sealed. */
+  readonly openedOn: string;
   readonly packagedOn: string;
   readonly acquiredOn: string;
   readonly drinkFrom: string;
@@ -454,7 +456,15 @@ export type FreshnessDraft = {
   readonly location: string;
 };
 
+/** An instant's day in the person's own zone ("" for none). */
+const dayOf = (iso: string | null): string => {
+  if (iso === null) return "";
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : localDay(at);
+};
+
 export const draftOf = (bottle: FreshnessBottle): FreshnessDraft => ({
+  openedOn: dayOf(bottle.openAt),
   packagedOn: bottle.packagedOn ?? "",
   acquiredOn: bottle.acquiredOn ?? "",
   drinkFrom: bottle.drinkFrom ?? "",
@@ -465,6 +475,7 @@ export const draftOf = (bottle: FreshnessBottle): FreshnessDraft => ({
 });
 
 export type FreshnessPatch = {
+  openAt?: string | null;
   packagedOn?: string | null;
   acquiredOn?: string | null;
   drinkFrom?: string | null;
@@ -500,6 +511,18 @@ export const freshnessPatch = (
     }
     if (next !== bottle[field]) patch[field] = next;
   }
+  // Opened is a day on the sheet and an instant on the bottle: a new day is
+  // sent as that day's local noon, so it reads back as the same day; the
+  // day it already had sends nothing, so its time is kept.
+  const opened = date(draft.openedOn);
+  if (opened !== null && parts(opened) === null) {
+    return { ok: false, error: "Use a full date." };
+  }
+  if ((opened ?? "") !== dayOf(bottle.openAt)) {
+    patch.openAt =
+      opened === null ? null : new Date(`${opened}T12:00:00`).toISOString();
+  }
+
   const from = date(draft.drinkFrom);
   const until = date(draft.drinkUntil);
   if (from !== null && until !== null && from > until) {
@@ -527,4 +550,26 @@ export const freshnessPatch = (
   }
   if (location !== bottle.location) patch.location = location;
   return { ok: true, patch };
+};
+
+/**
+ * A stored day ("2025-10-09") as the board writes it (FI2-26, kit
+ * `dateFact`): "Oct 9" this year, "Oct 9, 2025" any other; "" when unset or
+ * unreadable. Read as a calendar day, so no zone moves it.
+ */
+export const freshnessDayText = (day: string, now: Date): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
+  if (match === null) return "";
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return "";
+  // A fixed locale and UTC: a calendar day prints the same on server and client.
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+    ...(y === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(date);
 };

@@ -38,6 +38,8 @@ export interface Cast {
     name: string;
     producer?: string;
     vintage?: number;
+    /** A non-vintage wine (export-cast, H-54): the boards draw "NV". */
+    nv?: true;
   }[];
   readonly ratings: readonly { user: string; item: string; score: number }[];
   readonly tierLists: readonly {

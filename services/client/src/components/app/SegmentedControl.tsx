@@ -12,8 +12,11 @@ export type SegmentedOption<V extends string> = {
   icon?: ReactNode;
   disabled?: boolean;
   /**
-   * A count after the label, in the recessive ink ("Finished 12"). Part of
-   * the segment's name, so it is heard as well as seen. Absent: none.
+   * A count for the segment ("Finished 12"). Drawn as the boards' count
+   * segment (kit-rules `meta-bar`, Cellars-Shelves strip, H5-52): the number
+   * on top at 17 regular, the label under it in t-micro. Part of the
+   * segment's name, label first, so it is heard as well as seen. Absent: one
+   * line, the label alone.
    */
   count?: number;
 };
@@ -65,31 +68,48 @@ export function SegmentedControl<V extends string>({
         className,
       )}
     >
-      {options.map((option) => (
-        <ToggleGroupPrimitive.Item
-          key={option.value}
-          value={option.value}
-          disabled={option.disabled}
-          data-slot="segment"
-          className={cn(
-            "flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-segment px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=on]:bg-sel data-[state=on]:text-ink data-[state=on]:inset-ring data-[state=on]:inset-ring-ink [&_svg:not([class*='size-'])]:size-5 [&_svg]:shrink-0",
-            // Default: 44 segments in the 46 strip. `sm` for dense desktop rows.
-            size === "default" ? "t-head h-11" : "t-cap h-[34px] font-semibold",
-          )}
-        >
-          {option.icon}
-          <span className="truncate">{option.label}</span>
-          {option.count !== undefined && (
-            <>
-              {/* A space for the accessible name ("Finished 12", not
+      {options.map((option) => {
+        const counted = option.count !== undefined && size === "default";
+        return (
+          <ToggleGroupPrimitive.Item
+            key={option.value}
+            value={option.value}
+            disabled={option.disabled}
+            data-slot="segment"
+            data-counted={counted || undefined}
+            className={cn(
+              "flex min-w-0 flex-1 items-center justify-center rounded-segment px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=on]:bg-sel data-[state=on]:text-ink data-[state=on]:inset-ring data-[state=on]:inset-ring-ink [&_svg:not([class*='size-'])]:size-5 [&_svg]:shrink-0",
+              // A counted segment is a column, the number over the label;
+              // reversed so the DOM (and the name) reads label first.
+              counted ? "flex-col-reverse gap-0" : "gap-1.5",
+              // Default: 44 segments in the 46 strip. `sm` for dense desktop rows.
+              size === "default"
+                ? "t-head h-11"
+                : "t-cap h-[34px] font-semibold",
+            )}
+          >
+            {option.icon}
+            <span className={cn("truncate", counted && "t-micro")}>
+              {option.label}
+            </span>
+            {option.count !== undefined && (
+              <>
+                {/* A space for the accessible name ("Finished 12", not
                   "Finished12"); between flex items it draws nothing. */}{" "}
-              <span data-slot="segment-count" className="tabular font-normal">
-                {option.count}
-              </span>
-            </>
-          )}
-        </ToggleGroupPrimitive.Item>
-      ))}
+                <span
+                  data-slot="segment-count"
+                  className={cn(
+                    "tabular font-normal",
+                    counted && "text-[17px] leading-5",
+                  )}
+                >
+                  {option.count}
+                </span>
+              </>
+            )}
+          </ToggleGroupPrimitive.Item>
+        );
+      })}
     </ToggleGroupPrimitive.Root>
   );
 }

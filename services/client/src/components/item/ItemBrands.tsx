@@ -29,9 +29,9 @@ export type ItemBrandsProps = {
   brands: ItemBrand[];
   title?: string;
   /**
-   * D8: the creator's one-tap correction ("Wrong brand? Change it"), drawn
-   * under the list — and, when the item has no brand yet, as the section's
-   * only content, so a missing brand can be added from here too.
+   * An optional slot drawn under the list, and as the section's only content
+   * when the item has no brand yet. No caller passes one today: the maker is
+   * changed from the item's Edit sheet (its Maker row opens MakerSheet).
    */
   change?: ReactNode;
 };
@@ -95,13 +95,13 @@ function BrandLogo({
  */
 export const ItemBrands = ({
   brands,
-  title = "Brands",
+  title = "Makers",
   change,
 }: ItemBrandsProps) => {
   if (brands.length === 0) {
     return change === undefined ? null : (
       <ItemSection title={title}>
-        <p className="t-cap text-ink-3">No brand recorded yet.</p>
+        <p className="t-cap text-ink-3">No maker recorded yet.</p>
         {change}
       </ItemSection>
     );
@@ -127,7 +127,6 @@ export const ItemBrands = ({
                 >
                   {primaryBrand.brand.name}
                 </Link>
-                <Badge variant="secondary">Primary</Badge>
               </div>
               {primaryBrand.brand.brand_type !== null && (
                 <p className="t-cap text-ink-2">

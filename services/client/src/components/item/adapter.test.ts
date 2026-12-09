@@ -4,6 +4,7 @@ import { ITEM_FORM_RULES } from "@/components/item-api/itemFormRules";
 import {
   addableCellars,
   brandFromNode,
+  cellarBottleForId,
   cellarFromNode,
   cellarItemRedirect,
   checkInFromNode,
@@ -11,6 +12,7 @@ import {
   heldBackNote,
   isCellarOwner,
   itemCharacteristics,
+  itemMetaPhrases,
   itemPlateStyle,
   itemShareUrl,
   itemSubtitlePhrases,
@@ -349,9 +351,66 @@ describe("permissions", () => {
     assert.deepEqual(addableCellars(cellars, null), []);
   });
 
+  test("marks the home cellar: the oldest you made that holds anything (FR-27)", () => {
+    const made = (id: string, createdAt: string, itemCount: number) => ({
+      id,
+      name: id,
+      createdById: "me",
+      coOwnerIds: [],
+      createdAt,
+      itemCount,
+    });
+    const home = addableCellars(
+      [
+        made("basement", "2026-05-01T00:00:00Z", 13),
+        made("starter", "2025-01-01T00:00:00Z", 0),
+        made("home", "2025-02-01T00:00:00Z", 27),
+        {
+          ...made("co", "2024-01-01T00:00:00Z", 5),
+          createdById: "x",
+          coOwnerIds: ["me"],
+        },
+      ],
+      "me",
+    ).filter((cellar) => cellar.home === true);
+    assert.deepEqual(
+      home.map((cellar) => cellar.id),
+      ["home"],
+    );
+  });
+
   test("isCellarOwner: creator or co-owner", () => {
     assert.equal(isCellarOwner(cellars[1] ?? cellars[0], "me"), true);
     assert.equal(isCellarOwner(cellars[2] ?? cellars[0], "me"), false);
+  });
+});
+
+describe("cellarBottleForId (F-208)", () => {
+  const cellar = {
+    createdById: "owner",
+    coOwnerIds: ["co"],
+    bottleFor: null,
+    firstLiveBottleFor: { id: "b-open" },
+  };
+  test("the one bottle wins for anyone", () => {
+    assert.equal(
+      cellarBottleForId({ ...cellar, bottleFor: { id: "only" } }, "owner"),
+      "only",
+    );
+  });
+  test("a visitor opens the first live bottle when there are several", () => {
+    assert.equal(cellarBottleForId(cellar, "friend"), "b-open");
+    assert.equal(cellarBottleForId(cellar, null), "b-open");
+  });
+  test("the owners still go to the item page", () => {
+    assert.equal(cellarBottleForId(cellar, "owner"), null);
+    assert.equal(cellarBottleForId(cellar, "co"), null);
+  });
+  test("none live: the item page", () => {
+    assert.equal(
+      cellarBottleForId({ ...cellar, firstLiveBottleFor: null }, "friend"),
+      null,
+    );
   });
 });
 
@@ -620,6 +679,53 @@ describe("Your bottles keep the level a finish kept (F-150, H-125)", () => {
         ["b-1", 40],
         ["b-2", null],
       ],
+    );
+  });
+});
+
+describe("itemMetaPhrases (CEL-69, ITM-65: one meta line, year · style · strength)", () => {
+  test("wine: year, variety, strength — no country or region", () => {
+    assert.deepEqual(
+      itemMetaPhrases("WINE", {
+        vintage: "2019-01-01",
+        variety: "ZINFANDEL",
+        region: "Sonoma",
+        alcoholContentPercentage: 14.5,
+      }),
+      ["2019", "Zinfandel", "14.5%"],
+    );
+  });
+
+  test("a wine with no vintage reads NV (D21)", () => {
+    assert.deepEqual(itemMetaPhrases("WINE", { vintage: null }), ["NV"]);
+  });
+
+  test("tea: year and '<category> tea' in sentence case", () => {
+    assert.deepEqual(
+      itemMetaPhrases("TEA", {
+        vintage: "2026",
+        category: "GREEN",
+        form: "LOOSE_LEAF",
+      }),
+      ["2026", "Green tea"],
+    );
+  });
+
+  test("tea keeps its harvest year (F-107, FI2-28)", () => {
+    // The fragment reads a tea's year as `harvestYear`, a number.
+    assert.deepEqual(
+      itemMetaPhrases("TEA", { harvestYear: 2026, category: "GREEN" }),
+      ["2026", "Green tea"],
+    );
+  });
+
+  test("beer: style and strength", () => {
+    assert.deepEqual(
+      itemMetaPhrases("BEER", {
+        beerStyle: "GEUZE",
+        alcoholContentPercentage: 6,
+      }),
+      ["Geuze", "6%"],
     );
   });
 });

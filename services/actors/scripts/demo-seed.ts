@@ -84,7 +84,12 @@ import {
   USERS,
   WANT_TO_TRY,
 } from "./demo-seed-data.ts";
-import { seedNow } from "./fixtures/lib/api.ts";
+import {
+  boardDaysAgo,
+  dayBack,
+  MIDDAY_UTC,
+  seedNow,
+} from "./fixtures/lib/api.ts";
 
 /* -------------------------------------------------------------------------- */
 /* Configuration                                                               */
@@ -110,12 +115,9 @@ const ORIGIN =
 
 const DAY = 86_400_000;
 const NOW = seedNow(process.env.CELLAR_FIXTURE_TODAY);
-const daysAgo = (d: number, hourUtc = 1): Date => {
-  const at = new Date(NOW - d * DAY);
-  at.setUTCHours(hourUtc, (d * 7) % 60, 0, 0);
-  // Never in the future: logDrink refuses a drankAt past now.
-  return at.getTime() > NOW - 60_000 ? new Date(NOW - 2 * 3_600_000) : at;
-};
+// Never in the future: logDrink refuses a drankAt past now.
+const daysAgo = (d: number, hourUtc = MIDDAY_UTC): Date =>
+  dayBack(NOW, d, hourUtc, NOW);
 const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
 /* -------------------------------------------------------------------------- */
@@ -875,7 +877,7 @@ const stepMenuScan = async (): Promise<void> => {
   // Direct write (2): the scan, its lines and its pending suggestions.
   const placeId = need(ids.place, MENU_SCAN.place, "place");
   const place = PLACES.find((p) => p.key === MENU_SCAN.place);
-  const at = daysAgo(MENU_SCAN.daysAgo, 2).toISOString();
+  const at = daysAgo(MENU_SCAN.daysAgo, MIDDAY_UTC - 1).toISOString();
   const lines = MENU_SCAN.lines;
   const matched = lines.filter(
     (l) => "matched" in l && l.matched !== undefined,
@@ -970,7 +972,7 @@ const stepCellars = async (): Promise<void> => {
     const cellar = CELLARS.find((c) => c.key === bottle.cellar);
     if (cellar === undefined) throw new Error(`no cellar ${bottle.cellar}`);
     const i = item(bottle.item);
-    const acquired = daysAgo(bottle.acquired);
+    const acquired = daysAgo(boardDaysAgo(bottle.acquired, "demoAcquired"));
     await run(
       cellar.owner,
       ADD_ITEM_TO_CELLAR,
@@ -983,10 +985,12 @@ const stepCellars = async (): Promise<void> => {
           acquiredOn: isoDate(acquired),
           ...(bottle.opened === undefined
             ? {}
-            : { openAt: daysAgo(bottle.opened, 2).toISOString() }),
+            : { openAt: daysAgo(bottle.opened, MIDDAY_UTC - 1).toISOString() }),
           ...(bottle.emptied === undefined
             ? {}
-            : { emptyAt: daysAgo(bottle.emptied, 3).toISOString() }),
+            : {
+                emptyAt: daysAgo(bottle.emptied, MIDDAY_UTC + 1).toISOString(),
+              }),
           ...(bottle.left === undefined
             ? {}
             : { percentageRemaining: bottle.left }),
@@ -1041,7 +1045,8 @@ const stepReviews = async (): Promise<void> => {
           input: {
             reviewId,
             score: clampScore(i.score + u.bias(i)),
-            ...(text === undefined ? {} : { text: { text } }),
+            // A plain string: the client reads a string, a Lexical state or `{ body }`, not `{ text }`.
+            ...(text === undefined ? {} : { text }),
           },
         },
         "ItemReview",
@@ -1050,7 +1055,7 @@ const stepReviews = async (): Promise<void> => {
       // Direct write (3): spread reviews over the year.
       const when = daysAgo(
         5 + ((n * 37 + u.key.length * 11) % 330),
-        3,
+        MIDDAY_UTC + 1,
       ).toISOString();
       await db.execute(sql`
         update item_reviews set created_at = ${when}::timestamptz, updated_at = ${when}::timestamptz
@@ -1108,7 +1113,10 @@ const planLogs = (): PlannedLog[] => {
         as: u.key,
         input: {
           item: { id: i.key, type: i.type },
-          drankAt: daysAgo(day, 18 + Math.floor(r() * 5)).toISOString(),
+          drankAt: daysAgo(
+            boardDaysAgo(day, "demoLog"),
+            18 + Math.floor(r() * 5),
+          ).toISOString(),
           ...(scored ? { score: clampScore(i.score + u.bias(i) + noise) } : {}),
           ...(tags === undefined ? {} : { tags }),
           ...(noted ? { note: pick(r, NOTES) } : {}),
@@ -1125,7 +1133,7 @@ const planLogs = (): PlannedLog[] => {
         as: "me",
         input: {
           recipeId: recipe.key,
-          drankAt: daysAgo(d, 2).toISOString(),
+          drankAt: daysAgo(d, MIDDAY_UTC - 1).toISOString(),
           score: 4.5,
         },
       });

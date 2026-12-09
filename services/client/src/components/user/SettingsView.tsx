@@ -25,13 +25,14 @@ import { useThemeChoice } from "@/lib/theme/client";
 import { EditProfileSheet } from "./EditProfileSheet";
 import {
   type CellarPrivacy,
+  EDIT_PROFILE_LINE,
   SetDefaultCellarPrivacyMutation,
   SettingsQuery,
   settingsFromResult,
   type Use,
+  usageLine,
 } from "./me-hub-data";
 import type { EditableProfile } from "./ProfileEditor";
-import { SignOutButton } from "./SignOutButton";
 
 const APPEARANCE = [
   { value: "dark", label: "Dark" },
@@ -49,7 +50,11 @@ function Block({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-3 px-3.5 py-3">{children}</div>;
 }
 
-/** A label (2 to 4 words) over a subtitle (6 at most), a control at the right. */
+/**
+ * A label (2 to 4 words) over a subtitle (6 at most), a control at the
+ * right. The whole row is the label (A11Y-10, KIT Switch): its 56 high box
+ * toggles the switch, not only the 52x32 switch itself.
+ */
 function SwitchRow({
   id,
   label,
@@ -66,14 +71,21 @@ function SwitchRow({
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 px-3.5 py-2">
-      <label htmlFor={id} className="flex min-w-0 flex-1 flex-col">
+    <div
+      data-slot="switch-row"
+      className="relative flex min-h-14 items-center gap-3 px-3.5 py-2 has-[label]:active:bg-raised"
+    >
+      <label
+        htmlFor={id}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col after:absolute after:inset-0"
+      >
         <span className="t-body text-ink">{label}</span>
         {subtitle !== undefined && (
           <span className="t-cap text-ink-2">{subtitle}</span>
         )}
       </label>
       <Switch
+        className="relative z-10"
         id={id}
         checked={checked}
         disabled={disabled}
@@ -312,7 +324,7 @@ function UsageRow({
                   : "text-ink"
               }`}
             >
-              {use === null ? "" : `${use.used} of ${use.limit}`}
+              {use === null ? "" : usageLine(use)}
             </dd>
           </div>
         ))}
@@ -326,7 +338,8 @@ function UsageRow({
  * the collection, in one card. Appearance writes the theme through MC-theme
  * (the `theme` cookie the pre-paint script reads, L45); Sounds and Haptics
  * through MC-feedback, on this device. Who sees your cellars and Usage are
- * the account's (one read, `SettingsQuery`). Sign out is last.
+ * the account's (one read, `SettingsQuery`). Sign out is at the foot of Me
+ * (HOM-38), not here.
  */
 export function SettingsView({ profile }: { profile: EditableProfile | null }) {
   const [theme, setTheme] = useThemeChoice();
@@ -355,7 +368,7 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
               />
             }
             label="Edit profile"
-            subtitle="Name and picture"
+            subtitle={EDIT_PROFILE_LINE}
             onPress={() => setEditing(true)}
           />
         )}
@@ -413,7 +426,6 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
           )
         )}
         <UsageRow usage={settings.usage} />
-        <SignOutButton />
       </div>
       {profile !== null && (
         <EditProfileSheet

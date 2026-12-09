@@ -37,6 +37,18 @@ describe("LabelPlate (kit no-photo plate)", () => {
     assert.equal(textOf(html), "Vietti Barolo Castiglione 2016");
   });
 
+  test("H5-128: each line stays inside the paper, a long word broken, never centred past its edges", () => {
+    // On a cellars-index mosaic square the paper's text column is ~20 px: a
+    // word wider than that, centred by `items-center`, overflowed both sides
+    // (clipped, and measured inside the page's 16 px gutter).
+    const html = renderToStaticMarkup(<LabelPlate type="WINE" plate={full} />);
+    for (const slot of ["producer", "name", "vintage"]) {
+      const tag = openTag(html, `data-slot="label-plate-${slot}"`);
+      assert.match(tag, /\bmax-w-full\b/, slot);
+      assert.match(tag, /\bwrap-anywhere\b/, slot);
+    }
+  });
+
   test("no border on the well (SHARED round 2)", () => {
     const html = renderToStaticMarkup(<LabelPlate type="BEER" plate={full} />);
     assert.doesNotMatch(openTag(html, 'data-slot="label-plate"'), /\bborder\b/);

@@ -84,6 +84,7 @@ describe("saveDraft (SV-B)", () => {
     });
     expect(calls[0]?.args[1]).toEqual({
       cellarId: CELLAR_ID,
+      itemType: null,
       fields: { name: "Demo Rioja" },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
@@ -100,6 +101,24 @@ describe("saveDraft (SV-B)", () => {
       imageId: null,
       draftFields: { name: "Demo Rioja" },
     });
+  });
+
+  it("H5-4: passes the kind chosen in the draft sheet to the actor", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: {
+           onboardingId: "${ONBOARDING_ID}", itemType: BEER,
+           fields: { name: "Demo Märzen" }, confirmedFields: ["name"],
+           vintageAnswer: UNANSWERED
+         }) { __typename }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ itemType: "BEER" });
   });
 
   it("puts the actor's refusals on the result union", async () => {
@@ -268,6 +287,84 @@ describe("toFinish / toFinishCount (MC-tofinish)", () => {
       toFinishCount: 0,
       needsDetails: { totalCount: 0, edges: [] },
       needsDetailsCount: 0,
+    });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("toFinishMenuMatches (L73)", () => {
+  it("asks the viewer's own DraftsCollectionActor and answers one row per scan", async () => {
+    const { invoke, calls } = stubSidecar({
+      "DraftsCollectionActor.toFinishMenuMatches": () => [
+        {
+          menuScanId: ONBOARDING_ID,
+          placeId: CELLAR_ID,
+          placeName: "Demo Bar",
+          count: 2,
+          latestAt: "2026-12-08T10:00:00.000Z",
+        },
+        {
+          menuScanId: STRANGER_ID,
+          placeId: null,
+          placeName: null,
+          count: 1,
+          latestAt: "2026-12-07T10:00:00.000Z",
+        },
+      ],
+    });
+    const result = await run(
+      `{
+         toFinishMenuMatches(first: 5) {
+           ... on ToFinishMenuMatchConnection {
+             totalCount
+             edges { node { menuScanId placeId placeName count latestAt } }
+           }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      toFinishMenuMatches: {
+        totalCount: 2,
+        edges: [
+          {
+            node: {
+              menuScanId: ONBOARDING_ID,
+              placeId: CELLAR_ID,
+              placeName: "Demo Bar",
+              count: 2,
+              latestAt: "2026-12-08T10:00:00.000Z",
+            },
+          },
+          {
+            node: {
+              menuScanId: STRANGER_ID,
+              placeId: null,
+              placeName: null,
+              count: 1,
+              latestAt: "2026-12-07T10:00:00.000Z",
+            },
+          },
+        ],
+      },
+    });
+    expect(calls.map((c) => [c.actorId, c.method])).toEqual([
+      [viewer.id, "toFinishMenuMatches"],
+    ]);
+  });
+
+  it("is empty for an anonymous viewer, with no actor call", async () => {
+    const { invoke, calls } = stubSidecar({});
+    const result = await run(
+      `{ toFinishMenuMatches {
+           ... on ToFinishMenuMatchConnection { totalCount edges { node { menuScanId } } }
+         } }`,
+      testContext(invoke),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      toFinishMenuMatches: { totalCount: 0, edges: [] },
     });
     expect(calls).toEqual([]);
   });
@@ -471,6 +568,35 @@ describe("ItemOnboarding.detectedItemType (F-77)", () => {
   });
 });
 
+describe("reopenDraft (F-209)", () => {
+  it("sends the reopen to the onboarding's own actor and answers the row", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.reopenDraft": () => ({
+        ...draft,
+        status: "NEEDS_DETAILS",
+      }),
+    });
+    const result = await run(
+      `mutation {
+         reopenDraft(onboardingId: "${ONBOARDING_ID}") {
+           __typename
+           ... on ItemOnboarding { id status }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls.map((c) => [c.actorType, c.actorId, c.method])).toEqual([
+      ["ItemOnboardingActor", ONBOARDING_ID, "reopenDraft"],
+    ]);
+    expect(result.data?.reopenDraft).toEqual({
+      __typename: "ItemOnboarding",
+      id: ONBOARDING_ID,
+      status: "NEEDS_DETAILS",
+    });
+  });
+});
+
 describe("discardDraft (H-133, F-65)", () => {
   it("sends the delete to the onboarding's own actor and answers the row", async () => {
     const { invoke, calls } = stubSidecar({
@@ -558,5 +684,203 @@ describe("ItemOnboarding.imageUrl (H-133, F-71)", () => {
     expect(batches.map((c) => [c.actorId, c.args[1]])).toEqual([
       [viewer.id, { onboardingIds: [A, C] }],
     ]);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* MC-whichone (H-44)                                                          */
+/* -------------------------------------------------------------------------- */
+
+describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-whichone)", () => {
+  const A = "a0000000-0000-4000-8000-00000000000a";
+  const B = "b0000000-0000-4000-8000-00000000000b";
+  const GONE = "c0000000-0000-4000-8000-00000000000c";
+  const OTHER = "d0000000-0000-4000-8000-00000000000d";
+  const read = {
+    name: "Demo Rioja",
+    vintage: "2019",
+    catalogCandidates: [
+      { type: "WINE", id: A, confidence: 0.92 },
+      { type: "WINE", id: GONE, confidence: 0.9 },
+      { type: "WINE", id: B, confidence: 0.81 },
+    ],
+  };
+  const whichOne = {
+    ...draft,
+    status: "COMPLETED" as const,
+    draftFields: null,
+    defaults: JSON.stringify(read),
+  };
+  const card = (actorId: string) => {
+    const id = actorId.slice("wine:".length);
+    if (id === GONE)
+      throw new NotFoundError(`ItemActor(${actorId}) has no row`);
+    return {
+      item: {
+        id,
+        type: "WINE",
+        name: `Wine ${id.slice(0, 1)}`,
+        description: null,
+        createdAt: "2026-09-09T00:00:00.000Z",
+        updatedAt: "2026-09-09T00:00:00.000Z",
+        createdById: STRANGER_ID,
+        barcodeCode: null,
+        country: null,
+        vintage: "2019-01-01",
+        variety: null,
+        region: null,
+        style: null,
+        alcoholContentPercentage: null,
+      },
+      score: { average: null, count: 0 },
+      myReview: null,
+      images: { nodes: [], totalCount: 0 },
+      brands: { nodes: [], totalCount: 0 },
+    };
+  };
+
+  const resolve = (itemId: string | null) => `mutation {
+    resolveItemOnboardingCandidate(onboardingId: "${ONBOARDING_ID}"${
+      itemId === null ? "" : `, itemId: "${itemId}"`
+    }) {
+      __typename
+      ... on ItemOnboardingCandidateResolution {
+        onboarding { id status toFinishReason candidates(first: 4) { totalCount edges { node { item { id } } } } }
+        item { id name }
+      }
+    }
+  }`;
+
+  it("lists the candidates the viewer can load, best first, and strips them from defaults", async () => {
+    const { invoke } = stubSidecar({
+      "ItemOnboardingActor.get": () => whichOne,
+      "ItemActor.card": (actorId) => card(actorId),
+    });
+    const result = await run(
+      `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+           ... on ItemOnboarding {
+             defaults toFinishReason
+             candidates(first: 4) { edges { node { confidence item { id name } } } }
+           }
+         } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const data = result.data?.itemOnboarding as {
+      defaults: unknown;
+      toFinishReason: string;
+      candidates: {
+        edges: { node: { confidence: number; item: { id: string } } }[];
+      };
+    };
+    expect(data.defaults).toEqual({ name: "Demo Rioja", vintage: "2019" });
+    expect(data.toFinishReason).toBe("WHICH_ONE");
+    expect(data.candidates.edges.map((edge) => edge.node)).toEqual([
+      { confidence: 0.92, item: { id: A, name: "Wine a" } },
+      { confidence: 0.81, item: { id: B, name: "Wine b" } },
+    ]);
+  });
+
+  it("picking a candidate closes the session as MATCHED through its own actor", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.get": () => whichOne,
+      "ItemOnboardingActor.closeAsMatched": () => ({
+        ...whichOne,
+        status: "MATCHED",
+      }),
+      "ItemActor.card": (actorId) => card(actorId),
+    });
+    const result = await run(
+      resolve(B.toUpperCase()),
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.resolveItemOnboardingCandidate).toMatchObject({
+      __typename: "ItemOnboardingCandidateResolution",
+      onboarding: {
+        id: ONBOARDING_ID,
+        status: "MATCHED",
+        toFinishReason: null,
+      },
+      item: { id: B },
+    });
+    const writes = calls.filter((c) => c.actorType === "ItemOnboardingActor");
+    expect(writes.map((c) => [c.actorId, c.method])).toEqual([
+      [ONBOARDING_ID, "get"],
+      [ONBOARDING_ID, "closeAsMatched"],
+    ]);
+  });
+
+  it("refuses an item that is not among the candidates, and writes nothing", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.get": () => whichOne,
+    });
+    const result = await run(resolve(OTHER), testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.resolveItemOnboardingCandidate).toEqual({
+      __typename: "ValidationError",
+    });
+    expect(calls.map((c) => c.method)).toEqual(["get"]);
+  });
+
+  it("None of these saves the draft with the read's name, which clears the question", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.get": () => whichOne,
+      "ItemOnboardingActor.saveDraft": () => ({
+        ...whichOne,
+        status: "NEEDS_DETAILS",
+        defaults: JSON.stringify({ ...read, catalogCandidates: [] }),
+      }),
+    });
+    const result = await run(resolve(null), testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.resolveItemOnboardingCandidate).toMatchObject({
+      onboarding: {
+        status: "NEEDS_DETAILS",
+        // This read named no kind: the draft goes on as UNKNOWN_KIND's.
+        toFinishReason: "UNKNOWN_KIND",
+        candidates: { totalCount: 0, edges: [] },
+      },
+      item: null,
+    });
+    const save = calls.find((c) => c.method === "saveDraft");
+    expect(save?.actorId).toBe(ONBOARDING_ID);
+    expect(save?.args[1]).toEqual({
+      cellarId: CELLAR_ID,
+      fields: { name: "Demo Rioja" },
+      confirmedFields: ["name"],
+      vintageAnswer: "NON_VINTAGE",
+    });
+  });
+
+  it("is the owner's alone: a stranger's session is NotFound, and nothing is written", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.get": () => {
+        throw new NotFoundError("ItemOnboardingActor(x) has no row");
+      },
+    });
+    for (const itemId of [A, null]) {
+      const result = await run(resolve(itemId), testContext(invoke, viewer));
+      expect(result.data?.resolveItemOnboardingCandidate).toEqual({
+        __typename: "NotFoundError",
+      });
+    }
+    expect(calls.every((c) => c.method === "get")).toBe(true);
+  });
+
+  it("a session with no lookup, or a deleted draft, is a Conflict", async () => {
+    for (const session of [
+      { ...whichOne, defaults: JSON.stringify({ name: "x" }) },
+      { ...whichOne, status: "DISCARDED" },
+    ]) {
+      const { invoke, calls } = stubSidecar({
+        "ItemOnboardingActor.get": () => session,
+      });
+      const result = await run(resolve(A), testContext(invoke, viewer));
+      expect(result.data?.resolveItemOnboardingCandidate).toEqual({
+        __typename: "ConflictError",
+      });
+      expect(calls.map((c) => c.method)).toEqual(["get"]);
+    }
   });
 });

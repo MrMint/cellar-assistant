@@ -4,14 +4,13 @@ import { PlaceHeroQuery } from "@/components/map/queries";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import Loading from "./loading";
+import { PlaceGone } from "./PlaceGone";
 
 /**
- * D24's 404 for `/places/[placeId]`, moved here from the page when the page
- * gained a streaming `loading.tsx` (X24): a layout renders outside its own
- * segment's loading boundary, so a `notFound()` here is a real 404, where the
- * page's would now arrive inside an already-sent 200 (the same move as
- * `cellars/[cellarId]/items/layout.tsx`). The page asks the same query for
- * the hero, which the per-request client answers from its cache.
+ * The existence gate for `/places/[placeId]`: a place that is gone, or not
+ * yours to see, sends you to the map with a toast (Places-Place `gone`,
+ * PLC-55) instead of D24's generic not-found page. The page asks the same
+ * query for the hero, which the per-request client answers from its cache.
  */
 async function PlaceLayoutGate({
   children,
@@ -25,9 +24,10 @@ async function PlaceLayoutGate({
 
   const { place } = await apiServerQuery(PlaceHeroQuery, { id: placeId });
   const result = unwrapResult(place, "Place");
-  // §1.6: "no such place" and "not yours to see" are one answer. Any other
-  // failure is `PlaceDetails`'s to report, as before.
-  if (!result.ok && isNotFound(result.error)) notFound();
+  // §1.6: "no such place" and "not yours to see" are one answer: the map,
+  // with a toast saying the place is gone (PLC-55). Any other failure is
+  // `PlaceDetails`'s to report, as before.
+  if (!result.ok && isNotFound(result.error)) return <PlaceGone />;
   return children;
 }
 

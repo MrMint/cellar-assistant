@@ -4,9 +4,13 @@ import { Gql, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * K2 · To finish on a phone (H-13: /needs-details redirects to /to-finish) (390x844, Capture-Place 08 to 15): a saved
- * draft is listed with what it still needs, the chips filter by that, the
- * finish-one sheet says how many are left, a Save that completes the draft
- * takes it off the list with an Undo, and Undo puts it back.
+ * draft is listed as one row with its reason, the row opens the draft sheet,
+ * whose Add a bottle refuses while the style is missing and names Edit
+ * details; there the style and No vintage are answered, Add a bottle lands
+ * it with an Undo, it leaves the list, and Undo puts it back (F-209)
+ * (tofinish #836: the field chips
+ * and the old Save form are gone; H5-193: Style and No vintage live behind
+ * Edit details).
  *
  * The draft is made through the API: `startItemOnboarding` with no photo
  * leaves an open session (refused, nothing to read), and `saveDraft` files
@@ -64,7 +68,7 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-test("To finish lists the draft, filters it, and finishes it with an Undo", async ({
+test("To finish lists the draft, Add a bottle lands it, and Undo brings it back", async ({
   page,
   noise,
 }) => {
@@ -74,17 +78,11 @@ test("To finish lists the draft, filters it, and finishes it with an Undo", asyn
   await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
 
   // F-24: a hidden streamed twin of the list is in the DOM for a moment;
-  // count only the row a person can see.
+  // count only the row a person can see. One row per draft, by reason, with
+  // a status line (tofinish #836); the field chips are gone.
   const row = visibleOnly(
     page.locator('[data-slot="draft-row"]', { hasText: name }),
   );
-  await expect(row).toBeVisible();
-  await expect(row).toContainText(/Needs winery/);
-
-  // The chips filter by what is missing; the draft needs a maker. The chip
-  // says the kind's own word ("Winery") when every draft is one kind.
-  const maker = page.getByRole("button", { name: /^(Maker|Winery)/ });
-  await maker.click();
   await expect(row).toBeVisible();
 
   const viewport = page.viewportSize();
@@ -92,28 +90,67 @@ test("To finish lists the draft, filters it, and finishes it with an Undo", asyn
   expect(edges.left).toBeGreaterThanOrEqual(0);
   expect(edges.right).toBeLessThanOrEqual(viewport?.width ?? 390);
 
+  // The row opens the board's draft sheet (Capture-Place `resume`): only
+  // the fields that block landing, then Finish later and Add a bottle.
   await row.click();
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText(/\d+ left/);
-  await expect(sheet.getByRole("button", { name: "Not now" })).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Finish later" }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Delete draft" }),
+  ).toBeVisible();
+  // H5-193: the sheet has no form (RA-2); Style and the vintage live behind
+  // Edit details, the full form (`/add?draft=`). A wine with no style can't
+  // land from the sheet: its Add a bottle names where to answer it.
+  await sheet.getByRole("button", { name: "Add a bottle" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText(
+    "Pick a style in Edit details.",
+  );
+  await sheet.getByRole("link", { name: "Edit details" }).click();
+  await expect(page).toHaveURL(/\/add\?draft=/);
 
-  // Every need filled, so the Save completes the draft.
-  // F-23 (fx-fin): the maker field says the kind's own word, Winery for a
-  // wine, never Brand.
-  await sheet.getByRole("combobox", { name: "Winery" }).fill("M22 Cellars");
-  await sheet.getByLabel("Style").selectOption({ index: 1 });
-  await sheet.getByLabel("Strength").fill("13.5");
-  await sheet.getByRole("button", { name: "No vintage" }).click();
-  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  // The name is the draft's, still to check (Looks right); then the style
+  // and No vintage, and Add a bottle counts nothing left to check.
+  await page.getByRole("button", { name: "Looks right" }).click();
+  await page.getByLabel("Style").click();
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "NV" }).click();
+  const add = page.getByRole("button", { name: /^Add a bottle/ });
+  await expect(add).toHaveText("Add a bottle");
+  await add.click();
 
-  // Complete: the row leaves, and the toast offers Undo before it is filed.
-  const toast = page
-    .locator("[data-sonner-toast]")
-    .filter({ hasText: "Saved" });
-  await expect(toast).toBeVisible();
-  await expect(row).toHaveCount(0);
-  await toast.getByRole("button", { name: "Undo" }).click();
+  // Landed: the done sheet names it and offers Undo.
+  const done = page.getByRole("dialog").filter({ hasText: "+1 bottle" });
+  await expect(done).toBeVisible();
+  await expect(done).toContainText(name);
+  const undo = done.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+
+  // Landed, it leaves To finish (asked of the API: the done sheet stays up).
+  const listed = async () => {
+    const data = await api.query(
+      `query { toFinish(first: 100) {
+         ... on ToFinishConnection { edges { node { displayName } } }
+       } }`,
+    );
+    return (
+      (data.toFinish?.edges ?? []) as { node: { displayName: string | null } }[]
+    ).some((edge) => edge.node.displayName === name);
+  };
+  await expect.poll(listed).toBe(false);
+
+  // F-209: Undo reverses the whole finish: the bottle comes out and the
+  // draft is back on To finish, as it was.
+  await undo.click();
+  await expect(
+    page.getByText("Taken back out · back on To finish"),
+  ).toBeVisible();
+  // F-212: Undo itself lands on To finish, where the draft now is (no
+  // navigation here), and the row is back.
+  await expect(page).toHaveURL(/\/to-finish(\?|$)/);
+  await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
   await expect(row).toBeVisible();
 
   const overflow = await page.evaluate(

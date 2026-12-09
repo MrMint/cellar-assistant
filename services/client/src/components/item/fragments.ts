@@ -50,6 +50,7 @@
  * oldest that are held back.
  */
 
+import { DrinkLogEntryFragment } from "@/components/drink-log/queries";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import {
@@ -88,6 +89,7 @@ export const ItemPageItemFragment = graphql(
     ...ItemAttributes
     isFavorite
     isWantToTry
+    unconfirmedFields
     friendsScore {
       average
       count
@@ -235,15 +237,16 @@ export const ItemPageRecipesFragment = graphql(`
 `);
 
 /**
- * X09 "Your bottles": the viewer's own bottles of the item still in their
- * cellars, open first, with each one's cellar named. 50 is a literal (see the
+ * X09 "Your bottles": the viewer's own bottles of the item, `status: ALL`
+ * (still in the cellar, open first, then finished ones, so a finished row
+ * offers Put back: H5-44), with each one's cellar named. 50 is a literal (see the
  * module doc on pricing); a person with more than fifty bottles of one item
  * sees "showing 50 of N" (`totalCount` is exact).
  */
 export const ItemPageBottlesFragment = graphql(`
   fragment ItemPageBottles on Item {
     __typename
-    myBottles(first: 50) {
+    myBottles(first: 50, status: ALL) {
       totalCount
       edges {
         node {
@@ -255,6 +258,7 @@ export const ItemPageBottlesFragment = graphql(`
           percentageRemaining
           levelBeforeEmpty
           createdAt
+          location
           cellar {
             __typename
             id
@@ -293,6 +297,8 @@ export const ItemPageQuery = graphql(
             name
             createdById
             coOwnerIds
+            itemCount
+            createdAt
           }
         }
       }
@@ -369,6 +375,11 @@ export const CellarItemPageQuery = graphql(
         name
         createdById
         coOwnerIds
+        createdBy {
+          id
+          displayName
+          avatarUrl
+        }
         item(id: $bottleId) {
           __typename
           id
@@ -377,6 +388,8 @@ export const CellarItemPageQuery = graphql(
           emptyAt
           percentageRemaining
           createdAt
+          location
+          sealedHere
           displayImageId
           displayImage {
             __typename
@@ -414,6 +427,12 @@ export const CellarBottleForQuery = graphql(
       ... on Cellar {
         id
         bottleFor(itemId: $itemId, type: $type) {
+          __typename
+          id
+        }
+        createdById
+        coOwnerIds
+        firstLiveBottleFor(itemId: $itemId, type: $type) {
           __typename
           id
         }
@@ -558,6 +577,8 @@ export const AddableCellarsPageQuery = graphql(
             name
             createdById
             coOwnerIds
+            itemCount
+            createdAt
           }
         }
       }
@@ -667,4 +688,53 @@ export const RestoreCellarItemMutation = graphql(
   }
 `,
   [ActorErrorFieldsFragment],
+);
+
+/**
+ * O-8 / F-119: what "Friends' check-ins" reads — the item's check-ins any
+ * scope can show, your friends, and who you are; `friendCheckIns` keeps your
+ * friends' own and drops yours and anyone else's (a stranger's entry seen
+ * only through a cellar). At most 100 of each are read.
+ */
+export const ItemFriendsCheckInsQuery = graphql(
+  `
+  query ItemFriendsCheckIns($type: ItemType!, $itemId: ID!) {
+    me {
+      __typename
+      id
+    }
+    myFriends(first: 100) {
+      __typename
+      ... on FriendConnection {
+        edges {
+          node {
+            user {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+    item(type: $type, id: $itemId) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          checkIns(first: 100, scope: ALL) {
+            edges {
+              node {
+                ...DrinkLogEntry
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [DrinkLogEntryFragment, ActorErrorFieldsFragment],
 );

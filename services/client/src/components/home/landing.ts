@@ -1,6 +1,6 @@
 /**
  * Home's small decisions, pure (`landing.test.ts`): the count line, whether
- * this is a new person's Home, "Rate the n", and the 25 m rule that makes
+ * this is a new person's Home, and the 25 m rule that makes
  * the landing place-aware (DECISIONS 23; CROSS-LOT "Distance origin").
  */
 
@@ -24,19 +24,18 @@ const COUNT = new Intl.NumberFormat("en-US");
 /** No bottles of any kind yet: the new-person Home. */
 export const isNewPerson = (stats: Stats): boolean => totalOf(stats) === 0;
 
-/**
- * "240 bottles" beside the greeting, or null when there are none — a new
- * person's Home shows no count at all, never "0 bottles" (CROSS-LOT 3).
- */
-export const bottleCountLine = (stats: Stats): string | null => {
-  const total = totalOf(stats);
-  if (total === 0) return null;
-  return `${COUNT.format(total)} ${total === 1 ? "bottle" : "bottles"}`;
-};
+/** The count line of someone with nothing yet (Landing first-run). */
+export const NO_ITEMS_LINE = "No items yet";
 
-/** "Rate the 15", or null when every open bottle has the owner's rating. */
-export const rateLabel = (unrated: number): string | null =>
-  unrated <= 0 ? null : unrated === 1 ? "Rate it" : `Rate the ${unrated}`;
+/**
+ * "240 items" under the greeting (HOM-7: a mixed group is items). A new
+ * person reads {@link NO_ITEMS_LINE}, never "0 items" (HOM-16).
+ */
+export const itemCountLine = (stats: Stats): string => {
+  const total = totalOf(stats);
+  if (total === 0) return NO_ITEMS_LINE;
+  return `${COUNT.format(total)} ${total === 1 ? "item" : "items"}`;
+};
 
 /** Within this, you are *at* the place, not near it (CROSS-LOT). */
 export const AT_PLACE_METRES = 25;

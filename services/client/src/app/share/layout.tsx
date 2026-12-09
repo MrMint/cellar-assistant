@@ -29,6 +29,10 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/**
+ * H5-174: no ThemeFallback here. The root layout's body mounts it for every
+ * page, share pages included (`lib/theme/theme.test.ts`).
+ */
 export default function ShareLayout({ children }: { children: ReactNode }) {
   return children;
 }

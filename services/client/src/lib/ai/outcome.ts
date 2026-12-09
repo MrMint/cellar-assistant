@@ -8,12 +8,14 @@
  * budget refusal), so the words are chosen here, from a closed set, and
  * `message` is never shown for an AI failure.
  *
- * Pure: no React, no clock of its own (the caller passes `now`), no locale of
+ * Pure: no React, no clock of its own (the caller passes `now`, else the
+ * app clock in `lib/clock` is read, never `new Date()`: H-43), no locale of
  * its own (the caller passes one, or the runtime's is used) — so the
  * migration to new markup only swaps the component that renders an
  * {@link AiOutcome}, and the table below is unit-tested as data.
  */
 import type { ActorErrorCode, ActorErrorReason } from "@/lib/api/errors";
+import { now as clockNow } from "@/lib/clock";
 
 /** The part of an `ApiFailure` (or a stored status) this needs. */
 export type AiFailureLike = {
@@ -67,7 +69,7 @@ export type AiOutcomeOptions = {
    * must never answer "That photo couldn't be used".
    */
   readonly subject?: "photo" | "search";
-  /** For `retryAt` phrasing; defaults to the current instant. */
+  /** For `retryAt` phrasing; defaults to the app clock (`lib/clock`, H-43). */
   readonly now?: Date;
   /** For `retryAt` phrasing; defaults to the runtime's. */
   readonly locale?: string;
@@ -88,7 +90,7 @@ export const retryPhrase = (
 ): string | null => {
   if (retryAt === null || retryAt === undefined) return null;
   const at = new Date(retryAt);
-  const now = options.now ?? new Date();
+  const now = options.now ?? new Date(clockNow());
   if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) return null;
 
   const zone =

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { cellarItemsHref } from "./items-href";
 
 /**
  * `/cellars/[cellarId]` — the old overview ("Open and recent", Check in, the
@@ -10,11 +11,13 @@ import { Suspense } from "react";
  */
 async function CellarPageContent({
   params,
+  searchParams,
 }: {
   params: Promise<{ cellarId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<null> {
   const { cellarId } = await params;
-  redirect(`/cellars/${encodeURIComponent(cellarId)}/items`);
+  redirect(cellarItemsHref(cellarId, await searchParams));
 }
 
 /** Request-time from the top, so it streams behind Suspense (Cache Components). */

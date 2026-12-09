@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { LAST_CELLAR_KEY, WHERE_PICK_KEY } from "@/components/capture/where";
+import { recentsKey } from "@/components/search/search-recents";
 import { cachesToPurge, purgeUserCaches } from "./purge-caches";
 
 /** Every cache name serwist's `defaultCache` and our own rules create. */
@@ -109,5 +111,68 @@ describe("where the purge runs", () => {
     const complete = nav.indexOf("await completeSignOut();");
     assert.ok(purge > 0 && complete > 0, "both calls present");
     assert.ok(purge < complete, "purge runs first");
+  });
+});
+
+describe("what sign-out forgets in localStorage", () => {
+  const withLocalStorage = async (
+    seed: Record<string, string>,
+    run: () => Promise<unknown>,
+  ): Promise<Map<string, string>> => {
+    const data = new Map(Object.entries(seed));
+    const store = {
+      get length() {
+        return data.size;
+      },
+      key: (index: number) => [...data.keys()][index] ?? null,
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        data.set(key, value);
+      },
+      removeItem: (key: string) => {
+        data.delete(key);
+      },
+    };
+    const previous = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "localStorage",
+    );
+    Object.defineProperty(globalThis, "localStorage", {
+      value: store,
+      configurable: true,
+    });
+    try {
+      await run();
+    } finally {
+      if (previous === undefined) {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, "localStorage", previous);
+      }
+    }
+    return data;
+  };
+
+  test("search's Recent, for every account (H5-55)", async () => {
+    const left = await withLocalStorage(
+      {
+        [recentsKey("alice")]: "[]",
+        [recentsKey("bob")]: "[]",
+        "ca-theme": "dark",
+      },
+      () => purgeUserCaches(undefined),
+    );
+    assert.deepEqual([...left.keys()], ["ca-theme"]);
+  });
+
+  test("where the viewer was: the last cellar and the sheet's pick (C-6)", async () => {
+    const left = await withLocalStorage(
+      {
+        [LAST_CELLAR_KEY]: "c1",
+        [WHERE_PICK_KEY]: JSON.stringify({ kind: "cellar", id: "c1", at: 1 }),
+      },
+      () => purgeUserCaches(undefined),
+    );
+    assert.equal(left.size, 0);
   });
 });
