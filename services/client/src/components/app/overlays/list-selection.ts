@@ -1,0 +1,193 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyGroup, useAppKey, usePageKeys } from "./app-keys";
+import { openLayers } from "./layers";
+
+/**
+ * A desktop list with a selection and the 440 pane (MC-sel, L2): J and K
+ * move the selection (and the pane, when it is open) and keep the row in
+ * view; Enter opens the pane on the selection, and a second Enter opens the
+ * page; O opens the page; Escape closes the pane (it is an overlay layer,
+ * so `closeTopOnEscape` has it), then a second Escape clears the selection
+ * (the page fallback in `app-keys.ts`, G-19).
+ *
+ * The keys are off while typing and inside a dialog (`handleAppKey`), while
+ * an overlay above the pane is open, and when `enabled` is false (a phone).
+ * The pane itself is the caller's `DesktopPane`, given `paneOpen`,
+ * `closePane` and `previous`/`next` for its discs.
+ */
+export type ListSelectionOptions<T> = {
+  items: readonly T[];
+  getId: (item: T) => string;
+  /** False turns the keys off (a phone, or the list is not showing). */
+  enabled?: boolean;
+  /** The pane opened on `item`, or moved to it while open. */
+  onOpen?: (item: T) => void;
+  /** Open `item`'s own page (O, or Enter with the pane already on it). */
+  onOpenPage?: (item: T) => void;
+};
+
+export type ListRowProps = {
+  "aria-selected": boolean;
+  "data-selected"?: "";
+  onClick: () => void;
+  ref: (element: HTMLElement | null) => void;
+};
+
+export type ListSelection<T> = {
+  selectedId: string | null;
+  /** The selected item, while it is still in `items`. */
+  selected: T | undefined;
+  select: (id: string | null) => void;
+  paneOpen: boolean;
+  openPane: (id?: string) => void;
+  closePane: () => void;
+  next: () => void;
+  previous: () => void;
+  rowProps: (id: string) => ListRowProps;
+};
+
+/** The rows the keys dialog lists while a selectable list is mounted. */
+export const LIST_SELECTION_KEYS: KeyGroup = {
+  title: "In the list",
+  rows: [
+    { keys: "J K", does: "Next, previous" },
+    { keys: "Enter", does: "Open in the pane" },
+    { keys: "O", does: "Open the page" },
+    { keys: "Esc", does: "Close the pane, then clear the selection" },
+  ],
+};
+
+/** The selection's next index, held at the ends; the first row when none. */
+export function stepIndex(
+  current: number,
+  length: number,
+  step: 1 | -1,
+): number {
+  if (length === 0) return -1;
+  if (current < 0) return step === 1 ? 0 : length - 1;
+  return Math.min(Math.max(current + step, 0), length - 1);
+}
+
+export function useListSelection<T>({
+  items,
+  getId,
+  enabled = true,
+  onOpen,
+  onOpenPage,
+}: ListSelectionOptions<T>): ListSelection<T> {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [paneOpen, setPaneOpen] = useState(false);
+  const rows = useRef(new Map<string, HTMLElement>());
+  const latest = useRef({ items, getId, onOpen, onOpenPage });
+  latest.current = { items, getId, onOpen, onOpenPage };
+
+  const ids = useMemo(() => items.map(getId), [items, getId]);
+  const index = selectedId === null ? -1 : ids.indexOf(selectedId);
+  const selected = index === -1 ? undefined : items[index];
+
+  // A selected row that leaves the list takes the selection and pane with it.
+  useEffect(() => {
+    if (selectedId !== null && index === -1) {
+      setSelectedId(null);
+      setPaneOpen(false);
+    }
+  }, [selectedId, index]);
+
+  const itemById = (id: string): T | undefined => {
+    const { items: now, getId: idOf } = latest.current;
+    return now.find((item) => idOf(item) === id);
+  };
+
+  const reveal = (id: string) => {
+    rows.current.get(id)?.scrollIntoView?.({ block: "nearest" });
+  };
+
+  const select = useCallback((id: string | null) => setSelectedId(id), []);
+
+  const openPane = (id?: string) => {
+    const target = id ?? selectedId;
+    if (target === null) return;
+    const item = itemById(target);
+    if (item === undefined) return;
+    setSelectedId(target);
+    setPaneOpen(true);
+    latest.current.onOpen?.(item);
+  };
+
+  const closePane = useCallback(() => setPaneOpen(false), []);
+
+  const move = (step: 1 | -1) => {
+    const to = stepIndex(index, ids.length, step);
+    const id = ids[to];
+    if (id === undefined || id === selectedId) return;
+    setSelectedId(id);
+    reveal(id);
+    const item = itemById(id);
+    if (paneOpen && item !== undefined) latest.current.onOpen?.(item);
+  };
+  const next = () => move(1);
+  const previous = () => move(-1);
+
+  const openPage = (): boolean => {
+    const { onOpenPage: open } = latest.current;
+    if (selected === undefined || open === undefined) return false;
+    open(selected);
+    return true;
+  };
+
+  // The keys are the list's only when nothing sits above it: the pane is
+  // its own layer, anything more is someone else's.
+  const live = () => enabled && openLayers() <= (paneOpen ? 1 : 0);
+
+  useAppKey("j", () => {
+    if (!live() || ids.length === 0) return false;
+    next();
+  });
+  useAppKey("k", () => {
+    if (!live() || ids.length === 0) return false;
+    previous();
+  });
+  useAppKey("Enter", () => {
+    if (!live() || selectedId === null) return false;
+    if (paneOpen) return openPage();
+    openPane(selectedId);
+  });
+  useAppKey("o", () => {
+    if (!live()) return false;
+    return openPage();
+  });
+  useAppKey("Escape", () => {
+    if (!enabled) return false;
+    if (paneOpen) {
+      setPaneOpen(false);
+      return;
+    }
+    if (selectedId === null) return false;
+    setSelectedId(null);
+  });
+  usePageKeys(enabled ? LIST_SELECTION_KEYS : null);
+
+  const rowProps = (id: string): ListRowProps => ({
+    "aria-selected": id === selectedId,
+    "data-selected": id === selectedId ? "" : undefined,
+    onClick: () => openPane(id),
+    ref: (element) => {
+      if (element === null) rows.current.delete(id);
+      else rows.current.set(id, element);
+    },
+  });
+
+  return {
+    selectedId: index === -1 ? null : selectedId,
+    selected,
+    select,
+    paneOpen: paneOpen && selected !== undefined,
+    openPane,
+    closePane,
+    next,
+    previous,
+    rowProps,
+  };
+}

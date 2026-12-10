@@ -1,0 +1,258 @@
+/**
+ * MC-sel: the shared desktop list selection. J/K, Enter, O and the two
+ * Escapes, typed through the shell's own key handler, with the pane as a
+ * real overlay layer; keys are off while typing and under a higher overlay.
+ */
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/cellars" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const React = await import("react");
+const { act } = React;
+const { createRoot } = await import("react-dom/client");
+const { handleAppKey, usePageKeyGroups } = await import("./app-keys");
+const { openLayers, resetLayers, useOverlayLayer } = await import("./layers");
+const { useListSelection, stepIndex, LIST_SELECTION_KEYS } = await import(
+  "./list-selection"
+);
+
+type Row = { id: string; name: string };
+const ROWS: Row[] = [
+  { id: "a", name: "Alpha" },
+  { id: "b", name: "Bravo" },
+  { id: "c", name: "Charlie" },
+];
+
+const opened: string[] = [];
+const pages: string[] = [];
+let state: { selectedId: string | null; paneOpen: boolean } = {
+  selectedId: null,
+  paneOpen: false,
+};
+
+function Pane({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useOverlayLayer(open, onClose, { escape: true });
+  return null;
+}
+
+function List({ enabled = true }: { enabled?: boolean }) {
+  const sel = useListSelection({
+    items: ROWS,
+    getId: (row) => row.id,
+    enabled,
+    onOpen: (row) => opened.push(row.id),
+    onOpenPage: (row) => pages.push(row.id),
+  });
+  state = { selectedId: sel.selectedId, paneOpen: sel.paneOpen };
+  return (
+    <>
+      <ul>
+        {ROWS.map((row) => (
+          <li key={row.id} {...sel.rowProps(row.id)}>
+            {row.name}
+          </li>
+        ))}
+      </ul>
+      <Pane open={sel.paneOpen} onClose={sel.closePane} />
+    </>
+  );
+}
+
+function Sheet({ open }: { open: boolean }) {
+  useOverlayLayer(open, () => {}, { escape: false });
+  return null;
+}
+
+const actions = {
+  navigate: () => {},
+  openKeys: () => {},
+  focusSearch: () => false,
+};
+const event = (
+  key: string,
+  target: EventTarget | null = document.body,
+  defaultPrevented = false,
+) => ({
+  key,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  target,
+  defaultPrevented,
+  preventDefault: () => {},
+});
+
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const press = async (
+  key: string,
+  target?: EventTarget | null,
+  defaultPrevented?: boolean,
+) => {
+  let handled = false;
+  await act(async () => {
+    handled = handleAppKey(event(key, target, defaultPrevented), actions, {
+      armed: false,
+    });
+  });
+  return handled;
+};
+
+beforeEach(async () => {
+  resetLayers();
+  opened.length = 0;
+  pages.length = 0;
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+  resetLayers();
+});
+
+describe("stepIndex", () => {
+  test("starts at the first (J) or last (K) row and holds at the ends", () => {
+    assert.equal(stepIndex(-1, 3, 1), 0);
+    assert.equal(stepIndex(-1, 3, -1), 2);
+    assert.equal(stepIndex(2, 3, 1), 2);
+    assert.equal(stepIndex(0, 3, -1), 0);
+    assert.equal(stepIndex(-1, 0, 1), -1);
+  });
+});
+
+describe("useListSelection", () => {
+  test("J and K move the selection; the row is marked selected", async () => {
+    await act(async () => root.render(<List />));
+    assert.equal(await press("j"), true);
+    assert.equal(state.selectedId, "a");
+    await press("j");
+    await press("j");
+    await press("j");
+    assert.equal(state.selectedId, "c");
+    await press("k");
+    assert.equal(state.selectedId, "b");
+    const marked = host.querySelector('[aria-selected="true"]');
+    assert.equal(marked?.textContent, "Bravo");
+    assert.equal(marked?.hasAttribute("data-selected"), true);
+    assert.deepEqual(opened, []);
+  });
+
+  test("Enter opens the pane; J/K move it; a second Enter opens the page", async () => {
+    await act(async () => root.render(<List />));
+    await press("j");
+    assert.equal(await press("Enter"), true);
+    assert.equal(state.paneOpen, true);
+    assert.equal(openLayers(), 1);
+    await press("j");
+    assert.equal(state.selectedId, "b");
+    assert.deepEqual(opened, ["a", "b"]);
+    await press("Enter");
+    assert.deepEqual(pages, ["b"]);
+  });
+
+  test("O opens the selection's page; with nothing selected it is declined", async () => {
+    await act(async () => root.render(<List />));
+    assert.equal(await press("o"), false);
+    await press("j");
+    assert.equal(await press("o"), true);
+    assert.deepEqual(pages, ["a"]);
+  });
+
+  test("the first Escape closes the pane, the second clears the selection", async () => {
+    await act(async () => root.render(<List />));
+    await press("j");
+    await press("Enter");
+    assert.equal(await press("Escape"), true);
+    assert.equal(state.paneOpen, false);
+    assert.equal(state.selectedId, "a");
+    assert.equal(openLayers(), 0);
+    assert.equal(await press("Escape"), true);
+    assert.equal(state.selectedId, null);
+    // A third has nothing to do and is the browser's.
+    assert.equal(await press("Escape"), false);
+  });
+
+  test("a click on a row selects it and opens the pane", async () => {
+    await act(async () => root.render(<List />));
+    const row = host.querySelectorAll("li")[2] as HTMLElement;
+    await act(async () => row.click());
+    assert.equal(state.selectedId, "c");
+    assert.equal(state.paneOpen, true);
+    assert.deepEqual(opened, ["c"]);
+  });
+
+  test("keys typed into a field do not move it", async () => {
+    await act(async () => root.render(<List />));
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    assert.equal(await press("j", input), false);
+    assert.equal(state.selectedId, null);
+    await press("j");
+    assert.equal(await press("Escape", input), false);
+    assert.equal(state.selectedId, "a");
+  });
+
+  test("an overlay above the list (or the pane) turns its keys off", async () => {
+    function WithSheet({ open }: { open: boolean }) {
+      return (
+        <>
+          <List />
+          <Sheet open={open} />
+        </>
+      );
+    }
+    await act(async () => root.render(<WithSheet open={false} />));
+    await press("j");
+    await press("Enter");
+    await act(async () => root.render(<WithSheet open />));
+    assert.equal(openLayers(), 2);
+    assert.equal(await press("j"), false);
+    assert.equal(state.selectedId, "a");
+    assert.equal(await press("Enter"), false);
+    assert.deepEqual(pages, []);
+  });
+
+  test("H5-203: an Escape a sheet already took leaves the pane open", async () => {
+    await act(async () => root.render(<List />));
+    await press("j");
+    await press("Enter");
+    assert.equal(await press("Escape", document.body, true), false);
+    assert.equal(state.paneOpen, true);
+    assert.equal(openLayers(), 1);
+  });
+
+  test("disabled (a phone), it takes no keys and lists none", async () => {
+    let groups: readonly unknown[] = [];
+    function Groups() {
+      groups = usePageKeyGroups();
+      return null;
+    }
+    await act(async () =>
+      root.render(
+        <>
+          <List enabled={false} />
+          <Groups />
+        </>,
+      ),
+    );
+    assert.equal(await press("j"), false);
+    assert.equal(state.selectedId, null);
+    assert.equal(groups.includes(LIST_SELECTION_KEYS), false);
+    await act(async () =>
+      root.render(
+        <>
+          <List />
+          <Groups />
+        </>,
+      ),
+    );
+    assert.equal(groups.includes(LIST_SELECTION_KEYS), true);
+  });
+});
