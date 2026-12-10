@@ -331,7 +331,9 @@ function DesktopAdd() {
   const desktop = useMediaQuery(breakpointUp("md"));
   const pathname = usePathname() ?? "/";
   const mode = useSearchParams()?.get("mode");
-  const router = useRouter();
+  const navigate = useNavigate();
+  const nav = useRef(navigate);
+  nav.current = navigate;
   const [state, setState] = useState<AddState>({ open: false, path: null });
 
   const here = useRef(pathname);
@@ -346,9 +348,9 @@ function DesktopAdd() {
   useEffect(() => {
     if (!desktop || !isAddIndexRoute(pathname)) return;
     setState({ open: true, start: { mode: addModeOf(mode) }, path: null });
-    if (canGoBack()) router.back();
-    else router.replace("/");
-  }, [desktop, pathname, mode, router]);
+    if (canGoBack()) nav.current.back();
+    else nav.current.replace("/");
+  }, [desktop, pathname, mode]);
 
   // The dialog adopts the page it opened over, and closes when you leave it.
   useEffect(() => {
