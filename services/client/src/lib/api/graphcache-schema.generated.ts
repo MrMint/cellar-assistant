@@ -13700,6 +13700,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "rated",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
             name: "type",
             type: {
               kind: "NON_NULL",

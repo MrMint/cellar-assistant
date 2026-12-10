@@ -284,6 +284,7 @@ describe("TasteProfile.flavour (decisions part F)", () => {
         {
           type: "BEER",
           items: 9,
+          rated: 12,
           axes: [
             { axis: bitterness?.id ?? "", lean: 0.6 },
             { axis: sweetness?.id ?? "", lean: -0.25 },
@@ -293,7 +294,7 @@ describe("TasteProfile.flavour (decisions part F)", () => {
     },
   };
   const QUERY = `{ tasteProfile { ... on TasteProfile { flavour {
-    byType(first: 6) { edges { node { type items
+    byType(first: 6) { edges { node { type items rated
       axes(first: 20) { edges { node { axis label low high lean } } } } } }
   } } } }`;
   const flavourOf = (result: Awaited<ReturnType<typeof run>>) =>
@@ -313,6 +314,7 @@ describe("TasteProfile.flavour (decisions part F)", () => {
             node: {
               type: "BEER",
               items: 9,
+              rated: 12,
               axes: {
                 edges: [
                   {

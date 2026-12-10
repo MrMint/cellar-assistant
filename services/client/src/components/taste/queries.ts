@@ -55,6 +55,26 @@ export const TasteProfileQuery = graphql(
               }
             }
           }
+          flavour {
+            byType(first: 6) {
+              edges {
+                node {
+                  type
+                  items
+                  rated
+                  axes(first: 7) {
+                    edges {
+                      node {
+                        axis
+                        label
+                        lean
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
           friends {
             __typename
             ... on TasteAgreementConnection {
@@ -104,5 +124,38 @@ export const CloneTierListMutation = graphql(
       }
     }
   `,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * The item page's Flavor section (part J, L44): its own query, so the page
+ * query is not touched and does not wait for it.
+ */
+export const ItemFlavourQuery = graphql(
+  `
+  query ItemFlavour($id: ID!, $type: ItemType!) {
+    item(id: $id, type: $type) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          flavourProfile {
+            lexiconVersion
+            axes(first: 7) {
+              edges {
+                node {
+                  axis
+                  level
+                }
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
   [ActorErrorFieldsFragment],
 );

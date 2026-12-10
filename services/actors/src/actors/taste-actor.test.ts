@@ -549,7 +549,7 @@ describe.skipIf(skip)("TasteActor", () => {
       await seedItemReview(db, viewer, wine, score);
     };
 
-    it("is null below 8 profiled items of a type, and makes no model call", async () => {
+    it("lists a type below 8 profiled items with its counts and no axes, and makes no model call", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
         for (let i = 0; i < FLAVOUR_LEAN_MIN_ITEMS - 1; i += 1) {
@@ -561,7 +561,14 @@ describe.skipIf(skip)("TasteActor", () => {
         const profile = await (await newActor(viewer, db, phraser)).profile(
           userCtx(viewer),
         );
-        expect(profile.flavour).toBeNull();
+        expect(profile.flavour?.byType).toEqual([
+          {
+            type: "WINE",
+            items: FLAVOUR_LEAN_MIN_ITEMS - 1,
+            rated: FLAVOUR_LEAN_MIN_ITEMS,
+            axes: [],
+          },
+        ]);
         expect(phraser).not.toHaveBeenCalled();
       });
     });
@@ -580,6 +587,7 @@ describe.skipIf(skip)("TasteActor", () => {
           {
             type: "WINE",
             items: 8,
+            rated: 8,
             axes: FLAVOUR_AXES.WINE.map((axis) => ({ axis: axis.id, lean: 1 })),
           },
         ]);
@@ -593,6 +601,19 @@ describe.skipIf(skip)("TasteActor", () => {
           await ratedWithProfile(db, viewer, 5, 4);
           await ratedWithProfile(db, viewer, 1, 0, FLAVOUR_LEXICON_VERSION - 1);
         }
+        const profile = await (await newActor(viewer, db)).profile(
+          userCtx(viewer),
+        );
+        expect(profile.flavour?.byType).toEqual([
+          { type: "WINE", items: 4, rated: 8, axes: [] },
+        ]);
+      });
+    });
+
+    it("is null when none of the rated items has a profile", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedItemReview(db, viewer, await wineOf(db, viewer, "Syrah"), 5);
         const profile = await (await newActor(viewer, db)).profile(
           userCtx(viewer),
         );

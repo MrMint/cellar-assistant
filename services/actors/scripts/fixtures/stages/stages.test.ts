@@ -13,12 +13,13 @@ const files = readdirSync(DIR).filter(
 );
 
 describe("stages", () => {
-  it("are the four S4 lands and SD's recast", () => {
+  it("are the four S4 lands, SD's recast and tasteui's flavour", () => {
     expect(files.sort()).toEqual(
       [
         "demo.ts",
         "drafts.ts",
         "empty-cellar.ts",
+        "flavour.ts",
         "recast.ts",
         "scale.ts",
       ].sort(),

@@ -31,9 +31,9 @@ export const FIXTURES: readonly Fixture[] = [
   },
   {
     name: "full",
-    line: "demo plus scale and recast: a year of collecting on the main account, friends' activity, the recast boards' edge states, and the boards' photos, descriptions and To finish rows",
+    line: "demo plus scale, recast and flavour: a year of collecting on the main account, friends' activity, the recast boards' edge states, the boards' photos, descriptions and To finish rows, and flavour profiles",
     base: "demo",
-    runs: [{ stage: "scale" }, { stage: "recast" }],
+    runs: [{ stage: "scale" }, { stage: "recast" }, { stage: "flavour" }],
   },
   {
     name: "empty-cellar",

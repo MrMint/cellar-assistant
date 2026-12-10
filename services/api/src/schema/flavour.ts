@@ -169,11 +169,19 @@ const FlavourLeanConnection = builder.connectionObject(
 const TypeFlavourLeanType = builder
   .objectRef<TypeLean>("TypeFlavourLean")
   .implement({
-    description: "A person's flavour lean for one item type.",
+    description:
+      "A person's flavour lean for one item type they have rated. `axes` is " +
+      "empty below the floor (8 rated items with a flavour profile), and " +
+      "holds only axes at least 8 of those items have a level for.",
     fields: (t) => ({
       type: t.field({ type: ItemTypeEnum, resolve: (lean) => lean.type }),
       items: t.exposeInt("items", {
         description: "Rated items of this type that have a flavour profile.",
+      }),
+      rated: t.exposeInt("rated", {
+        description:
+          "Rated items of this type, with a flavour profile or not. Beside " +
+          "`items` it tells the two floors apart: rate more, or wait for reads.",
       }),
       axes: t.field({
         type: FlavourLeanConnection,
@@ -195,8 +203,7 @@ export const PersonFlavourProfileType = builder
   .objectRef<PersonFlavourProfileDto>("PersonFlavourProfile")
   .implement({
     description:
-      "A person's flavour lean, per type with enough rated items that have " +
-      "flavour profiles.",
+      "A person's flavour lean, one entry per item type they have rated.",
     fields: (t) => ({
       byType: t.field({
         type: TypeFlavourLeanConnection,

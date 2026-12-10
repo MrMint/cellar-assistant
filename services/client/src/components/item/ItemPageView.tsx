@@ -8,6 +8,7 @@ import { YourLog } from "@/components/drink-log/YourLog";
 import { AddReview } from "@/components/review/AddReview";
 import type { ItemCellar, ItemView } from "./adapter";
 import { BrewGuideSection } from "./BrewGuideSection";
+import { FlavorSection } from "./FlavorSection";
 import { ItemActionsProvider } from "./ItemActions";
 import { shownItemBrand } from "./ItemBrands";
 import { ItemFacts } from "./ItemFacts";
@@ -396,6 +397,7 @@ export function ItemPageView({
           }}
         />
         <SeenAtSection item={item} />
+        <FlavorSection item={item} />
         <ItemFacts
           facts={item.facts}
           flavorProfile={item.flavorProfile}
