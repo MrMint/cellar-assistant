@@ -27,7 +27,6 @@ import {
   SaveDraftMutation,
 } from "@/components/common/OnboardingWizard/queries";
 import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
-import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -118,15 +117,6 @@ export function settleDepsFor(client: Client): SettleDeps {
   };
 }
 
-/** Throw out a batch session a new read replaces, here and on the server. */
-export function discardSession(client: Client, onboardingId: string): void {
-  captureDrafts.release(onboardingId);
-  void client
-    .mutation(DiscardNeedsDetailsDraftMutation, { onboardingId })
-    .toPromise()
-    .catch(() => undefined);
-}
-
 /**
  * The live `CaptureDeps`: `itemType` is the kind a photo is first read as
  * (the last used); the read moves it when the label says otherwise (F-227).
@@ -134,6 +124,8 @@ export function discardSession(client: Client, onboardingId: string): void {
 export function captureDepsFor(
   client: Client,
   itemType: ApiItemType,
+  /** Throw out a session on the server (`discardDraft`, the caller's hook). */
+  discard: (onboardingId: string) => void = () => {},
 ): CaptureDeps {
   const settle = settleDepsFor(client);
   return {
@@ -142,7 +134,10 @@ export function captureDepsFor(
       // F-178 (F-17, F-18): the session this photo replaces goes once it is
       // sent, as the phone's Retake does; a refused discard leaves it in To
       // finish, where it can still be thrown out.
-      if (replaces !== undefined) discardSession(client, replaces);
+      if (replaces !== undefined) {
+        captureDrafts.release(replaces);
+        discard(replaces);
+      }
       const id = crypto.randomUUID();
       let read: Awaited<ReturnType<typeof readDefaults>>;
       try {
