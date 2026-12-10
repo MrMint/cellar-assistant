@@ -40,12 +40,18 @@ export function TasteHeader({
   itemId,
   itemType,
   ratedAt = null,
+  wide = false,
 }: {
   cells: readonly TasteCell[];
   itemId?: string;
   itemType?: ApiItemType;
   /** F-151: when you rated it ("Your rating · Nov 3"); null for no date. */
   ratedAt?: string | null;
+  /**
+   * The page, not the pane: from `md` the compare figures are left out — the
+   * desktop board draws them in "Friends and everyone" (H5C-item-2).
+   */
+  wide?: boolean;
 }) {
   const you = cells.find((cell) => cell.key === "you");
   const friends = cells.find((cell) => cell.key === "friends");
@@ -92,7 +98,10 @@ export function TasteHeader({
           )}
         </a>
       )}
-      <span className="flex min-w-0 items-center gap-4">
+      <span
+        data-slot="taste-compare"
+        className={cn("flex min-w-0 items-center gap-4", wide && "md:hidden")}
+      >
         {others.map((cell) => {
           const body = (
             <>

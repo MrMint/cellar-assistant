@@ -1,0 +1,149 @@
+/**
+ * MC-import through urql's hooks: the matches with `useQuery` (urql gates
+ * which answer lands), the write with `useMutation`. A page of 100 rows a
+ * request, because the connections page at 100.
+ */
+import { useMemo } from "react";
+import { type CombinedError, useMutation, useQuery } from "urql";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { unwrapResult } from "@/lib/api/result";
+import type { ImportRow } from "./columns";
+import { MAX_IMPORT_ROWS } from "./parse";
+import { chunk, type ImportSend, type RowMatch } from "./plan";
+import { ImportCellarItemsMutation, ImportMatchesQuery } from "./queries";
+
+type MatchRow = Pick<
+  ImportRow,
+  "rowIndex" | "name" | "itemType" | "vintage" | "quantity"
+>;
+
+const REFUSED = "Couldn’t check these against the catalogue. Try again.";
+
+const toInput = (row: MatchRow) => ({
+  rowIndex: row.rowIndex,
+  name: row.name,
+  itemType: row.itemType ?? undefined,
+  vintage: row.vintage ?? undefined,
+  quantity: row.quantity,
+});
+
+type PageInput = ReturnType<typeof toInput>[];
+
+type PageAnswer =
+  | { state: "idle" }
+  | { state: "waiting" }
+  | { state: "error"; message: string }
+  | { state: "done"; matches: RowMatch[] };
+
+function usePage(cellarId: string | null, rows: PageInput | undefined) {
+  const [result] = useQuery({
+    query: ImportMatchesQuery,
+    variables: { cellarId: cellarId ?? "", rows: rows ?? [] },
+    pause: cellarId === null || rows === undefined || rows.length === 0,
+  });
+  return useMemo((): PageAnswer => {
+    if (cellarId === null || rows === undefined || rows.length === 0)
+      return { state: "idle" };
+    if (result.error !== undefined) return { state: "error", message: REFUSED };
+    if (result.fetching || result.data === undefined)
+      return { state: "waiting" };
+    const answer = unwrapResult(result.data.importMatches, "ImportMatches");
+    if (!answer.ok) return { state: "error", message: answer.error.message };
+    return {
+      state: "done",
+      matches: answer.data.matches.edges.map(({ node }) => ({
+        rowIndex: node.rowIndex,
+        status: node.status,
+        candidates: node.candidates.edges.map(({ node: c }) => ({
+          itemId: c.itemId,
+          name: c.name,
+          itemType: c.itemType as ApiItemType,
+          vintage: c.vintage ?? null,
+          score: c.score,
+        })),
+      })),
+    };
+  }, [cellarId, rows, result]);
+}
+
+export type MatchesState =
+  | { state: "idle" | "waiting" }
+  | { state: "error"; message: string }
+  | { state: "done"; matches: Map<number, RowMatch> };
+
+/** Every row's verdict, once all of its pages have answered. */
+export function useImportMatches(
+  cellarId: string | null,
+  rows: readonly MatchRow[],
+): MatchesState {
+  const pages = useMemo(
+    () => chunk(rows.slice(0, MAX_IMPORT_ROWS).map(toInput)),
+    [rows],
+  );
+  // A fixed number of hooks: one per page a file can have (500 / 100).
+  const a0 = usePage(cellarId, pages[0]);
+  const a1 = usePage(cellarId, pages[1]);
+  const a2 = usePage(cellarId, pages[2]);
+  const a3 = usePage(cellarId, pages[3]);
+  const a4 = usePage(cellarId, pages[4]);
+  return useMemo(
+    (): MatchesState => combine(cellarId, pages.length, [a0, a1, a2, a3, a4]),
+    [cellarId, pages.length, a0, a1, a2, a3, a4],
+  );
+}
+
+function combine(
+  cellarId: string | null,
+  pageCount: number,
+  answers: readonly PageAnswer[],
+): MatchesState {
+  if (pageCount === 0 || cellarId === null) return { state: "idle" };
+  const failed = answers.find((answer) => answer.state === "error");
+  if (failed?.state === "error") return failed;
+  if (answers.some((answer) => answer.state === "waiting"))
+    return { state: "waiting" };
+  const matches = new Map<number, RowMatch>();
+  for (const answer of answers) {
+    if (answer.state !== "done") continue;
+    for (const match of answer.matches) matches.set(match.rowIndex, match);
+  }
+  return { state: "done", matches };
+}
+
+/** `runImport`'s sender over urql's `useMutation`. */
+export function useImportSender(): ImportSend {
+  const [, importItems] = useMutation(ImportCellarItemsMutation);
+  return async ({ input }) => {
+    const { data, error } = await importItems({
+      input: {
+        cellarId: input.cellarId,
+        importId: input.importId,
+        rows: input.rows.map((row) => ({
+          rowIndex: row.rowIndex,
+          itemId: row.itemId,
+          itemType: row.itemType,
+          name: row.name,
+          vintage: row.vintage ?? undefined,
+          quantity: row.quantity,
+        })),
+      },
+    });
+    if (error !== undefined) return transportFailure(error);
+    const result = unwrapResult(
+      data?.importCellarItems,
+      "ImportCellarItemsPayload",
+    );
+    if (!result.ok) return { ok: false, message: result.error.message };
+    return {
+      ok: true,
+      added: result.data.added,
+      toFinish: result.data.toFinish,
+      cellarItemIds: result.data.rows.edges.flatMap(({ node }) =>
+        node.cellarItemId == null ? [] : [node.cellarItemId],
+      ),
+    };
+  };
+}
+
+const transportFailure = (_error: CombinedError) =>
+  ({ ok: false, message: "The import didn’t go through. Try again." }) as const;

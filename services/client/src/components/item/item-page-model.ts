@@ -12,7 +12,7 @@
  * match percentage, no estimate, and a missing number is said in words.
  */
 
-import { bottleState } from "@/components/cellar/bottle-state";
+import { bottleBlock, bottleState } from "@/components/cellar/bottle-state";
 import { cellarNoun } from "@/components/cellar/list/model";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
@@ -346,6 +346,41 @@ export const defaultLogBottle = (
   );
   return open.length === 1 ? (open[0] ?? null) : null;
 };
+
+/**
+ * The bottle the menu's Delete takes when the URL names none of yours: the
+ * bottle block's lead, your next-up bottle here (H5-46, H5-143). The page
+ * and the desktop pane both hand it to `ItemMenu` (H5-179).
+ */
+export const menuNextUp = (
+  type: ApiItemType,
+  bottles: readonly YourBottle[],
+): {
+  id: string;
+  cellarId: string;
+  isOwner: true;
+  openAt: string | null;
+  emptyAt: string | null;
+  percentageRemaining: number;
+  createdAt: string | null;
+} | null => {
+  const lead = bottleBlock(type, bottles).lead;
+  if (lead === null) return null;
+  return {
+    id: lead.id,
+    cellarId: lead.cellarId,
+    isOwner: true,
+    openAt: lead.openAt,
+    emptyAt: lead.emptyAt,
+    percentageRemaining: lead.percentageRemaining,
+    createdAt:
+      bottles.find((bottle) => bottle.id === lead.id)?.createdAt ?? null,
+  };
+};
+
+/** What you hold: the bottles still in a cellar, not the finished rows. */
+export const heldCount = (bottles: readonly YourBottle[]): number =>
+  bottles.filter((bottle) => bottle.emptyAt === null).length;
 
 /* -------------------------------------------------------------------------- */
 /* Recipes                                                                     */
