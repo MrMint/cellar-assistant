@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import {
+  CellarItemRowFragment,
   EmptyCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
@@ -334,15 +335,26 @@ export async function finishBottles(
     bottles,
   }: { cellarId: string; canEdit: boolean; bottles: readonly BulkTile[] },
 ): Promise<BulkResult> {
-  const ids = bottles.map((b) => b.key);
+  // F-69: every bottle a ×N tile stands for, as Move moves them all.
+  const ids = bottles.flatMap((b) => b.bottleIds ?? [b.key]);
   const refusal = guard(canEdit, ids);
   if (refusal !== null) return refusal;
+  // F-67: a sealed bottle is stamped opened as it is finished (the server
+  // sets `openAt` to the same instant as `emptyAt`), so Undo clears that
+  // `openAt` again; the server restores the level it was finished at.
+  const sealed = new Set<string>();
   const { moved, failed } = await loop(ids, async (id) => {
     const response = await deps.empty({ cellarId, cellarItemId: id });
-    return (
-      response.error === undefined &&
-      unwrapResult(response.data?.emptyCellarItem, "CellarItem").ok
+    const result = unwrapResult(response.data?.emptyCellarItem, "CellarItem");
+    if (response.error !== undefined || !result.ok) return false;
+    const { openAt, emptyAt } = readFragment(
+      CellarItemRowFragment,
+      result.data,
     );
+    if (openAt !== undefined && openAt !== null && openAt === emptyAt) {
+      sealed.add(id);
+    }
+    return true;
   });
   return {
     ok: true,
@@ -353,7 +365,9 @@ export async function finishBottles(
         const response = await deps.update({
           cellarId,
           cellarItemId: id,
-          input: { emptyAt: null },
+          input: sealed.has(id)
+            ? { emptyAt: null, openAt: null }
+            : { emptyAt: null },
         });
         return (
           response.error === undefined &&

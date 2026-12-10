@@ -153,7 +153,7 @@ describe("moveBottles", () => {
 });
 
 describe("finishBottles", () => {
-  test("finishes one bottle per tile, and Undo puts them back", async () => {
+  test("F-69: finishes every bottle of a ×N tile, as Move moves them all", async () => {
     const sent: Sent[] = [];
     const result = await finishBottles(
       { empty: okEmpty(sent), update: okUpdate(sent) },
@@ -164,18 +164,61 @@ describe("finishBottles", () => {
       sent.map((s) => [s.cellarItemId, s.input]),
       [
         ["a1", "empty"],
+        ["a2", "empty"],
         ["b1", "empty"],
       ],
     );
+  });
+
+  test("F-67: Undo puts a sealed bottle back sealed, an open one open", async () => {
+    const sent: Sent[] = [];
+    const at = "2026-12-10T10:00:00.000Z";
+    // The server stamps a sealed bottle's openAt with the same instant as its
+    // emptyAt; an open bottle keeps the openAt it had.
+    const opened: Record<string, string> = { a2: "2026-11-01T09:00:00.000Z" };
+    const empty = (async (vars: Sent) => {
+      sent.push({ ...vars, input: "empty" });
+      return {
+        data: {
+          emptyCellarItem: {
+            __typename: "CellarItem",
+            id: vars.cellarItemId,
+            emptyAt: at,
+            openAt: opened[vars.cellarItemId] ?? at,
+          },
+        },
+      };
+    }) as unknown as Parameters<typeof finishBottles>[0]["empty"];
+    const result = await finishBottles(
+      { empty, update: okUpdate(sent) },
+      { cellarId: "home", canEdit: true, bottles: tiles },
+    );
+    assert.equal(result.ok, true);
     if (!result.ok) return;
     sent.length = 0;
     await result.undo();
     assert.deepEqual(
       sent.map((s) => [s.cellarId, s.cellarItemId, s.input]),
       [
-        ["home", "a1", { emptyAt: null }],
-        ["home", "b1", { emptyAt: null }],
+        ["home", "a1", { emptyAt: null, openAt: null }],
+        ["home", "a2", { emptyAt: null }],
+        ["home", "b1", { emptyAt: null, openAt: null }],
       ],
+    );
+  });
+
+  test("Undo after a response without dates leaves openAt alone", async () => {
+    const sent: Sent[] = [];
+    const result = await finishBottles(
+      { empty: okEmpty(sent), update: okUpdate(sent) },
+      { cellarId: "home", canEdit: true, bottles: [{ key: "b1", name: "B" }] },
+    );
+    if (!result.ok) return assert.fail("refused");
+    sent.length = 0;
+    await result.undo();
+    assert.deepEqual(
+      sent.map((s) => s.input),
+      [{ emptyAt: null }],
     );
   });
 
