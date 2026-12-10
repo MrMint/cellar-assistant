@@ -124,7 +124,7 @@ export default async function TierListPage({
     page.edges.map((edge) => edge.node),
   );
 
-  const { data, insightsData } = tierListDataFrom(
+  const { data, insightsData, updatedAt } = tierListDataFrom(
     tierList,
     nodes,
     viewerId,
@@ -139,6 +139,7 @@ export default async function TierListPage({
       data={data}
       insightsData={insightsData}
       cappedTotal={cappedTotal}
+      updatedAt={updatedAt}
     />
   );
 }

@@ -14,6 +14,7 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { categoryWords, metersBetween } from "@/components/map/core/map-places";
 import type { UserLocation } from "@/components/map/types";
+import { formatDistanceIn, type Units } from "@/components/user/units";
 import type { ActorErrorReason } from "@/lib/api/errors";
 import { formatItemVintage } from "@/utilities";
 import {
@@ -31,6 +32,7 @@ import type { InsightsStatus } from "./insights/insights-view";
 import type {
   EntryFacets,
   TierListAIInsights,
+  TierListAlsoOnList,
   TierListData,
   TierListInsightsData,
   TierListInsightsItem,
@@ -44,6 +46,12 @@ export type TierListItemNode = {
   tierListId?: string | null;
   /** When it joined the list (H5-104, Added by month). */
   createdAt?: string | null;
+  /** F-156: the owner's note on the entry, for compare's "Your note". */
+  notes?: string | null;
+  /** F-156: the owner's other lists holding it, for compare's "Also on". */
+  alsoOn?: {
+    edges: { node: TierListAlsoOnList }[];
+  } | null;
   band: number;
   position: number;
   entryType: string;
@@ -111,6 +119,8 @@ export type TierListCoreNode = {
   listType: string;
   aiInsights: unknown;
   contentUpdatedAt: string | null;
+  /** F-138: when the list itself last changed (name, privacy, description). */
+  updatedAt?: string | null;
   /** N07; optional so a fixture written before it still adapts. */
   insightsStatus?: InsightsStatus | null;
   insightsFailureReason?: ActorErrorReason | null;
@@ -265,7 +275,11 @@ function itemFacets(
 export function itemDisplayFromNode(
   node: TierListItemNode,
   viewerIsOwner = true,
-): TierListItemDisplay & { addedAt: string | null } {
+): TierListItemDisplay & {
+  addedAt: string | null;
+  notes: string | null;
+  alsoOn: TierListAlsoOnList[];
+} {
   let name = "Unknown item";
   let subtitle = "";
   let ownerScore: number | null = null;
@@ -327,6 +341,9 @@ export function itemDisplayFromNode(
     // H5-104: when the entry joined the list, for Insights' Added by month
     // (`insights-facts.ts` reads it off the row).
     addedAt: node.createdAt ?? null,
+    // F-156: compare's "Your note" and "Also on" rows.
+    notes: node.notes ?? null,
+    alsoOn: node.alsoOn?.edges.map((edge) => edge.node) ?? [],
   };
 }
 
@@ -392,7 +409,12 @@ export function tierListDataFrom(
   nodes: readonly TierListItemNode[],
   viewerId: string | null,
   history: TierListHistoryView | null = null,
-): { data: TierListData; insightsData: TierListInsightsData } {
+): {
+  data: TierListData;
+  insightsData: TierListInsightsData;
+  /** F-138: `TierList.updatedAt`, for the meta line's "Updated". */
+  updatedAt: string | null;
+} {
   const isOwner = viewerId !== null && core.createdById === viewerId;
   const items = nodes.map((node) => itemDisplayFromNode(node, isOwner));
   return {
@@ -417,6 +439,7 @@ export function tierListDataFrom(
       retryAt: core.insightsRetryAt ?? null,
       showPlaceStats: core.listType === "place",
     },
+    updatedAt: core.updatedAt ?? null,
   };
 }
 
@@ -698,8 +721,15 @@ export type ListFilter = {
 
 export const NO_FILTER: ListFilter = { near: null, picked: {} };
 
-export const nearLabel = (radius: NearRadius): string =>
-  `Within ${radius / 1000} km`;
+/**
+ * F-158: the radius in the device's units (Settings, FR-1). Kilometres keep
+ * the board's round "Within 2 km"; miles go through `formatDistanceIn`, the
+ * one formatter every screen's distance shares.
+ */
+export const nearLabel = (radius: NearRadius, units: Units = "km"): string =>
+  units === "km"
+    ? `Within ${radius / 1000} km`
+    : `Within ${formatDistanceIn(radius, units)}`;
 
 /** The entry's value in a group, or null when it has none there. */
 export function facetValueOf(
@@ -806,6 +836,7 @@ export function toggleFacet(
 /** The strip's chips, in the sheet's order: Near me first, then each group. */
 export function filterChips(
   filter: ListFilter,
+  units: Units = "km",
 ): { key: FacetKey | "near"; value: string; label: string }[] {
   const chips: { key: FacetKey | "near"; value: string; label: string }[] =
     filter.near === null
@@ -814,7 +845,7 @@ export function filterChips(
           {
             key: "near",
             value: String(filter.near),
-            label: nearLabel(filter.near),
+            label: nearLabel(filter.near, units),
           },
         ];
   for (const [key, values] of Object.entries(filter.picked) as [
