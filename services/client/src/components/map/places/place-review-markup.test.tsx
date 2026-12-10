@@ -546,4 +546,3 @@ describe("the place page's parts (J-36)", () => {
     assert.match(html, /<ul[^>]*aria-label="Draft"/);
   });
 });
-

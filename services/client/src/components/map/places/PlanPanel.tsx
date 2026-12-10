@@ -10,8 +10,8 @@ import {
   Ranked,
   Share,
 } from "@/components/app/icons";
-import { notify } from "@/components/app/notify";
 import { Link } from "@/components/app/Link";
+import { notify } from "@/components/app/notify";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";

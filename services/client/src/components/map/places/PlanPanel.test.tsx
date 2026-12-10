@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { undoPlanList } from "./plan";
 import { PlanSaveButton } from "./PlanPanel";
+import { undoPlanList } from "./plan";
 
 describe("Save as list, once saved (F-121)", () => {
   it("offers Save as list before saving", () => {
