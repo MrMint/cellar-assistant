@@ -20,6 +20,7 @@ mock.module("next/navigation", () => ({
 
 const { AddPlaceSheet } = await import("./AddPlaceSheet");
 const { mapPaddingFor, repinAddress } = await import("./add-place-sheet");
+const { AddPlaceMapStrip } = await import("./AddPlaceMapStrip");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -43,7 +44,24 @@ const sheet = (desktop: boolean) =>
   );
 
 describe("the Add a place sheet (FS-1)", () => {
-  for (const desktop of [false, true]) {
+  test("from md it is the dialog (DSB-40), not the sheet at the map's edge", () => {
+    // Radix portals the dialog, so the server markup holds no sheet at all.
+    assert.doesNotMatch(sheet(true), /data-slot="add-place-sheet"/);
+  });
+
+  test("the dialog's strip: its own map, the pin, and what to do", () => {
+    const html = render(
+      <AddPlaceMapStrip
+        start={{ latitude: 43.07, longitude: -89.4 }}
+        onMove={() => {}}
+      />,
+    );
+    assert.match(html, /data-slot="add-place-strip"/);
+    assert.match(html, /data-slot="center-pin"/);
+    assert.match(html, /Drag the map to move the pin/);
+  });
+
+  for (const desktop of [false]) {
     test(`${desktop ? "from md" : "at 390"}: the board's sheet, top to bottom`, () => {
       const html = sheet(desktop);
       assert.match(html, /data-slot="add-place-sheet"/);

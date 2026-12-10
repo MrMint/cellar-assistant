@@ -253,9 +253,26 @@ export type PinImage =
        */
       count: number | null;
     }
-  | { kind: "want" };
+  | { kind: "want" }
+  | {
+      /**
+       * A place's mark lit (Map-desktop `pin-hover`, `plan-select`): the
+       * same mark in an ink ring, drawn a size up by the lit layer.
+       */
+      kind: "lit";
+      mark: MarkImage;
+    };
+
+/** The marks a place draws (not a cluster or a badge). */
+export type MarkImage = Extract<
+  PinImage,
+  { kind: "place" } | { kind: "rank" } | { kind: "photo" }
+>;
 
 export const PIN_IMAGE_PREFIX = "ca-";
+
+/** A lit mark's name: the mark's own, behind this. */
+export const LIT_PREFIX = `${PIN_IMAGE_PREFIX}lit~`;
 
 const asBand = (value: string | undefined): Band | null => {
   const n = Number(value);
@@ -272,6 +289,13 @@ const asRank = (value: string | undefined): number | null => {
 
 /** A sprite name → what to draw, or null when the name is not ours. */
 export function parsePinImage(name: string): PinImage | null {
+  if (name.startsWith(LIT_PREFIX)) {
+    const mark = parsePinImage(name.slice(LIT_PREFIX.length));
+    return mark &&
+      (mark.kind === "place" || mark.kind === "rank" || mark.kind === "photo")
+      ? { kind: "lit", mark }
+      : null;
+  }
   if (!name.startsWith(PIN_IMAGE_PREFIX)) return null;
   const [head, ...parts] = name.slice(PIN_IMAGE_PREFIX.length).split(":");
   switch (head) {
@@ -321,7 +345,14 @@ export function pinImageName(image: PinImage): string {
       return `${p}cluster:${image.band ?? 0}:${image.count ?? ""}`;
     case "want":
       return `${p}badge:want`;
+    case "lit":
+      return `${LIT_PREFIX}${pinImageName(image.mark)}`;
   }
+}
+
+/** The lit sprite a `places` feature draws (the lit layer). */
+export function litImageExpression(): ExpressionSpecification {
+  return ["concat", LIT_PREFIX, placeImageExpression()];
 }
 
 /* -------------------------------------------------------------------------- */
