@@ -84,7 +84,11 @@ describe("the new utilities compile under the variants their callers use", () =>
             : id === "tw-animate-css"
               ? join(CLIENT, "node_modules/tw-animate-css/dist/tw-animate.css")
               : require.resolve(id);
-        return { path, base: dirname(path), content: readFileSync(path, "utf8") };
+        return {
+          path,
+          base: dirname(path),
+          content: readFileSync(path, "utf8"),
+        };
       },
       loadModule: async (id: string) => {
         throw new Error(`globals.css loads no JS module (${id})`);

@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-const source = readFileSync(new URL("./LockedProfile.tsx", import.meta.url), "utf8");
+const source = readFileSync(
+  new URL("./LockedProfile.tsx", import.meta.url),
+  "utf8",
+);
 
 describe("LockedProfile's app bar (F-162)", () => {
   test("passes no retired breadcrumbs", () => {

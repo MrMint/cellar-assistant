@@ -37,10 +37,7 @@ describe("the swaps land on the named utilities", () => {
     assert.match(read(FILES.lists), /md:t-section(?!-)/);
     assert.match(read(FILES.listCard), /md:t-section(?!-)/);
     assert.match(read(FILES.cellarCard), /md:t-section(?!-)/);
-    assert.match(
-      read(FILES.indexCard),
-      /CELLARS_SECTION_HEAD =\s*"t-section /,
-    );
+    assert.match(read(FILES.indexCard), /CELLARS_SECTION_HEAD =\s*"t-section /);
   });
 
   test("the 20/24 light titles use t-section-sm", () => {

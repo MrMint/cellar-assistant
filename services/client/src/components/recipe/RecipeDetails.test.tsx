@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-const source = readFileSync(new URL("./RecipeDetails.tsx", import.meta.url), "utf8");
+const source = readFileSync(
+  new URL("./RecipeDetails.tsx", import.meta.url),
+  "utf8",
+);
 
 describe("RecipeDetails' app bar (F-162)", () => {
   test("passes no retired breadcrumbs", () => {
