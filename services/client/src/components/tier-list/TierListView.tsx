@@ -173,6 +173,11 @@ interface TierListViewProps {
   filter?: ListFilter;
   /** Where you are, for Nearest, Near me and the rows' distances. */
   origin?: UserLocation | null;
+  /**
+   * F-236: the place `origin` is, when it is a place picked instead of
+   * where you are ("Pick a place instead"); the footer names it.
+   */
+  originName?: string;
   order?: BoardOrder;
   /** "No … matches" offers this as its one action. */
   onClearSearch?: () => void;
@@ -1290,6 +1295,7 @@ export function TierListView({
   query = "",
   filter = NO_FILTER,
   origin = null,
+  originName,
   order = "rank",
   onClearSearch,
   onClearFilters,
@@ -1959,7 +1965,7 @@ export function TierListView({
       {filtering
         ? `${drawnTotal} of ${items.length} ${noun(items.length)}`
         : `${items.length} ${noun(items.length)}`}
-      {showDistance ? " · distances from you" : ""}
+      {showDistance ? ` · distances from ${originName ?? "you"}` : ""}
     </p>
   );
 

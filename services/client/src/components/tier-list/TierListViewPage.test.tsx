@@ -982,6 +982,28 @@ describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
     }
   });
 
+  test("F-236: after Pick a place instead, the footer names the picked place", async () => {
+    geoPermission = "denied";
+    try {
+      await render(places);
+      await click(button("Near me"));
+      await click(button("Pick a place instead"));
+      const field = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search places"]',
+      );
+      assert.ok(field);
+      await typeInto(field, "hotel");
+      await wait(400);
+      await click(button(/^Hotel Lobby/));
+      await wait(20);
+      const text = document.body.textContent ?? "";
+      assert.match(text, /distances from Hotel Lobby/);
+      assert.doesNotMatch(text, /distances from you/);
+    } finally {
+      geoPermission = "unknown";
+    }
+  });
+
   test("F-221: location off, the quiet button explains how to turn it on", async () => {
     geoPermission = "denied";
     try {

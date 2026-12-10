@@ -767,6 +767,8 @@ export function TierListViewPage({
    */
   const [pickedWhere, setPickedWhere] = useState<WherePicked | null>(null);
   const origin = geo.location ?? pickedWhere;
+  // F-236: the footer's "distances from Hotel Lobby", not "from you".
+  const originName = geo.location ? undefined : pickedWhere?.name;
   const [whereOpen, setWhereOpen] = useState(false);
   const [whereQuery, setWhereQuery] = useState("");
   const [wherePhrase, setWherePhrase] = useState("");
@@ -966,6 +968,7 @@ export function TierListViewPage({
       query={query}
       filter={filter}
       origin={origin}
+      originName={originName}
       order={order}
       onClearSearch={() => setQuery("")}
       onClearFilters={clearFilters}
@@ -1743,6 +1746,7 @@ export function TierListViewPage({
         query={query}
         filter={filter}
         origin={origin}
+        originName={originName}
         order={order}
         onClearSearch={() => setQuery("")}
         onClearFilters={clearFilters}
