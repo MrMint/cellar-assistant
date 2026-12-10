@@ -73,7 +73,7 @@ export function ListInsightsColumn({
             </div>
           </div>
         ) : (
-          <TierListInsightsPanel {...panel} />
+          <TierListInsightsPanel {...panel} layout="column" />
         )}
       </div>
     </aside>
