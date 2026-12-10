@@ -3334,7 +3334,11 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["fill Name = Copper Still", "until Already on the map?"]
+      "setup": [
+        "geolocation 43.0762,-89.3849",
+        "fill Name = Copper Still",
+        "until Already on the map?"
+      ]
     },
     {
       "board": "Map-desktop",

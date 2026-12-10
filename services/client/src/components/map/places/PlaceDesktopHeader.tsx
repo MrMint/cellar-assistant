@@ -2,7 +2,8 @@
 
 import { useRef } from "react";
 import type { AppBarOverflowItem } from "@/components/app/AppBar";
-import { ChevronLeft } from "@/components/app/icons";
+import { IconButton } from "@/components/app/IconButton";
+import { ChevronLeft, ICON_STROKE, More } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { HEADER_CONTROL, ItemMoreButton } from "@/components/item/ItemAppBar";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
@@ -32,9 +33,15 @@ const PLACE_SEARCH = {
 export function PlaceOverflowMenu({
   items,
   label,
+  glyph = false,
 }: {
   items: readonly AppBarOverflowItem[];
   label: string;
+  /**
+   * The map pane's slim head (F-246): the "…" disc, outlined like its
+   * Previous and Next, so the position keeps its room.
+   */
+  glyph?: boolean;
 }) {
   const pending = useRef<(() => void) | null>(null);
   const runPending = () => {
@@ -46,7 +53,13 @@ export function PlaceOverflowMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <ItemMoreButton aria-label={label} />
+        {glyph ? (
+          <IconButton variant="outline" aria-label={label} aria-haspopup="menu">
+            <More aria-hidden strokeWidth={ICON_STROKE} />
+          </IconButton>
+        ) : (
+          <ItemMoreButton aria-label={label} />
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

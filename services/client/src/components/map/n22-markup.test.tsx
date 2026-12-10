@@ -94,3 +94,24 @@ describe("MapErrorBanner (D14 follow-up)", () => {
     assert.doesNotMatch(html, /aria-label="Dismiss"/);
   });
 });
+
+describe("the map's bottom cards beside the place pane (F-247)", () => {
+  test("centre over the map the pane leaves, not under the pane", () => {
+    const html = renderToStaticMarkup(
+      <MapBottomStack paneOpen>
+        <p>card</p>
+      </MapBottomStack>,
+    );
+    // The pane is 440 (w-110): the visible map's centre is half of it right.
+    assert.match(html, /left-\[calc\(50%\+220px\)\]/);
+    assert.match(html, /calc\(100%-472px\)/);
+    assert.doesNotMatch(
+      renderToStaticMarkup(
+        <MapBottomStack>
+          <p>card</p>
+        </MapBottomStack>,
+      ),
+      /220px/,
+    );
+  });
+});

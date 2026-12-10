@@ -540,6 +540,7 @@ export function PlaceDetails({
           <PlaceOverflowMenu
             items={overflow}
             label={placeOverflowLabel(placeData.name)}
+            glyph
           />
         </PaneMore>
         <div data-slot="place-head" className="flex flex-col">

@@ -1005,7 +1005,7 @@ export function MapLibreRenderer({
                 at its corner (desktop/Places 13). F-187: "Loading places"
                 at the map's top while the list is a skeleton. */}
             <MapLoadingChip />
-            <MapBottomStack>
+            <MapBottomStack paneOpen={deskPaneOpen}>
               {errorCard}
               {prePrompt}
             </MapBottomStack>
