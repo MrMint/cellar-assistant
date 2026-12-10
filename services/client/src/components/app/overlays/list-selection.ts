@@ -163,8 +163,16 @@ export function useListSelection<T>({
     const to = stepIndex(index, ids.length, step);
     const id = ids[to];
     if (id === undefined || id === selectedId) return;
+    // F-252: with focus on a row (as F-208 leaves it), focus moves with the
+    // ring, or Space would press the old, focused row. Focus anywhere else
+    // stays where it is.
+    const active = document.activeElement;
+    const onRow =
+      active !== null &&
+      Array.from(rows.current.values()).some((row) => row.contains(active));
     setSelectedId(id);
     reveal(id);
+    if (onRow) rows.current.get(id)?.focus({ preventScroll: true });
     const item = itemById(id);
     if (paneOpen && item !== undefined) latest.current.onOpen?.(item);
   };

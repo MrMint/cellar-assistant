@@ -12,7 +12,11 @@ import {
 } from "@/components/ui/dialog";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { BottomSheet, type BottomSheetProps } from "./BottomSheet";
+import {
+  BottomSheet,
+  type BottomSheetProps,
+  openingFocus,
+} from "./BottomSheet";
 import { IconButton } from "./IconButton";
 import { Close } from "./icons";
 import { useOverlayLayer } from "./overlays/layers";
@@ -44,28 +48,8 @@ export type ResponsiveDialogProps = Pick<
 /** The desktop dialog's one column: as wide as the box, never wider. */
 export const DIALOG_COLUMN_CLASS = "grid-cols-[minmax(0,1fr)]";
 
-const CONTROL =
-  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * Where focus lands when the desktop dialog opens (F-39): the first control
- * in the body, then in the footer, else the dialog itself. Never the title
- * (Add's title is its cellar picker) and never Close. A control a chip group
- * took out of the tab order (`tabindex="-1"`) is skipped: focus lands where
- * Tab would (F-233).
- */
-export function openingFocus(dialog: HTMLElement): HTMLElement {
-  for (const slot of ["dialog-body", "dialog-footer"]) {
-    const controls = dialog
-      .querySelector(`[data-slot="${slot}"]`)
-      ?.querySelectorAll<HTMLElement>(CONTROL);
-    const first = Array.from(controls ?? []).find(
-      (control) => control.getAttribute("tabindex") !== "-1",
-    );
-    if (first) return first;
-  }
-  return dialog;
-}
+// The opening focus is the sheet's too (F-254): one rule, kept beside it.
+export { openingFocus };
 
 /**
  * `holdHeight`: from the first measure on, the dialog's min-height follows
