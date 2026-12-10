@@ -108,8 +108,10 @@ export const readDefaults = async (
       ...(result.error.reason === "AI_UNCONFIGURED"
         ? {}
         : {
+            // FR-4: AI_BILLING is the one quiet "Reading labels is paused".
             extractionError: aiOutcome(result.error, {
               fallback: "fill in the details yourself below",
+              paused: "reading labels",
             }),
           }),
     };
@@ -129,6 +131,8 @@ export const readDefaults = async (
   if (moves && hasRead(onboarding.defaults)) {
     return {
       ...readOf(detected, onboarding, sent),
+      // F-12 (CC-7): the look-alikes travel with this read too.
+      ...candidatesOf(result.data),
       itemType: detected,
     };
   }
@@ -160,19 +164,35 @@ export const readDefaults = async (
           )
         : read.defaults,
     ...(draftCellarId === null ? {} : { draftCellarId }),
-    candidateCount: result.data.candidates?.edges.length ?? 0,
-    ...(() => {
-      const top = result.data.candidates?.edges[0]?.node;
-      return top === undefined
-        ? {}
-        : {
-            topCandidate: { name: top.item.name, confidence: top.confidence },
-          };
-    })(),
+    ...candidatesOf(result.data),
     // A read happened (it named something) and gave no kind (ADD-43).
     ...(sent && detected === null && hasRead(onboarding.defaults)
       ? { unknownKind: true }
       : {}),
+  };
+};
+
+type Candidates = {
+  readonly candidates?: {
+    readonly edges: readonly {
+      readonly node: {
+        readonly confidence: number;
+        readonly item: { readonly name: string };
+      };
+    }[];
+  } | null;
+};
+
+/** The read's look-alikes: how many, and the first (`Which one?`, N14). */
+const candidatesOf = (
+  data: Candidates,
+): Pick<DefaultValuesResult, "candidateCount" | "topCandidate"> => {
+  const top = data.candidates?.edges[0]?.node;
+  return {
+    candidateCount: data.candidates?.edges.length ?? 0,
+    ...(top === undefined
+      ? {}
+      : { topCandidate: { name: top.item.name, confidence: top.confidence } }),
   };
 };
 

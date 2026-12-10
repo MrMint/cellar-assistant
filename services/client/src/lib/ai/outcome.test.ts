@@ -35,6 +35,26 @@ describe("aiOutcome", () => {
     );
   });
 
+  test("AI_BILLING is unavailable like AI_UNCONFIGURED: no retry, never billing words (FR-4)", () => {
+    const plain = aiOutcome(failure({ reason: "AI_BILLING" }), opts);
+    assert.equal(plain.kind, "unavailable");
+    assert.equal(plain.canRetry, false);
+    assert.equal(plain.tone, "neutral");
+    const named = aiOutcome(failure({ reason: "AI_BILLING" }), {
+      ...opts,
+      paused: "reading labels",
+      fallback: "fill in the details yourself",
+    });
+    assert.equal(named.title, "Reading labels is paused");
+    assert.match(named.message, /fill in the details yourself/);
+    for (const outcome of [plain, named]) {
+      assert.doesNotMatch(
+        `${outcome.title} ${outcome.message}`,
+        /bill|credit|money|pay|didn't go through|try again/i,
+      );
+    }
+  });
+
   test("IMAGE_SEARCH_UNAVAILABLE reads the same as any unavailable feature", () => {
     assert.equal(
       aiOutcome(failure({ reason: "IMAGE_SEARCH_UNAVAILABLE" })).kind,
@@ -129,6 +149,7 @@ describe("aiOutcome", () => {
     for (const reason of [
       null,
       "AI_UNCONFIGURED",
+      "AI_BILLING",
       "USER_CAP",
       "SERVICE_BUDGET",
       "NOTHING_READ",
