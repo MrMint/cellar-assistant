@@ -310,6 +310,45 @@ describe.skipIf(skip)("ItemOnboardingActor — X19 corrections", () => {
     });
   });
 
+  it("F-6: suggestNewItem takes a To finish draft's onboarding id — the owner's, as its own kind", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const onboardingId = randomUUID();
+      await db.execute(sql`
+        insert into public.item_onboardings
+          (id, user_id, item_type, status, source, display_name)
+        values (${onboardingId}::uuid, ${owner}::uuid, 'BEER', 'NEEDS_DETAILS',
+                'import', 'Fresh Porter')
+      `);
+      const seen: ItemSuggestionsRequest[] = [];
+      const draft = await activate(
+        actorFor(db, onboardingId, reading([]), suggesting(seen)),
+      );
+
+      const result = await draft.suggestNewItem(userCtx(owner, "f6"), {
+        itemType: "BEER",
+        name: "Fresh Porter",
+      });
+      expect(result.abstained).toBe(false);
+      expect(seen[0]).toMatchObject({ itemType: "BEER", name: "Fresh Porter" });
+      await expect(
+        draft.suggestNewItem(userCtx(owner, "f6"), {
+          itemType: "WINE",
+          name: "Fresh Porter",
+        }),
+      ).rejects.toThrow(ValidationError);
+      await expect(
+        draft.suggestNewItem(userCtx(stranger, "f6"), {
+          itemType: "BEER",
+          name: "Fresh Porter",
+        }),
+      ).rejects.toThrow(NotFoundError);
+      expect(seen).toHaveLength(1);
+      expect((await statusOf(db, onboardingId))?.status).toBe("NEEDS_DETAILS");
+    });
+  });
+
   it("openDraft (X07) opens a START row with no model call, idempotently, and confirm creates from it", async () => {
     await withTestDb(async (db) => {
       const viewer = await seedUser(db);
