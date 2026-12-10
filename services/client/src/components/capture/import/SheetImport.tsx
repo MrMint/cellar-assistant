@@ -2,7 +2,7 @@
 
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { DropZone } from "@/components/app/DropZone";
-import { Check, ChevronDown, ListView } from "@/components/app/icons";
+import { Check, ChevronDown, Document, ListView } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,13 +57,14 @@ export function SheetImport({
   cellars,
   cellarId,
   onCellarChange,
-  onNewFile,
+  onNewImport,
   renderFooter,
 }: {
   cellars: readonly AddableCellar[];
   cellarId: string | null;
   onCellarChange: (cellarId: string) => void;
-  onNewFile: () => void;
+  /** A new file or column map: a new import (F-28). */
+  onNewImport: () => void;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
 }) {
   const chooser = useRef<HTMLInputElement | null>(null);
@@ -93,7 +94,7 @@ export function SheetImport({
       return;
     }
     setProblem(null);
-    onNewFile();
+    onNewImport();
     setLoaded({ fileName: file.name, sheet: outcome.sheet });
     setMap(guessMap(outcome.sheet.headers));
   };
@@ -186,7 +187,7 @@ export function SheetImport({
       <div className="flex min-h-0 flex-col gap-3 px-6 pt-4 pb-5">
         {picker}
         <div className="flex items-center gap-3 rounded-lg bg-raised py-2.5 pr-2 pl-3.5">
-          <ListView aria-hidden className="size-6 shrink-0 text-ink-2" />
+          <Document aria-hidden className="size-6 shrink-0 text-ink-2" />
           <span className="flex min-w-0 grow flex-col">
             <span className="t-head line-clamp-1 text-ink">
               {loaded.fileName}
@@ -246,9 +247,12 @@ export function SheetImport({
                       column={column}
                       header={loaded.sheet.headers[column] ?? ""}
                       field={field}
-                      onPick={(next) =>
-                        setMap((current) => assignField(current, column, next))
-                      }
+                      onPick={(next) => {
+                        if (next === field) return;
+                        // F-28: a new reading of the file is a new import.
+                        onNewImport();
+                        setMap((current) => assignField(current, column, next));
+                      }}
                     />
                   </th>
                 ))}
@@ -344,7 +348,7 @@ function ColumnMenu({
           type="button"
           aria-label={`Column ${column + 1}, ${header}, is ${FIELD_WORDS[field]}`}
           className={cn(
-            "t-head flex h-10 w-full items-center justify-between gap-1 rounded-md border border-edge-2 pr-2 pl-2.5 font-semibold text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-ink data-[state=open]:ring-1 data-[state=open]:ring-ink data-[state=open]:ring-inset",
+            "t-head flex h-11 w-full items-center justify-between gap-1 rounded-md border border-edge-2 pr-2 pl-2.5 font-semibold text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-ink data-[state=open]:ring-1 data-[state=open]:ring-ink data-[state=open]:ring-inset",
             field === "skip" && "font-normal text-ink-2",
           )}
         >
