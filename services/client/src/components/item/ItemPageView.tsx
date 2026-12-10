@@ -3,7 +3,7 @@ import { LabelPlate } from "@/components/app/LabelPlate";
 import { Page } from "@/components/app/Page";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { ItemCocktails } from "@/components/bar/ItemCocktails";
-import { blockNoun, bottleBlock } from "@/components/cellar/bottle-state";
+import { blockNoun } from "@/components/cellar/bottle-state";
 import { YourLog } from "@/components/drink-log/YourLog";
 import { AddReview } from "@/components/review/AddReview";
 import type { ItemCellar, ItemView } from "./adapter";
@@ -20,8 +20,10 @@ import { type ItemTierListEntry, ItemTierLists } from "./ItemTierLists";
 import {
   cookingRecipes,
   defaultLogBottle,
+  heldCount,
   heroMetaLine,
   makerLink,
+  menuNextUp,
   tasteCells,
   type YourBottle,
 } from "./item-page-model";
@@ -145,25 +147,10 @@ export function ItemPageView({
     ? [selected, ...bottles.filter((bottle) => bottle.id !== selected.id)]
     : bottles;
   const logBottle = defaultLogBottle(shownBottles, owned ? selected.id : null);
-  // What you hold: the bottles still in a cellar, not the finished rows.
-  const held = bottles.filter((bottle) => bottle.emptyAt === null).length;
+  const held = heldCount(bottles);
   // The menu's Delete with no bottle of yours on the URL: the block's lead,
   // the next-up bottle (H5-46, H5-143).
-  const lead = owned ? null : bottleBlock(item.type, shownBottles).lead;
-  const nextUp =
-    lead === null
-      ? null
-      : {
-          id: lead.id,
-          cellarId: lead.cellarId,
-          isOwner: true,
-          openAt: lead.openAt,
-          emptyAt: lead.emptyAt,
-          percentageRemaining: lead.percentageRemaining,
-          createdAt:
-            shownBottles.find((bottle) => bottle.id === lead.id)?.createdAt ??
-            null,
-        };
+  const nextUp = owned ? null : menuNextUp(item.type, shownBottles);
 
   const photoUrl = selected?.displayImage?.url ?? item.image?.url ?? null;
   const photoPlaceholder =

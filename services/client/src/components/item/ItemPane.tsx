@@ -6,10 +6,12 @@ import { IconButton } from "@/components/app/IconButton";
 import { More } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
+import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemPageHref } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView } from "./ItemPageView";
+import { heldCount, menuNextUp } from "./item-page-model";
 import { ItemMenu } from "./parts/ItemMenu";
 import { type ItemPageData, loadItemPageData } from "./parts/load-item-page";
 import { PaneRefreshProvider, paneQuery } from "./parts/pane-refresh";
@@ -203,8 +205,10 @@ export function ItemPaneMenu({
             editHref={data.editHref}
             cellarId={cellarId}
             addableCellars={data.addableCellars}
-            held={data.bottles.length}
+            held={heldCount(data.bottles)}
             selected={null}
+            nextUp={menuNextUp(data.item.type, data.bottles)}
+            noun={blockNoun(data.item.type).one}
             myReview={data.item.myReview}
           />
         </PaneRefreshProvider>
