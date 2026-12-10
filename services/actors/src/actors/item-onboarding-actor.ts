@@ -117,6 +117,7 @@ import {
   ITEM_TYPE_SPECS,
   ITEM_TYPES,
   ItemOnboardingActorDescriptor,
+  isActorError,
   isItemType,
   isOnboardingStatus,
   isVintageAnswer,
@@ -135,8 +136,16 @@ import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
+import type {
+  DecisionAnswer,
+  DecisionQuestion,
+  MeteredDecider,
+} from "../lib/ai/decider-types.ts";
+import { GEMINI_IMAGE_MIMES, requireImageMime } from "../lib/ai/image-mime.ts";
+import { daprImageLoader, type ImageLoader } from "../lib/ai/images.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
+import { getDuplicateDecider } from "../lib/decisions.ts";
 import { derivedUuid } from "../lib/derived-uuid.ts";
 import {
   daprVerifyFile,
@@ -380,6 +389,34 @@ type LookAlikeRow = {
   readonly score: number;
   /** The item's vintage column as text (`2015-01-01`, `2015`), or `null`. */
   readonly vintage?: string | null;
+  /** The item's primary brand's name, or `null` (the duplicate check's text). */
+  readonly brand?: string | null;
+  /** The kind's style columns joined (`STYLE_SQL`), or `null`. */
+  readonly style?: string | null;
+};
+
+/**
+ * Each kind's style columns, as one text for the duplicate check: what tells
+ * two items of the same house apart besides the name and vintage. No item
+ * table has a size column, so no size is sent.
+ */
+const STYLE_SQL: Readonly<Record<ItemType, ReturnType<typeof sql>>> = {
+  WINE: sql`nullif(concat_ws(', ', t.variety::text, t.style::text), '')`,
+  BEER: sql`t.style::text`,
+  SPIRIT: sql`nullif(concat_ws(', ', t.type::text, t.style::text), '')`,
+  SAKE: sql`nullif(concat_ws(', ', t.type::text, t.category::text), '')`,
+  COFFEE: sql`nullif(concat_ws(', ', t.roast_level::text, t.process::text), '')`,
+  TEA: sql`nullif(concat_ws(', ', t.category::text, t.form::text), '')`,
+};
+
+/** `item_brands`' column naming each kind's item. */
+const ITEM_BRAND_COLUMN: Readonly<Record<ItemType, ReturnType<typeof sql>>> = {
+  WINE: sql`ib.wine_id`,
+  BEER: sql`ib.beer_id`,
+  SPIRIT: sql`ib.spirit_id`,
+  COFFEE: sql`ib.coffee_id`,
+  SAKE: sql`ib.sake_id`,
+  TEA: sql`ib.tea_id`,
 };
 
 /**
@@ -485,9 +522,11 @@ const lookAlikes = async (
   read: Record<string, unknown>,
   readName: string,
   types: readonly ItemType[],
-): Promise<OnboardingCandidateDto[]> => {
+): Promise<FoundCandidates> => {
   const name = readName.trim();
-  if (name.length === 0 || types.length === 0) return [];
+  if (name.length === 0 || types.length === 0) {
+    return { candidates: [], details: new Map() };
+  }
   await tx.execute(sql`
     select set_config('pg_trgm.strict_word_similarity_threshold',
                       ${String(CANDIDATE_WORD_THRESHOLD)}, true)
@@ -497,6 +536,10 @@ const lookAlikes = async (
       (type) => sql`
         select ${type}::text as item_type, t.id::text as item_id, t.name as name,
                ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
+               (select b.name from item_brands ib join brands b on b.id = ib.brand_id
+                where ${ITEM_BRAND_COLUMN[type]} = t.id
+                order by ib.is_primary desc, b.name asc limit 1) as brand,
+               ${STYLE_SQL[type]} as style,
                ((strict_word_similarity(${name}, t.name)
                  + similarity(${name}, t.name)) / 2)::float8 as score
         from ${ITEM_TABLES[type]} t
@@ -505,50 +548,172 @@ const lookAlikes = async (
     sql` union all `,
   );
   const { rows } = await tx.execute<LookAlikeRow>(sql`
-    select item_type, item_id, name, vintage, score from (${arms}) look_alikes
+    select item_type, item_id, name, vintage, brand, style, score
+    from (${arms}) look_alikes
     order by score desc, name asc, item_id asc
     limit ${ONBOARDING_CANDIDATES_MAX * 8}
   `);
-  return pickCandidates(
-    name,
-    rows.filter(
-      (row) =>
-        isItemType(row.item_type) &&
-        sameVintage(row.item_type, read, row.vintage),
-    ),
+  const kept = rows.filter(
+    (row) =>
+      isItemType(row.item_type) &&
+      sameVintage(row.item_type, read, row.vintage),
   );
+  return {
+    candidates: pickCandidates(name, kept),
+    details: new Map(kept.map((row) => [row.item_id, row])),
+  };
+};
+
+/** A lookup's candidates, best first, and each one's row for the duplicate check. */
+type FoundCandidates = {
+  readonly candidates: readonly OnboardingCandidateDto[];
+  readonly details: ReadonlyMap<string, LookAlikeRow>;
 };
 
 /**
- * A read's `defaults` with its look-alikes stored under
- * {@link CATALOG_CANDIDATES_KEY}. Searched in the kind the read named, or
- * the kind the session was started as when the seam did not say; a read that
- * named no kind is searched in all six. A read with no name stores no
- * lookup at all.
+ * A read's look-alikes. Searched in the kind the read named, or the kind the
+ * session was started as when the seam did not say; a read that named no
+ * kind is searched in all six. `null` for a read with no name: no lookup at
+ * all. Runs in its own transaction (the threshold is transaction-local), so
+ * the duplicate check after it holds none open.
  */
-const withCandidates = async (
+const findCandidates = async (
   tx: DbOrTx,
   defaults: Record<string, unknown>,
   detected: ItemType | null | undefined,
   sessionType: ItemType,
-): Promise<Record<string, unknown>> => {
+): Promise<FoundCandidates | null> => {
   const name = defaults.name;
-  if (typeof name !== "string" || name.trim().length === 0) return defaults;
+  if (typeof name !== "string" || name.trim().length === 0) return null;
   const types =
     detected === undefined
       ? [sessionType]
       : detected === null
         ? ITEM_TYPES
         : [detected];
-  const candidates = await lookAlikes(tx, defaults, name, types);
-  return {
-    ...defaults,
-    [CATALOG_CANDIDATES_KEY]: candidates.map((candidate) => ({
-      type: candidate.item.type,
-      id: candidate.item.id,
-      confidence: candidate.confidence,
-    })),
+  return lookAlikes(tx, defaults, name, types);
+};
+
+/** A read's `defaults` with `candidates` stored under {@link CATALOG_CANDIDATES_KEY}. */
+const withCandidates = (
+  defaults: Record<string, unknown>,
+  candidates: readonly OnboardingCandidateDto[],
+): Record<string, unknown> => ({
+  ...defaults,
+  [CATALOG_CANDIDATES_KEY]: candidates.map((candidate) => ({
+    type: candidate.item.type,
+    id: candidate.item.id,
+    confidence: candidate.confidence,
+  })),
+});
+
+/* -------------------------------------------------------------------------- */
+/* The duplicate check (decisions G · dupbe, P8)                               */
+/* -------------------------------------------------------------------------- */
+
+/** At or above this, `NONE` clears the candidates and one candidate is the sure path. */
+export const DUPLICATE_SURE = 0.9;
+
+/** The `choice` option meaning "none of these is the bottle". */
+export const DUPLICATE_NONE = "NONE";
+
+/** The P8 probe's instructions (`eval/models/p8-duplicate.ts`), its none-word renamed. */
+const DUPLICATE_INSTRUCTIONS =
+  "The photo is of a product someone is adding to their catalogue. Which of " +
+  "these existing catalogue items is exactly the product in the photo? The " +
+  "same producer and the same product; when the label shows a vintage or age, " +
+  "the same one. A different vintage, expression or variety of the same " +
+  "producer is not the same product. Answer NONE when no item is.";
+
+const describeCandidate = (
+  candidate: OnboardingCandidateDto,
+  row: LookAlikeRow | undefined,
+): string =>
+  [
+    row?.name ?? candidate.item.id,
+    row?.brand ? `brand ${row.brand}` : null,
+    row?.vintage ? `vintage ${vintageOf(row.vintage) ?? row.vintage}` : null,
+    row?.style ? `style ${row.style}` : null,
+    candidate.item.type.toLowerCase(),
+  ]
+    .filter((part): part is string => part !== null)
+    .join("; ");
+
+/**
+ * The one question: a `choice` over the candidates' item ids plus
+ * {@link DUPLICATE_NONE}, each option the candidate as text.
+ */
+export const duplicateQuestions = (
+  found: FoundCandidates,
+): Readonly<Record<string, DecisionQuestion>> => ({
+  same: {
+    type: "choice",
+    instructions: DUPLICATE_INSTRUCTIONS,
+    options: {
+      ...Object.fromEntries(
+        found.candidates.map((candidate) => [
+          candidate.item.id,
+          describeCandidate(candidate, found.details.get(candidate.item.id)),
+        ]),
+      ),
+      [DUPLICATE_NONE]: "None of these items is the product in the photo.",
+    },
+  },
+});
+
+/** The read's own fields as text: what the label said, beside the photo. */
+export const readAsText = (
+  defaults: Record<string, unknown>,
+  brandName: string | null | undefined,
+): string => {
+  const lines = Object.entries(defaults)
+    .filter(
+      ([key, value]) =>
+        key !== "fieldConfidence" &&
+        key !== CATALOG_CANDIDATES_KEY &&
+        key !== CHOSEN_ITEM_TYPE_KEY &&
+        (typeof value === "string" || typeof value === "number") &&
+        String(value).trim() !== "",
+    )
+    .map(([key, value]) => `${key}: ${String(value)}`);
+  if (typeof brandName === "string" && brandName.trim() !== "") {
+    lines.push(`brand: ${brandName}`);
+  }
+  return `What the label was read as:\n${lines.join("\n")}`;
+};
+
+/**
+ * The decider's answer applied to the name-closeness candidates. Each
+ * candidate's confidence becomes its probability of being the same item, and
+ * they are ordered by it. `NONE` at p >= {@link DUPLICATE_SURE} clears them;
+ * one candidate at p >= {@link DUPLICATE_SURE} is the sure path (RA-2's
+ * one-entry state) — an offer, "Is this X?", never a merge (L6). An answer
+ * that is not a choice leaves the candidates as they were.
+ */
+export const rerankCandidates = (
+  candidates: readonly OnboardingCandidateDto[],
+  answer: DecisionAnswer | undefined,
+): OnboardingCandidateDto[] => {
+  if (answer?.type !== "choice") return [...candidates];
+  const p = (id: string): number => {
+    const value = answer.probabilities[id];
+    return typeof value === "number" && Number.isFinite(value)
+      ? Math.min(1, Math.max(0, value))
+      : 0;
   };
+  if (p(DUPLICATE_NONE) >= DUPLICATE_SURE) return [];
+  const ranked = candidates
+    .map((candidate, index) => ({
+      candidate: { ...candidate, confidence: p(candidate.item.id) },
+      index,
+    }))
+    .sort(
+      (a, b) =>
+        b.candidate.confidence - a.candidate.confidence || a.index - b.index,
+    )
+    .map(({ candidate }) => candidate);
+  const sure = ranked.filter((c) => c.confidence >= DUPLICATE_SURE);
+  return sure.length === 1 ? sure : ranked;
 };
 
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
@@ -596,6 +761,8 @@ export class ItemOnboardingActor
   readonly #verifyFile: VerifyFile;
   readonly #suggestionsProvider: ItemSuggestionsProvider;
   readonly #signImage: ImageSigner;
+  readonly #duplicateDecider: () => MeteredDecider;
+  readonly #loadImages: ImageLoader;
 
   constructor(
     daprClient: DaprClient,
@@ -609,6 +776,10 @@ export class ItemOnboardingActor
     suggestionsProvider: ItemSuggestionsProvider = itemSuggestionsProvider(),
     // H-133: after it, for the same reason.
     signImage: ImageSigner = signImageInProcess,
+    // dupbe: after it, for the same reason. A getter, so the decider
+    // `installAI` sets after construction is the one asked.
+    duplicateDecider: () => MeteredDecider = getDuplicateDecider,
+    loadImages: ImageLoader = daprImageLoader,
   ) {
     super(daprClient, id, db);
     this.#defaultsProvider = defaultsProvider;
@@ -617,6 +788,63 @@ export class ItemOnboardingActor
     this.#verifyFile = verifyFile;
     this.#suggestionsProvider = suggestionsProvider;
     this.#signImage = signImage;
+    this.#duplicateDecider = duplicateDecider;
+    this.#loadImages = loadImages;
+  }
+
+  /**
+   * The duplicate check: one `duplicate_decision` call reranking the
+   * name-closeness candidates ({@link rerankCandidates}). Asked only with
+   * at least one candidate and a front-label photo, the evidence P8 measured.
+   *
+   * L5's one exception: a failure degrades instead of failing the read,
+   * because the candidates are an offer and the read is the operation. An
+   * unconfigured decider (no key) keeps name-closeness silently; any other
+   * failure keeps it with an error log line.
+   */
+  async #rerank(
+    ctx: Ctx,
+    frontLabelImageId: string | null,
+    defaults: Record<string, unknown>,
+    brandName: string | null | undefined,
+    found: FoundCandidates,
+  ): Promise<readonly OnboardingCandidateDto[]> {
+    if (found.candidates.length === 0 || frontLabelImageId === null) {
+      return found.candidates;
+    }
+    try {
+      const [bytes] = await this.#loadImages(ctx, [frontLabelImageId]);
+      if (bytes === undefined) {
+        throw new Error(`no image loaded for file ${frontLabelImageId}`);
+      }
+      const response = await this.#duplicateDecider()(ctx).decide({
+        input: [
+          {
+            kind: "image",
+            bytes,
+            mimeType: requireImageMime(
+              bytes,
+              GEMINI_IMAGE_MIMES,
+              "duplicate check",
+            ),
+            resolution: "medium",
+          },
+          { kind: "text", text: readAsText(defaults, brandName) },
+        ],
+        questions: duplicateQuestions(found),
+      });
+      return rerankCandidates(found.candidates, response.answers.same);
+    } catch (error) {
+      if (isActorError(error) && error.reason === "AI_UNCONFIGURED") {
+        return found.candidates;
+      }
+      console.error(
+        `ItemOnboardingActor(${this.key}): duplicate_decision failed; ` +
+          "keeping the name-closeness candidates",
+        error,
+      );
+      return found.candidates;
+    }
   }
 
   protected async loadAggregate(
@@ -899,14 +1127,30 @@ export class ItemOnboardingActor
       throw error;
     }
 
-    await this.tx(async (tx) => {
-      // MC-whichone (H-44): the catalogue's look-alikes, stored with the read.
-      const defaults = await withCandidates(
+    // MC-whichone (H-44): the catalogue's look-alikes, stored with the read,
+    // reranked by the duplicate check outside any transaction.
+    const found = await this.tx((tx) =>
+      findCandidates(
         tx,
         result.defaults,
         result.detectedItemType,
         input.itemType,
-      );
+      ),
+    );
+    const defaults =
+      found === null
+        ? result.defaults
+        : withCandidates(
+            result.defaults,
+            await this.#rerank(
+              ctx,
+              frontLabelImageId,
+              result.defaults,
+              result.brandName,
+              found,
+            ),
+          );
+    await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
         .set({
@@ -1716,27 +1960,44 @@ export class ItemOnboardingActor
       aggregate.row.status === "MATCHED" ||
       aggregate.row.status === "NEEDS_DETAILS" ||
       aggregate.row.status === "DISCARDED";
-    await this.tx(async (tx) => {
-      // MC-whichone: a lookup already stored (and any answer the owner gave
-      // to it, `[]` for "None of these") survives a re-read; an open session
-      // without one gets one, a closed one is past asking.
-      const stored = storedCandidatesOf(aggregate.row.defaults);
-      const defaults =
-        stored !== null
-          ? {
-              ...result.defaults,
-              [CATALOG_CANDIDATES_KEY]: (
-                aggregate.row.defaults as Record<string, unknown>
-              )[CATALOG_CANDIDATES_KEY],
-            }
-          : closed
-            ? result.defaults
-            : await withCandidates(
-                tx,
+    // MC-whichone: a lookup already stored (and any answer the owner gave
+    // to it, `[]` for "None of these") survives a re-read; an open session
+    // without one gets one, a closed one is past asking.
+    const stored = storedCandidatesOf(aggregate.row.defaults);
+    let defaults: Record<string, unknown>;
+    if (stored !== null) {
+      defaults = {
+        ...result.defaults,
+        [CATALOG_CANDIDATES_KEY]: (
+          aggregate.row.defaults as Record<string, unknown>
+        )[CATALOG_CANDIDATES_KEY],
+      };
+    } else if (closed) {
+      defaults = result.defaults;
+    } else {
+      const found = await this.tx((tx) =>
+        findCandidates(
+          tx,
+          result.defaults,
+          result.detectedItemType,
+          dto.itemType,
+        ),
+      );
+      defaults =
+        found === null
+          ? result.defaults
+          : withCandidates(
+              result.defaults,
+              await this.#rerank(
+                ctx,
+                aggregate.row.frontLabelImageId,
                 result.defaults,
-                result.detectedItemType,
-                dto.itemType,
-              );
+                result.brandName,
+                found,
+              ),
+            );
+    }
+    await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
         .set({

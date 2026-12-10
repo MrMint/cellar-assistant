@@ -85,7 +85,11 @@ const RESERVED_DEFAULTS_KEYS: readonly string[] = [
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */
 export const ONBOARDING_CANDIDATES_MAX = 4;
 
-/** One look-alike: an item the read may be, and how close the name was (0–1). */
+/**
+ * One look-alike: an item the read may be, and how likely it is the same item
+ * (0–1) — the duplicate check's probability, or name closeness when no
+ * decider is configured.
+ */
 export type OnboardingCandidateDto = {
   readonly item: ItemRef;
   readonly confidence: number;
