@@ -129,7 +129,19 @@ export const SETUP_VERBS = [
   "network",
   "storage",
   "cookie",
+  "hover",
+  "pick",
+  "drag",
 ] as const;
+
+/** `geolocation <lat>,<lng>`: the browser is allowed a position, and is there. */
+export const GEO_POINT = /^(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/;
+
+/** `api hold writes`: every mutation waits unanswered, so a save shows its busy state and writes nothing. */
+export const HOLD_WRITES = "hold writes";
+
+/** `drag <n>` or `drag <n> onto <name>`: n image files held over the window, or over one zone. */
+export const DRAG_PATTERN = /^([1-9]\d*)(?:\s+onto\s+(\S.*))?$/s;
 
 /** Fettle's health-only verbs: an entry using one is an error naming it (L13). */
 export const DROPPED_VERBS = [
@@ -214,6 +226,8 @@ export function setupProblem(action: unknown): string | null {
     case "scroll":
     case "until":
     case "press":
+    case "hover":
+    case "pick":
       return rest.trim() === ""
         ? `setup "${action}": ${verb} names nothing`
         : null;
@@ -222,6 +236,10 @@ export function setupProblem(action: unknown): string | null {
       return value === undefined
         ? `setup "${action}": write ${verb} <label> = <${verb === "fill" ? "text" : "option"}>`
         : null;
+    case "drag":
+      return DRAG_PATTERN.test(rest.trim())
+        ? null
+        : `setup "${action}": drag takes a count of files, and onto <name> for one zone`;
     case "wait":
       return /^\d+$/.test(rest.trim())
         ? null
@@ -243,9 +261,9 @@ export function setupProblem(action: unknown): string | null {
         ? null
         : `setup "${action}": camera takes ${CAMERA_MODES.join(", ")}`;
     case "geolocation":
-      return rest.trim() === "deny"
+      return rest.trim() === "deny" || GEO_POINT.test(rest.trim())
         ? null
-        : `setup "${action}": geolocation takes deny`;
+        : `setup "${action}": geolocation takes deny, or <lat>,<lng>`;
     case "ai": {
       const words = rest.trim().split(/\s+/);
       if (words.length === 1 && words[0] === "off") return null;
@@ -258,9 +276,9 @@ export function setupProblem(action: unknown): string | null {
       return `setup "${action}": ai takes off, or scenario <name>`;
     }
     case "api":
-      return (API_MODES as readonly string[]).includes(rest.trim())
+      return [...API_MODES, HOLD_WRITES].includes(rest.trim())
         ? null
-        : `setup "${action}": api takes ${API_MODES.join(", ")}`;
+        : `setup "${action}": api takes ${[...API_MODES, HOLD_WRITES].join(", ")}`;
     case "network":
       return rest.trim() === "offline"
         ? null
