@@ -118,14 +118,9 @@ describe("filterGroups", () => {
   });
 
   test("F-175: Near me draws the radii it is given, in the words given", () => {
-    const near = filterGroups(
-      ROWS,
-      "place",
-      NO_FILTER,
-      HERE,
-      (m) => `${m} m`,
-      [2000] as never,
-    )[0];
+    const near = filterGroups(ROWS, "place", NO_FILTER, HERE, (m) => `${m} m`, [
+      2000,
+    ] as never)[0];
     assert.deepEqual(
       near?.chips.map((c) => c.label),
       ["Within 2000 m"],

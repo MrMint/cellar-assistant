@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "urql";
-import { ChevronLeft, ICON_STROKE, Place } from "@/components/app/icons";
 import { IconButton } from "@/components/app/IconButton";
+import { ChevronLeft, ICON_STROKE, Place } from "@/components/app/icons";
 import { VesselSilhouette } from "@/components/app/LabelPlate";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import {
