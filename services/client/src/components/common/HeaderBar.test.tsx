@@ -16,6 +16,7 @@ let pathname = "/";
 mock.module("next/navigation", () => ({
   usePathname: () => pathname,
   useRouter: () => ({ back: () => {}, push: () => {}, replace: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const { HeaderBar } = await import("./HeaderBar");

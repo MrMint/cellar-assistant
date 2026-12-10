@@ -54,35 +54,6 @@ export const HEADER_SEARCH_SCOPES: readonly {
   { label: "Cellars", scope: "cellars" },
 ];
 
-/*
- * The old query-string recents (`ca:recent-searches`). The popover now lists
- * what you opened from a search (Home-desktop search-pop, `search-recents.ts`),
- * so nothing writes these; they stay exported only because
- * `shell/DesktopHeader.tsx` re-exports them (hand-off H5C-search-2).
- */
-const RECENTS_KEY = "ca:recent-searches";
-const RECENTS_MAX = 5;
-
-/** @deprecated The query-string recents; the popover no longer keeps them. */
-export function readRecents(): string[] {
-  try {
-    const raw = window.localStorage.getItem(RECENTS_KEY);
-    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((q): q is string => typeof q === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/** @deprecated `query` first, without a repeat, capped at five. */
-export const withRecent = (
-  recents: readonly string[],
-  query: string,
-): string[] =>
-  [query, ...recents.filter((q) => q !== query)].slice(0, RECENTS_MAX);
-
 /**
  * The header field (WALK-33; Home-desktop search-pop): focus, a click or `/`
  * opens the search popover. Before a query it holds Recent (what you last
