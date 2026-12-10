@@ -35,12 +35,12 @@ import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatDistanceIn,
   type Units,
   useUnits,
 } from "@/components/user/units";
-import { Skeleton } from "@/components/ui/skeleton";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";

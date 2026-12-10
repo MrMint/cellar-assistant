@@ -218,7 +218,14 @@ describe("AddDialog", () => {
     assert.ok(box, "no dialog content");
     const resize = async (height: number) => {
       box.getBoundingClientRect = () =>
-        ({ height, width: 560, top: 0, left: 0, right: 560, bottom: height }) as DOMRect;
+        ({
+          height,
+          width: 560,
+          top: 0,
+          left: 0,
+          right: 560,
+          bottom: height,
+        }) as DOMRect;
       await act(async () => {
         for (const o of observers) {
           if (o.targets.includes(box))

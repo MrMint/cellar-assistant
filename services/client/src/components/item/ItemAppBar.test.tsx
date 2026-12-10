@@ -17,9 +17,7 @@ mock.module("@/components/app/useNavigate", () => ({
 const { ItemDesktopBack, ItemMoreButton } = await import("./ItemAppBar");
 
 const classesOf = (markup: string): string[] =>
-  (/^<(?:button|a)\b[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? "").split(
-    /\s+/,
-  );
+  (/^<(?:button|a)\b[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? "").split(/\s+/);
 const visibleText = (markup: string) =>
   markup
     .replace(/<span class="sr-only">.*?<\/span>/g, "")
