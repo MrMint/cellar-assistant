@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.1](https://github.com/MrMint/cellar-assistant/compare/v1.6.0...v1.6.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **build:** let the Vercel build pass on its Node 26 minor ([#935](https://github.com/MrMint/cellar-assistant/issues/935)) ([70004b5](https://github.com/MrMint/cellar-assistant/commit/70004b5f3861df996421814d3afd3af9ee692795))
+
 ## [1.6.0](https://github.com/MrMint/cellar-assistant/compare/v1.5.0...v1.6.0) (2026-12-09)
 
 
