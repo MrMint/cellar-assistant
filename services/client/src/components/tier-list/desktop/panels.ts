@@ -64,6 +64,9 @@ export type FilterGroupModel =
  * the rows the other groups leave: the count says how big the choice is.
  * Near me's radii read in the device's units through `inUnits` (F-166,
  * F-158: `formatDistanceIn` bound to `useUnits()`); without it, kilometres.
+ * `radii` are the Near me chips' radii in metres: kilometres' by default;
+ * the caller passes the Units setting's (`nearRadiiFor`, FR-13) once that
+ * lands (final-lists-a).
  */
 export function filterGroups(
   items: readonly TierListItemDisplay[],
@@ -71,13 +74,14 @@ export function filterGroups(
   filter: ListFilter,
   origin: UserLocation | null,
   inUnits?: DistanceWords,
+  radii: readonly NearRadius[] = NEAR_RADII,
 ): FilterGroupModel[] {
   const groups: FilterGroupModel[] = [];
   if (listType === "place" && origin !== null) {
     groups.push({
       key: "near",
       title: "Near me",
-      chips: NEAR_RADII.map((radius) => ({
+      chips: radii.map((radius) => ({
         value: String(radius),
         label: nearLabel(radius, inUnits),
         count: items.filter((item) => {

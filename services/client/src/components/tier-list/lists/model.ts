@@ -49,9 +49,12 @@ const TEMPLATE_CAP = 100;
  * DSB-53).
  */
 export const fromRatingsLine = (listType: string, count: number): string =>
-  count > TEMPLATE_CAP
-    ? `Best ${TEMPLATE_CAP} of ${kindNoun(listType, count)}`
-    : `Your ${kindNoun(listType, count)}`;
+  count <= 0
+    ? // F-218: the row stays (the board draws it), saying why it's off.
+      `No ${kindNoun(listType, 0).replace(/^0 /, "")} rated yet`
+    : count > TEMPLATE_CAP
+      ? `Best ${TEMPLATE_CAP} of ${kindNoun(listType, count)}`
+      : `Your ${kindNoun(listType, count)}`;
 
 export type BandStrip = {
   /** Every band, best first; a zero count draws as a stub. */
