@@ -136,7 +136,11 @@ test("a saved drink is on Lists › Want to try; neither the item page nor the r
   const on = await api.query(SET, { target: tea, on: true });
   expect(on.setWantToTry).toMatchObject({ wantToTry: true });
   await primary.goto(`/teas/${teaId}`);
-  await expect(primary.getByRole("heading", { name: teaName })).toBeVisible();
+  // The 5C desktop header titles the page too (an h1 in the banner), so the
+  // item's own heading is the one in main.
+  await expect(
+    primary.getByRole("main").getByRole("heading", { name: teaName }),
+  ).toBeVisible();
   await expect(
     primary
       .getByRole("main")
@@ -193,9 +197,10 @@ test("a place: Want to try on its page, a visit takes it off the list", async ({
 
   await primary.getByRole("button", { name: "Visited", exact: true }).click();
   await expect(primary.getByText("Taken off Want to try.")).toBeVisible();
-  // PLC-30 (fix-place #899): once visited, slot one is Add photo, not Want
-  // to try (actionSlotOne).
-  await expect(want).toHaveCount(0);
+  // PLC-30 (fix-place #899) turns the phone's slot one to Add photo once
+  // visited; from md (Map-desktop `page`, mapb 53919be9) Want to try keeps
+  // slot one, and the visit takes it off: it reads unpressed.
+  await expect(want).toHaveAttribute("aria-pressed", "false");
   await expect
     .poll(async () =>
       keys((await api.query(LIST, { kinds: ["PLACE"] })) as ListAnswer),

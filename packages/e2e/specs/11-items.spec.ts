@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { createCellar, unique } from "../fixtures/data.ts";
 import { deleteCellarWithContents } from "../fixtures/db.ts";
 import {
@@ -120,8 +120,17 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   await expect(
     ratings.getByRole("link", { name: /^You: rated 4\.5 out of 5/ }),
   ).toBeVisible();
+  // H5C-item-2 (beb28eeb): from md the header leaves the compare figures to
+  // the board's "Friends and everyone" card, which carries Everyone's score.
+  await expect(ratings.getByRole("link", { name: /^Everyone:/ })).toHaveCount(
+    0,
+  );
   await expect(
-    ratings.getByRole("link", { name: /^Everyone: rated .* \d+ ratings?$/ }),
+    primary
+      .getByRole("region", { name: "Friends and everyone", exact: true })
+      .getByRole("button", {
+        name: /^Everyone \d+ ratings? Rated .* out of 5/,
+      }),
   ).toBeVisible();
 
   // The fact sheet is the About region now (J-17 ItemFacts): labelled rows.
@@ -143,7 +152,12 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   await expect(bottles.getByRole("button", { name: "Open one" })).toBeVisible();
 
   // The item page's parts (J-17): your rank, everyone, your log, about.
-  for (const name of ["Your rank", "Everyone's ratings", "Your log", "About"]) {
+  for (const name of [
+    "Your rank",
+    "Friends and everyone",
+    "Your log",
+    "About",
+  ]) {
     await expect(
       primary.getByRole("region", { name, exact: true }),
       `the item page is missing "${name}"`,
@@ -171,38 +185,51 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
     // Favorite, not Love (RA-9).
     primary.getByRole("button", { name: `Favorite ${teaName}` }),
   ).toBeVisible();
+  // DSA-89: from md the ⋯ is the desktop header's labelled "More", and its
+  // menu is a popover of menu items, each with its key ("Add to a list L").
   await primary
-    .getByRole("button", { name: "More actions", exact: true })
+    .getByRole("banner")
+    .getByRole("button", { name: "More", exact: true })
     .click();
   const menu = primary.getByTestId("item-menu");
   for (const name of ["Add to a list", "Share"]) {
-    await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(menuEntry(menu, name)).toBeVisible();
   }
   await expect(
     // The add names the cellar it opens on (item-menu.ts addLabel).
-    menu.getByRole("button", {
-      name: /^Add (another bottle|a bottle|to (?!a list$))/,
+    menu.getByRole("menuitem", {
+      name: /^Add (another (bottle|to )|a bottle|to (?!a list( [A-Z])?$))/,
     }),
   ).toBeVisible();
   // H5-46 (dd5d426f): on the item URL, the next-up bottle you hold here is
   // the one Delete names, in the kind's own noun.
-  await expect(
-    menu.getByRole("button", { name: "Delete this bag", exact: true }),
-  ).toBeVisible();
+  await expect(menuEntry(menu, "Delete this bag")).toBeVisible();
   await primary.keyboard.press("Escape");
   expect(noise.pageErrors).toEqual([]);
 });
 
 /**
+ * One entry of the item's More menu: from md a menu item whose name ends in
+ * its key, if it has one ("Edit details E"), DSA-89.
+ */
+const menuEntry = (menu: Locator, name: string): Locator =>
+  menu.getByRole("menuitem", {
+    name: new RegExp(
+      `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( [A-Z])?$`,
+    ),
+  });
+
+/**
  * Edit details, Share, Add to a list and Delete this bottle live behind the
- * bar's ⋯ disc: a sheet of buttons (`parts/ItemMenu`).
+ * desktop header's "More" (DSA-89): a popover of menu items
+ * (`parts/ItemMenu`).
  */
 async function overflowAction(page: Page, name: string) {
-  await page.getByRole("button", { name: "More actions", exact: true }).click();
   await page
-    .getByTestId("item-menu")
-    .getByRole("button", { name, exact: true })
+    .getByRole("banner")
+    .getByRole("button", { name: "More", exact: true })
     .click();
+  await menuEntry(page.getByTestId("item-menu"), name).click();
 }
 
 test("the Edit item sheet saves an attribute over the item (D24)", async ({
