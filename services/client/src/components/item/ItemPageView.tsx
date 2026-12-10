@@ -32,6 +32,7 @@ import {
 } from "./item-page-model";
 import { LoveButton } from "./LoveButton";
 import { AddToListButton } from "./parts/AddToListButton";
+import { ItemPageKeys } from "./parts/ItemPageKeys";
 import { ItemTop } from "./parts/ItemTop";
 import { VisitorBottle } from "./parts/VisitorBottle";
 import { SeenAtSection } from "./SeenAtSection";
@@ -374,6 +375,7 @@ export function ItemPageView({
           noun={blockNoun(item.type).one}
           myReview={item.myReview}
         />
+        {!pane && <ItemPageKeys />}
         <Columns
           pane={pane}
           left={

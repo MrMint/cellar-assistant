@@ -486,6 +486,7 @@ export function YourBottles({
           className="relative z-10 shrink-0"
           loading={busy}
           disabled={openingId !== null}
+          data-item-key="p"
           onClick={() => onOpenOne(first)}
         >
           {busy ? "Opening" : "Open one"}
@@ -498,6 +499,7 @@ export function YourBottles({
           variant="outline"
           className="relative z-10 shrink-0"
           aria-haspopup="dialog"
+          data-item-key="p"
           onClick={(event) =>
             actions?.pour({
               cellarId: first.cellarId,
@@ -547,6 +549,7 @@ export function YourBottles({
           <Button
             className="shrink-0"
             aria-haspopup="dialog"
+            data-item-key="c"
             onClick={() =>
               actions?.logDrink(
                 lead === null
