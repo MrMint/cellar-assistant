@@ -1478,6 +1478,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             name: "openCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
+          { name: "place", type: { kind: "OBJECT", name: "Place" } },
           {
             name: "privacy",
             type: {
@@ -4515,6 +4516,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "ENUM", name: "ItemType" },
             },
+          },
+          {
+            name: "reopenCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
             name: "status",

@@ -1325,6 +1325,11 @@ type Cellar {
   H5-181: bottles open and not finished — `dashboard.openCount`'s number, without the dashboard's check-in read.
   """
   openCount: Int!
+
+  """
+  H5-186: where the cellar is; its point is the place's. Null when unset, or when it is somebody's unshared place you may not see.
+  """
+  place: Place
   privacy: PermissionType!
   updatedAt: DateTime!
 }
@@ -2087,6 +2092,9 @@ input CreateCellarInput {
   """Co-owners besides you. You are filtered out if listed."""
   coOwnerIds: [ID!]
   name: String!
+
+  """H5-186: where the cellar is. A place you may see, else NotFoundError."""
+  placeId: ID
   privacy: PermissionType
 }
 
@@ -3665,6 +3673,11 @@ type ItemOnboarding {
   """
   imageUrl: String
   itemType: ItemType!
+
+  """
+  H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.
+  """
+  reopenCount: Int!
   status: OnboardingStatus!
 
   """
@@ -4498,9 +4511,15 @@ type Mutation {
   cloneTierList(name: String, sourceTierListId: ID!): CloneTierListResult!
 
   """
-  Closes a session whose bottle turned out to be an item the catalogue already held (the quick-add, or “Is it this one? +1 bottle”): its status becomes `MATCHED` and nothing is created. Idempotent; a session that already `CONFIRMED` an item of its own stays `CONFIRMED`.
+  Closes a session whose bottle turned out to be an item the catalogue already held (the quick-add, or “Is it this one? +1 bottle”): its status becomes `MATCHED` and nothing is created. Idempotent; a session that already `CONFIRMED` an item of its own stays `CONFIRMED`. H5-202: with `expectedReopenCount`, a session reopened since (`reopenCount` moved on) is left as it is: the close is late.
   """
-  closeItemOnboarding(onboardingId: ID!): CloseItemOnboardingResult!
+  closeItemOnboarding(
+    """
+    The session's `reopenCount` when you decided to close it. Omit to close unconditionally.
+    """
+    expectedReopenCount: Int
+    onboardingId: ID!
+  ): CloseItemOnboardingResult!
 
   """
   Turns an accepted proposal into an item, a brand link and a cellar item. Delivered twice, it yields one of each (§8.4).
@@ -9948,6 +9967,11 @@ Only the fields you pass are written. `coOwnerIds` is the complete new set, not 
 input UpdateCellarInput {
   coOwnerIds: [ID!]
   name: String
+
+  """
+  H5-186: where the cellar is; null clears it. Any owner may set it, to a place they may see (NotFoundError otherwise).
+  """
+  placeId: ID
   privacy: PermissionType
 }
 

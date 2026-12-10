@@ -314,7 +314,7 @@ export class CellarActor
   async get(ctx: Ctx): Promise<CellarDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
-    return this.#toDto(aggregate);
+    return this.#visibleDto(ctx, aggregate);
   }
 
   /**
@@ -791,6 +791,10 @@ export class CellarActor
     // it: nothing here or anywhere rewrites an existing cellar's privacy.
     const privacy =
       input.privacy ?? (await this.#defaultPrivacyOf(creator)) ?? undefined;
+    const placeId =
+      input.placeId === undefined
+        ? undefined
+        : await this.#requirePlace(ctx, input.placeId);
 
     await this.tx(async (tx) => {
       await tx.insert(cellars).values({
@@ -798,6 +802,7 @@ export class CellarActor
         name,
         createdById: creator,
         ...(privacy === undefined ? {} : { privacy }),
+        ...(placeId === undefined ? {} : { placeId }),
       });
       if (coOwnerIds.length > 0) {
         await tx
@@ -872,9 +877,21 @@ export class CellarActor
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
 
-    const header: { name?: string; privacy?: PermissionType } = {};
+    const header: {
+      name?: string;
+      privacy?: PermissionType;
+      placeId?: string | null;
+    } = {};
     if (input.name !== undefined) header.name = requireName(input.name);
     if (input.privacy !== undefined) header.privacy = input.privacy;
+    // H5-186: any owner (checked above) may set where the cellar is, to a
+    // place they may see; `null` clears it.
+    if (input.placeId !== undefined) {
+      header.placeId =
+        input.placeId === null
+          ? null
+          : await this.#requirePlace(ctx, input.placeId);
+    }
 
     let diff: { added: string[]; removed: string[] } | null = null;
     if (input.coOwnerIds !== undefined) {
@@ -896,7 +913,7 @@ export class CellarActor
     }
 
     if (Object.keys(header).length === 0 && diff === null) {
-      return this.#toDto(aggregate);
+      return this.#visibleDto(ctx, aggregate);
     }
 
     await this.tx(async (tx) => {
@@ -923,7 +940,7 @@ export class CellarActor
       }
     });
     await this.reload();
-    return this.#toDto(this.requireAggregate());
+    return this.#visibleDto(ctx, this.requireAggregate());
   }
 
   /**
@@ -1538,7 +1555,35 @@ export class CellarActor
     );
   }
 
-  #toDto(aggregate: CellarAggregate): CellarDto {
+  /**
+   * H5-186: a place the caller names must be one they may see; an unknown id
+   * and somebody else's unshared place are both NotFound (as check-ins do).
+   */
+  async #requirePlace(ctx: Ctx, placeId: string): Promise<string> {
+    const id = requireUuid(placeId, "placeId");
+    if (!(await placeIsVisible(this.db, ctx, id))) {
+      throw new NotFoundError(`place ${id} not found`);
+    }
+    return id;
+  }
+
+  /**
+   * The DTO as `ctx` may read it: a cellar shared with somebody who may not
+   * see its owner's unshared place reads as having none (H5-186).
+   */
+  async #visibleDto(ctx: Ctx, aggregate: CellarAggregate): Promise<CellarDto> {
+    const { placeId } = aggregate.cellar;
+    const visible =
+      placeId !== null && (await placeIsVisible(this.db, ctx, placeId))
+        ? placeId
+        : null;
+    return this.#toDto(aggregate, visible);
+  }
+
+  #toDto(
+    aggregate: CellarAggregate,
+    placeId: string | null = aggregate.cellar.placeId,
+  ): CellarDto {
     const itemCounts = activeCounts(aggregate.items);
     return {
       id: aggregate.cellar.id,
@@ -1553,6 +1598,7 @@ export class CellarActor
         .length,
       // H5-181: the dashboard's `openCount`, by the same predicate.
       openCount: aggregate.items.filter(isOpenRow).length,
+      placeId,
       createdAt: requiredIso(aggregate.cellar.createdAt),
       updatedAt: requiredIso(aggregate.cellar.updatedAt),
     };
