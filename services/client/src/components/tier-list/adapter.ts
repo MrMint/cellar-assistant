@@ -14,7 +14,6 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { categoryWords, metersBetween } from "@/components/map/core/map-places";
 import type { UserLocation } from "@/components/map/types";
-import { formatDistanceIn, type Units } from "@/components/user/units";
 import type { ActorErrorReason } from "@/lib/api/errors";
 import { formatItemVintage } from "@/utilities";
 import {
@@ -722,14 +721,24 @@ export type ListFilter = {
 export const NO_FILTER: ListFilter = { near: null, picked: {} };
 
 /**
- * F-158: the radius in the device's units (Settings, FR-1). Kilometres keep
- * the board's round "Within 2 km"; miles go through `formatDistanceIn`, the
- * one formatter every screen's distance shares.
+ * How a distance in metres reads in the device's units (F-158): the client
+ * passes `formatDistanceIn` from `user/units.ts` bound to `useUnits()`.
+ * Taken as a function because `units.ts` is a client module and this one is
+ * read on the server too (`client-boundary.test.ts`).
  */
-export const nearLabel = (radius: NearRadius, units: Units = "km"): string =>
-  units === "km"
+export type DistanceWords = (metres: number) => string;
+
+/**
+ * F-158: the radius in the device's units (Settings, FR-1). Without
+ * `inUnits` (kilometres), the board's round "Within 2 km".
+ */
+export const nearLabel = (
+  radius: NearRadius,
+  inUnits?: DistanceWords,
+): string =>
+  inUnits === undefined
     ? `Within ${radius / 1000} km`
-    : `Within ${formatDistanceIn(radius, units)}`;
+    : `Within ${inUnits(radius)}`;
 
 /** The entry's value in a group, or null when it has none there. */
 export function facetValueOf(
@@ -836,7 +845,7 @@ export function toggleFacet(
 /** The strip's chips, in the sheet's order: Near me first, then each group. */
 export function filterChips(
   filter: ListFilter,
-  units: Units = "km",
+  inUnits?: DistanceWords,
 ): { key: FacetKey | "near"; value: string; label: string }[] {
   const chips: { key: FacetKey | "near"; value: string; label: string }[] =
     filter.near === null
@@ -845,7 +854,7 @@ export function filterChips(
           {
             key: "near",
             value: String(filter.near),
-            label: nearLabel(filter.near, units),
+            label: nearLabel(filter.near, inUnits),
           },
         ];
   for (const [key, values] of Object.entries(filter.picked) as [

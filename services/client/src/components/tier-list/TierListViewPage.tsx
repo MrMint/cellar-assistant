@@ -82,7 +82,7 @@ import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { useUnits } from "@/components/user/units";
+import { formatDistanceIn, useUnits } from "@/components/user/units";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { unwrapResult } from "@/lib/api/result";
@@ -463,6 +463,13 @@ export function TierListViewPage({
   const [query, setQuery] = useState("");
   /** F-158: this device's units (Settings), for every distance shown here. */
   const [units] = useUnits();
+  const inUnits = useMemo(
+    () =>
+      units === "km"
+        ? undefined
+        : (metres: number) => formatDistanceIn(metres, units),
+    [units],
+  );
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const [order, setOrder] = useState<BoardOrder>("rank");
   const [sortOpen, setSortOpen] = useState(false);
@@ -915,7 +922,7 @@ export function TierListViewPage({
     />
   );
 
-  const chips = filterChips(filter, units);
+  const chips = filterChips(filter, inUnits);
 
   const locationAsk = (
     <PermissionRequest
@@ -2137,7 +2144,7 @@ export function TierListViewPage({
                       key={radius}
                       selected={filter.near === radius}
                       count={nearCounts[radius]}
-                      aria-label={`${nearLabel(radius, units)}, ${nearCounts[radius]} ${noun(nearCounts[radius])}${filter.near === radius ? ", on" : ""}`}
+                      aria-label={`${nearLabel(radius, inUnits)}, ${nearCounts[radius]} ${noun(nearCounts[radius])}${filter.near === radius ? ", on" : ""}`}
                       onClick={() =>
                         setFilter((current) => ({
                           ...current,
@@ -2145,7 +2152,7 @@ export function TierListViewPage({
                         }))
                       }
                     >
-                      {nearLabel(radius, units)}
+                      {nearLabel(radius, inUnits)}
                     </FilterChip>
                   ))}
                 </div>

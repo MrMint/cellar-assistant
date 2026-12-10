@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { formatDistanceIn } from "@/components/user/units";
 import { validateTierListInput } from "./actions";
 import {
   addEntryFailureMessage,
@@ -768,13 +769,13 @@ describe("fix-polish-b", () => {
   });
 
   test("F-158: Near me reads the device's units, kilometres by default", () => {
+    const miles = (metres: number) => formatDistanceIn(metres, "mi");
     assert.equal(nearLabel(2000), "Within 2 km");
-    assert.equal(nearLabel(2000, "km"), "Within 2 km");
-    assert.equal(nearLabel(2000, "mi"), "Within 1.2 mi");
-    assert.equal(nearLabel(10000, "mi"), "Within 6.2 mi");
+    assert.equal(nearLabel(2000, miles), "Within 1.2\u202fmi");
+    assert.equal(nearLabel(10000, miles), "Within 6.2\u202fmi");
     const filter = { ...NO_FILTER, near: 2000 as const };
-    assert.deepEqual(filterChips(filter, "mi"), [
-      { key: "near", value: "2000", label: "Within 1.2 mi" },
+    assert.deepEqual(filterChips(filter, miles), [
+      { key: "near", value: "2000", label: "Within 1.2\u202fmi" },
     ]);
   });
 });
