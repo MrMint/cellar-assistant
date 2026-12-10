@@ -130,6 +130,22 @@ export function PlaceTable({
       <thead>
         <tr className="border-edge border-b">
           {COLUMNS.map(({ column, label, end }) => {
+            // F-117: without a position the Distance column is empty, so
+            // it is a heading, not a sort.
+            if (column === "distance" && origin === null) {
+              return (
+                <th
+                  key={column}
+                  scope="col"
+                  className={cn(
+                    "t-cap px-2 font-normal text-ink-2",
+                    end && "text-right",
+                  )}
+                >
+                  {label}
+                </th>
+              );
+            }
             const on = sort.column === column;
             const Arrow = sort.direction === "asc" ? ArrowUp : ArrowDown;
             return (

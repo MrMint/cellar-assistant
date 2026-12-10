@@ -41,7 +41,7 @@ import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { PlaceResult, UserLocation } from "../types";
 import { MapSortPopover } from "./MapSortPopover";
-import { MAX_PICKS, type MapView, useMapDesk } from "./map-desk";
+import { type MapView, refusePick, sortFor, useMapDesk } from "./map-desk";
 import { PickBar } from "./PickBar";
 import { PlaceTable } from "./PlaceTable";
 
@@ -109,12 +109,14 @@ export function MapPanel({
     if (listMap) setSort("rank");
   }, [listMap, setSort]);
 
+  // F-117: Nearest without a position reads by name, and the sort says so.
+  const sort = sortFor(desk.sort, origin !== null);
   const rows = useMemo(
     () =>
       searching
         ? list.places
-        : sortPlaces(list.places, desk.sort, origin, list.ranks),
-    [searching, list.places, desk.sort, origin, list.ranks],
+        : sortPlaces(list.places, sort, origin, list.ranks),
+    [searching, list.places, sort, origin, list.ranks],
   );
   const { setOrder } = desk;
   useEffect(() => {
@@ -165,32 +167,35 @@ export function MapPanel({
       feedback("toggle");
       return;
     }
-    feedback("refuse");
-    notify(`A plan holds ${MAX_PICKS} places`);
+    refusePick();
   };
   const clearPicks = () => {
     const dropped = desk.clearPicks();
     notify("Picks cleared", { undo: () => desk.restorePicks(dropped) });
   };
 
+  // F-114: under mapb's Plan panel this panel is hidden (kept mounted for
+  // Back), so its keys are not its own until the list shows again.
+  const hidden = desk.planOpen;
   const [sortOpen, setSortOpen] = useState(false);
   useAppKey("t", () => {
-    if (listMap) return false;
+    if (hidden || listMap) return false;
     feedback("toggle");
     desk.setView(desk.view === "list" ? "table" : "list");
   });
   useAppKey("s", () => {
-    if (searching) return false;
+    if (hidden || searching) return false;
     setSortOpen(true);
   });
   useAppKey("x", () => {
     const id = selection.selectedId;
-    if (id === null) return false;
+    if (hidden || id === null) return false;
     pick(id);
   });
   // Esc: the pane is a layer (its own Esc); then the picks; then the
   // selection, as the list selection's own Esc would.
   useAppKey("Escape", () => {
+    if (hidden) return false;
     if (selection.paneOpen) {
       selection.closePane();
       return;
@@ -374,9 +379,9 @@ export function MapPanel({
           onHover={desk.setHovered}
           rowRef={(id) => selection.rowProps(id).ref}
           initialSort={
-            desk.sort === "name"
+            sort === "name"
               ? { column: "name", direction: "asc" }
-              : desk.sort === "nearest"
+              : sort === "nearest"
                 ? { column: "distance", direction: "asc" }
                 : { column: "rank", direction: "asc" }
           }
@@ -476,13 +481,17 @@ export function MapPanel({
           </div>
         )}
         {list.bar === null && (
-          <MapSearchRow
-            variant="desktop"
-            search={list.search}
-            resetKey={list.resetKey}
-            searching={list.loading && searching}
-            onSearch={list.setSearch}
-          />
+          // F-132: /map draws no header search, so "/" (the shell's
+          // `focusSearch`) finds this field as the screen's search.
+          <div data-app-search="" className="contents">
+            <MapSearchRow
+              variant="desktop"
+              search={list.search}
+              resetKey={list.resetKey}
+              searching={list.loading && searching}
+              onSearch={list.setSearch}
+            />
+          </div>
         )}
         {list.bar !== null ? (
           <BandFilters bands={list.bands} onBandsChange={list.setBands} wrap />
@@ -510,11 +519,12 @@ export function MapPanel({
           {!searching && (
             <MapSortPopover
               className="ml-auto"
-              value={desk.sort}
+              value={sort}
               onValueChange={desk.setSort}
               open={sortOpen}
               onOpenChange={setSortOpen}
               unavailable={origin === null ? ["nearest"] : []}
+              unavailableNote="Needs your location"
             />
           )}
         </div>

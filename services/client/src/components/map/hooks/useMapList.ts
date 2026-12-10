@@ -22,7 +22,7 @@ import {
   type TownChip,
   townChips,
 } from "../core/own-places";
-import { type PlaceRank, rankFromListId } from "../core/place-ranks";
+import { rankFromListId } from "../core/place-ranks";
 import { tileFiltersFor } from "../maplibre/tile-view";
 import { MAP_IN_VIEW_PAGE_SIZE, MapInViewQuery } from "../queries";
 import { useMapMachineActor } from "../state/MapMachineProvider";
@@ -35,7 +35,7 @@ import {
   useListChip,
   useOwnPlaces,
 } from "./useOwnPlaces";
-import { usePlaceRanks } from "./usePlaceRanks";
+import { type MapRank, usePlaceRanks } from "./usePlaceRanks";
 import { useTierListFilter } from "./useTierListFilter";
 
 export type MapList = {
@@ -62,7 +62,7 @@ export type MapList = {
   /** Fetch the places again (the error pill's Try again). */
   retry: () => void;
   /** The viewer's rank per place, on the pins' rule (PLC-3, H5-24). */
-  ranks: ReadonlyMap<string, PlaceRank>;
+  ranks: ReadonlyMap<string, MapRank>;
   /** The list a `/map?list=` link opened (PLC-20), else null. */
   listId: string | null;
   /** That list's top bar: name, who sees it, its size (PLC-20). */

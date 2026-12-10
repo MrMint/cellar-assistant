@@ -106,7 +106,8 @@ describe("MapPanel (Map-desktop places)", () => {
     for (const chip of ["Mine", "Coffee", "Food", "Bar", "Beer", "Wine"]) {
       expect(html).toContain(chip);
     }
-    expect(html).toContain('aria-label="Sort: Nearest"');
+    // F-117: no position here, so Nearest falls back to Name.
+    expect(html).toContain('aria-label="Sort: Name"');
   });
 
   it("shows no count while loading (DSB-15)", () => {

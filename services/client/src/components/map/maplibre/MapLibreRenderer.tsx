@@ -11,7 +11,6 @@ import {
   type MapRef,
 } from "react-map-gl/maplibre";
 import { ICON_STROKE, MyLocation } from "@/components/app/icons";
-import { notify } from "@/components/app/notify";
 import { useAppKey } from "@/components/app/overlays/app-keys";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
@@ -32,7 +31,8 @@ import { edgeOf, extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
-import { MAX_PICKS, useMapDesk } from "../desktop/map-desk";
+import { mapSortLabel } from "../desktop/MapSortPopover";
+import { refusePick, useMapDesk } from "../desktop/map-desk";
 import {
   LOCATION_DENIED_MESSAGE,
   locationButtonAction,
@@ -53,6 +53,7 @@ import {
 } from "../hooks/useMapMachine";
 import { useMapPlaceSelection } from "../hooks/useMapPlaceSelection";
 import { useMapSearchParams } from "../hooks/useMapSearchParams";
+import { addedOnList } from "../hooks/usePlaceRanks";
 import { useSearchParamsSync } from "../hooks/useSearchParamsSync";
 import { useViewportInsets } from "../hooks/useViewportInsets";
 import { AddPlaceSheet } from "../places/AddPlaceSheet";
@@ -64,7 +65,7 @@ import {
 } from "../places/PlaceDetailsDrawer";
 import { PlanPanel } from "../places/PlanPanel";
 import type { PlaceResult } from "../types";
-import { getDrawerOffset } from "../utils/layout";
+import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
@@ -79,6 +80,7 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
+import { paneMoveFor, paneZoomFor } from "./pane-camera";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
@@ -419,11 +421,46 @@ export function MapLibreRenderer({
     }
   }, [handleBoundsChange, mapActions]);
 
+  // F-110: the camera the desktop pane moved the map from, put back when
+  // the pane closes; null when the pane never moved it, or the person has
+  // moved the map since.
+  const paneCameraRef = useRef<{
+    center: [number, number];
+    zoom: number;
+  } | null>(null);
   const flyToPlace = useCallback(
     (place: PlaceResult) => {
       if (!mapRef.current) return;
       const [lng, lat] = place.location.coordinates;
-      const currentZoom = mapRef.current.getMap()?.getZoom() ?? 15;
+      const map = mapRef.current.getMap();
+      const currentZoom = map?.getZoom() ?? 15;
+      if (isDesktop && map) {
+        // F-110 (W-b-4): opening a row of In view keeps the view the list
+        // is of: no move while the place is in sight beside the pane, a pan
+        // at the same zoom when it is under it, street zoom only for a
+        // place off the map.
+        const canvas = map.getCanvasContainer();
+        const move = paneMoveFor(map.project([lng, lat]), {
+          width: canvas.clientWidth,
+          height: canvas.clientHeight,
+          paneWidth: DETAIL_PANEL_WIDTH,
+        });
+        if (move === "stay") return;
+        if (paneCameraRef.current === null) {
+          const center = map.getCenter();
+          paneCameraRef.current = {
+            center: [center.lng, center.lat],
+            zoom: currentZoom,
+          };
+        }
+        mapRef.current.flyTo({
+          center: [lng, lat],
+          zoom: paneZoomFor(move, currentZoom),
+          duration: 600,
+          offset: getDrawerOffset(isDesktop, hasSidebar, insets),
+        });
+        return;
+      }
       mapRef.current.flyTo({
         center: [lng, lat],
         zoom: Math.max(currentZoom, 15),
@@ -451,6 +488,17 @@ export function MapLibreRenderer({
     },
     [isDesktop, list.places, handleSelectPlace, flyToPlace],
   );
+
+  // F-110: closing the pane (Esc, Close, Back) puts back the view it moved
+  // the map from, and with it the list of what is in view.
+  const deskPaneOpen = isDesktop && mapUI.isDrawerOpen;
+  useEffect(() => {
+    if (deskPaneOpen) return;
+    const camera = paneCameraRef.current;
+    paneCameraRef.current = null;
+    if (camera === null) return;
+    mapRef.current?.flyTo({ ...camera, duration: 600 });
+  }, [deskPaneOpen]);
 
   const handleClick = useCallback(
     (e: MapLayerMouseEvent) => {
@@ -498,9 +546,8 @@ export function MapLibreRenderer({
         // DSB-24's pin half: ⌘-click (Ctrl on Windows) picks it for a plan.
         if (isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey)) {
           seenRef.current.set(place.id, place);
-          if (!desk.togglePick(place.id)) {
-            notify(`A plan takes ${MAX_PICKS} places at most`);
-          }
+          // F-115: refused as a row refuses it (one copy, one feel).
+          if (!desk.togglePick(place.id)) refusePick();
           return;
         }
         openPlace(place);
@@ -888,6 +935,11 @@ export function MapLibreRenderer({
           mapStyle={mapStyle}
           onLoad={handleMapLoad}
           onMoveEnd={handleMoveEnd}
+          onMoveStart={(event) => {
+            // F-110: once the person moves the map, the view is theirs;
+            // closing the pane no longer puts the old one back.
+            if (event.originalEvent) paneCameraRef.current = null;
+          }}
           onClick={handleClick}
           onMouseMove={handleMouseMove}
           onMouseOut={handleMouseOut}
@@ -1036,6 +1088,16 @@ export function MapLibreRenderer({
               }
               // FR-16: the page it opens names the list the map came from.
               fromListId={searchParams.list}
+              // F-112 (MC-placepane): a list's map counts by rank, and
+              // (F-118) says when the place joined that list.
+              sortLabel={
+                searchParams.list !== null ? mapSortLabel("rank") : undefined
+              }
+              addedAt={addedOnList(
+                list.ranks,
+                mapUI.selectedPlace.id,
+                searchParams.list,
+              )}
             />
           )
         ) : (

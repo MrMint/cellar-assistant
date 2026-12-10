@@ -8,6 +8,8 @@ import {
   useMemo,
   useState,
 } from "react";
+import { notify } from "@/components/app/notify";
+import { feedback } from "@/lib/feedback";
 
 /** The panel's two views (Map-desktop `places`, `table`; T). */
 export type MapView = "list" | "table";
@@ -67,6 +69,25 @@ export type MapStepper = {
   next: () => void;
   previous: () => void;
 };
+
+/** What an eleventh pick hears, from a row (X) or a pin (⌘-click). */
+export const PICK_REFUSED = `A plan holds ${MAX_PICKS} places`;
+
+/**
+ * DSB-24 (F-115): an eleventh pick is refused the same way from every
+ * source: the one copy and the refusal's feel.
+ */
+export function refusePick(): void {
+  feedback("refuse");
+  notify(PICK_REFUSED);
+}
+
+/**
+ * The order the panel can draw (F-117): Nearest needs a position, so
+ * without one the rows read by name, and the sort says Name.
+ */
+export const sortFor = (sort: MapSort, located: boolean): MapSort =>
+  sort === "nearest" && !located ? "name" : sort;
 
 /** The next picks after a toggle, or null when the toggle is refused. */
 export function togglePickIn(
