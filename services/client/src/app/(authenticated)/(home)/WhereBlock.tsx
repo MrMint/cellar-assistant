@@ -35,6 +35,11 @@ import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
+import {
+  formatDistanceIn,
+  type Units,
+  useUnits,
+} from "@/components/user/units";
 import { Skeleton } from "@/components/ui/skeleton";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { now } from "@/lib/clock";
@@ -48,7 +53,6 @@ import { WherePopover } from "./WherePopover";
 import {
   cellarCountLine,
   cellarsAtoZ,
-  distanceLine,
   placeAddHref,
   placeFactsLine,
   type WhereCellar,
@@ -87,6 +91,18 @@ const EYEBROW = "t-micro m-0 text-ink-2";
 
 /** The 28/32 light name line ("Home Cellar", the place, "Where are you?"). */
 const NAME = "t-screen min-w-0 text-ink";
+
+/**
+ * The picked cellar's trigger ("You're at Home Cellar ▾"): a control, so a
+ * 1 px edge-2 outline at 3:1 on every width (F-151, W-a-9; the desktop
+ * popover's anchor draws the same, F-61).
+ */
+export const WHERE_TRIGGER =
+  "flex min-h-11 max-w-full items-center gap-2 self-start rounded-md border border-edge-2 px-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel";
+
+/** A "Near you" row's distance, in this device's units (F-158, FR-1). */
+export const whereSheetDistance = (metres: number, units: Units): string =>
+  formatDistanceIn(Math.max(0, metres), units);
 
 /**
  * Home's where-block (HOM-3, Landing `home`, `bar`, `off`): "You're at" and
@@ -168,7 +184,7 @@ export function WhereBlock() {
             aria-haspopup="dialog"
             aria-label={`You're at ${state.cellar.name}. Change`}
             onClick={openSheet}
-            className="-mx-1 flex min-h-11 max-w-full items-center gap-2 self-start rounded-md px-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel"
+            className={WHERE_TRIGGER}
           >
             {state.cellar.home ? (
               <Home
@@ -417,6 +433,7 @@ export function WhereSheet({
   onPickPlace: (place: WherePlace) => void;
 }) {
   const location = open ? readLocation() : null;
+  const [units] = useUnits();
   const [{ data }] = useQuery({
     query: WhereNearbyPlacesQuery,
     variables: {
@@ -533,7 +550,7 @@ export function WhereSheet({
                         {place.name}
                       </span>
                       <span className="t-cap tabular text-ink-2">
-                        {distanceLine(place.distanceMeters)}
+                        {whereSheetDistance(place.distanceMeters, units)}
                       </span>
                     </span>
                     <Radio on={on} />
