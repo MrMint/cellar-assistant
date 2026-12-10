@@ -117,6 +117,15 @@ describe("filterGroups", () => {
     assert.equal(toggleNear(on, 2000).near, null);
   });
 
+  test("Near me's radii read in the device's units (F-166, F-158)", () => {
+    const miles = (metres: number) => `${(metres / 1609.344).toFixed(1)} mi`;
+    const near = filterGroups(ROWS, "place", NO_FILTER, HERE, miles)[0];
+    assert.deepEqual(
+      near?.chips.map((c) => c.label),
+      ["Within 1.2 mi", "Within 6.2 mi"],
+    );
+  });
+
   test("the tally is what the filter keeps, of the list", () => {
     assert.equal(filterTally(ROWS, NO_FILTER, null).label, "4 of 4");
     const bars = toggleFacet(NO_FILTER, "kind", "Cocktail bar");

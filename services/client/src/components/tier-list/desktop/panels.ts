@@ -7,6 +7,7 @@ import type { UserLocation } from "@/components/map/types";
 import {
   type BandMap,
   candidateHref,
+  type DistanceWords,
   distanceFrom,
   FACET_TITLES,
   type FacetKey,
@@ -61,12 +62,15 @@ export type FilterGroupModel =
  * point is known), then the list type's facets, Band last. Each chip counts
  * the whole list's rows with that value (the board's "Cocktail bar 12"), not
  * the rows the other groups leave: the count says how big the choice is.
+ * Near me's radii read in the device's units through `inUnits` (F-166,
+ * F-158: `formatDistanceIn` bound to `useUnits()`); without it, kilometres.
  */
 export function filterGroups(
   items: readonly TierListItemDisplay[],
   listType: string,
   filter: ListFilter,
   origin: UserLocation | null,
+  inUnits?: DistanceWords,
 ): FilterGroupModel[] {
   const groups: FilterGroupModel[] = [];
   if (listType === "place" && origin !== null) {
@@ -75,7 +79,7 @@ export function filterGroups(
       title: "Near me",
       chips: NEAR_RADII.map((radius) => ({
         value: String(radius),
-        label: nearLabel(radius),
+        label: nearLabel(radius, inUnits),
         count: items.filter((item) => {
           const meters = distanceFrom(item, origin);
           return meters !== null && meters <= radius;
