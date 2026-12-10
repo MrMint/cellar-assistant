@@ -44,6 +44,10 @@ test.describe("onboard → cellar → check in", () => {
     const noise = watch(primary);
     const name = unique("E2 Wine");
 
+    // DSA-16/DSA-53 (phase 5C addb, 4dc629b4): from `md` up a cellar's Add
+    // is the drop zone and its batch run, with no "Type it"; the camera and
+    // its typed wizard are the phone's, so this job is driven on a phone.
+    await primary.setViewportSize({ width: 390, height: 844 });
     await primary.goto(`/cellars/${cellarId}/wines/add`);
     await expect(
       primary.getByRole("heading", { name: `Add to ${cellarName}` }),

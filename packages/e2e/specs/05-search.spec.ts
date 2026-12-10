@@ -12,6 +12,7 @@ import { deletePlace, insertPlace } from "../fixtures/db.ts";
 import {
   bodyText,
   expect,
+  headerSearchBox,
   searchBox,
   settleNetwork,
   test,
@@ -129,13 +130,26 @@ test("the search page on a desktop: the field, Photo, no Scan — and no quick-l
   await expect(
     primary.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
   ).toHaveCount(0);
-  // A desktop has no camera to scan with: Scan is the phone's segment.
-  await expect(primary.getByRole("button", { name: "Scan" })).toBeHidden();
-  const photo = primary.getByRole("button", { name: "Photo" });
+  // #980 (J-41, Home-desktop `search-pop`): from md the header's field is the
+  // only search box — the page draws none of its own — and Photo and Scan
+  // sit in the foot of its popover, as links (they navigate).
+  const field = headerSearchBox(primary);
+  await expect(field).toBeVisible();
+  await expect(primary.getByRole("main").getByRole("searchbox")).toHaveCount(0);
+  await field.click();
+  const popover = primary.getByRole("dialog", { name: "Search" });
+  await expect(popover).toBeVisible();
+  await expect(popover.getByRole("link", { name: "Scan" })).toBeVisible();
+  const photo = popover.getByRole("link", { name: "Photo" });
   // L13: Photo also reads a label when the stack cannot search by image
   // (X06's fallback), so it shows when either is on.
   if (imageSearch || labelRead) await expect(photo).toBeVisible();
   else await expect(photo).toHaveCount(0);
+  // No kind chips before a query (#980, DSA-28).
+  await expect(popover.getByRole("button", { name: /^Items\b/ })).toHaveCount(
+    0,
+  );
+  await primary.keyboard.press("Escape");
   await expect(primary.getByRole("tab")).toHaveCount(0);
   // X01: the five chips duplicated the tabs and the Me hub, and are gone.
   await expect(
@@ -200,6 +214,9 @@ test("typing searches on the debounce and renders sections or one empty state (X
   primary,
 }) => {
   const noise = watch(primary);
+  // The debounce is the phone's field: from md the header's field runs a
+  // search on Return (#980), driven in the L1 test below.
+  await primary.setViewportSize({ width: 390, height: 844 });
   await primary.goto("/search");
   // The old box has no submit button: a 300 ms debounce navigates to ?q=.
   await searchBox(primary).fill("a bold red wine");
@@ -228,15 +245,15 @@ test("typing searches on the debounce and renders sections or one empty state (X
       "cellars",
     ];
     expect(order).toEqual(d10.filter((name) => order.includes(name)));
-    // Six rows a section at most from md (three on a phone), before See all.
+    // Three rows a section at every width before See all (#980, DSA-30).
     for (const name of order) {
-      const rows = await primary
-        .locator(`[data-search-section="${name}"] [data-search-row]`)
-        .count();
+      const rows = await visibleOnly(
+        primary.locator(`[data-search-section="${name}"] [data-search-row]`),
+      ).count();
       expect(
         rows,
-        `section ${name} shows more than six rows`,
-      ).toBeLessThanOrEqual(6);
+        `section ${name} shows more than three rows`,
+      ).toBeLessThanOrEqual(3);
     }
   }
   expect(noise.pageErrors, "the search page threw").toEqual([]);
@@ -573,7 +590,8 @@ test("the search sheet and Home draw their box and field once the app runs (L1)"
   // takes typing. The greeting is the viewer's clock (X01, observation 6).
   const noise = watch(primary);
   await primary.goto("/search");
-  const box = searchBox(primary);
+  // From md the header's field is the box (#980), and Return runs it.
+  const box = headerSearchBox(primary);
   await expect(box).toBeVisible();
   const restingOpacity = () =>
     box.evaluate((el) => {
@@ -592,11 +610,13 @@ test("the search sheet and Home draw their box and field once the app runs (L1)"
     })
     .toBe(1);
   await box.fill("gin");
+  await box.press("Enter");
   await expect(primary).toHaveURL(/\/search\?q=gin/);
   await primary.goto("/");
-  await expect(
-    primary.getByRole("link", { name: "Search items, places, lists" }),
-  ).toBeVisible();
+  // Home's field is the header's from md (#980); the phone's link is driven
+  // by the Back test below.
+  await expect(headerSearchBox(primary)).toBeVisible();
+  await expect.poll(restingOpacity, { timeout: 5_000 }).toBe(1);
   expect(noise.pageErrors, "the search page or Home threw").toEqual([]);
 });
 
@@ -656,5 +676,6 @@ test("a text search has a Makers section, its rows into /makers (D1, D10, L19)",
   // `/brands?q=` is a redirect into search with the term already typed
   // (`app/(authenticated)/brands/page.tsx`).
   await primary.goto(`/brands?q=${encodeURIComponent(brand.name)}`);
-  await expect(searchBox(primary)).toHaveValue(brand.name);
+  // From md the header's field holds the words (#980).
+  await expect(headerSearchBox(primary)).toHaveValue(brand.name);
 });
