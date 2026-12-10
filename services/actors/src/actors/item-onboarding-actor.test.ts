@@ -33,6 +33,12 @@ import { asc, eq, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
+import type {
+  DecisionRequest,
+  DecisionResponse,
+  MeteredDecider,
+} from "../lib/ai/decider-types.ts";
+import type { ImageLoader } from "../lib/ai/images.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { derivedUuid } from "../lib/derived-uuid.ts";
 import type { VerifyFile } from "../lib/file-verification.ts";
@@ -62,8 +68,10 @@ import type {
 } from "./item-onboarding-actor.ts";
 import {
   CANDIDATE_SPREAD,
+  DUPLICATE_NONE,
   ItemOnboardingActor,
   pickCandidates,
+  rerankCandidates,
   sameVintage,
 } from "./item-onboarding-actor.ts";
 
@@ -2702,3 +2710,303 @@ describe.skipIf(skip)(
     });
   },
 );
+
+describe("rerankCandidates (dupbe: the duplicate check's answer)", () => {
+  const a = { item: { type: "BEER" as const, id: "a" }, confidence: 0.9 };
+  const b = { item: { type: "BEER" as const, id: "b" }, confidence: 0.8 };
+  const c = { item: { type: "BEER" as const, id: "c" }, confidence: 0.7 };
+  const choice = (probabilities: Record<string, number>) => ({
+    type: "choice" as const,
+    value: "",
+    probabilities,
+    confidence: 0,
+  });
+
+  it("orders by probability and stores it as the confidence", () => {
+    expect(
+      rerankCandidates(
+        [a, b, c],
+        choice({ a: 0.1, b: 0.2, c: 0.6, NONE: 0.1 }),
+      ),
+    ).toEqual([
+      { ...c, confidence: 0.6 },
+      { ...b, confidence: 0.2 },
+      { ...a, confidence: 0.1 },
+    ]);
+  });
+
+  it("clears on NONE at 0.9, keeps them below it", () => {
+    expect(rerankCandidates([a, b], choice({ [DUPLICATE_NONE]: 0.9 }))).toEqual(
+      [],
+    );
+    expect(
+      rerankCandidates([a, b], choice({ [DUPLICATE_NONE]: 0.89, a: 0.11 })),
+    ).toHaveLength(2);
+  });
+
+  it("keeps one candidate alone at 0.9: the sure path", () => {
+    expect(rerankCandidates([a, b], choice({ b: 0.95, a: 0.05 }))).toEqual([
+      { ...b, confidence: 0.95 },
+    ]);
+  });
+
+  it("leaves the candidates alone without a choice answer", () => {
+    expect(rerankCandidates([a, b], undefined)).toEqual([a, b]);
+  });
+});
+
+describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
+  afterAll(closeTestDb);
+
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+  const loader: ImageLoader = async (_ctx, ids) => ids.map(() => JPEG);
+
+  type FakeDecider = MeteredDecider & { requests: DecisionRequest[] };
+  const decider = (
+    answer: (request: DecisionRequest) => Promise<DecisionResponse>,
+  ): FakeDecider => {
+    const requests: DecisionRequest[] = [];
+    const metered: MeteredDecider = () => ({
+      name: "gemini-decisions",
+      decide: async (request) => {
+        requests.push(request);
+        return answer(request);
+      },
+    });
+    return Object.assign(metered, { requests });
+  };
+  /** Answers `same` with these probabilities, keyed by item id or NONE. */
+  const answering = (
+    probabilities: (ids: string[]) => Record<string, number>,
+  ) =>
+    decider(async (request) => {
+      const question = request.questions.same;
+      if (question?.type !== "choice") throw new Error("no choice asked");
+      const ids = Object.keys(question.options).filter(
+        (id) => id !== DUPLICATE_NONE,
+      );
+      const p = probabilities(ids);
+      const [value] = Object.entries(p).sort((x, y) => y[1] - x[1])[0] ?? [
+        DUPLICATE_NONE,
+      ];
+      return {
+        answers: {
+          same: { type: "choice", value, probabilities: p, confidence: 0 },
+        },
+        inputTokens: 1,
+        model: "fake-decision-1",
+      };
+    });
+
+  const seedBeer = async (db: DbOrTx, name: string, maker: string) => {
+    const onboardingId = randomUUID();
+    await db.execute(sql`
+        insert into public.item_onboardings (id, user_id, item_type, status)
+        values (${onboardingId}::uuid, ${maker}::uuid, 'BEER', 'CONFIRMED')
+      `);
+    const id = randomUUID();
+    await db.execute(sql`
+        insert into public.beers (id, name, created_by_id, item_onboarding_id)
+        values (${id}::uuid, ${name}, ${maker}::uuid, ${onboardingId}::uuid)
+      `);
+    return id;
+  };
+
+  /** Three beers sharing a made-up word; the read names the word alone. */
+  const setUp = async (db: DbOrTx) => {
+    const owner = await seedUser(db);
+    const maker = await seedUser(db);
+    const word = `Brakvol${randomUUID().slice(0, 6)}`;
+    const tripel = await seedBeer(db, `${word} Tripel`, maker);
+    const blond = await seedBeer(db, `${word} Blond`, maker);
+    const dubbel = await seedBeer(db, `${word} Dubbel`, maker);
+    const photo = await seedVerifiedFile(db, owner);
+    const read: ItemDefaultsResult = {
+      defaults: { name: word, fieldConfidence: { name: "sure" } },
+      raw: JSON.stringify({ labelItemType: "BEER" }),
+      model: "test-vision-1",
+      confidence: 0.8,
+      brandName: null,
+      detectedItemType: "BEER",
+    };
+    return { owner, word, tripel, blond, dubbel, photo, read };
+  };
+
+  const actorWith = (
+    db: DbOrTx,
+    read: ItemDefaultsResult,
+    duplicate: MeteredDecider,
+  ) =>
+    activate(
+      new ItemOnboardingActor(
+        daprClient(),
+        new ActorId(randomUUID()),
+        db,
+        provider(read),
+        async (_ctx, code) => ({ code }),
+        async () => {
+          throw new Error("no BrandRegistryActor in this test");
+        },
+        dbVerifyFile(db),
+        undefined,
+        undefined,
+        () => duplicate,
+        loader,
+      ),
+    );
+
+  const startBeer = (
+    actor: ItemOnboardingActor,
+    owner: string,
+    photo: string,
+  ) =>
+    actor.start(userCtx(owner, "r"), {
+      itemType: "BEER",
+      frontLabelImageId: photo,
+    });
+
+  it("reorders the candidates by the decider's probability, which becomes their confidence", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, tripel, blond, dubbel, photo, read } = await setUp(db);
+      const fake = answering(() => ({
+        [dubbel]: 0.6,
+        [tripel]: 0.25,
+        [blond]: 0.1,
+        [DUPLICATE_NONE]: 0.05,
+      }));
+      const dto = await startBeer(
+        await actorWith(db, read, fake),
+        owner,
+        photo,
+      );
+      expect(onboardingCandidatesOf(dto.defaults)).toEqual([
+        { item: { type: "BEER", id: dubbel }, confidence: 0.6 },
+        { item: { type: "BEER", id: tripel }, confidence: 0.25 },
+        { item: { type: "BEER", id: blond }, confidence: 0.1 },
+      ]);
+      expect(toFinishReasonOf(dto, false)).toBe("WHICH_ONE");
+      // One call: the photo at medium, the read as text, a choice over the
+      // three ids and NONE.
+      expect(fake.requests).toHaveLength(1);
+      const [request] = fake.requests;
+      expect(request?.input[0]).toMatchObject({
+        kind: "image",
+        resolution: "medium",
+        mimeType: "image/jpeg",
+      });
+      expect(request?.input[1]).toMatchObject({ kind: "text" });
+      const question = request?.questions.same;
+      expect(question?.type).toBe("choice");
+      if (question?.type === "choice") {
+        expect(Object.keys(question.options).sort()).toEqual(
+          [tripel, blond, dubbel, DUPLICATE_NONE].sort(),
+        );
+        expect(question.options[dubbel]).toContain("Dubbel");
+      }
+    });
+  });
+
+  it("clears the candidates when NONE is at 0.9 or more", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, photo, read } = await setUp(db);
+      const fake = answering((ids) => ({
+        ...Object.fromEntries(ids.map((id) => [id, 0.02])),
+        [DUPLICATE_NONE]: 0.94,
+      }));
+      const dto = await startBeer(
+        await actorWith(db, read, fake),
+        owner,
+        photo,
+      );
+      expect(JSON.parse(dto.defaults ?? "{}")).toMatchObject({
+        [CATALOG_CANDIDATES_KEY]: [],
+      });
+      expect(toFinishReasonOf(dto, false)).toBeNull();
+    });
+  });
+
+  it("keeps the one candidate at 0.9 alone: Is this it?, an offer and not a merge", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, blond, photo, read } = await setUp(db);
+      const fake = answering((ids) => ({
+        ...Object.fromEntries(ids.map((id) => [id, 0.03])),
+        [blond]: 0.92,
+        [DUPLICATE_NONE]: 0.02,
+      }));
+      const dto = await startBeer(
+        await actorWith(db, read, fake),
+        owner,
+        photo,
+      );
+      expect(onboardingCandidatesOf(dto.defaults)).toEqual([
+        { item: { type: "BEER", id: blond }, confidence: 0.92 },
+      ]);
+      // Still an open read: nothing was filed, nothing matched.
+      expect(dto.status).toBe("COMPLETED");
+      expect(toFinishReasonOf(dto, false)).toBeNull();
+    });
+  });
+
+  it("keeps name-closeness when the decider is unconfigured", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, tripel, blond, dubbel, photo, read } = await setUp(db);
+      const unconfigured = decider(async () => {
+        throw new ConflictError("no decider", "AI_UNCONFIGURED");
+      });
+      const dto = await startBeer(
+        await actorWith(db, read, unconfigured),
+        owner,
+        photo,
+      );
+      expect(unconfigured.requests).toHaveLength(1);
+      const found = onboardingCandidatesOf(dto.defaults);
+      expect(found.map((c) => c.item.id).sort()).toEqual(
+        [tripel, blond, dubbel].sort(),
+      );
+      // Name closeness: the scores pickCandidates gave, not a probability.
+      for (const candidate of found) {
+        expect(candidate.confidence).toBeGreaterThan(0);
+      }
+      expect(dto.status).toBe("COMPLETED");
+    });
+  });
+
+  it("a failing decider still lands the read, with name-closeness candidates and an error log", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, tripel, blond, dubbel, photo, read } = await setUp(db);
+      const failing = decider(async () => {
+        throw new Error("gemini 503");
+      });
+      const logged: unknown[][] = [];
+      const original = console.error;
+      console.error = (...args: unknown[]) => {
+        logged.push(args);
+      };
+      let dto: Awaited<ReturnType<ItemOnboardingActor["start"]>>;
+      try {
+        dto = await startBeer(await actorWith(db, read, failing), owner, photo);
+      } finally {
+        console.error = original;
+      }
+      expect(dto.status).toBe("COMPLETED");
+      expect(
+        onboardingCandidatesOf(dto.defaults)
+          .map((c) => c.item.id)
+          .sort(),
+      ).toEqual([tripel, blond, dubbel].sort());
+      expect(logged).toHaveLength(1);
+      expect(String(logged[0]?.[0])).toContain("duplicate_decision failed");
+    });
+  });
+
+  it("asks nothing without a front-label photo", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, read } = await setUp(db);
+      const fake = answering(() => ({ [DUPLICATE_NONE]: 1 }));
+      const actor = await actorWith(db, read, fake);
+      const dto = await actor.start(userCtx(owner, "r"), { itemType: "BEER" });
+      expect(fake.requests).toHaveLength(0);
+      expect(onboardingCandidatesOf(dto.defaults)).toHaveLength(3);
+    });
+  });
+});
