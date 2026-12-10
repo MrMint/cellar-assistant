@@ -25,6 +25,7 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
+import { useUnits } from "@/components/user/units";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import {
@@ -147,6 +148,7 @@ export function WherePopover({
   onPickPlace: (place: WherePlace) => void;
 }) {
   const anchorRef = useRef<HTMLDivElement>(null);
+  const [units] = useUnits();
   // An outside click keeps its own focus; Escape and a pick come home.
   const closedOutside = useRef(false);
   const [query, setQuery] = useState("");
@@ -300,7 +302,7 @@ export function WherePopover({
                       {place.name}
                     </span>
                     <span className="t-cap tabular truncate text-ink-2">
-                      {nearRowWords(place).meta}
+                      {nearRowWords(place, units).meta}
                     </span>
                   </span>
                   <Radio on={on} />

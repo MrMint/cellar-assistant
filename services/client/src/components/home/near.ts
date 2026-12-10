@@ -10,6 +10,7 @@ import {
   type NearbyPlace,
   nearbyPlacesFromNodes,
 } from "@/components/search/adapter";
+import type { Units } from "@/components/user/distance";
 import type { ResultOf } from "@/lib/api/graphql";
 import { formatMetres, placeYouAreAt } from "./landing";
 import type { HomeNearbyPlacesQuery } from "./queries";
@@ -150,9 +151,10 @@ export const nearOrigin = ({
  */
 export const nearRowWords = (
   place: NearPlace,
+  units: Units = "km",
 ): { meta: string; label: string } => {
   const kind = formatCategoryName(place.primaryCategory);
-  const distance = formatMetres(place.distanceMeters);
+  const distance = formatMetres(place.distanceMeters, units);
   const standing = place.band === null ? "Not ranked" : bandName(place.band);
   const parts = [kind, distance, standing].filter((part) => part !== "");
   return {

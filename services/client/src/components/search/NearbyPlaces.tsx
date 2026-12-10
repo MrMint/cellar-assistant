@@ -22,6 +22,7 @@ import {
   getPriceLevelText,
 } from "@/components/map/places/place-utils";
 import type { ItemType } from "@/components/map/types";
+import { useUnits } from "@/components/user/units";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { type NearbyPlace, nearbyPlacesFromNodes } from "./adapter";
@@ -103,6 +104,7 @@ export function NearbyPlaces({
   initialPlaces,
   cachedLocation,
 }: NearbyPlacesProps) {
+  const [units] = useUnits();
   const geo = useGeolocation();
   const hasInitialData = initialPlaces != null && initialPlaces.length > 0;
   const [selectedTypes, setSelectedTypes] = useState<ItemType[]>([]);
@@ -253,7 +255,7 @@ export function NearbyPlaces({
                 // CROSS-LOT: always name the origin; "At X" within 25 m.
                 isHere
                   ? `At ${place.name}`
-                  : `${formatMetres(metresBetween(here, { lat, lng }))} from ${origin}`,
+                  : `${formatMetres(metresBetween(here, { lat, lng }), units)} from ${origin}`,
               ]
                 .filter((part): part is string => Boolean(part))
                 .join(" · ");
