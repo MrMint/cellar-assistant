@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -111,19 +112,30 @@ export function TypeTable({
   cellarId: string | null;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
 }) {
-  const keys = useRef(0);
+  const keys = useRef(1);
   const nextKey = () => {
     keys.current += 1;
     return keys.current;
   };
-  const [rows, setRows] = useState<TypedRow[]>(() => [blankRow(0)]);
+  // F-131: search's "Add it" carries the name it looked for (`?name=`).
+  const carriedName = useSearchParams()?.get("name")?.trim() ?? "";
+  const [rows, setRows] = useState<TypedRow[]>(() =>
+    carriedName === ""
+      ? [blankRow(0)]
+      : [{ ...blankRow(0), name: carriedName }, blankRow(1)],
+  );
   const [matches, setMatches] = useState<Map<number, RowMatch>>(new Map());
   const [asked, setAsked] = useState<Map<number, string>>(new Map());
   const [sent, setSent] = useState<ImportRow[]>([]);
   const [open, setOpen] = useState<number | null>(null);
-  const [hi, setHi] = useState(0);
+  // The highlighted option; -1 is none, so Return takes only a match the
+  // person moved to (F-23).
+  const [hi, setHi] = useState(-1);
+  // One Escape with typed rows only warns; the next one leaves (F-24).
+  const [armed, setArmed] = useState(false);
   const names = useRef<(HTMLInputElement | null)[]>([]);
   const focusRow = useRef<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const importRows = useMemo(() => importRowsOf(rows), [rows]);
 
@@ -188,13 +200,17 @@ export function TypeTable({
   const nextRow = (index: number) => {
     focusRow.current = index + 1;
     setOpen(null);
+    setHi(-1);
     setRows((list) => withTrailingBlank(list, nextKey));
   };
 
+  // Only the answer to the name as it is typed now: an older answer is
+  // another name's matches (F-23).
   const optionsFor = (index: number): Option[] => {
     const row = rows[index];
-    const match = matches.get(index);
-    if (row === undefined || row.name.trim() === "") return [];
+    const match = current.get(index);
+    if (row === undefined || row.name.trim() === "" || match === undefined)
+      return [];
     const picks: Option[] = (match?.candidates ?? []).map((candidate) => ({
       kind: "item",
       candidate,
@@ -217,23 +233,29 @@ export function TypeTable({
       edit(index, { choice: { kind: "new" } });
     }
     setOpen(null);
+    setHi(-1);
   };
 
   const onNameKey = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
     const options = open === index ? optionsFor(index) : [];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
       if (open !== index) {
+        const all = optionsFor(index);
         setOpen(index);
-        setHi(0);
+        setHi(step === 1 ? 0 : all.length - 1);
         return;
       }
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setHi((at) => (at + step + options.length) % Math.max(1, options.length));
+      const count = Math.max(1, options.length);
+      setHi((at) =>
+        at < 0 ? (step === 1 ? 0 : count - 1) : (at + step + count) % count,
+      );
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const option = options[hi];
-      // Return takes the highlighted match, then goes on to the next row.
+      const option = hi < 0 ? undefined : options[hi];
+      // Return takes the match the person highlighted, if any, then goes on
+      // to the next row. An unhighlighted row keeps what the catalogue said.
       if (open === index && option !== undefined) pick(index, option);
       nextRow(index);
     } else if (event.key === "Escape" && open === index) {
@@ -250,21 +272,75 @@ export function TypeTable({
     }
   };
 
+  // F-26: rows the import holds back for want of a kind are counted too.
+  const kindless = importRows.filter(
+    (row) =>
+      (current.has(row.rowIndex) || choices.has(row.rowIndex)) &&
+      outcomeOf(row, current.get(row.rowIndex), choices.get(row.rowIndex))
+        .kind === "hold",
+  ).length;
+
+  // F-24: the dialog leaves on Escape, and leaving drops every typed row.
+  // With rows typed, the first Escape only says so; the next one leaves.
+  // The dialog listens on the document's capture phase and stands down for
+  // an Escape already prevented, so this listens on the window's, ahead of it.
+  const listOpen =
+    open !== null && rows[open] !== undefined && optionsFor(open).length > 0;
+  const escapeState = useRef({ typed: 0, listOpen: false, armed: false });
+  escapeState.current = { typed: importRows.length, listOpen, armed };
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const state = escapeState.current;
+      if (event.key !== "Escape") {
+        if (state.armed) setArmed(false);
+        return;
+      }
+      const scope =
+        rootRef.current?.closest('[role="dialog"]') ?? rootRef.current;
+      if (!(event.target instanceof Node) || !scope?.contains(event.target))
+        return;
+      if (state.listOpen || state.typed === 0 || state.armed) return;
+      event.preventDefault();
+      setArmed(true);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onKey, { capture: true });
+  }, []);
+
+  const typedCount = importRows.length;
   const lead = (
     <span className="t-cap flex items-center gap-2 text-ink-2">
-      <Kbd keys="Tab" />
-      next cell
-      <Kbd keys="↵" className="ml-2" />
-      next row
+      <span role="status" className={cn(!armed && "sr-only")}>
+        {armed
+          ? `Escape again discards ${typedCount} ${typedCount === 1 ? "row" : "rows"}`
+          : ""}
+      </span>
+      {!armed && (
+        <>
+          <Kbd keys="Tab" />
+          next cell
+          <Kbd keys="↵" className="ml-2" />
+          next row
+        </>
+      )}
       {plan.drafts > 0 && (
         <span className="ml-3 tabular">{plan.drafts} go to To finish</span>
+      )}
+      {kindless > 0 && (
+        <span className="ml-3 tabular">
+          {kindless} {kindless === 1 ? "needs" : "need"} a kind
+        </span>
       )}
     </span>
   );
 
   return (
     <>
-      <div className="flex min-h-0 flex-col overflow-y-auto px-6 pt-4 pb-5">
+      <div
+        ref={rootRef}
+        className="flex min-h-0 flex-col overflow-y-auto px-6 pt-4 pb-5"
+      >
         <table
           aria-label="Type it"
           className="w-full table-fixed border-separate border-spacing-x-2 border-spacing-y-1"
@@ -313,6 +389,28 @@ export function TypeTable({
                   : null;
               const line = chosen ?? auto;
               const listId = `typed-matches-${row.key}`;
+              const lineId = `${listId}-line`;
+              // F-26: a row the catalogue answered but nobody chose for
+              // says what happens to it.
+              const typed = importRows.find((r) => r.rowIndex === index);
+              const unsure =
+                row.choice === undefined &&
+                typed !== undefined &&
+                match !== undefined &&
+                match.status !== "MATCH"
+                  ? match.status === "NEW"
+                    ? "No match"
+                    : "Not sure"
+                  : null;
+              const says =
+                row.choice?.kind === "new"
+                  ? "New · goes to To finish"
+                  : unsure !== null && typed !== undefined
+                    ? outcomeOf(typed, match).kind === "draft"
+                      ? `${unsure} · goes to To finish`
+                      : unsure
+                    : null;
+              const described = line !== null || says !== null;
               const n = index + 1;
               const rowNeedsKind = needsKind?.rowIndex === index;
               return (
@@ -340,8 +438,9 @@ export function TypeTable({
                           aria-expanded={open === index && options.length > 0}
                           aria-controls={listId}
                           aria-autocomplete="list"
+                          aria-describedby={described ? lineId : undefined}
                           aria-activedescendant={
-                            open === index && options.length > 0
+                            open === index && options.length > 0 && hi >= 0
                               ? `${listId}-${hi}`
                               : undefined
                           }
@@ -355,12 +454,12 @@ export function TypeTable({
                               choice: undefined,
                             });
                             setOpen(index);
-                            setHi(0);
+                            setHi(-1);
                           }}
                           onFocus={() => {
                             if (row.name.trim() !== "" && line === null) {
                               setOpen(index);
-                              setHi(0);
+                              setHi(-1);
                             }
                           }}
                           onBlur={() =>
@@ -370,17 +469,25 @@ export function TypeTable({
                           className={cellClass}
                         />
                       </PopoverAnchor>
+                      {/* F-25: the line hugs its own cell and keeps clear of
+                          the next row, so it never reads as that row's label. */}
                       {line !== null && (
-                        <span className="t-cap mt-1 flex items-center gap-1 text-ink-2">
+                        <span
+                          id={lineId}
+                          className="t-cap mt-0.5 mb-2 flex items-center gap-1 text-ink-2"
+                        >
                           <Check aria-hidden className="size-3.5 shrink-0" />
                           <span className="line-clamp-1">
                             {line.name} · {candidateMeta(line)}
                           </span>
                         </span>
                       )}
-                      {row.choice?.kind === "new" && (
-                        <span className="t-cap mt-1 block text-ink-2">
-                          New · goes to To finish
+                      {line === null && says !== null && (
+                        <span
+                          id={lineId}
+                          className="t-cap mt-0.5 mb-2 block text-ink-2"
+                        >
+                          {says}
                         </span>
                       )}
                       <PopoverContent
@@ -482,7 +589,7 @@ export function TypeTable({
                       className="pointer-events-none absolute top-3.5 right-2.5 size-4 text-ink-3"
                     />
                     {rowNeedsKind && (
-                      <span className="t-cap mt-1 block text-ink">
+                      <span className="t-cap mt-0.5 mb-2 block text-ink">
                         Pick a kind
                       </span>
                     )}
