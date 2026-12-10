@@ -34,6 +34,7 @@ import { LoveButton } from "./LoveButton";
 import { AddToListButton } from "./parts/AddToListButton";
 import { ItemPageKeys } from "./parts/ItemPageKeys";
 import { ItemTop } from "./parts/ItemTop";
+import { PaneLead } from "./parts/PaneLead";
 import { VisitorBottle } from "./parts/VisitorBottle";
 import { SeenAtSection } from "./SeenAtSection";
 import { TasteHeader } from "./TasteHeader";
@@ -91,6 +92,12 @@ export type ItemPageViewProps = {
    * rank reads `?list=` itself after mount, in its usual place.
    */
   fromListId?: string | null;
+  /**
+   * F-201 (Home-desktop `search`): the search pane's lead — under the title,
+   * Check in (solid) and Add to a list, then In your cellars, then the
+   * rating and note. Only with `pane`.
+   */
+  paneLead?: boolean;
 };
 
 function PageBody({ children }: { children: ReactNode }) {
@@ -206,7 +213,9 @@ export function ItemPageView({
   foot = null,
   cellarId = null,
   fromListId,
+  paneLead = false,
 }: ItemPageViewProps) {
+  const lead = pane && paneLead;
   const producer = shownItemBrand(item.brands);
   const owned = selected?.isOwner;
   // A selected bottle of yours leads the list — a finished one too, so its
@@ -316,20 +325,84 @@ export function ItemPageView({
   // Your rank (O-2): after the bottle block (Cellars-Pour), or right under
   // the rating when the page was opened from a list (F-122).
   const rankLeads = fromListId != null && fromListId !== "";
+  const addToList = (
+    <AddToListButton
+      itemId={item.itemId}
+      itemType={item.type}
+      itemName={item.name}
+    />
+  );
   const rank = (
     <ItemTierLists
       entries={tierLists}
       total={tierListsTotal}
       itemName={item.name}
       fromListId={fromListId}
-      add={
-        <AddToListButton
+      // F-201: the search pane's lead already offers Add to a list.
+      add={lead ? undefined : addToList}
+    />
+  );
+
+  // The verdict: "Your rating · Nov 5" and the figures to compare it with,
+  // then your stars with the heart at their end (CEL-70) and your note.
+  const verdict = (
+    <div
+      data-slot="item-verdict"
+      // F-120 (FI2-10): the score beside your stars is the board's hero
+      // numeral, 64/60 at the thin weight, not the kit's bold t-score.
+      className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display"
+    >
+      <TasteHeader
+        itemId={item.itemId}
+        itemType={item.type}
+        cells={tasteCells({
+          mine: item.myReview?.score ?? null,
+          friends: item.friends,
+          everyone: item.everyone,
+        })}
+        ratedAt={item.myReview?.ratedAt ?? null}
+        wide={!pane}
+      />
+      <div className="relative">
+        <AddReview
+          itemId={item.itemId}
+          type={item.type}
+          myReview={item.myReview}
+        />
+        <div
+          data-slot="item-heart"
+          className="absolute top-0 right-0 flex h-11 items-center"
+        >
+          <LoveButton
+            itemId={item.itemId}
+            type={item.type}
+            name={item.name}
+            isFavorite={item.isFavorite}
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  const bottleBlock = (
+    <>
+      {selected !== null && !selected.isOwner && (
+        <VisitorBottle itemType={item.type} bottle={selected} />
+      )}
+      {(shownBottles.length > 0 || selected === null || selected.isOwner) && (
+        <YourBottles
           itemId={item.itemId}
           itemType={item.type}
           itemName={item.name}
+          bottles={shownBottles}
+          addableCellars={addableCellars}
+          cellarId={selected?.cellarId ?? cellarId}
+          total={bottlesTotal ?? null}
+          selectedId={owned ? selected.id : null}
+          hideCheckIn={lead}
         />
-      }
-    />
+      )}
+    </>
   );
 
   return (
@@ -401,45 +474,9 @@ export function ItemPageView({
                   ) : undefined
                 }
               />
-              {/* The verdict: "Your rating · Nov 5" and the figures to compare
-            it with, then your stars with the heart at their end (CEL-70)
-            and your note. */}
-              <div
-                data-slot="item-verdict"
-                // F-120 (FI2-10): the score beside your stars is the board's hero
-                // numeral, 64/60 at the thin weight, not the kit's bold t-score.
-                className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display"
-              >
-                <TasteHeader
-                  itemId={item.itemId}
-                  itemType={item.type}
-                  cells={tasteCells({
-                    mine: item.myReview?.score ?? null,
-                    friends: item.friends,
-                    everyone: item.everyone,
-                  })}
-                  ratedAt={item.myReview?.ratedAt ?? null}
-                  wide={!pane}
-                />
-                <div className="relative">
-                  <AddReview
-                    itemId={item.itemId}
-                    type={item.type}
-                    myReview={item.myReview}
-                  />
-                  <div
-                    data-slot="item-heart"
-                    className="absolute top-0 right-0 flex h-11 items-center"
-                  >
-                    <LoveButton
-                      itemId={item.itemId}
-                      type={item.type}
-                      name={item.name}
-                      isFavorite={item.isFavorite}
-                    />
-                  </div>
-                </div>
-              </div>
+              {lead && <PaneLead addToList={addToList} />}
+              {lead && bottleBlock}
+              {verdict}
               {makerRow !== null && (
                 <Link
                   href={makerRow.href}
@@ -452,23 +489,7 @@ export function ItemPageView({
               )}
               {rankLeads && rank}
 
-              {selected !== null && !selected.isOwner && (
-                <VisitorBottle itemType={item.type} bottle={selected} />
-              )}
-              {(shownBottles.length > 0 ||
-                selected === null ||
-                selected.isOwner) && (
-                <YourBottles
-                  itemId={item.itemId}
-                  itemType={item.type}
-                  itemName={item.name}
-                  bottles={shownBottles}
-                  addableCellars={addableCellars}
-                  cellarId={selected?.cellarId ?? cellarId}
-                  total={bottlesTotal ?? null}
-                  selectedId={owned ? selected.id : null}
-                />
-              )}
+              {!lead && bottleBlock}
             </>
           }
           right={

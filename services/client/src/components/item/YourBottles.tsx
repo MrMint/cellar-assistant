@@ -67,6 +67,11 @@ export type YourBottlesProps = {
   addableCellars?: readonly { id: string; name: string }[];
   /** The cellar the page is in: the add sheet opens on it (H5-41). */
   cellarId?: string | null;
+  /**
+   * F-201: the search pane draws Check in in its lead, under the title, so
+   * the block leaves its own out (one Check in per pane).
+   */
+  hideCheckIn?: boolean;
 };
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
@@ -312,6 +317,7 @@ export function YourBottles({
   addableCellars = [],
   cellarId = null,
   selectedId = null,
+  hideCheckIn = false,
 }: YourBottlesProps) {
   const navigate = useNavigate();
   const actions = useItemActions();
@@ -545,7 +551,7 @@ export function YourBottles({
         >
           {block.status}
         </p>
-        {!block.asking && (
+        {!block.asking && !hideCheckIn && (
           <Button
             className="shrink-0"
             aria-haspopup="dialog"

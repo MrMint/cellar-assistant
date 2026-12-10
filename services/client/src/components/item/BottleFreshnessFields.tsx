@@ -233,25 +233,31 @@ export function ThisBottleForm({
             onChange={(e) => set("location")(e.target.value)}
           />
         </div>
-        <div className="col-span-2 flex min-w-0 gap-3 md:col-span-1 md:gap-2">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Label htmlFor="fresh-price">Price</Label>
-            <Input
+        {/* F-203 (Cellars-desktop `item-bottle`): one Price field, "48 USD" —
+            the amount, then its currency in the same box. */}
+        <div className="col-span-2 flex min-w-0 flex-col gap-1.5 md:col-span-1">
+          <Label htmlFor="fresh-price">Price</Label>
+          <div
+            data-slot="price-field"
+            className="flex h-11 min-w-0 items-center gap-2 rounded-md border border-edge-2 px-3 focus-within:ring-[3px] focus-within:ring-ring/50"
+          >
+            <input
               id="fresh-price"
               inputMode="decimal"
+              placeholder="48"
               value={draft.price}
               onChange={(e) => set("price")(e.target.value)}
+              className="t-body tabular h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
             />
-          </div>
-          <div className="flex w-28 flex-col gap-1.5 md:w-20">
-            <Label htmlFor="fresh-currency">Currency</Label>
-            <Input
+            <input
               id="fresh-currency"
+              aria-label="Price currency"
               maxLength={3}
-              placeholder="EUR"
+              placeholder="USD"
               autoCapitalize="characters"
               value={draft.currency}
               onChange={(e) => set("currency")(e.target.value)}
+              className="t-body h-full w-12 shrink-0 bg-transparent text-right text-ink uppercase outline-none placeholder:text-ink-3"
             />
           </div>
         </div>
