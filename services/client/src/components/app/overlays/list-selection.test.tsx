@@ -380,3 +380,117 @@ describe("useListSelection", () => {
     assert.equal(groups.includes(LIST_SELECTION_PAGE_KEYS), false);
   });
 });
+
+/** The map panel's shape (F-276): the ref is on an `li`, the control a button. */
+function WrapperList() {
+  const sel = useListSelection({
+    items: ROWS,
+    getId: (row) => row.id,
+    onOpen: (row) => opened.push(row.id),
+  });
+  state = { selectedId: sel.selectedId, paneOpen: sel.paneOpen };
+  return (
+    <>
+      <ul>
+        {ROWS.map((row) => {
+          const { ref, onClick } = sel.rowProps(row.id);
+          return (
+            <li key={row.id} ref={ref}>
+              <button type="button" onClick={onClick}>
+                {row.name}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <Pane open={sel.paneOpen} onClose={sel.closePane} />
+    </>
+  );
+}
+
+/** The cellar shelf's shape (F-277): no ref, a tile found by id, a link. */
+function ShelfList() {
+  const sel = useListSelection({
+    items: ROWS,
+    getId: (row) => row.id,
+    enter: "page",
+    rowElement: (id) => document.getElementById(`tile-${id}`),
+    onOpen: (row) => opened.push(row.id),
+    onOpenPage: (row) => pages.push(row.id),
+  });
+  state = { selectedId: sel.selectedId, paneOpen: sel.paneOpen };
+  return (
+    <>
+      <div>
+        {ROWS.map((row) => (
+          <div key={row.id} id={`tile-${row.id}`}>
+            <a href={`/items/${row.id}`}>{row.name}</a>
+          </div>
+        ))}
+      </div>
+      <Pane open={sel.paneOpen} onClose={sel.closePane} />
+    </>
+  );
+}
+
+const focusedText = () => document.activeElement?.textContent ?? null;
+const spaceOn = async (target: Element) => {
+  let prevented = false;
+  await act(async () => {
+    const key = new KeyboardEvent("keydown", {
+      key: " ",
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(key);
+    prevented = key.defaultPrevented;
+  });
+  return prevented;
+};
+
+describe("useListSelection: focus follows the ring (F-276, F-277)", () => {
+  test("F-276: a row that is a wrapper: J and K move focus to its control", async () => {
+    await act(async () => root.render(<WrapperList />));
+    const first = host.querySelector("button") as HTMLButtonElement;
+    await act(async () => first.focus());
+    // Tabbing to a row makes it the ring's row: never two rows marked.
+    assert.equal(state.selectedId, "a");
+    await press("j", document.activeElement);
+    assert.equal(state.selectedId, "b");
+    assert.equal(focusedText(), "Bravo");
+    await press("j", document.activeElement);
+    await press("k", document.activeElement);
+    assert.equal(state.selectedId, "b");
+    assert.equal(focusedText(), "Bravo");
+  });
+
+  test("F-276: Escape returns focus to the pane's row, opened from body", async () => {
+    await act(async () => root.render(<WrapperList />));
+    await press("j");
+    await press("Enter");
+    await press("j");
+    assert.equal(state.selectedId, "b");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(state.paneOpen, false);
+    assert.equal(document.activeElement?.tagName, "BUTTON");
+    assert.equal(focusedText(), "Bravo");
+  });
+
+  test("F-277: a shelf tile found by id: focus follows J, Space on its link opens the pane", async () => {
+    await act(async () => root.render(<ShelfList />));
+    const link = host.querySelector("a") as HTMLAnchorElement;
+    await act(async () => link.focus());
+    assert.equal(state.selectedId, "a");
+    await press("j", document.activeElement);
+    assert.equal(state.selectedId, "b");
+    assert.equal(focusedText(), "Bravo");
+    assert.equal(await spaceOn(document.activeElement as Element), true);
+    assert.equal(state.paneOpen, true);
+    assert.deepEqual(opened, ["b"]);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(state.paneOpen, false);
+    assert.equal(focusedText(), "Bravo");
+  });
+});

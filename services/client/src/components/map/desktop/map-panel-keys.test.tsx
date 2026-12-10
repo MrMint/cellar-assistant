@@ -190,6 +190,39 @@ describe("MapPanel keys under Plan (F-114)", () => {
   });
 });
 
+describe("focus follows the ring (F-276, FR-24)", () => {
+  test("J from a tabbed-to row moves focus to the next row's name, past its pick box", async () => {
+    // Picking draws a checkbox ahead of each name: focus still lands on the
+    // name, the control Space and Enter press.
+    await mount(two, { picks: ["b"] });
+    const names = () =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>('[data-slot="map-list-open"]'),
+      );
+    await act(async () => names()[0]?.focus());
+    await act(async () => {
+      handleAppKey(
+        {
+          key: "j",
+          metaKey: false,
+          ctrlKey: false,
+          altKey: false,
+          target: document.activeElement,
+          preventDefault: noop,
+        },
+        { navigate: noop, openKeys: noop, focusSearch: () => false },
+        { armed: false },
+      );
+    });
+    assert.equal(document.activeElement, names()[1]);
+    assert.equal(
+      names()[1]?.closest("li")?.hasAttribute("data-selected"),
+      true,
+      "the ring is on the focused row",
+    );
+  });
+});
+
 describe("an eleventh pick (F-115)", () => {
   test("X on a row past ten says the one copy and refuses", async () => {
     const eleven = Array.from({ length: 11 }, (_, i) =>

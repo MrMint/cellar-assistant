@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronLeft,
+  ErrorIcon,
   ICON_STROKE,
   Place as PlaceGlyph,
   Search,
@@ -43,6 +44,7 @@ import { placePageHref } from "../hooks/map-url";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { PlaceResult, UserLocation } from "../types";
+import { keepPlaces, keptPlaces } from "./kept-places";
 import { MapSortPopover } from "./MapSortPopover";
 import {
   type MapView,
@@ -137,13 +139,16 @@ export function MapPanel({
   );
   // F-188: offline, the last places stay listed under the offline line
   // (the board's `offline`: "the list and map come from cache"), never
-  // "In view 0" and the empty state.
+  // "In view 0" and the empty state. F-278: they outlive the panel (Home and
+  // back can mount it again), and offline they stand in for whatever the
+  // cache answers, which for the fresh mount's narrow first view is a place
+  // or two.
   const offline = useConnectionLost();
-  const kept = useRef<PlaceResult[]>([]);
-  if (!offline && !searching && sorted.length > 0) kept.current = sorted;
-  const fromCache =
-    offline && !searching && sorted.length === 0 && kept.current.length > 0;
-  const rows = fromCache ? kept.current : sorted;
+  const keptKey = list.listId ?? "";
+  if (!offline && !searching) keepPlaces(keptKey, sorted);
+  const kept = keptPlaces(keptKey);
+  const fromCache = offline && !searching && kept.length > 0;
+  const rows: readonly PlaceResult[] = fromCache ? kept : sorted;
   // F-180: until the map has opened on its first view, nothing about this
   // view has answered: that is loading, never "No places in view". The map
   // opens on a default view, then, once your places are known, flies to
@@ -319,6 +324,8 @@ export function MapPanel({
             <button
               type="button"
               data-slot="map-list-open"
+              // F-276: the row's focus control, ahead of a pick box.
+              data-row-focus=""
               aria-controls="place-pane"
               aria-current={isOpen ? "true" : undefined}
               aria-label={
@@ -346,6 +353,12 @@ export function MapPanel({
       return (
         <div role="alert" data-slot="map-list" className="px-4 pt-6">
           <EmptyState
+            // F-287: the board's alert glyph above the line.
+            illustration={
+              <span data-slot="map-error-glyph" className="contents">
+                <ErrorIcon aria-hidden strokeWidth={ICON_STROKE} />
+              </span>
+            }
             title="Couldn’t load places"
             action={
               <Button

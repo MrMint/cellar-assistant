@@ -57,6 +57,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MapPanel } = await import("./MapPanel");
 const { MapDeskProvider } = await import("./map-desk");
+const { forgetKeptPlaces } = await import("./kept-places");
 type MapList = import("../hooks/useMapList").MapList;
 type PlaceResult = import("../types").PlaceResult;
 type Desk = Parameters<typeof MapDeskProvider>[0]["initial"];
@@ -135,6 +136,7 @@ const names = () =>
 
 beforeEach(() => {
   lost = false;
+  forgetKeptPlaces();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -217,6 +219,20 @@ describe("offline (F-188)", () => {
     assert.doesNotMatch(text(), /No places in view/);
   });
 
+  test("F-278: offline, Home and back to Map (the panel mounts again) still lists the kept places", async () => {
+    await mount(listOf({ places: two }));
+    assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
+    // Going Home unmounts the map route; offline, it mounts again on its
+    // narrow first view, whose cached answer holds one place.
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    lost = true;
+    await mount(listOf({ places: [two[1] ?? place("x", "x")] }));
+    assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
+    assert.match(text(), /Offline · changes wait/);
+    assert.match(text(), /In view\s*2/);
+  });
+
   test("with nothing kept, says it is offline, never no places", async () => {
     lost = true;
     await mount(listOf({ places: [] }));
@@ -234,6 +250,17 @@ describe("offline (F-188)", () => {
     assert.match(text(), /You’re offline/);
     assert.match(text(), /come back/);
     assert.doesNotMatch(text(), /In view/);
+  });
+});
+
+describe("the error state (F-287)", () => {
+  test("a failed load draws the alert glyph above its line, as the board", async () => {
+    await mount(listOf({ failed: true }));
+    const alert = container.querySelector('[role="alert"]');
+    assert.match(alert?.textContent ?? "", /Couldn’t load places/);
+    const glyph = alert?.querySelector('[data-slot="map-error-glyph"] svg');
+    assert.ok(glyph, "an alert glyph");
+    assert.equal(glyph?.getAttribute("aria-hidden"), "true");
   });
 });
 

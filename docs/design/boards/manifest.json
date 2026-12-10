@@ -2973,7 +2973,7 @@
       "owner": "home",
       "setup": [
         "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
-        "cookie user_location = 43.0700,-89.3950",
+        "cookie user_location = 43.0783,-89.3814",
         "press y",
         "wait 400"
       ]
