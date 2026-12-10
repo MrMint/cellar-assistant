@@ -1,13 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
-import { Add, ErrorIcon, Keyboard, Success } from "@/components/app/icons";
+import {
+  Add,
+  ChevronDown,
+  ChevronLeft,
+  ErrorIcon,
+  Keyboard,
+  Success,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { useListSelection } from "@/components/app/overlays/list-selection";
 import { Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -16,7 +24,16 @@ import { captureDrafts } from "@/components/capture/drafts";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
@@ -53,6 +70,7 @@ import {
   NeedsDetailsQuery,
   SaveNeedsDetailsDraftMutation,
 } from "./queries";
+import { ToFinishPane } from "./ToFinishPane";
 
 type Row = DraftRow & { imageUrl?: string | null };
 
@@ -70,6 +88,8 @@ type Pending = {
 type Reading = { readonly id: string; readonly photo: string | null };
 
 const SAVE_TOAST = "to-finish-save";
+
+const rowId = (row: Row): string => row.draft.id;
 
 const rowWith = (draft: Draft, imageUrl?: string | null): Row => ({
   ...rowOf(draft),
@@ -173,6 +193,71 @@ export function NeedsDetailsScreen({
   const loadingMore = after !== null;
   const pending = useRef(new Map<string, Pending>());
 
+  // Add-desktop `to-finish` (DSA-48, MC-sel): from `md` up the list keeps a
+  // selection and the 440 pane beside it, in place of the phone's sheets.
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const asking = useMemo(
+    () => rows.filter((row) => row.kind !== "failed"),
+    [rows],
+  );
+  const failedRows = useMemo(
+    () => rows.filter((row) => row.kind === "failed"),
+    [rows],
+  );
+  // The rows J and K walk, in the order they are drawn (menu matches are
+  // links to their scan, not drafts, so they are passed over).
+  const listed = useMemo(
+    () => [...asking, ...failedRows],
+    [asking, failedRows],
+  );
+  const sel = useListSelection<Row>({
+    items: listed,
+    getId: rowId,
+    enabled: desktop && listed.length > 0,
+    onOpenPage: (row) => doVerb(row),
+  });
+  // The selection ring: `act-ink` moved by keyboard, `ink` when clicked.
+  // A move this page made itself (a click, the first row, the next row after
+  // one leaves) is `pointed`; any other move came from J or K.
+  const [byKeyboard, setByKeyboard] = useState(false);
+  const pointed = useRef(false);
+  const selectedId = sel.selectedId;
+  useEffect(() => {
+    if (selectedId === null) return;
+    setByKeyboard(!pointed.current);
+    pointed.current = false;
+  }, [selectedId]);
+  const pointAt = (id: string) => {
+    if (id !== sel.selectedId) pointed.current = true;
+    setByKeyboard(false);
+  };
+  // Two panes from the first paint: the first row is selected and shown.
+  const opened = useRef(false);
+  const { openPane } = sel;
+  useEffect(() => {
+    if (!desktop || opened.current) return;
+    const first = listed[0];
+    if (first === undefined) return;
+    opened.current = true;
+    pointed.current = true;
+    openPane(first.draft.id);
+  }, [desktop, listed, openPane]);
+  // A row that leaves (added, deleted, answered) hands the pane to the next.
+  const [follow, setFollow] = useState<string | null>(null);
+  useEffect(() => {
+    if (follow === null) return;
+    setFollow(null);
+    if (!listed.some((row) => row.draft.id === follow)) return;
+    pointed.current = true;
+    openPane(follow);
+  }, [follow, listed, openPane]);
+  const followFrom = (id: string) => {
+    if (!desktop || sel.selectedId !== id) return;
+    const at = listed.findIndex((row) => row.draft.id === id);
+    const next = listed[at + 1] ?? listed[at - 1];
+    setFollow(next === undefined ? null : next.draft.id);
+  };
+
   const openRow = rows.find((row) => row.draft.id === openId) ?? null;
   const whichRow = rows.find((row) => row.draft.id === whichId) ?? null;
   const kindRow = rows.find((row) => row.draft.id === kindId) ?? null;
@@ -271,6 +356,7 @@ export function NeedsDetailsScreen({
    */
   const setAside = (row: Row, plan: FinishPlan | null, message: string) => {
     confirmAll();
+    followFrom(row.draft.id);
     const index = rows.findIndex((r) => r.draft.id === row.draft.id);
     pending.current.set(row.draft.id, { row, plan, index });
     setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
@@ -299,7 +385,7 @@ export function NeedsDetailsScreen({
     if (!plan.complete) {
       feedback("refuse");
       setError(blockedWords(plan.needs));
-      setOpenId(row.draft.id);
+      if (!desktop) setOpenId(row.draft.id);
       return;
     }
     feedback("success");
@@ -335,9 +421,9 @@ export function NeedsDetailsScreen({
    * ends `UNKNOWN_KIND`), so Add files it as that kind; then the draft sheet
    * shows it.
    */
-  const pickKind = (row: Row, kind: ApiItemType) => {
+  const pickKind = (row: Row, kind: ApiItemType, name?: string) => {
     setKindId(null);
-    return rewrite(row, { itemType: kind });
+    return rewrite(row, { itemType: kind, name });
   };
 
   /** F-177: the sheet's `Adding to` moves the draft to another cellar. */
@@ -346,11 +432,15 @@ export function NeedsDetailsScreen({
   /** Write the draft's kind or cellar now, and keep its sheet open. */
   const rewrite = async (
     row: Row,
-    patch: { itemType?: ApiItemType; cellarId?: string },
+    patch: { itemType?: ApiItemType; cellarId?: string; name?: string },
   ) => {
     setError(null);
     const kind = patch.itemType ?? row.draft.itemType;
-    const plan = finishPlan({ ...row.draft, itemType: kind }, {});
+    // The desktop kind ask carries the name typed beside it (to-finish-kind).
+    const plan = finishPlan(
+      { ...row.draft, itemType: kind },
+      patch.name === undefined ? {} : { name: patch.name },
+    );
     setSaving(true);
     const result = await runSave({
       input: {
@@ -392,7 +482,8 @@ export function NeedsDetailsScreen({
     setRows((current) =>
       current.map((r) => (r.draft.id === row.draft.id ? updated : r)),
     );
-    setOpenId(row.draft.id);
+    // The phone reopens the draft sheet as that kind; the pane just redraws.
+    if (!desktop) setOpenId(row.draft.id);
   };
 
   /**
@@ -404,6 +495,48 @@ export function NeedsDetailsScreen({
   const retake = (row: Row) => {
     feedback("press");
     navigate.push(cameraHref(row.draft.cellarId, row.draft.id));
+  };
+
+  /**
+   * Desktop: a row's verb (its button, or Enter on the selection with the
+   * pane open). Replace photo and Add new act; Finish shows the row in the
+   * pane and takes focus into it.
+   */
+  const doVerb = (row: Row) => {
+    if (row.kind === "failed") return retake(row);
+    if (row.kind === "new" && row.verb === "Add new") {
+      add(row, {});
+      return;
+    }
+    feedback("press");
+    sel.openPane(row.draft.id);
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          '[data-slot="to-finish-pane"] :is(input, button):not([disabled])',
+        )
+        ?.focus();
+    });
+  };
+
+  /** Which one? answered with a look-alike in the pane: it leaves. */
+  const whichAdded = (row: Row, name: string) => {
+    followFrom(row.draft.id);
+    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+    setCount((n) => Math.max(0, n - 1));
+    notify(`Added ${name}`);
+  };
+
+  /** None of these in the pane: the row stays, as a draft to finish. */
+  const whichNone = (row: Row) => {
+    const draft: Draft = { ...row.draft, reason: "UNFINISHED" };
+    setRows((current) =>
+      orderRows(
+        current.map((r) =>
+          r.draft.id === row.draft.id ? rowWith(draft, row.imageUrl) : r,
+        ),
+      ),
+    );
   };
 
   const [morePage] = useQuery({
@@ -462,161 +595,277 @@ export function NeedsDetailsScreen({
   const parent = cellar === null ? "/" : `/cellars/${cellar.id}/items`;
   const empty =
     rows.length === 0 && reading.length === 0 && menuMatches.length === 0;
-  const asking = rows.filter((row) => row.kind !== "failed");
-  const failedRows = rows.filter((row) => row.kind === "failed");
+  const meta =
+    !failed && !empty && count > 0
+      ? countLine(count, reading.length)
+      : undefined;
+  const sheetCellars =
+    cellar === null || cellars.some((c) => c.id === cellar.id)
+      ? cellars
+      : [cellar, ...cellars];
+  const paneRow = desktop && !failed ? (sel.selected ?? null) : null;
+
+  const readingRow = (read: Reading) => (
+    <li
+      key={read.id}
+      data-kind="reading"
+      className="relative flex items-center gap-3 py-2.5 pr-3 pl-3 before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden"
+    >
+      <DraftThumb
+        imageUrl={read.photo}
+        glyph={<Keyboard aria-hidden className="size-5 text-glyph" />}
+        className="size-14 rounded-sm"
+        sizes="56px"
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="t-body truncate text-ink">Reading the label</span>
+        <span className="t-cap text-ink-2">{whenLabel(null, now)}</span>
+        <span
+          role="progressbar"
+          aria-label="Reading the label"
+          className="relative block h-0.5 w-full overflow-hidden rounded-full bg-edge"
+        >
+          <span className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-ink-2 motion-safe:animate-pulse" />
+        </span>
+      </span>
+    </li>
+  );
 
   return (
-    <Page data-slot="needs-details">
-      <div className="flex flex-col gap-1">
-        <AppBar title="To finish" parent={parent} />
-        {!failed && !empty && count > 0 && (
-          <p className="t-cap tabular m-0 text-ink-2">
-            {countLine(count, reading.length)}
-          </p>
-        )}
-      </div>
-
-      {failed ? (
-        <ErrorState
-          title="Couldn't load these"
-          reason="Check your connection."
-          action={
-            <Button variant="ghost" onClick={() => router.refresh()}>
-              Try again
-            </Button>
-          }
-        />
-      ) : empty ? (
-        <EmptyState
-          illustration={
-            <span className="flex size-24 items-center justify-center rounded-full bg-card">
-              <Success aria-hidden className="size-12" />
-            </span>
-          }
-          title="Nothing to finish"
-          description="Everything you added has landed."
-          action={
-            <Button asChild>
-              <Link href={cameraHref(cellar?.id)} underline="none">
-                <Add aria-hidden />
-                Add an item
-              </Link>
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <ul
-            aria-label="To finish"
-            className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
-          >
-            {[...asking, null, ...failedRows].map((row) =>
-              row === null ? (
-                menuMatches.map((match) => (
-                  <li
-                    key={`scan-${match.menuScanId}`}
-                    data-kind="menu-matches"
-                    className={ROW_LI}
-                  >
-                    <Link
-                      href={menuMatchHref(match)}
-                      underline="none"
-                      data-slot="draft-row"
-                      aria-label={`${menuMatchTitle(match)}, Confirm`}
-                      onClick={() => feedback("press")}
-                      className={cn(ROW_BODY, "pr-3")}
-                    >
-                      <DraftThumb
-                        glyph={
-                          <MenuGlyph
-                            aria-hidden
-                            className="size-6 text-glyph"
-                          />
-                        }
-                        className="size-14 rounded-sm"
-                        sizes="56px"
-                      />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="t-body line-clamp-2 text-ink">
-                          {menuMatchTitle(match)}
-                        </span>
-                        <span
-                          data-slot="draft-status"
-                          className="t-cap font-semibold text-ink"
-                        >
-                          {statusLine("Menu", whenLabel(match.latestAt, now))}
-                        </span>
-                      </span>
-                      <span aria-hidden className={cn(VERB, "pr-0")}>
-                        Confirm
-                      </span>
-                    </Link>
-                  </li>
-                ))
-              ) : (
-                <li key={row.draft.id} data-kind={row.kind} className={ROW_LI}>
-                  <RowBody
-                    row={row}
-                    now={now}
-                    onOpen={() => {
-                      feedback("press");
-                      setError(null);
-                      if (row.kind === "which") setWhichId(row.draft.id);
-                      else if (row.kind === "failed") retake(row);
-                      else if (row.draft.reason === "UNKNOWN_KIND") {
-                        setKindId(row.draft.id);
-                      } else setOpenId(row.draft.id);
-                    }}
-                  />
-                  {row.kind === "new" && row.verb === "Add new" && (
-                    <button
-                      type="button"
-                      data-slot="draft-verb"
-                      aria-label={verbAria(row)}
-                      onClick={() => add(row, {})}
-                      className={VERB}
-                    >
-                      Add new
-                    </button>
-                  )}
-                </li>
-              ),
-            )}
-            {reading.map((read) => (
-              <li
-                key={read.id}
-                data-kind="reading"
-                className="relative flex items-center gap-3 py-2.5 pr-3 pl-3 before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden"
+    <div data-slot="to-finish" className="md:flex md:items-start">
+      <Page data-slot="needs-details" className="md:mx-0 md:ml-4">
+        {desktop && (
+          <DesktopHeaderContent
+            back={
+              <Link
+                href={parent}
+                aria-label={cellar === null ? "Home" : cellar.name}
+                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
               >
-                <DraftThumb
-                  imageUrl={read.photo}
-                  glyph={<Keyboard aria-hidden className="size-5 text-glyph" />}
-                  className="size-14 rounded-sm"
-                  sizes="56px"
-                />
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="t-body truncate text-ink">
-                    Reading the label
-                  </span>
-                  <span className="t-cap text-ink-2">
-                    {whenLabel(null, now)}
-                  </span>
-                  <span
-                    role="progressbar"
-                    aria-label="Reading the label"
-                    className="relative block h-0.5 w-full overflow-hidden rounded-full bg-edge"
-                  >
-                    <span className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-ink-2 motion-safe:animate-pulse" />
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+                <ChevronLeft aria-hidden className="size-6" />
+              </Link>
+            }
+            title="To finish"
+            meta={meta}
+            actions={<CellarScope cellar={cellar} cellars={sheetCellars} />}
+            search={{ placeholder: "Search To finish" }}
+          />
+        )}
+        {!desktop && (
+          <div className="flex flex-col gap-1">
+            <AppBar title="To finish" parent={parent} />
+            {meta !== undefined && (
+              <p className="t-cap tabular m-0 text-ink-2">{meta}</p>
+            )}
+          </div>
+        )}
 
-          {cursor !== null && (
-            <ShowMore pending={loadingMore} onClick={loadMore} />
-          )}
-        </>
+        {failed ? (
+          <ErrorState
+            title="Couldn't load these"
+            reason="Check your connection."
+            action={
+              <Button variant="ghost" onClick={() => router.refresh()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : empty ? (
+          <EmptyState
+            illustration={
+              <span className="flex size-24 items-center justify-center rounded-full bg-card">
+                <Success aria-hidden className="size-12" />
+              </span>
+            }
+            title="Nothing to finish"
+            // DSA-50: the desk board says it in three words and an outlined
+            // Add; the phone keeps its line and the solid Add.
+            {...(desktop
+              ? {}
+              : { description: "Everything you added has landed." })}
+            action={
+              <Button asChild variant={desktop ? "outline" : "default"}>
+                <Link href={cameraHref(cellar?.id)} underline="none">
+                  {!desktop && <Add aria-hidden />}
+                  Add an item
+                </Link>
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <ul
+              aria-label="To finish"
+              className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
+            >
+              {[...asking, null, ...failedRows].map((row) =>
+                row === null ? (
+                  menuMatches.map((match) => (
+                    <li
+                      key={`scan-${match.menuScanId}`}
+                      data-kind="menu-matches"
+                      className={ROW_LI}
+                    >
+                      <Link
+                        href={menuMatchHref(match)}
+                        underline="none"
+                        data-slot="draft-row"
+                        aria-label={`${menuMatchTitle(match)}, Confirm`}
+                        onClick={() => feedback("press")}
+                        className={cn(ROW_BODY, "pr-3")}
+                      >
+                        <DraftThumb
+                          glyph={
+                            <MenuGlyph
+                              aria-hidden
+                              className="size-6 text-glyph"
+                            />
+                          }
+                          className="size-14 rounded-sm"
+                          sizes="56px"
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="t-body line-clamp-2 text-ink">
+                            {menuMatchTitle(match)}
+                          </span>
+                          <span
+                            data-slot="draft-status"
+                            className="t-cap font-semibold text-ink"
+                          >
+                            {statusLine("Menu", whenLabel(match.latestAt, now))}
+                          </span>
+                        </span>
+                        <span aria-hidden className={cn(VERB, "pr-0")}>
+                          Confirm
+                        </span>
+                      </Link>
+                    </li>
+                  ))
+                ) : (
+                  <li
+                    key={row.draft.id}
+                    data-kind={row.kind}
+                    data-selected={
+                      desktop && sel.selectedId === row.draft.id
+                        ? byKeyboard
+                          ? "keyboard"
+                          : "pointer"
+                        : undefined
+                    }
+                    className={cn(
+                      ROW_LI,
+                      desktop && "hover:bg-raised",
+                      "data-selected:z-10 data-selected:bg-raised data-selected:ring-2 data-selected:ring-ink data-selected:ring-inset data-selected:before:hidden data-[selected=keyboard]:ring-act-ink",
+                    )}
+                  >
+                    <RowBody
+                      row={row}
+                      now={now}
+                      desktop={desktop}
+                      {...(desktop
+                        ? {
+                            selected: sel.selectedId === row.draft.id,
+                            rowRef: sel.rowProps(row.draft.id).ref,
+                          }
+                        : {})}
+                      onOpen={() => {
+                        if (desktop) {
+                          pointAt(row.draft.id);
+                          setError(null);
+                          sel.openPane(row.draft.id);
+                          return;
+                        }
+                        feedback("press");
+                        setError(null);
+                        if (row.kind === "which") setWhichId(row.draft.id);
+                        else if (row.kind === "failed") retake(row);
+                        else if (row.draft.reason === "UNKNOWN_KIND") {
+                          setKindId(row.draft.id);
+                        } else setOpenId(row.draft.id);
+                      }}
+                    />
+                    {desktop ? (
+                      // Add-desktop `to-finish`: every row carries its verb,
+                      // outlined (FR-1); Replace photo for a failed one (A89).
+                      <Button
+                        variant="outline"
+                        data-slot="draft-verb"
+                        aria-label={deskVerbAria(row)}
+                        onClick={() => {
+                          pointAt(row.draft.id);
+                          doVerb(row);
+                        }}
+                        className="my-auto mr-2 h-10 shrink-0 px-3.5"
+                      >
+                        {deskVerb(row)}
+                      </Button>
+                    ) : (
+                      row.kind === "new" &&
+                      row.verb === "Add new" && (
+                        <button
+                          type="button"
+                          data-slot="draft-verb"
+                          aria-label={verbAria(row)}
+                          onClick={() => add(row, {})}
+                          className={VERB}
+                        >
+                          Add new
+                        </button>
+                      )
+                    )}
+                  </li>
+                ),
+              )}
+              {!desktop && reading.map(readingRow)}
+            </ul>
+
+            {cursor !== null && (
+              <ShowMore pending={loadingMore} onClick={loadMore} />
+            )}
+
+            {/* Add-desktop `to-finish`: the reads in flight, apart. */}
+            {desktop && reading.length > 0 && (
+              <section
+                aria-labelledby="to-finish-reading"
+                className="flex flex-col gap-2"
+              >
+                <h2
+                  id="to-finish-reading"
+                  className="t-cap m-0 flex gap-2 font-semibold text-ink-2"
+                >
+                  Reading
+                  <span className="tabular">{reading.length}</span>
+                </h2>
+                <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0">
+                  {reading.map(readingRow)}
+                </ul>
+              </section>
+            )}
+          </>
+        )}
+      </Page>
+
+      {paneRow !== null && (
+        <div className="sticky top-0 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
+          <ToFinishPane
+            row={paneRow}
+            open={sel.paneOpen}
+            onClose={sel.closePane}
+            saving={saving}
+            error={error}
+            onAdd={(row, edits) => {
+              const target = rows.find((r) => r.draft.id === row.draft.id);
+              if (target !== undefined) add(target, edits);
+            }}
+            onKind={(row, kind, name) => {
+              const target = rows.find((r) => r.draft.id === row.draft.id);
+              if (target !== undefined) void pickKind(target, kind, name);
+            }}
+            onRetake={(row) => retake(row as Row)}
+            onAdded={(row, name) => whichAdded(row as Row, name)}
+            onNoneOfThese={(row) => whichNone(row as Row)}
+          />
+        </div>
       )}
 
       {whichRow !== null && (
@@ -653,11 +902,7 @@ export function NeedsDetailsScreen({
 
       <FinishOneSheet
         row={openRow}
-        cellars={
-          cellar === null || cellars.some((c) => c.id === cellar.id)
-            ? cellars
-            : [cellar, ...cellars]
-        }
+        cellars={sheetCellars}
         saving={saving}
         error={error}
         onAdd={(row, edits) => {
@@ -678,7 +923,68 @@ export function NeedsDetailsScreen({
           if (target !== undefined) void moveTo(target, cellarId);
         }}
       />
-    </Page>
+    </div>
+  );
+}
+
+/** Desktop rows' verb: Replace photo for a failed read (A89). */
+const deskVerb = (row: DraftRow): string =>
+  row.kind === "failed" ? "Replace photo" : row.verb;
+
+/** Its accessible name (Add-desktop Accessibility, "Row verb"). */
+const deskVerbAria = (row: DraftRow): string =>
+  row.kind === "failed"
+    ? "Replace photo, too blurry to read"
+    : row.verb === "Add new"
+      ? `Add new · ${row.title}`
+      : `Finish ${row.title}`;
+
+/**
+ * Add-desktop header's cellar scope (`Home Cellar ▾`): the cellar popover,
+ * narrowing To finish to one cellar or none (`?cellar=`).
+ */
+function CellarScope({
+  cellar,
+  cellars,
+}: {
+  cellar: { id: string; name: string } | null;
+  cellars: readonly DraftCellar[];
+}) {
+  const navigate = useNavigate();
+  const ALL = "all";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          data-slot="to-finish-scope"
+          aria-label={`${cellar?.name ?? "All cellars"}, change cellar`}
+        >
+          {cellar?.name ?? "All cellars"}
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuRadioGroup
+          value={cellar?.id ?? ALL}
+          onValueChange={(value) => {
+            feedback("detent");
+            navigate.push(
+              value === ALL
+                ? "/to-finish"
+                : `/to-finish?cellar=${encodeURIComponent(value)}`,
+            );
+          }}
+        >
+          <DropdownMenuRadioItem value={ALL}>All cellars</DropdownMenuRadioItem>
+          {cellars.map((c) => (
+            <DropdownMenuRadioItem key={c.id} value={c.id}>
+              {c.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -686,20 +992,28 @@ export function NeedsDetailsScreen({
  * One To finish row's body (Add-bottle `.frow`): a 56 px photo (a keyboard
  * glyph for a typed draft, blurred for a failed one), the name, one meta
  * line, the status line, and — on a row whose body does what its verb does —
- * the teal verb. `Which one?` and failed rows are links (to the capture sheet
- * and the camera); the rest open the draft sheet.
+ * the teal verb. On the phone every row opens a sheet (Retake goes to the
+ * camera); from `md` up the body selects the row and the pane shows it, and
+ * the verb is its own outlined button.
  */
 function RowBody({
   row,
   now,
+  desktop = false,
+  selected = false,
+  rowRef,
   onOpen,
 }: {
   row: Row;
   now: number | null;
+  desktop?: boolean;
+  selected?: boolean;
+  rowRef?: (element: HTMLElement | null) => void;
   onOpen: () => void;
 }) {
   const failed = row.kind === "failed";
-  const verbInBody = !(row.kind === "new" && row.verb === "Add new");
+  const verbInBody =
+    !desktop && !(row.kind === "new" && row.verb === "Add new");
   const content = (
     <>
       <DraftThumb
@@ -744,12 +1058,14 @@ function RowBody({
   const className = cn(ROW_BODY, verbInBody && "pr-3");
   // W1-9 (FR-11): one name per row, in the board's words. Every row opens a
   // sheet (the kind ask, the draft, Which one?) except Retake, which goes to
-  // the camera.
+  // the camera. On desktop the row is the list's selection (aria-current).
   return (
     <button
+      ref={rowRef}
       type="button"
       data-slot="draft-row"
-      aria-haspopup={failed ? undefined : "dialog"}
+      aria-haspopup={failed || desktop ? undefined : "dialog"}
+      aria-current={desktop && selected ? "true" : undefined}
       aria-label={rowAria(row)}
       onClick={onOpen}
       className={className}
