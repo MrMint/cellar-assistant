@@ -586,6 +586,34 @@ export const itemImageVectors = pgTable("item_image_vectors", {
 	index("item_image_vectors_vector_hnsw_idx").using("hnsw", table.vector.asc().nullsLast().op("halfvec_cosine_ops")).with({ "m": 16, "ef_construction": 64 }),
 ]);
 
+// Decisions build part F (L35): one flavour profile per catalogue item, keyed
+// the way `item_vectors` keys an item — six nullable FKs, exactly one set,
+// unique per FK — but cascaded, so deleting an item takes its profile with
+// it. `axes` is `{ [axisId]: { level: 0..4 | null, p: number } }` over the
+// item type's `FLAVOUR_AXES` at `lexicon_version`. Written only by
+// `FlavourProfileActor.compute`.
+export const itemFlavourProfiles = pgTable("item_flavour_profiles", {
+	id: serial().primaryKey(),
+	beerId: uuid("beer_id").references(() => beers.id, { onDelete: "cascade" } ),
+	wineId: uuid("wine_id").references(() => wines.id, { onDelete: "cascade" } ),
+	spiritId: uuid("spirit_id").references(() => spirits.id, { onDelete: "cascade" } ),
+	coffeeId: uuid("coffee_id").references(() => coffees.id, { onDelete: "cascade" } ),
+	sakeId: uuid("sake_id").references(() => sakes.id, { onDelete: "cascade" } ),
+	teaId: uuid("tea_id").references(() => teas.id, { onDelete: "cascade" } ),
+	axes: jsonb().notNull(),
+	lexiconVersion: integer("lexicon_version").notNull(),
+	model: text().notNull(),
+	computedAt: timestamp("computed_at", { withTimezone: true }).default(sql`now()`).notNull(),
+}, (table) => [
+	uniqueIndex("idx_item_flavour_profiles_beer_id").using("btree", table.beerId.asc().nullsLast()),
+	uniqueIndex("idx_item_flavour_profiles_coffee_id").using("btree", table.coffeeId.asc().nullsLast()),
+	uniqueIndex("idx_item_flavour_profiles_sake_id").using("btree", table.sakeId.asc().nullsLast()),
+	uniqueIndex("idx_item_flavour_profiles_spirit_id").using("btree", table.spiritId.asc().nullsLast()),
+	uniqueIndex("idx_item_flavour_profiles_tea_id").using("btree", table.teaId.asc().nullsLast()),
+	uniqueIndex("idx_item_flavour_profiles_wine_id").using("btree", table.wineId.asc().nullsLast()),
+	check("item_flavour_profiles_exactly_one_item", sql`(num_nonnulls(beer_id, wine_id, spirit_id, coffee_id, sake_id, tea_id) = 1)`),
+]);
+
 export const jobs = pgTable("jobs", {
 	id: uuid().defaultRandom().primaryKey(),
 	kind: text().notNull(),

@@ -11,6 +11,7 @@ import { AddReview } from "@/components/review/AddReview";
 import { cn } from "@/lib/utils";
 import type { ItemCellar, ItemView } from "./adapter";
 import { BrewGuideSection } from "./BrewGuideSection";
+import { FlavorSection } from "./FlavorSection";
 import { ItemActionsProvider } from "./ItemActions";
 import { shownItemBrand } from "./ItemBrands";
 import { ItemFacts } from "./ItemFacts";
@@ -532,6 +533,8 @@ export function ItemPageView({
                     {item.description.trim()}
                   </p>
                 )}
+                {/* Main's #963: the flavour profile, ahead of the facts. */}
+                <FlavorSection item={item} />
                 <ItemFacts
                   facts={item.facts}
                   flavorProfile={item.flavorProfile}

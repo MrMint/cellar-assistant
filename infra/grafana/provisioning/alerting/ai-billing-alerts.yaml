@@ -1,0 +1,127 @@
+# Alert rule for the decider's prepaid balance running out (decisions build,
+# L39, 2026-12-07).
+#
+# Production runs the decider (Gemini's decision model) on an AI Studio key,
+# with no fallback to Vertex (deploy-loki.md §2.7). AI Studio Prepay answers
+# HTTP 402 at a $0 balance, even while GCP credits remain, and the actor host
+# maps a 402 to `ConflictError(…, "AI_BILLING")`, which it never retries inside
+# the call. Every decision-backed feature then fails until someone tops up.
+#
+# ## Where `AI_BILLING` shows up in Loki
+#
+# Every `AI_BILLING` is raised by one helper, `billingRefused`
+# (`services/actors/src/lib/ai/billing.ts`, FR-5): the decider's 402 and a
+# generative provider's (`http.ts` `postJson`), on a request path or inside an
+# outbox delivery alike. It emits one structured event, `ai.billing_refused`
+# (ERROR), with `ai.provider` and `ai.what` and never the key or an account id.
+# Outbox deliveries retry `AI_BILLING` on the usual backoff (L31), and each
+# retry raises it again, so while the balance stays at $0 the rule keeps firing.
+#
+# The query matches that event. Beside it, `or` keeps the older line filter on
+# `outbox.retry` / `outbox.dead_letter` carrying the decider's "refused for
+# billing (402)" text, so a host still on the old build stays covered; once
+# every host emits `ai.billing_refused` that half matches nothing new.
+#
+# Conventions are those of `actors-process-alerts.yaml` beside it: `event_name`
+# is structured metadata, filtered after the pipe; `queryType: instant`; an
+# empty vector is the healthy case, so `noDataState: OK`.
+#
+# Routing is inherited from contact-points-and-policies.yaml: since 2026-10-05
+# everything goes to the integration-less `empty` receiver (deploy-loki.md
+# §9.7). This alert shows on Grafana's Alerting page and is delivered nowhere
+# until a contact point is added. `urgency: page` is the label a future page
+# route would match.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ai-billing
+    folder: Cellar Assistant
+    interval: 1m
+    rules:
+      # ## The decider's prepaid balance is empty — a page
+      #
+      # Threshold: ONE matching event in five minutes, `for: 0s`. A 402 is not
+      # transient: the balance does not refill by itself unless auto-reload is
+      # on, and then this would not fire. It resolves five minutes after the
+      # last matching retry, that is, once deliveries succeed again.
+      - uid: ai-billing-402
+        title: "AI Studio balance empty: decision calls answer 402 (AI_BILLING)"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        labels:
+          severity: critical
+          team: actors
+          urgency: page
+        annotations:
+          summary: "The decider's AI Studio key answers 402: the prepaid balance is at $0. Every decision-backed feature (photo routing, flavour profiles, the duplicate check, label fields, recipe reads, flavour tags) fails until it is topped up."
+          description: >-
+            Top up the AI Studio Prepay balance, or turn on auto-reload, at
+            https://aistudio.google.com/billing — GCP credits do not pay for
+            it. Outbox deliveries resume on their own backoff once it is paid.
+            Read the failures: {service_name="actors"} |
+            event_name="ai.billing_refused" (ai_provider says which key). A
+            dead-lettered row exhausted its attempts before the
+            top-up and needs replaying.
+          runbook_url: "docs/architecture/deploy-loki.md"
+        data:
+          - refId: A
+            datasourceUid: loki
+            queryType: instant
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              refId: A
+              datasource:
+                type: loki
+                uid: loki
+              queryType: instant
+              instant: true
+              expr: >-
+                sum(count_over_time({service_name="actors"} |
+                event_name="ai.billing_refused" [5m]))
+                or
+                sum(count_over_time({service_name="actors"} |
+                event_name="outbox.retry" or event_name="outbox.dead_letter"
+                |~ "AI_BILLING|refused for billing \\(402\\)" [5m]))
+          - refId: B
+            datasourceUid: __expr__
+            queryType: ""
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            queryType: ""
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource:
+                type: __expr__
+                uid: __expr__
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query

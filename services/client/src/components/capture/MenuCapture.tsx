@@ -66,6 +66,11 @@ export type MenuCaptureProps = {
   /** A photo carried in (a label read that said "menu"): no new shot. */
   initialPhoto?: string;
   /**
+   * Decisions I: the router's claim over the picture (`✦ Looks like a
+   * menu` · `Not a menu?`), under the title on every step.
+   */
+  notice?: ReactNode;
+  /**
    * `menu-no-reading`'s `Add an item`: over to the label mode. Omitted, it
    * opens `/add` on that mode afresh.
    */
@@ -109,6 +114,7 @@ export function MenuCapture({
   initialPhoto,
   onAddItem,
   place,
+  notice,
 }: MenuCaptureProps) {
   const navigate = useNavigate();
   const capabilities = useAiCapabilities();
@@ -355,6 +361,7 @@ export function MenuCapture({
       {framing !== null ? (
         <>
           <CaptureHeader leading={leading} title="Frame the menu" />
+          {notice}
           <PageFrame
             photo={framing.shot}
             corners={framing.corners}
@@ -370,6 +377,7 @@ export function MenuCapture({
       ) : finding !== null ? (
         <>
           <CaptureHeader leading={leading} title="Scan a menu" />
+          {notice}
           <CapturePhotoPreview
             photo={finding}
             alt="Your menu, as snapped"
@@ -385,6 +393,7 @@ export function MenuCapture({
             shutterLabel="Shoot this page"
             modeRow={modeRow}
             subject="page"
+            overlay={notice}
             // ADD-31: the place card sits on the picture, above the modes.
             footer={placeCard}
           />
@@ -392,6 +401,7 @@ export function MenuCapture({
       ) : (
         <>
           <CaptureHeader leading={leading} title="Scan a menu" />
+          {notice}
           <CapturePhotoPreview
             photo={photo}
             alt="Your menu, as snapped"

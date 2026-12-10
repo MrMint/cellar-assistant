@@ -35,6 +35,7 @@ import {
 } from "@cellar-assistant/contracts";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
+import { flavourProfilesOn, PersonFlavourProfileType } from "./flavour.ts";
 import { ItemInterface, ItemTypeEnum } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { avatarUrlForUser } from "./user.ts";
@@ -130,6 +131,16 @@ const TasteProfileType = builder
       }),
       line: t.exposeString("line"),
       linePhrasedByAi: t.exposeBoolean("linePhrasedByAi"),
+      flavour: t.field({
+        type: PersonFlavourProfileType,
+        nullable: true,
+        description:
+          "Decisions part F: your flavour lean per type. Null while " +
+          "`viewer.aiCapabilities.flavourProfiles` is false, and when none " +
+          "of your rated items has a flavour profile yet.",
+        resolve: async (p, _args, context) =>
+          (await flavourProfilesOn(context)) ? (p.flavour ?? null) : null,
+      }),
     }),
   });
 

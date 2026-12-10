@@ -140,6 +140,7 @@ enum ActorErrorCode {
 A stable sub-classification of an ActorError, for the cases where `code` alone is too coarse to act on. Additive: new values may appear, so treat an unrecognised one as if `reason` were null and fall back to `code`.
 """
 enum ActorErrorReason {
+  AI_BILLING
   AI_UNCONFIGURED
   ALREADY_FRIENDS
   CANNOT_FRIEND_SELF
@@ -270,6 +271,14 @@ type AiCapabilities {
   """Suggesting an item's missing details from its name (X19, text only)."""
   detailSuggestions: Boolean!
 
+  """"Is this already in your cellar?" when adding an item."""
+  duplicateCheck: Boolean!
+
+  """
+  An item's flavour profile (`Item.flavourProfile`) and your flavour lean (`TasteProfile.flavour`).
+  """
+  flavourProfiles: Boolean!
+
   """Search by photo (`itemSearch(imageFileId:)`)."""
   imageSearch: Boolean!
 
@@ -278,6 +287,11 @@ type AiCapabilities {
 
   """Reading a photographed menu."""
   menuScan: Boolean!
+
+  """
+  Sorting a captured photo into label, menu or recipe (`classifyCapturePhoto`).
+  """
+  photoRouting: Boolean!
 
   """Reading a photographed recipe."""
   recipePhoto: Boolean!
@@ -610,6 +624,11 @@ type Beer implements Item {
   How many users have favourited this item. One batched `UserActor` call per request. 0 for an anonymous viewer, who cannot read items.
   """
   favoriteCount: Int!
+
+  """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
 
   """
   F-154 (H-106): the reviews `friendsScore` averages — one per friend, their newest, newest first — for the Friends' ratings sheet. The friend set is resolved inside the actor from your own `friends` rows, so a non-friend's review never appears; yours is not in it. Empty for an anonymous viewer.
@@ -1119,6 +1138,29 @@ type BulkCheckInPayload {
 union BulkCheckInResult = BudgetExceededError | BulkCheckInPayload | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union CancelRecipePhotoJobResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipePhotoJob | ValidationError
+
+"""
+What a captured photo shows. A null `kind` or `itemType` means not sure: ask the person. So does `OTHER`, at any confidence; it is never a dead end. Confidences are for logic, never shown.
+"""
+type CapturePhotoClassification {
+  """For a label: which kind of drink. Null when not sure."""
+  itemType: ItemType
+
+  """0–1."""
+  itemTypeConfidence: Float!
+  kind: CapturePhotoKind
+
+  """0–1."""
+  kindConfidence: Float!
+}
+
+"""What a captured photo shows."""
+enum CapturePhotoKind {
+  LABEL
+  MENU
+  OTHER
+  RECIPE
+}
 
 """
 A collection. Visible when it is PUBLIC, or FRIENDS and you are a friend of its creator, or you are its creator or a co-owner (§1.6).
@@ -1669,6 +1711,8 @@ type CheckInEdge {
 
 union CheckInResult = BudgetExceededError | CheckIn | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
+union ClassifyCapturePhotoResult = BudgetExceededError | CapturePhotoClassification | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 union CloneTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
 
 union CloseItemOnboardingResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
@@ -1765,6 +1809,11 @@ type Coffee implements Item {
   How many users have favourited this item. One batched `UserActor` call per request. 0 for an anonymous viewer, who cannot read items.
   """
   favoriteCount: Int!
+
+  """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
 
   """
   F-154 (H-106): the reviews `friendsScore` averages — one per friend, their newest, newest first — for the Friends' ratings sheet. The friend set is resolved inside the actor from your own `friends` rows, so a non-friend's review never appears; yours is not in it. Empty for an anonymous viewer.
@@ -2552,6 +2601,64 @@ type File {
   When the object store confirmed the object exists. Null means the PUT has not completed — the row is provisional and `MaintenanceActor` reaps it after 24h. An unverified file cannot be attached to an item.
   """
   verifiedAt: DateTime
+}
+
+"""One flavour axis of an item, with the lexicon's words."""
+type FlavourAxisLevel {
+  """The lexicon's axis id."""
+  axis: String!
+
+  """Its high end's words."""
+  high: String!
+
+  """The axis: "Body"."""
+  label: String!
+
+  """
+  0 (the low end) to 4 (the high end); null when the model was not sure. Show null as no reading, never as a middle value.
+  """
+  level: Int
+
+  """Its low end's words."""
+  low: String!
+}
+
+type FlavourAxisLevelConnection {
+  edges: [FlavourAxisLevelEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type FlavourAxisLevelEdge {
+  cursor: String!
+  node: FlavourAxisLevel!
+}
+
+"""Which way a person leans on one axis, with the lexicon's words."""
+type FlavourLean {
+  """The lexicon's axis id."""
+  axis: String!
+  high: String!
+  label: String!
+
+  """From -1 (toward `low`) to 1 (toward `high`)."""
+  lean: Float!
+  low: String!
+}
+
+type FlavourLeanConnection {
+  edges: [FlavourLeanEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type FlavourLeanEdge {
+  cursor: String!
+  node: FlavourLean!
 }
 
 """
@@ -3349,6 +3456,11 @@ interface Item {
   favoriteCount: Int!
 
   """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
+
+  """
   F-154 (H-106): the reviews `friendsScore` averages — one per friend, their newest, newest first — for the Friends' ratings sheet. The friend set is resolved inside the actor from your own `friends` rows, so a non-friend's review never appears; yours is not in it. Empty for an anonymous viewer.
   """
   friendsReviews(
@@ -3744,6 +3856,30 @@ type ItemEdge {
   node: Item!
 }
 
+"""An item's flavour, one level per axis of its type, in lexicon order."""
+type ItemFlavourProfile {
+  axes(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): FlavourAxisLevelConnection!
+  lexiconVersion: Int!
+}
+
 """
 One `item_image` row. `file` is where the bytes are — this row is only the link between an item and a `files` row.
 """
@@ -3859,6 +3995,11 @@ type ItemOnboarding {
   SV-B: the saved draft's fields (`SaveDraftInput.fields`), to finish it from. Null until `saveDraft`.
   """
   draftFields: JSON
+
+  """
+  FR-2: true when the duplicate check answered for this read, so each candidate's `confidence` is its probability of being the same item. False with no decider, no front-label photo, a failed check, or no lookup: the confidences are then name closeness.
+  """
+  duplicateChecked: Boolean!
   frontLabelImageId: ID
   id: ID!
 
@@ -4719,6 +4860,14 @@ type Mutation {
   ): CheckInResult!
 
   """
+  Decisions D.3: sort a captured photo into label, menu or recipe before reading it. A model call (`photo_decision`); writes nothing. The file must be one the caller may read. `AI_UNCONFIGURED` while `viewer.aiCapabilities.photoRouting` is false.
+  """
+  classifyCapturePhoto(
+    """The uploaded photo's file id."""
+    fileId: ID!
+  ): ClassifyCapturePhotoResult!
+
+  """
   L03: copies a tier list you may see into a new PRIVATE list of yours — the entries in band and order, not the notes. A list you may not see answers NotFound, like a missing one. Undo is `deleteTierList` on the copy.
   """
   cloneTierList(name: String, sourceTierListId: ID!): CloneTierListResult!
@@ -5302,7 +5451,7 @@ MC-whichone: a catalogue item a label read may be (`ItemOnboarding.candidates`).
 """
 type OnboardingCandidate {
   """
-  0–1: how closely the item's name matched the name read off the label (word and whole-name trigram similarity).
+  0–1: when `ItemOnboarding.duplicateChecked`, the duplicate check's probability that this is the same item; otherwise how closely the item's name matched the name read off the label (word and whole-name trigram similarity), never a same-item claim.
   """
   confidence: Float!
   item: Item!
@@ -5350,6 +5499,29 @@ enum PermissionType {
   FRIENDS
   PRIVATE
   PUBLIC
+}
+
+"""A person's flavour lean, one entry per item type they have rated."""
+type PersonFlavourProfile {
+  byType(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): TypeFlavourLeanConnection!
 }
 
 """
@@ -8175,6 +8347,11 @@ type Sake implements Item {
   favoriteCount: Int!
 
   """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
+
+  """
   F-154 (H-106): the reviews `friendsScore` averages — one per friend, their newest, newest first — for the Friends' ratings sheet. The friend set is resolved inside the actor from your own `friends` rows, so a non-friend's review never appears; yours is not in it. Empty for an anonymous viewer.
   """
   friendsReviews(
@@ -8826,6 +9003,11 @@ type Spirit implements Item {
   favoriteCount: Int!
 
   """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
+
+  """
   F-154 (H-106): the reviews `friendsScore` averages — one per friend, their newest, newest first — for the Friends' ratings sheet. The friend set is resolved inside the actor from your own `friends` rows, so a non-friend's review never appears; yours is not in it. Empty for an anonymous viewer.
   """
   friendsReviews(
@@ -9273,6 +9455,11 @@ type TasteProfile {
   archetype: TasteArchetype
 
   """
+  Decisions part F: your flavour lean per type. Null while `viewer.aiCapabilities.flavourProfiles` is false, and when none of your rated items has a flavour profile yet.
+  """
+  flavour: PersonFlavourProfile
+
+  """
   L03: agreement with each of your friends, most shared first. Counts only ratings you may see.
   """
   friends(
@@ -9460,6 +9647,11 @@ type Tea implements Item {
   """
   favoriteCount: Int!
   flavorProfile: String
+
+  """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
   form: String
 
   """
@@ -10208,6 +10400,53 @@ enum ToFinishReason {
   UNFINISHED
   UNKNOWN_KIND
   WHICH_ONE
+}
+
+"""
+A person's flavour lean for one item type they have rated. `axes` is empty below the floor (8 rated items with a flavour profile), and holds only axes at least 8 of those items have a level for.
+"""
+type TypeFlavourLean {
+  axes(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): FlavourLeanConnection!
+
+  """Rated items of this type that have a flavour profile."""
+  items: Int!
+
+  """
+  Rated items of this type, with a flavour profile or not. Beside `items` it tells the two floors apart: rate more, or wait for reads.
+  """
+  rated: Int!
+  type: ItemType!
+}
+
+type TypeFlavourLeanConnection {
+  edges: [TypeFlavourLeanEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type TypeFlavourLeanEdge {
+  cursor: String!
+  node: TypeFlavourLean!
 }
 
 union UndoTierListEditResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierListHistoryStep | ValidationError
@@ -11084,6 +11323,11 @@ type Wine implements Item {
   How many users have favourited this item. One batched `UserActor` call per request. 0 for an anonymous viewer, who cannot read items.
   """
   favoriteCount: Int!
+
+  """
+  Decisions part F: the item's flavour profile. Null when it has none yet, for a signed-out caller, and while `viewer.aiCapabilities.flavourProfiles` is false. For item detail only: each item is one actor call, so no list selects it. Reads, calls no model.
+  """
+  flavourProfile: ItemFlavourProfile
 
   """
   F-154 (H-106): the reviews `friendsScore` averages — one per friend, their newest, newest first — for the Friends' ratings sheet. The friend set is resolved inside the actor from your own `friends` rows, so a non-friend's review never appears; yours is not in it. Empty for an anonymous viewer.

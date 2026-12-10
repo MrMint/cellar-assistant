@@ -13,7 +13,7 @@
  * from the first.
  */
 import { ConflictError, ValidationError } from "@cellar-assistant/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isTransientStatus, postJson, withImageContext } from "./http.ts";
 import { requireImageMime } from "./image-mime.ts";
 import { isNoModelResponse, mayHaveBeenBilled } from "./no-response.ts";
@@ -54,6 +54,33 @@ describe("isTransientStatus", () => {
 });
 
 describe("postJson picks the class from the status", () => {
+  it("a 402 is AI_BILLING and logs the billing alert's line, with no key or body (FR-5)", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const error = await postJson({
+        url: "https://aiplatform.googleapis.com/v1/x:generateContent?key=SECRET-KEY",
+        body: { prompt: "p" },
+        headers: { authorization: "Bearer SECRET-TOKEN" },
+        timeoutMs: 1_000,
+        provider: "vertex-ai",
+        what: "generateContent",
+        fetchImpl: answering(402, '{"account":"acct-12345 SECRET-KEY"}'),
+      }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConflictError);
+      expect((error as ConflictError).reason).toBe("AI_BILLING");
+      expect(isNoModelResponse(error)).toBe(true);
+      const lines = logged.mock.calls.map((args) => String(args[0]));
+      const billing = lines.filter((line) =>
+        line.startsWith("[ai.billing_refused]"),
+      );
+      expect(billing).toEqual([
+        '[ai.billing_refused] vertex-ai generateContent refused for billing (402) {"ai.provider":"vertex-ai","ai.what":"generateContent"}',
+      ]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("a 400 is permanent: it dead-letters instead of burning ten attempts", async () => {
     await expect(call(answering(400))).rejects.toBeInstanceOf(ValidationError);
   });

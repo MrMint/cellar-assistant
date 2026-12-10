@@ -157,3 +157,6 @@ scratch/
 # Playwright output, wherever a run puts it
 playwright-report/
 test-results/
+
+# Probe images downloaded by fetch-probe-images.ts (L10): never committed
+services/actors/src/eval/models/probe-images/

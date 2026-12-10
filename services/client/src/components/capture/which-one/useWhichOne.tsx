@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "urql";
+import { AI } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -19,6 +20,7 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
 import { AskHead, whichOneSub } from "./AskHead";
+import { useDuplicateChecked } from "./checked";
 import {
   type AddBottle,
   answerNone,
@@ -27,7 +29,7 @@ import {
   fileCandidate,
   type ResolveCandidate,
 } from "./file-candidate";
-import { candidateRows } from "./which-one-rows";
+import { candidateRows, candidateWord } from "./which-one-rows";
 
 export type WhichOneOptions = {
   /** The session whose read matched several catalogue items. */
@@ -86,6 +88,8 @@ export function useWhichOne({
   close,
 }: WhichOneOptions) {
   const navigate = useNavigate();
+  // F-9 (FR-2): the words only when the check answered for this read.
+  const ranked = useDuplicateChecked(onboardingId, active);
   const [{ data, fetching, error }, refetch] = useQuery({
     query: WhichOneQuery,
     variables: { onboardingId },
@@ -200,6 +204,7 @@ export function useWhichOne({
     problem,
     busy,
     rows,
+    ranked,
     loaded: onboarding !== null,
     fetching,
     loadError:
@@ -226,7 +231,8 @@ export function WhichOneBody({
   state: WhichOneState;
   primaryFirst?: boolean;
 }) {
-  const { title, sub, photo, problem, busy, rows, loaded, fetching } = state;
+  const { title, sub, photo, problem, busy, rows, ranked, loaded, fetching } =
+    state;
   return (
     <div data-slot="which-one" className="flex flex-col gap-3 pb-2">
       <AskHead
@@ -263,50 +269,74 @@ export function WhichOneBody({
           aria-label="Look-alikes"
           className="flex flex-col overflow-hidden rounded-lg bg-card"
         >
-          {rows.map((row, index) => (
-            <li
-              key={row.item.id}
-              className={cn(
-                "flex min-h-14 items-center gap-3 py-2 pr-2 pl-3",
-                index > 0 && "border-rule border-t",
-              )}
-            >
-              <span
-                aria-hidden
-                className="flex size-10 shrink-0 items-center justify-center rounded-[4px] bg-raised text-ink-2"
-              >
-                <TypeGlyph
-                  type={row.item.type as ApiItemType}
-                  className="size-5"
-                />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="line-clamp-2 text-[16.5px] leading-[22px] text-ink">
-                  {row.item.name}
-                </span>
-                {row.meta !== "" && (
-                  <span className="t-cap truncate text-ink-2">{row.meta}</span>
+          {rows.map((row, index) => {
+            const verb = row.inCellar ? "Add one more" : "Add";
+            // Decisions G: one word on the first row, from the duplicate
+            // check's order (none when it did not run: closeness is no claim).
+            const word =
+              index === 0 && ranked ? candidateWord(row.confidence) : null;
+            return (
+              <li
+                key={row.item.id}
+                className={cn(
+                  "flex min-h-14 items-center gap-3 py-2 pr-2 pl-3",
+                  index > 0 && "border-rule border-t",
                 )}
-              </span>
-              <Button
-                variant={primaryFirst && index === 0 ? "default" : "outline"}
-                aria-busy={busy === row.item.id || undefined}
-                aria-label={`${row.inCellar ? "Add one more" : "Add"}, ${row.item.name}`}
-                onClick={() => void state.choose(row.item)}
-                className="relative h-11 shrink-0 px-3.5"
               >
-                <span className={cn(busy === row.item.id && "invisible")}>
-                  {row.inCellar ? "Add one more" : "Add"}
+                <span
+                  aria-hidden
+                  className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-ink-2"
+                >
+                  {row.photo === undefined ? (
+                    <TypeGlyph
+                      type={row.item.type as ApiItemType}
+                      className="size-5"
+                    />
+                  ) : (
+                    // biome-ignore lint/performance/noImgElement: the catalogue photo's presigned URL.
+                    <img
+                      src={row.photo}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  )}
                 </span>
-                {busy === row.item.id && (
-                  <Spinner
-                    aria-hidden
-                    className="absolute inset-0 m-auto size-4"
-                  />
-                )}
-              </Button>
-            </li>
-          ))}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  {word !== null && (
+                    <span className="t-micro flex items-center gap-1 text-ink">
+                      <AI aria-hidden className="size-3.5" />
+                      {word}
+                    </span>
+                  )}
+                  <span className="line-clamp-2 text-[16.5px] leading-[22px] text-ink">
+                    {row.item.name}
+                  </span>
+                  {row.meta !== "" && (
+                    <span className="t-cap truncate text-ink-2">
+                      {row.meta}
+                    </span>
+                  )}
+                </span>
+                <Button
+                  variant={primaryFirst && index === 0 ? "default" : "outline"}
+                  aria-busy={busy === row.item.id || undefined}
+                  aria-label={`${verb}, ${row.item.name}${word === null ? "" : `, ${word.toLowerCase()}`}`}
+                  onClick={() => void state.choose(row.item)}
+                  className="relative h-11 shrink-0 px-3.5"
+                >
+                  <span className={cn(busy === row.item.id && "invisible")}>
+                    {verb}
+                  </span>
+                  {busy === row.item.id && (
+                    <Spinner
+                      aria-hidden
+                      className="absolute inset-0 m-auto size-4"
+                    />
+                  )}
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -201,9 +201,10 @@ describe("WhichOneInline (add-which)", () => {
       button("Finish later").click();
     });
     assert.equal(backs, 2);
+    // Two reads (F-9's duplicate-checked flag, then the look-alikes); no write.
     assert.deepEqual(
       sent.map((op) => op.operationName),
-      ["WhichOne"],
+      ["WhichOneChecked", "WhichOne"],
     );
   });
 });

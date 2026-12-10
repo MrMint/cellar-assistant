@@ -119,7 +119,7 @@ describe("skippedNotes (N19: the merge's skipped proposals, shown)", () => {
       wine: { alcoholContentPercentage: "strong" },
     });
     assert.deepEqual(skippedNotes("WINE", skipped), [
-      "Alcohol Content: “strong” (the field is a number)",
+      "Alcohol content: “strong” (the field is a number)",
     ]);
   });
 });

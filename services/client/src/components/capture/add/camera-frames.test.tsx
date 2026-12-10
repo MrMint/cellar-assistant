@@ -247,6 +247,34 @@ describe("no-feed pages (J-22)", () => {
   });
 });
 
+describe("a footer under a frame with no picture (F-14)", () => {
+  test("the frame gives up height so the shoot row stays on screen", async () => {
+    setPermission("prompt");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        onNotNow={() => {}}
+        footer={<p>One photo on the strip</p>}
+      />,
+    );
+    const frame = container.querySelector<HTMLElement>(
+      '[data-slot="viewfinder"]',
+    );
+    assert.ok(frame?.className.includes("max-h-[52dvh]"));
+    assert.ok(!frame?.className.includes("max-h-[64dvh]"));
+    assert.match(text(), /One photo on the strip/);
+  });
+
+  test("with no footer the frame keeps its full height", async () => {
+    setPermission("prompt");
+    await mount(<CaptureCamera onCapture={() => {}} onNotNow={() => {}} />);
+    const frame = container.querySelector<HTMLElement>(
+      '[data-slot="viewfinder"]',
+    );
+    assert.ok(frame?.className.includes("max-h-[64dvh]"));
+  });
+});
+
 describe("the dock (J-23)", () => {
   test("Photos is a slot with its word; Light sits in the header's right slot", async () => {
     setPermission("granted");

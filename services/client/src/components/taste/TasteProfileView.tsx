@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/app/EmptyState";
 import { Page } from "@/components/app/Page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -19,6 +20,7 @@ import {
   InsightsDoor,
   RatedHighest,
 } from "./profile/ProfileSections";
+import { YourFlavor } from "./profile/YourFlavor";
 import { TasteAgreementFieldsFragment, TasteProfileQuery } from "./queries";
 import { agreementCounts, nodes } from "./taste-lines";
 
@@ -38,6 +40,7 @@ export function TasteProfileView() {
   const [{ data, error, fetching }, reexecute] = useQuery({
     query: TasteProfileQuery,
   });
+  const flavourOffered = isOffered(useAiCapabilities(), "flavourProfiles");
   const retry = () => {
     feedback("tick");
     reexecute({ requestPolicy: "network-only" });
@@ -81,6 +84,17 @@ export function TasteProfileView() {
       })
     : null;
   const owner = p.archetype !== null;
+  // Your flavor (part J): once the archetype unlocks (critic S8), and only
+  // when the server has an estimate at all (null with the capability off).
+  const flavour =
+    owner && flavourOffered && p.flavour !== null && p.flavour !== undefined
+      ? nodes(p.flavour.byType).map((lean) => ({
+          type: lean.type,
+          items: lean.items,
+          rated: lean.rated,
+          axes: nodes(lean.axes),
+        }))
+      : [];
 
   return (
     <Page wide>
@@ -90,12 +104,12 @@ export function TasteProfileView() {
           <ArchetypeCard
             profile={{
               ratingCount: p.ratingCount,
-              kinds: types.length,
               line: p.line,
               linePhrasedByAi: p.linePhrasedByAi,
               title: p.archetype?.title ?? null,
             }}
           />
+          {flavour.length > 0 && <YourFlavor byType={flavour} />}
           {loves.length > 0 && <RatedHighest styles={loves} />}
         </div>
         <div className="flex flex-col gap-6">

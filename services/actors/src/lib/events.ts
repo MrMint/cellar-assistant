@@ -102,6 +102,14 @@ export const EVENTS = {
       "request.id",
     ],
   },
+  // FR-5 (CB-2): a provider refused a model call for billing (402),
+  // wherever it was raised: a request path or an outbox delivery, the decider
+  // or a generative provider (`ai/billing.ts` `billingRefused`). The
+  // `ai-billing-402` alert matches it. Never the key or an account id.
+  "ai.billing_refused": {
+    severity: ["ERROR"],
+    attributes: ["ai.provider", "ai.what"],
+  },
   "dapr.app_token_unset": { severity: ["WARN"], attributes: [] },
   "db.idle_client_error": { severity: ["WARN"], attributes: [...ERROR] },
   "host.loop_delay": {

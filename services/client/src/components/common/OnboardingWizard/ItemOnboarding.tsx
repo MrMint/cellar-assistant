@@ -29,11 +29,16 @@ import {
 } from "@/components/capture/CellarPicker";
 import { captureDrafts } from "@/components/capture/drafts";
 import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
-import { CaptureFileUrlQuery } from "@/components/capture/queries";
+import {
+  CaptureFileUrlQuery,
+  ClassifyCapturePhotoMutation,
+} from "@/components/capture/queries";
+import { routePhoto } from "@/components/capture/route/route-photo";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { addNew } from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { ContextChip } from "@/components/capture/which-one/ContextChip";
+import { IsThisSheet } from "@/components/capture/which-one/IsThisSheet";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import {
   nextToSend,
@@ -167,6 +172,27 @@ export type ItemOnboardingProps = {
    * failed draft's stored label again, in a new session.
    */
   retryFileId?: string;
+  /**
+   * Decisions I: the photo router is on and sorting (`Auto`, or a tab it
+   * lit). Each label shot goes to the router before anything is read.
+   */
+  routing?: boolean;
+  /**
+   * The photo belongs to another mode: the router said so (`by: "router"`),
+   * or the person answered `What is it?` with Menu or Recipe.
+   */
+  onMove?: (
+    to: "menu" | "recipe",
+    photo: string,
+    by: "router" | "person",
+  ) => void;
+  /** The router found a label: its tab is lit (`✦ Label`). */
+  onRoutedLabel?: () => void;
+  /**
+   * A photo handed over from another mode to be read as a label at once
+   * (`Not a menu?` → Wine): its kind, when the person picked one.
+   */
+  readNow?: { photo: string; itemType?: ApiItemType };
 };
 
 /**
@@ -198,6 +224,22 @@ type VisitEntry = StripEntry & {
    * (not the kind sheet), once the draft is saved.
    */
   opensForm?: boolean;
+  /** Decisions I: to be read as a label by the next run at the camera. */
+  toRead?: boolean;
+  /**
+   * F-11 (CC-3): the router sent this photo to Menu or Recipe. The camera
+   * moves once no other photo is still being routed or waiting to be read,
+   * since the move unmounts this strip and those have nothing saved yet.
+   */
+  moveTo?: "menu" | "recipe";
+  /**
+   * F-15 (N49): the router could not tell. The photo is read as a label in
+   * the session's kind, so it has a server row: a read naming no kind lists
+   * as UNKNOWN_KIND in To finish (5B's path) until a kind is picked.
+   */
+  routerAsk?: boolean;
+  /** F-15: this `What is it?` has its own draft (`id` is its session). */
+  drafted?: boolean;
 };
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
@@ -207,9 +249,16 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // Capture-Camera `.qbar`: every photo this visit, held here, not in the
   // run, so the strip outlives each run the shutter starts.
   const [entries, setEntries] = useState<readonly VisitEntry[]>([]);
+  // F-11: the run that took a routed label to read; it is busy until the
+  // next run starts (its result is on the strip by then).
+  const [takenBy, setTakenBy] = useState<number | null>(null);
+  // F-15: the run that took a router's can't-tell to read.
+  const [askTakenBy, setAskTakenBy] = useState<number | null>(null);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
+  const urqlClient = useClient();
+  const [, classify] = useMutation(ClassifyCapturePhotoMutation);
   const replaceEntry = useCallback(
     (id: string, next: (entry: VisitEntry) => VisitEntry | null) =>
       setEntries((before) =>
@@ -220,6 +269,104 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }),
       ),
     [],
+  );
+  // Decisions I: a shot goes to the router. It sits on the strip as
+  // `Reading the photo` until the router answers: a label waits there to be
+  // read (in the kind the photo shows), a menu or a recipe moves the camera,
+  // and anything else (OTHER, below the floor, a failed call) asks.
+  const { onMove, onRoutedLabel } = props;
+  const routeShot = useCallback(
+    (shot: {
+      photo: string;
+      itemType: ApiItemType;
+      cellarId?: string;
+      cellarName?: string;
+    }) => {
+      const id = `routing-${crypto.randomUUID()}`;
+      setEntries((before) => [...before, { id, status: "routing", ...shot }]);
+      void routePhoto(urqlClient, classify, shot.photo).then(
+        ({ answer, fileId }) => {
+          if (answer.to === "menu" || answer.to === "recipe") {
+            const moveTo = answer.to;
+            replaceEntry(id, (entry) => ({ ...entry, moveTo }));
+            return;
+          }
+          if (answer.to === "label") {
+            replaceEntry(id, (entry) => ({
+              ...entry,
+              status: "reading",
+              routed: true,
+              toRead: true,
+              ...(fileId === undefined ? {} : { fileId }),
+              ...(answer.itemType === null
+                ? {}
+                : { itemType: answer.itemType }),
+            }));
+            onRoutedLabel?.();
+            return;
+          }
+          // F-15 (N49): can't tell is read as a label in the session's kind
+          // (no kind given), so it gets a server row like 5B's ask: a read
+          // naming no kind comes back as `What is it?` with its draft.
+          replaceEntry(id, ({ itemType: _kind, ...entry }) => ({
+            ...entry,
+            status: "reading",
+            routerAsk: true,
+            toRead: true,
+            ...(fileId === undefined ? {} : { fileId }),
+          }));
+        },
+      );
+    },
+    [urqlClient, classify, replaceEntry, onRoutedLabel],
+  );
+  // F-11 (CC-3): the move waits for the photos still in flight on the strip.
+  const pendingMove = entries.find((entry) => entry.moveTo !== undefined);
+  const inFlight =
+    takenBy === run ||
+    entries.some(
+      (entry) =>
+        entry.moveTo === undefined &&
+        (entry.status === "routing" || entry.toRead === true),
+    );
+  const moved = useRef(false);
+  useEffect(() => {
+    if (pendingMove?.moveTo === undefined || inFlight || moved.current) return;
+    const { photo } = pendingMove;
+    if (photo === undefined) return;
+    moved.current = true;
+    replaceEntry(pendingMove.id, () => null);
+    onMove?.(pendingMove.moveTo, photo, "router");
+  }, [pendingMove, inFlight, replaceEntry, onMove]);
+  // A photo handed over from Menu or Recipe (`Not a menu?`): read it here.
+  const handed = useRef(false);
+  useEffect(() => {
+    if (handed.current || props.readNow === undefined) return;
+    handed.current = true;
+    const { photo, itemType } = props.readNow;
+    setEntries((before) => [
+      ...before,
+      {
+        id: `handed-${crypto.randomUUID()}`,
+        status: "reading",
+        toRead: true,
+        photo,
+        ...(itemType === undefined ? {} : { itemType }),
+      },
+    ]);
+  }, [props.readNow]);
+  const routedNext = entries.find((entry) => entry.toRead === true);
+  const takeRouted = useCallback(
+    (id: string) => {
+      setTakenBy(run);
+      setAskTakenBy(
+        entries.find((entry) => entry.id === id)?.routerAsk === true
+          ? run
+          : null,
+      );
+      replaceEntry(id, () => null);
+    },
+    [replaceEntry, run, entries],
   );
   // F-178: the draft a Retake replaces goes once a shot is sent (each run's
   // shutter, so it is held here). A failed discard is tried at the next shot.
@@ -443,11 +590,26 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         strip={strip}
         shotCount={entries.length}
         onLeave={leave}
-        onResult={(entry) => setEntries((before) => [...before, entry])}
+        onResult={(entry) =>
+          setEntries((before) => [
+            ...before,
+            // F-15: the router's can't-tell, read with no kind named, keeps
+            // its `Couldn't tell` ask; its Finish answers the saved draft.
+            askTakenBy === run &&
+            entry.status === "what" &&
+            entry.opensForm !== true
+              ? { ...entry, routed: true, drafted: true }
+              : entry,
+          ])
+        }
         onUndoFiled={undoFiled}
         online={online}
         queued={queued}
         onTakeQueued={takeQueued}
+        routing={props.routing === true && online}
+        onRoute={routeShot}
+        routedNext={routedNext}
+        onTakeRouted={takeRouted}
       />
       <PhotosSheet
         open={photosOpen}
@@ -503,6 +665,74 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           }}
         />
       )}
+      {asking !== null && asking.status === "isthis" && (
+        <IsThisSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setAsking(null);
+          }}
+          onboardingId={asking.id}
+          cellarId={asking.cellarId ?? null}
+          cellarName={asking.cellarName}
+          photo={asking.photo}
+          itemType={asking.itemType ?? props.type}
+          defaults={asking.defaults}
+          onAddedRead={(added) =>
+            replaceEntry(asking.id, (entry) => ({
+              ...entry,
+              status: "added",
+              name: added.name,
+              itemType: added.itemType,
+              href: finishedHref({
+                type: added.itemType,
+                itemId: added.itemId,
+                cellarId: entry.cellarId,
+                cellarItemId: added.cellarItemId,
+              }),
+              ...(() => {
+                const bottle = filedBottleOf({
+                  cellarId: entry.cellarId,
+                  cellarItemId: added.cellarItemId,
+                });
+                return bottle === undefined ? {} : { bottle };
+              })(),
+            }))
+          }
+          onAddedCandidate={(filed) =>
+            replaceEntry(asking.id, (entry) => ({
+              ...entry,
+              status: "added",
+              name: filed.item.name,
+              itemType: filed.item.type,
+              href: finishedHref({
+                type: filed.item.type,
+                itemId: filed.item.id,
+                cellarId: entry.cellarId,
+                cellarItemId: filed.cellarItemId,
+              }),
+              bottle: filedBottleOf({
+                cellarId: entry.cellarId,
+                cellarItemId: filed.cellarItemId,
+              }),
+            }))
+          }
+          // N22 c: `Not this` makes the read New (`New · Add new`).
+          onNotThis={() =>
+            replaceEntry(asking.id, (entry) => ({
+              ...entry,
+              status: "new",
+              name: entry.defaults?.values.name.trim() || entry.name,
+              ...(entry.defaults?.brandName.trim()
+                ? { maker: entry.defaults.brandName.trim() }
+                : {}),
+            }))
+          }
+          onEdit={() => {
+            replaceEntry(asking.id, () => null);
+            resumeDraft(asking.id, asking.itemType);
+          }}
+        />
+      )}
       <KindSheet
         open={asking !== null && asking.status === "what"}
         onOpenChange={(open) => {
@@ -510,10 +740,38 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
         photo={asking?.photo}
         name={asking?.name}
+        {...(asking?.routed === true
+          ? {
+              from: "Couldn’t tell from the photo",
+              modes: ["menu", "recipe"] as const,
+              onPickMode: (mode: "menu" | "recipe") => {
+                const { photo } = asking;
+                replaceEntry(asking.id, () => null);
+                setAsking(null);
+                // F-15: not a bottle after all; its draft leaves To finish.
+                if (asking.drafted === true) {
+                  void discardDraft({ onboardingId: asking.id });
+                }
+                if (photo !== undefined) onMove?.(mode, photo, "person");
+              },
+            }
+          : {})}
         onPick={(picked) => {
           if (asking === null) return;
-          replaceEntry(asking.id, () => null);
           setAsking(null);
+          // The router's ask has no draft yet: the photo is read here now,
+          // as the kind picked, from the file the router already has.
+          if (asking.routed === true && asking.drafted !== true) {
+            replaceEntry(asking.id, (entry) => ({
+              ...entry,
+              status: "reading",
+              routed: false,
+              toRead: true,
+              itemType: picked,
+            }));
+            return;
+          }
+          replaceEntry(asking.id, () => null);
           resumeDraft(asking.id, picked);
         }}
       />
@@ -548,8 +806,25 @@ const ItemOnboardingRun = ({
   queued,
   onTakeQueued,
   onShotSent,
+  routing = false,
+  onRoute,
+  routedNext,
+  onTakeRouted,
 }: ItemOnboardingProps & {
   onRestart: () => void;
+  /** Decisions I: the shutter's photo goes to the router, not the read. */
+  routing?: boolean;
+  /** A shot for the router, with the kind and cellar the camera showed. */
+  onRoute?: (shot: {
+    photo: string;
+    itemType: ApiItemType;
+    cellarId?: string;
+    cellarName?: string;
+  }) => void;
+  /** The first photo the router (or the person) sent to the label read. */
+  routedNext?: VisitEntry;
+  /** This run took `routedNext`: off the strip, it reads here now. */
+  onTakeRouted?: (id: string) => void;
   /** F-178: a label shot was sent to be read. */
   onShotSent?: () => void;
   /** ADD-53: the browser's connection; offline, a label shot waits. */
@@ -697,6 +972,28 @@ const ItemOnboardingRun = ({
         onRestart();
         return;
       }
+      // Decisions I: with the router on, a label photo goes to the router
+      // first, off the screen: the camera stays live for the next one, and
+      // the strip says `Reading the photo` until it has gone where it goes.
+      if (
+        routing &&
+        frontLabelDataUrl !== undefined &&
+        existingItemId === undefined &&
+        barcode === undefined &&
+        onRoute !== undefined
+      ) {
+        feedback("press");
+        onRoute({
+          photo: frontLabelDataUrl,
+          itemType: context.itemType,
+          ...(context.cellarId === undefined
+            ? {}
+            : { cellarId: context.cellarId, cellarName }),
+        });
+        restarted.current = true;
+        onRestart();
+        return;
+      }
       rememberCapturePrefs({ mode: "bottle", itemType: context.itemType });
       cardShot.current = fromCard === true;
       send({
@@ -715,12 +1012,44 @@ const ItemOnboardingRun = ({
       send,
       context.itemType,
       context.cellarId,
+      cellarName,
       online,
       onResult,
       onRestart,
       onShotSent,
+      routing,
+      onRoute,
     ],
   );
+
+  // Decisions I: a photo the router found to be a label (or one the person
+  // answered `What is it?` for) is read here, from the file it already has,
+  // in the kind it was given and into the cellar it was shot for.
+  const sentRouted = useRef(false);
+  useEffect(() => {
+    if (routedNext === undefined || !atCamera || sentRouted.current) return;
+    const { photo, fileId } = routedNext;
+    if (photo === undefined) return;
+    sentRouted.current = true;
+    onTakeRouted?.(routedNext.id);
+    if (routedNext.itemType !== undefined) {
+      send({ type: "SET_TYPE", itemType: routedNext.itemType });
+    }
+    // F-10 (CC-2): a routed shot carries the cellar it was shot for (none
+    // is a choice too). A photo handed over from Menu or Recipe carries
+    // none, so it keeps this run's: the default, or the pinned cellar.
+    if (routedNext.routed === true || routedNext.cellarId !== undefined) {
+      send({ type: "SET_CELLAR", cellarId: routedNext.cellarId ?? null });
+    }
+    rememberCapturePrefs({ mode: "bottle" });
+    // With no file yet (a photo handed over from Menu), the run uploads it.
+    send({
+      type: "COMPLETE",
+      frontLabel: photo,
+      ...(fileId === undefined ? {} : { frontLabelFileId: fileId }),
+    });
+    onShotSent?.();
+  }, [routedNext, atCamera, onTakeRouted, send, onShotSent]);
 
   // ADD-53: back online, a run at the camera sends the first waiting shot
   // as it was shot (its kind, its cellar), then the next run the next.
@@ -885,16 +1214,24 @@ const ItemOnboardingRun = ({
     const status =
       state.value === "asked"
         ? "which"
-        : state.value === "askedKind"
-          ? "what"
-          : state.value === "unreadable"
-            ? "failed"
-            : null;
+        : state.value === "nearMatch"
+          ? "isthis"
+          : state.value === "askedKind"
+            ? "what"
+            : state.value === "unreadable"
+              ? "failed"
+              : null;
     if (status === null || askedOnce.current) return;
     if (!shotFromCamera || context.resumed) return;
     askedOnce.current = true;
     const values = context.defaults?.values;
-    const name = values?.name.trim() || undefined;
+    const topName = context.topCandidate?.name.trim();
+    // `Is this it?` names the look-alike (the strip's line); its sheet shows
+    // the read beside it.
+    const name =
+      (status === "isthis" ? topName : undefined) ||
+      values?.name.trim() ||
+      undefined;
     const maker = context.defaults?.brandName.trim() || undefined;
     // C-4: no feedback when a read arrives; only a touch gets one.
     onResult?.({
@@ -908,6 +1245,14 @@ const ItemOnboardingRun = ({
       ...(context.cellarId === undefined
         ? {}
         : { cellarId: context.cellarId, cellarName }),
+      ...(status === "isthis"
+        ? {
+            itemType,
+            ...(context.defaults === undefined
+              ? {}
+              : { defaults: context.defaults }),
+          }
+        : {}),
     });
     if (status === "what" && context.defaults !== undefined) {
       // UNKNOWN_KIND lists on To finish as a saved draft: keep it, in its
@@ -937,6 +1282,7 @@ const ItemOnboardingRun = ({
     context.cellarId,
     cellarName,
     itemType,
+    context.topCandidate,
     saveDraft,
     onResult,
     onRestart,

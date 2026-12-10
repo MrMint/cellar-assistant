@@ -319,7 +319,7 @@ kbd.kc{font-family:inherit}
 .ptr{position:absolute;z-index:20;width:22px;height:24px;pointer-events:none}
 .ptr path{fill:var(--cur-fill);stroke:var(--cur-ink);stroke-width:1.2;stroke-linejoin:round}
 .tip{position:absolute;z-index:16;height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:var(--r-m);background:var(--toast);color:var(--toast-ink);box-shadow:inset 0 0 0 1px var(--toast-edge)}
-/* ==== board941 (A154, owner override PR #941): a ranked row leads with the item's picture ==== */
+/* ==== board941 (A157, owner override PR #941): a ranked row leads with the item's picture ==== */
 /* 48 px well, the photo or the kind's glyph on raised; the rank is a "#n" badge on its bottom-right corner
    in the band fill with a 2 px card-coloured outline (Unrated: raised, edge-2 ring); the owner's #1 crown
    sits centred on the well's top edge, inside the 64 px row. The pane and Compare keep their .rtile. */
@@ -548,7 +548,7 @@ const WORD = { 5: 'Outstanding', 4: 'Very Good', 3: 'Good', 2: 'Mediocre', 1: 'B
 const ORDER = [5, 4, 3, 2, 1];
 const GL = { cup: 'M5 9h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v3M12 3.5v3', wine: 'M8 3h8l-.5 5a3.5 3.5 0 0 1-7 0zM12 11.5V20M8.5 20h7', beer: 'M6 8h9v12H6zM15 11h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M6 8a2.5 2.5 0 0 1 4.5-1.5A2.5 2.5 0 0 1 15 8', shop: 'M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8', fork: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1.5-3 4-3 7h3v11' };
 const KIND_GL = { 'Coffee shop': 'cup', 'Cocktail bar': 'wine', 'Wine bar': 'wine', 'Brewery': 'beer', 'Beer bar': 'beer', 'Liquor store': 'shop', 'Izakaya': 'fork', 'Restaurant': 'fork' };
-// a ranked row's glyph well (A154): the same kind-to-glyph mapping as Tier-list's rows, pin when none
+// a ranked row's glyph well (A157): the same kind-to-glyph mapping as Tier-list's rows, pin when none
 const ROW_GL = { 'Coffee shop': 'cup', 'Cocktail bar': 'wine', 'Wine bar': 'wine', 'Brewery': 'beer', 'Pub': 'beer', 'Beer bar': 'beer', 'Beer garden': 'beer', 'Liquor store': 'shop', 'Restaurant': 'fork' };
 const ROW_PIN = 'M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z';
 const PIN_GL = { top: 'M12 20V10M18 20V4M6 20v-4', heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z', bookmark: 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' };
@@ -556,7 +556,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const day = (iso) => MON[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8, 10));
 // NEEDS SEED · distances from the desktop's position: the cast has none for NEARBY, so the dialog draws none.
 const NEAR_FROM = 'Madison';
-// Row geometry (the pre-scrolled steps): a band section is 28 top + 40 head + 8 gap, rows are 64 (A154).
+// Row geometry (the pre-scrolled steps): a band section is 28 top + 40 head + 8 gap, rows are 64 (A157).
 const ROW = 64;
 const SEC_TOP = 28;
 const SEC_HEAD = 48;

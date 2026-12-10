@@ -51,6 +51,8 @@ jobs:
 
           # Latest run of each workflow for this commit, this workflow excluded, and author-gate
           # too: it is its own required check, and fails on purpose until the owner approves.
+          # author-gate-review needs no exclusion: it runs on `pull_request_review`, never
+          # matched by event=pull_request below.
           query='[.workflow_runs[]
                   | select(.path != ".github/workflows/ci-gate.yaml"
                            and .path != ".github/workflows/author-gate.yaml")]

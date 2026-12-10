@@ -44,6 +44,7 @@
  * recognisably a client error stays transient.
  */
 import { ConflictError, ValidationError } from "@cellar-assistant/contracts";
+import { billingRefused } from "./billing.ts";
 import { describeImages } from "./image-mime.ts";
 import { keepNoModelResponse, noModelResponse } from "./no-response.ts";
 import type { FetchLike, ProviderName } from "./types.ts";
@@ -147,6 +148,8 @@ export const postJson = async (options: PostJsonOptions): Promise<unknown> => {
     // the body regardless of which of the two it turned out to be.
     // An HTTP error status is the provider refusing before it generated
     // anything — not a model response (D17), so the reservation is released.
+    // FR-5: a 402 is AI_BILLING, and logs the line the billing alert matches.
+    if (response.status === 402) throw billingRefused(provider, what, detail);
     throw noModelResponse(
       isTransientStatus(response.status)
         ? new ConflictError(detail)

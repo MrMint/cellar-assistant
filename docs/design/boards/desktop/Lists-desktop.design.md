@@ -216,8 +216,8 @@ Collisions, checked against L5-22:
   places" (RA-19(5)), then each pick is placed pairwise in turn. `full` has no visited-unranked places, so the step
   shows Near you only (seed ask for the lead).
 - **Crown (Q-108, c-lists):** the owner's #1 crown sits centred on the picture well's top edge (Tier-list's
-  `rpcrown`, A154), never on the meta line.
-- **Rows (A154, owner override, PR #941):** as Tier-list's rows: the item's picture leads, a 48 px well (the kind's
+  `rpcrown`, A157), never on the meta line.
+- **Rows (A157, owner override, PR #941):** as Tier-list's rows: the item's picture leads, a 48 px well (the kind's
   glyph on `raised` when there is no photo; `sel` on a hovered or selected row, whose fill is `raised`), with the rank
   as a "#n" badge in the band fill on its bottom-right corner and a 2 px card-coloured outline. Rows are 64 px, the
   app's row, so the pre-scrolled steps' geometry (`ROW`) and the drag ghost follow; separators start at 70 px. The
