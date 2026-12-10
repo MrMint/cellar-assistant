@@ -233,6 +233,117 @@ describe.skipIf(skip)("CheckInsCollectionActor", () => {
     });
   });
 
+  it("H5-155: scope FRIENDS holds only entries by the viewer's friends", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const friend = await seedUser(db);
+      const stranger = await seedUser(db);
+      await seedFriendship(db, me, friend);
+      const wine = await seedWine(db, me, "Friends only");
+      await seedCheckIn(db, { userId: me, item: wine });
+      const theirs = await seedCheckIn(db, { userId: friend, item: wine });
+      // A stranger's entry from a PUBLIC cellar is visible under ALL, and
+      // still not a friend's.
+      const open = await seedCellar(db, {
+        createdById: stranger,
+        privacy: "PUBLIC",
+      });
+      const bottle = await seedCellarItem(db, open, stranger, wine);
+      await seedCheckIn(db, {
+        userId: stranger,
+        item: wine,
+        cellarItemId: bottle,
+      });
+
+      const actor = await activate(
+        createActor(CheckInsCollectionActor, me, db),
+      );
+      const all = await actor.list(
+        userCtx(me, "r"),
+        wine,
+        pageArgs({ first: 20 }),
+      );
+      expect(all.totalCount).toBe(3);
+      const friends = await actor.list(
+        userCtx(me, "r"),
+        wine,
+        pageArgs({ first: 20 }),
+        "FRIENDS",
+      );
+      expect(friends.totalCount).toBe(1);
+      expect(friends.entries.map((e) => e.node.id)).toEqual([theirs]);
+
+      // The wrong viewer: the stranger is nobody's friend here, so their
+      // FRIENDS page is empty — my entry and my friend's never leak to it.
+      const strangers = await activate(
+        createActor(CheckInsCollectionActor, stranger, db),
+      );
+      const none = await strangers.list(
+        userCtx(stranger, "r"),
+        wine,
+        pageArgs({ first: 20 }),
+        "FRIENDS",
+      );
+      expect(none.totalCount).toBe(0);
+      expect(none.entries).toEqual([]);
+    });
+  });
+
+  it("H5-155: FRIENDS narrows ALL, never widens it", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const friend = await seedUser(db);
+      await seedFriendship(db, me, friend);
+      const wine = await seedWine(db, me, "Policy holds");
+      const shut = await seedCellar(db, {
+        createdById: friend,
+        privacy: "PRIVATE",
+      });
+      const bottle = await seedCellarItem(db, shut, friend, wine);
+      await seedCheckIn(db, {
+        userId: friend,
+        item: wine,
+        cellarItemId: bottle,
+      });
+
+      const actor = await activate(
+        createActor(CheckInsCollectionActor, me, db),
+      );
+      const all = await actor.list(
+        userCtx(me, "r"),
+        wine,
+        pageArgs({ first: 20 }),
+      );
+      const friends = await actor.list(
+        userCtx(me, "r"),
+        wine,
+        pageArgs({ first: 20 }),
+        "FRIENDS",
+      );
+      // canSeeCheckIn admits a friend-of-the-drinker even from a PRIVATE
+      // cellar; FRIENDS shows exactly those rows of ALL and no others.
+      expect(all.totalCount).toBe(1);
+      expect(friends.totalCount).toBe(1);
+      expect(friends.entries.map((e) => e.node.id)).toEqual(
+        all.entries.map((e) => e.node.id),
+      );
+    });
+  });
+
+  it("H5-155: FRIENDS is empty for an anonymous viewer", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const wine = await seedWine(db, me, "Anon");
+      await seedCheckIn(db, { userId: me, item: wine });
+      const actor = await activate(
+        createActor(CheckInsCollectionActor, me, db),
+      );
+      await expect(
+        actor.list(anonymousCtx("r"), wine, pageArgs({ first: 20 }), "FRIENDS"),
+      ).rejects.toThrow();
+    });
+  });
+
   it("from a bottle: the drinker's own view says so, a friend's does not", async () => {
     await withTestDb(async (db) => {
       const drinker = await seedUser(db);

@@ -63,6 +63,7 @@ import * as drinkSoon from "@/app/(authenticated)/cellars/(list)/drink-soon";
 import * as cellarEditQuery from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
 import * as barQueries from "@/components/bar/queries";
 import * as brandQueries from "@/components/brand/queries";
+import * as addableCellars from "@/components/capture/addable-cellars";
 import * as captureBatchQueries from "@/components/capture/batch/queries";
 import * as capturePlaceQueries from "@/components/capture/place/queries";
 import * as captureQueries from "@/components/capture/queries";
@@ -127,6 +128,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "app/(authenticated)/cellars/(list)/drink-soon.ts": drinkSoon,
   "components/bar/queries.ts": barQueries,
   "components/brand/queries.ts": brandQueries,
+  "components/capture/addable-cellars.ts": addableCellars,
   "components/capture/batch/queries.ts": captureBatchQueries,
   "components/capture/place/queries.ts": capturePlaceQueries,
   "components/capture/queries.ts": captureQueries,

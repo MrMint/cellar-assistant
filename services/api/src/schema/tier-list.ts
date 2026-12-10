@@ -785,8 +785,10 @@ const DeletedTierListType = builder
 const RemovedTierListItemType = builder
   .objectRef<RemovedTierListItem>("RemovedTierListItem")
   .implement({
-    description: "The id of a tier-list item that is gone.",
-    fields: (t) => ({ id: t.exposeID("id") }),
+    description:
+      "The id of a tier-list item that is gone, and the seq of the REMOVE " +
+      "edit that took it (H5-187), to undo it without re-reading the log.",
+    fields: (t) => ({ id: t.exposeID("id"), seq: t.exposeInt("seq") }),
   });
 
 type ReorderBandPayload = {
