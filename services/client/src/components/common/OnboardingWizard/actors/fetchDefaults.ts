@@ -150,6 +150,7 @@ export const readDefaults = async (
         : read,
     ...(draftCellarId === null ? {} : { draftCellarId }),
     itemOnboardingId: onboarding.id,
+    reopenCount: onboarding.reopenCount,
     confidence: onboarding.confidence ?? 0,
     candidateCount: result.data.candidates?.edges.length ?? 0,
     // A read happened (it named something) and gave no kind (ADD-43).
