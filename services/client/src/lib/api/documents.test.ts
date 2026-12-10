@@ -86,6 +86,7 @@ import * as itemTierLists from "@/components/item/ItemTierLists";
 import * as itemSeenAt from "@/components/item/seen-at";
 import * as makeBrewQueries from "@/components/make/brew-queries";
 import * as mapOwnPlaces from "@/components/map/hooks/useOwnPlaces";
+import * as mapPlaceRanks from "@/components/map/hooks/usePlaceRanks";
 import * as placeListOwners from "@/components/map/places/own-list-entries";
 import * as mapQueries from "@/components/map/queries";
 import * as scanHeaderRename from "@/components/map/scanning/header-rename";
@@ -156,6 +157,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/make/brew-queries.ts": makeBrewQueries,
   "components/map/queries.ts": mapQueries,
   "components/map/hooks/useOwnPlaces.ts": mapOwnPlaces,
+  "components/map/hooks/usePlaceRanks.ts": mapPlaceRanks,
   "components/map/places/own-list-entries.ts": placeListOwners,
   "components/map/scanning/header-rename.ts": scanHeaderRename,
   "components/menu-lines/queries.ts": menuLinesQueries,
