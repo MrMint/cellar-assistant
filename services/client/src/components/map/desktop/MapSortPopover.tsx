@@ -33,6 +33,7 @@ export function MapSortPopover({
   value,
   onValueChange,
   unavailable = [],
+  unavailableNote,
   open: openProp,
   onOpenChange,
   className,
@@ -41,6 +42,8 @@ export function MapSortPopover({
   onValueChange: (sort: MapSort) => void;
   /** Orders that cannot apply now (Nearest before a position): drawn off. */
   unavailable?: readonly MapSort[];
+  /** Why an order is off ("Needs your location"), drawn under it. */
+  unavailableNote?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   className?: string;
@@ -137,7 +140,12 @@ export function MapSortPopover({
                   off && "text-ink-3",
                 )}
               >
-                <span className="t-body flex-1">{option.label}</span>
+                <span className="flex flex-1 flex-col">
+                  <span className="t-body">{option.label}</span>
+                  {off && unavailableNote !== undefined && (
+                    <span className="t-cap text-ink-2">{unavailableNote}</span>
+                  )}
+                </span>
                 <span
                   aria-hidden
                   className={cn(
