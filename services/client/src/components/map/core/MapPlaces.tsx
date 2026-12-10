@@ -21,7 +21,7 @@ import type { DockDetent } from "./dock";
 import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
-import { MapStatusPill } from "./MapStatusPill";
+import { MapStatusPill, mapListStatus } from "./MapStatusPill";
 import type { OwnPoint } from "./own-places";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
@@ -307,9 +307,7 @@ export function MapPlacesDock({
     if (emptyList) setDetent("rest");
   }, [emptyList]);
 
-  const firstLoad =
-    list.loading && !searching && list.places.length === 0 && !list.failed;
-  const status = list.failed ? "failed" : firstLoad ? "loading" : null;
+  const status = mapListStatus(list);
   // H5-156: the town chips row under the top bar, while the map shows.
   const towns =
     !emptyList && detent !== "full" && list.towns.length > 0

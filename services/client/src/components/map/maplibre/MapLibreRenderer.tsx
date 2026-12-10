@@ -26,6 +26,7 @@ import { MapBottomStack } from "../core/MapBottomStack";
 import { MapErrorBanner } from "../core/MapErrorBanner";
 import { MapPlacesColumn, MapPlacesDock } from "../core/MapPlaces";
 import { MapShell } from "../core/MapShell";
+import { MapLoadingChip } from "../core/MapStatusPill";
 import { quickLookIndex } from "../core/map-places";
 import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook } from "../core/PlaceQuickLook";
@@ -163,7 +164,7 @@ export function MapLibreRenderer({
   const searchParams = useMapSearchParams();
   useSearchParamsSync(searchParams);
 
-  const { mapItems, placesError, geocodeTarget } = useMapDataFromXState();
+  const { mapItems, geocodeTarget } = useMapDataFromXState();
 
   // X08: the viewer's want-to-go places, drawn as badged pins.
   const wantToGo = useWantToGoPlaceIds();
@@ -847,10 +848,10 @@ export function MapLibreRenderer({
     return <MapShell status="Getting your location..." />;
   }
 
+  // F-185: a failed places fetch is said once, by the list (desktop's
+  // column, the phone dock's pill), never again over the map.
   const errorCard = mapUI.error ? (
     <MapErrorBanner message={mapUI.error} onDismiss={mapActions.clearError} />
-  ) : placesError && online ? (
-    <MapErrorBanner message={placesError} />
   ) : null;
   const prePrompt =
     showLocationPrePrompt && !isPlacing ? (
@@ -1002,7 +1003,9 @@ export function MapLibreRenderer({
         {isDesktop ? (
           <>
             {/* Desktop: the cards over the map's foot, the map's own discs
-                at its corner (desktop/Places 13). */}
+                at its corner (desktop/Places 13). F-187: "Loading places"
+                at the map's top while the list is a skeleton. */}
+            <MapLoadingChip list={list} />
             <MapBottomStack>
               {errorCard}
               {prePrompt}
