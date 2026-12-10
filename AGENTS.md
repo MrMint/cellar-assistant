@@ -201,7 +201,7 @@ Full detail in `docs/architecture/local-dev-stacks.md`; summary:
   container id and is orphaned — use `bun run stack:client:up` (`scripts/stack/client.sh`).
 
 Seed test data: `bun run db:seed` — creates `test@test.com` / `test2@test.com`, password
-`123456789`; `/sign-in` redirects to `/cellars` on success.
+`123456789`; `/sign-in` redirects to `/` (Home) on success.
 
 ## Key commands
 
@@ -371,7 +371,7 @@ progress).
   bind-mount the worktree, so that lane runs everyone's uncommitted changes
   (`docs/architecture/local-dev-stacks.md`).
 - Verify auth with the seeded test accounts (`bun run db:seed`): `test@test.com` / `test2@test.com`,
-  password `123456789`; `/sign-in` should land on `/cellars`.
+  password `123456789`; `/sign-in` should land on `/` (Home).
 - After a front-end change, verify it actually rendered — use the `next-dev-loop` skill
   (`services/client/.claude/skills/next-dev-loop`), which combines Next's own `/_next/mcp`
   introspection with `agent-browser`. It needs a running `next dev`, so it applies **only when the

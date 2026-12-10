@@ -1806,7 +1806,7 @@ export function TierListViewPage({
             </>
           }
           // F-148 (F-95): the header field is this list's own search.
-          search={{ placeholder: "Search this list", onQuery: setQuery }}
+          search={{ placeholder: "Search this list", onQuery: setQuery, query }}
         />
         <div className="flex items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-4">

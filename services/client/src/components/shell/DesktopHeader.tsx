@@ -91,6 +91,7 @@ export function DesktopHeaderContent({
   const setSearch = useContext(HeaderSearchSetter);
   const scope = search?.scope;
   const placeholder = search?.placeholder;
+  const query = search?.query;
   // The screen's latest `onQuery`, behind one stable function: a new
   // closure each render must not hand the field a new config.
   const onQuery = useRef(search?.onQuery);
@@ -102,11 +103,11 @@ export function DesktopHeaderContent({
       scope,
       placeholder,
       ...(claims
-        ? { onQuery: (query: string) => onQuery.current?.(query) }
+        ? { onQuery: (words: string) => onQuery.current?.(words), query }
         : {}),
     });
     return () => setSearch(NO_SEARCH);
-  }, [setSearch, scope, placeholder, claims]);
+  }, [setSearch, scope, placeholder, claims, query]);
   return (
     <>
       {slots.lead !== null &&
@@ -198,6 +199,7 @@ export function DesktopHeader({
         <HeaderSearch
           scope={search.scope}
           placeholder={search.placeholder}
+          query={search.query}
           onQuery={search.onQuery}
         />
       </Suspense>

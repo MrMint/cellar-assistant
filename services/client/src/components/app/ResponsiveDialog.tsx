@@ -50,13 +50,18 @@ const CONTROL =
 /**
  * Where focus lands when the desktop dialog opens (F-39): the first control
  * in the body, then in the footer, else the dialog itself. Never the title
- * (Add's title is its cellar picker) and never Close.
+ * (Add's title is its cellar picker) and never Close. A control a chip group
+ * took out of the tab order (`tabindex="-1"`) is skipped: focus lands where
+ * Tab would (F-233).
  */
 export function openingFocus(dialog: HTMLElement): HTMLElement {
   for (const slot of ["dialog-body", "dialog-footer"]) {
-    const first = dialog
+    const controls = dialog
       .querySelector(`[data-slot="${slot}"]`)
-      ?.querySelector<HTMLElement>(CONTROL);
+      ?.querySelectorAll<HTMLElement>(CONTROL);
+    const first = Array.from(controls ?? []).find(
+      (control) => control.getAttribute("tabindex") !== "-1",
+    );
     if (first) return first;
   }
   return dialog;
