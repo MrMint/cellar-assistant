@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { AddDialog } from "@/components/capture/AddDialog";
+import { coldAdd } from "@/components/capture/add/cold-add";
 import {
   DesktopHeader,
   DesktopHeaderProvider,
@@ -72,10 +73,14 @@ export function contentLayout(pathname: string): {
 
 /**
  * Whether the desktop header (DSA-5) sits over the route: on every routed
- * page the rail is, but the capture surface, whose camera has the column.
+ * page the rail is, but the capture surface, whose camera has the column,
+ * and the map canvas, which the Map boards draw edge to edge under its own
+ * controls with no header search over it (H5C-mapa-4).
  */
 export const hasDesktopHeader = (pathname: string): boolean =>
-  !isCaptureRoute(pathname) && !isFullScreenRoute(pathname);
+  !isCaptureRoute(pathname) &&
+  !isFullScreenRoute(pathname) &&
+  pathname !== "/map";
 
 /**
  * The signed-in chrome: `SideRail` from `md` (900, L8) up, `TabBar` below it, and
@@ -317,24 +322,36 @@ export const addModeOf = (
 ): OpenAddOptions["mode"] =>
   mode === "type" || mode === "import" ? mode : undefined;
 
-type AddState = { open: boolean; start?: OpenAddOptions; path: string | null };
+type AddState = {
+  open: boolean;
+  start?: OpenAddOptions;
+  /** `?cellar=` from a cold `/add` (To finish's "Add an item", F-10). */
+  cellar?: string;
+  path: string | null;
+};
 
 /**
  * L22 · MC-add: from `md` up, Add is the 560 `AddDialog` over the page you
  * are on, opened by state (N, the rail's Add, `openAdd`), and the URL does
- * not change. A cold load of `/add` at that width opens the same dialog and
- * steps back to the page behind it (Home on a cold open). The dialog belongs
- * to the page it opened over: leaving that page closes it. Phones keep the
- * `/add` route (no provider, so N and ＋ navigate).
+ * not change. A cold load of `/add` at that width steps back to the page
+ * behind it (Home on a cold open) and opens the same dialog there once it
+ * has landed, so the dialog's own history entry sits on that page instead of
+ * racing the step back (F-12). An `/add` carrying work (a draft, a retake, a
+ * retry, a photo) is the capture surface at every width, and
+ * `?mode=type|import` is imports' screen (`coldAdd`, F-10). The dialog
+ * belongs to the page it opened over: leaving that page closes it. Phones
+ * keep the `/add` route (no provider, so N and ＋ navigate).
  */
 function DesktopAdd() {
   const desktop = useMediaQuery(breakpointUp("md"));
   const pathname = usePathname() ?? "/";
-  const mode = useSearchParams()?.get("mode");
+  const query = useSearchParams()?.toString() ?? "";
   const navigate = useNavigate();
   const nav = useRef(navigate);
   nav.current = navigate;
   const [state, setState] = useState<AddState>({ open: false, path: null });
+  // A cold /add's dialog, waiting for the page behind it.
+  const waiting = useRef<{ cellar?: string } | null>(null);
 
   const here = useRef(pathname);
   here.current = pathname;
@@ -347,22 +364,33 @@ function DesktopAdd() {
 
   useEffect(() => {
     if (!desktop || !isAddIndexRoute(pathname)) return;
-    setState({ open: true, start: { mode: addModeOf(mode) }, path: null });
+    const search = new URLSearchParams(query);
+    const cold = coldAdd((name) => search.get(name));
+    if (cold.kind === "route") {
+      // The capture surface has the column; a dialog left open goes.
+      setState((s) => (s.open ? { open: false, path: null } : s));
+      return;
+    }
+    if (cold.kind === "import") {
+      nav.current.replace(cold.href);
+      return;
+    }
+    waiting.current = cold.cellar === undefined ? {} : { cellar: cold.cellar };
     if (canGoBack()) nav.current.back();
     else nav.current.replace("/");
-  }, [desktop, pathname, mode]);
+  }, [desktop, pathname, query]);
 
   // The dialog adopts the page it opened over, and closes when you leave it.
   useEffect(() => {
     if (isAddIndexRoute(pathname)) return;
+    const cold = waiting.current;
+    if (cold !== null) {
+      waiting.current = null;
+      setState({ open: true, cellar: cold.cellar, path: pathname });
+      return;
+    }
     setState((s) =>
-      !s.open
-        ? s
-        : s.path === null
-          ? { ...s, path: pathname }
-          : s.path === pathname
-            ? s
-            : { open: false, path: null },
+      !s.open || s.path === pathname ? s : { open: false, path: null },
     );
   }, [pathname]);
 
@@ -371,6 +399,7 @@ function DesktopAdd() {
     <AddDialog
       open={state.open}
       start={state.start}
+      cellar={state.cellar}
       onOpenChange={(open) =>
         setState((s) => (open ? { ...s, open } : { open: false, path: null }))
       }
