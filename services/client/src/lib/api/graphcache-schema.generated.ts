@@ -1474,6 +1474,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "SCALAR", name: "String" },
             },
           },
+          {
+            name: "openCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
           { name: "place", type: { kind: "OBJECT", name: "Place" } },
           {
             name: "privacy",
@@ -1656,6 +1660,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "location", type: { kind: "SCALAR", name: "String" } },
           { name: "myLog", type: { kind: "OBJECT", name: "BottleLogSummary" } },
           { name: "openAt", type: { kind: "SCALAR", name: "DateTime" } },
+          { name: "ownerReview", type: { kind: "OBJECT", name: "ItemReview" } },
           { name: "ownerScore", type: { kind: "SCALAR", name: "Float" } },
           { name: "packagedOn", type: { kind: "SCALAR", name: "Date" } },
           {
@@ -10645,6 +10650,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "id",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "seq",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
         ],
         interfaces: [],

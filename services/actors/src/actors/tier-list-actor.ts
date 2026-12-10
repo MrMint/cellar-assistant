@@ -1186,19 +1186,21 @@ export class TierListActor
       .sort((a, b) => a.position - b.position)
       .map((row) => row.id);
 
+    let seq = -1;
     await this.#recordedTx(async (tx) => {
       await tx
         .delete(tierListItems)
         .where(eq(tierListItems.id, tierListItemId));
       await this.#writePositions(tx, item.band, remaining);
-      await this.#record(tx, ctx, {
+      seq = await this.#record(tx, ctx, {
         kind: "REMOVE",
         rows: [snapshotOf(item)],
       });
       await this.#bumpContentAndEnqueueInsights(tx, ctx);
     });
     await this.reload();
-    return { id: tierListItemId };
+    // H5-187: the edit's own seq, so Undo needs no second read of the log.
+    return { id: tierListItemId, seq };
   }
 
   /**
@@ -1584,9 +1586,9 @@ export class TierListActor
     }
   }
 
-  /** Appends one edit to the log, at the next `seq`. */
-  async #record(tx: DbOrTx, ctx: Ctx, change: EditChange): Promise<void> {
-    await this.#insertHistory(tx, ctx, {
+  /** Appends one edit to the log, at the next `seq`, and returns that seq. */
+  async #record(tx: DbOrTx, ctx: Ctx, change: EditChange): Promise<number> {
+    return await this.#insertHistory(tx, ctx, {
       kind: change.kind,
       targetSeq: null,
       change,
@@ -1601,16 +1603,18 @@ export class TierListActor
       targetSeq: number | null;
       change: EditChange | Record<string, never>;
     },
-  ): Promise<void> {
+  ): Promise<number> {
     const { lastSeq } = historyStacks(this.requireAggregate().history);
+    const seq = lastSeq + 1;
     await tx.insert(tierListHistory).values({
       tierListId: this.key,
-      seq: lastSeq + 1,
+      seq,
       kind: row.kind,
       targetSeq: row.targetSeq,
       change: row.change,
       userId: ctx.viewerId,
     });
+    return seq;
   }
 
   async #historyRows(seqs: readonly number[]): Promise<
