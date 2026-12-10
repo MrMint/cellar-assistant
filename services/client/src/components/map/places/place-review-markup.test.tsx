@@ -542,6 +542,8 @@ describe("the place page's parts (J-36)", () => {
     assert.match(html, /data-slot="place-menu-section"/);
     assert.match(html, /Couldn(&#x27;|')t load more of the menu/);
     assert.match(html, /Load more/);
+    // H5C-mapb-3: each section's list is named by the section.
+    assert.match(html, /<ul[^>]*aria-label="Draft"/);
   });
 });
 

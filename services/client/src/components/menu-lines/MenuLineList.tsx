@@ -39,6 +39,11 @@ export type MenuLineListProps = {
    * one list with no group heads, each a one-line name, its note and price.
    */
   compact?: boolean;
+  /**
+   * The compact list's name, when it is one section of a menu ("Draft"):
+   * the list is announced by it (H5C-mapb-3).
+   */
+  label?: string;
   className?: string;
 };
 
@@ -55,6 +60,7 @@ export function MenuLineList({
   renderStatus,
   onChanged,
   compact = false,
+  label,
   className,
 }: MenuLineListProps) {
   const groups = useMemo(() => groupMenuLines(lines), [lines]);
@@ -129,7 +135,11 @@ export function MenuLineList({
   return (
     <div className={cn("flex flex-col gap-6", className)}>
       {compact && (
-        <ul data-slot="menu-sample" className="flex flex-col">
+        <ul
+          data-slot="menu-sample"
+          aria-label={label}
+          className="flex flex-col"
+        >
           {lines.map(row)}
         </ul>
       )}
