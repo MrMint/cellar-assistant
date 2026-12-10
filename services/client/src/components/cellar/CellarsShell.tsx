@@ -3,10 +3,15 @@ import { Link } from "@/components/app/Link";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CellarSegments } from "./CellarSegments";
+import { cn } from "@/lib/utils";
+import { CellarSegments, CellarsDesktopHeader } from "./CellarSegments";
 
-/** As many cellar cards as a phone's first screen shows under Drink soon. */
-const CARDS = [1, 2];
+/**
+ * Cellar cards: a phone's first screen shows two under Drink soon; from `md`
+ * the board's eight (`index-loading`), two rows of four.
+ */
+const CARDS = [1, 2, 3, 4, 5, 6, 7, 8];
+const PHONE_CARDS = 2;
 /** Drink soon's rows, as the loaded panel draws at most. */
 const SOON_ROWS = ["w-[64%]", "w-[52%]", "w-[70%]"];
 
@@ -17,33 +22,44 @@ const SOON_ROWS = ["w-[64%]", "w-[52%]", "w-[70%]"];
  * opens the same sheet), the Cellars · Recipes segment (real links), then a
  * Drink soon band of three rows (A29) above the card skeletons, each a
  * 184 px strip of four cells and the card's three lines, no outline.
+ *
+ * From `md` (Cellars-desktop `index-loading`): the title, segment and New
+ * cellar are the desktop header's, Drink soon is one panel of three cells,
+ * and eight cards sit four to a row with 132 strips.
  */
+function NewCellarLink() {
+  return (
+    <Button asChild variant="outline" className="pr-3.5 pl-2.5">
+      <Link href="/cellars/add" underline="none">
+        <Add aria-hidden strokeWidth={ICON_STROKE} />
+        New cellar
+      </Link>
+    </Button>
+  );
+}
+
 export function CellarsShell() {
   return (
     <LoadingShell label="your cellars" className="flex flex-col gap-4">
-      <div className="flex min-h-11 items-center gap-3">
+      <CellarsDesktopHeader current="cellars" actions={<NewCellarLink />} />
+      <div className="flex min-h-11 items-center gap-3 md:hidden">
         <p className="t-large m-0 min-w-0 flex-1 text-ink">Cellars</p>
-        <Button asChild variant="outline" className="pr-3.5 pl-2.5">
-          <Link href="/cellars/add" underline="none">
-            <Add aria-hidden strokeWidth={ICON_STROKE} />
-            New cellar
-          </Link>
-        </Button>
+        <NewCellarLink />
       </div>
-      <CellarSegments current="cellars" />
+      <CellarSegments current="cellars" className="md:hidden" />
       <ShellBlocks className="flex flex-col gap-4">
         <div data-slot="drink-soon-skeleton" className="flex flex-col gap-3">
           <div className="flex min-h-11 items-end pt-2">
             <Skeleton className="h-4 w-[84px]" />
           </div>
-          <div className="flex flex-col overflow-hidden rounded-lg bg-card">
+          <div className="flex flex-col overflow-hidden rounded-lg bg-card md:grid md:grid-cols-3">
             {SOON_ROWS.map((width, i) => (
               <div
                 key={width}
-                className="relative flex min-h-16 items-center gap-3 px-4 py-2"
+                className="relative flex min-h-16 items-center gap-3 px-4 py-2 md:min-h-19 md:py-3"
               >
                 {i > 0 && (
-                  <span className="absolute top-0 right-0 left-[68px] h-px bg-edge" />
+                  <span className="absolute top-0 right-0 left-[68px] h-px bg-edge md:top-3.5 md:right-auto md:bottom-3.5 md:left-0 md:h-auto md:w-px" />
                 )}
                 <Skeleton className="size-10 shrink-0 rounded-sm" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -57,13 +73,16 @@ export function CellarsShell() {
         <div className="flex min-h-11 items-end pt-2">
           <Skeleton className="h-4 w-16" />
         </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {CARDS.map((i) => (
             <div
               key={i}
-              className="flex flex-col overflow-hidden rounded-lg bg-card"
+              className={cn(
+                "flex flex-col overflow-hidden rounded-lg bg-card",
+                i > PHONE_CARDS && "hidden md:flex",
+              )}
             >
-              <div className="grid h-[184px] grid-cols-4 gap-0.5">
+              <div className="grid h-[184px] grid-cols-4 gap-0.5 md:h-[132px]">
                 {[1, 2, 3, 4].map((j) => (
                   <Skeleton key={j} className="h-full rounded-none" />
                 ))}

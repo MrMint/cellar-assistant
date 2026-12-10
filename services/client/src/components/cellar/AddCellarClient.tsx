@@ -10,8 +10,9 @@ import {
 } from "@/components/cellar/CellarForm";
 
 /**
- * `/cellars/add` (CEL-12, MC-sheets): New cellar as the sheet, open over the
- * page. Closing it (Cancel, drag down, Escape) goes back where you were, or
+ * `/cellars/add` (CEL-12, MC-sheets, DSA-71): New cellar as the sheet (a 560
+ * dialog from `md`), open over the Cellars index the route draws behind it
+ * (Cellars-desktop `index-new`). Closing it (Cancel, drag down, Escape) goes back where you were, or
  * to the index on a cold load. Make cellar replaces this route with the new
  * cellar's shelf, so Back does not reopen an empty form.
  */

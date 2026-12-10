@@ -368,7 +368,9 @@ export const CellarForm = ({
               {errors.root.message}
             </p>
           )}
-          <div className="flex flex-col gap-2">
+          {/* From md (Cellars-desktop `index-new`): the reason on the left,
+              Cancel and the primary on the right at their own widths. */}
+          <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
             <div className="flex items-center gap-2">
               {onCancel !== undefined && (
                 <Button
@@ -384,7 +386,7 @@ export const CellarForm = ({
               )}
               <Button
                 type="submit"
-                className="flex-1"
+                className="flex-1 md:flex-none"
                 aria-disabled={!named || undefined}
                 aria-describedby={named ? undefined : whyId}
                 aria-busy={busy || undefined}
@@ -651,6 +653,7 @@ export function NewCellarSheet({
       onOpenChange={onOpenChange}
       title="New cellar"
       hideTitle
+      className="sm:max-w-[560px]"
     >
       <div data-slot="new-cellar-sheet">
         {open && (
