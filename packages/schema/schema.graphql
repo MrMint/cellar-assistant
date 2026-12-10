@@ -2921,6 +2921,203 @@ enum GoogleResolvedVia {
   text_search
 }
 
+"""A catalogue item an imported row looks like."""
+type ImportCandidate {
+  itemId: ID!
+  itemType: ItemType!
+  name: String!
+
+  """How alike the names are, 0 to 1."""
+  score: Float!
+
+  """The item's vintage year; null for NV or a kind with none."""
+  vintage: Int
+}
+
+type ImportCandidateConnection {
+  edges: [ImportCandidateEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ImportCandidateEdge {
+  cursor: String!
+  node: ImportCandidate!
+}
+
+input ImportCellarItemsInput {
+  cellarId: ID!
+
+  """
+  Mint one per file: with `rowIndex` it makes each row's write idempotent, so a retry or a second click writes nothing twice.
+  """
+  importId: ID!
+  rows: [ImportWriteRow!]!
+}
+
+"""
+What the import holds: a replay reports the same, having written nothing.
+"""
+type ImportCellarItemsPayload {
+  """Bottles in the cellar."""
+  added: Int!
+
+  """
+  One per row sent, in order; pages of at most 100 (alias `offset` pages to read all of them).
+  """
+  rows(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): ImportedRowConnection!
+
+  """Drafts To finish lists."""
+  toFinish: Int!
+}
+
+union ImportCellarItemsResult = BudgetExceededError | ConflictError | ForbiddenError | ImportCellarItemsPayload | NotFoundError | ValidationError
+
+"""One imported row's verdict."""
+type ImportMatch {
+  """
+  Best first, at most three; for MATCH the first is the match. A connection like every list (§1.5), so one page of `first: 3`.
+  """
+  candidates(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): ImportCandidateConnection!
+  rowIndex: Int!
+  status: ImportMatchStatus!
+}
+
+type ImportMatchConnection {
+  edges: [ImportMatchEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ImportMatchEdge {
+  cursor: String!
+  node: ImportMatch!
+}
+
+"""
+MATCH: one catalogue item is this row — its name exactly (case and spacing aside), and its vintage where the row gave one. CHECK: look-alikes, none sure. NEW: nothing in the catalogue looks like it.
+"""
+enum ImportMatchStatus {
+  CHECK
+  MATCH
+  NEW
+}
+
+"""Every row's verdict, in the order the rows were sent, computed once."""
+type ImportMatches {
+  """
+  Pages of at most 100 over the one answer; alias `offset` pages to read all of them in one document.
+  """
+  matches(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): ImportMatchConnection!
+  totalCount: Int!
+}
+
+input ImportRowInput {
+  """The kind the file named; omit to search all six."""
+  itemType: ItemType
+  name: String!
+  quantity: Int
+
+  """The row's place in the file; unique in the call."""
+  rowIndex: Int!
+  vintage: Int
+}
+
+input ImportWriteRow {
+  """The catalogue item to add; omit to save a draft instead."""
+  itemId: ID
+  itemType: ItemType!
+  name: String!
+
+  """Bottles, 1 to 99."""
+  quantity: Int!
+  rowIndex: Int!
+  vintage: Int
+}
+
+"""What one imported row became: bottles, or a draft."""
+type ImportedRow {
+  """The row's first bottle, for a row with an `itemId`."""
+  cellarItemId: ID
+
+  """
+  The draft (an `ItemOnboarding`, source `import`), for a row with no `itemId`.
+  """
+  draftId: ID
+  rowIndex: Int!
+}
+
+type ImportedRowConnection {
+  edges: [ImportedRowEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ImportedRowEdge {
+  cursor: String!
+  node: ImportedRow!
+}
+
 """
 Whether the viewer can cover one ingredient, and with what. Computed from their own bottles and Bar pantry — never a guess.
 """
@@ -3667,6 +3864,11 @@ type ItemOnboarding {
   H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.
   """
   reopenCount: Int!
+
+  """
+  J-44: how the session began — `import` for a spreadsheet row `importCellarItems` saved as a draft (no photo), `capture` otherwise.
+  """
+  source: ItemOnboardingSource!
   status: OnboardingStatus!
 
   """
@@ -3699,6 +3901,14 @@ union ItemOnboardingDefaultsResult = BudgetExceededError | ConflictError | Forbi
 type ItemOnboardingEdge {
   cursor: String!
   node: ItemOnboarding!
+}
+
+"""
+J-44: `item_onboardings.source` — how the session began. Lower case, like `CellarItemSource`, whose `import` it mirrors.
+"""
+enum ItemOnboardingSource {
+  capture
+  import
 }
 
 """A typed reference to an item: which table, and which row."""
@@ -4623,6 +4833,11 @@ type Mutation {
 
   """Your invite link, made on first use. Idempotent."""
   ensureFriendInvite: EnsureFriendInviteResult!
+
+  """
+  J-44: writes an import into one cellar — yours or one you co-own, at most 500 rows. A row with an `itemId` adds that many bottles; one without saves a draft (source `import`) to finish later. Every row is checked before any is written, so a bad row writes nothing. Safe to retry with the same `importId`: a row already written is not written again.
+  """
+  importCellarItems(input: ImportCellarItemsInput!): ImportCellarItemsResult!
 
   """
   The stored proposal, without re-running the model. A mutation only because §8.3 keeps the command vocabulary on `Mutation`; it writes nothing.
@@ -5947,6 +6162,11 @@ type Query {
   ): GooglePlacesPayload!
 
   """
+  J-44: each spreadsheet row's catalogue look-alikes, for an import into this cellar. Yours or one you co-own; at most 500 rows.
+  """
+  importMatches(cellarId: ID!, rows: [ImportRowInput!]!): QueryImportMatchesResult!
+
+  """
   One item by type and id — the single field through which all six concrete types resolve. `NotFoundError` covers both 'no such item' and 'not yours to see'.
   """
   item(id: ID!, type: ItemType!): QueryItemResult!
@@ -6749,6 +6969,8 @@ union QueryFriendInvitePreviewResult = BudgetExceededError | ConflictError | For
 union QueryFriendProfileResult = BudgetExceededError | ConflictError | ForbiddenError | FriendProfile | NotFoundError | ValidationError
 
 union QueryGenericItemResult = BudgetExceededError | ConflictError | ForbiddenError | GenericItem | NotFoundError | ValidationError
+
+union QueryImportMatchesResult = BudgetExceededError | ConflictError | ForbiddenError | ImportMatches | NotFoundError | ValidationError
 
 union QueryItemOnboardingResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
 

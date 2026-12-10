@@ -110,6 +110,10 @@ import type {
   CreateCellarInput,
   Ctx,
   DeletedCellar,
+  ImportCellarItemsInput,
+  ImportCellarItemsResultDto,
+  ImportMatchDto,
+  ImportRowInput,
   InternalCellarActorInterface,
   ItemRef,
   ItemType,
@@ -166,6 +170,7 @@ import {
 } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
+import { matchImportRows, planImportRows } from "../lib/cellar-import.ts";
 import {
   CELLAR_NAME_THRESHOLD,
   countByMonth,
@@ -181,7 +186,7 @@ import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { idempotencyKey } from "../lib/delivery.ts";
 import { daprEmbedQuery, type EmbedQuery } from "../lib/embedding-client.ts";
-import { requireSystem } from "../lib/guards.ts";
+import { requireSignedIn, requireSystem } from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { itemNames } from "../lib/item-names.ts";
@@ -989,6 +994,82 @@ export class CellarActor
       idempotencyKey(ctx, "CellarActor.addItem:cellar-item") ??
       randomUUID();
     return await this.#insertItem(ctx, { ...input, cellarItemId }, null);
+  }
+
+  /**
+   * J-44 (MC-import): each row's catalogue look-alikes (`lib/cellar-import.ts`).
+   * Asked of the cellar the rows are going into, so only someone who may add
+   * to it may ask: creator or co-owner, like `addItem`.
+   */
+  async importMatches(
+    ctx: Ctx,
+    rows: readonly ImportRowInput[],
+  ): Promise<readonly ImportMatchDto[]> {
+    requireSignedIn(ctx, "import into a cellar");
+    const aggregate = this.requireAggregate();
+    await this.#requireOwner(ctx, aggregate);
+    return await this.tx((tx) => matchImportRows(tx, rows));
+  }
+
+  /**
+   * J-44 (MC-import): every row checked before any is written, then the
+   * matched rows' bottles in one transaction. Creator or co-owner, like
+   * `addItem`; the bottles are the caller's. Each unmatched row's `draftId`
+   * is answered, not written: the draft is `ItemOnboardingActor`'s row
+   * (`openImportDraft`, which the API calls next). Idempotent on (importId,
+   * rowIndex): every id is derived (`lib/cellar-import.ts`).
+   */
+  async importItems(
+    ctx: Ctx,
+    input: ImportCellarItemsInput,
+  ): Promise<ImportCellarItemsResultDto> {
+    const userId = ctx.viewerId;
+    if (userId === null) {
+      throw new ForbiddenError("sign in to import into a cellar");
+    }
+    const aggregate = this.requireAggregate();
+    await this.#requireOwner(ctx, aggregate);
+    const plan = await this.tx(async (tx) => {
+      const planned = await planImportRows(tx, {
+        cellarId: this.key,
+        userId,
+        importId: input.importId,
+        rows: input.rows,
+      });
+      // Postgres takes 65,535 bind parameters a statement; 500 rows is far
+      // under it at every column this sets.
+      const batch = 500;
+      for (let i = 0; i < planned.bottles.length; i += batch) {
+        await tx
+          .insert(cellarItems)
+          .values(
+            planned.bottles.slice(i, i + batch).map((bottle) => ({
+              id: bottle.id,
+              cellarId: this.key,
+              createdBy: userId,
+              ...ITEMS.values(bottle.item),
+              percentageRemaining: 100,
+              sourceType: "import",
+            })),
+          )
+          .onConflictDoNothing({ target: cellarItems.id });
+      }
+      return planned;
+    });
+    if (plan.bottles.length > 0) {
+      await this.reload();
+      const held = new Set(this.requireAggregate().items.map((row) => row.id));
+      // An id held by a bottle in another cellar was skipped above. It cannot
+      // be, short of a hash collision (each id names this cellar), but a
+      // silent skip would report a bottle that is not here.
+      const stray = plan.bottles.find((bottle) => !held.has(bottle.id));
+      if (stray !== undefined) {
+        throw new ConflictError(
+          `cellar item ${stray.id} is not in cellar ${this.key}`,
+        );
+      }
+    }
+    return plan.result;
   }
 
   /**

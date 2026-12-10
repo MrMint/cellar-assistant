@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e87796b2-d694-4ff5-b14e-c8bbd0a11722",
+  "prevIds": [
+    "c1116758-2a3e-4ad1-94c5-57a1f17bc3cb"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "item_onboardings",
+        "source"
+      ],
+      "writes": [
+        "s|col|public.item_onboardings.source",
+        "n|col|public.item_onboardings.source",
+        "e|col|public.item_onboardings.source"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_onboardings"
+      ],
+      "writes": [
+        "s|ck|public.item_onboardings.item_onboardings_source_check",
+        "n|ck|public.item_onboardings.item_onboardings_source_check",
+        "e|ck|public.item_onboardings.item_onboardings_source_check",
+        "n|con|public.item_onboardings.item_onboardings_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public",
+        "n|col|public.item_onboardings.source"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'capture'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "item_onboardings_source_check",
+        "value": "(source = ANY (ARRAY['capture'::text, 'import'::text]))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
