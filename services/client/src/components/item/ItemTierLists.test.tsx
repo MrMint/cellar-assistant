@@ -277,6 +277,21 @@ describe("F-198: Remove from list's toast carries Undo (band-removed)", () => {
     removedSeq = 9;
   });
 
+  test("F-83 (W-b-14): the band popover opens on the checked band, not the first", async () => {
+    await act(async () => {
+      root.render(<ItemTierLists entries={entries} itemName="Stout" />);
+    });
+    const row = document.querySelector<HTMLElement>('[data-slot="rank-row"]');
+    assert.ok(row, "no rank row");
+    await act(async () => {
+      row.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const focused = document.activeElement as HTMLElement | null;
+    assert.equal(focused?.getAttribute("role"), "radio");
+    assert.equal(focused?.getAttribute("aria-checked"), "true");
+  });
+
   test("F-81: a removal that never reached the server says so in words, with no Undo", async () => {
     removeTransportDown = true;
     await removeFromList();
