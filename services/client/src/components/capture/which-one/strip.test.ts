@@ -99,3 +99,35 @@ describe("strip model (ADD-38/39/44/49)", () => {
     expect(rowLabel(1, 2, waiting)).toBe("Photo 1 of 2, waiting");
   });
 });
+
+describe("the router on the strip (decisions I)", () => {
+  test("a photo being sorted reads as reading, with the AI's words", () => {
+    const line = leadLine(e("r", "routing"));
+    expect(line.status).toBe("Reading the photo");
+    expect(isToFinish(e("r", "routing"))).toBe(false);
+  });
+
+  test("a routed label names the kind the photo showed", () => {
+    const line = leadLine(
+      e("r", "reading", { routed: true, itemType: "WINE" }),
+    );
+    expect(line.status).toContain("Wine");
+  });
+
+  test("a photo the router could not tell asks What is it?, marked as the AI's", () => {
+    const line = leadLine(e("k", "what", { routed: true }));
+    expect(line.name).toBe("What is it?");
+    expect(line.status).toBe("Couldn’t tell");
+    expect(line.fromAi).toBe(true);
+    expect(line.action).toBe("finish");
+  });
+
+  test("a near match asks Is this it?, ahead of the reads", () => {
+    const line = leadLine(e("i", "isthis", { name: "Reposado" }));
+    expect(line.name).toBe("Is this it?");
+    expect(line.status).toBe("Reposado");
+    expect(isToFinish(e("i", "isthis"))).toBe(true);
+    const order = stripOrder([e("r", "routing"), e("i", "isthis")]);
+    expect(order.map((x) => x.id)[0]).toBe("i");
+  });
+});
