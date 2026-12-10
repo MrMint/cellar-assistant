@@ -4288,6 +4288,8 @@
         "ai scenario route-menu",
         "tap Take photo",
         "wait 3000",
+        "press Escape",
+        "wait 600",
         "tap Not a menu?",
         "wait 1000"
       ],

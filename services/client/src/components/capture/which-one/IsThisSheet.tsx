@@ -216,7 +216,7 @@ export function IsThisSheet({
         ) : (
           <div
             data-slot="is-this-candidate"
-            className="flex items-center gap-3 rounded-lg bg-card p-3"
+            className="flex items-center gap-3 rounded-lg bg-raised p-3"
           >
             <span
               aria-hidden
@@ -252,7 +252,7 @@ export function IsThisSheet({
         )}
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
+            variant="quiet-muted"
             aria-busy={busy === "not" || undefined}
             onClick={() => void notThis()}
             className="h-11 px-3"
@@ -283,7 +283,7 @@ export function IsThisSheet({
           </Button>
         </div>
         <Button
-          variant="ghost"
+          variant="quiet-muted"
           className="self-center"
           onClick={() => onOpenChange(false)}
         >
