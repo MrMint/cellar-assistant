@@ -2,6 +2,7 @@
 
 import { type RefObject, useEffect, useRef } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
+import { locateCamera } from "../maplibre/locate-view";
 
 const FALLBACK_CENTER = { longitude: -89.5, latitude: 44.5 };
 
@@ -40,11 +41,8 @@ export function useMapInitialFlight({
     if (suppressFlight) return;
     if (userLocation && !hasFlownRef.current && mapRef.current && mapReady) {
       hasFlownRef.current = true;
-      mapRef.current.flyTo({
-        center: [userLocation.longitude, userLocation.latitude],
-        zoom: 15,
-        duration: 600,
-      });
+      // FR-19: the first fix frames the neighbourhood, as the button does.
+      mapRef.current.flyTo(locateCamera(userLocation));
     }
   }, [userLocation, mapReady, mapRef, suppressFlight]);
 

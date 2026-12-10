@@ -80,6 +80,7 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
+import { locateCamera } from "./locate-view";
 import { paneMoveFor, paneZoomFor } from "./pane-camera";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
@@ -594,11 +595,8 @@ export function MapLibreRenderer({
   // On demand (D14): the location button asks when nobody has yet.
   const handleLocationClick = useCallback(() => {
     if (userLocation && mapRef.current) {
-      mapRef.current.flyTo({
-        center: [userLocation.longitude, userLocation.latitude],
-        zoom: 16,
-        duration: 600,
-      });
+      // FR-19: the neighbourhood the boards frame, not the street.
+      mapRef.current.flyTo(locateCamera(userLocation));
       return;
     }
     if (userLocation) return;
