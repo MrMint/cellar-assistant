@@ -437,7 +437,7 @@ const PLACE_SEARCH_AFTER_MS = 400;
  * optional. A search over places by name; the chosen one shows as a row
  * with Remove. No location is a supported answer, so there is no prompt.
  */
-function LocationField({
+export function LocationField({
   place,
   onChange,
   disabled,
@@ -477,7 +477,11 @@ function LocationField({
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
     >
       {/* The group's legend, not a <label>: the chosen place has no input. */}
-      <legend id={`${ids}-label`} className="t-head mb-2 p-0 text-ink">
+      {/* F-263: the same label style as Name and Who sees it. */}
+      <legend
+        id={`${ids}-label`}
+        className={cn("mb-2 p-0", CELLAR_FIELD_LABEL)}
+      >
         Where it is
       </legend>
       {place !== null ? (
