@@ -25,6 +25,11 @@ export type FilterChipProps = Omit<ComponentProps<"button">, "children"> & {
  * ink text, so on is clearly not off (RA-16(1)); a filter is state, not
  * action: never act, never gold. Press .97 and
  * the press sound, down and up.
+ *
+ * Where the chips pick one value out of a few (a list's kind), pass
+ * `role="radio"` and put them in a `FilterChipRadioGroup`: the chip then
+ * carries `aria-checked`, as SegmentedControl's segments do, and only the
+ * checked one is a tab stop (H5C-lindex-4).
  */
 export function FilterChip({
   selected,
@@ -34,14 +39,21 @@ export function FilterChip({
   className,
   children,
   type = "button",
+  role,
+  tabIndex,
   onPointerDown,
   onPointerUp,
   ...props
 }: FilterChipProps) {
+  const radio = role === "radio";
   return (
     <button
       type={type}
-      aria-pressed={selected}
+      role={role}
+      // A radio is checked; a toggle is pressed (never both).
+      {...(radio ? { "aria-checked": selected } : { "aria-pressed": selected })}
+      // A radio group has one tab stop: the checked chip.
+      tabIndex={tabIndex ?? (radio ? (selected ? 0 : -1) : undefined)}
       data-slot="filter-chip"
       data-selected={selected ? "" : undefined}
       onPointerDown={(event) => {
@@ -75,5 +87,62 @@ export function FilterChip({
         </span>
       )}
     </button>
+  );
+}
+
+const STEPS: Record<string, "next" | "prev" | "first" | "last"> = {
+  ArrowRight: "next",
+  ArrowDown: "next",
+  ArrowLeft: "prev",
+  ArrowUp: "prev",
+  Home: "first",
+  End: "last",
+};
+
+/** Where an arrow, Home or End lands among `count` radios, from `at`. */
+const landing = (
+  step: "next" | "prev" | "first" | "last",
+  at: number,
+  count: number,
+): number => {
+  const last = count - 1;
+  if (step === "first") return 0;
+  if (step === "last") return last;
+  if (step === "next") return at === -1 || at === last ? 0 : at + 1;
+  return at <= 0 ? last : at - 1;
+};
+
+/**
+ * A row of radio chips (`role="radiogroup"`; name it with `aria-label` or
+ * `aria-labelledby`). The arrows, Home and End move focus between the
+ * enabled chips, wrapping, as SegmentedControl's do; Space or Enter picks
+ * the focused one. Moving never picks (no tap takes a surprise action).
+ * Keep one chip checked, or give the first `tabIndex={0}`, so the group
+ * keeps its tab stop.
+ */
+export function FilterChipRadioGroup({
+  onKeyDown,
+  ...props
+}: ComponentProps<"div">) {
+  return (
+    <div
+      role="radiogroup"
+      data-slot="filter-chip-group"
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        const step = STEPS[event.key];
+        if (event.defaultPrevented || step === undefined) return;
+        const radios = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            '[role="radio"]:not(:disabled)',
+          ),
+        );
+        if (radios.length === 0) return;
+        const at = radios.indexOf(document.activeElement as HTMLElement);
+        event.preventDefault();
+        radios[landing(step, at, radios.length)]?.focus();
+      }}
+      {...props}
+    />
   );
 }

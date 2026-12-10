@@ -17,6 +17,7 @@ import {
 } from "@/components/app/overlays/app-keys";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { MeAvatar } from "@/components/app/TabBar";
+import { stepCard } from "@/components/cellar/Cellars";
 import {
   SECTION_TITLES,
   type SectionKey,
@@ -80,9 +81,28 @@ export const indexFailed = (
 export const LISTS_INDEX_KEYS: KeyGroup = {
   title: "On Lists",
   rows: [
+    { keys: "J K", does: "Next or previous list" },
+    { keys: "Enter", does: "Open it" },
     { keys: "C", does: "New list" },
     { keys: "/", does: "Search lists" },
   ],
+};
+
+const CARD_LINKS = '[data-slot="list-card"] h3 a';
+
+/**
+ * J / K (and the arrows, once a card has focus) walk the list cards in
+ * reading order, as on the Cellars index (W-b-8); Enter opens the focused
+ * card, as a link does. With no card focused, J takes the first and K the
+ * last; an arrow then is the page's to scroll. Whether it moved.
+ */
+export const stepListCard = (by: 1 | -1, arrow: boolean): boolean => {
+  const links = Array.from(document.querySelectorAll<HTMLElement>(CARD_LINKS));
+  const next = stepCard(links, document.activeElement, by, arrow);
+  if (next === null) return false;
+  next.focus();
+  next.scrollIntoView?.({ block: "nearest" });
+  return true;
 };
 
 /**
@@ -354,6 +374,12 @@ function useIndexKeys(desktop: boolean, openNew: () => void) {
     openNew();
     return true;
   });
+  useAppKey("j", () => stepListCard(1, false));
+  useAppKey("k", () => stepListCard(-1, false));
+  useAppKey("ArrowDown", () => stepListCard(1, true));
+  useAppKey("ArrowRight", () => stepListCard(1, true));
+  useAppKey("ArrowUp", () => stepListCard(-1, true));
+  useAppKey("ArrowLeft", () => stepListCard(-1, true));
 }
 
 /**

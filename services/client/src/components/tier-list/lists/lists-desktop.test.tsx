@@ -240,7 +240,7 @@ describe("Lists-desktop index (J-49)", () => {
   test("C is New list and / searches lists, in the keys dialog", () => {
     assert.deepEqual(
       LISTS_INDEX_KEYS.rows.map((row) => row.keys),
-      ["C", "/"],
+      ["J K", "Enter", "C", "/"],
     );
   });
 });
