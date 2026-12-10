@@ -378,7 +378,7 @@ export function listPicks(bottles: readonly BulkTile[]): {
   unrated: number;
 } {
   const kinds = new Set(bottles.map((b) => b.type));
-  const only = kinds.size === 1 ? [...kinds][0] : undefined;
+  const only = kinds.size === 1 ? Array.from(kinds)[0] : undefined;
   const kind =
     only === undefined ? null : (only.toLowerCase() as TierListEntityType);
   if (kind === null) return { kind, picks: [], unrated: 0 };
