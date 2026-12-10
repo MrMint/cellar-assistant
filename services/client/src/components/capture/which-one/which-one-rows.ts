@@ -80,3 +80,12 @@ export const candidateRows = (
       confidence: node.confidence,
     };
   });
+
+/**
+ * Decisions G (`Add-bottle-duplicate` `which-one`): the one word the first
+ * look-alike carries, from the duplicate check's probability that it is the
+ * same item. More likely than not is `Likely`; at the sure floor (0.9, P8)
+ * it is `Sure`; below an even chance no word. Never a number.
+ */
+export const candidateWord = (confidence: number): "Sure" | "Likely" | null =>
+  confidence >= 0.9 ? "Sure" : confidence > 0.5 ? "Likely" : null;

@@ -4080,7 +4080,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai scenario route-label", "tap Take photo", "wait 150"],
+      "writes": true
     },
     {
       "board": "Capture-Scan",
@@ -4088,7 +4090,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai scenario route-label", "tap Take photo", "wait 1500"],
+      "writes": true
     },
     {
       "board": "Capture-Scan",
@@ -4096,7 +4100,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai scenario route-menu", "tap Take photo", "wait 3000"],
+      "writes": true
     },
     {
       "board": "Capture-Scan",
@@ -4104,7 +4110,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai scenario route-recipe", "tap Take photo", "wait 3000"],
+      "writes": true
     },
     {
       "board": "Capture-Scan",
@@ -4112,7 +4120,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai scenario route-other", "tap Take photo", "wait 3000"],
+      "writes": true
     },
     {
       "board": "Capture-Scan",
@@ -4120,7 +4130,16 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": [
+        "ai scenario route-other",
+        "tap Take photo",
+        "wait 3000",
+        "tap Finish",
+        "wait 1000"
+      ],
+      "writes": true,
+      "frame": "full"
     },
     {
       "board": "Capture-Scan",
@@ -4128,7 +4147,23 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": [
+        "ai scenario queue",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true
     },
     {
       "board": "Capture-Scan",
@@ -4136,7 +4171,26 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": [
+        "ai scenario queue",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~to finish",
+        "wait 1500"
+      ],
+      "writes": true,
+      "frame": "full"
     },
     {
       "board": "Capture-Scan",
@@ -4144,12 +4198,13 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai off"]
     },
     {
       "board": "Add-desktop-scan",
       "step": "scan",
-      "route": "/add",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
@@ -4157,7 +4212,7 @@
     {
       "board": "Add-desktop-scan",
       "step": "scan-sorting",
-      "route": "/add",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
@@ -4165,7 +4220,7 @@
     {
       "board": "Add-desktop-scan",
       "step": "scan-mixed",
-      "route": "/add",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
@@ -4173,7 +4228,7 @@
     {
       "board": "Add-desktop-scan",
       "step": "scan-what",
-      "route": "/add",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
@@ -4184,7 +4239,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": ["ai scenario is-this", "tap Take photo", "wait 6000"],
+      "writes": true
     },
     {
       "board": "Add-bottle-duplicate",
@@ -4192,7 +4249,16 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": [
+        "ai scenario is-this",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish",
+        "wait 1500"
+      ],
+      "writes": true,
+      "frame": "full"
     },
     {
       "board": "Add-bottle-duplicate",
@@ -4200,7 +4266,16 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": [
+        "ai scenario which-one",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish",
+        "wait 1500"
+      ],
+      "writes": true,
+      "frame": "full"
     },
     {
       "board": "Capture-Scan",
@@ -4208,12 +4283,21 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "captureui"
+      "owner": "captureui",
+      "setup": [
+        "ai scenario route-menu",
+        "tap Take photo",
+        "wait 3000",
+        "tap Not a menu?",
+        "wait 1000"
+      ],
+      "writes": true,
+      "frame": "full"
     },
     {
       "board": "Add-desktop-scan",
       "step": "scan-which",
-      "route": "/add",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
@@ -4221,7 +4305,7 @@
     {
       "board": "Add-desktop-scan",
       "step": "scan-is-this",
-      "route": "/add",
+      "route": null,
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
