@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import { distance, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { IconButton } from "../IconButton";
@@ -29,6 +30,13 @@ export type DesktopPaneProps = {
    * outlined `IconButton`.
    */
   more?: ReactNode;
+  /**
+   * The bar head (F-146, the search board's quick look): with a `photo`,
+   * a bar above it holding a ghost link with these words ("Item page ›",
+   * which runs `onExpand`) and an outlined ×; the photo below carries no
+   * discs. Previous and next stay on J and K.
+   */
+  pageLink?: string;
   className?: string;
   children: ReactNode;
 };
@@ -51,6 +59,7 @@ export function DesktopPane({
   onNext,
   onExpand,
   more,
+  pageLink,
   className,
   children,
 }: DesktopPaneProps) {
@@ -137,6 +146,33 @@ export function DesktopPane({
             <Close aria-hidden />
           </IconButton>
         </div>
+      ) : pageLink !== undefined ? (
+        <>
+          <div
+            data-slot="pane-bar"
+            className="flex h-14 shrink-0 items-center gap-2 border-b border-hair pr-3.5 pl-3"
+          >
+            {onExpand !== undefined && (
+              <Button variant="ghost" onClick={onExpand}>
+                {pageLink}
+                <ChevronRight aria-hidden />
+              </Button>
+            )}
+            <span className="flex-1" />
+            {more}
+            <IconButton
+              variant="outline"
+              aria-label="Close"
+              className="text-ink-2"
+              onClick={onClose}
+            >
+              <Close aria-hidden />
+            </IconButton>
+          </div>
+          <div className="relative h-80 shrink-0 overflow-hidden bg-raised">
+            {photo}
+          </div>
+        </>
       ) : (
         <div className="relative h-80 shrink-0 overflow-hidden bg-raised">
           {photo}

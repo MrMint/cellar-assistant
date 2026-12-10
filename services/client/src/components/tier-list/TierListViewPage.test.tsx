@@ -74,13 +74,22 @@ mock.module("@/components/shell/DesktopHeader", () => ({
   }: {
     actions?: unknown;
     meta?: string;
-    search?: { placeholder?: string };
+    search?: { placeholder?: string; onQuery?: (query: string) => void };
   }) => (
     <div
       data-slot="test-header"
       data-meta={meta}
       data-placeholder={search?.placeholder}
     >
+      {search?.onQuery !== undefined && (
+        // The header field, claimed by the page (F-137): each keystroke
+        // goes to `onQuery`.
+        <input
+          data-slot="test-header-search"
+          aria-label={search.placeholder}
+          onChange={(event) => search.onQuery?.(event.target.value)}
+        />
+      )}
       {actions as never}
     </div>
   ),
@@ -701,6 +710,97 @@ describe("The place pane and the meta line (F-93, F-96)", () => {
         .querySelector('[data-slot="test-header"]')
         ?.getAttribute("data-meta"),
       "Only me · 3 wines · Updated Nov 30",
+    );
+  });
+});
+
+/** Types into the header field the page claimed, as a person would. */
+const typeInHeader = async (text: string) => {
+  const field = document.querySelector<HTMLInputElement>(
+    '[data-slot="test-header-search"]',
+  );
+  if (field === null) throw new Error("the page claimed no header field");
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  });
+};
+const rowNames = () =>
+  [...document.querySelectorAll("a")]
+    .map((a) => a.getAttribute("aria-label") ?? "")
+    .filter((label) => /, #\d/.test(label))
+    .map((label) => label.slice(0, label.indexOf(", #")));
+
+describe("fix-polish-b (F-105, F-142, F-144, F-148, F-157)", () => {
+  test("F-144: Enter opens the selected row's page; Space the pane (FR-2)", async () => {
+    const { handleAppKey } = await import("@/components/app/overlays/app-keys");
+    const press = (name: string) =>
+      act(async () => {
+        handleAppKey(
+          {
+            key: name,
+            metaKey: false,
+            ctrlKey: false,
+            altKey: false,
+            target: document.body,
+            preventDefault: () => {},
+          },
+          { navigate: () => {}, openKeys: () => {}, focusSearch: () => false },
+          { armed: false },
+        );
+        await settle();
+      });
+    await render(places);
+    await press("j");
+    await press("Enter");
+    assert.ok(
+      calls.includes("push /places/p-0"),
+      `Enter went to the page: ${calls.join(", ")}`,
+    );
+  });
+
+  test("F-148: the header field is the list's own search and filters its rows", async () => {
+    await render();
+    const header = document.querySelector('[data-slot="test-header"]');
+    assert.equal(header?.getAttribute("data-placeholder"), "Search this list");
+    assert.deepEqual(rowNames(), ["Barolo", "Rioja", "Chianti"]);
+    await typeInHeader("rio");
+    assert.deepEqual(rowNames(), ["Rioja"]);
+    await typeInHeader("");
+    assert.deepEqual(rowNames(), ["Barolo", "Rioja", "Chianti"]);
+  });
+
+  test("F-157: Edit order's key strip names J K", async () => {
+    await render();
+    await editOrder();
+    const strip = document.querySelector('[data-slot="edit-keys"]');
+    assert.match(strip?.textContent ?? "", /JK\s*Pick next, previous/);
+  });
+
+  test("F-105: Add stays the one solid when Compare opens (Compare has none)", async () => {
+    await render();
+    const solid = () => button("Add a wine").className.includes("bg-primary");
+    assert.ok(solid(), "Add is the page's solid");
+    await click(rowLink("Barolo"), { metaKey: true });
+    await click(rowLink("Chianti"), { metaKey: true });
+    assert.ok(document.querySelector('section[aria-label^="Compare 2"]'));
+    assert.ok(solid(), "Add keeps its variant while Compare is open");
+  });
+
+  test("F-142: the place pane gets when the place joined the list", () => {
+    const joined = { ...placeItems[1], addedAt: "2026-11-01T10:00:00.000Z" };
+    assert.equal(
+      withPanePlace(joined as never, "p-1").addedAt,
+      "2026-11-01T10:00:00.000Z",
+    );
+    assert.equal(
+      "addedAt" in withPanePlace(placeItems[1] as never, "p-1"),
+      false,
     );
   });
 });
