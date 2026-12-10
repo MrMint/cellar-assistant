@@ -18,6 +18,7 @@ import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
 import {
@@ -154,6 +155,9 @@ function NearList({
     cellars?.find((cellar) => cellar.id === where.cellarId)?.name ?? null;
   const [kind, setKind] = useState<string | null>(null);
   const [shown, setShown] = useState(NEAR_ROWS);
+  // Home-desktop `home`: the right column has no room for the kind chips
+  // (they move to Map, through Show more) and its head draws no count.
+  const desktop = useMediaQuery(breakpointUp("md"));
   const latitude = geo.location?.latitude ?? cachedLocation?.latitude;
   const longitude = geo.location?.longitude ?? cachedLocation?.longitude;
   const point =
@@ -222,14 +226,14 @@ function NearList({
       <SectionHead
         id="nearby-heading"
         title={view.title}
-        count={places.length}
+        count={desktop ? undefined : places.length}
         action={
           <PressLink href="/map" className={SEE_ALL_CLASS}>
             Map
           </PressLink>
         }
       />
-      {chips.length > 1 && (
+      {chips.length > 1 && !desktop && (
         <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
           <legend className="sr-only">Kind of place</legend>
           <FilterChip
