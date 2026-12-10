@@ -110,4 +110,20 @@ describe("the desktop add dialog's frame (F-184, Map-desktop add/add-busy)", () 
       /hidden md:flex/,
     );
   });
+
+  test("F-292: while the pin's address is added, the More details row goes from md (add-busy draws no toggle)", async () => {
+    const { detailsRowClass } = await import("./CreatePlaceForm");
+    // Map-desktop `add`: one line and More details, everywhere.
+    assert.doesNotMatch(detailsRowClass({ inlineAddress: false }), /hidden/);
+    // `add-busy`: the fields show from md with no toggle above them; the
+    // phone sheet keeps its line and toggle.
+    assert.match(
+      detailsRowClass({ inlineAddress: true }),
+      /(^|\s)md:hidden(\s|$)/,
+    );
+    assert.doesNotMatch(
+      detailsRowClass({ inlineAddress: true }),
+      /(^|\s)hidden(\s|$)/,
+    );
+  });
 });
