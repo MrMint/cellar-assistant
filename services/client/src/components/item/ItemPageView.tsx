@@ -417,6 +417,7 @@ export function ItemPageView({
                     everyone: item.everyone,
                   })}
                   ratedAt={item.myReview?.ratedAt ?? null}
+                  wide={!pane}
                 />
                 <div className="relative">
                   <AddReview
@@ -479,6 +480,8 @@ export function ItemPageView({
                   endCursor={item.reviewsEndCursor}
                   hasNextPage={item.reviewsHasNextPage}
                   everyone={item.everyone}
+                  friends={item.friends}
+                  wide={!pane}
                 />
               </Slot>
               <Slot order="md:order-3">
@@ -509,6 +512,7 @@ export function ItemPageView({
                   ingredients={item.ingredients}
                   maker={makerLink(producer)}
                   editHref={editHref}
+                  wide={!pane}
                 />
               </Slot>
               <Slot order="md:order-5">
