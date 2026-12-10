@@ -142,9 +142,10 @@ describe("flavourLeanOf — properties over random people", () => {
             const level = profiles.get(`${r.type}:${r.itemId}`)?.[axis];
             return level !== null && level !== undefined;
           }).length;
-          expect(known, `seed ${seed} ${entry.type} ${axis}`).toBeGreaterThanOrEqual(
-            FLAVOUR_LEAN_MIN_ITEMS,
-          );
+          expect(
+            known,
+            `seed ${seed} ${entry.type} ${axis}`,
+          ).toBeGreaterThanOrEqual(FLAVOUR_LEAN_MIN_ITEMS);
         }
       }
     }

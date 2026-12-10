@@ -131,7 +131,8 @@ export const CloneTierListMutation = graphql(
  * The item page's Flavor section (part J, L44): its own query, so the page
  * query is not touched and does not wait for it.
  */
-export const ItemFlavourQuery = graphql(`
+export const ItemFlavourQuery = graphql(
+  `
   query ItemFlavour($id: ID!, $type: ItemType!) {
     item(id: $id, type: $type) {
       __typename
@@ -152,6 +153,9 @@ export const ItemFlavourQuery = graphql(`
           }
         }
       }
+      ...ActorErrorFields
     }
   }
-`);
+`,
+  [ActorErrorFieldsFragment],
+);
