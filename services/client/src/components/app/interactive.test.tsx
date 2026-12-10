@@ -1413,7 +1413,7 @@ describe("F-28: the header's search popover (Home-desktop search-pop)", () => {
     assert.ok(pop);
     assert.deepEqual(
       [...pop.querySelectorAll("fieldset button")].map((b) => b.textContent),
-      ["All", "Items", "Places", "Recipes", "Makers", "Cellars"],
+      ["All", "Items", "Places", "Lists", "Recipes", "Makers", "Cellars"],
     );
     const recent = pop.querySelector('section[aria-label="Recent"]');
     assert.deepEqual(
