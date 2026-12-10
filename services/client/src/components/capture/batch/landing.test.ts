@@ -1,0 +1,65 @@
+import { describe, expect, test } from "bun:test";
+import type { CaptureRow } from "./captures";
+import { landedHref, landing, MAX_LANDED, parseLanded } from "./landing";
+
+const row = (
+  id: string,
+  status: CaptureRow["status"],
+  extra: Partial<CaptureRow> = {},
+): CaptureRow => ({ id, status, fileName: `${id}.jpg`, ...extra });
+
+describe("MC-landed", () => {
+  test("the shelf URL names this run's bottles, at most fifty", () => {
+    expect(landedHref("c1", [])).toBe("/cellars/c1/items");
+    expect(landedHref("c1", ["a", "b"])).toBe("/cellars/c1/items?landed=a,b");
+    const many = Array.from({ length: 60 }, (_, i) => `ci-${i}`);
+    expect(
+      new URL(landedHref("c1", many), "http://x").searchParams
+        .get("landed")
+        ?.split(","),
+    ).toHaveLength(MAX_LANDED);
+  });
+
+  test("parseLanded reads the param back, without blanks or repeats", () => {
+    expect(parseLanded("a, b,,a")).toEqual(["a", "b"]);
+    expect(parseLanded(undefined)).toEqual([]);
+    expect(parseLanded(["a", "b"])).toEqual(["a", "b"]);
+  });
+});
+
+describe("landing", () => {
+  test("landed: everything settled, one bottle, Undo by name", () => {
+    const result = landing("c1", [
+      row("r1", "added", { name: "Boon Geuze", cellarItemId: "ci-1" }),
+      row("r2", "undone", { name: "Other", cellarItemId: "ci-2" }),
+    ]);
+    expect(result.href).toBe("/cellars/c1/items?landed=ci-1");
+    expect(result.toast).toEqual({
+      kind: "added",
+      message: "Added Boon Geuze",
+      undoLabel: "Undo adding Boon Geuze",
+      rowIds: ["r1"],
+    });
+  });
+
+  test("kept: rows still waiting go to To finish, View", () => {
+    const result = landing("c1", [
+      row("r1", "added", { name: "A", cellarItemId: "ci-1" }),
+      row("r2", "which"),
+      row("r3", "reading"),
+    ]);
+    expect(result.toast).toEqual({
+      kind: "kept",
+      message: "2 kept in To finish",
+      href: "/to-finish",
+    });
+    expect(result.href).toBe("/cellars/c1/items?landed=ci-1");
+  });
+
+  test("an undone bottle never lands as new", () => {
+    const result = landing("c1", [
+      row("r1", "undone", { cellarItemId: "ci-1" }),
+    ]);
+    expect(result).toEqual({ href: "/cellars/c1/items", toast: null });
+  });
+});
