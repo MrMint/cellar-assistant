@@ -12,8 +12,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  type HeaderSearchConfig,
   HeaderSearch,
+  type HeaderSearchConfig,
   HeaderSearchFrame,
 } from "@/components/search/HeaderSearch";
 import { cn } from "@/lib/utils";

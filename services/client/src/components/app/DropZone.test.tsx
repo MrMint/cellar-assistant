@@ -62,10 +62,7 @@ describe("accept rules", () => {
     assert.equal(acceptedDragCount(transfer([], ["text/plain"]), IMAGES), 0);
     assert.equal(acceptedDragCount(null, IMAGES), 0);
     // A sheet's name is hidden during the drag: its type stands in.
-    assert.equal(
-      acceptedDragCount(transfer([file("s.tsv", "")]), [".tsv"]),
-      1,
-    );
+    assert.equal(acceptedDragCount(transfer([file("s.tsv", "")]), [".tsv"]), 1);
     assert.equal(
       acceptedDragCount(transfer([file("s.tsv", "image/png")]), [".tsv"]),
       0,
@@ -109,7 +106,10 @@ describe("DropZone", () => {
     const zone = host.querySelector('[data-slot="drop-zone"]') as HTMLElement;
     assert.equal(zone.hasAttribute("data-lit"), false);
     assert.match(zone.textContent ?? "", /Drop label photos/);
-    const files = [file("a.jpg", "image/jpeg"), file("notes.txt", "text/plain")];
+    const files = [
+      file("a.jpg", "image/jpeg"),
+      file("notes.txt", "text/plain"),
+    ];
     await act(async () => {
       fire(zone, "dragenter", transfer(files));
     });

@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { cn } from "@/lib/utils";
-import { ICON_STROKE, ShareOut as DropGlyph } from "./icons";
+import { ShareOut as DropGlyph, ICON_STROKE } from "./icons";
 
 /**
  * MC-drop (L3): the board's drop target (Add-desktop `add-drag`,
@@ -35,6 +35,10 @@ export type DropZoneProps = {
   /** The zone at rest (self scope): its own words and buttons. */
   children?: ReactNode;
   className?: string;
+  /** The zone's accessible name (self scope): "Drop label photos here, or paste". */
+  name?: string;
+  /** Draws the zone lit for this many files with no drag (the kit gallery). */
+  lit?: number;
 };
 
 /** Whether a MIME type is one `accept` names (`image/*` covers `image/png`). */
@@ -117,10 +121,7 @@ type DragLike = {
  * and the handlers to put on it. Enter and leave are counted, since a drag
  * crossing a child leaves the parent first.
  */
-function useDrop(
-  accept: readonly string[],
-  onFiles: (files: File[]) => void,
-) {
+function useDrop(accept: readonly string[], onFiles: (files: File[]) => void) {
   const [count, setCount] = useState(0);
   const depth = useRef(0);
   const latest = useRef({ accept, onFiles });
@@ -187,9 +188,12 @@ export function DropZone({
   detail,
   children,
   className,
+  lit: shownLit,
+  name,
 }: DropZoneProps) {
   const drop = useDrop(accept, onFiles);
-  const lit = drop.count > 0;
+  const count = shownLit ?? drop.count;
+  const lit = count > 0;
 
   useEffect(() => {
     if (scope !== "window") return;
@@ -227,7 +231,7 @@ export function DropZone({
         >
           <DropDisc lit={false} />
           <p className="t-title mt-5 font-light text-ink">
-            {labelFor(label, drop.count)}
+            {labelFor(label, count)}
           </p>
           {detail !== undefined && (
             <div className="t-body mt-3 flex h-9 items-center gap-1.5 rounded-md bg-card px-3 text-ink">
@@ -247,9 +251,10 @@ export function DropZone({
   };
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a drop target, not a form's fieldset; the boards name it as a group ("Drop label photos here, or paste").
     <div
       role="group"
-      aria-label={labelFor(label, 0)}
+      aria-label={name ?? labelFor(label, 1)}
       data-slot="drop-zone"
       data-scope="self"
       data-lit={lit ? "" : undefined}
@@ -264,7 +269,7 @@ export function DropZone({
         <>
           <DropDisc lit />
           <p className="t-quote text-ink" aria-live="polite">
-            {labelFor(label, drop.count)}
+            {labelFor(label, count)}
           </p>
         </>
       ) : (

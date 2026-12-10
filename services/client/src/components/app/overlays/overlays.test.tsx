@@ -307,7 +307,11 @@ describe("app keys", () => {
     await React.act(async () => root.render(<Pane />));
     const chord = { armed: false };
     assert.equal(
-      handleAppKey({ ...key("Escape"), defaultPrevented: true }, actions, chord),
+      handleAppKey(
+        { ...key("Escape"), defaultPrevented: true },
+        actions,
+        chord,
+      ),
       false,
     );
     assert.deepEqual(closed, []);
