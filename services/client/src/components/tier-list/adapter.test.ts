@@ -25,6 +25,7 @@ import {
   moveEntry,
   NO_FILTER,
   nearLabel,
+  nearRadiiFor,
   onListHrefs,
   placeEntrySubtitle,
   rankOf,
@@ -776,6 +777,37 @@ describe("fix-polish-b", () => {
     const filter = { ...NO_FILTER, near: 2000 as const };
     assert.deepEqual(filterChips(filter, miles), [
       { key: "near", value: "2000", label: "Within 1.2\u202fmi" },
+    ]);
+  });
+
+  test("F-176 (FR-13): in miles Near me has clean thresholds and filters at them", () => {
+    const radii = nearRadiiFor("mi");
+    assert.deepEqual(
+      radii.map((r) => nearLabel(r)),
+      ["Within 1 mi", "Within 5 mi"],
+    );
+    assert.deepEqual(
+      nearRadiiFor("km").map((r) => nearLabel(r)),
+      ["Within 2 km", "Within 10 km"],
+    );
+    const mile = radii[0] ?? 0;
+    assert.ok(Math.abs(mile - 1609.344) < 0.01);
+    // About 1.2 mi north: inside the old 2 km radius, outside 1 mi.
+    const origin = { latitude: 51.5, longitude: -0.12 };
+    const far = {
+      ...itemDisplayFromNode(itemNode({ type: "WINE" })),
+      location: { latitude: 51.5174, longitude: -0.12 },
+    };
+    assert.equal(
+      matchesFilter(far, { ...NO_FILTER, near: mile }, origin),
+      false,
+    );
+    assert.equal(
+      matchesFilter(far, { ...NO_FILTER, near: 2000 }, origin),
+      true,
+    );
+    assert.deepEqual(filterChips({ ...NO_FILTER, near: mile }), [
+      { key: "near", value: String(mile), label: "Within 1 mi" },
     ]);
   });
 });

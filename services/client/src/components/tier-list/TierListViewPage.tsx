@@ -101,10 +101,10 @@ import {
   filterCount,
   type ListFilter,
   matchesFilter,
-  NEAR_RADII,
   type NearRadius,
   NO_FILTER,
   nearLabel,
+  nearRadiiFor,
   onListHrefs,
   placeEntrySubtitle,
   rankOf,
@@ -804,7 +804,7 @@ export function TierListViewPage({
   const nearCounts = useMemo(
     () =>
       Object.fromEntries(
-        NEAR_RADII.map((radius) => [
+        nearRadiiFor(units).map((radius) => [
           radius,
           data.items.filter((item) => {
             const meters = distanceFrom(item, origin);
@@ -812,7 +812,7 @@ export function TierListViewPage({
           }).length,
         ]),
       ) as Record<NearRadius, number>,
-    [data.items, origin],
+    [data.items, origin, units],
   );
 
   // ---------------------------------------------------------------------------
@@ -2139,7 +2139,7 @@ export function TierListViewPage({
                 </Button>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {NEAR_RADII.map((radius) => (
+                  {nearRadiiFor(units).map((radius) => (
                     <FilterChip
                       key={radius}
                       selected={filter.near === radius}
