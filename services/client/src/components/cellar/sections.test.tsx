@@ -81,7 +81,7 @@ const sectionTitles = (html: string) =>
   [...html.matchAll(/<h2\b[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
 
 describe("/cellars sections", () => {
-  test("Your cellars, From friends and Discover, in that order, each with its own cards", () => {
+  test("Yours, From friends and Discover, in that order, each with its own cards", () => {
     const html = render(
       <Cellars
         userId="me"
@@ -92,9 +92,9 @@ describe("/cellars sections", () => {
         }}
       />,
     );
-    // F-78 (FR-3): the board's "Your cellars", not "Yours".
+    // F-260 (FR-25): the board's one-word "Yours" (FR-14 had allowed either).
     assert.deepEqual(sectionTitles(html), [
-      "Your cellars",
+      "Yours",
       "From friends",
       "Discover",
     ]);
@@ -117,7 +117,7 @@ describe("/cellars sections", () => {
         sections={{ MINE: seed([]), FRIENDS: seed([]), DISCOVER: seed([]) }}
       />,
     );
-    assert.deepEqual(sectionTitles(html), ["Your cellars"]);
+    assert.deepEqual(sectionTitles(html), ["Yours"]);
     // Cellars-Shelves `empty` (L3-19): one head, one solid action.
     assert.match(textOf(html), /No cellar yet/);
     assert.equal(html.match(/aria-haspopup="dialog"/g)?.length, 2);

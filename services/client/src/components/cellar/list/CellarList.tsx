@@ -811,7 +811,9 @@ export function CellarList({
                             onDebounced={(value) =>
                               void setSearch(value.trim() === "" ? null : value)
                             }
-                            className="min-w-0 flex-1"
+                            // F-261: the server renders with `desktop`
+                            // false, so CSS hides it from md until then.
+                            className="min-w-0 flex-1 md:hidden"
                           />
                         )}
                         {canPick && !finishedView && (
