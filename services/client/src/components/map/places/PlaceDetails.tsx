@@ -403,6 +403,7 @@ export function PlaceDetails({
 
   const where = (
     <PlaceWhereCard
+      label={desktop ? "Address" : undefined}
       place={placeData}
       distance={distance}
       directions={
@@ -423,7 +424,8 @@ export function PlaceDetails({
       closed={closedForGood}
       shareable={!mine}
       mine={mine}
-      onAddPhoto={photos.openAdd}
+      // Map-desktop `page`: Want to try keeps slot one; Add a photo is in "…".
+      onAddPhoto={desktop ? undefined : photos.openAdd}
     />
   );
 
@@ -441,6 +443,7 @@ export function PlaceDetails({
       onChanged={refetch}
       // A closed place takes no new menu (Places-Place `closed`).
       scanOffered={menuScanOffered && !closedForGood}
+      bySection={desktop}
     />
   );
 

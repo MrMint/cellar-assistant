@@ -5,6 +5,7 @@ import type { AppBarOverflowItem } from "@/components/app/AppBar";
 import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft, ICON_STROKE, More } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { useScrolledPast } from "@/components/shell/scrolled-past";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,11 @@ import { cn } from "@/lib/utils";
 
 /** The place's name block on the page: the header names it once scrolled past. */
 export const PLACE_HEAD_ID = "place-head";
+
+const PLACE_SEARCH = {
+  scope: "places",
+  placeholder: "Search places",
+} as const satisfies HeaderSearchConfig;
 
 /**
  * Map-desktop `page`, `page-more` (DSB-31, L5): the place page's part of the
@@ -49,6 +55,8 @@ export function PlaceDesktopHeader({
   };
   return (
     <DesktopHeaderContent
+      // Map-desktop `page`: the header searches places from a place.
+      search={PLACE_SEARCH}
       back={
         <Button variant="ghost" asChild className="-ml-2 gap-1 px-2">
           <Link href={backHref} aria-label={`Back to ${backLabel}`}>

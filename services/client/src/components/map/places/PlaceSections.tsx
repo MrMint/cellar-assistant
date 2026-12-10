@@ -378,7 +378,10 @@ export function PlaceWhereCard({
   distance,
   directions: directionsShown = "ghost",
   children,
+  label,
 }: {
+  /** Map-desktop `page`: the card's "Address" head (the pane draws none). */
+  label?: string;
   place: PlaceWhere;
   /** "502 m", or null when the viewer's position is unknown. */
   distance?: string | null;
@@ -393,7 +396,7 @@ export function PlaceWhereCard({
     .filter((part) => part !== "")
     .join(" · ");
   return (
-    <PlaceCard data-slot="place-where" aria-label="Address">
+    <PlaceCard data-slot="place-where" aria-label="Address" label={label}>
       <div className="flex items-center gap-3">
         <Place
           aria-hidden
