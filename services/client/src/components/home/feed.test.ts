@@ -211,7 +211,7 @@ describe("a row reads as the board's", () => {
 
     assert.equal(rank?.eyebrow, "Ana ranked");
     assert.deepEqual(rank?.verdict, { kind: "rank", rank: 2, band: 4 });
-    assert.equal(rank?.where, "Very Good · Reds, ranked");
+    assert.equal(rank?.where, "Very good · Reds, ranked");
     assert.equal(rank?.verb, "ranked");
   });
 

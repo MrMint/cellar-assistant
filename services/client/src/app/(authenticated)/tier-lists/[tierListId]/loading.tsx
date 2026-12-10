@@ -3,7 +3,7 @@ import { TierListShell } from "@/components/app/RouteShells";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** The five ranked bands' names, which need no server (Lists-desktop `loading`). */
-const BANDS = ["Outstanding", "Very Good", "Good", "Mediocre", "Bad"] as const;
+const BANDS = ["Outstanding", "Very good", "Good", "Mediocre", "Bad"] as const;
 
 /**
  * One list. On a phone: Back, its name, tabs and ranked rows. From `md`

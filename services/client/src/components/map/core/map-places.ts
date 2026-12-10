@@ -364,32 +364,44 @@ export function placeRowLabel(
     .join(", ");
 }
 
-/** How near "Within 2 km" reaches (Map board `search`). */
-export const NEAR_METERS = 2000;
+/**
+ * How near the first search group reaches (Map board `search`), per unit
+ * (FR-13): a clean threshold each, "Within 2 km" or "Within 1 mi".
+ */
+export const NEAR: Readonly<Record<Units, { meters: number; title: string }>> =
+  {
+    km: { meters: 2000, title: "Within 2 km" },
+    mi: { meters: 1609.344, title: "Within 1 mi" },
+  };
+
+/** The kilometre reach, kept for callers that measure in metres. */
+export const NEAR_METERS = NEAR.km.meters;
 
 export type PlaceGroup = {
-  /** "Within 2 km", "Farther away"; null for the one ungrouped run. */
+  /** "Within 2 km" (or "Within 1 mi"), "Farther away"; null for one run. */
   readonly title: string | null;
   readonly places: readonly PlaceResult[];
 };
 
 /**
- * Search results grouped by distance (PLC-16): "Within 2 km", then "Farther
- * away", each nearest first. Without a position, one run in the search's own
+ * Search results grouped by distance (PLC-16): "Within 2 km" ("Within 1 mi"
+ * in miles, FR-13), then "Farther away", each nearest first. Without a position, one run in the search's own
  * order. An empty group is left out.
  */
 export function searchGroups(
   places: readonly PlaceResult[],
   origin: UserLocation | null | undefined,
+  units: Units = "km",
 ): PlaceGroup[] {
+  const reach = NEAR[units];
   if (!origin) return places.length > 0 ? [{ title: null, places }] : [];
   const measured = places
     .map((place) => ({ place, meters: metersBetween(origin, pointOf(place)) }))
     .sort((a, b) => a.meters - b.meters);
-  const near = measured.filter((m) => m.meters <= NEAR_METERS);
-  const far = measured.filter((m) => m.meters > NEAR_METERS);
+  const near = measured.filter((m) => m.meters <= reach.meters);
+  const far = measured.filter((m) => m.meters > reach.meters);
   return [
-    { title: "Within 2 km", places: near },
+    { title: reach.title, places: near },
     { title: "Farther away", places: far },
   ]
     .filter((group) => group.places.length > 0)

@@ -408,7 +408,7 @@ export function ItemPageView({
                 data-slot="item-verdict"
                 // F-120 (FI2-10): the score beside your stars is the board's hero
                 // numeral, 64/60 at the thin weight, not the kit's bold t-score.
-                className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:font-extralight [&_.t-score]:text-[64px] [&_.t-score]:leading-[60px] [&_.t-score]:tracking-[-0.04em]"
+                className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display"
               >
                 <TasteHeader
                   itemId={item.itemId}

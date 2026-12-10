@@ -70,9 +70,7 @@ export function ListFilterPanel({
       className={cn("flex w-90 shrink-0 flex-col", className)}
     >
       <div className="flex h-17 shrink-0 items-center gap-2">
-        <h2 className="m-0 flex-1 text-[20px] leading-6 font-light text-ink">
-          Filter
-        </h2>
+        <h2 className="t-section-sm m-0 flex-1 text-ink">Filter</h2>
         <output aria-live="polite" className="t-cap tabular text-ink-2">
           {tally.label}
         </output>

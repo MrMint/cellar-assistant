@@ -669,7 +669,7 @@ describe("the list's Filter sheet (J-27)", () => {
     );
     assert.deepEqual(
       facetOptions(rows, "band").map((o) => `${o.label} ${o.count}`),
-      ["Outstanding 2", "Very Good 1", "Good 2", "Mediocre 0", "Bad 0"],
+      ["Outstanding 2", "Very good 1", "Good 2", "Mediocre 0", "Bad 0"],
     );
   });
 

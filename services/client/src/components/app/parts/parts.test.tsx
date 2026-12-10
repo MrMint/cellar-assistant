@@ -50,7 +50,7 @@ describe("Rank", () => {
   test("five bands, best first, in the kit's words", () => {
     assert.deepEqual(
       BANDS.map((b) => b.name),
-      ["Outstanding", "Very Good", "Good", "Mediocre", "Bad"],
+      ["Outstanding", "Very good", "Good", "Mediocre", "Bad"],
     );
     assert.equal(bandName(3), "Good");
   });
@@ -186,7 +186,7 @@ describe("BandSheet (pour #848)", () => {
     assert.equal(bandCount(2, ["place", "places"]), "2 places");
     const markup = sheet();
     assert.match(markup, /aria-label="Outstanding, 1 item"/);
-    assert.match(markup, /aria-label="Very Good, 9 items, Sencha is here"/);
+    assert.match(markup, /aria-label="Very good, 9 items, Sencha is here"/);
     assert.match(markup, />9 items</);
     assert.match(markup, /aria-label="Bad, 0 items"/);
   });

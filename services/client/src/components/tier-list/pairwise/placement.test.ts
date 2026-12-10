@@ -242,16 +242,16 @@ describe("the words", () => {
     const result = { band: 4, position: 1, how: "ANSWERED" as const };
     assert.equal(placedRank(board, result), 5);
     assert.equal(
-      placedBetween(board, result, "Very Good"),
+      placedBetween(board, result, "Very good"),
       "Above b4-1, below b4-0.",
     );
     assert.equal(
-      placedBetween(board, { ...result, position: 0 }, "Very Good"),
-      "Top of Very Good, above b4-0.",
+      placedBetween(board, { ...result, position: 0 }, "Very good"),
+      "Top of Very good, above b4-0.",
     );
     assert.equal(
-      placedBetween(board, { ...result, position: 4 }, "Very Good"),
-      "Bottom of Very Good, below b4-3.",
+      placedBetween(board, { ...result, position: 4 }, "Very good"),
+      "Bottom of Very good, below b4-3.",
     );
     assert.equal(
       placedBetween(

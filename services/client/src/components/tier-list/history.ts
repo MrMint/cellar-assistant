@@ -10,7 +10,7 @@ import { BAND_LABELS, type Band } from "./constants";
 
 /**
  * "Band defaults from your verdict on add": your rating, in half stars, to
- * the band whose word matches it — 4.5 and 5 are Outstanding, 4 Very Good,
+ * the band whose word matches it — 4.5 and 5 are Outstanding, 4 Very good,
  * 3 Good, 2 Mediocre, 1 Bad (each half step rounds up into the band above,
  * as 4.5 reads "outstanding" and not "very good"). No rating is Unrated, as
  * every add was before.

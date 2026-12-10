@@ -685,11 +685,11 @@ describe("NearbySection (D14)", () => {
     assert.match(tiles[0]?.[0] ?? "", /data-band="4"/);
     const words = text(html);
     assert.match(words, /#12/);
-    assert.match(words, /Bar · 100 m · Very Good/);
+    assert.match(words, /Bar · 100 m · Very good/);
     assert.match(words, /Bar · 200 m · Not ranked/);
     assert.match(
       html,
-      /aria-label="Number 12, Place 0, Bar, 100\sm, Very Good"/,
+      /aria-label="Number 12, Place 0, Bar, 100\sm, Very good"/,
     );
   });
 

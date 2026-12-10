@@ -10,7 +10,7 @@ export type Band = (typeof BANDS)[number];
 
 export const BAND_LABELS: Record<number, string> = {
   5: "Outstanding",
-  4: "Very Good",
+  4: "Very good",
   3: "Good",
   2: "Mediocre",
   1: "Bad",

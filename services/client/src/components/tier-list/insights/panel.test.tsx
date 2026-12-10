@@ -124,7 +124,7 @@ describe("J-29 Insights", () => {
     );
     assert.deepEqual(rows, [
       "Outstanding7",
-      "Very Good0",
+      "Very good0",
       "Good15",
       "Mediocre0",
       "Bad10",

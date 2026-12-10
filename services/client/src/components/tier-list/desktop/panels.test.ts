@@ -84,7 +84,7 @@ describe("filterGroups", () => {
       band?.chips.map((c) => [c.label, c.count]),
       [
         ["Outstanding", 2],
-        ["Very Good", 1],
+        ["Very good", 1],
         ["Good", 0],
         ["Mediocre", 0],
         ["Bad", 1],

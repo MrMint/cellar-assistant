@@ -181,8 +181,8 @@ describe("Lists-desktop index (J-49)", () => {
       /<span aria-hidden="true" class="hidden md:inline-flex">/,
     );
     assert.match(textOf(theirs), /TT/);
-    // Light names, 22/26 from md.
-    assert.match(theirs, /<h3 class="[^"]*font-light[^"]*md:text-\[22px\]/);
+    // Light names, 22/26 from md (t-section is 22/26 at 300).
+    assert.match(theirs, /<h3 class="[^"]*font-light[^"]*md:t-section"/);
   });
 
   test("DSB-49: a first run reads 0 on the pins from md, No lists yet, no Sections", () => {
