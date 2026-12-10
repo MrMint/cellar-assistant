@@ -65,11 +65,19 @@ describe("agent-spawn-guard", () => {
         assert.match(spawnGuard.refusal("Agent", { subagent_type: "Explore", model: "claude-opus-5-5" }, agents), /Opus buys nothing/);
     });
 
+    it("refuses a Fable override on any role, even with one-off", () => {
+        for (const [type, model] of [["designer", "fable"], ["stream-builder", "claude-fable-5-2"], ["Explore", "Fable"]]) {
+            assert.match(spawnGuard.refusal("Agent", { subagent_type: type, model, description: "one-off: x" }, agents) ?? "", /No agent runs on Fable/);
+        }
+        assert.equal(spawnGuard.refusal("Agent", { subagent_type: "stream-builder", model: "opus" }, agents), null);
+    });
+
     it("reads the frontmatter of this repo's agents, and every role in them is roled", () => {
         const found = spawnGuard.projectAgents(join(HERE, "..", "agents"));
         for (const role of ["stream-builder", "reviewer", "verifier", "scout", "surveyor", "sweeper"]) {
             assert.ok(spawnGuard.isRoled(found.get(role)), `${role} sets effort and maxTurns`);
         }
+        for (const [name, fm] of found) assert.doesNotMatch(String(fm.model ?? ""), /fable/i, `${name} is not on Fable`);
     });
 
     it("denies end to end through stdin", () => {
@@ -177,6 +185,56 @@ describe("stream-search-limit", () => {
         assert.equal(searchLimit.kindOf("Bash", { command: "node tools/code-map.ts services/api/src/x.ts" }), "neutral");
         assert.equal(searchLimit.kindOf("Bash", { command: "bun run test x" }), "other");
         assert.equal(searchLimit.kindOf("Edit", {}), "other");
+    });
+
+    it("does not count a stream checking its own work", () => {
+        const neutral = [
+            "git diff --stat",
+            "git diff --stat origin/main...HEAD",
+            "git diff --name-only HEAD~1",
+            "git diff origin/main HEAD -- .claude/hooks/stream-search-limit.mjs",
+            "git log --oneline -5",
+            "git log -n 3 --stat",
+            "git log --oneline origin/main..HEAD",
+            "git show --stat HEAD",
+            "git show HEAD~1 | head -40",
+            "git show",
+            "cat PROGRESS.md",
+            "cat /wt/.builds/phase5/briefs/fix-home.md",
+            "head -60 .builds/ux-c/RESUME.md",
+            "cat /work/phase5/briefs/fix-home.md",
+            "sed -n '1,80p' .review/pre-pr.md",
+            "cat docs/design/2026-12/areas/home.design.md | head -80",
+            "tail -n 40 docs/design/boards/IA.md",
+            "cd /wt && git diff --stat 2>&1 | tail -3",
+        ];
+        for (const command of neutral) assert.equal(searchLimit.kindOf("Bash", { command }), "neutral", command);
+    });
+
+    it("still counts real searching, and reads of source", () => {
+        const search = [
+            "grep -rn foo services/",
+            "rg -l useThing packages",
+            "find . -name '*.ts'",
+            "git grep -n reorderBandAction",
+            "git log -S reorderBandAction --oneline",
+            "git log --grep=tier -5",
+            "git log -5 -- services/client",
+            "git log --all --oneline -20",
+            "git show abc1234",
+            "git show HEAD:services/client/x.ts",
+            "git diff origin/main",
+            "cat services/client/src/app/page.tsx",
+            "sed -n '1,80p' services/api/src/x.ts",
+            "cat PROGRESS.md services/api/src/x.ts",
+            "cat PROGRESS.md && rg foo",
+        ];
+        for (const command of search) assert.equal(searchLimit.kindOf("Bash", { command }), "search", command);
+        assert.equal(searchLimit.kindOf("Bash", { command: "bun test x | tail -5" }), "other");
+    });
+
+    it("points a refused stream at the scout agent", () => {
+        assert.match(searchLimit.refusalText(3), /subagent_type\s+`scout`/);
     });
 
     it("refuses the fourth search turn in a row, counts parallel calls once, and resets on work", () => {
@@ -341,5 +399,101 @@ describe("lifecycle hooks", () => {
         mkdirSync(join(dir, "scripts"), { recursive: true });
         const r = spawnSync("sh", [join(HERE, "dev-prune.sh")], { encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
         assert.equal(r.status, 0, r.stderr);
+    });
+
+    describe("checkout-freshness", () => {
+        const git = (cwd, ...args) => {
+            const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
+            assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+            return r.stdout.trim();
+        };
+        const commit = (cwd, file, body) => {
+            mkdirSync(join(cwd, file, ".."), { recursive: true });
+            writeFileSync(join(cwd, file), body);
+            git(cwd, "add", "--", file);
+            git(cwd, "commit", "-q", "-m", file);
+        };
+        // An origin, a primary clone on main, and an upstream clone that moves origin's main ahead.
+        const setup = () => {
+            const dir = scratch();
+            const origin = join(dir, "origin.git");
+            git(dir, "init", "-q", "--bare", "-b", "main", origin);
+            const up = join(dir, "up");
+            git(dir, "clone", "-q", origin, up);
+            commit(up, "a.txt", "1\n");
+            git(up, "push", "-q", "origin", "main");
+            const primary = join(dir, "primary");
+            git(dir, "clone", "-q", origin, primary);
+            const ahead = (file = "a.txt", body = "2\n") => {
+                commit(up, file, body);
+                git(up, "push", "-q", "origin", "main");
+                return git(up, "rev-parse", "HEAD");
+            };
+            return { dir, up, primary, ahead };
+        };
+        const run = (projectDir, env = {}) => {
+            const r = spawnSync("sh", [join(HERE, "checkout-freshness.sh")], {
+                encoding: "utf8",
+                env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, CLAUDE_FRESHNESS_NO_FF: "", ...env },
+            });
+            assert.equal(r.status, 0, r.stderr);
+            return r.stdout;
+        };
+
+        it("fast-forwards a clean primary on main, fetching first", () => {
+            const { primary, ahead } = setup();
+            const tip = ahead();
+            const out = run(primary);
+            assert.equal(git(primary, "rev-parse", "HEAD"), tip);
+            assert.match(out, /Fast-forwarded the primary checkout .* 1 commits/);
+            assert.doesNotMatch(out, /start a new session/);
+        });
+
+        it("says the session's roles are old when .claude/ moved", () => {
+            const { primary, ahead } = setup();
+            ahead(".claude/agents/new-role.md", "x\n");
+            assert.match(run(primary), /start a new session/);
+        });
+
+        it("fast-forwards the primary when the session runs in a linked worktree", () => {
+            const { dir, primary, ahead } = setup();
+            const wt = join(dir, "wt");
+            git(primary, "worktree", "add", "-q", "-b", "side", wt);
+            const tip = ahead();
+            run(wt);
+            assert.equal(git(primary, "rev-parse", "HEAD"), tip);
+        });
+
+        it("refuses, and leaves the edit, when a local edit would be overwritten", () => {
+            const { primary, ahead } = setup();
+            const before = git(primary, "rev-parse", "HEAD");
+            ahead();
+            writeFileSync(join(primary, "a.txt"), "mine\n");
+            const out = run(primary);
+            assert.equal(git(primary, "rev-parse", "HEAD"), before);
+            assert.equal(git(primary, "diff", "--name-only"), "a.txt");
+            assert.match(out, /fast-forward was refused/);
+        });
+
+        it("leaves a primary that is not on main alone", () => {
+            const { primary, ahead } = setup();
+            git(primary, "switch", "-q", "-c", "other");
+            const before = git(primary, "rev-parse", "HEAD");
+            ahead();
+            run(primary);
+            assert.equal(git(primary, "rev-parse", "HEAD"), before);
+        });
+
+        it("does nothing with CLAUDE_FRESHNESS_NO_FF=1", () => {
+            const { primary, ahead } = setup();
+            const before = git(primary, "rev-parse", "HEAD");
+            ahead();
+            assert.equal(run(primary, { CLAUDE_FRESHNESS_NO_FF: "1" }), "");
+            assert.equal(git(primary, "rev-parse", "HEAD"), before);
+        });
+
+        it("is silent and exits 0 outside a git repository", () => {
+            assert.equal(run(scratch()), "");
+        });
     });
 });

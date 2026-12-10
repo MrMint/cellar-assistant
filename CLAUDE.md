@@ -17,7 +17,7 @@ that runs hundreds of turns at half a million tokens costs many times what the s
 bounded pieces. For a build of parallel streams, use the `multi-agent-build` skill
 (`.claude/skills/multi-agent-build/SKILL.md`): it is the lead's process, phase by phase. The rules
 every agent needs are below. The first four are enforced by hooks in `.claude/hooks/`, which
-`bun run test:harness` tests; the last three are yours to keep.
+`bun run test:harness` tests; the last four are yours to keep.
 
 - **Spawn each role as its agent type,** defined in `.claude/agents/`: `stream-builder` for build and
   fix streams, `reviewer` for review rounds, `verifier` for checking the running app, `scout` for a
@@ -29,8 +29,10 @@ every agent needs are below. The first four are enforced by hooks in `.claude/ho
   single short task none of them fits passes with a description starting `one-off:`.
 - **Never pass `model: opus` to `scout`, `Explore`, `surveyor` or `sweeper`.** The spawn guard
   refuses it. Give `Explore` `model: sonnet`, or `haiku` for a plain "where is X".
-- **A session loads its roles and hooks from its own checkout, once.** Start a lead from a worktree
-  cut from `origin/main`; the SessionStart hook says so when a checkout is far behind.
+- **A session loads its roles and hooks once, at start, from the primary checkout** (the desktop app
+  moves a worktree session into its worktree only after that). The SessionStart hook fetches and
+  fast-forwards the primary when it is clean and on `main`, and says when it could not; after a
+  fast-forward that touched `.claude/`, start a new session to get the current roles.
 - **The shell guard refuses** a host `bun run dev`/`build` (AGENTS.md § HARD), a bare `git stash` or
   `git stash pop`, `git branch -D`, `pkill`/`killall` by name, and a subagent's git writes in the
   primary checkout.
@@ -42,3 +44,6 @@ every agent needs are below. The first four are enforced by hooks in `.claude/ho
   rather than whole files, and look at a screenshot once and write down what it showed.
 - **Measure after each build.** `node tools/agent-spend.ts --since <date>` gives spend by role and
   agent, flags unroled and oversized agents, and prints the streams' search-turn share.
+- **Merging:** an agent merges a PR it opened once its required checks are green (`gh pr merge
+  --squash`, never `--admin`). It never merges a PR someone else opened, and never a release-please
+  PR: merging one deploys production, and production deploys stay the owner's.

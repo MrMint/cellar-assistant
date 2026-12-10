@@ -13,6 +13,7 @@ import { asActorError, isMaskedError } from "./error-class.ts";
 import { reportLimitRefused } from "./events.ts";
 import { MAX_BODY_BYTES } from "./limits.ts";
 import { requestIdFor, sanitizeRequestId } from "./request-id.ts";
+import { API_ROUTES } from "./routes.ts";
 import { schema } from "./schema/index.ts";
 import { redactingYogaLogger, reportMasked } from "./telemetry-plugin.ts";
 import { isTilesPath, placesTileListener, type TilesDeps } from "./tiles.ts";
@@ -34,7 +35,7 @@ export type ApiYogaOptions = {
 export const createApiYoga = ({ context, plugins }: ApiYogaOptions) =>
   createYoga({
     schema,
-    graphqlEndpoint: "/graphql",
+    graphqlEndpoint: API_ROUTES.graphql,
     /**
      * A context factory that throws something unexpected fails before any
      * operation executes, so the telemetry plugin never sees it. It is reported
@@ -165,8 +166,11 @@ export const createApiServer = (yoga: ApiYoga, tiles?: TilesDeps): Server => {
 
 const createApiRequestServer = (yoga: ApiYoga, tiles?: TilesDeps): Server => {
   const serveTile = tiles === undefined ? null : placesTileListener(tiles);
+  // Every path served here is in API_ROUTES (`./routes.ts`): the production
+  // edge forwards only those, and scripts/deploy/check-edge-routes.mjs holds
+  // it to that list.
   return createServer((req, res) => {
-    if (req.url === "/healthz") {
+    if (req.url === API_ROUTES.healthz) {
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("ok");
       return;

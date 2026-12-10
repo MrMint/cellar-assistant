@@ -7,7 +7,7 @@ description: Run a large change as a multi-agent build: plan to briefs to parall
 
 You are the **lead**. You write no feature code. You turn a plan into briefs, spawn one
 `stream-builder` per brief, merge their PRs into an integration branch, run a verify round, triage
-it, run a fix round, and hand the owner one PR to main.
+it, run a fix round, and land one PR to main.
 
 This process came from smart-home's Fettle builds (R3 to R13, 2026-10 to 11), and each rule below
 carries the measurement it came from. Where cellar hasn't measured something yet, the rule says so.
@@ -34,7 +34,21 @@ Don't copy a role's rules into a brief or NOTES.md. Point at the definition.
 
 `$BUILD` is the build's directory: `$BUILD = <primary checkout>/.builds/<name>/`. `.builds/` is
 gitignored, and it lives in the primary checkout because that outlasts every worktree the build
-makes, the lead's included. The scratchpad doesn't: a reboot or cleanup can clear it.
+makes, the lead's included. The scratchpad doesn't: a reboot or cleanup can clear it. Keep every
+piece of build state there, never in the lead's worktree. A stream keeps its PROGRESS.md and its
+reports inside its own worktree and hands back their absolute paths.
+
+Scratch goes in `<scratchpad>/<stream>/`, one directory per stream and one for you (`lead/`);
+nothing at the scratchpad root. Every brief names its stream's directory. Concurrent agents share
+the session's scratchpad, and two of them writing `out.log` at its root overwrite each other.
+
+The lead's tools, each with a `--help`:
+
+| Job | Tool | Never instead |
+|---|---|---|
+| Wait for a PR's CI | `node tools/ci-wait.ts <pr>` with `run_in_background`: exit 0 pass, 1 fail (it prints the failing jobs' log tails), 2 timeout | an `until gh pr checks …; sleep` loop: 5B's lead spent ~260 Bash turns on them |
+| Merge a stream | `node tools/merge-stream.ts <pr> --build $BUILD` (`--dry-run` first if unsure): refuses unless ci-gate passed and the base is the integration branch, never main; then appends the NOTES.md entry and a RESUME.md `## Log` line | `gh pr merge` and hand-written entries: ~142 turns in 5B |
+| Give a stream more files | `node tools/grant-owns.ts <stream> <path>… --build $BUILD`: checks each path on the base and against live streams' `owns` (`--shared` to overlap), writes the check file and the brief source, and prints the SendMessage text, which you send yourself | python edits of check.json: ~35 in 5B, unchecked, and lost at the next re-slice |
 
 | Thing | Path |
 |---|---|
@@ -50,10 +64,14 @@ makes, the lead's included. The scratchpad doesn't: a reboot or cleanup can clea
 
 ## One lead session per build, from a fresh checkout
 
-- **Start the lead in a worktree cut from `origin/main`, at the repo root's `.claude/worktrees/`.**
-  A session loads its agent definitions, hooks and skills from its own checkout, once, when it
-  starts. The SessionStart freshness hook warns when a checkout is far behind main. Measured
-  2026-11-22: the primary checkout was 109 commits behind and spawned none of these roles.
+- **Start the lead in a worktree cut from `origin/main` for this build, at the repo root's
+  `.claude/worktrees/`,** and keep the build's state in `$BUILD`, not in that worktree. A session
+  loads its agent definitions, hooks and skills once, when it starts, from the primary checkout,
+  worktree sessions included. The SessionStart freshness hook fast-forwards the primary to
+  `origin/main` when it is clean and on `main`, and says why when it cannot; a lead whose start
+  message says `.claude/` moved, or that the fast-forward was refused, fixes that and restarts before
+  spawning anything. Measured 2026-11-22: the primary was 109 commits behind and spawned none of
+  these roles; 2026-12-09: 1434 behind, so the 5C lead had no `board-editor`.
 - **Never nest worktrees.** Create every stream's worktree under the repo root's
   `.claude/worktrees/`, never under another worktree's. In 2026-11 cellar held about forty worktrees
   nested inside one build's worktree, which `git worktree list` shows but nothing tears down in
@@ -90,7 +108,14 @@ brief.
 For a redesign or a migration, first spawn a `surveyor` to inventory every job the affected screens
 do today: each control, where it leads, what it writes. Any job the plan drops needs a ruling. Why:
 a Fettle redesign merged two rooms and silently dropped one's job (the shelf), and it came back
-only after the owner noticed.
+only after the owner noticed. For a UI build, keep `## Removed from today` in `plan.md`: per board,
+each thing the current app has that the board drops. It goes into the PR to main, and the owner
+reviews it line by line after the merge.
+
+**Prod parity.** A stream that adds an API HTTP route also owns its path in the prod edge's
+`VIRTUAL_PATH` (the api service in `infra/docker-compose.prod.yml`) and a case in
+`scripts/deploy/prod-config-selftest.sh`, in the same PR. Otherwise the route works on every lane
+and 404s in prod: map tiles did, until #940.
 
 ### 2. Briefs: write sources, generate briefs
 
@@ -104,6 +129,9 @@ node tools/slice-briefs.ts $BUILD          # every source; or name ids
   that only points at sections makes the stream open the whole file again after every compaction:
   in Fettle's R3, streams re-read the two plan files about 470 times, 17% of all they read.
 - `@owns` lists the files the stream owns. The pre-PR check fails on any changed file outside them.
+  The slicer checks each path against the integration branch and refuses one that isn't there:
+  write `new:<path>` for a file the stream creates. It grants each owned `x.ts(x)`'s sibling tests
+  itself, so don't list them. 5B's briefs carried about 31 paths that didn't exist.
 - `@map` the existing files the stream will change (at most 25). The slicer writes each one's
   exports with line numbers, its importers (through barrels, `@/` and `@cellar-assistant/*`) and its
   tests. Re-slice a waiting stream's brief after the merges it waits on.
@@ -116,8 +144,16 @@ owned. `@size large <reason>` overrides the check when the work can't be split.
 
 ### 3. Spawn
 
+**Before the first stream, baseline e2e.** Run `bun run test:e2e` on the build's base commit and
+record each spec's result in RESUME.md. A spec already red there is not a stream's regression,
+and without the baseline nobody can tell which is which.
+
+**Turn off the desktop app's Auto-fix PR monitor for stream PRs** (the PR tooling's monitor
+setting), so that only the stream pushes to its branch. You watch stream PRs with `ci-wait`.
+
 **Start with at most four streams at once,** and raise that only when measured check times stay
-flat. Fettle's ceiling of six came from a 14-core Mac running health-app's dev servers: there, a
+flat. **Don't spawn while the load average is above about twice the core count** (`sysctl -n
+hw.ncpu`, `uptime`). Never accept a failure as load-only without a rerun that passes. Fettle's ceiling of six came from a 14-core Mac running health-app's dev servers: there, a
 stream's verify went from 3.6 to 10.7 minutes with eight to eleven agents running. A cellar stream
 that runs `dev:bootstrap` brings up Postgres, MinIO, placement, a scheduler and two Dapr apps of
 its own, so its ceiling is probably lower. It is not measured yet. Record the check times in
@@ -135,8 +171,13 @@ For each stream whose `Waits on` has merged, while you're under the ceiling:
    "Read your brief, then keep PROGRESS.md per your definition."
 4. Record the stream in RESUME.md: id, agent id, worktree, branch.
 
-Size streams by turns: S ≤ 120, M ≤ 250, M+ ≤ 300 (the cap). A stream that compacts three times
-hands back; split the rest of its work using its PROGRESS.md.
+Size streams by turns: S ≤ 120, M ≤ 250, M+ ≤ 300 (the cap), and by context: each should finish
+under about 220k. Split an L job before it spawns, and keep e2e work in narrow streams of its own:
+a spec run's output fills a context fast. A stream near the ceiling hands over through its
+PROGRESS.md to a fresh stream rather than compacting; one that compacts three times hands back.
+
+When a running stream needs a file it doesn't own, grant it with `grant-owns` and send the message
+it prints.
 
 **Plan at most two merge waves.** Before a wave spawns, land every seam two of its streams share as
 your own stubs on the integration branch (a shared type, a route's layout slot, a contract entry).
@@ -147,9 +188,10 @@ a stream there was told "the base moved" four times while its check ran; its PR 
 
 A stream's PR must carry the summary from `.review/pre-pr.md` with every step passing. If it's
 missing or a step failed, send the PR back. A pass is a floor, not a review: in Fettle's R4, 23 of
-24 stream PRs passed it and the verify round still found 87 defects. Merge into the integration
-branch; never rebase it or force-push it. After each merge, add what the next streams need to know
-to `$BUILD/NOTES.md`.
+24 stream PRs passed it and the verify round still found 87 defects. Wait on its CI with `ci-wait`
+in the background, then merge with `merge-stream`; never rebase or force-push the integration
+branch. The tool writes the NOTES.md entry from the PR; add only what the next streams need that
+the PR's first paragraph doesn't say.
 
 Copy each PR's hand-offs (work it found in another stream's files) into `$BUILD/HANDOFFS.md` as
 `H-<n>` rows: the source stream, the owning stream, the file, one line. In Fettle's R4, 23 of 87 fix
@@ -197,7 +239,12 @@ Size each bucket at about 27 turns per row, so an M bucket (≤ 250 turns) holds
 rate is Fettle's R4: its buckets took 19 to 41 turns a row, and three that held 12 to 21 rows each
 hit the cap. Spawn one fresh `stream-builder` per bucket from
 [`templates/fix-brief.src.md`](templates/fix-brief.src.md). Never resume a build stream for a fix
-round, because its cache is cold. **A fix bucket runs the pre-PR check once, at the end.** In
+round, because its cache is cold.
+
+**A fixed row stays fixed.** A fix brief carries every earlier `F-` row on the files it owns, not
+only this round's (`@include FIX.md § Defects › …`), and its pre-PR check re-tests them through
+`@tests`. The re-verifier re-checks the neighbouring rows on every file a fix touched, not only the
+row it fixed. **A fix bucket runs the pre-PR check once, at the end.** In
 Fettle's R10, buckets ran their check 5.4 times each, and a check was running for 57% of their wall
 time.
 
@@ -205,12 +252,17 @@ time.
 
 When the last fix bucket merges, re-run the suites on the integration branch. Fix any blocker before
 the PR, and turn anything else into an issue. Then open one PR to main with what each part
-delivered, the verify and fix counts, and the deferred rows as issues.
+delivered, the verify and fix counts, the deferred rows as issues, and, for a UI build, the
+`## Removed from today` list, which the owner reviews after the merge.
 
-Ask the owner how they want the PR landed before you open it. Open it while the owner is awake if
-you can, and fix the first CI run's failures right away. Nothing merges it on green, so tell the
-owner in one line when its checks pass. In Fettle's R10 the PR opened at night and sat green for nine
-hours.
+Fix the first CI run's failures right away. Once every required check is green (ci-gate,
+releasable, CodeQL, author-gate), merge it yourself with `gh pr merge --squash`, then tell the owner
+in one line. In Fettle's R10 a PR that waited on the owner sat green for nine hours. The
+`author-gate` check passes your PR because agents run as the owner; anyone else's PR needs the
+owner's approval on its head commit.
+
+Never pass `--admin`, never merge a PR you didn't open, and never merge a release-please PR: merging
+one deploys production, and that stays the owner's.
 
 ### 8. Tear down and close
 
@@ -228,5 +280,6 @@ search-limit hook's trial gets judged. Then end the session.
   the five-minute cache rewrote 22.8M tokens, and R10's one-hour cache cut them to 7.
 - Spawn `general-purpose` or `fork`. The spawn guard refuses them and any project agent with no
   `effort` or `maxTurns`, and it lists the roles that fit.
-- Edit a generated brief by hand.
+- Edit a generated brief or a check file by hand, write a NOTES or RESUME merge entry by hand, or
+  loop on `gh pr checks`. The tools above do each.
 - Start a host dev server or build. The shell guard refuses those too (AGENTS.md § HARD).

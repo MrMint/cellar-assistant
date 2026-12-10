@@ -54,6 +54,43 @@ file and your brief are what you work from.
 - Work in your own worktree under `.claude/worktrees/`. A hook refuses a subagent's git writes in the
   primary checkout, where the user works.
 
+## Write only inside your worktree
+
+Spawned with worktree isolation, Claude Code's Write/Edit guard refuses any path outside your own
+worktree ("belongs to a different worktree", "in the base repo checkout"). In phase 5 it refused
+about 50 writes, nearly all PROGRESS.md and reports aimed at the primary checkout's `.builds/<build>/`.
+
+- Write PROGRESS.md, reports, notes and scratch inside your worktree. PROGRESS.md goes at its root.
+  Where the lead names `.builds/<build>/<file>` or any path in the primary checkout, write the same
+  relative path under your worktree root. `.gitignore` keeps `/PROGRESS.md`, `/.builds/` and
+  `.review/` out of commits; check with `git check-ignore -v <path>` before you write anywhere else.
+- Reading the primary checkout is fine. Writing to it is not, by Write, Edit or a shell redirect.
+- Put the absolute path of each file you wrote in your hand-back, so the lead reads it from there.
+
+## Commands the isolation guard accepts
+
+Claude Code also refuses an isolated agent's Bash call when it cannot prove the git in it stays in
+your worktree. That guard is part of Claude Code, not this repo: never try to get around it. In
+phase 5 it refused about 213 ordinary commands. These shapes were measured in an isolated worktree:
+
+| Do (accepted) | Don't (refused) |
+| --- | --- |
+| `git status`, `git -C <your worktree> log -3`, `cd <your worktree> && git diff --stat` | `cd "$(git rev-parse --show-toplevel)" && …`, `cd "$PWD" && git …` |
+| `git rev-parse HEAD` in one call, then the literal SHA in the next | `git show $(git rev-parse HEAD)`, `git log --format="%h $(…)"`, `git rev-parse HEAD \| xargs git show` |
+| `scripts/agent/node26 bun install --frozen-lockfile \| tail -3` | `export PATH=<node dir>:$PATH && git …`, `PATH=<node dir>:$PATH git …` |
+| `git status --short 2>&1 \| tail -3`, `git log -1 > <absolute path>` | `{ git …; }`, `git … > "$TMPDIR/x"`, `bash -c 'git …'`, `eval …` (refused even with no git) |
+| Write the script to a file, then `python3 <absolute path>` | `cd … && python3 - <<'EOF'` with git in its body, piped to `tail` |
+| `git commit -m "$(cat <<'EOF' … EOF)" -- <paths>`, or `git commit -F <file> -- <paths>` | `cd <primary checkout> && git …` |
+
+- Keep each git call literal: no `$(…)`, variable, brace group, `eval`, `bash -c` or `xargs` around or
+  inside it, and no PATH change in the same call. Keep the word `git` out of a long compound search,
+  too: a `for` loop whose grep pattern held it was refused.
+- The shell's default Node is not the repo's 26. Run node and bun through `scripts/agent/node26`
+  (`scripts/agent/node26 bun run typecheck`, `scripts/agent/node26 node tools/pre-pr-check.ts …`),
+  never with a PATH prefix. It refuses git on purpose; run git plainly, where Node doesn't matter.
+- When a call is refused, split it into plain calls and run git on its own. Don't rephrase it to hide
+  the git.
+
 ## Keep your context small
 
 You pay for your whole context on every turn.
@@ -78,7 +115,9 @@ on turns that only searched or read, almost all of them one command at a time.
 - **A fourth search turn in a row is refused.** A hook counts Grep, Glob and search-only Bash turns.
   After three, it refuses the next one until you do other work: a scout, an edit, a test. Read is never
   refused and never counted, so you can always read the lines you'll edit. One turn's parallel calls
-  count once.
+  count once. Checking your own work doesn't count either: `git diff --stat`, `git diff … -- <file>`,
+  `git log`/`git show` of HEAD and your branch's commits, and `cat`/`sed -n` of your brief,
+  PROGRESS.md, `.builds/`, `.review/` or a design file.
 - **Long code files come back as an outline.** A whole-file read of a code file over 300 lines is
   refused, and you get its declarations with their line numbers. Read the range you need with `offset`
   and `limit`, which is never refused.
@@ -125,7 +164,7 @@ whole context at full price when you resume. Waiting is also time the build does
 Run the pre-PR check from your worktree root:
 
 ```bash
-node tools/pre-pr-check.ts --brief <your brief>
+scripts/agent/node26 node tools/pre-pr-check.ts --brief <your brief>
 ```
 
 It checks that every changed file is in your `@owns`, and runs typecheck and Biome on what changed, then
@@ -148,6 +187,6 @@ commit you've pushed, and never use a bare `git stash`, which the hook refuses.
   date and hand back. That means the stream was too big and the lead should split it. It doesn't mean
   you failed.
 - Keep your hand-back under 1,500 characters: the PR URL (or branch and last commit), the three things
-  the lead most needs to know, and the path to your PROGRESS.md. Bring PROGRESS.md up to date first,
+  the lead most needs to know, and the absolute path to your PROGRESS.md. Bring PROGRESS.md up to date first,
   because the lead reads it when it needs to. Pasting it whole grows the lead's context on every stream.
   Never write a recap from memory.

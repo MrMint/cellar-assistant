@@ -50,7 +50,10 @@ the host:
   carry `VIRTUAL_HOST`, `VIRTUAL_PATH` and `VIRTUAL_PORT`
   (`infra/docker-compose.prod.yml`); nginx-proxy's bundled docker-gen turns them
   into `server`/`location` blocks whenever a container starts, stops or changes
-  network. `api` claims `~ ^/(graphql|healthz)$`, `actors` claims
+  network. `api` claims
+  `~ ^/(graphql|healthz|tiles/places/[0-9]+/[0-9]+/[0-9]+[.]mvt)$` (GraphQL,
+  liveness, and the places vector tiles the Vercel client's `/api/tiles/...`
+  route forwards to), `actors` claims
   `^~ /api/auth/`, and because nobody claims `/` the template adds
   `location / { return 404; }`. `minio` claims its whole hostname.
 - **Per-host nginx settings are files** in the proxy's `vhost.d`
@@ -548,7 +551,7 @@ unit-norm, no NaN, no error, and one at cosine `-0.0016` against the reference.
 
   | Guarantee | Now |
   |---|---|
-  | Only `/graphql`, `/healthz` → api; only `/api/auth/*` → actors; everything else 404 | `VIRTUAL_PATH` on `api` (`~ ^/(graphql\|healthz)$`) and `actors` (`^~ /api/auth/`); nobody claims `/`, so nginx-proxy generates `location / { return 404; }` |
+  | Only `/graphql`, `/healthz`, `/tiles/places/{z}/{x}/{y}.mvt` → api; only `/api/auth/*` → actors; everything else 404 | `VIRTUAL_PATH` on `api` (`~ ^/(graphql\|healthz\|tiles/places/[0-9]+/[0-9]+/[0-9]+[.]mvt)$`; the query string is not matched, and the api bounds z/x/y itself) and `actors` (`^~ /api/auth/`); nobody claims `/`, so nginx-proxy generates `location / { return 404; }` |
   | The actor host sees the raw path (its canonical-path gate answers 400 for dot segments, empty segments, …) | `VIRTUAL_DEST` unset, so `proxy_pass` carries no URI and nginx forwards the request line as sent. nginx *matches* on the normalised path, so `/api/auth/../../actors/…` is the edge's 404, and `/actors/../api/auth/jwks` or `//api/auth/jwks` reach the actor host raw and get its 400 (§8) |
   | 128 KiB body cap on the edge, counted, not declared | `client_max_body_size 128k;` in `infra/nginx-proxy/vhost.d/edge.conf` — chunked bodies included (§8) |
   | Files host: Host header and path untouched, so SigV4 verifies | nginx-proxy sends `Host: $host` (bare on 443) and no URI rewrite; a presigned PUT verified through it (§8) |

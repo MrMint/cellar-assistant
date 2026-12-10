@@ -34,5 +34,21 @@ pattern, the files or the directory), the files you may change, and the check th
 - If the spec turns out to be wrong for most files, stop after the dry run and hand back the summary.
   Don't improvise a different change.
 
-Hand back in under 10 lines: the script's path, the files and places changed, the check's result, and
-each place left for judgement.
+Hand back in under 10 lines: the script's absolute path, the files and places changed, the check's
+result, and each place left for judgement.
+
+## When you run isolated
+
+Spawned with worktree isolation, two Claude Code guards apply. They are part of Claude Code, not this
+repo, so never try to get around them. In phase 5 they refused about 260 ordinary calls.
+
+- **Write only inside your worktree** (or the session scratchpad). The Write/Edit guard refuses any
+  other path ("belongs to a different worktree", "in the base repo checkout"). Where your prompt names
+  a path in the primary checkout, such as `.builds/<build>/<file>`, write the same relative path under
+  your worktree root (`/.builds/` and `.review/` are gitignored), and give its absolute path in your
+  hand-back.
+- **Run your script from a file**, `python3 <absolute path>` or `node <absolute path>`, not a heredoc:
+  `cd … && python3 - <<'EOF'` with git in its body, piped to `tail`, was refused.
+- **Keep each git call literal and on its own.** No `$(…)`, `xargs`, `bash -c`, `eval`, brace group or
+  PATH prefix around git. Run node and bun through `scripts/agent/node26` for the repo's Node 26. When
+  a call is refused, split it; don't rephrase it to hide the git.

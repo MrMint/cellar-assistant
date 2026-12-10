@@ -1,7 +1,7 @@
 ---
 name: designer
 description: Draws design boards for one area of the app from a kit, a board list and a brief, and registers each finished board for the publisher. Use for design-pass direction rounds, pilots, area waves and board redraws; it writes no app code and never publishes the canvas.
-model: fable
+model: opus
 effort: high
 maxTurns: 200
 autoCompactWindow: 300000
@@ -30,5 +30,10 @@ kit (`KIT.md`), your rows of the board list, the folder your boards go in, and t
   deeper or could not place goes in your report as a flag; never drop one silently.
 - Look at each render once and write down what it showed. Images stay in context until the next
   compaction.
+- **If you run isolated, write only inside your worktree.** Claude Code's Write/Edit guard refuses a
+  path in the primary checkout or another worktree. Where the lead named such a folder, use the
+  same relative path under your worktree root and give its absolute path in your hand-back. Run the
+  checker and renders through `scripts/agent/node26 node …` (the repo's Node 26), never with a
+  PATH prefix, and keep any git call literal and on its own (no `$(…)`, `xargs`, `bash -c`, `eval`).
 - Hand back: the boards you registered, the checker's result per board, your flags (jobs moved or
   unplaced, kit gaps, anything you doubt), and the questions only the owner can answer.

@@ -1,0 +1,108 @@
+# Re-runs author-gate when the owner reviews a PR, so an approval unblocks it.
+#
+# author-gate decides from the reviews it reads while it runs. On a PR the owner
+# did not author, its `pull_request` run fails until the owner approves, and the
+# ruleset goes on reading that failed check run after the approval. Every
+# workflow run is its own check suite, and a newer run of the same check name in
+# another suite does not replace it: on #942 (release 1.7.0) a
+# `pull_request_review` run of author-gate passed and the PR stayed BLOCKED,
+# with both check runs listed as required. A re-run is a new attempt inside the
+# same suite, so it does replace the failed one, and the decide step reads the
+# reviews fresh. So this workflow re-runs author-gate's `pull_request` runs for
+# the PR's head commit when the owner submits or dismisses a review.
+#
+#   - Only the owner's reviews count in author-gate's decision, and a plain
+#     comment neither approves nor blocks, so other reviews skip this job.
+#     `edited` changes only a review's body, never its state or commit, so it
+#     is not a trigger.
+#   - A run still in flight may have read the reviews before this one landed,
+#     so wait for it to finish, then re-run it anyway.
+#   - Every author-gate run for the commit is re-run, one after another: two
+#     events on one commit (opened, then ready_for_review) leave two suites,
+#     and either one failing blocks. Never two at once: author-gate's
+#     concurrency group would cancel the first, and a cancelled check blocks
+#     too.
+#   - A success is re-run too: a dismissed approval must turn it red.
+#
+# This job's name is not `author-gate` and it is not a required check. ci-gate
+# does not wait for it: ci-gate reads only `pull_request` runs, and this runs on
+# `pull_request_review`.
+#
+# A fork's PR gets a read-only token on `pull_request_review`, so the re-run is
+# refused there; the job fails and says to re-run author-gate by hand.
+#
+# Hardening: no `pull_request_target`; no checkout, so no PR code runs; the
+# token can read and re-run workflow runs and nothing else; every event value
+# reaches the script through `env:`.
+name: author-gate-review
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+# The newest review decides: a newer event cancels an older one still waiting,
+# and re-runs everything itself once whatever that one started has finished.
+concurrency:
+  group: author-gate-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rerun-author-gate:
+    # Expression `==` compares strings case-insensitively, as logins are.
+    if: >-
+      github.event.review.user.login == github.repository_owner &&
+      github.event.review.state != 'commented'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+    steps:
+      - name: Re-run author-gate for the PR's head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          runs="repos/$REPO/actions/workflows/author-gate.yaml/runs?head_sha=$SHA&event=pull_request&per_page=100"
+
+          # The run for a push made just before the review can trail it.
+          ids=""
+          for _ in $(seq 1 12); do
+            ids=$(gh api "$runs" --jq '.workflow_runs | sort_by(.created_at) | .[].id')
+            [ -n "$ids" ] && break
+            sleep 5
+          done
+          if [ -z "$ids" ]; then
+            echo "::error::No author-gate pull_request run for ${SHA:0:7} to re-run."
+            exit 1
+          fi
+
+          # Prints the run's conclusion once its attempt $2 or later has completed.
+          wait_done() {
+            local status attempt conclusion
+            while :; do
+              read -r status attempt conclusion < <(
+                gh api "repos/$REPO/actions/runs/$1" \
+                  --jq '"\(.status) \(.run_attempt) \(.conclusion // "-")"'
+              )
+              if [ "$status" = completed ] && [ "$attempt" -ge "$2" ]; then
+                echo "$conclusion"
+                return
+              fi
+              sleep 5
+            done
+          }
+
+          for id in $ids; do
+            wait_done "$id" 1 > /dev/null
+            attempt=$(gh api "repos/$REPO/actions/runs/$id" --jq .run_attempt)
+            if ! gh api -X POST "repos/$REPO/actions/runs/$id/rerun" > /dev/null; then
+              echo "::error::Could not re-run author-gate run $id (a fork's PR gets a read-only token here). Re-run it by hand: gh run rerun $id --repo $REPO"
+              exit 1
+            fi
+            next=$((attempt + 1))
+            echo "author-gate run $id, attempt $next: $(wait_done "$id" "$next")"
+          done

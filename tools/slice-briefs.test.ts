@@ -2,12 +2,123 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   BRIEF_MAX_LINES,
+  defaultBase,
   findPart,
   findSection,
   matchesHeading,
   parseNumbers,
+  pathKind,
+  resolveOwns,
+  siblingTests,
   sliceBrief,
+  treeOf,
 } from "./slice-briefs.ts";
+
+const tree = treeOf([
+  "services/api/src/schema/brand.ts",
+  "services/api/src/schema/brand.test.ts",
+  "services/client/src/Row.tsx",
+  "services/client/src/Row.test.tsx",
+  "services/client/src/Row.test.ts",
+  "services/client/src/Sheet.tsx",
+  "packages/schema/src/index.ts",
+  "packages/schema/src/index.d.ts",
+]);
+
+describe("@owns against the base", () => {
+  it("knows files and directories", () => {
+    assert.equal(pathKind(tree, "services/client/src/Row.tsx"), "file");
+    assert.equal(pathKind(tree, "packages/schema/"), "dir");
+    assert.equal(pathKind(tree, "packages/nope"), null);
+  });
+  it("grants the sibling tests on the base, else the one a stream would add", () => {
+    assert.deepEqual(siblingTests("services/client/src/Row.tsx", tree), [
+      "services/client/src/Row.test.ts",
+      "services/client/src/Row.test.tsx",
+    ]);
+    assert.deepEqual(siblingTests("services/client/src/Sheet.tsx", tree), [
+      "services/client/src/Sheet.test.tsx",
+    ]);
+    assert.deepEqual(
+      siblingTests("services/client/src/Row.test.tsx", tree),
+      [],
+    );
+    assert.deepEqual(siblingTests("packages/schema/src/index.d.ts", tree), []);
+    assert.deepEqual(siblingTests("docs/x.md", tree), []);
+  });
+  it("adds siblings, keeps dirs whole, and accepts new: and paths inside an owned dir", () => {
+    assert.deepEqual(
+      resolveOwns(
+        [
+          "services/api/src/schema/brand.ts",
+          "packages/schema",
+          "packages/schema/src/new-file.ts",
+          "new:services/api/src/schema/kind.ts",
+        ],
+        tree,
+        "origin/claude/p",
+      ),
+      [
+        "services/api/src/schema/brand.ts",
+        "services/api/src/schema/brand.test.ts",
+        "packages/schema",
+        "packages/schema/src/new-file.ts",
+        "services/api/src/schema/kind.ts",
+        "services/api/src/schema/kind.test.ts",
+      ],
+    );
+  });
+  it("refuses every path the base lacks, naming them all", () => {
+    assert.throws(
+      () =>
+        resolveOwns(
+          [
+            "services/api/src/schema/brnd.ts",
+            "services/gone",
+            "packages/schema",
+          ],
+          tree,
+          "origin/claude/p",
+        ),
+      /2 path\(s\) not on origin\/claude\/p: services\/api\/src\/schema\/brnd\.ts, services\/gone\. .*new:<path>/,
+    );
+  });
+  it("checks owns in sliceBrief only when given a base, and always strips new:", () => {
+    const src = "@owns new:services/x.ts services/client/src/Sheet.tsx";
+    assert.deepEqual(sliceBrief(src, "s.md", () => "").check.owns, [
+      "services/x.ts",
+      "services/client/src/Sheet.tsx",
+    ]);
+    assert.deepEqual(
+      sliceBrief(src, "s.md", () => "", undefined, { tree, ref: "HEAD" }).check
+        .owns,
+      [
+        "services/x.ts",
+        "services/x.test.ts",
+        "services/client/src/Sheet.tsx",
+        "services/client/src/Sheet.test.tsx",
+      ],
+    );
+    assert.throws(
+      () =>
+        sliceBrief("@owns services/y.ts", "s.md", () => "", undefined, {
+          tree,
+          ref: "HEAD",
+        }),
+      /^Error: s\.md: @owns names 1 path/,
+    );
+  });
+  it("defaults the base to the build's integration branch when it exists", () => {
+    assert.equal(
+      defaultBase("/b/.builds/p5/", (r) => r === "origin/claude/p5"),
+      "origin/claude/p5",
+    );
+    assert.equal(
+      defaultBase("/b/.builds/p5", () => false),
+      "HEAD",
+    );
+  });
+});
 
 const cards = [
   "# Cards",

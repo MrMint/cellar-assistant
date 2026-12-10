@@ -1,0 +1,116 @@
+# Who may merge into main without a review.
+#
+# main's ruleset requires this check and ci-gate, and no approving review: the
+# owner cannot approve their own PRs, and the agents open PRs as the owner.
+#
+#   PASS  the PR's author is the repository owner and its head branch lives in
+#         this repository (not a fork). The owner's own PRs and the agents'.
+#   else  (forks, other accounts, release-please's app PRs, Renovate,
+#         Dependabot) PASS only if the owner's latest review that is not a
+#         comment is APPROVED and was given on the PR's current head commit. A
+#         push after the approval needs a fresh one; a later "changes
+#         requested" or a dismissed approval fails.
+#
+# A review does not trigger this workflow. A run on `pull_request_review` would
+# be a check suite of its own, and the ruleset keeps reading the failed check
+# from the `pull_request` suite beside it: on #942 both were required, one red
+# and one green, and the PR stayed blocked. Instead author-gate-review.yaml
+# re-runs this workflow's `pull_request` runs when the owner reviews. A re-run
+# is a new attempt in the same suite, so it replaces the failed check, and the
+# decide step below reads the reviews fresh. The concurrency group cancels an
+# older run still in flight, so the newest event decides; that is also why
+# author-gate-review re-runs one run at a time.
+#
+# ci-gate leaves this workflow out of its aggregation (it is its own required
+# context, and an approval would not re-run ci-gate).
+#
+# Hardening: `pull_request`, never `pull_request_target`; no checkout, so no PR
+# code runs; the token reads pull requests and nothing else; every event value
+# reaches the scripts through `env:`. The decision is the `decide` step below,
+# CommonJS run by `node`; scripts/ci/author-gate.test.mjs lifts that step out
+# of this file and runs it, so edit the two together.
+name: author-gate
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: author-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  author-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Read the PR's reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --slurp \
+            > "$RUNNER_TEMP/reviews.json"
+
+      - name: Decide
+        id: decide
+        shell: node {0}
+        env:
+          OWNER: ${{ github.repository_owner }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEWS_FILE: ${{ runner.temp }}/reviews.json
+        run: |
+          const { readFileSync } = require("node:fs");
+          const env = process.env;
+          const lower = (s) => String(s ?? "").toLowerCase();
+          const owner = lower(env.OWNER);
+          const sha = env.HEAD_SHA ?? "";
+          const sha7 = sha.slice(0, 7);
+          const fail = (why) => {
+            console.log(`::error::${why}`);
+            process.exitCode = 1;
+          };
+
+          if (!owner || !sha || !env.BASE_REPO) {
+            fail("author-gate: the event is missing the owner, head SHA or base repo");
+          } else if (
+            lower(env.AUTHOR) === owner &&
+            lower(env.HEAD_REPO) === lower(env.BASE_REPO)
+          ) {
+            console.log(`PASS: @${env.AUTHOR}'s PR from ${env.HEAD_REPO}; CI decides.`);
+          } else {
+            // `gh api --paginate --slurp` gives one array per page.
+            const reviews = JSON.parse(readFileSync(env.REVIEWS_FILE, "utf8")).flat();
+            // PENDING reviews have no submitted_at; COMMENTED ones neither
+            // approve nor block.
+            const mine = reviews
+              .filter((r) => lower(r?.user?.login) === owner)
+              .filter((r) => r.submitted_at && r.state !== "COMMENTED" && r.state !== "PENDING")
+              .sort((a, b) =>
+                a.submitted_at === b.submitted_at
+                  ? a.id - b.id
+                  : a.submitted_at < b.submitted_at ? -1 : 1,
+              );
+            const last = mine.at(-1);
+            const who = `@${env.OWNER}`;
+            if (!last) {
+              fail(`waiting for ${who}'s approval of ${sha7}: no review yet`);
+            } else if (last.state !== "APPROVED") {
+              fail(`waiting for ${who}'s approval of ${sha7}: latest review is ${last.state}`);
+            } else if (last.commit_id !== sha) {
+              fail(
+                `waiting for ${who}'s approval of ${sha7}: approval was of ${String(last.commit_id).slice(0, 7)}`,
+              );
+            } else {
+              console.log(`PASS: ${who} approved ${sha7}.`);
+            }
+          }
