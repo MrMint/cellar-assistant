@@ -212,6 +212,17 @@ export const WhichOneQuery = graphql(
                     }
                   }
                 }
+                images(first: 1) {
+                  edges {
+                    node {
+                      id
+                      file {
+                        id
+                        url
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -248,6 +259,28 @@ export const ResolveOnboardingCandidateMutation = graphql(
           status
           toFinishReason
         }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * Decisions D.3 / I: where a photo goes (label, menu, recipe), from the
+ * uploaded file. Writes nothing. `kind` null, `OTHER` at any confidence and
+ * any error (`AI_UNCONFIGURED` with routing off, a failed call) are the ask:
+ * the person picks the kind (L46, L47).
+ */
+export const ClassifyCapturePhotoMutation = graphql(
+  `
+  mutation ClassifyCapturePhoto($fileId: ID!) {
+    classifyCapturePhoto(fileId: $fileId) {
+      __typename
+      ... on CapturePhotoClassification {
+        kind
+        itemType
       }
       ...ActorErrorFields
     }

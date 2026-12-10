@@ -16,6 +16,9 @@ type CandidateNode = {
     vintage?: unknown;
     brands: { edges: readonly { node: { brand: { name: string } } }[] };
     myBottles: { edges: readonly { node: { cellarId: string } }[] };
+    images?: {
+      edges: readonly { node: { file: { url: string | null } | null } }[];
+    };
   };
 };
 
@@ -25,11 +28,17 @@ export type WhichOneRow = {
   meta: string;
   /** A bottle of it is in the target cellar: the verb is `Add one more`. */
   inCellar: boolean;
+  /** Bottles of it in the target cellar (`1 bottle in Home Cellar`). */
+  bottlesHere: number;
   confidence: number;
+  /** Its catalogue photo, when it has one; else the kind's glyph. */
+  photo?: string;
+  /** Its year, when it has one (`2012`). */
+  year?: string;
 };
 
 /** A stored vintage (`2006-01-01`) as its year; nothing for NV. */
-const yearOf = (vintage: unknown): string | null => {
+export const yearOf = (vintage: unknown): string | null => {
   if (typeof vintage !== "string") return null;
   const year = /^(\d{4})/.exec(vintage)?.[1];
   return year ?? null;
@@ -43,7 +52,18 @@ export const candidateRows = (
 ): WhichOneRow[] =>
   onboarding.candidates.edges.map(({ node }) => {
     const maker = node.item.brands.edges[0]?.node.brand.name ?? null;
+    const year = yearOf(node.item.vintage);
+    const photo = node.item.images?.edges[0]?.node.file?.url ?? null;
+    const bottlesHere =
+      cellarId === null
+        ? 0
+        : node.item.myBottles.edges.filter(
+            (edge) => edge.node.cellarId === cellarId,
+          ).length;
     return {
+      ...(photo === null ? {} : { photo }),
+      ...(year === null ? {} : { year }),
+      bottlesHere,
       item: {
         id: node.item.id,
         type: node.item.type as ApiItemType,

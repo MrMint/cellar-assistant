@@ -1,6 +1,7 @@
 "use client";
 
 import { BottomSheet } from "@/components/app/BottomSheet";
+import { ICON_STROKE, Lists as Menu, Recipe } from "@/components/app/icons";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import {
   type ApiItemType,
@@ -8,6 +9,7 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { AskHead } from "./AskHead";
 
 /**
@@ -32,7 +34,19 @@ export type KindSheetProps = {
   name?: string;
   /** A kind tapped: the draft goes on as that kind. */
   onPick: (kind: ApiItemType) => void;
+  /**
+   * Decisions I: the router's ask. Its second row offers `Menu` and
+   * `Recipe` (minus the one the photo is in); a tap moves the photo there.
+   */
+  modes?: readonly ("menu" | "recipe")[];
+  onPickMode?: (mode: "menu" | "recipe") => void;
+  /** Where the claim came from; default `Couldn’t tell from the label`. */
+  from?: string;
+  /** The text action under the grid; default `Finish later`, which closes. */
+  later?: { label: string; onClick: () => void };
 };
+
+const MODE_WORD = { menu: "Menu", recipe: "Recipe" } as const;
 
 /**
  * `What is it?` (ADD-43, A49): six equal buttons in a 3×2 grid, none
@@ -46,6 +60,10 @@ export function KindSheet({
   photo,
   name,
   onPick,
+  modes = [],
+  onPickMode,
+  from = "Couldn’t tell from the label",
+  later,
 }: KindSheetProps) {
   return (
     <BottomSheet
@@ -55,12 +73,7 @@ export function KindSheet({
       hideTitle
     >
       <div data-slot="kind-sheet" className="flex flex-col gap-3 pb-2">
-        <AskHead
-          photo={photo}
-          title="What is it?"
-          sub={name}
-          from="Couldn’t tell from the label"
-        />
+        <AskHead photo={photo} title="What is it?" sub={name} from={from} />
         <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0">
           <legend className="sr-only">Kind</legend>
           {KIND_SHEET_ORDER.map((kind) => (
@@ -82,13 +95,50 @@ export function KindSheet({
             </button>
           ))}
         </fieldset>
+        {modes.length > 0 && onPickMode !== undefined && (
+          // Capture-Scan `cant-tell-sheet`: `Menu` · `Recipe`, the same 44 px
+          // cells as the kinds; the recipe's glyph is never Sake's cup.
+          <div
+            data-slot="kind-modes"
+            className={cn(
+              "grid gap-2",
+              modes.length > 1 ? "grid-cols-2" : "grid-cols-1",
+            )}
+          >
+            {modes.map((mode) => {
+              const Glyph = mode === "menu" ? Menu : Recipe;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-slot="kind-mode"
+                  onClick={() => {
+                    feedback("press");
+                    onPickMode(mode);
+                  }}
+                  className="flex min-h-14 items-center justify-center gap-2 rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100"
+                >
+                  <Glyph
+                    aria-hidden
+                    strokeWidth={ICON_STROKE}
+                    className="size-6 text-glyph"
+                  />
+                  <span className="t-head">{MODE_WORD[mode]}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {/* The board's text action, centred under the grid; outlined (FR-1). */}
         <Button
           variant="outline"
           className="self-center"
-          onClick={() => onOpenChange(false)}
+          onClick={() => {
+            if (later === undefined) onOpenChange(false);
+            else later.onClick();
+          }}
         >
-          Finish later
+          {later?.label ?? "Finish later"}
         </Button>
       </div>
     </BottomSheet>

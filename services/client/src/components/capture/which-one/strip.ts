@@ -12,10 +12,14 @@ import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
 
 export type StripStatus =
   | "which"
+  /** Decisions G: one look-alike, likely the same item (`Is this it?`). */
+  | "isthis"
   | "what"
   | "new"
   | "failed"
   | "reading"
+  /** Decisions I: the router has the photo (`Reading the photo`). */
+  | "routing"
   | "waiting"
   | "added";
 
@@ -39,15 +43,24 @@ export type StripEntry = {
   href?: string;
   /** The one tap that adds or takes back is in flight (ADD-56). */
   busy?: boolean;
+  /**
+   * Decisions I: the router placed this photo (a label it found, or one it
+   * could not tell), so its words carry the sparkle.
+   */
+  routed?: boolean;
+  /** The photo's uploaded file, once the router has it: read, not re-sent. */
+  fileId?: string;
 };
 
 /** Asks first, then reading, then added: the strip, thumbs and sheet agree. */
 const RANK: Record<StripStatus, number> = {
   which: 0,
+  isthis: 0,
   what: 0,
   new: 0,
   failed: 0,
   reading: 1,
+  routing: 1,
   waiting: 1,
   added: 2,
 };
@@ -70,7 +83,9 @@ export const stripOrder = (
 
 const counted = (entries: readonly StripEntry[]) => ({
   toFinish: entries.filter(isToFinish).length,
-  reading: entries.filter((entry) => entry.status === "reading").length,
+  reading: entries.filter(
+    (entry) => entry.status === "reading" || entry.status === "routing",
+  ).length,
   waiting: entries.filter((entry) => entry.status === "waiting").length,
   added: entries.filter((entry) => entry.status === "added").length,
 });
@@ -103,10 +118,12 @@ export const countLine = (entries: readonly StripEntry[]): string => {
 
 export const STATUS_WORD: Record<StripStatus, string> = {
   which: "Which one?",
+  isthis: "Is this it?",
   what: "What is it?",
   new: "New",
   failed: "Failed",
   reading: "Reading",
+  routing: "Reading",
   waiting: "Waiting",
   added: "Added",
 };
@@ -119,6 +136,8 @@ export type LeadLine = {
   name: string | null;
   status: string;
   action: StripAction;
+  /** The status is the AI's claim (`✦ Couldn’t tell`): drawn with the sparkle. */
+  fromAi?: boolean;
 };
 
 /**
@@ -152,7 +171,21 @@ export const leadLine = (entry: StripEntry): LeadLine => {
         status: "Which one?",
         action: "finish",
       };
+    case "isthis":
+      return {
+        name: "Is this it?",
+        status: entry.name ?? "",
+        action: "finish",
+      };
     case "what":
+      if (entry.routed === true) {
+        return {
+          name: "What is it?",
+          status: COULDNT_TELL,
+          action: "finish",
+          fromAi: true,
+        };
+      }
       return {
         name: entry.name ?? null,
         status: "What is it?",
@@ -161,7 +194,16 @@ export const leadLine = (entry: StripEntry): LeadLine => {
     case "failed":
       return { name: null, status: "Too blurry to read", action: null };
     case "reading":
-      return { name: null, status: "Reading the label", action: null };
+      return {
+        name: null,
+        status:
+          entry.routed === true && entry.itemType !== undefined
+            ? `Reading the label · ${itemTypeLabel(entry.itemType)}`
+            : "Reading the label",
+        action: null,
+      };
+    case "routing":
+      return { name: null, status: "Reading the photo", action: null };
     case "waiting":
       return { name: null, status: "Waiting to send · Offline", action: null };
   }
@@ -169,6 +211,9 @@ export const leadLine = (entry: StripEntry): LeadLine => {
 
 const newKind = (entry: StripEntry): string | undefined =>
   entry.itemType === undefined ? undefined : itemTypeLabel(entry.itemType);
+
+/** The router's ask, under `What is it?` (with the sparkle). */
+export const COULDNT_TELL = "Couldn’t tell";
 
 /** A failed photo's second line: what to do, since the shutter retakes. */
 export const FAILED_HINT = "Shoot it again";

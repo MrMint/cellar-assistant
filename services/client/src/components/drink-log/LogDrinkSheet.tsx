@@ -639,7 +639,12 @@ function NoteAndTags({
                       feedback("tick");
                       add(suggestion.tag);
                     }}
-                    aria-label={`Add ${suggestion.tag} (from “${suggestion.evidence}”)`}
+                    aria-label={
+                      // H-4: a tag with no quote names no source.
+                      suggestion.evidence.trim() === ""
+                        ? `Add ${suggestion.tag}`
+                        : `Add ${suggestion.tag} (from “${suggestion.evidence}”)`
+                    }
                     className="relative inline-flex h-9 items-center gap-1 rounded-full border border-edge border-dashed bg-raised px-3 t-cap font-medium text-ink transition-transform duration-(--ca-dur-micro) ease-standard after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] active:scale-97 motion-reduce:active:scale-100"
                   >
                     <Add aria-hidden className="size-3.5" />
