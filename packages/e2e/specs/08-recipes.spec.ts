@@ -172,8 +172,12 @@ test("/recipes: the old search finds the group and opens its page", async ({
   // which G26's term matches too.
   const canonicalName = g.recipeNames[0] ?? "";
   // F-24: a hidden streamed twin of the search box is in the DOM for a
-  // moment, so narrow to the one a person can see.
-  await visibleOnly(primary.getByPlaceholder("Search recipes"))
+  // moment, so narrow to the one a person can see. The desktop header's box
+  // says "Search recipes" on this screen too (#980's per-screen scope), and
+  // it doesn't filter the page, so take the page's own field, inside `main`.
+  await visibleOnly(
+    primary.getByRole("main").getByPlaceholder("Search recipes"),
+  )
     .first()
     .fill(canonicalName);
   await expect(primary.getByText("1 recipe", { exact: true })).toBeVisible({
