@@ -32,6 +32,12 @@ export type DesktopPaneProps = {
   /** Expand to the full page. */
   onExpand?: () => void;
   /**
+   * Words beside the expand glyph ("Open page", F-274), as the map and list
+   * panes draw it: a glass pill over a photo, an outlined button in the slim
+   * head. Absent, the glyph alone.
+   */
+  expandLabel?: string;
+  /**
    * The ⋯ control: a `GlassDisc` over a photo; in the slim head, a 44
    * outlined `IconButton`.
    */
@@ -65,6 +71,7 @@ export function DesktopPane({
   onPrevious,
   onNext,
   onExpand,
+  expandLabel,
   more,
   pageLink,
   className,
@@ -142,16 +149,26 @@ export function DesktopPane({
               </IconButton>
             </>
           )}
-          {onExpand !== undefined && (
-            <IconButton
-              variant="outline"
-              aria-label="Open page"
-              className="text-ink-2"
-              onClick={onExpand}
-            >
-              <Expand aria-hidden />
-            </IconButton>
-          )}
+          {onExpand !== undefined &&
+            (expandLabel !== undefined ? (
+              <Button
+                variant="outline"
+                aria-label="Open page"
+                onClick={onExpand}
+              >
+                <Expand aria-hidden />
+                {expandLabel}
+              </Button>
+            ) : (
+              <IconButton
+                variant="outline"
+                aria-label="Open page"
+                className="text-ink-2"
+                onClick={onExpand}
+              >
+                <Expand aria-hidden />
+              </IconButton>
+            ))}
           {more}
           <IconButton
             variant="outline"
@@ -220,8 +237,17 @@ export function DesktopPane({
             )}
             <span className="flex-1" />
             {onExpand !== undefined && (
-              <GlassDisc aria-label="Open page" onClick={onExpand}>
+              <GlassDisc
+                aria-label="Open page"
+                onClick={onExpand}
+                className={
+                  expandLabel !== undefined
+                    ? "t-cap h-11 w-auto gap-1.5 px-3.5"
+                    : undefined
+                }
+              >
                 <Expand aria-hidden />
+                {expandLabel}
               </GlassDisc>
             )}
             {more}
