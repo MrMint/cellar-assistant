@@ -63,10 +63,15 @@ describe("ResponsiveDialog holdHeight (F-167)", () => {
     assert.equal(node.style.minHeight, "min(600px, 85dvh)");
   });
 
-  test("with no layout box (offsetHeight 0), it falls back to the rect", () => {
+  test("F-178: never reads the rect; a box with no layout height holds nothing", () => {
     const node = dialog(0, 1);
-    node.getBoundingClientRect = () => ({ height: 420 });
+    node.getBoundingClientRect = () => {
+      throw new Error("read the transformed rect");
+    };
     holdTallest(node as unknown as HTMLElement);
+    fire();
+    assert.equal(node.style.minHeight, "");
+    node.offsetHeight = 420;
     fire();
     assert.equal(node.style.minHeight, "min(420px, 85dvh)");
   });

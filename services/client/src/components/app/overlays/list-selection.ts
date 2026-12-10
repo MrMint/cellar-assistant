@@ -145,6 +145,20 @@ export function useListSelection<T>({
 
   const closePane = useCallback(() => setPaneOpen(false), []);
 
+  // F-208: a pane that closes takes the focus inside it along; when that
+  // leaves focus on nothing (body), it goes back to the selected row, so
+  // J/K and Tab carry on from where the list was.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const closed = wasOpen.current && !paneOpen;
+    wasOpen.current = paneOpen;
+    if (!closed || selectedId === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && active.isConnected)
+      return;
+    rows.current.get(selectedId)?.focus({ preventScroll: true });
+  }, [paneOpen, selectedId]);
+
   const move = (step: 1 | -1) => {
     const to = stepIndex(index, ids.length, step);
     const id = ids[to];

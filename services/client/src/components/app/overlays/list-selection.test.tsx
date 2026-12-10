@@ -66,7 +66,7 @@ function List({
     <>
       <ul>
         {ROWS.map((row) => (
-          <li key={row.id} {...sel.rowProps(row.id)}>
+          <li key={row.id} tabIndex={-1} {...sel.rowProps(row.id)}>
             {row.name}
           </li>
         ))}
@@ -190,6 +190,32 @@ describe("useListSelection", () => {
     assert.equal(state.selectedId, null);
     // A third has nothing to do and is the browser's.
     assert.equal(await press("Escape"), false);
+  });
+
+  test("F-208: Escape closing the pane hands focus back to the selected row", async () => {
+    await act(async () => root.render(<List />));
+    await press("j");
+    await press("j");
+    await press("Enter");
+    // Focus was in the pane, which is gone: the browser parks it on body.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(state.paneOpen, false);
+    assert.equal(document.activeElement?.textContent, "Bravo");
+  });
+
+  test("F-208: closing the pane leaves focus alone when it is somewhere live", async () => {
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    await act(async () => root.render(<List />));
+    await press("j");
+    await press("Enter");
+    field.focus();
+    await act(async () => {
+      document.querySelector<HTMLElement>("li")?.click();
+    });
+    await press("Escape");
+    assert.equal(document.activeElement, field);
   });
 
   test("a click on a row selects it and opens the pane", async () => {
