@@ -12,6 +12,7 @@
  * take the pinned lists and the Friends badge down with it.
  */
 
+import { friendsSinceLine } from "@/components/profile/adapter";
 import type { TierListInsightsItem } from "@/components/tier-list/types";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, type ResultOf } from "@/lib/api/graphql";
@@ -171,7 +172,8 @@ export const SENT_REQUESTS_PAGE = 20;
 /**
  * The hub's own extras (Shell-Home Me), a document of its own because the
  * shell reads `MeHubQuery` on every page for the Me badge: the Friends
- * count, the requests the viewer sent and is waiting on, and the requests
+ * count and the first friends the desktop column draws (H5C-me-1, 5 =
+ * FRIEND_ROWS), the requests the viewer sent and is waiting on, and the requests
  * sent to the viewer, drawn as rows to answer in place. The pages are
  * literals, not variables: a variable `first` is costed at the cap
  * (`avatar.test.ts` runs its rule). 3 = REQUEST_ROWS, 20 = SENT_REQUESTS_PAGE.
@@ -179,10 +181,20 @@ export const SENT_REQUESTS_PAGE = 20;
 export const MeExtrasQuery = graphql(
   `
   query MeExtras {
-    myFriends(first: 1) {
+    myFriends(first: 5) {
       __typename
       ... on FriendConnection {
         totalCount
+        edges {
+          node {
+            since
+            user {
+              id
+              displayName
+              avatarUrl
+            }
+          }
+        }
       }
       ...ActorErrorFields
     }
@@ -193,6 +205,11 @@ export const MeExtrasQuery = graphql(
           node {
             id
             status
+            user {
+              id
+              displayName
+              avatarUrl
+            }
           }
         }
       }
@@ -228,18 +245,38 @@ export type HubRequest = {
   avatarUrl: string | null;
 };
 
+/** A person in the desktop Friends column (Home-desktop `me`). */
+export type HubPerson = {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  /** "Friends since March 2026", or "Request sent". */
+  line: string;
+};
+
+/** Friends drawn in the desktop column; the rest are on Friends (See all). */
+export const FRIEND_ROWS = 5;
+/** Sent requests drawn after them. */
+export const SENT_ROWS = 2;
+
 export type MeExtras = {
   friends: number | null;
   /** Requests the viewer sent that are still pending, up to the page. */
   sent: number | null;
   /** Pending requests sent to the viewer, the only ones Accept can answer. */
   requests: HubRequest[];
+  /**
+   * H5C-me-1: the desktop column's people, friends then the requests the
+   * viewer is waiting on (Home-desktop `me`). Empty when unread.
+   */
+  people: HubPerson[];
 };
 
 export const EMPTY_ME_EXTRAS: MeExtras = {
   friends: null,
   sent: null,
   requests: [],
+  people: [],
 };
 
 /** The extras' result → the hub's props; any failed part reads as absent. */
@@ -249,10 +286,25 @@ export const meExtrasFromResult = (
   if (data === null || data === undefined) return EMPTY_ME_EXTRAS;
   const friends =
     data.myFriends.__typename === "FriendConnection" ? data.myFriends : null;
-  const sent =
+  const pendingSent =
     data.sent.__typename === "FriendRequestConnection"
-      ? data.sent.edges.filter(({ node }) => node.status === "PENDING").length
+      ? data.sent.edges.filter(({ node }) => node.status === "PENDING")
       : null;
+  const sent = pendingSent?.length ?? null;
+  const people: HubPerson[] = [
+    ...(friends?.edges ?? []).slice(0, FRIEND_ROWS).map(({ node }) => ({
+      userId: node.user.id,
+      displayName: node.user.displayName,
+      avatarUrl: node.user.avatarUrl ?? null,
+      line: friendsSinceLine(String(node.since)),
+    })),
+    ...(pendingSent ?? []).slice(0, SENT_ROWS).map(({ node }) => ({
+      userId: node.user.id,
+      displayName: node.user.displayName,
+      avatarUrl: node.user.avatarUrl ?? null,
+      line: "Request sent",
+    })),
+  ];
   const requests =
     data.myFriendRequests.__typename === "FriendRequestConnection"
       ? data.myFriendRequests.edges
@@ -260,6 +312,7 @@ export const meExtrasFromResult = (
   return {
     friends: friends?.totalCount ?? null,
     sent,
+    people,
     requests: requests
       .filter(
         ({ node }) =>
@@ -504,12 +557,12 @@ export const usageLine = ({ used, limit }: Use): string =>
   `${GROUPED.format(used)} of ${GROUPED.format(limit)} calls`;
 
 /**
- * One wording for each Account row (W3-13), on Me and on Settings. Settings
- * holds theme, sound and haptics, and no units; Edit profile changes the
- * name and picture, not the email.
+ * One wording for each Account row (W3-13), on Me and on Settings, in the
+ * board's words (FR-1): Settings holds theme, sound and units; Edit profile
+ * the name, the picture and the sign-in email (shown, not changed there).
  */
-export const SETTINGS_LINE = "Theme, sound and haptics";
-export const EDIT_PROFILE_LINE = "Name and picture";
+export const SETTINGS_LINE = "Theme, sound, units";
+export const EDIT_PROFILE_LINE = "Name, photo, email";
 
 export type SettingsData = {
   /** Null until read (or when the read failed): the row shows no value. */

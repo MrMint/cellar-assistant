@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { People, Person } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
+import { PersonRow } from "@/components/app/parts/PersonRow";
 import { StatCell, StatStrip } from "@/components/app/parts/StatTile";
 import { activityHref } from "@/components/home/activity-chips";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -194,16 +195,47 @@ export function MeHub({
             {extras.requests.map((request) => (
               <MeRequestRow key={request.id} request={request} />
             ))}
-            <MeLinkRow
-              label="Friends"
-              href="/friends"
-              icon={People}
-              description={friendsLine({
-                friends: extras.friends,
-                sent: extras.sent,
-                moreRequests,
-              })}
-            />
+            {/* A phone has one Friends row; from lg the column draws the
+                people (Home-desktop `me`), and the head's See all opens Friends. */}
+            <div data-slot="me-friends-row" className="lg:hidden">
+              <MeLinkRow
+                label="Friends"
+                href="/friends"
+                icon={People}
+                description={friendsLine({
+                  friends: extras.friends,
+                  sent: extras.sent,
+                  moreRequests,
+                })}
+              />
+            </div>
+            {extras.people.length > 0 && (
+              <div
+                data-slot="me-friend-people"
+                className="hidden flex-col divide-y divide-rule lg:flex"
+              >
+                {extras.people.map((person) => (
+                  <PersonRow
+                    key={`${person.line}-${person.userId}`}
+                    className="pr-2 pl-3.5"
+                    name={
+                      <PressLink
+                        href={`/users/${person.userId}`}
+                        overlay
+                        underline="none"
+                        className="text-ink"
+                      >
+                        {person.displayName}
+                      </PressLink>
+                    }
+                    displayName={person.displayName}
+                    avatarUrl={person.avatarUrl}
+                    status={person.line}
+                    chevron
+                  />
+                ))}
+              </div>
+            )}
             <MeInviteRow />
           </MeSection>
         }

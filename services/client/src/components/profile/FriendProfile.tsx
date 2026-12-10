@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type FriendProfileView, sharesNothing } from "./adapter";
 import { FriendLog } from "./FriendLog";
 import { FriendCellars, FriendTierLists } from "./FriendSections";
-import { ProfileHeader, personCrumbs } from "./ProfileHeader";
+import { ProfileHeader } from "./ProfileHeader";
 import { RemoveFriend } from "./RemoveFriend";
 
 /**
@@ -82,7 +82,7 @@ export function FriendProfileBody({
 export function FriendProfile({ view }: { view: FriendProfileView }) {
   return (
     <Page wide>
-      <AppBar parent="/friends" breadcrumbs={personCrumbs(view.name)} />
+      <AppBar parent="/friends" />
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:items-start">
         <FriendProfileBody view={view} />
         <CompareColumn

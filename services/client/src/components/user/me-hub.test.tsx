@@ -176,11 +176,52 @@ describe("MeHub (Shell-Home Me)", () => {
     ]);
   });
 
-  test("W3-13: Account rows say what Settings and Edit profile hold, in Settings' words", () => {
-    assert.ok(html.includes("Theme, sound and haptics"));
-    assert.ok(html.includes("Name and picture"));
-    assert.ok(!html.includes("units"));
-    assert.ok(!html.includes("Name, photo, email"));
+  test("FR-1: Account rows say what Settings and Edit profile hold, in the board's words", () => {
+    assert.ok(html.includes("Theme, sound, units"));
+    assert.ok(html.includes("Name, photo, email"));
+  });
+
+  test("H5C-me-1: from lg the Friends column draws the people, each opening their profile", () => {
+    const markup = render(
+      <MeHub
+        user={user}
+        data={noData}
+        extras={{
+          ...EMPTY_ME_EXTRAS,
+          friends: 3,
+          people: [
+            {
+              userId: "u2",
+              displayName: "Maya",
+              avatarUrl: null,
+              line: "Friends since Mar 2026",
+            },
+            {
+              userId: "u9",
+              displayName: "Theo",
+              avatarUrl: null,
+              line: "Request sent",
+            },
+          ],
+        }}
+      />,
+    );
+    const people = linksOf(markup).filter((link) =>
+      /\/users\/u\d+$/.test(link),
+    );
+    assert.deepEqual(people, ["Maya -> /users/u2", "Theo -> /users/u9"]);
+    assert.ok(textOf(markup).includes("Friends since Mar 2026"));
+    assert.ok(textOf(markup).includes("Request sent"));
+    // The people are the desktop column's; a phone keeps the one Friends row,
+    // which the desktop column draws as the head's See all instead.
+    assert.match(
+      markup,
+      /data-slot="me-friend-people"[^>]*class="[^"]*hidden[^"]*lg:flex/,
+    );
+    assert.match(
+      markup,
+      /data-slot="me-friends-row"[^>]*class="[^"]*lg:hidden/,
+    );
   });
 
   test("FI1-14: section titles, name and avatar in the board's style; its glyphs", () => {
