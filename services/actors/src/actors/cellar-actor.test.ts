@@ -2072,6 +2072,37 @@ describe.skipIf(skip)("CellarActor — the cellar home (X04)", () => {
     });
   });
 
+  it("H5-181: get() carries openCount, the dashboard's number, and only for a viewer who may see the cellar", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const cellarId = await seedCellar(db, {
+        createdById: owner,
+        privacy: "PRIVATE",
+      });
+      const actor = await activate(newCellarActor(cellarId, db));
+      const ctx = userCtx(owner, "r");
+      const wine = await seedWine(db, owner, "Barolo");
+      const a = await actor.addItem(ctx, { item: wine });
+      const b = await actor.addItem(ctx, { item: wine });
+      const c = await actor.addItem(ctx, { item: wine });
+      await actor.addItem(ctx, { item: wine });
+      await actor.setItemPercentage(ctx, a.id, 20);
+      await actor.openItem(ctx, b.id);
+      await actor.openItem(ctx, c.id);
+      // Opened, then finished: no longer open.
+      await actor.emptyItem(ctx, c.id);
+
+      const cellar = await actor.get(ctx);
+      expect(cellar.openCount).toBe(2);
+      const dashboard = await actor.dashboard(ctx, { timeZone: null });
+      expect(cellar.openCount).toBe(dashboard.openCount);
+
+      // The wrong user learns no count of a PRIVATE cellar.
+      await expect(actor.get(userCtx(stranger, "r"))).rejects.toThrow();
+    });
+  });
+
   it("the dashboard counts bottles, and logs per month in the viewer's zone", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);

@@ -1677,6 +1677,8 @@ export class CellarActor
       itemCounts,
       finishedCount: aggregate.items.filter((row) => row.emptyAt !== null)
         .length,
+      // H5-181: the dashboard's `openCount`, by the same predicate.
+      openCount: aggregate.items.filter(isOpenRow).length,
       placeId,
       createdAt: requiredIso(aggregate.cellar.createdAt),
       updatedAt: requiredIso(aggregate.cellar.updatedAt),

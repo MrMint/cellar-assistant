@@ -43,7 +43,11 @@ import {
   testDb,
   withTestDb,
 } from "../lib/testing.ts";
-import { PlaceSearchActor } from "./place-search-actor.ts";
+import {
+  PLACE_SEARCH_BUDGET,
+  PlaceSearchActor,
+  type PlaceSearchBudget,
+} from "./place-search-actor.ts";
 
 const { skip } = await resolveTestDatabase();
 
@@ -58,13 +62,51 @@ const newActor = (
   db: DbOrTx,
   viewerId: string | null,
   embed: EmbedQuery = async () => unitVector(0),
+  budget: PlaceSearchBudget = PLACE_SEARCH_BUDGET,
 ): PlaceSearchActor =>
   new PlaceSearchActor(
     new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" }),
     new ActorId(placeSearchActorId(input, viewerId)),
     db,
     embed,
+    budget,
   );
+
+/**
+ * `db`, with every statement that names `marker` failing the way Postgres
+ * cancels one at `statement_timeout` (57014, wrapped as drizzle wraps it).
+ * Transactions hand out the same wrapper.
+ */
+const timingOut = <T extends DbOrTx>(
+  db: T,
+  marker: string,
+  on: () => boolean = () => true,
+): T =>
+  new Proxy(db, {
+    get(target, key, receiver) {
+      if (key === "execute") {
+        return async (query: Parameters<T["execute"]>[0]) => {
+          const text = JSON.stringify(
+            (query as { queryChunks?: unknown }).queryChunks ?? "",
+          );
+          if (on() && text.includes(marker)) {
+            throw new Error("Failed query", {
+              cause: Object.assign(
+                new Error("canceling statement due to statement timeout"),
+                { code: "57014" },
+              ),
+            });
+          }
+          return target.execute(query);
+        };
+      }
+      if (key === "transaction") {
+        return (run: (tx: DbOrTx) => Promise<unknown>) =>
+          target.transaction((tx) => run(timingOut(tx, marker, on)));
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
 
 /**
  * `hits[0]!.score` reads better but trips biome's `noNonNullAssertion`,
@@ -217,6 +259,46 @@ describe.skipIf(skip)("PlaceSearchActor (§2.3)", () => {
         );
         expect(hits.map((h) => h.name)).toEqual(["Copper Lantern"]);
         expect(at(hits, 0).categoryScore).toBe(0);
+      });
+    });
+
+    it("answers by name when the embedding never comes back (DSB-14)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedPlace(db, { name: "Copper Lantern", lng: -83, lat: 40 });
+        const input: PlaceSearchInput = { query: "copper lantern" };
+        const never: EmbedQuery = () => new Promise(() => {});
+        const started = Date.now();
+        const hits = await newActor(input, db, viewer, never, {
+          ...PLACE_SEARCH_BUDGET,
+          embedMs: 50,
+        }).all(userCtx(viewer), input);
+        expect(Date.now() - started).toBeLessThan(2000);
+        expect(hits.map((h) => h.name)).toEqual(["Copper Lantern"]);
+      });
+    });
+
+    it("answers empty, not an error or a hang, when the search outlasts its budget (DSB-14)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedPlace(db, { name: "Copper Lantern", lng: -83, lat: 40 });
+        const input: PlaceSearchInput = { query: "copper lantern" };
+        let slow = true;
+        const actor = newActor(
+          input,
+          timingOut(db, "search_places_hybrid", () => slow),
+          viewer,
+        );
+        const page = await actor.results(userCtx(viewer), input, {
+          first: 10,
+          after: null,
+        });
+        expect(page.entries).toEqual([]);
+        expect(page.totalCount).toBe(0);
+        // Not cached: the next turn asks again rather than replaying "none".
+        slow = false;
+        const again = await actor.all(userCtx(viewer), input);
+        expect(again.map((h) => h.name)).toEqual(["Copper Lantern"]);
       });
     });
 

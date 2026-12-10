@@ -94,6 +94,11 @@ export type CellarDto = {
    */
   readonly finishedCount: number;
   /**
+   * H5-181: bottles open and not finished — the same number as
+   * `CellarDashboardDto.openCount`, without the dashboard's check-in read.
+   */
+  readonly openCount: number;
+  /**
    * H5-186: where the cellar is, a `places.id`; the point is read from the
    * place. `null` when unset, and when the viewer may not see that place.
    */
