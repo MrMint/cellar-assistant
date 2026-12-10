@@ -153,7 +153,7 @@ export const INSIGHTS_REQUIRED_FIELDS: readonly string[] =
 
 const BAND_LABELS: Readonly<Record<number, string>> = {
   5: "Outstanding",
-  4: "Very Good",
+  4: "Very good",
   3: "Good",
   2: "Mediocre",
   1: "Bad",
