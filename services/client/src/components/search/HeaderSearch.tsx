@@ -54,7 +54,6 @@ export const HEADER_SEARCH_SCOPES: readonly {
   { label: "Cellars", scope: "cellars" },
 ];
 
-
 /*
  * The old query-string recents (`ca:recent-searches`). The popover now lists
  * what you opened from a search (Home-desktop search-pop, `search-recents.ts`),

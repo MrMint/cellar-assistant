@@ -2,7 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import { Link } from "@/components/app/Link";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
 import { pressFeedback } from "@/components/app/overlays/press";
+import { useNavigate } from "@/components/app/useNavigate";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
@@ -12,6 +19,12 @@ import {
   type SearchKind,
   scopeHref,
 } from "../universal-search";
+
+/** The search page's row in the keys dialog. */
+const LOOK_IN_KEYS: KeyGroup = {
+  title: "Search",
+  rows: [{ keys: "[ ]", does: "Previous, next Look in tab" }],
+};
 
 /**
  * The kind chips under the field (Shell-Home "Search results", HOM-40): All,
@@ -47,6 +60,24 @@ export function ScopeRail({
             counts.some((count) => count.section === section),
         )
       : SEARCH_SECTIONS;
+
+  // Home-desktop § Keys: [ and ] step through the tabs, from md up.
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const navigate = useNavigate();
+  const hrefs = [
+    query === "" ? "/search" : allResultsHref(query),
+    ...sections.map((section) => scopeHref(section, query)),
+  ];
+  const at = focus === null ? 0 : sections.indexOf(focus) + 1;
+  const step = (by: 1 | -1) => {
+    const href = hrefs[at + by];
+    if (!desktop || at < 0 || href === undefined) return false;
+    feedback("tick");
+    navigate.push(href);
+  };
+  useAppKey("[", () => step(-1));
+  useAppKey("]", () => step(1));
+  usePageKeys(desktop ? LOOK_IN_KEYS : null);
 
   const chip = (on: boolean) =>
     cn(

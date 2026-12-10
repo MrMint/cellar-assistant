@@ -70,6 +70,9 @@ export function SearchPageLayout({
         <div
           className={cn(
             "sticky top-0 z-20 -mx-4 border-rule border-b bg-background px-4 py-2",
+            // From md the header holds the field (J-41): the bar's box
+            // steps aside and only a token or a sheet still draws.
+            "md:contents",
             landing && "w-full max-w-150 self-center",
           )}
         >

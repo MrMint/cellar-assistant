@@ -105,10 +105,10 @@ const typeInto = (text: string) =>
   act(async () => {
     const input = field();
     assert.ok(input);
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      input,
-      text,
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 

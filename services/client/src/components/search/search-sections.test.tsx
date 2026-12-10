@@ -49,7 +49,7 @@ const brands: Model = {
 };
 
 describe("SearchSections", () => {
-  test("three rows on a phone, six from md, See all, and real totals", () => {
+  test("three rows a kind at every width (one column, DSA-30), See all, and real totals", () => {
     const html = renderToStaticMarkup(
       <SearchSections
         query="red"
@@ -62,12 +62,10 @@ describe("SearchSections", () => {
     assert.match(text, /Items\s*200\+/);
     assert.match(text, /Makers\s*2/);
     assert.match(text, /Item 2/);
-    // The fourth to sixth rows are there from md only; the seventh never.
-    assert.match(
-      html,
-      /<li class="[^"]*max-md:hidden[^"]*">(?:<div class="contents">)?<div data-search-row="Item3"/,
-    );
-    assert.doesNotMatch(text, /Item 6/);
+    // Three rows at every width: no fourth, and nothing hidden by width.
+    assert.match(text, /Item 2/);
+    assert.doesNotMatch(html, /data-search-row="Item3"/);
+    assert.doesNotMatch(html, /max-md:hidden/);
     assert.match(html, /href="\/search\?q=red&amp;in=items"/);
     // Two brands: nothing more to see.
     assert.doesNotMatch(html, /in=brands"[^>]*>See all/);
