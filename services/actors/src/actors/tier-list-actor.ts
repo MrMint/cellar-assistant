@@ -161,6 +161,7 @@ import type {
   RemovedTierListItem,
   SharedTierListDto,
   TierListActorInterface,
+  TierListAlsoOnDto,
   TierListDto,
   TierListEditDto,
   TierListEditHistoryDto,
@@ -1111,6 +1112,47 @@ export class TierListActor
       .filter((ref) => ref.type === type)
       .map((ref) => ref.id);
     return await addSuggestionsFor(this.db, scope, type, onList);
+  }
+
+  /**
+   * F-7: compare's "Also on" — each entry's place on the owner's other
+   * lists. Creator only (`[]` for anyone else who may see the list): it reads
+   * lists of theirs the viewer may not be shown.
+   */
+  async alsoOn(ctx: Ctx): Promise<readonly TierListAlsoOnDto[]> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    const owner = aggregate.tierList.createdById;
+    if (!isOwner(ctx, owner) || aggregate.items.length === 0) return [];
+    const entryKey = (alias: string) =>
+      sql.raw(
+        `coalesce(${alias}.place_id, ${alias}.wine_id, ${alias}.beer_id, ` +
+          `${alias}.spirit_id, ${alias}.coffee_id, ${alias}.sake_id, ${alias}.tea_id)`,
+      );
+    const { rows } = await this.db.execute<{
+      row_id: string;
+      list_id: string;
+      list_name: string;
+      band: number;
+    }>(sql`
+      select here.id::text as row_id, tl.id::text as list_id,
+             tl.name as list_name, other.band::int as band
+      from public.tier_list_items here
+      join public.tier_list_items other
+        on other.type = here.type
+       and ${entryKey("other")} = ${entryKey("here")}
+       and other.tier_list_id <> here.tier_list_id
+      join public.tier_lists tl on tl.id = other.tier_list_id
+      where here.tier_list_id = ${this.key}::uuid
+        and tl.created_by_id = ${owner}::uuid
+      order by here.id, tl.content_updated_at desc, tl.id
+    `);
+    return rows.map((row) => ({
+      tierListItemId: row.row_id,
+      listId: row.list_id,
+      listName: row.list_name,
+      band: Number(row.band),
+    }));
   }
 
   /**

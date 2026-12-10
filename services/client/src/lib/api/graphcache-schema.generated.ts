@@ -5463,6 +5463,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
         kind: "OBJECT",
         name: "MapPlaceRank",
         fields: [
+          { name: "addedAt", type: { kind: "SCALAR", name: "DateTime" } },
           {
             name: "band",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
@@ -13131,6 +13132,28 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "TierListAlsoOn",
+        fields: [
+          {
+            name: "band",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "listId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "listName",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "TierListConnection",
         fields: [
           {
@@ -13267,6 +13290,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
         kind: "OBJECT",
         name: "TierListItem",
         fields: [
+          {
+            name: "alsoOn",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "TierListAlsoOn" },
+                },
+              },
+            },
+          },
           {
             name: "band",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },

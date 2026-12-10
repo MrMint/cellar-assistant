@@ -381,6 +381,17 @@ export type TierListSuggestionSection =
   (typeof TIER_LIST_SUGGESTION_SECTIONS)[number];
 
 /** One row of Add entry's sections, with the facts that say why it is there. */
+/**
+ * F-7: one of the list owner's other tier lists holding an entry of this one
+ * (`tierListItemId`, a row id here), and the entry's band there.
+ */
+export type TierListAlsoOnDto = {
+  readonly tierListItemId: string;
+  readonly listId: string;
+  readonly listName: string;
+  readonly band: number;
+};
+
 export type TierListSuggestionDto = {
   readonly section: TierListSuggestionSection;
   readonly entry: TierListEntryRef;
@@ -542,6 +553,12 @@ export type TierListActorInterface = {
    */
   addSuggestions(ctx: Ctx): Promise<readonly TierListSuggestionDto[]>;
   /**
+   * F-7 (compare's "Also on"): for each entry on this list, the owner's other
+   * tier lists holding the same entry. Creator only: anyone else who may see
+   * the list gets `[]`, so nobody learns what else its owner ranks.
+   */
+  alsoOn(ctx: Ctx): Promise<readonly TierListAlsoOnDto[]>;
+  /**
    * X16's grounded "Try this next", for the viewer: at most `limit` (default
    * {@link TRY_NEXT_LIMIT}) entries of the list's type, each with the fact
    * that put it there ({@link TryNextReason}). Deterministic — no model call
@@ -649,6 +666,7 @@ export const TierListActorDescriptor: ActorDescriptor<TierListActorInterface> =
       addItem: { modelBacked: true },
       addItems: { modelBacked: true },
       addSuggestions: {},
+      alsoOn: {},
       tryNext: {},
       removeItem: { modelBacked: true },
       reorderBand: { modelBacked: true },
