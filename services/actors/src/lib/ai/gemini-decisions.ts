@@ -370,7 +370,9 @@ export const createGeminiDecider = (
         } catch (error) {
           if (status === 402) {
             // Refused before anything ran: not billed, so the reservation
-            // goes back (D17), and never retried here (L31).
+            // goes back (D17), and never retried here (L31). `postJson`
+            // already raised it through `billingRefused`, which logged the
+            // alert's line (FR-5); this only words it for the decider.
             throw scrub(
               noModelResponse(
                 new ConflictError(

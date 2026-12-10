@@ -388,19 +388,33 @@ export const aiRequestTimeoutMs = (env: Env = process.env): number =>
  * `GOOGLE_AI_API_KEY` is, **whatever `AI_PROVIDER` says** — production runs
  * the generative seams on Vertex and the decider on an AI Studio key (L1).
  * `null` when the key is unset or blank (compose passes an unset variable as
- * empty): no decider, which is not a failure (L5). There is no new variable.
+ * empty): no decider, which is not a failure (L5). Its timeout is its own,
+ * `AI_DECISION_TIMEOUT_MS` (FR-6), not `AI_REQUEST_TIMEOUT_MS`.
  */
 export type DeciderConfig = {
   readonly apiKey: string;
   readonly timeoutMs: number;
 };
 
+/**
+ * What `AI_DECISION_TIMEOUT_MS` is when nobody sets it (FR-6, CB-3). A
+ * decision is one short structured answer, not a generation, so it gets its
+ * own bound rather than the generative seams' 120 s: a decider that hangs
+ * should hand each seam its own failure rule (the duplicate check degrades to
+ * name closeness, L5) while the person is still looking at the camera.
+ */
+export const DEFAULT_AI_DECISION_TIMEOUT_MS = 15_000;
+
+/** The decider's per-request timeout: `AI_DECISION_TIMEOUT_MS`, default 15 s. */
+export const aiDecisionTimeoutMs = (env: Env = process.env): number =>
+  positiveInt(env, "AI_DECISION_TIMEOUT_MS", DEFAULT_AI_DECISION_TIMEOUT_MS);
+
 export const readDeciderConfig = (
   env: Env = process.env,
 ): DeciderConfig | null => {
   const apiKey = read(env, "GOOGLE_AI_API_KEY");
   if (apiKey === undefined) return null;
-  return { apiKey, timeoutMs: aiRequestTimeoutMs(env) };
+  return { apiKey, timeoutMs: aiDecisionTimeoutMs(env) };
 };
 
 /**
