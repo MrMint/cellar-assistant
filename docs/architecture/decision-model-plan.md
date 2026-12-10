@@ -1,7 +1,7 @@
 # Decision model plan
 
 This was the draft plan (2026-12-07) for moving the app's closed-set AI questions onto Google's
-`gemini-decision-1`. It was built by the "decisions" build, PR #<PR> (the lead adds the number),
+`gemini-decision-1`. It was built by the "decisions" build, PR #963,
 and the draft is replaced by this pointer (decisions plan L3).
 
 Where the build's facts live now:
