@@ -152,7 +152,13 @@ function Columns({
 
 /** The right column's slot, in the desktop board's order. */
 function Slot({ order, children }: { order: string; children: ReactNode }) {
-  return <div className={cn("contents", order)}>{children}</div>;
+  // `order` does nothing on a `display: contents` box, so from `md` the slot
+  // is a box of its own, in the right column's flex order.
+  return (
+    <div className={cn("contents md:flex md:flex-col md:gap-6", order)}>
+      {children}
+    </div>
+  );
 }
 
 /** The pane's column: its own padding, the pane's width. */
@@ -286,6 +292,21 @@ export function ItemPageView({
     );
 
   const checks = item.checks ?? [];
+  // The desktop header's "‹ <cellar>" (DSA-86): the bottle's cellar, else
+  // the one the page was opened from, else the one cellar your bottles of
+  // it are in.
+  const live = bottles.filter((bottle) => bottle.emptyAt === null);
+  const heldIn = Array.from(new Set(live.map((bottle) => bottle.cellarName)));
+  // The menu's add names that one cellar too ("Add another to <cellar>").
+  const soleCellarId =
+    new Set(live.map((bottle) => bottle.cellarId)).size === 1
+      ? (live[0]?.cellarId ?? null)
+      : null;
+  const headerCellar =
+    selected?.cellarName ??
+    addableCellars.find((cellar) => cellar.id === cellarId)?.name ??
+    (heldIn.length === 1 ? heldIn[0] : null) ??
+    null;
   // The board's "Ridge Vineyards ›" under the title, from `md`.
   const makerRow = pane ? null : makerLink(producer);
 
@@ -328,16 +349,12 @@ export function ItemPageView({
           pane={pane}
           parent={parent}
           bare={picture === null}
-          cellarName={
-            selected?.cellarName ??
-            addableCellars.find((cellar) => cellar.id === cellarId)?.name ??
-            undefined
-          }
+          cellarName={headerCellar ?? undefined}
           itemId={item.itemId}
           itemType={item.type}
           itemName={item.name}
           editHref={editHref}
-          cellarId={selected?.cellarId ?? cellarId}
+          cellarId={selected?.cellarId ?? cellarId ?? soleCellarId}
           addableCellars={addableCellars}
           held={held}
           selected={
