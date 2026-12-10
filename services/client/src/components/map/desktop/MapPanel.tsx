@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronLeft,
+  ErrorIcon,
   ICON_STROKE,
   Place as PlaceGlyph,
   Search,
@@ -352,6 +353,12 @@ export function MapPanel({
       return (
         <div role="alert" data-slot="map-list" className="px-4 pt-6">
           <EmptyState
+            // F-287: the board's alert glyph above the line.
+            illustration={
+              <span data-slot="map-error-glyph" className="contents">
+                <ErrorIcon aria-hidden strokeWidth={ICON_STROKE} />
+              </span>
+            }
             title="Couldn’t load places"
             action={
               <Button

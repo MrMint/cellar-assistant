@@ -253,6 +253,17 @@ describe("offline (F-188)", () => {
   });
 });
 
+describe("the error state (F-287)", () => {
+  test("a failed load draws the alert glyph above its line, as the board", async () => {
+    await mount(listOf({ failed: true }));
+    const alert = container.querySelector('[role="alert"]');
+    assert.match(alert?.textContent ?? "", /Couldn’t load places/);
+    const glyph = alert?.querySelector('[data-slot="map-error-glyph"] svg');
+    assert.ok(glyph, "an alert glyph");
+    assert.equal(glyph?.getAttribute("aria-hidden"), "true");
+  });
+});
+
 describe("the loading chip and the skeleton agree (F-245)", () => {
   test("while the opening holds the skeleton, the map's chip shows", async () => {
     const { MapLoadingChip } = await import("../core/MapStatusPill");
