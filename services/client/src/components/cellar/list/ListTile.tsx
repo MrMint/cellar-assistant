@@ -51,6 +51,11 @@ export type ListItemProps = {
    */
   picked?: boolean;
   /**
+   * Cellars-desktop `shelf` (DSA-75): from `md` every tile is one cell; the
+   * note's wide tile is the phone's.
+   */
+  flat?: boolean;
+  /**
    * Tick or untick the tile; `range` (Shift-click) ticks the run from the
    * last one ticked. While selecting, a click on the tile picks instead of
    * opening; Shift-click picks at any time.
@@ -150,6 +155,7 @@ export function ListTile({
   anchor = true,
   badge,
   picked,
+  flat = false,
   onPick,
 }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
@@ -190,7 +196,7 @@ export function ListTile({
         // `touch-none-select`: no iOS link callout or text selection over a
         // hold to peek (touch audit 12), as the row tile has.
         "touch-none-select relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
-        bottle.note !== null && "col-span-2",
+        bottle.note !== null && !flat && "col-span-2",
         picked === true
           ? "rounded-md outline-2 outline-ink outline-offset-2"
           : selectionClass(selected),
@@ -252,7 +258,7 @@ export function ListTile({
           />
         }
         wide={
-          bottle.note === null
+          bottle.note === null || flat
             ? undefined
             : {
                 note: `“${bottle.note}”`,

@@ -39,6 +39,7 @@ export function ListBody({
   onJump,
   picked = null,
   onPick,
+  flat = false,
 }: {
   sections: readonly ListSection[];
   view: ListView;
@@ -51,6 +52,8 @@ export function ListBody({
   /** DSA-81: the ticked tiles while selecting; null when not selecting. */
   picked?: ReadonlySet<string> | null;
   onPick?: (key: string, range: boolean) => void;
+  /** From `md`: one cell per tile, no wide note tiles (DSA-75). */
+  flat?: boolean;
 }) {
   return (
     <div
@@ -83,6 +86,7 @@ export function ListBody({
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
                   picked={picked === null ? undefined : picked.has(bottle.key)}
+                  flat={flat}
                   onPick={onPick}
                 />
               ))}

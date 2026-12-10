@@ -798,7 +798,7 @@ export function CellarList({
                           cells={counts.kinds}
                           value={filter}
                           onValueChange={setFilter}
-                          className="md:order-1 md:min-w-0"
+                          className="md:order-1 md:shrink-0"
                         />
                       )}
                     </div>
@@ -930,6 +930,7 @@ export function CellarList({
                     selectedKey={selected}
                     selectedBy="keyboard"
                     onJump={openJump}
+                    flat={desktop}
                     picked={picking}
                     onPick={canPick ? pick : undefined}
                   />
