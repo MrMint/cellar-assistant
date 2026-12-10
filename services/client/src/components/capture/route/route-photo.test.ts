@@ -124,4 +124,39 @@ describe("classifyFile and routePhoto never throw: a failure asks (L46)", () => 
     );
     assert.deepEqual(routed, { answer: { to: "ask" } });
   });
+
+  test("a menu or a recipe releases the label file and hands on none (F-18)", async () => {
+    for (const kind of ["MENU", "RECIPE"]) {
+      const released: string[] = [];
+      const routed = await routePhoto(
+        client,
+        answering(classified(kind)),
+        PHOTO,
+        async () => "file-2",
+        async (_client, fileId) => {
+          released.push(fileId);
+        },
+      );
+      assert.deepEqual(released, ["file-2"]);
+      assert.equal(routed.fileId, undefined);
+      assert.equal(routed.answer.to, kind === "MENU" ? "menu" : "recipe");
+    }
+  });
+
+  test("a label or an ask keeps its file: nothing is released", async () => {
+    for (const answer of [classified("LABEL", "WINE"), classified("OTHER")]) {
+      const released: string[] = [];
+      const routed = await routePhoto(
+        client,
+        answering(answer),
+        PHOTO,
+        async () => "file-3",
+        async (_client, fileId) => {
+          released.push(fileId);
+        },
+      );
+      assert.deepEqual(released, []);
+      assert.equal(routed.fileId, "file-3");
+    }
+  });
 });

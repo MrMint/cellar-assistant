@@ -19,8 +19,11 @@ import {
   CATALOG_CANDIDATES_KEY,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
+  DUPLICATE_CHECKED_KEY,
   draftImageBatchActorId,
+  duplicateCheckedOf,
   ForbiddenError,
+  isSureMatch,
   NotFoundError,
   onboardingCandidatesOf,
   systemCtx,
@@ -2885,6 +2888,8 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
         { item: { type: "BEER", id: blond }, confidence: 0.1 },
       ]);
       expect(toFinishReasonOf(dto, false)).toBe("WHICH_ONE");
+      // FR-2: the confidences are the decider's, and the row says so.
+      expect(duplicateCheckedOf(dto.defaults)).toBe(true);
       // One call: the photo at medium, the read as text, a choice over the
       // three ids and NONE.
       expect(fake.requests).toHaveLength(1);
@@ -2920,6 +2925,7 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
       );
       expect(JSON.parse(dto.defaults ?? "{}")).toMatchObject({
         [CATALOG_CANDIDATES_KEY]: [],
+        [DUPLICATE_CHECKED_KEY]: true,
       });
       expect(toFinishReasonOf(dto, false)).toBeNull();
     });
@@ -2943,7 +2949,11 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
       ]);
       // Still an open read: nothing was filed, nothing matched.
       expect(dto.status).toBe("COMPLETED");
-      expect(toFinishReasonOf(dto, false)).toBeNull();
+      expect(duplicateCheckedOf(dto.defaults)).toBe(true);
+      expect(isSureMatch(dto.defaults)).toBe(true);
+      // FR-3 (F-1): "Is this it?" lists in To finish, so leaving the camera
+      // does not lose the bottle.
+      expect(toFinishReasonOf(dto, false)).toBe("WHICH_ONE");
     });
   });
 
@@ -2968,6 +2978,8 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
         expect(candidate.confidence).toBeGreaterThan(0);
       }
       expect(dto.status).toBe("COMPLETED");
+      // FR-2: and the row says the check did not run on this read.
+      expect(duplicateCheckedOf(dto.defaults)).toBe(false);
     });
   });
 
@@ -2996,6 +3008,7 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
       ).toEqual([tripel, blond, dubbel].sort());
       expect(logged).toHaveLength(1);
       expect(String(logged[0]?.[0])).toContain("duplicate_decision failed");
+      expect(duplicateCheckedOf(dto.defaults)).toBe(false);
     });
   });
 
@@ -3007,6 +3020,7 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
       const dto = await actor.start(userCtx(owner, "r"), { itemType: "BEER" });
       expect(fake.requests).toHaveLength(0);
       expect(onboardingCandidatesOf(dto.defaults)).toHaveLength(3);
+      expect(duplicateCheckedOf(dto.defaults)).toBe(false);
     });
   });
 });

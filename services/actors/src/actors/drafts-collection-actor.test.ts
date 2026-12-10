@@ -244,7 +244,8 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
         rawDefaults: JSON.stringify({ labelItemType: "WINE" }),
         secondsAgo: 6,
       });
-      // One match is the sure path, not a question; an open read never lists.
+      // One match by name closeness alone (the duplicate check never ran) is
+      // no "Is this it?" (FR-2): an open read that never lists.
       await seedOnboarding(db, {
         userId: viewer,
         status: "COMPLETED",
@@ -255,6 +256,33 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
           ],
         },
       });
+      // FR-3 (F-1): one the duplicate check is sure of is "Is this it?", and
+      // lists as WHICH_ONE so the bottle is not lost when the camera closes.
+      const isThisIt = await seedOnboarding(db, {
+        userId: viewer,
+        status: "COMPLETED",
+        defaults: {
+          ...read,
+          duplicateChecked: true,
+          catalogCandidates: [
+            { type: "WINE", id: randomUUID(), confidence: 0.92 },
+          ],
+        },
+        rawDefaults: JSON.stringify({ labelItemType: "WINE" }),
+        secondsAgo: 5,
+      });
+      // ... but not one it checked and is unsure of, nor a malformed one.
+      for (const confidence of [0.85, "0.95"]) {
+        await seedOnboarding(db, {
+          userId: viewer,
+          status: "COMPLETED",
+          defaults: {
+            ...read,
+            duplicateChecked: true,
+            catalogCandidates: [{ type: "WINE", id: randomUUID(), confidence }],
+          },
+        });
+      }
       // "None of these" (`[]`) leaves the draft to the other reasons.
       const answeredNone = await seedOnboarding(db, {
         userId: viewer,
@@ -286,6 +314,7 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       const rows = await actor.toFinish(ctx, {});
       expect(rows.map((row) => [row.id, row.reason])).toEqual([
         [answeredNone, "UNFINISHED"],
+        [isThisIt, "WHICH_ONE"],
         [whichRead, "WHICH_ONE"],
         [whichDraft, "WHICH_ONE"],
         [failedPhoto, "FAILED_PHOTO"],

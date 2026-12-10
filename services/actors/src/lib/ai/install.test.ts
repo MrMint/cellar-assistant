@@ -51,7 +51,7 @@ import { recipePhotoExtractor } from "../recipe-photo-ai.ts";
 import { embeddingModel, setEmbeddingModel } from "../vectors.ts";
 import type { ModelBudget } from "./budget.ts";
 import { aiCapabilities, setAiCapabilities } from "./capabilities.ts";
-import { readAIProviderConfig } from "./config.ts";
+import { readAIProviderConfig, readDeciderConfig } from "./config.ts";
 import type { Decider } from "./decider-types.ts";
 import type { ImageLoader } from "./images.ts";
 import { embeddingModelIdentity, installAI } from "./install.ts";
@@ -825,7 +825,24 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
       // flavourbe ships it (L38): the decider alone is enough.
       flavourProfiles: true,
       duplicateCheck: true, // dupbe ships it (L38, L47)
+      // FR-7 (CB-10): Suggest details answers from the decider alone, so it
+      // is offered; it would not throw AI_UNCONFIGURED.
+      detailSuggestions: true,
     });
+  });
+
+  it("FR-6: the decider has its own timeout, AI_DECISION_TIMEOUT_MS, 15 s by default", () => {
+    expect(readDeciderConfig({ GOOGLE_AI_API_KEY: "k" })).toEqual({
+      apiKey: "k",
+      timeoutMs: 15_000,
+    });
+    expect(
+      readDeciderConfig({
+        GOOGLE_AI_API_KEY: "k",
+        AI_REQUEST_TIMEOUT_MS: "120000",
+        AI_DECISION_TIMEOUT_MS: "9000",
+      })?.timeoutMs,
+    ).toBe(9_000);
   });
 
   it("AI_PROVIDER unset with the key set: a builder that needs no generative provider installs", async () => {

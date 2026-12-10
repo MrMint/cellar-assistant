@@ -36,6 +36,8 @@ export {
   CameraOff,
   ChartNoAxesColumn as Leaderboard,
   Check,
+  /** A recipe, as a kind of photo (Capture-Scan): never Sake's cup. */
+  ChefHat as RecipeKind,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -99,6 +101,8 @@ export {
   RotateCw as Redo,
   ScanBarcode as Barcode,
   ScanLine as Scan,
+  /** A menu, as a kind of photo (Capture-Scan): a page of lines. */
+  ScrollText as MenuKind,
   Search,
   SearchX as NoResults,
   Send,

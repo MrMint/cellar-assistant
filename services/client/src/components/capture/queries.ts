@@ -288,3 +288,22 @@ export const ClassifyCapturePhotoMutation = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/**
+ * F-18: the router's label file for a photo it sent to Menu or Recipe, which
+ * upload their own. Uploader only; the row goes, the object best-effort.
+ */
+export const ReleaseRoutedFileMutation = graphql(
+  `
+  mutation ReleaseRoutedFile($fileId: ID!) {
+    deleteFile(fileId: $fileId) {
+      __typename
+      ... on DeletedFile {
+        id
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

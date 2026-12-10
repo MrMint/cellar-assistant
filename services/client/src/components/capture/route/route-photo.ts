@@ -12,6 +12,7 @@ import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { uploadFile } from "@/lib/api/files";
 import { dataUrlToFile } from "@/lib/items/data-url";
+import { ReleaseRoutedFileMutation } from "../queries";
 
 export type RouteAnswer =
   /** A label: read it, in the kind the photo shows when the router named one. */
@@ -75,16 +76,34 @@ export const classifyFile = async (
 
 export type Routed = { answer: RouteAnswer; fileId?: string };
 
+/** Drop a file the camera will not read. Never throws. */
+export type Release = (client: Client, fileId: string) => Promise<void>;
+
+export const releaseFile: Release = async (client, fileId) => {
+  try {
+    // urql's result source is thenable: no `.toPromise()` in components.
+    await client.mutation(ReleaseRoutedFileMutation, { fileId });
+  } catch {
+    // Best-effort: an unreleased file is inert (the row is the truth).
+  }
+};
+
 /**
  * Upload the photo as a label file (the label read takes the same file, so
  * a label is uploaded once), then ask the router. Never throws: an upload
  * that failed asks too, with no file.
+ *
+ * F-18: a photo the router moves to Menu or Recipe is not read as a label.
+ * Those flows upload the photo they are handed under their own kind
+ * (`menu-scan`, `recipe-photo`), so the label file is released here, not
+ * left orphaned, and no `fileId` is handed on for them.
  */
 export const routePhoto = async (
   client: Client,
   classify: Classify,
   photo: string,
   upload: typeof uploadFile = uploadFile,
+  release: Release = releaseFile,
 ): Promise<Routed> => {
   const file = dataUrlToFile(photo, "front-label.jpg");
   if (file === null) return { answer: { to: "ask" } };
@@ -94,5 +113,10 @@ export const routePhoto = async (
   } catch {
     return { answer: { to: "ask" } };
   }
-  return { answer: await classifyFile(classify, fileId), fileId };
+  const answer = await classifyFile(classify, fileId);
+  if (answer.to === "menu" || answer.to === "recipe") {
+    void release(client, fileId);
+    return { answer };
+  }
+  return { answer, fileId };
 };

@@ -9,7 +9,7 @@ import {
   ConflictError,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DecisionRequest } from "./decider-types.ts";
 import {
   createGeminiDecider,
@@ -373,6 +373,27 @@ describe("failures", () => {
     expect(isNoModelResponse(error)).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sleeps).toEqual([]);
+  });
+
+  it("a 402 logs the billing alert's line once, with no key or account (FR-5)", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { fetch } = transport({
+        status: 402,
+        body: `account acct-12345 for ${KEY}`,
+      });
+      await decider(fetch)
+        .decide(REQUEST)
+        .catch(() => undefined);
+      const billing = logged.mock.calls
+        .map((args) => String(args[0]))
+        .filter((line) => line.startsWith("[ai.billing_refused]"));
+      expect(billing).toEqual([
+        '[ai.billing_refused] google-ai decisions refused for billing (402) {"ai.provider":"google-ai","ai.what":"decisions"}',
+      ]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it.each([429, 500, 503, 408])("retries %i, then answers", async (status) => {

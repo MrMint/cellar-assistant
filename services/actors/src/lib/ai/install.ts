@@ -398,18 +398,26 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
     // L18: with no generative provider, a moved seam whose builder needs none
     // still installs its decision-backed implementation; the rest stay
     // unconfigured.
+    const decisionOnly = new Set<GenerativeSeam>();
     if (deciderFor !== null) {
       for (const seam of GENERATIVE_SEAMS) {
-        DECISION_IMPLS[seam]?.tryInstall({
+        const installed = DECISION_IMPLS[seam]?.tryInstall({
           decider: deciderFor,
           generative: null,
           loadImages: options.loadImages ?? daprImageLoader,
         });
+        if (installed === true) decisionOnly.add(seam);
       }
     }
+    // FR-7 (CB-10): a capability says what works. A seam the decider alone
+    // backs answers rather than throwing AI_UNCONFIGURED, so its feature is
+    // offered: Suggest details (`item_suggestions`). Flavour tags
+    // (`flavour_tags`) install the same way and have no capability of their
+    // own to set; the client offers them without one.
     setAiCapabilities({
       ...NO_AI_CAPABILITIES,
       ...decisionCapabilities(deciderFor !== null),
+      detailSuggestions: decisionOnly.has("item_suggestions"),
     });
     const reason =
       "AI_PROVIDER is unset, so no AI provider is wired. Semantic search, " +
