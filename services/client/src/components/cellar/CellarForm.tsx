@@ -280,9 +280,7 @@ export const CellarForm = ({
           {head !== undefined && (
             <div className="flex min-w-0 items-baseline gap-3 pt-2">
               {/* The dialog's own (sr-only) title is the heading; this is its face. */}
-              <p className={CELLAR_FORM_TITLE}>
-                {head.title}
-              </p>
+              <p className={CELLAR_FORM_TITLE}>{head.title}</p>
               {head.count !== undefined && (
                 <p className="t-cap m-0 shrink-0 text-ink-2 tabular-nums">
                   {head.count}

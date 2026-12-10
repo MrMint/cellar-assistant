@@ -329,7 +329,10 @@ describe("desktop cellar keys (MC-sel)", () => {
     const { usePageKeyGroups } = await import(
       "@/components/app/overlays/app-keys"
     );
-    let groups: readonly { title: string; rows: readonly { keys: string; does: string }[] }[] = [];
+    let groups: readonly {
+      title: string;
+      rows: readonly { keys: string; does: string }[];
+    }[] = [];
     function Probe() {
       groups = usePageKeyGroups();
       return null;

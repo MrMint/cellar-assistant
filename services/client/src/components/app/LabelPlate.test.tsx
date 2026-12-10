@@ -57,7 +57,8 @@ describe("LabelPlate (kit no-photo plate)", () => {
     const html = renderToStaticMarkup(<LabelPlate type="WINE" plate={full} />);
     const classes = openTag(html, 'data-slot="label-plate-paper"');
     const width = Number(/(?:\s|")w-\[(\d+)%\]/.exec(classes)?.[1] ?? 0);
-    const side = Number(/(?:\s|")px-(\d+(?:\.\d+)?)\b/.exec(classes)?.[1] ?? 99) * 4;
+    const side =
+      Number(/(?:\s|")px-(\d+(?:\.\d+)?)\b/.exec(classes)?.[1] ?? 99) * 4;
     const column = (80 * width) / 100 - 2 * side;
     assert.ok(column >= 48, `text column at an 80 px plate is ${column} px`);
     assert.match(classes, /@min-\[160px\]:w-\[52%\]/);

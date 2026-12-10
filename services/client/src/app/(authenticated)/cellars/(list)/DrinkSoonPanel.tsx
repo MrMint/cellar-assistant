@@ -77,9 +77,7 @@ export function DrinkSoonRows({
             <Thumb row={row} />
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               {/* F-79: the kit's row title, t-body (16/22) at every width. */}
-              <span className="t-body line-clamp-2">
-                {row.title}
-              </span>
+              <span className="t-body line-clamp-2">{row.title}</span>
               <span className="t-cap tabular truncate text-ink-2">
                 {row.meta}
               </span>
