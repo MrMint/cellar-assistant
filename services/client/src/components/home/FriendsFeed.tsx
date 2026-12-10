@@ -40,6 +40,7 @@ import { RankChip } from "@/components/app/parts/Rank";
 import { Stars } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens } from "@/components/app/TypeChip";
+import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { InviteSheet } from "@/components/share/InviteFriendsCard";
 import { LoadError, LoadErrorRow } from "@/components/shell/ShellMessage";
@@ -284,7 +285,7 @@ export function FriendsFeed({
   const rows = useRows(feed.rows, viewerId, now);
   const resetting = feed.status === "resetting";
   const desktop = useDesktop();
-  const router = useRouter();
+  const navigate = useNavigate();
   const shown = useMemo(
     () => rows.slice(0, desktop ? HOME_FEED_ROWS_DESKTOP : HOME_FEED_ROWS),
     [rows, desktop],
@@ -293,7 +294,7 @@ export function FriendsFeed({
   // Enter and O go to the row's page (Home has no pane: a day's check-ins
   // go to Activity with that day open).
   const go = (row: FeedRow) => {
-    if (row.href !== "") router.push(row.href);
+    if (row.href !== "") navigate.push(row.href);
   };
   const closePane = useRef(() => {});
   const selection = useListSelection({
@@ -310,7 +311,7 @@ export function FriendsFeed({
   const list = useRef<HTMLDivElement>(null);
   useAppKey("a", () => {
     if (!desktop) return false;
-    router.push("/activity");
+    navigate.push("/activity");
   });
   useAppKey("b", () => {
     if (!desktop) return false;
@@ -496,9 +497,9 @@ export function ActivityFeed({
   // check-ins, or the one thing), a second Enter or O its page; a click on a
   // grouped row opens the pane, on any other row its page.
   const desktop = useDesktop();
-  const router = useRouter();
+  const navigate = useNavigate();
   const go = (row: FeedRow) => {
-    if (row.href !== "") router.push(row.href);
+    if (row.href !== "") navigate.push(row.href);
   };
   const selection = useListSelection({
     items: rows,
