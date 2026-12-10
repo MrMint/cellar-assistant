@@ -174,6 +174,7 @@ export const readDefaults = async (
 };
 
 type Candidates = {
+  readonly duplicateChecked?: boolean;
   readonly candidates?: {
     readonly edges: readonly {
       readonly node: {
@@ -192,10 +193,14 @@ const yearOf = (vintage: unknown): { year?: string } => {
 /** The read's look-alikes: how many, and the first (`Which one?`, N14). */
 const candidatesOf = (
   data: Candidates,
-): Pick<DefaultValuesResult, "candidateCount" | "topCandidate"> => {
+): Pick<
+  DefaultValuesResult,
+  "candidateCount" | "topCandidate" | "duplicateChecked"
+> => {
   const top = data.candidates?.edges[0]?.node;
   return {
     candidateCount: data.candidates?.edges.length ?? 0,
+    duplicateChecked: data.duplicateChecked === true,
     ...(top === undefined
       ? {}
       : {

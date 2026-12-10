@@ -239,6 +239,7 @@ describe("fetchDefaults when the label is another kind (decisions I)", () => {
   test("a filled read in the detected kind keeps its look-alikes (F-12)", async () => {
     const { client } = stub({
       ...session({ name: "Hop Valley IPA", beer: { style: "IPA" } }),
+      duplicateChecked: true,
       candidates: {
         edges: [
           { node: { confidence: 0.95, item: { name: "Hop Valley IPA" } } },
@@ -249,9 +250,40 @@ describe("fetchDefaults when the label is another kind (decisions I)", () => {
     const result = await run(client);
     assert.equal(result.itemType, "BEER");
     assert.equal(result.candidateCount, 2);
+    assert.equal(result.duplicateChecked, true, "FR-2: the server's flag");
     assert.deepEqual(result.topCandidate, {
       name: "Hop Valley IPA",
       confidence: 0.95,
     });
+  });
+});
+
+describe("fetchDefaults reads the duplicate check's flag (F-9, FR-2)", () => {
+  test("absent (an older API, or no check): false", async () => {
+    const { client } = stub({
+      __typename: "ItemOnboarding",
+      id: "00000000-0000-4000-8000-000000000001",
+      itemType: "WINE",
+      status: "NEEDS_DETAILS",
+      defaults: { name: "Château Palmer" },
+      confidence: 0.95,
+      barcode: null,
+      barcodeType: null,
+      frontLabelImageId: "00000000-0000-4000-8000-000000000002",
+      backLabelImageId: null,
+      aiModel: null,
+      userId: "u1",
+      createdAt: "2026-12-02T00:00:00Z",
+      updatedAt: "2026-12-02T00:00:00Z",
+      cellarId: null,
+      draftFields: null,
+      detectedItemType: "WINE",
+      candidates: {
+        edges: [{ node: { confidence: 0.95, item: { name: "Palmer" } } }],
+      },
+    });
+    const result = await run(client);
+    assert.equal(result.duplicateChecked, false);
+    assert.equal(result.candidateCount, 1);
   });
 });

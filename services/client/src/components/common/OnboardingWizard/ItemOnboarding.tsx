@@ -871,7 +871,6 @@ const ItemOnboardingRun = ({
       itemType: type,
       draft: { resumeHref },
       resumeId,
-      duplicateCheck: capabilities?.duplicateCheck === true,
       resumePhoto:
         resumeId === undefined
           ? undefined

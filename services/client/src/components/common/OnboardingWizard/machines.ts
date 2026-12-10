@@ -131,8 +131,9 @@ export const NEAR_MATCH_FLOOR = 0.9;
 /**
  * Decisions G, N14: one look-alike, likely the same item, that the catalogue
  * lookup did not file as an exact match (an exact sure match lands, RA-2).
- * Only with the duplicate check on: before it, `confidence` is how close the
- * name was, not how likely it is the same item.
+ * Only when the server says the duplicate check answered for this read
+ * (FR-2, `ItemOnboarding.duplicateChecked`): otherwise `confidence` is how
+ * close the name was, not how likely it is the same item.
  *
  * F-8 (FR-1, N46 3): the same name at another vintage always asks — never a
  * silent +1 (the catalogue lookup drops other vintages) and never a plain
@@ -140,12 +141,12 @@ export const NEAR_MATCH_FLOOR = 0.9;
  * year read, not a score, so it asks with or without the check.
  */
 export const isNearMatch = ({
-  duplicateCheck,
+  duplicateChecked,
   candidateCount,
   topCandidate,
   defaults,
 }: {
-  duplicateCheck: boolean;
+  duplicateChecked: boolean;
   candidateCount: number;
   topCandidate?: TopCandidate;
   defaults?: { values: { name: string; attributes?: Record<string, unknown> } };
@@ -156,7 +157,7 @@ export const isNearMatch = ({
     const year = readYear(defaults?.values.attributes?.vintage);
     return year !== undefined && year !== topCandidate.year;
   }
-  return duplicateCheck && topCandidate.confidence >= NEAR_MATCH_FLOOR;
+  return duplicateChecked && topCandidate.confidence >= NEAR_MATCH_FLOOR;
 };
 
 const sameName = (a: string, b: string): boolean =>
@@ -185,8 +186,6 @@ export const OnboardingMachine = createMachine(
         retryFileId?: string;
         /** "Snap another": start over in place. Default: `addAnotherHref`. */
         onRestart?: () => void;
-        /** `aiCapabilities.duplicateCheck`: a near match asks `Is this it?`. */
-        duplicateCheck?: boolean;
       };
       context: {
         urqlClient: Client;
@@ -265,7 +264,8 @@ export const OnboardingMachine = createMachine(
         unknownKind: boolean;
         /** Decisions G: the first look-alike and how likely it is the same. */
         topCandidate?: TopCandidate;
-        duplicateCheck: boolean;
+        /** FR-2: the server says the duplicate check answered for this read. */
+        duplicateChecked: boolean;
       };
       events:
         | {
@@ -373,7 +373,7 @@ export const OnboardingMachine = createMachine(
       onRestart: input.onRestart,
       candidateCount: 0,
       unknownKind: false,
-      duplicateCheck: input.duplicateCheck === true,
+      duplicateChecked: false,
     }),
     on: {
       // The photo search runs beside the read and lands whenever it lands
@@ -572,6 +572,8 @@ export const OnboardingMachine = createMachine(
                 candidateCount: ({ event }) => event.output.candidateCount ?? 0,
                 unknownKind: ({ event }) => event.output.unknownKind === true,
                 topCandidate: ({ event }) => event.output.topCandidate,
+                duplicateChecked: ({ event }) =>
+                  event.output.duplicateChecked === true,
                 itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>

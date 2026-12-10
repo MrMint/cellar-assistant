@@ -59,7 +59,7 @@ const run = ({
   candidateCount = undefined as number | undefined,
   unknownKind = undefined as boolean | undefined,
   topCandidate = undefined as TopCandidate | undefined,
-  duplicateCheck = undefined as boolean | undefined,
+  duplicateChecked = undefined as boolean | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -111,6 +111,7 @@ const run = ({
             ...(candidateCount === undefined ? {} : { candidateCount }),
             ...(unknownKind === undefined ? {} : { unknownKind }),
             ...(topCandidate === undefined ? {} : { topCandidate }),
+            ...(duplicateChecked === undefined ? {} : { duplicateChecked }),
           };
         },
       ),
@@ -150,7 +151,6 @@ const run = ({
       resumeId,
       resumePhoto,
       onRestart,
-      duplicateCheck,
     },
   });
   actor.start();
@@ -251,7 +251,7 @@ describe("same name, other vintage (F-8, FR-1, N46 3)", () => {
     const { actor } = run({
       candidateCount: 1,
       topCandidate: other,
-      duplicateCheck: true,
+      duplicateChecked: true,
     });
     assert.equal(String((await nearMatched(actor)).value), "nearMatch");
   });
@@ -263,6 +263,36 @@ describe("same name, other vintage (F-8, FR-1, N46 3)", () => {
       match: exact,
     });
     assert.equal(String((await nearMatched(actor)).value), "quickReview");
+  });
+});
+
+describe("Is this it? only on the check's word (F-9, FR-2)", () => {
+  const lookAlike = { name: "Château Palmer", confidence: 0.95 };
+  const outcome = async (duplicateChecked?: boolean) => {
+    const { actor } = run({
+      candidateCount: 1,
+      topCandidate: lookAlike,
+      ...(duplicateChecked === undefined ? {} : { duplicateChecked }),
+    });
+    return String(
+      (
+        await waitFor(
+          actor,
+          (s) =>
+            ["nearMatch", "quickReview"].includes(String(s.value)) ||
+            s.matches("form"),
+        )
+      ).value,
+    );
+  };
+
+  test("the check answered this read: a p 0.95 look-alike asks", async () => {
+    assert.equal(await outcome(true), "nearMatch");
+  });
+
+  test("the check did not run (degrade, no photo): 0.95 is closeness, no ask", async () => {
+    assert.notEqual(await outcome(false), "nearMatch");
+    assert.notEqual(await outcome(), "nearMatch");
   });
 });
 

@@ -15,13 +15,13 @@ import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { useAiCapabilities } from "@/lib/ai/capabilities";
 import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
 import { AskHead, whichOneSub } from "./AskHead";
+import { useDuplicateChecked } from "./checked";
 import {
   type AddBottle,
   answerNone,
@@ -93,7 +93,8 @@ export function WhichOneSheet({
   onAnswered,
 }: WhichOneSheetProps) {
   const navigate = useNavigate();
-  const ranked = useAiCapabilities()?.duplicateCheck === true;
+  // F-9 (FR-2): the words only when the check answered for this read.
+  const ranked = useDuplicateChecked(onboardingId, open);
   const [{ data, fetching, error }, refetch] = useQuery({
     query: WhichOneQuery,
     variables: { onboardingId },
@@ -265,7 +266,7 @@ export function WhichOneSheet({
             {rows.map((row, index) => {
               const verb = row.inCellar ? "Add one more" : "Add";
               // Decisions G: one word on the first row, from the duplicate
-              // check's order (none before it ships: closeness is no claim).
+              // check's order (none when it did not run: closeness is no claim).
               const word =
                 index === 0 && ranked ? candidateWord(row.confidence) : null;
               return (

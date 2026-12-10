@@ -8,7 +8,7 @@ import { isNearMatch } from "./machines";
 const read = { values: { name: "Los Arcos Tequila" } };
 const near = { name: "Los Arcos Reposado", confidence: 0.93 };
 const base = {
-  duplicateCheck: true,
+  duplicateChecked: true,
   candidateCount: 1,
   topCandidate: near,
   defaults: read,
@@ -41,7 +41,7 @@ describe("isNearMatch", () => {
   });
 
   test("without the duplicate check nothing asks (today's flow)", () => {
-    assert.equal(isNearMatch({ ...base, duplicateCheck: false }), false);
+    assert.equal(isNearMatch({ ...base, duplicateChecked: false }), false);
   });
 
   test("no candidate, no ask", () => {
@@ -61,11 +61,11 @@ describe("isNearMatch", () => {
       confidence: 0.95,
       year: "2006",
     };
-    for (const duplicateCheck of [true, false]) {
+    for (const duplicateChecked of [true, false]) {
       assert.equal(
         isNearMatch({
           ...base,
-          duplicateCheck,
+          duplicateChecked,
           topCandidate: known,
           defaults: vintaged,
         }),

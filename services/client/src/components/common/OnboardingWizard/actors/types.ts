@@ -152,6 +152,11 @@ export interface DefaultValuesResult {
    * match, the camera asks `Is this it?`.
    */
   topCandidate?: TopCandidate;
+  /**
+   * FR-2 (CC-4): the duplicate check answered for this read, so
+   * `topCandidate.confidence` is its probability of being the same item.
+   */
+  duplicateChecked?: boolean;
 }
 
 export type UploadItemImageInput = {

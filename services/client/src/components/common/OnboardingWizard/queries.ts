@@ -199,6 +199,7 @@ export const OnboardingStartMutation = graphql(
         cellarId
         draftFields
         detectedItemType
+        duplicateChecked
         candidates(first: 4) {
           edges {
             node {
