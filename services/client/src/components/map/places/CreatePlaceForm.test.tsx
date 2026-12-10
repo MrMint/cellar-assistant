@@ -89,16 +89,26 @@ describe("the desktop add dialog's frame (F-184, Map-desktop add/add-busy)", () 
     }
   });
 
-  test("with an address from the pin, desktop shows the block with details closed", async () => {
+  test("F-282: with an address from the pin, the block stays folded until Add here (the board's one line)", async () => {
     const { addressBlockClass } = await import("./CreatePlaceForm");
-    assert.equal(addressBlockClass({ detailsOpen: true, known: false }), "");
-    assert.match(
-      addressBlockClass({ detailsOpen: false, known: false }),
-      /^hidden$/,
+    assert.equal(
+      addressBlockClass({ detailsOpen: true, known: false, busy: false }),
+      "",
     );
     assert.match(
-      addressBlockClass({ detailsOpen: false, known: true }),
+      addressBlockClass({ detailsOpen: false, known: false, busy: true }),
+      /^hidden$/,
+    );
+    // Map-desktop `add`: one address line with More details, no fields.
+    assert.match(
+      addressBlockClass({ detailsOpen: false, known: true, busy: false }),
+      /^hidden$/,
+    );
+    // F-184 / Map-desktop `add-busy`: adding, from md the fields show.
+    assert.match(
+      addressBlockClass({ detailsOpen: false, known: true, busy: true }),
       /hidden md:flex/,
     );
   });
+
 });
