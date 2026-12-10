@@ -277,7 +277,7 @@ export function WhichOneSheet({
                   <button
                     type="button"
                     aria-busy={busy === row.item.id || undefined}
-                    aria-label={`${verb}: ${row.item.name}${word === null ? "" : `, ${word.toLowerCase()}`}`}
+                    aria-label={`${verb}, ${row.item.name}${word === null ? "" : `, ${word.toLowerCase()}`}`}
                     onClick={() => void choose(row.item)}
                     className="flex min-h-14 w-full items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
                   >

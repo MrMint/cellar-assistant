@@ -6,7 +6,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Client } from "urql";
-import { classifyFile, routeOf, routePhoto } from "./route-photo";
+import {
+  type Classify,
+  classifyFile,
+  routeOf,
+  routePhoto,
+} from "./route-photo";
 
 const classified = (kind: string | null, itemType: string | null = null) => ({
   __typename: "CapturePhotoClassification",
@@ -16,12 +21,12 @@ const classified = (kind: string | null, itemType: string | null = null) => ({
   itemTypeConfidence: 0.95,
 });
 
-const answering = (answer: unknown) =>
-  ({
-    mutation: () => ({
-      toPromise: async () => ({ data: { classifyCapturePhoto: answer } }),
-    }),
-  }) as unknown as Client;
+const answering =
+  (answer: unknown): Classify =>
+  async () => ({
+    data: { classifyCapturePhoto: answer as never },
+  });
+const client = {} as Client;
 
 // A 1×1 PNG, enough for `dataUrlToFile`.
 const PHOTO =
@@ -74,29 +79,26 @@ describe("routeOf: where a photo goes", () => {
 
 describe("classifyFile and routePhoto never throw: a failure asks (L46)", () => {
   test("a transport failure asks", async () => {
-    const client = {
-      mutation: () => ({
-        toPromise: async () => {
-          throw new Error("offline");
-        },
-      }),
-    } as unknown as Client;
-    assert.deepEqual(await classifyFile(client, "f1"), { to: "ask" });
+    const offline: Classify = async () => {
+      throw new Error("offline");
+    };
+    assert.deepEqual(await classifyFile(offline, "f1"), { to: "ask" });
   });
 
   test("routing off (AI_UNCONFIGURED) asks", async () => {
-    const client = answering({
+    const classify = answering({
       __typename: "ConflictError",
       code: "CONFLICT",
       reason: "AI_UNCONFIGURED",
       message: "routing is off",
     });
-    assert.deepEqual(await classifyFile(client, "f1"), { to: "ask" });
+    assert.deepEqual(await classifyFile(classify, "f1"), { to: "ask" });
   });
 
   test("the photo is uploaded once, as a label file, and that file is kept", async () => {
     const kinds: string[] = [];
     const routed = await routePhoto(
+      client,
       answering(classified("LABEL", "WINE")),
       PHOTO,
       async (_client, _file, kind) => {
@@ -113,6 +115,7 @@ describe("classifyFile and routePhoto never throw: a failure asks (L46)", () => 
 
   test("an upload that failed asks, with no file", async () => {
     const routed = await routePhoto(
+      client,
       answering(classified("MENU")),
       PHOTO,
       async () => {

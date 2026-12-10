@@ -12,7 +12,6 @@ import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { uploadFile } from "@/lib/api/files";
 import { dataUrlToFile } from "@/lib/items/data-url";
-import { ClassifyCapturePhotoMutation } from "../queries";
 
 export type RouteAnswer =
   /** A label: read it, in the kind the photo shows when the router named one. */
@@ -56,15 +55,18 @@ export const routeOf = (answer: Classified | null | undefined): RouteAnswer => {
   }
 };
 
+/** The `useMutation(ClassifyCapturePhotoMutation)` executor. */
+export type Classify = (variables: { fileId: string }) => Promise<{
+  data?: { classifyCapturePhoto?: Classified | null } | null;
+}>;
+
 /** Ask the router about an uploaded file. Never throws: a failure asks. */
 export const classifyFile = async (
-  client: Pick<Client, "mutation">,
+  classify: Classify,
   fileId: string,
 ): Promise<RouteAnswer> => {
   try {
-    const response = await client
-      .mutation(ClassifyCapturePhotoMutation, { fileId })
-      .toPromise();
+    const response = await classify({ fileId });
     return routeOf(response.data?.classifyCapturePhoto);
   } catch {
     return { to: "ask" };
@@ -80,6 +82,7 @@ export type Routed = { answer: RouteAnswer; fileId?: string };
  */
 export const routePhoto = async (
   client: Client,
+  classify: Classify,
   photo: string,
   upload: typeof uploadFile = uploadFile,
 ): Promise<Routed> => {
@@ -91,5 +94,5 @@ export const routePhoto = async (
   } catch {
     return { answer: { to: "ask" } };
   }
-  return { answer: await classifyFile(client, fileId), fileId };
+  return { answer: await classifyFile(classify, fileId), fileId };
 };

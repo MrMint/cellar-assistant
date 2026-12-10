@@ -29,7 +29,10 @@ import {
 } from "@/components/capture/CellarPicker";
 import { captureDrafts } from "@/components/capture/drafts";
 import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
-import { CaptureFileUrlQuery } from "@/components/capture/queries";
+import {
+  CaptureFileUrlQuery,
+  ClassifyCapturePhotoMutation,
+} from "@/components/capture/queries";
 import { routePhoto } from "@/components/capture/route/route-photo";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { addNew } from "@/components/capture/which-one/add-new";
@@ -236,6 +239,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
   const urqlClient = useClient();
+  const [, classify] = useMutation(ClassifyCapturePhotoMutation);
   const replaceEntry = useCallback(
     (id: string, next: (entry: VisitEntry) => VisitEntry | null) =>
       setEntries((before) =>
@@ -261,33 +265,37 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     }) => {
       const id = `routing-${crypto.randomUUID()}`;
       setEntries((before) => [...before, { id, status: "routing", ...shot }]);
-      void routePhoto(urqlClient, shot.photo).then(({ answer, fileId }) => {
-        if (answer.to === "menu" || answer.to === "recipe") {
-          replaceEntry(id, () => null);
-          onMove?.(answer.to, shot.photo, "router");
-          return;
-        }
-        if (answer.to === "label") {
-          replaceEntry(id, (entry) => ({
+      void routePhoto(urqlClient, classify, shot.photo).then(
+        ({ answer, fileId }) => {
+          if (answer.to === "menu" || answer.to === "recipe") {
+            replaceEntry(id, () => null);
+            onMove?.(answer.to, shot.photo, "router");
+            return;
+          }
+          if (answer.to === "label") {
+            replaceEntry(id, (entry) => ({
+              ...entry,
+              status: "reading",
+              routed: true,
+              toRead: true,
+              ...(fileId === undefined ? {} : { fileId }),
+              ...(answer.itemType === null
+                ? {}
+                : { itemType: answer.itemType }),
+            }));
+            onRoutedLabel?.();
+            return;
+          }
+          replaceEntry(id, ({ itemType: _kind, ...entry }) => ({
             ...entry,
-            status: "reading",
+            status: "what",
             routed: true,
-            toRead: true,
             ...(fileId === undefined ? {} : { fileId }),
-            ...(answer.itemType === null ? {} : { itemType: answer.itemType }),
           }));
-          onRoutedLabel?.();
-          return;
-        }
-        replaceEntry(id, ({ itemType: _kind, ...entry }) => ({
-          ...entry,
-          status: "what",
-          routed: true,
-          ...(fileId === undefined ? {} : { fileId }),
-        }));
-      });
+        },
+      );
     },
-    [urqlClient, replaceEntry, onMove, onRoutedLabel],
+    [urqlClient, classify, replaceEntry, onMove, onRoutedLabel],
   );
   // A photo handed over from Menu or Recipe (`Not a menu?`): read it here.
   const handed = useRef(false);
