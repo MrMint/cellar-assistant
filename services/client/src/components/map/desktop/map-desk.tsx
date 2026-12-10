@@ -54,6 +54,18 @@ export type MapDesk = {
   setPlanOpen: (open: boolean) => void;
   order: readonly string[];
   setOrder: (ids: readonly string[]) => void;
+  /**
+   * The panel's J and K for the pane's Previous and Next discs, so the pane
+   * steps in the order the panel draws; null while no panel is mounted.
+   */
+  stepper: MapStepper | null;
+  setStepper: (stepper: MapStepper | null) => void;
+};
+
+/** Steps the panel's selection (and the pane on it). */
+export type MapStepper = {
+  next: () => void;
+  previous: () => void;
 };
 
 /** The next picks after a toggle, or null when the toggle is refused. */
@@ -78,13 +90,16 @@ export function positionIn(
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-function useDeskState(initial?: Partial<Pick<MapDesk, "view" | "sort">>) {
+function useDeskState(
+  initial?: Partial<Pick<MapDesk, "view" | "sort" | "picks">>,
+) {
   const [view, setView] = useState<MapView>(initial?.view ?? "list");
   const [sort, setSort] = useState<MapSort>(initial?.sort ?? "nearest");
   const [hoveredId, setHovered] = useState<string | null>(null);
-  const [picks, setPicks] = useState<readonly string[]>([]);
+  const [picks, setPicks] = useState<readonly string[]>(initial?.picks ?? []);
   const [planOpen, setPlanOpen] = useState(false);
   const [order, setOrderState] = useState<readonly string[]>([]);
+  const [stepper, setStepper] = useState<MapStepper | null>(null);
 
   const togglePick = useCallback(
     (id: string) => {
@@ -129,6 +144,8 @@ function useDeskState(initial?: Partial<Pick<MapDesk, "view" | "sort">>) {
       setPlanOpen,
       order,
       setOrder,
+      stepper,
+      setStepper,
     }),
     [
       view,
@@ -141,6 +158,7 @@ function useDeskState(initial?: Partial<Pick<MapDesk, "view" | "sort">>) {
       planOpen,
       order,
       setOrder,
+      stepper,
     ],
   );
 }
@@ -156,7 +174,7 @@ export function MapDeskProvider({
   initial,
 }: {
   children: ReactNode;
-  initial?: Partial<Pick<MapDesk, "view" | "sort">>;
+  initial?: Partial<Pick<MapDesk, "view" | "sort" | "picks">>;
 }) {
   const desk = useDeskState(initial);
   return (

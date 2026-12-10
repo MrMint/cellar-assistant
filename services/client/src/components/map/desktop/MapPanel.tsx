@@ -1,0 +1,543 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/app/EmptyState";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ICON_STROKE,
+  Place as PlaceGlyph,
+  Search,
+} from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { notify } from "@/components/app/notify";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
+import { useListSelection } from "@/components/app/overlays/list-selection";
+import { pressFeedback } from "@/components/app/overlays/press";
+import { PlaceRow } from "@/components/app/parts/PlaceRow";
+import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { useNavigate } from "@/components/app/useNavigate";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
+import { MapOptions } from "../core/MapOptions";
+import { MapSearchRow } from "../core/MapSearchRow";
+import {
+  googleMapsSearchHref,
+  placeMeta,
+  placeRowLabel,
+  searchViewGroups,
+  sortPlaces,
+} from "../core/map-places";
+import { BandFilters, PlaceFilters } from "../core/PlaceFilters";
+import { placeGlyph } from "../core/place-glyph";
+import { placePageHref } from "../hooks/map-url";
+import type { MapList } from "../hooks/useMapList";
+import type { MapTheme } from "../maplibre/palette";
+import type { PlaceResult, UserLocation } from "../types";
+import { MapSortPopover } from "./MapSortPopover";
+import { MAX_PICKS, type MapView, useMapDesk } from "./map-desk";
+import { PickBar } from "./PickBar";
+import { PlaceTable } from "./PlaceTable";
+
+export type MapPanelProps = {
+  list: MapList;
+  origin: UserLocation | null;
+  theme: MapTheme;
+  onThemeChange: (theme: MapTheme) => void;
+  /** Open `list.places[index]` in the pane (the renderer flies to it). */
+  onOpen: (index: number) => void;
+  onAddPlace: () => void;
+  /** The place the pane is open on, else null. */
+  selectedId?: string | null;
+};
+
+/** The panel's own keys, listed in the keys dialog ("On Map"). */
+export const MAP_PANEL_KEYS: KeyGroup = {
+  title: "On Map",
+  rows: [
+    { keys: "T", does: "List or table" },
+    { keys: "S", does: "Sort" },
+    { keys: "X", does: "Pick for a plan (⌘-click too)" },
+  ],
+};
+
+const VIEWS = [
+  { value: "list", label: "List" },
+  { value: "table", label: "Table" },
+] as const satisfies readonly { value: MapView; label: string }[];
+
+/** Where an empty list's Add a place goes (Q-98): the list's add sheet. */
+const listAddHref = (listId: string) => `/tier-lists/${listId}?add=1`;
+
+/**
+ * The desktop map's left panel (J-50, Map-desktop `places`; DSB-2): 400
+ * wide, 760 in the table (DSB-23). Its head is "Map" with List / Table and
+ * Map options, the search ("/"), the kind chips (Mine, Coffee, Food, Bar,
+ * Beer, Wine), then "In view N" and the sort (DSB-13). On a list's map
+ * (`/map?list=`, DSB-21) the head is the list's instead: back, its name,
+ * who sees it and how many, its band chips, "In view N of M" by rank.
+ *
+ * The rows are the shared list selection (MC-sel, L2): J and K move, Enter
+ * opens the pane, O the page, Esc closes the pane, then the picks, then the
+ * selection. A row's hover lights its pin, and X or ⌘-click picks it for a
+ * plan (DSB-24), through `map-desk`, which mapb's pins share.
+ */
+export function MapPanel({
+  list,
+  origin,
+  theme,
+  onThemeChange,
+  onOpen,
+  onAddPlace,
+  selectedId = null,
+}: MapPanelProps) {
+  const desk = useMapDesk();
+  const navigate = useNavigate();
+  const listMap = list.bar !== null;
+  const searching = list.query !== "";
+  const table = desk.view === "table" && !listMap;
+
+  // A list's map reads by rank, as its list does (DSB-21).
+  const { setSort } = desk;
+  useEffect(() => {
+    if (listMap) setSort("rank");
+  }, [listMap, setSort]);
+
+  const rows = useMemo(
+    () =>
+      searching
+        ? list.places
+        : sortPlaces(list.places, desk.sort, origin, list.ranks),
+    [searching, list.places, desk.sort, origin, list.ranks],
+  );
+  const { setOrder } = desk;
+  useEffect(() => {
+    setOrder(rows.map((place) => place.id));
+  }, [rows, setOrder]);
+
+  const open = (place: PlaceResult) => {
+    const index = list.places.findIndex((p) => p.id === place.id);
+    if (index >= 0) onOpen(index);
+  };
+  // While the pane follows the renderer (a pin opened it), the selection
+  // catches up without opening it a second time.
+  const following = useRef(false);
+  const selection = useListSelection<PlaceResult>({
+    items: rows,
+    getId: placeId,
+    onOpen: (place) => {
+      if (!following.current) open(place);
+    },
+    onOpenPage: (place) => navigate.push(placePageHref(place.id, list.listId)),
+  });
+  const latest = useRef(selection);
+  latest.current = selection;
+  useEffect(() => {
+    const now = latest.current;
+    if (selectedId === null) {
+      if (now.paneOpen) now.closePane();
+      return;
+    }
+    if (now.paneOpen && now.selectedId === selectedId) return;
+    following.current = true;
+    now.openPane(selectedId);
+    following.current = false;
+  }, [selectedId]);
+
+  // The pane's Previous and Next step in the panel's order.
+  const { setStepper } = desk;
+  useEffect(() => {
+    setStepper({
+      next: () => latest.current.next(),
+      previous: () => latest.current.previous(),
+    });
+    return () => setStepper(null);
+  }, [setStepper]);
+
+  const pick = (id: string) => {
+    if (desk.togglePick(id)) {
+      feedback("toggle");
+      return;
+    }
+    feedback("refuse");
+    notify(`A plan holds ${MAX_PICKS} places`);
+  };
+  const clearPicks = () => {
+    const dropped = desk.clearPicks();
+    notify("Picks cleared", { undo: () => desk.restorePicks(dropped) });
+  };
+
+  const [sortOpen, setSortOpen] = useState(false);
+  useAppKey("t", () => {
+    if (listMap) return false;
+    feedback("toggle");
+    desk.setView(desk.view === "list" ? "table" : "list");
+  });
+  useAppKey("s", () => {
+    if (searching) return false;
+    setSortOpen(true);
+  });
+  useAppKey("x", () => {
+    const id = selection.selectedId;
+    if (id === null) return false;
+    pick(id);
+  });
+  // Esc: the pane is a layer (its own Esc); then the picks; then the
+  // selection, as the list selection's own Esc would.
+  useAppKey("Escape", () => {
+    if (selection.paneOpen) {
+      selection.closePane();
+      return;
+    }
+    if (desk.picks.length > 0) {
+      clearPicks();
+      return;
+    }
+    if (selection.selectedId === null) return false;
+    selection.select(null);
+  });
+  usePageKeys(MAP_PANEL_KEYS);
+
+  const picking = desk.picks.length > 0;
+  const count = list.inView;
+  const row = (place: PlaceResult) => {
+    const rank = list.ranks.get(place.id) ?? null;
+    const props = selection.rowProps(place.id);
+    const isOpen = place.id === selectedId;
+    const isSelected = place.id === selection.selectedId;
+    const picked = desk.isPicked(place.id);
+    const lit = place.id === desk.hoveredId || isSelected || picked;
+    const label = placeRowLabel(place, origin, rank);
+    return (
+      <li
+        key={place.id}
+        ref={props.ref}
+        data-selected={isSelected ? "" : undefined}
+        onMouseEnter={() => desk.setHovered(place.id)}
+        onMouseLeave={() => desk.setHovered(null)}
+        className={cn(
+          "relative flex items-center gap-3 px-4",
+          lit && "bg-raised",
+          isOpen && "bg-sel ring-2 ring-ring ring-inset",
+        )}
+      >
+        {picking && (
+          <Checkbox
+            checked={picked}
+            onCheckedChange={() => pick(place.id)}
+            aria-label={`Pick ${place.name}`}
+            className="relative z-10 size-5"
+          />
+        )}
+        <PlaceRow
+          className="min-w-0 flex-1"
+          glyph={placeGlyph(place)}
+          where={placeMeta(place, origin, rank)}
+          rank={
+            rank?.band
+              ? { rank: rank.rank, band: rank.band, crown: rank.rank === 1 }
+              : undefined
+          }
+          name={
+            <button
+              type="button"
+              data-slot="map-list-open"
+              aria-controls="place-pane"
+              aria-current={isOpen ? "true" : undefined}
+              aria-label={
+                picking
+                  ? `${label}, ${picked ? "picked" : "not picked"}`
+                  : label
+              }
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey) pick(place.id);
+                else props.onClick();
+              }}
+              {...pressFeedback()}
+              className="text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
+            >
+              {place.name}
+            </button>
+          }
+        />
+      </li>
+    );
+  };
+
+  const body = () => {
+    if (list.failed) {
+      return (
+        <div role="alert" data-slot="map-list" className="px-4 pt-6">
+          <EmptyState
+            title="Couldn’t load places"
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  feedback("press");
+                  list.retry();
+                }}
+              >
+                Try again
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+    if (list.loading && rows.length === 0) {
+      return (
+        <div
+          data-slot="map-list"
+          aria-busy="true"
+          className="flex flex-col px-4"
+        >
+          <span className="sr-only">Loading places</span>
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <div key={n} className="flex min-h-15 items-center gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-sm" />
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Skeleton className="h-4 w-2/3 rounded-sm" />
+                <Skeleton className="h-3 w-1/2 rounded-sm" />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    if (rows.length === 0) {
+      if (listMap && list.bar !== null && list.bar.count === 0 && !searching) {
+        return (
+          <div role="status" data-slot="map-list-empty" className="px-4 pt-6">
+            <EmptyState
+              illustration={<EmptyDisc glyph="place" />}
+              title="No places on this list yet"
+              action={
+                <Button asChild>
+                  <Link href={listAddHref(list.bar.id)}>Add a place</Link>
+                </Button>
+              }
+            />
+          </div>
+        );
+      }
+      return (
+        <div role="status" data-slot="map-list" className="px-4 pt-6">
+          {searching ? (
+            <EmptyState
+              illustration={<EmptyDisc glyph="search" />}
+              title={`No place called “${list.query}”`}
+              action={
+                <div className="flex flex-col items-center gap-2">
+                  <Button onClick={onAddPlace}>Add a place</Button>
+                  <Button variant="outline" asChild className="gap-1">
+                    <a
+                      data-slot="map-search-google"
+                      href={googleMapsSearchHref(list.query)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Search Google Maps
+                      <ChevronRight
+                        aria-hidden
+                        strokeWidth={ICON_STROKE}
+                        className="text-ink-3"
+                      />
+                    </a>
+                  </Button>
+                </div>
+              }
+            />
+          ) : (
+            <EmptyState
+              illustration={<EmptyDisc glyph="place" />}
+              title="No places in view"
+              action={<Button onClick={onAddPlace}>Add a place</Button>}
+            />
+          )}
+        </div>
+      );
+    }
+    if (table) {
+      return (
+        <PlaceTable
+          places={rows}
+          origin={origin}
+          ranks={list.ranks}
+          selectedId={selection.selectedId}
+          openId={selectedId}
+          hoveredId={desk.hoveredId}
+          isPicked={desk.isPicked}
+          onOpen={(place) => selection.rowProps(place.id).onClick()}
+          onPick={(place) => pick(place.id)}
+          onHover={desk.setHovered}
+          rowRef={(id) => selection.rowProps(id).ref}
+          initialSort={
+            desk.sort === "name"
+              ? { column: "name", direction: "asc" }
+              : desk.sort === "nearest"
+                ? { column: "distance", direction: "asc" }
+                : { column: "rank", direction: "asc" }
+          }
+        />
+      );
+    }
+    if (searching) {
+      return searchViewGroups(rows, list.bounds).map((group) => (
+        <section
+          key={group.title ?? "all"}
+          aria-label={group.title ?? "Places"}
+          className="flex flex-col"
+        >
+          {group.title !== null && (
+            <div className="flex min-h-11 items-baseline gap-2 px-4">
+              <h3 className="t-head m-0 font-normal text-ink">{group.title}</h3>
+              <span className="t-cap tabular text-ink-2">
+                {group.places.length}
+              </span>
+            </div>
+          )}
+          <ul
+            aria-label={group.title ?? "Places"}
+            className="m-0 flex list-none flex-col p-0"
+          >
+            {group.places.map(row)}
+          </ul>
+        </section>
+      ));
+    }
+    return (
+      <ul
+        aria-label="In view"
+        data-slot="map-list"
+        className="m-0 flex list-none flex-col p-0"
+      >
+        {rows.map(row)}
+      </ul>
+    );
+  };
+
+  return (
+    <aside
+      data-slot="map-column"
+      aria-label={list.bar?.name || "Places"}
+      className={cn(
+        "flex h-full shrink-0 flex-col border-edge border-r bg-background",
+        table ? "w-190" : "w-100",
+      )}
+    >
+      <div className="flex flex-col gap-4 px-4 pt-3 pb-3">
+        {list.bar !== null ? (
+          <header className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" asChild className="-ml-2">
+              <Link
+                href={`/tier-lists/${list.bar.id}`}
+                aria-label={`Back to ${list.bar.name || "the list"}`}
+              >
+                <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+              </Link>
+            </Button>
+            <div className="flex min-w-0 flex-1 flex-col">
+              {list.bar.name === "" ? (
+                <Skeleton className="h-6 w-2/3 rounded-sm" />
+              ) : (
+                <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
+                  {list.bar.name}
+                </h2>
+              )}
+              {list.bar.meta !== null && (
+                <span className="t-cap truncate text-ink-2">
+                  {list.bar.meta}
+                </span>
+              )}
+            </div>
+            <MapOptions
+              theme={theme}
+              onThemeChange={onThemeChange}
+              onAddPlace={onAddPlace}
+            />
+          </header>
+        ) : (
+          <div className="flex items-center gap-2">
+            <h2 className="t-title m-0 flex-1 font-light text-ink">Map</h2>
+            <SegmentedControl
+              aria-label="View"
+              size="sm"
+              options={VIEWS}
+              value={desk.view}
+              onValueChange={desk.setView}
+            />
+            <MapOptions
+              theme={theme}
+              onThemeChange={onThemeChange}
+              onAddPlace={onAddPlace}
+            />
+          </div>
+        )}
+        {list.bar === null && (
+          <MapSearchRow
+            variant="desktop"
+            search={list.search}
+            resetKey={list.resetKey}
+            searching={list.loading && searching}
+            onSearch={list.setSearch}
+          />
+        )}
+        {list.bar !== null ? (
+          <BandFilters bands={list.bands} onBandsChange={list.setBands} wrap />
+        ) : (
+          <PlaceFilters
+            variant="desktop"
+            kinds={list.kinds}
+            mine={list.mine}
+            mineAvailable={list.mineAvailable}
+            onKindsChange={list.setKinds}
+            onMineChange={list.setMine}
+          />
+        )}
+        <div className="flex min-h-11 items-center gap-3">
+          <h2 className="t-title m-0 font-light text-ink">
+            {searching ? "Places" : "In view"}
+          </h2>
+          {/* DSB-15: a count only once there is one; a zero is a claim. */}
+          {!list.loading && !list.failed && (
+            <span className="t-title tabular font-light text-ink-2">
+              {count}
+              {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
+            </span>
+          )}
+          {!searching && (
+            <MapSortPopover
+              className="ml-auto"
+              value={desk.sort}
+              onValueChange={desk.setSort}
+              open={sortOpen}
+              onOpenChange={setSortOpen}
+              unavailable={origin === null ? ["nearest"] : []}
+            />
+          )}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{body()}</div>
+      {!listMap && <PickBar />}
+    </aside>
+  );
+}
+
+const placeId = (place: PlaceResult) => place.id;
+
+function EmptyDisc({ glyph }: { glyph: "place" | "search" }) {
+  const Glyph = glyph === "search" ? Search : PlaceGlyph;
+  return (
+    <span className="flex size-24 items-center justify-center rounded-full bg-raised text-glyph [&_svg]:size-12">
+      <Glyph aria-hidden strokeWidth={ICON_STROKE} />
+    </span>
+  );
+}

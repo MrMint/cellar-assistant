@@ -115,12 +115,8 @@ export function useMapList({
   userId: string;
 }): MapList {
   const params = useMapSearchParams();
-  const {
-    semanticResults,
-    semanticResultsQuery,
-    isLoading,
-    placesError,
-  } = useMapData();
+  const { semanticResults, semanticResultsQuery, isLoading, placesError } =
+    useMapData();
   const { refreshPlaces } = useMapActions();
   const {
     isSemanticSearch,
@@ -257,7 +253,9 @@ export function useMapList({
   // The places in view past the panel's page of rows: counted, not listed,
   // as the clusters on the map hold them.
   const clustered =
-    query !== "" || inView === null ? 0 : Math.max(0, inView.total - base.length);
+    query !== "" || inView === null
+      ? 0
+      : Math.max(0, inView.total - base.length);
   const filtered = kinds.length > 0 || (bar !== null && bands.length > 0);
 
   const towns = useMemo(
@@ -321,7 +319,11 @@ export function useMapList({
 const visitStatusFor = (
   status: "visited" | "unvisited" | null | undefined,
 ): "VISITED" | "UNVISITED" | null =>
-  status === "visited" ? "VISITED" : status === "unvisited" ? "UNVISITED" : null;
+  status === "visited"
+    ? "VISITED"
+    : status === "unvisited"
+      ? "UNVISITED"
+      : null;
 
 /**
  * `mapInView`'s answer as the list's places and the total in view; null
