@@ -31,6 +31,8 @@ import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
+import { CaptureRun } from "./batch/CaptureRun";
+import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
@@ -128,6 +130,8 @@ export function AddDialog({
   const [view, setView] = useState<View>("drop");
   const [photo, setPhoto] = useState<string | null>(null);
   const [run, setRun] = useState(0);
+  // Files Add was opened with, held until the target cellar is known.
+  const [pending, setPending] = useState<readonly File[] | null>(null);
   const chooser = useRef<HTMLInputElement | null>(null);
 
   // Listed whenever Add is reachable (the board's `keys` draws "In Add"
@@ -143,8 +147,26 @@ export function AddDialog({
     );
   }, [cellars, where.cellarId]);
 
+  // H5C-adda-1 · Add-desktop `add-run`: label photos are addb's batch run
+  // (MC-captures) into the title's cellar, drawn inline in the dialog.
+  const { queue } = useCaptures();
+  const startCaptures = useStartCaptures();
+  const running =
+    tab === "label" &&
+    queue !== null &&
+    cellarId !== null &&
+    queue.cellarId === cellarId;
+
   const takeFiles = async (files: readonly File[]) => {
-    const first = imageFiles(files)[0];
+    const images = imageFiles(files);
+    if (tab === "label" && cellarId !== null) {
+      if (images.length === 0) return;
+      if (running) queue.add(images);
+      else startCaptures(images, cellarId);
+      setView("drop");
+      return;
+    }
+    const first = images[0];
     if (first === undefined) return;
     const shot = await libraryImageToDataUrl(first);
     setPhoto(shot);
@@ -164,10 +186,17 @@ export function AddDialog({
       navigate.push(importHref(start.mode, cellarId));
       return;
     }
-    if (start?.files !== undefined && start.files.length > 0) {
-      void takeFiles(start.files);
-    }
+    setPending(
+      start?.files !== undefined && start.files.length > 0 ? start.files : null,
+    );
   }, [open, start]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: takeFiles reads this render's run.
+  useEffect(() => {
+    if (pending === null || cellarId === null) return;
+    setPending(null);
+    void takeFiles(pending);
+  }, [pending, cellarId]);
 
   const goImport = (mode: "type" | "import") => {
     onOpenChange(false);
@@ -185,7 +214,8 @@ export function AddDialog({
   };
 
   const onPaste = (event: ClipboardEvent) => {
-    if (view !== "drop") return;
+    // The run's strip takes its own paste ("Drop more, or paste").
+    if (view !== "drop" || running || event.defaultPrevented) return;
     const files = imageFiles(event.clipboardData.files);
     if (files.length === 0) return;
     event.preventDefault();
@@ -303,7 +333,13 @@ export function AddDialog({
               void takeFiles(files);
             }}
           />
-          {view === "drop" ? (
+          {view === "drop" && running ? (
+            <CaptureRun
+              queue={queue}
+              cellarName={current?.name ?? ""}
+              onDone={() => onOpenChange(false)}
+            />
+          ) : view === "drop" ? (
             <DropBody
               tab={tab}
               onFiles={(files) => void takeFiles(files)}

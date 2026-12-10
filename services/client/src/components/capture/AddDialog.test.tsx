@@ -56,6 +56,19 @@ mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
   ItemOnboarding: stub("label"),
 }));
 mock.module("./MenuCapture", () => ({ MenuCapture: stub("menu") }));
+// addb's batch run (MC-captures): record each start and each add.
+type Started = { files: string[]; cellarId: string };
+const started: Started[] = [];
+const added: string[][] = [];
+let running: { cellarId: string; add: (files: File[]) => void } | null = null;
+mock.module("./batch/useCaptures", () => ({
+  useCaptures: () => ({ queue: running, snapshot: null }),
+  useStartCaptures: () => (files: File[], cellarId: string) => {
+    started.push({ files: files.map((f) => f.name), cellarId });
+    return { cellarId };
+  },
+}));
+mock.module("./batch/CaptureRun", () => ({ CaptureRun: stub("run") }));
 mock.module("./RecipeCapture", () => ({ RecipeCapture: stub("recipe") }));
 
 const React = await import("react");
@@ -111,6 +124,9 @@ describe("AddDialog", () => {
     pushed.length = 0;
     seen.length = 0;
     readCalls = 0;
+    started.length = 0;
+    added.length = 0;
+    running = null;
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -157,20 +173,54 @@ describe("AddDialog", () => {
     assert.ok(readCalls > 0);
   });
 
-  test("a chosen photo is read into the title's cellar, never a friend's", async () => {
-    await render({});
+  const choose = async (files: File[]) => {
     const input = dialog()?.querySelector(
       "input[type=file]",
     ) as HTMLInputElement;
-    const photo = new File(["x"], "label.jpg", { type: "image/jpeg" });
-    Object.defineProperty(input, "files", { value: [photo] });
+    Object.defineProperty(input, "files", { value: files });
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    const label = seen.findLast((s) => s.name === "label");
-    assert.ok(label, "the label read mounts");
-    assert.equal(label.props.cellarId, "home");
-    assert.equal(label.props.initialPhoto, "data:image/jpeg;label.jpg");
+  };
+
+  test("chosen photos run into the title's cellar, never a friend's", async () => {
+    await render({});
+    await choose([
+      new File(["x"], "a.jpg", { type: "image/jpeg" }),
+      new File(["x"], "notes.csv", { type: "text/csv" }),
+      new File(["x"], "b.jpg", { type: "image/jpeg" }),
+    ]);
+    // H5C-adda-1: every image, one run, the home cellar; the CSV stays out.
+    assert.deepEqual(started, [
+      { files: ["a.jpg", "b.jpg"], cellarId: "home" },
+    ]);
+  });
+
+  test("with a run going for this cellar, the dialog draws it and adds to it", async () => {
+    running = {
+      cellarId: "home",
+      add: (files) => added.push(files.map((f) => f.name)),
+    };
+    await render({});
+    const run = seen.findLast((s) => s.name === "run");
+    assert.ok(run, "the run mounts in the dialog");
+    assert.equal(run.props.cellarName, "Home Cellar");
+    assert.doesNotMatch(text(), /Drop label photos/);
+  });
+
+  test("a run for another cellar is not this dialog's", async () => {
+    running = {
+      cellarId: "basement",
+      add: (files) => added.push(files.map((f) => f.name)),
+    };
+    await render({});
+    assert.equal(
+      seen.findLast((s) => s.name === "run"),
+      undefined,
+    );
+    await choose([new File(["x"], "c.jpg", { type: "image/jpeg" })]);
+    assert.deepEqual(added, []);
+    assert.deepEqual(started, [{ files: ["c.jpg"], cellarId: "home" }]);
   });
 
   test("a paste of an image starts the read; any other paste does not", async () => {
@@ -183,14 +233,11 @@ describe("AddDialog", () => {
     await act(async () => {
       paste([new File(["x"], "notes.txt", { type: "text/plain" })]);
     });
-    assert.equal(seen.length, 0);
+    assert.deepEqual(started, []);
     await act(async () => {
       paste([new File(["x"], "shot.png", { type: "image/png" })]);
     });
-    assert.equal(
-      seen.findLast((s) => s.name === "label")?.props.cellarId,
-      "home",
-    );
+    assert.deepEqual(started, [{ files: ["shot.png"], cellarId: "home" }]);
   });
 
   test("Recipe: Add a recipe, its zone, no webcam or import (A84, DSA-44)", async () => {
@@ -224,12 +271,22 @@ describe("AddDialog", () => {
     assert.deepEqual(pushed, ["/add/import?mode=type&cellar=home"]);
   });
 
-  test("opened with files, it goes straight to the read", async () => {
+  test("opened with files, it goes straight to the run", async () => {
     const photo = new File(["x"], "drop.jpg", { type: "image/jpeg" });
     await render({ start: { files: [photo] } });
+    assert.deepEqual(started, [{ files: ["drop.jpg"], cellarId: "home" }]);
+  });
+
+  test("a recipe photo is still read one at a time, not batched", async () => {
+    await render({});
+    await act(async () => {
+      button("Recipe")?.click();
+    });
+    await choose([new File(["x"], "r.jpg", { type: "image/jpeg" })]);
+    assert.deepEqual(started, []);
     assert.equal(
-      seen.findLast((s) => s.name === "label")?.props.initialPhoto,
-      "data:image/jpeg;drop.jpg",
+      seen.findLast((s) => s.name === "recipe")?.props.initialPhoto,
+      "data:image/jpeg;r.jpg",
     );
   });
 });
