@@ -160,9 +160,15 @@ export const drinkLogRow = (
 export function YourLog({
   subject,
   className,
+  wide = false,
 }: {
   subject: LogSubject;
   className?: string;
+  /**
+   * The page, not the pane: from `md` the desktop board's heading, "Your
+   * log" with its count beside it (Cellars-desktop `item`).
+   */
+  wide?: boolean;
 }) {
   const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -262,8 +268,24 @@ export function YourLog({
         data-slot="your-log"
         className={cn("flex min-w-0 flex-col gap-2", className)}
       >
-        <h2 id="your-log-heading" className="t-micro m-0 px-4 text-ink-3">
+        <h2
+          id="your-log-heading"
+          className={cn(
+            "t-micro m-0 px-4 text-ink-3",
+            wide && "md:t-quote md:px-0 md:font-light md:text-ink",
+          )}
+        >
           Your log
+          {wide && rows.length > 0 && (
+            // The count is read out by "All N check-ins"; the heading keeps
+            // its name for the outline.
+            <span
+              aria-hidden
+              className="t-cap tabular ml-2 hidden align-middle text-ink-2 md:inline"
+            >
+              {rows.length}
+            </span>
+          )}
         </h2>
         <div className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-surface-1">
           {data === undefined && fetching ? (

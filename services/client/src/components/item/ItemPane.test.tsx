@@ -15,9 +15,15 @@ GlobalRegistrator.register({ url: "http://localhost/cellars/c-shelf/items" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const menus: { cellarId?: string | null }[] = [];
+type MenuProps = {
+  cellarId?: string | null;
+  nextUp?: { id: string; cellarId: string; isOwner: boolean } | null;
+  noun?: string;
+  held?: number;
+};
+const menus: MenuProps[] = [];
 mock.module("./parts/ItemMenu", () => ({
-  ItemMenu: (props: { cellarId?: string | null }) => {
+  ItemMenu: (props: MenuProps) => {
     menus.push(props);
     return null;
   },
@@ -82,5 +88,55 @@ describe("the pane's menu (F-123)", () => {
       root.render(<ItemPaneMenu source={ready} />);
     });
     assert.equal(menus.at(-1)?.cellarId ?? null, null);
+  });
+});
+
+describe("the pane's menu has Delete (H5-179)", () => {
+  const holding = {
+    ...ready,
+    state: {
+      phase: "ready",
+      data: {
+        ...(ready.state as { data: object }).data,
+        bottles: [
+          {
+            id: "b-done",
+            cellarId: "c-shelf",
+            cellarName: "Shelf",
+            openAt: "2026-01-01T00:00:00Z",
+            emptyAt: "2026-02-01T00:00:00Z",
+            percentageRemaining: 0,
+          },
+          {
+            id: "b-1",
+            cellarId: "c-shelf",
+            cellarName: "Shelf",
+            openAt: null,
+            emptyAt: null,
+            percentageRemaining: 100,
+            createdAt: "2025-10-09T00:00:00Z",
+          },
+        ],
+      },
+    },
+  } as unknown as Source;
+
+  test("hands the menu the next-up bottle and the kind's noun", async () => {
+    await act(async () => {
+      root.render(<ItemPaneMenu source={holding} cellarId="c-shelf" />);
+    });
+    const props = menus.at(-1);
+    assert.equal(props?.nextUp?.id, "b-1");
+    assert.equal(props?.nextUp?.isOwner, true);
+    assert.equal(props?.noun, "beer");
+    // A finished bottle is not one you hold.
+    assert.equal(props?.held, 1);
+  });
+
+  test("with no bottle of yours, no Delete", async () => {
+    await act(async () => {
+      root.render(<ItemPaneMenu source={ready} />);
+    });
+    assert.equal(menus.at(-1)?.nextUp ?? null, null);
   });
 });

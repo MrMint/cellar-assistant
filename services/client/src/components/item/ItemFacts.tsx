@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight, Edit, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { cn } from "@/lib/utils";
 import type { Fact } from "./item-page-model";
 
 /** The maker's two-letter mark ("Ridge Vineyards" → "RV"). */
@@ -31,6 +32,7 @@ export function ItemFacts({
   ingredients,
   maker = null,
   editHref = null,
+  wide = false,
 }: {
   facts: readonly Fact[];
   description?: string | null;
@@ -40,6 +42,13 @@ export function ItemFacts({
   maker?: { name: string; href: string } | null;
   /** "Edit details": only for a viewer who may edit the item. */
   editHref?: string | null;
+  /**
+   * The page, not the pane: from `md` the board's facts card (Cellars-desktop
+   * `item`, H5C-item-3) — five columns, Maker the first fact, no heading
+   * drawn, and no Maker / Edit details rows (the maker link sits under the
+   * title, Edit details in More).
+   */
+  wide?: boolean;
 }) {
   const notes = [
     { label: "Flavor Profile", text: flavorProfile },
@@ -56,11 +65,28 @@ export function ItemFacts({
       data-testid="item-facts"
       className="flex flex-col gap-3 rounded-lg border border-edge bg-card p-4"
     >
-      <h2 id="about-label" className="t-cap text-ink-2">
+      <h2
+        id="about-label"
+        className={cn("t-cap text-ink-2", wide && "md:sr-only")}
+      >
         About
       </h2>
-      {facts.length > 0 && (
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
+      {(facts.length > 0 || (wide && maker !== null)) && (
+        <dl
+          className={cn(
+            "grid grid-cols-2 gap-x-3 gap-y-4",
+            wide && "md:grid-cols-5 md:gap-y-3",
+          )}
+        >
+          {wide && maker !== null && (
+            <div
+              data-slot="fact-maker"
+              className="hidden min-w-0 flex-col gap-0.5 md:flex"
+            >
+              <dt className="t-micro text-ink-2">Maker</dt>
+              <dd className="t-body break-words text-ink">{maker.name}</dd>
+            </div>
+          )}
           {facts.map((fact) => (
             <div key={fact.label} className="flex min-w-0 flex-col gap-0.5">
               <dt className="t-micro text-ink-2">{fact.label}</dt>
@@ -79,7 +105,12 @@ export function ItemFacts({
       ))}
       {description && <p className="t-body text-ink-2">{description}</p>}
       {rows && (
-        <div className="-mx-4 -mb-4 flex flex-col border-rule border-t">
+        <div
+          className={cn(
+            "-mx-4 -mb-4 flex flex-col border-rule border-t",
+            wide && "md:hidden",
+          )}
+        >
           {maker !== null && (
             <AboutRow
               href={maker.href}
