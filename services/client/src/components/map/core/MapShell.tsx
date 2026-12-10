@@ -82,7 +82,10 @@ export function MapShell({
             <Skeleton className="h-11 w-32 rounded-md" />
           </ShellBlocks>
         </div>
-        <SearchPill />
+        {/* A row, so the pill keeps its 44 height in the column. */}
+        <div className="flex">
+          <SearchPill />
+        </div>
         <ListBlocks rows={6} chips={6} />
         {/* F-273: offline, the column says so (the placeholders hide). */}
         <MapShellOffline />

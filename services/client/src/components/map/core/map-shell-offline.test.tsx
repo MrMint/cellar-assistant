@@ -29,6 +29,9 @@ describe("MapShell offline (F-273)", () => {
     const column = panel(html);
     assert.match(column, /You’re offline/);
     assert.match(column, /Your places come back when you’re online again\./);
+    // The search pill sits in a row, so it keeps its 44 height (flex-1 in
+    // the column grew it to fill the space the placeholders left).
+    assert.match(column, /<div class="flex"><div class="flex h-11 /);
     // Every placeholder in the column sits in ShellBlocks, which the shell
     // hides once its wait has failed (offline at once).
     assert.doesNotMatch(
