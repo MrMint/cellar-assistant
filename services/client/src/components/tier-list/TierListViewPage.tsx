@@ -1522,6 +1522,7 @@ export function TierListViewPage({
           filter={filter}
           onFilterChange={setFilter}
           origin={origin}
+          onNeedLocation={() => askForLocation(false)}
           onClose={() => setFilterOpen(false)}
           className="sticky top-4 w-90 shrink-0 self-start"
         />

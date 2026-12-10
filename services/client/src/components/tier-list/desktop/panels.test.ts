@@ -60,7 +60,7 @@ describe("filterGroups", () => {
     const groups = filterGroups(ROWS, "place", filter, null);
     assert.deepEqual(
       groups.map((g) => g.key),
-      ["kind", "city", "state", "band"],
+      ["near", "kind", "city", "state", "band"],
     );
     const kind = groups.find((g) => g.key === "kind");
     assert.deepEqual(
@@ -92,12 +92,17 @@ describe("filterGroups", () => {
     );
   });
 
-  test("Near me is offered on a place list once your point is known", () => {
-    assert.equal(
-      filterGroups(ROWS, "place", NO_FILTER, null).some(
-        (g) => g.key === "near",
-      ),
-      false,
+  test("Near me is offered on a place list, counted once your point is known", () => {
+    // F-266 (FR-22): the board draws the group before a location is known;
+    // its chips then carry no count, as there is nothing to count from.
+    const unknown = filterGroups(ROWS, "place", NO_FILTER, null)[0];
+    assert.equal(unknown?.key, "near");
+    assert.deepEqual(
+      unknown?.chips.map((c) => [c.label, c.count]),
+      [
+        ["Within 2 km", undefined],
+        ["Within 10 km", undefined],
+      ],
     );
     assert.equal(
       filterGroups(ROWS, "wine", NO_FILTER, HERE).some((g) => g.key === "near"),

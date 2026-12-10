@@ -1018,3 +1018,53 @@ describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
     }
   });
 });
+
+const railBands = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      'nav[aria-label="Jump to a band"] button[data-band]',
+    ),
+  ].map((b) => `${b.dataset.band}:${b.textContent?.replace(/^\D+/, "") ?? ""}`);
+
+describe("fix-final2-lists (F-266, F-269)", () => {
+  test("F-266: under a filter the rail keeps every band with n of m", async () => {
+    await render();
+    const before = railBands().length;
+    await typeInHeader("rio");
+    assert.deepEqual(rowNames(), ["Rioja"]);
+    const after = railBands();
+    assert.equal(after.length, before, "no band dropped");
+    assert.ok(after.includes("4:1 of 3"), `Very good reads 1 of 3: ${after}`);
+    assert.ok(after.includes("5:0 of 0"), `an empty band stays: ${after}`);
+  });
+
+  test("F-266: with nothing matching, the rail stays beside the empty state", async () => {
+    await render();
+    await typeInHeader("zzz");
+    assert.deepEqual(rowNames(), []);
+    assert.ok(
+      document.querySelector('nav[aria-label="Jump to a band"]'),
+      "the rail stays",
+    );
+    assert.ok(railBands().includes("4:0 of 3"), `${railBands()}`);
+  });
+
+  test("F-266: the filter panel draws Near me before a location is known", async () => {
+    await render(places);
+    await click(button("Filter"));
+    const near = document.querySelector(
+      '[data-slot="list-filter-panel"] [role="group"][aria-label="Near me"]',
+    );
+    assert.ok(near, "the Near me group is drawn");
+    const chips = near.querySelectorAll<HTMLButtonElement>("button");
+    assert.ok(chips.length >= 2);
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    const first = chips[0];
+    assert.ok(first);
+    await click(first);
+    assert.ok(
+      document.querySelector('[role="dialog"]'),
+      "a Near me chip with no location asks for it",
+    );
+  });
+});

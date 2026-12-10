@@ -1969,8 +1969,8 @@ export function TierListView({
     </p>
   );
 
-  if (filtering && drawnTotal === 0) {
-    return (
+  const noMatch =
+    filtering && drawnTotal === 0 ? (
       <NoMatch
         query={query}
         filtered={filtered}
@@ -1978,8 +1978,10 @@ export function TierListView({
         onClearSearch={onClearSearch}
         onClearFilters={onClearFilters}
       />
-    );
-  }
+    ) : null;
+  // F-266 (FR-22): on the desk in rank order the band index stays beside the
+  // empty state (below); elsewhere the empty state is the whole board.
+  if (noMatch !== null && (!onDesk || order !== "rank")) return noMatch;
 
   // ---------------------------------------------------------------------------
   // Nearest, by city, the crowd's rating: rows out of band order, ranks kept
@@ -2044,10 +2046,9 @@ export function TierListView({
     activeId === null ? null : findBandForItem(String(activeId));
   const bandIndex = onDesk ? (
     <BandIndex
+      // F-266 (FR-22): a filter keeps every band, each with "n of m".
       sections={sections.filter(
-        (section) =>
-          (isRanked(section.band) || section.ids.length > 0) &&
-          !(filtering && section.shown === 0),
+        (section) => isRanked(section.band) || section.ids.length > 0,
       )}
       filtering={filtering}
       currentBand={targetBand ?? currentBand}
@@ -2070,6 +2071,17 @@ export function TierListView({
       }}
     />
   ) : null;
+
+  if (noMatch !== null) {
+    return (
+      <div data-slot="tier-board" className="flex gap-6">
+        {bandIndex}
+        <section className="flex min-w-0 max-w-180 flex-1 flex-col">
+          {noMatch}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <DeskContext.Provider value={desktop ?? null}>
@@ -2346,7 +2358,8 @@ function BandIndex({
                 {label}
               </span>
               <span className="t-cap tabular text-ink-2">
-                {count}
+                {/* F-266 (FR-22): under a filter, "4 of 11", zeros too. */}
+                {filtering ? `${shown} of ${ids.length}` : count}
                 {range}
               </span>
             </span>

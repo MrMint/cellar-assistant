@@ -363,7 +363,10 @@ describe("Home from md: J/K and the keys (home-select)", () => {
   });
 
   test("F-264, FR-2: the keys sheet says Enter opens the page, no pane", async () => {
-    let groups: readonly { title: string; rows: readonly { keys: string; does: string }[] }[] = [];
+    let groups: readonly {
+      title: string;
+      rows: readonly { keys: string; does: string }[];
+    }[] = [];
     const Probe = () => {
       groups = usePageKeyGroups();
       return null;

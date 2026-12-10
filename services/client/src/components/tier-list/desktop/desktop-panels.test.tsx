@@ -301,7 +301,8 @@ describe("ListFilterPanel (filter)", () => {
     assert.ok(byLabel("Filter").matches("aside"));
     assert.deepEqual(
       all('[role="group"]').map((g) => g.getAttribute("aria-label")),
-      ["Place type", "City", "State", "Band"],
+      // F-266 (FR-22): Near me is drawn before a location is known.
+      ["Near me", "Place type", "City", "State", "Band"],
     );
     assert.equal(one("output").textContent, "3 of 3");
     assert.equal(
