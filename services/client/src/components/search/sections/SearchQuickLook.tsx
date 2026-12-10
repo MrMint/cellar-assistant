@@ -187,7 +187,9 @@ export function SearchQuickLook({
         {children}
       </div>
       {desktop && (
-        <div className="sticky top-0 ml-auto h-dvh shrink-0 empty:hidden">
+        // Home-desktop `search`: the pane runs from under the header to the
+        // bottom, flush right, beside the 720 column.
+        <div className="fixed top-19 right-0 bottom-0 z-10 empty:hidden">
           <DesktopPane
             open={paneRow !== undefined}
             onClose={selection.closePane}

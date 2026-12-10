@@ -213,12 +213,16 @@ function Notice({
   return (
     // The kit draws the board's face (FI1-15): the glyph at 48 on a 96
     // disc, the message 20/24 light.
-    <EmptyState
-      illustration={glyph}
-      title={title}
-      description={line}
-      action={action}
-    />
+    // Home-desktop `search-none`, `search-error`: centred in the results'
+    // 720 column, not the whole page.
+    <div data-search-notice="" className="md:max-w-180">
+      <EmptyState
+        illustration={glyph}
+        title={title}
+        description={line}
+        action={action}
+      />
+    </div>
   );
 }
 
