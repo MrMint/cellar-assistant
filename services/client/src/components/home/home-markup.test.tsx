@@ -816,6 +816,35 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     assert.match(html, /data-slot="home-main" class="contents lg:flex/);
   });
 
+  test("at a bar the right column draws no Open, only You're at and Near <bar> (F-57, FR-5, home-bar)", () => {
+    const html = render(
+      <HomeColumns
+        left={<HomeSlot at="chips">chips</HomeSlot>}
+        right={
+          <>
+            <HomeSlot at="nearAtPlace">
+              <section data-near-slot="at-place">near</section>
+            </HomeSlot>
+            <HomeSlot at="open">open</HomeSlot>
+          </>
+        }
+      />,
+    );
+    // From lg the right column hides the Open slot while the at-place Near
+    // is drawn; a phone keeps Open under Near (F-182).
+    const side = (/data-slot="home-side" class="([^"]*)"/.exec(html)?.[1] ?? "")
+      .replaceAll("&amp;", "&")
+      .replaceAll("&gt;", ">");
+    assert.ok(
+      side
+        .split(" ")
+        .includes(
+          "lg:[&:has([data-near-slot=at-place])>[data-slot=home-slot-open]]:hidden",
+        ),
+      side,
+    );
+  });
+
   test("the header is the shell's from md: the phone header and its pill are md:hidden (WALK-34, L4)", () => {
     const html = render(<TodayHeader displayName="Riley Park" />);
     assert.match(html, /<header class="[^"]*\bmd:hidden\b/);
