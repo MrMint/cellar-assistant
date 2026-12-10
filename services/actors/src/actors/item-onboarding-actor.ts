@@ -916,7 +916,15 @@ export class ItemOnboardingActor
     if (!isItemType(input.itemType)) {
       throw new ValidationError(`"${input.itemType}" is not an item type`);
     }
-    const name = draftText(input.name, "name");
+    // The cellar checked the row's name with its spacing collapsed
+    // (`cellar-import.ts`'s `nameOf`), so the draft keeps that name: raw, a
+    // name the cellar passed could fail here on every retry (F-2).
+    const name = draftText(
+      typeof input.name === "string"
+        ? input.name.replace(/\s+/g, " ")
+        : input.name,
+      "name",
+    );
     if (name === null) {
       throw new ValidationError("an imported draft needs a name");
     }
@@ -1594,8 +1602,19 @@ export class ItemOnboardingActor
     if (typeof input.name !== "string" || input.name.trim() === "") {
       throw new ValidationError("a draft needs a name to suggest details for");
     }
+    // An onboarding at the key is the caller's own draft — a To finish row,
+    // an import, a saved draft (F-6) — and is asked about as the kind it was
+    // opened as: another kind's details would not fit its form.
     const existing = this.aggregate;
-    if (existing !== null) await this.requireVisible(ctx, existing);
+    if (existing !== null) {
+      await this.requireVisible(ctx, existing);
+      if (existing.row.itemType !== input.itemType) {
+        throw new ValidationError(
+          `onboarding ${this.key} is a ${existing.row.itemType.toLowerCase()}, ` +
+            `not a ${input.itemType.toLowerCase()}`,
+        );
+      }
+    }
     return await this.#suggest(ctx, input.itemType, input);
   }
 

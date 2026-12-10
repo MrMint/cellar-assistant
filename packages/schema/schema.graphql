@@ -4275,6 +4275,9 @@ type MapPlace {
 The viewer's rank for one place, on the pins' rule: the list the map came from when it is one of the viewer's own place lists holding it, else their biggest. Describes the viewer only.
 """
 type MapPlaceRank {
+  """F-5: when the place joined `listId` — the map pane's “Added” date."""
+  addedAt: DateTime
+
   """
   The band on `fromListId` when honoured, else the best band across the viewer's place lists.
   """
@@ -5135,7 +5138,7 @@ type Mutation {
   suggestItemDetails(input: SuggestItemDetailsInput!, itemId: ID!, type: ItemType!): SuggestItemDetailsResult!
 
   """
-  X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that is not an item yet — a menu line nobody has filed. Any signed-in viewer; `draftId` is minted by the client (an id that names someone else's onboarding is not found). May abstain; writes nothing — the draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.
+  X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that is not an item yet — a menu line nobody has filed. Any signed-in viewer; `draftId` is minted by the client, or is one of your own onboardings' ids — a To finish row's — asked about as the kind it was opened as (an id that names someone else's onboarding is not found). May abstain; writes nothing — the draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.
   """
   suggestNewItemDetails(draftId: ID!, input: SuggestItemDetailsInput!, type: ItemType!): SuggestNewItemDetailsResult!
 
@@ -9821,6 +9824,28 @@ type TierList {
   updatedAt: DateTime
 }
 
+"""
+F-7: another of the list owner's tier lists holding an entry, and the entry's band there.
+"""
+type TierListAlsoOn {
+  band: Int!
+  listId: ID!
+  listName: String!
+}
+
+type TierListAlsoOnConnection {
+  edges: [TierListAlsoOnEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type TierListAlsoOnEdge {
+  cursor: String!
+  node: TierListAlsoOn!
+}
+
 type TierListConnection {
   edges: [TierListEdge!]!
   pageInfo: PageInfo!
@@ -9930,6 +9955,28 @@ enum TierListInsightsStatus {
 One ranked entry: an item or a place, at a band (0-5) and a sequential position within it.
 """
 type TierListItem {
+  """
+  F-7 (compare's “Also on”): the list owner's other tier lists holding this entry, most recently edited first. The owner's alone: empty for anyone else, so nobody learns what else they rank.
+  """
+  alsoOn(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): TierListAlsoOnConnection!
   band: Int!
   createdAt: DateTime
   entryType: TierListEntryType!

@@ -381,6 +381,12 @@ const MapPlaceRankType = builder
       of: t.exposeInt("of", {
         description: "How many entries `listId` holds.",
       }),
+      addedAt: t.expose("addedAt", {
+        type: "DateTime",
+        nullable: true,
+        description:
+          "F-5: when the place joined `listId` — the map pane's “Added” date.",
+      }),
     }),
   });
 

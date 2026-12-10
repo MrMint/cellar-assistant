@@ -91,17 +91,24 @@ export const normalisedName = (name: string): string =>
 /**
  * The items of `types` whose name has `name` as a run of whole words, scored
  * by the mean of `strict_word_similarity` and whole-string `similarity`, best
- * first, at most `limit`. Sets the threshold for the caller's transaction
- * only, so run it inside one.
+ * first, at most `limit`. Given `options.vintage`, the items of that year
+ * read ahead of the rest, so a name with more vintages than `limit` still
+ * answers the asked one (F-4). Sets the threshold for the caller's
+ * transaction only, so run it inside one.
  */
 export const lookAlikeRows = async (
   tx: DbOrTx,
   name: string,
   types: readonly ItemType[],
   limit: number,
+  options: { readonly vintage?: number | null } = {},
 ): Promise<readonly LookAlikeRow[]> => {
   const phrase = name.trim();
   if (phrase.length === 0 || types.length === 0) return [];
+  const year =
+    options.vintage === null || options.vintage === undefined
+      ? null
+      : String(options.vintage);
   await tx.execute(sql`
     select set_config('pg_trgm.strict_word_similarity_threshold',
                       ${String(CANDIDATE_WORD_THRESHOLD)}, true)
@@ -120,7 +127,7 @@ export const lookAlikeRows = async (
   );
   const { rows } = await tx.execute<LookAlikeRow>(sql`
     select item_type, item_id, name, vintage, score from (${arms}) look_alikes
-    order by score desc, name asc, item_id asc
+    order by ${year === null ? sql`` : sql`(left(vintage, 4) = ${year}) is true desc, `}score desc, name asc, item_id asc
     limit ${limit}
   `);
   return rows;

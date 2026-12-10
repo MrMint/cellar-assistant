@@ -165,6 +165,8 @@ export type MapPlaceRank = {
   readonly listName: string;
   /** How many entries `listId` holds. */
   readonly of: number;
+  /** F-5: when the place joined `listId` (its entry's `created_at`), ISO. */
+  readonly addedAt: string | null;
 };
 
 /**

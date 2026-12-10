@@ -48,7 +48,10 @@ import { requireUuid } from "./uuid.ts";
 
 /** A row's name: a bottle's name, not an essay (`saveDraft`'s bound). */
 export const IMPORT_NAME_MAX = 500;
-/** Look-alike rows read per name before the vintage rule and the cut to 3. */
+/**
+ * Look-alike rows read per name before the vintage rule and the cut to 3. A
+ * row's own vintage reads first (F-4), so the cut never drops the asked one.
+ */
 const LOOK_ALIKES_READ = 24;
 
 const ITEM_NAMESPACE = "CellarActor.importItems:cellar-item";
@@ -158,8 +161,10 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
  * One row's verdict from its look-alikes. The vintage rule applies only when
  * the file gave a vintage: a sheet with no vintage column is not evidence the
  * bottle is the NV one. `MATCH` is MC-whichone's sure path — exactly one
- * look-alike has the row's name (case and spacing aside) — and it leads the
- * candidates; any other look-alike is `CHECK`; none is `NEW`.
+ * look-alike has the row's name (case and spacing aside), and its vintage
+ * agrees by capture's `sameVintage` — and it leads the candidates. A row
+ * with no vintage is therefore never `MATCH` to a wine, nor to a dated beer,
+ * spirit or sake (F-1). Any other look-alike is `CHECK`; none is `NEW`.
  */
 export const verdictOf = (
   rowIndex: number,
@@ -167,21 +172,21 @@ export const verdictOf = (
   vintage: number | null,
   rows: readonly LookAlikeRow[],
 ): ImportMatchDto => {
+  const agrees = (row: LookAlikeRow): boolean => {
+    const type = row.item_type as ItemType;
+    const key = VINTAGE_READ_KEY[type];
+    return (
+      key === null ||
+      sameVintage(
+        type,
+        { [key]: vintage === null ? undefined : String(vintage) },
+        row.vintage,
+      )
+    );
+  };
   const kept = rows
     .filter((row) => isItemType(row.item_type))
-    .filter(
-      (row) =>
-        vintage === null ||
-        VINTAGE_READ_KEY[row.item_type as ItemType] === null ||
-        sameVintage(
-          row.item_type as ItemType,
-          {
-            [VINTAGE_READ_KEY[row.item_type as ItemType] ?? "vintage"]:
-              String(vintage),
-          },
-          row.vintage,
-        ),
-    )
+    .filter((row) => vintage === null || agrees(row))
     .sort(
       (a, b) =>
         Number(b.score) - Number(a.score) ||
@@ -192,7 +197,7 @@ export const verdictOf = (
   const wanted = normalisedName(name);
   const exact = kept.filter((row) => normalisedName(row.name) === wanted);
   const [only] = exact;
-  if (exact.length === 1 && only !== undefined) {
+  if (exact.length === 1 && only !== undefined && agrees(only)) {
     const rest = kept.filter((row) => row !== only);
     return {
       rowIndex,
@@ -236,10 +241,12 @@ export const matchImportRows = async (
       out.push({ rowIndex: row.rowIndex, status: "NEW", candidates: [] });
       continue;
     }
-    const key = `${row.types.join(",")}\0${normalisedName(row.name)}`;
+    const key = `${row.types.join(",")}\0${row.vintage ?? ""}\0${normalisedName(row.name)}`;
     let found = looked.get(key);
     if (found === undefined) {
-      found = await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ);
+      found = await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ, {
+        vintage: row.vintage,
+      });
       looked.set(key, found);
     }
     out.push(verdictOf(row.rowIndex, row.name, row.vintage, found));
