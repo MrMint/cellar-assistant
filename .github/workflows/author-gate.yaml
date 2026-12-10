@@ -11,11 +11,15 @@
 #         push after the approval needs a fresh one; a later "changes
 #         requested" or a dismissed approval fails.
 #
-# The check from a `pull_request_review` run lands on the PR's head commit under
-# the same job name as the `pull_request` run, and the newest check run of a
-# name is the one a ruleset reads. So approving re-runs this and turns it
-# green without a push. The concurrency group cancels an older run still in
-# flight, so the newest event decides.
+# A review does not trigger this workflow. A run on `pull_request_review` would
+# be a check suite of its own, and the ruleset keeps reading the failed check
+# from the `pull_request` suite beside it: on #942 both were required, one red
+# and one green, and the PR stayed blocked. Instead author-gate-review.yaml
+# re-runs this workflow's `pull_request` runs when the owner reviews. A re-run
+# is a new attempt in the same suite, so it replaces the failed check, and the
+# decide step below reads the reviews fresh. The concurrency group cancels an
+# older run still in flight, so the newest event decides; that is also why
+# author-gate-review re-runs one run at a time.
 #
 # ci-gate leaves this workflow out of its aggregation (it is its own required
 # context, and an approval would not re-run ci-gate).
@@ -30,8 +34,6 @@ name: author-gate
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed, edited]
 
 permissions: {}
 
