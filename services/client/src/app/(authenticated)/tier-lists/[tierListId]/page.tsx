@@ -17,6 +17,7 @@ import { TierListViewPage } from "@/components/tier-list/TierListViewPage";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getViewerId } from "@/utilities/auth-server";
+import { ListLoadError } from "./ListLoadError";
 
 /** One page of entries, as page 1 and pages 2..n both carry it. */
 type EntryPage = {
@@ -86,11 +87,7 @@ export default async function TierListPage({
   const result = unwrapResult(first.tierList, "TierList");
   if (!result.ok) {
     if (isNotFound(result.error)) notFound();
-    return (
-      <p role="alert" className="t-body text-danger">
-        {result.error.message}
-      </p>
-    );
+    return <ListLoadError message={result.error.message} />;
   }
   const tierList = result.data;
 
