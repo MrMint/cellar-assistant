@@ -680,9 +680,7 @@ const decisionBacks = (): Map<string, string> => {
  * L19: the direct decision seams no actor calls yet. The stream that wires
  * each one deletes its entry here; the list must be empty at the PR to main.
  */
-const NOT_YET_REACHED: readonly string[] = [
-  "duplicate_decision", // dupbe
-];
+const NOT_YET_REACHED: readonly string[] = [];
 
 const budgetedSeams = (): string[] => {
   const budget = load(join(ACTORS_SRC, "actors/budget-actor.ts"));
@@ -1033,6 +1031,14 @@ const analyseActors = (): ActorAnalysis => {
       towardSeam.set(caller.id, node.id);
       queue.push(caller);
     }
+  }
+
+  // Every seam a public method reaches, not only the nearest one per method:
+  // `towardSeam` keeps one next hop per node, so a method that reaches two
+  // seams would otherwise record only the closer.
+  for (const id of seen) {
+    const sink = nodes.get(id)?.sink;
+    if (sink !== undefined) reachedSeams.add(sink);
   }
 
   const reaching = new Map<string, string[]>();

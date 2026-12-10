@@ -54,7 +54,8 @@ export const FEATURE_SHIPPED: Readonly<
   photoRouting: true,
   // flavourbe ships it (L38): table, actor, triggers and backfill are in.
   flavourProfiles: true,
-  duplicateCheck: false,
+  // dupbe ships it (L38): the rerank of a read's candidates is in.
+  duplicateCheck: true,
 };
 
 /**
