@@ -70,6 +70,7 @@ import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
+import { locateCamera } from "./locate-view";
 import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
 import {
@@ -594,11 +595,8 @@ export function MapLibreRenderer({
   // On demand (D14): the location button asks when nobody has yet.
   const handleLocationClick = useCallback(() => {
     if (userLocation && mapRef.current) {
-      mapRef.current.flyTo({
-        center: [userLocation.longitude, userLocation.latitude],
-        zoom: 16,
-        duration: 600,
-      });
+      // FR-19: the neighbourhood the boards frame, not the street.
+      mapRef.current.flyTo(locateCamera(userLocation));
       return;
     }
     if (userLocation) return;
