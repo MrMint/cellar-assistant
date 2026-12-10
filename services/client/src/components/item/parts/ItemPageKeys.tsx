@@ -19,7 +19,7 @@ export const ITEM_PAGE_KEYS: KeyGroup = {
     { keys: "C", does: "Check in" },
     { keys: "P", does: "Pour, or open one" },
     { keys: "B", does: "This bottle" },
-    { keys: "H", does: "Favourite" },
+    { keys: "H", does: "Favorite" },
     { keys: "R", does: "Rate it" },
     { keys: "L", does: "Add to a list" },
     { keys: "A", does: "Add another" },

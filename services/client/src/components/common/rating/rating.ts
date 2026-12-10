@@ -33,8 +33,8 @@ export const RATING_LABELS = [
   "Mediocre+",
   "Good",
   "Good+",
-  "Very Good",
-  "Very Good+",
+  "Very good",
+  "Very good+",
   "Outstanding",
 ] as const;
 

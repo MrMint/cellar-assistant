@@ -713,7 +713,7 @@ function RateStep({
  * The band step: F2b's `BandSheet` for each of your lists the drink is on,
  * one after another, showing where it really sits (ruling 3: a list's band
  * is the list's, not the stars'). Choosing a band moves it to that band's
- * end with `reorderTierListBand` and toasts "Moved to Very Good · #27 ·
+ * end with `reorderTierListBand` and toasts "Moved to Very good · #27 ·
  * Earl Grey" with Undo through the list's own history (D4).
  */
 function BandStep({

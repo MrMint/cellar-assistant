@@ -180,7 +180,7 @@ const CARD =
 
 /** The card's name: 24/28 light on a phone, 22/26 light from `md`. */
 const TITLE =
-  "t-title font-light md:text-[22px] md:leading-[26px] md:tracking-[-0.01em]";
+  "t-title font-light md:t-section";
 
 /** The desktop card's chevron, beside the name's first line. */
 const DESK_CHEVRON = "mt-1 size-5 shrink-0 text-ink-3 md:mt-[5px] md:size-4";

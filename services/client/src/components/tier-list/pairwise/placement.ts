@@ -264,7 +264,7 @@ export function placedNeighbours(
 
 /**
  * The result's line: "Above Buffalo Trace, below Eagle Rare.", or "Top of
- * Very Good." / "Bottom of Very Good." at an edge, "First in Very Good." in
+ * Very good." / "Bottom of Very good." at an edge, "First in Very good." in
  * an empty band.
  */
 export function placedBetween(

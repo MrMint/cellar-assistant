@@ -191,7 +191,7 @@ describe("suggestionReason", () => {
       },
       "wine",
     );
-    assert.equal(reason, "Sam: Very Good · +1 friend");
+    assert.equal(reason, "Sam: Very good · +1 friend");
     assert.doesNotMatch(reason, /%/);
   });
 });
@@ -263,7 +263,7 @@ describe("tryNextReason", () => {
         },
         true,
       ),
-      "Riley ranks it Very Good, as do 2 more friends",
+      "Riley ranks it Very good, as do 2 more friends",
     );
   });
 
