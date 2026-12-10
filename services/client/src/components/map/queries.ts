@@ -130,8 +130,15 @@ export const MapBrowseQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
-/** How many "In view" rows the panel lists (`mapInView`'s cap per call). */
+/** One "In view" page: `mapInView`'s cap per call. */
 export const MAP_IN_VIEW_PAGE_SIZE = 100;
+
+/**
+ * How many "In view" pages the panel reads (F-271): the list holds every
+ * place the head counts up to MAP_FEATURE_LIMIT (500); past that, the rest
+ * are counted as clustered, as the pins hold them.
+ */
+export const MAP_IN_VIEW_MAX_PAGES = MAP_FEATURE_LIMIT / MAP_IN_VIEW_PAGE_SIZE;
 
 /**
  * The map's "In view" rows and count (DSB-3, DSB-20; H5C-mapbe-1), from the
@@ -147,6 +154,7 @@ export const MapInViewQuery = graphql(
     $tierListIds: [ID!]
     $visitStatus: VisitStatusFilter
     $first: Int
+    $after: String
   ) {
     mapInView(
       bounds: $bounds
@@ -155,10 +163,15 @@ export const MapInViewQuery = graphql(
       tierListIds: $tierListIds
       visitStatus: $visitStatus
       first: $first
+      after: $after
     ) {
       __typename
       ... on MapInViewConnection {
         totalCount
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
         edges {
           node {
             __typename
