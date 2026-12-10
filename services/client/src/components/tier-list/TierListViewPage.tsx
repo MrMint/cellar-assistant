@@ -20,7 +20,6 @@
  */
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import {
   type ReactNode,
@@ -65,6 +64,7 @@ import {
   useAppKey,
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useListSelection } from "@/components/app/overlays/list-selection";
 import { PermissionRequest } from "@/components/app/overlays/PermissionRequest";
 import {
@@ -76,6 +76,7 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { HomeNearbyPlacesQuery } from "@/components/home/queries";
 import { distanceWords } from "@/components/map/core/map-places";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import type { PlaceResult } from "@/components/map/types";
 import { ListShareSheet } from "@/components/share/ListShareSheet";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
@@ -109,7 +110,12 @@ import {
   toggleFacet,
   withoutChip,
 } from "./adapter";
-import { addedMessage, firstPhotoOf } from "./add-entry";
+import {
+  addedMessage,
+  firstPhotoOf,
+  type SuggestionNode,
+  suggestionSections,
+} from "./add-entry";
 import { entryNoun } from "./constants";
 import { AddPlacesDialog } from "./desktop/AddPlacesDialog";
 import { ComparePane } from "./desktop/ComparePane";
@@ -129,7 +135,12 @@ import {
 import { TierListInsightsPanel } from "./insights/TierListInsightsPanel";
 import { ListDetailsSheet } from "./lists/ListSheets";
 import { usePullToSearch } from "./pull-to-search";
-import { LIST_ENTRY_CAP, TierListPlacePickerQuery } from "./queries";
+import {
+  LIST_ENTRY_CAP,
+  SUGGESTIONS_PAGE_SIZE,
+  TierListAddSuggestionsQuery,
+  TierListPlacePickerQuery,
+} from "./queries";
 import {
   type BoardOrder,
   entryOfHref,
@@ -139,7 +150,11 @@ import {
   TIER_LIST_EDIT_TOAST,
   TierListView,
 } from "./TierListView";
-import type { TierListData, TierListInsightsData } from "./types";
+import type {
+  TierListData,
+  TierListInsightsData,
+  TierListItemDisplay,
+} from "./types";
 
 interface TierListViewPageProps {
   data: TierListData;
@@ -149,7 +164,54 @@ interface TierListViewPageProps {
    * holds more, how many it holds, so the page can say so; else null.
    */
   cappedTotal?: number | null;
+  /**
+   * F-96: when the list itself last changed (its name, privacy,
+   * description: `TierList.updatedAt`). The meta line's "Updated" is the
+   * later of this and when its entries last changed (`contentUpdatedAt`).
+   */
+  updatedAt?: string | null;
 }
+
+/**
+ * F-96 (DSB-58): "Updated Nov 30", from the later of the dates given (an
+ * unreadable one is skipped), with the year when it is not this year's;
+ * null with none.
+ */
+export function updatedWords(
+  dates: readonly (string | null | undefined)[],
+  now: Date = new Date(),
+): string | null {
+  let latest: number | null = null;
+  for (const date of dates) {
+    const at =
+      date === null || date === undefined ? Number.NaN : Date.parse(date);
+    if (!Number.isNaN(at) && (latest === null || at > latest)) latest = at;
+  }
+  if (latest === null) return null;
+  // From UTC parts by hand, never `Intl`/`toLocale*`: the server and the
+  // browser must write the same text (React #418, `hydration-safety.test`).
+  const when = new Date(latest);
+  const day = `${MONTHS[when.getUTCMonth()] ?? ""} ${when.getUTCDate()}`;
+  const year = when.getUTCFullYear();
+  return year === now.getUTCFullYear()
+    ? `Updated ${day}`
+    : `Updated ${day}, ${year}`;
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 /**
  * Map's place pane (MC-placepane, L12), loaded when a desktop row opens it:
@@ -328,10 +390,35 @@ export function sessionHistory(
   };
 }
 
+/**
+ * F-93: the place pane's `place`, from the row that opened it, so the pane
+ * is announced by the place's name, not "Place". Only with what the row
+ * really holds (its name, kind and position); none without a position.
+ */
+export function withPanePlace(
+  item: TierListItemDisplay | undefined,
+  placeId: string,
+): { place?: PlaceResult } {
+  const at = item?.location;
+  if (item === undefined || at === null || at === undefined) return {};
+  return {
+    place: {
+      id: placeId,
+      name: item.name,
+      primary_category: item.facets?.kind ?? "",
+      categories: [],
+      location: {
+        coordinates: [at.longitude, at.latitude],
+      },
+    },
+  };
+}
+
 export function TierListViewPage({
   data,
   insightsData,
   cappedTotal = null,
+  updatedAt = null,
 }: TierListViewPageProps) {
   const TAB_VALUES = ["rankings", "insights"] as const;
   const [tab, setTab] = useQueryState(
@@ -351,7 +438,20 @@ export function TierListViewPage({
     deleteTierListAction,
   } = useTierListActions();
   const [arranging, setArranging] = useState(false);
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const isPlaceList = data.listType === "place";
+  /**
+   * The add surface is open. One state for every way in (the empty state's
+   * two buttons, `?add=1`, A, the toolbar): on a desktop place list it is
+   * Add places (DSB-74), anywhere else Add entry (F-88). It is derived, not
+   * chosen when opening, because the media query reads false on the first
+   * render, which is when `?add=1` opens it.
+   */
   const [addOpen, setAddOpen] = useState(false);
+  const placesOpen = desktop && isPlaceList && addOpen;
+  const [placeQuery, setPlaceQuery] = useState("");
+  /** What Add places handed on, ranked one at a time (PairwiseDialog). */
+  const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const [order, setOrder] = useState<BoardOrder>("rank");
@@ -417,6 +517,7 @@ export function TierListViewPage({
   const openAdd = useCallback(() => {
     setAddError(null);
     setAddSession((session) => session + 1);
+    setPlaceQuery("");
     setAddOpen(true);
   }, []);
   useEffect(() => {
@@ -481,16 +582,21 @@ export function TierListViewPage({
   );
 
   // ⌘Z / ⇧⌘Z (Ctrl on other systems) while arranging, outside text fields
-  // and not behind the Add entry sheet, whose own focus owns the keyboard.
+  // and not behind a dialog (Add entry, Add places, the pairwise step), whose
+  // own focus owns the keyboard (F-92): the list behind it is not what an
+  // Undo there means.
+  const pairing = pairs.length > 0;
   useEffect(() => {
-    if (!isArranging || addOpen) return;
+    if (!isArranging || addOpen || pairing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z")
         return;
       const target = event.target;
       if (
         target instanceof Element &&
-        target.closest("input, textarea, [contenteditable='true']") !== null
+        target.closest(
+          "input, textarea, [contenteditable='true'], [role='dialog'], [role='alertdialog']",
+        ) !== null
       ) {
         return;
       }
@@ -501,7 +607,7 @@ export function TierListViewPage({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addOpen, history.canRedo, history.canUndo, isArranging, step]);
+  }, [addOpen, history.canRedo, history.canUndo, isArranging, pairing, step]);
 
   /**
    * X16: everything picked goes on as one multi-add — one edit, so the
@@ -549,6 +655,53 @@ export function TierListViewPage({
     [addItemsToTierListAction, data.id, markEdited, refresh, step],
   );
 
+  /**
+   * F-89: takes back this page's own last `count` edits, newest first, and
+   * only while the newest is one of them: a move of one of `names` made after
+   * `floor` (the newest seq known before they were made). An edit another
+   * tab made in between is never taken back. Waits, as `seqToStep` does, for
+   * the refresh to name the newest. Whether all of them went.
+   */
+  const undoOwnEdits = useCallback(
+    async (
+      count: number,
+      names: readonly string[],
+      floor: number,
+    ): Promise<boolean> => {
+      if (steppingRef.current) return false;
+      steppingRef.current = true;
+      try {
+        for (let waited = 0; ; waited += STEP_SEQ_POLL_MS) {
+          const undo = historyRef.current.undo;
+          if (undo !== null && undo.seq > floor) break;
+          if (waited >= STEP_SEQ_WAIT_MS) return false;
+          await new Promise((resolve) => setTimeout(resolve, STEP_SEQ_POLL_MS));
+        }
+        let view = historyRef.current;
+        for (let taken = 0; taken < count; taken += 1) {
+          const newest = view.undo;
+          if (
+            newest === null ||
+            newest.seq <= floor ||
+            newest.kind !== "MOVE" ||
+            !names.includes(newest.entryName ?? "")
+          ) {
+            return false;
+          }
+          const result = await undoAction(data.id, newest.seq);
+          if (!result.success) return false;
+          setHistory(result.history);
+          view = result.history;
+        }
+        return true;
+      } finally {
+        steppingRef.current = false;
+        refresh();
+      }
+    },
+    [data.id, refresh, setHistory, undoAction],
+  );
+
   const handleEdited = useCallback(() => markEdited(), [markEdited]);
   const handleUndo = useCallback(
     (seq?: number) => void step("undo", seq),
@@ -557,7 +710,6 @@ export function TierListViewPage({
 
   const isEmpty = data.items.length === 0;
   const noun = (count: number) => entryNoun(data.listType, count);
-  const isPlaceList = data.listType === "place";
   const bandCounts = useMemo(() => {
     const counts: Record<number, number> = {};
     for (const item of data.items)
@@ -651,7 +803,10 @@ export function TierListViewPage({
   // ---------------------------------------------------------------------------
 
   const pageRef = useRef<HTMLDivElement>(null);
-  const search = usePullToSearch(pageRef, !isEmpty, query);
+  // F-94: the phone's pulled-down search. From md the page draws no such
+  // field, and its capture-phase "/" swallowed the header search's key
+  // (dead on the whole page, pane open or not): "/" is the header's there.
+  const search = usePullToSearch(pageRef, !isEmpty && !desktop, query);
   const showSearch = !isEmpty && (search.open || query !== "");
 
   // ---------------------------------------------------------------------------
@@ -777,9 +932,7 @@ export function TierListViewPage({
   // Lists-desktop (from md): one page, no tabs (DSB-54 to DSB-69, J-48)
   // ---------------------------------------------------------------------------
 
-  const router = useRouter();
   const navigate = useNavigate();
-  const desktop = useMediaQuery(breakpointUp("md"));
   const deskOn = desktop && !isEmpty;
   /** The rows as the board draws them: what J/K walks, Compare ranks. */
   const [rows, setRows] = useState<readonly RankedRow[]>([]);
@@ -817,14 +970,11 @@ export function TierListViewPage({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [placesOpen, setPlacesOpen] = useState(false);
-  const [placeQuery, setPlaceQuery] = useState("");
   const [placePhrase, setPlacePhrase] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setPlacePhrase(placeQuery.trim()), 250);
     return () => clearTimeout(timer);
   }, [placeQuery]);
-  const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
   const narrowed = filters > 0 || query.trim() !== "";
 
   /** Every entry's rank on the whole list, for Compare (FR-26). */
@@ -845,25 +995,49 @@ export function TierListViewPage({
     if (calls === null) return;
     setSwapping(true);
     let failed: string | null = null;
-    // Across bands the API reorders one band per call: two calls, two Undos.
+    let done = 0;
+    const floor = newestSeq(historyRef.current);
+    // Across bands the API reorders one band per call: two calls, two edits.
+    // The swap is one unit all the same (F-89): a half-done swap is taken
+    // back, and its Undo takes back both.
     for (const call of calls) {
       const result = await reorderBandAction(call, data.id);
       if (!result.success) {
         failed = result.error ?? "Couldn’t swap them just now.";
         break;
       }
+      done += 1;
       markEdited();
     }
-    setSwapping(false);
+    const names = [aId, bId].flatMap((id) => {
+      const name = data.items.find((entry) => entry.id === id)?.name;
+      return name === undefined ? [] : [name];
+    });
     if (failed !== null) {
-      notify(failed, { tone: "error", id: TIER_LIST_EDIT_TOAST });
+      // The refresh names the half's edit, which the step waits for.
+      if (done > 0) refresh();
+      const undone = done === 0 || (await undoOwnEdits(done, names, floor));
+      setSwapping(false);
+      notify(
+        undone
+          ? `${failed} Nothing moved.`
+          : `${failed} One of them moved; Undo takes it back.`,
+        { tone: "error", id: TIER_LIST_EDIT_TOAST },
+      );
       refresh();
       return;
     }
+    setSwapping(false);
     closeCompare();
     notify("Swapped", {
       id: TIER_LIST_EDIT_TOAST,
-      undo: () => void step("undo"),
+      undo: () =>
+        void undoOwnEdits(done, names, floor).then((undone) => {
+          notify(undone ? "Swap undone" : "Couldn’t undo the swap.", {
+            id: TIER_LIST_EDIT_TOAST,
+            ...(undone ? {} : { tone: "error" as const }),
+          });
+        }),
     });
     refresh();
   }, [
@@ -871,11 +1045,12 @@ export function TierListViewPage({
     closeCompare,
     data.id,
     data.isOwner,
+    data.items,
     markEdited,
     picks,
     refresh,
     reorderBandAction,
-    step,
+    undoOwnEdits,
   ]);
 
   const confirmDelete = useCallback(async () => {
@@ -889,9 +1064,16 @@ export function TierListViewPage({
       return;
     }
     setDeleteOpen(false);
-    navigate.push("/tier-lists");
-    router.refresh();
-  }, [data.id, data.isOwner, deleteTierListAction, navigate, router]);
+    // F-90: off to Lists, replacing the deleted list's URL (Back must not
+    // lead to it), and say so. Close first, then leave once the confirm's
+    // own Back has landed: a navigation in the same tick is undone by that
+    // Back and the page stays (as RecipeDetails, F-45). No refresh of this
+    // route: it is the list just deleted.
+    notify(`Deleted ${data.name}`, { id: TIER_LIST_EDIT_TOAST });
+    afterHistorySettles(() =>
+      navigate.replace("/tier-lists", { kind: "back" }),
+    );
+  }, [data.id, data.isOwner, data.name, deleteTierListAction, navigate]);
 
   // Add a place (DSB-74, Q-47): near you and not on this list, or a search.
   const point =
@@ -911,9 +1093,27 @@ export function TierListViewPage({
     variables: { query: placePhrase, first: 20, filterCategories: null },
     pause: !placesOpen || placePhrase === "",
   });
+  // F-91 (DSB-74): the places you have been to and not ranked here, which
+  // need no location: Add entry's own TASTED section (a place list: rated,
+  // visited, or a drink logged there), first.
+  const [suggested] = useQuery({
+    query: TierListAddSuggestionsQuery,
+    variables: { id: data.id, first: SUGGESTIONS_PAGE_SIZE },
+    requestPolicy: "cache-and-network",
+    pause: !placesOpen,
+  });
   const placeSections = useMemo((): AddPlaceSection[] => {
     const edges = nearby.data?.me?.nearbyPlaces.edges ?? [];
+    const list = unwrapResult(suggested.data?.tierList, "TierList");
+    const nodes: SuggestionNode[] = list.ok
+      ? list.data.addSuggestions.edges.map((edge) => edge.node)
+      : [];
+    const visited =
+      suggestionSections(nodes, "place").find(
+        (section) => section.section === "TASTED",
+      )?.rows ?? [];
     return [
+      { title: "Visited, not ranked", candidates: visited },
       {
         title: "Near you · not on this list",
         candidates: edges.map(({ node }) => ({
@@ -935,7 +1135,7 @@ export function TierListViewPage({
         })),
       },
     ];
-  }, [nearby.data]);
+  }, [nearby.data, suggested.data]);
   const placeResults = useMemo((): AddEntryCandidate[] | null => {
     if (placePhrase === "") return null;
     const result = unwrapResult(
@@ -952,16 +1152,18 @@ export function TierListViewPage({
       photoUrl: firstPhotoOf(edge.node.place.photos),
     }));
   }, [found.data, placePhrase]);
-  const deskAdd = useCallback(() => {
-    if (!data.isOwner) return;
-    if (!isPlaceList) {
-      openAdd();
+  // Add places looks for your position when it opens, if you already let
+  // it (no prompt from a tap on Add), once per open.
+  const placesAskedRef = useRef(false);
+  useEffect(() => {
+    if (!placesOpen) {
+      placesAskedRef.current = false;
       return;
     }
-    setPlaceQuery("");
-    setPlacesOpen(true);
+    if (placesAskedRef.current) return;
+    placesAskedRef.current = true;
     if (origin === null && geo.permission === "granted") geo.request();
-  }, [data.isOwner, geo, isPlaceList, openAdd, origin]);
+  }, [geo, origin, placesOpen]);
 
   const canEditOrder = data.isOwner && !narrowed;
   const enterEditOrder = () => {
@@ -1023,7 +1225,7 @@ export function TierListViewPage({
   });
   useAppKey("a", () => {
     if (!desktop || !data.isOwner) return false;
-    deskAdd();
+    openAdd();
     return true;
   });
   useAppKey("c", () => {
@@ -1071,6 +1273,7 @@ export function TierListViewPage({
           <div className="relative h-full">
             <MapPlacePane
               placeId={paneEntry.id}
+              {...withPanePlace(paneRow?.item, paneEntry.id)}
               fromListId={data.id}
               position={{ index: paneIndex + 1, total: rows.length }}
               sortLabel={ORDER_LABELS[order]}
@@ -1104,7 +1307,7 @@ export function TierListViewPage({
             grounded: { tierListId: data.id, isOwner: data.isOwner },
             noun: noun(2),
             entries: data.items,
-            add: data.isOwner ? { label: addLabel, onAdd: deskAdd } : null,
+            add: data.isOwner ? { label: addLabel, onAdd: openAdd } : null,
             onShowBand: (band) =>
               setFilter({ ...NO_FILTER, picked: { band: [String(band)] } }),
           }}
@@ -1151,7 +1354,7 @@ export function TierListViewPage({
                 variant="outline"
                 className={TOOL}
                 aria-keyshortcuts="A"
-                onClick={deskAdd}
+                onClick={openAdd}
               >
                 <Add aria-hidden strokeWidth={ICON_STROKE} />
                 {addLabel}
@@ -1241,7 +1444,7 @@ export function TierListViewPage({
                     variant={paneOpen ? "outline" : "default"}
                     className={TOOL}
                     aria-keyshortcuts="A"
-                    onClick={deskAdd}
+                    onClick={openAdd}
                   >
                     <Add aria-hidden strokeWidth={ICON_STROKE} />
                     {addLabel}
@@ -1286,7 +1489,7 @@ export function TierListViewPage({
         onClearFilters={clearFilters}
         onEdited={handleEdited}
         onUndo={handleUndo}
-        onAdd={deskAdd}
+        onAdd={openAdd}
         onDone={() => setArranging(false)}
         desktop={{
           head: deskHead,
@@ -1309,7 +1512,15 @@ export function TierListViewPage({
             </IconButton>
           }
           title={data.name}
-          meta={`${privacyWord}${data.itemCount > 0 ? ` · ${data.itemCount} ${noun(data.itemCount)}` : ""}`}
+          meta={[
+            privacyWord,
+            data.itemCount > 0
+              ? `${data.itemCount} ${noun(data.itemCount)}`
+              : null,
+            updatedWords([insightsData.contentUpdatedAt, updatedAt]),
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")}
           actions={
             <>
               {canShare && (
@@ -1396,20 +1607,22 @@ export function TierListViewPage({
               <>
                 <AddPlacesDialog
                   open={placesOpen}
-                  onClose={() => setPlacesOpen(false)}
+                  onClose={() => setAddOpen(false)}
                   sections={placeSections}
                   onList={onList}
                   query={placeQuery}
                   onQueryChange={setPlaceQuery}
                   results={placeResults}
-                  loading={nearby.fetching || found.fetching}
+                  loading={
+                    nearby.fetching || found.fetching || suggested.fetching
+                  }
                   error={
                     found.error === undefined
                       ? null
                       : "Couldn’t search just now."
                   }
                   onConfirm={(chosen) => {
-                    setPlacesOpen(false);
+                    setAddOpen(false);
                     setPairs(chosen);
                   }}
                 />

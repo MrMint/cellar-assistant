@@ -32,11 +32,18 @@ window.matchMedia = ((query: string) => ({
 type Toast = { message: string; options?: { undo?: () => void } };
 const toasts: Toast[] = [];
 const calls: string[] = [];
+/** `?add=` as the page reads it (H5-92). */
+let addParam: string | null = null;
+/** Which reorder calls (1-based, this test) fail. */
+let failingReorders: number[] = [];
+let reorders = 0;
+/** What each Undo answers, by the seq it names. */
+let undoReplies = new Map<number, unknown>();
 
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     refresh: () => calls.push("refresh"),
-    replace: () => {},
+    replace: (href: string) => calls.push(`replace ${href}`),
     push: (href: string) => calls.push(`push ${href}`),
   }),
   usePathname: () => "/tier-lists/tl-1",
@@ -44,7 +51,12 @@ mock.module("next/navigation", () => ({
 }));
 mock.module("nuqs", () => ({
   parseAsStringLiteral: () => ({ withDefault: (value: string) => value }),
-  useQueryState: (key: string) => [key === "tab" ? "rankings" : null, () => {}],
+  useQueryState: (key: string) => [
+    key === "tab" ? "rankings" : key === "add" ? addParam : null,
+    (value: string | null) => {
+      if (key === "add") addParam = value;
+    },
+  ],
 }));
 mock.module("@/components/app/notify", () => ({
   notify: (message: string, options?: Toast["options"]) => {
@@ -55,8 +67,22 @@ mock.module("@/components/app/notify", () => ({
   UNDO_TOAST_MS: 5000,
 }));
 mock.module("@/components/shell/DesktopHeader", () => ({
-  DesktopHeaderContent: ({ actions }: { actions?: unknown }) => (
-    <div data-slot="test-header">{actions as never}</div>
+  DesktopHeaderContent: ({
+    actions,
+    meta,
+    search,
+  }: {
+    actions?: unknown;
+    meta?: string;
+    search?: { placeholder?: string };
+  }) => (
+    <div
+      data-slot="test-header"
+      data-meta={meta}
+      data-placeholder={search?.placeholder}
+    >
+      {actions as never}
+    </div>
   ),
 }));
 mock.module("@/components/tier-list/desktop/ListMenu", () => ({
@@ -72,6 +98,37 @@ mock.module("@/components/tier-list/desktop/ListMenu", () => ({
         Delete list
       </button>
     ) : null,
+}));
+type Candidate = { id: string; name: string };
+mock.module("@/components/tier-list/desktop/AddPlacesDialog", () => ({
+  AddPlacesDialog: ({
+    open,
+    sections,
+    onConfirm,
+  }: {
+    open: boolean;
+    sections: readonly { title: string; candidates: readonly Candidate[] }[];
+    onConfirm: (chosen: readonly Candidate[]) => void;
+  }) =>
+    open ? (
+      <div role="dialog" aria-label="Add a place">
+        {sections.map((section) => (
+          <section key={section.title} aria-label={section.title}>
+            {section.candidates.map((c) => c.name).join(", ")}
+          </section>
+        ))}
+        <button
+          type="button"
+          onClick={() => onConfirm([{ id: "p-9", name: "Bar Nine" }])}
+        >
+          Add these
+        </button>
+      </div>
+    ) : null,
+}));
+mock.module("@/components/tier-list/desktop/PairwiseDialog", () => ({
+  PairwiseDialog: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="Place it" /> : null,
 }));
 mock.module("@/components/app/ConfirmSheet", () => ({
   ConfirmSheet: ({
@@ -112,7 +169,10 @@ mock.module("@/components/tier-list/actions", () => ({
       id: string,
     ) => {
       calls.push(`reorder ${id} ${call.band} ${call.orderedIds.join(",")}`);
-      return { success: true };
+      reorders += 1;
+      return failingReorders.includes(reorders)
+        ? { success: false, error: "Couldn’t move it." }
+        : { success: true };
     },
     deleteTierListAction: async (id: string) => {
       calls.push(`delete ${id}`);
@@ -123,6 +183,8 @@ mock.module("@/components/tier-list/actions", () => ({
     addItemsToTierListAction: async () => ({ success: true, added: 0 }),
     undoAction: async (id: string, expectedSeq: number) => {
       calls.push(`undo ${id} #${expectedSeq}`);
+      const reply = undoReplies.get(expectedSeq);
+      if (reply !== undefined) return reply;
       return {
         success: true,
         applied: edit,
@@ -135,13 +197,69 @@ mock.module("@/components/tier-list/actions", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { Client, Provider } = await import("urql");
+const { Client, Provider, fetchExchange } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
-const { TierListViewPage } = await import("./TierListViewPage");
+const { TierListViewPage, updatedWords, withPanePlace } = await import(
+  "./TierListViewPage"
+);
 
+/** F-91: the place list's TASTED suggestion, a place visited, not ranked. */
+const tasted = {
+  tierList: {
+    __typename: "TierList",
+    id: "tl-p",
+    addSuggestions: {
+      edges: [
+        {
+          cursor: "c1",
+          node: {
+            section: "TASTED",
+            entryType: "PLACE",
+            myScore: null,
+            cellarName: null,
+            bottleCount: null,
+            logCount: 2,
+            lastTastedAt: null,
+            friendBand: null,
+            friendCount: null,
+            friend: null,
+            place: {
+              id: "p-7",
+              name: "Bar Seven",
+              displayName: null,
+              primaryCategory: "bar",
+              locality: null,
+              countryCode: null,
+              photos: { edges: [] },
+            },
+            item: null,
+          },
+        },
+      ],
+    },
+  },
+};
+/**
+ * The API, as far as these tests ask it: Add places' suggestions answer;
+ * anything else never does (loading, as on a slow line).
+ */
+const answer = async (_url: unknown, init?: { body?: unknown }) => {
+  const body = JSON.parse(String(init?.body ?? "{}")) as {
+    operationName?: string;
+    query?: string;
+  };
+  const isSuggestions =
+    body.operationName === "TierListAddSuggestions" ||
+    (body.query ?? "").includes("query TierListAddSuggestions");
+  if (!isSuggestions) return new Promise<Response>(() => {});
+  return new Response(JSON.stringify({ data: tasted }), {
+    headers: { "content-type": "application/json" },
+  });
+};
 const client = new Client({
   url: "http://test.invalid/graphql",
-  exchanges: [],
+  exchanges: [fetchExchange],
+  fetch: answer as typeof fetch,
 });
 
 const items = ["Barolo", "Rioja", "Chianti"].map((name, i) => ({
@@ -168,7 +286,12 @@ const data = {
   items,
   history: { canUndo: true, canRedo: false, undo: edit, redo: null },
 };
-const insights = {
+const insights: {
+  items: never[];
+  aiInsights: null;
+  contentUpdatedAt: string | null;
+  showPlaceStats: boolean;
+} = {
   items: [],
   aiInsights: null,
   contentUpdatedAt: null,
@@ -180,6 +303,10 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   toasts.length = 0;
   calls.length = 0;
+  addParam = null;
+  failingReorders = [];
+  reorders = 0;
+  undoReplies = new Map();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -189,15 +316,20 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-const render = async (pageData: typeof data = data, cappedTotal?: number) => {
+const render = async (
+  pageData: typeof data = data,
+  cappedTotal?: number,
+  extra: { updatedAt?: string | null; insights?: typeof insights } = {},
+) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
         <TooltipProvider>
           <TierListViewPage
             data={pageData}
-            insightsData={insights}
+            insightsData={extra.insights ?? insights}
             cappedTotal={cappedTotal ?? null}
+            updatedAt={extra.updatedAt ?? null}
           />
         </TooltipProvider>
       </Provider>,
@@ -344,11 +476,231 @@ describe("Lists-desktop page (J-48, lista)", () => {
       calls.filter((c) => c.startsWith("delete")),
       ["delete tl-1"],
     );
+    // F-90: off to Lists in place of the dead URL, and said; no refresh of
+    // the deleted list's own route. It leaves once the confirm's own history
+    // entry is off (afterHistorySettles), or that Back would undo it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    assert.ok(calls.includes("replace /tier-lists"));
+    assert.equal(calls.includes("refresh"), false);
+    assert.ok(toasts.some((t) => t.message === "Deleted Reds"));
   });
 
   test("a reader gets no Edit order and no Add", async () => {
     await render({ ...data, isOwner: false, history: null as never });
     assert.equal(hasButton("Edit order"), false);
     assert.equal(hasButton(/^Add a /), false);
+  });
+});
+
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+const placeItems = ["Bar Zero", "Bar One"].map((name, i) => ({
+  ...items[i],
+  id: `prow-${i}`,
+  name,
+  href: `/places/p-${i}`,
+  location: { latitude: 40 + i, longitude: -74 },
+}));
+const places = {
+  ...data,
+  id: "tl-p",
+  name: "Bars",
+  listType: "place",
+  items: placeItems as typeof items,
+  itemCount: placeItems.length,
+};
+const emptyPlaces = { ...places, items: [], itemCount: 0 };
+const addPlacesOpen = () =>
+  document.querySelector('[role="dialog"][aria-label="Add a place"]') !== null;
+const cmdZ = () => key(document.body, { key: "z", metaKey: true });
+
+describe("Lists-desktop add (F-88, F-91, F-92)", () => {
+  test("F-88: on an empty place list, both empty-state buttons open Add places", async () => {
+    await render(emptyPlaces);
+    await click(button("Add a place"));
+    assert.ok(addPlacesOpen(), "Add a place opens Add places");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render(emptyPlaces);
+    await click(button("Add from what you’ve tasted"));
+    assert.ok(addPlacesOpen(), "Add from what you’ve tasted opens it too");
+  });
+
+  test("F-88: ?add=1 opens Add places on a place list", async () => {
+    addParam = "1";
+    await render(places);
+    assert.ok(addPlacesOpen());
+  });
+
+  test("F-91: Add places offers what you visited and haven't ranked, with no location", async () => {
+    await render(emptyPlaces);
+    await click(button("Add a place"));
+    await wait(30);
+    const visited = document.querySelector(
+      'section[aria-label="Visited, not ranked"]',
+    );
+    assert.equal(visited?.textContent, "Bar Seven");
+  });
+
+  test("F-92: Edit order's ⌘Z stays off behind Add places and the pairwise step", async () => {
+    await render(places);
+    await editOrder();
+    // An edit made in this session, which ⌘Z would take back.
+    const moved = { ...edit, seq: 8, entryName: "Bar One" };
+    await render({
+      ...places,
+      history: { canUndo: true, canRedo: false, undo: moved, redo: null },
+    });
+    await click(button("Add a place"));
+    assert.ok(addPlacesOpen());
+    await cmdZ();
+    await click(button("Add these"));
+    assert.ok(document.querySelector('[role="dialog"][aria-label="Place it"]'));
+    await cmdZ();
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith("undo")),
+      [],
+    );
+  });
+});
+
+describe("Keys on the desktop list (F-94)", () => {
+  test('"/" is left to the header search, not swallowed by the phone search', async () => {
+    await render();
+    const slash = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      document.body.dispatchEvent(slash);
+      await settle();
+    });
+    assert.equal(slash.defaultPrevented, false);
+  });
+});
+
+describe("Swap them across bands (F-89)", () => {
+  const banded = {
+    ...data,
+    items: items.map((item, i) => ({ ...item, band: i === 0 ? 5 : 4 })),
+  };
+  const named = (seq: number, entryName: string) => ({
+    ...data,
+    items: banded.items,
+    history: {
+      canUndo: true,
+      canRedo: false,
+      undo: { ...edit, seq, entryName },
+      redo: null,
+    },
+  });
+  const noMore = {
+    success: true,
+    applied: edit,
+    history: { canUndo: false, canRedo: true, undo: null, redo: edit },
+  };
+  const swapPair = async () => {
+    await render(banded);
+    await click(rowLink("Barolo"), { metaKey: true });
+    await click(rowLink("Chianti"), { metaKey: true });
+    await click(button("Swap them"));
+  };
+
+  test("a half-done swap is taken back, not left with no Undo", async () => {
+    failingReorders = [2];
+    undoReplies.set(8, noMore);
+    await swapPair();
+    assert.equal(calls.filter((c) => c.startsWith("reorder")).length, 2);
+    // The refresh names the half that landed: Barolo's move.
+    await render(named(8, "Barolo"));
+    await wait(250);
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith("undo")),
+      ["undo tl-1 #8"],
+    );
+    assert.match(toasts.at(-1)?.message ?? "", /Nothing moved\.$/);
+  });
+
+  test("its Undo takes back both moves, newest first", async () => {
+    undoReplies.set(9, {
+      success: true,
+      applied: { ...edit, seq: 9, entryName: "Chianti" },
+      history: {
+        canUndo: true,
+        canRedo: true,
+        undo: { ...edit, seq: 8, entryName: "Barolo" },
+        redo: null,
+      },
+    });
+    undoReplies.set(8, noMore);
+    await swapPair();
+    const swapped = toasts.find((t) => t.message === "Swapped");
+    assert.ok(swapped?.options?.undo);
+    await render(named(9, "Chianti"));
+    await act(async () => {
+      swapped.options?.undo?.();
+      await settle();
+    });
+    await wait(250);
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith("undo")),
+      ["undo tl-1 #9", "undo tl-1 #8"],
+    );
+    assert.equal(toasts.at(-1)?.message, "Swap undone");
+  });
+
+  test("its Undo never takes back an edit it didn't make", async () => {
+    await swapPair();
+    const swapped = toasts.find((t) => t.message === "Swapped");
+    await render(named(9, "Rioja"));
+    await act(async () => {
+      swapped?.options?.undo?.();
+      await settle();
+    });
+    await wait(250);
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith("undo")),
+      [],
+    );
+    assert.equal(toasts.at(-1)?.message, "Couldn’t undo the swap.");
+  });
+});
+
+describe("The place pane and the meta line (F-93, F-96)", () => {
+  test("F-93: the pane gets the row's place, so it is named for it", () => {
+    const pane = withPanePlace(placeItems[1] as never, "p-1");
+    assert.equal(pane.place?.name, "Bar One");
+    assert.equal(pane.place?.id, "p-1");
+    assert.deepEqual(pane.place?.location.coordinates, [-74, 41]);
+    assert.deepEqual(withPanePlace(undefined, "p-1"), {});
+  });
+
+  test("F-96: Updated is the later of the entries' and the list's own change", async () => {
+    const now = new Date("2026-12-10T12:00:00Z");
+    assert.equal(
+      updatedWords(["2026-11-30T12:00:00Z", "2026-12-02T12:00:00Z"], now),
+      "Updated Dec 2",
+    );
+    assert.equal(
+      updatedWords(["2025-03-04T12:00:00Z", null], now),
+      "Updated Mar 4, 2025",
+    );
+    assert.equal(updatedWords([null, undefined, "nonsense"], now), null);
+    const year = new Date().getFullYear();
+    await render(data, undefined, {
+      insights: { ...insights, contentUpdatedAt: `${year}-11-30T12:00:00Z` },
+      updatedAt: `${year}-01-02T12:00:00Z`,
+    });
+    assert.equal(
+      document
+        .querySelector('[data-slot="test-header"]')
+        ?.getAttribute("data-meta"),
+      "Only me · 3 wines · Updated Nov 30",
+    );
   });
 });
