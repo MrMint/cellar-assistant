@@ -24,9 +24,18 @@ import {
 } from "../core/own-places";
 import { rankFromListId } from "../core/place-ranks";
 import { tileFiltersFor } from "../maplibre/tile-view";
-import { MAP_IN_VIEW_PAGE_SIZE, MapInViewQuery } from "../queries";
+import {
+  MAP_IN_VIEW_MAX_PAGES,
+  MAP_IN_VIEW_PAGE_SIZE,
+  MapInViewQuery,
+} from "../queries";
 import { useMapMachineActor } from "../state/MapMachineProvider";
 import type { MapBounds, PlaceResult, UserLocation } from "../types";
+import {
+  type InViewPageState,
+  joinInViewPages,
+  nextInViewCursor,
+} from "./in-view-pages";
 import { useMapActions, useMapData, useMapFilters } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
 import {
@@ -170,27 +179,47 @@ export function useMapList({
       }),
     [selectedItemTypes, minRating, visitStatuses, machineTierListIds],
   );
-  const [inViewResult, refetchInView] = useQuery({
-    query: MapInViewQuery,
-    variables: {
+  const inViewVariables = useMemo(
+    () => ({
       bounds: bounds ?? NO_BOUNDS,
       categories: filters.categories ? [...filters.categories] : null,
       minRating: filters.minRating ?? null,
       tierListIds: filters.tierListIds ? [...filters.tierListIds] : null,
       visitStatus: visitStatusFor(filters.visitStatus),
       first: MAP_IN_VIEW_PAGE_SIZE,
-    },
+    }),
+    [bounds, filters],
+  );
+  // F-271: every page, not the first 100. Each page waits for the cursor the
+  // page before it gave, for the same view (MAP_IN_VIEW_MAX_PAGES of them).
+  const [inViewResult, refetchInView] = useQuery({
+    query: MapInViewQuery,
+    variables: { ...inViewVariables, after: null },
     pause: bounds === null || query !== "",
   });
+  const page2 = useInViewPage(inViewVariables, inViewResult, inViewResult);
+  const page3 = useInViewPage(inViewVariables, page2, inViewResult);
+  const page4 = useInViewPage(inViewVariables, page3, inViewResult);
+  const page5 = useInViewPage(inViewVariables, page4, inViewResult);
+  const inViewData = useMemo(
+    () =>
+      joinInViewPages(
+        [inViewResult, page2, page3, page4, page5].slice(
+          0,
+          MAP_IN_VIEW_MAX_PAGES,
+        ),
+      ),
+    [inViewResult, page2, page3, page4, page5],
+  );
   const inView = useMemo(
     () =>
-      inViewFrom(inViewResult.data?.mapInView, {
+      inViewFrom(inViewData, {
         bounds: bounds ?? NO_BOUNDS,
         itemTypes: selectedItemTypes,
         minRating,
         visitStatuses,
       }),
-    [inViewResult.data, bounds, selectedItemTypes, minRating, visitStatuses],
+    [inViewData, bounds, selectedItemTypes, minRating, visitStatuses],
   );
   const inViewError =
     inViewResult.error !== undefined || inView?.failed === true
@@ -314,6 +343,30 @@ export function useMapList({
     beyond,
     towns,
   };
+}
+
+type InViewVariables = {
+  bounds: MapBounds;
+  categories: string[] | null;
+  minRating: number | null;
+  tierListIds: string[] | null;
+  visitStatus: "VISITED" | "UNVISITED" | null;
+  first: number;
+};
+
+/** The page after `previous`, read once `previous` names its cursor. */
+function useInViewPage(
+  variables: InViewVariables,
+  previous: InViewPageState,
+  first: InViewPageState,
+) {
+  const after = nextInViewCursor(previous, first);
+  const [result] = useQuery({
+    query: MapInViewQuery,
+    variables: { ...variables, after },
+    pause: after === null,
+  });
+  return result;
 }
 
 const visitStatusFor = (

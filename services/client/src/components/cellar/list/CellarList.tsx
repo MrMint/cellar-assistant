@@ -288,6 +288,8 @@ export function BottlePane({
       onPrevious={onPrevious}
       onNext={onNext}
       onExpand={onExpand}
+      // F-274: Open page with its words, as the map and list panes say it.
+      expandLabel="Open page"
       position={position}
       // H5-151: the menu's add opens on the cellar the pane opened from.
       more={<ItemPaneMenu source={source} cellarId={cellarId} />}

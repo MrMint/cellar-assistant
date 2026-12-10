@@ -210,3 +210,61 @@ describe("DesktopPane bar head (F-146, header F-51)", () => {
     assert.doesNotMatch(markup, /data-slot="(pane-bar|glass-disc)"/);
   });
 });
+
+describe("DesktopPane Open page in words (F-274)", () => {
+  test("photo head: expandLabel gives the glass Open page its words", async () => {
+    let expanded = 0;
+    await render(
+      <DesktopPane
+        open
+        onClose={() => {}}
+        title="Ridge"
+        photo={<span />}
+        onExpand={() => (expanded += 1)}
+        expandLabel="Open page"
+      >
+        <p>body</p>
+      </DesktopPane>,
+    );
+    const open = pane()?.querySelector<HTMLElement>('[aria-label="Open page"]');
+    assert.ok(open);
+    assert.equal(open.textContent?.includes("Open page"), true);
+    assert.equal(open.dataset.slot, "glass-disc");
+    assert.match(open.className, /\bh-11\b/);
+    await act(async () => open.click());
+    assert.equal(expanded, 1);
+  });
+
+  test("slim head: expandLabel gives the outlined Open page its words", async () => {
+    await render(
+      <DesktopPane
+        open
+        onClose={() => {}}
+        title="Ridge"
+        onExpand={() => {}}
+        expandLabel="Open page"
+      >
+        <p>body</p>
+      </DesktopPane>,
+    );
+    const head = pane()?.querySelector<HTMLElement>('[data-slot="pane-head"]');
+    const open = head?.querySelector<HTMLElement>('[aria-label="Open page"]');
+    assert.equal(open?.textContent?.includes("Open page"), true);
+  });
+
+  test("no expandLabel: the glyph alone, as before", async () => {
+    await render(
+      <DesktopPane
+        open
+        onClose={() => {}}
+        title="Ridge"
+        photo={<span />}
+        onExpand={() => {}}
+      >
+        <p>body</p>
+      </DesktopPane>,
+    );
+    const open = pane()?.querySelector<HTMLElement>('[aria-label="Open page"]');
+    assert.equal(open?.textContent?.trim(), "");
+  });
+});
