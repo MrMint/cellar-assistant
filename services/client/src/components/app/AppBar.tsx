@@ -268,7 +268,9 @@ export function AppBar({
         )}
         {/* Over a photo the title is for screen readers only, but the spacer
             stays in flow so the ⋯ sits at the right (F-47). */}
-        <div className="min-w-0 flex-1">
+        {/* F-23 (FD-D7): a long title truncates short of the actions,
+            with a gap, rather than running up to the ⋯. */}
+        <div data-slot="app-bar-title" className="min-w-0 flex-1 pr-2">
           <div className={cn(photo && "sr-only")}>
             {below ? null : typeof title === "string" ? (
               <h1
