@@ -352,7 +352,7 @@ describe("Score", () => {
 });
 
 describe("EmptyState", () => {
-  test("one glyph, one t-head message, one action", () => {
+  test("one glyph on a disc, one large light message, one action (F-60)", () => {
     const m = html(
       <EmptyState
         illustration={<icons.Cellar />}
@@ -361,9 +361,23 @@ describe("EmptyState", () => {
         action={<button type="button">Snap a bottle</button>}
       />,
     );
-    assert.match(m, /t-head[^>]*>Your cellar is waiting\./);
-    assert.match(m, /text-glyph/);
-    assert.match(m, /t-cap[^>]*>Snap a bottle to start\./);
+    // The boards' empty frame (.ef / .emp, H5-52, FI2-25): a 96 disc in
+    // card, the glyph 48 in the glyph colour.
+    const disc = classOf(m, "empty-disc");
+    for (const want of ["size-24", "rounded-full", "bg-card", "text-glyph"]) {
+      assert.ok(disc.split(/\s+/).includes(want), `disc lacks ${want}`);
+    }
+    assert.match(disc, /size-12/);
+    // The message 20/24 light, not the small bold t-head.
+    assert.match(
+      m,
+      /font-light[^"]*text-\[20px\][^>]*>Your cellar is waiting\./,
+    );
+    assert.doesNotMatch(m, /t-head[^>]*>Your cellar is waiting/);
+    assert.match(m, /text-\[15px\][^>]*>Snap a bottle to start\./);
+    // The larger primary: at least 160 wide, 46 tall.
+    assert.match(classOf(m, "empty-content"), /min-w-40/);
+    assert.match(classOf(m, "empty-content"), /h-\[46px\]/);
     assert.equal(m.match(/<button/g)?.length, 1);
   });
   test("an error says what happened and the one way out, announced", () => {
@@ -378,6 +392,7 @@ describe("EmptyState", () => {
     assert.match(m, /role="alert"/);
     assert.match(m, /Couldn&#x27;t load Home cellar/);
     assert.match(classOf(m, "empty-state"), /border-edge/);
+    assert.match(m, /data-slot="empty-state"/);
     assert.equal(m.match(/<button/g)?.length, 1);
   });
 });

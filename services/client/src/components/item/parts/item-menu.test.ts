@@ -61,9 +61,68 @@ describe("itemMenu (Cellars-Pour's menu, CROSS-LOT)", () => {
     assert.ok(owned.includes("delete"));
     assert.ok(!owned.includes("removeRating"));
   });
+
+  test("no bottle in the URL but one held: Delete this bottle, for the next-up one (H5-46, Cellars-Bottles `delete`)", () => {
+    const entries = itemMenu({
+      ...base,
+      heldBottle: true,
+      canRemoveRating: true,
+    });
+    assert.deepEqual(entries.at(-1), {
+      action: "delete",
+      label: "Delete this bottle",
+      last: true,
+      destructive: true,
+    });
+    assert.ok(!actions(entries).includes("removeRating"));
+    assert.ok(
+      !actions(entries).includes("move"),
+      "Move still needs the bottle the URL names",
+    );
+  });
+
+  test("the noun follows the kind: Delete this bag", () => {
+    assert.equal(
+      itemMenu({ ...base, heldBottle: true, noun: "bag" }).at(-1)?.label,
+      "Delete this bag",
+    );
+  });
+});
+
+describe("Add photo (ITM-96)", () => {
+  const base = {
+    addLabel: "Add to Home",
+    editHref: "/x/edit",
+    ownedBottle: true,
+    canMove: false,
+    canRemoveRating: false,
+  };
+  test("holding a bottle: Add photo after Share, before Edit details (the board's order)", () => {
+    assert.deepEqual(actions(itemMenu({ ...base, canAddPhoto: true })), [
+      "list",
+      "add",
+      "share",
+      "photo",
+      "edit",
+      "delete",
+    ]);
+  });
+  test("no bottle of it: no Add photo", () => {
+    assert.ok(!actions(itemMenu(base)).includes("photo"));
+  });
 });
 
 describe("addLabel", () => {
+  test("several cellars on a bottle's page: names the page's cellar (ITM-19)", () => {
+    const two = [
+      { id: "a", name: "Home Cellar" },
+      { id: "b", name: "Garage" },
+    ];
+    assert.equal(addLabel(two, 2, "b"), "Add another to Garage");
+    assert.equal(addLabel(two, 0, "a"), "Add to Home Cellar");
+    // A page cellar you cannot add to names nothing.
+    assert.equal(addLabel(two, 1, "zzz"), "Add another bottle");
+  });
   test("names the one cellar, and says another when you hold one", () => {
     assert.equal(addLabel([{ id: "c", name: "Home" }], 0), "Add to Home");
     assert.equal(

@@ -10,6 +10,7 @@
  * The tiles are decoded here with a small MVT reader rather than a dependency:
  * the test needs layer names, feature properties and one point per feature.
  */
+import { randomUUID } from "node:crypto";
 import type {
   Ctx,
   MapBounds,
@@ -22,6 +23,7 @@ import {
   tileBounds,
   ValidationError,
 } from "@cellar-assistant/contracts";
+import { sql } from "@cellar-assistant/db/orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
@@ -361,6 +363,130 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     });
   });
 
+  describe("marks never overlap at a clustered zoom (F-207, H5-188)", () => {
+    // Tile units per CSS px (a 4096 extent drawn 512 px across), and the
+    // client's sizes: a 34 px disc, a pin reaching 34 px from its place.
+    const UNIT = 4096 / 512;
+    const DISC_R = 17 * UNIT;
+    const PIN_REACH = 34 * UNIT;
+    const dist = (a: Feature, b: Feature) =>
+      Math.hypot(a.point[0] - b.point[0], a.point[1] - b.point[1]);
+    const expectNoOverlap = (tile: {
+      clusters: Feature[];
+      places: Feature[];
+    }) => {
+      for (const [i, disc] of tile.clusters.entries()) {
+        for (const other of tile.clusters.slice(i + 1)) {
+          expect(dist(disc, other)).toBeGreaterThanOrEqual(2 * DISC_R);
+        }
+        for (const pin of tile.places) {
+          expect(dist(disc, pin)).toBeGreaterThanOrEqual(DISC_R + PIN_REACH);
+        }
+      }
+    };
+    const seedAt = async (db: DbOrTx, box: MapBounds, fx: number, fy = 0.3) =>
+      seedPlace(db, { name: `P ${fx}`, ...at(box, fx, fy) });
+
+    it("a lone place across a cell edge joins the disc beside it", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        // Two places at the east edge of cell 1, one just over it in cell 2.
+        await seedAt(db, BOX, 0.245);
+        await seedAt(db, BOX, 0.246);
+        await seedAt(db, BOX, 0.255);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([3]);
+        expect(tile.places).toHaveLength(0);
+        expect(tile.drawn).toBe(3);
+        expectNoOverlap(tile);
+      });
+    });
+
+    it("two discs either side of a cell edge are held apart", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        for (const fx of [0.245, 0.246, 0.254, 0.255]) {
+          await seedAt(db, BOX, fx);
+        }
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([2, 2]);
+        expectNoOverlap(tile);
+      });
+    });
+
+    it("a lone place in the next tile joins the disc, counted once", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const next = tileBounds(Z, TX + 1, TY);
+        await seedAt(db, BOX, 0.995);
+        await seedAt(db, BOX, 0.996);
+        await seedAt(db, next, 0.004);
+        const here = await tileOf(db, viewer);
+        const there = await tileOf(db, viewer, { x: TX + 1 });
+        expect(here.clusters.map((c) => c.props.count)).toEqual([3]);
+        expect(here.places).toHaveLength(0);
+        expect(there.drawn).toBe(0);
+        // In view still counts each place in the box it stands in.
+        expect((await inViewOf(db, viewer, next)).total).toBe(1);
+      });
+    });
+
+    it("a lone place past a disc's reach stays a pin", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedAt(db, BOX, 0.2);
+        await seedAt(db, BOX, 0.201);
+        // ~0.13 of a 512 px tile, about 67 px from the disc.
+        await seedAt(db, BOX, 0.33);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([2]);
+        expect(tile.places).toHaveLength(1);
+        expectNoOverlap(tile);
+      });
+    });
+
+    it("the viewer's own places under review obey the same rule (F-210, H5-196)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const mine = (fx: number, reviewStatus: "pending" | "rejected") =>
+          seedPlace(db, {
+            name: `Mine ${fx}`,
+            ...at(BOX, fx, 0.3),
+            reviewStatus,
+            createdBy: viewer,
+          });
+        // A disc of two shared places, and one of mine just over its edge.
+        await seedAt(db, BOX, 0.245);
+        await seedAt(db, BOX, 0.246);
+        await mine(0.255, "pending");
+        // Two of mine on one spot, alone in their cell: a disc, not two pins.
+        await mine(0.6, "rejected");
+        await mine(0.6, "pending");
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count).sort()).toEqual([2, 3]);
+        expect(tile.places).toHaveLength(0);
+        expect(tile.drawn).toBe(5);
+        expect((await inViewOf(db, viewer)).total).toBe(5);
+        expectNoOverlap(tile);
+
+        // Nobody else sees them, in a pin or in a count.
+        const other = await seedUser(db);
+        const theirs = await tileOf(db, other);
+        expect(theirs.clusters.map((c) => c.props.count)).toEqual([2]);
+        expect(theirs.drawn).toBe(2);
+      });
+    });
+
+    it("the fixture tile keeps its counts and draws no overlap", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedTile(db);
+        const tile = await tileOf(db, viewer);
+        expect(tile.drawn).toBe(ids.length);
+        expectNoOverlap(tile);
+      });
+    });
+  });
+
   describe("the point features", () => {
     it("carry id, name, kind, band, rating, ratingCount, photoId, mine", async () => {
       await withTestDb(async (db) => {
@@ -398,11 +524,171 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     });
   });
 
-  describe("the viewer's own places under review (X27)", () => {
-    it("are points for their creator, never clustered, and invisible to others", async () => {
+  describe("ranked and photo pins (H5-13, O-2, L32)", () => {
+    /**
+     * Singles ids[8..10] on two of the viewer's lists: "Big" (three places,
+     * ranks 1–3 by band then position) and "Small" (ids[10] alone at band 5).
+     */
+    const seedRanked = async (db: DbOrTx) => {
+      const seeded = await seedTile(db);
+      const { viewer, ids } = seeded;
+      const big = await seedTierList(db, { createdById: viewer, name: "Big" });
+      await seedTierListPlace(db, big, ids[8] ?? "", 5, 0);
+      await seedTierListPlace(db, big, ids[10] ?? "", 4, 1);
+      await seedTierListPlace(db, big, ids[9] ?? "", 4, 0);
+      const small = await seedTierList(db, {
+        createdById: viewer,
+        name: "Small",
+      });
+      await seedTierListPlace(db, small, ids[10] ?? "", 5, 0);
+      return { ...seeded, big, small };
+    };
+    const propsOf = (
+      places: readonly Feature[],
+      id: string | undefined,
+    ): Feature["props"] | undefined =>
+      places.find((p) => p.props.id === id)?.props;
+
+    it("a point carries its rank on the viewer's biggest list, and the best band", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedRanked(db);
+        const { places } = await tileOf(db, viewer);
+        expect(propsOf(places, ids[8])).toMatchObject({ rank: 1, band: 5 });
+        expect(propsOf(places, ids[9])).toMatchObject({ rank: 2, band: 4 });
+        // Rank 3 on Big (the biggest list), band 5 from Small (the best).
+        expect(propsOf(places, ids[10])).toMatchObject({ rank: 3, band: 5 });
+        // On none of the viewer's lists: neither property.
+        expect(propsOf(places, ids[11])?.rank).toBeUndefined();
+        expect(propsOf(places, ids[11])?.band).toBeUndefined();
+      });
+    });
+
+    it("a one-list filter on the viewer's own list ranks on that list (the list you came from)", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids, big, small } = await seedRanked(db);
+        const fromSmall = await tileOf(db, viewer, { tierListIds: [small] });
+        expect(propsOf(fromSmall.places, ids[10])).toMatchObject({
+          rank: 1,
+          band: 5,
+        });
+        const fromBig = await tileOf(db, viewer, { tierListIds: [big] });
+        expect(propsOf(fromBig.places, ids[10])).toMatchObject({
+          rank: 3,
+          band: 4,
+        });
+      });
+    });
+
+    it("fromListId ranks on the list the map was opened from, with no list filter (FR-16, C-3)", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids, small } = await seedRanked(db);
+        // Near on: no tierListIds, so only fromListId names the list.
+        const fromSmall = await tileOf(db, viewer, { fromListId: small });
+        expect(propsOf(fromSmall.places, ids[10])).toMatchObject({
+          rank: 1,
+          band: 5,
+        });
+        // fromListId is not a filter: Big's places are still drawn.
+        expect(propsOf(fromSmall.places, ids[8])).toMatchObject({ rank: 1 });
+      });
+    });
+
+    it("fromListId on another person's list ranks nothing for the viewer", async () => {
+      await withTestDb(async (db) => {
+        const { viewer: owner, ids, small } = await seedRanked(db);
+        await db.execute(
+          sql`update public.tier_lists set privacy = 'PUBLIC' where id = ${small}::uuid`,
+        );
+        const other = await seedUser(db);
+        const tile = await tileOf(db, other, { fromListId: small });
+        for (const place of tile.places) {
+          expect(place.props.rank).toBeUndefined();
+          expect(place.props.band).toBeUndefined();
+        }
+        const mine = await tileOf(db, owner, { fromListId: small });
+        expect(propsOf(mine.places, ids[10])).toMatchObject({ rank: 1 });
+      });
+    });
+
+    it("never carries another person's rank or band, even through their public list", async () => {
+      await withTestDb(async (db) => {
+        const { viewer: owner, ids, big } = await seedRanked(db);
+        await db.execute(
+          sql`update public.tier_lists set privacy = 'PUBLIC' where id = ${big}::uuid`,
+        );
+        const other = await seedUser(db);
+        const filtered = await tileOf(db, other, { tierListIds: [big] });
+        expect(filtered.places.map((p) => p.props.id).sort()).toEqual(
+          [ids[8], ids[9], ids[10]].sort(),
+        );
+        for (const tile of [filtered, await tileOf(db, other)]) {
+          for (const place of tile.places) {
+            expect(place.props.rank).toBeUndefined();
+            expect(place.props.band).toBeUndefined();
+          }
+          for (const cluster of tile.clusters) {
+            expect(cluster.props.rank).toBeUndefined();
+            expect(cluster.props.band).toBeUndefined();
+          }
+        }
+        // The owner still sees their own.
+        const mine = await tileOf(db, owner, { tierListIds: [big] });
+        expect(propsOf(mine.places, ids[8])).toMatchObject({ rank: 1 });
+      });
+    });
+
+    it("a cluster carries its best band and its best place's name and rank", async () => {
       await withTestDb(async (db) => {
         const { viewer, ids } = await seedTile(db);
-        // Inside Group A's cell: still a point, and the cluster stays at 5.
+        const list = await seedTierList(db, { createdById: viewer });
+        await seedTierListPlace(db, list, ids[2] ?? "", 3, 0);
+        await seedTierListPlace(db, list, ids[3] ?? "", 5, 0);
+        const { clusters } = await tileOf(db, viewer);
+        const groupA = clusters.find((c) => c.props.count === 5)?.props;
+        expect(groupA).toMatchObject({ band: 5, name: "Group A 3", rank: 1 });
+        // No place of Group B is ranked: the best by rating, then name.
+        const groupB = clusters.find((c) => c.props.count === 3)?.props;
+        expect(groupB?.name).toBe("Group B 0");
+        expect(groupB?.band).toBeUndefined();
+        expect(groupB?.rank).toBeUndefined();
+        // Someone else sees the same cluster named by rating, without a band.
+        const stranger = await seedUser(db);
+        const theirs = (await tileOf(db, stranger)).clusters.find(
+          (c) => c.props.count === 5,
+        )?.props;
+        expect(theirs?.name).toBe("Group A 0");
+        expect(theirs?.band).toBeUndefined();
+      });
+    });
+
+    it("a ranked place with a photo carries photoId beside its rank", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedRanked(db);
+        const fileId = randomUUID();
+        await db.execute(sql`
+          insert into public.files (id, key, verified_at)
+          values (${fileId}::uuid, ${`place-photo/${fileId}`}, now())
+        `);
+        await db.execute(sql`
+          insert into public.place_google_photos
+            (place_id, google_photo_name, storage_file_id, display_order)
+          values (${ids[8] ?? ""}::uuid, 'places/p/photos/1', ${fileId}::uuid, 0)
+        `);
+        const { places } = await tileOf(db, viewer);
+        expect(propsOf(places, ids[8])).toMatchObject({
+          rank: 1,
+          band: 5,
+          photoId: fileId,
+        });
+      });
+    });
+  });
+
+  describe("the viewer's own places under review (X27)", () => {
+    it("are drawn for their creator, clustered like any place, and invisible to others", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedTile(db);
+        // Inside Group A's cell: counted in its disc (F-210), not a pin on it.
         const pending = await seedPlace(db, {
           name: "Mine pending",
           ...at(BOX, 0.201, 0.201),
@@ -410,12 +696,18 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           createdBy: viewer,
         });
         const own = await tileOf(db, viewer);
-        const point = own.places.find((p) => p.props.id === pending);
-        expect(point?.props).toMatchObject({
-          mine: true,
-          reviewStatus: "pending",
+        expect(own.places.find((p) => p.props.id === pending)).toBeUndefined();
+        expect(own.clusters.map((c) => c.props.count).sort()).toEqual([3, 6]);
+        // Above the cluster zoom it is a pin that says whose it is.
+        const scale = 2 ** (CLUSTER_MAX_ZOOM + 1 - Z);
+        const street = await tileOf(db, viewer, {
+          z: CLUSTER_MAX_ZOOM + 1,
+          x: TX * scale + Math.floor(0.201 * scale),
+          y: TY * scale + Math.floor(0.201 * scale),
         });
-        expect(own.clusters.map((c) => c.props.count).sort()).toEqual([3, 5]);
+        expect(
+          street.places.find((p) => p.props.id === pending)?.props,
+        ).toMatchObject({ mine: true, reviewStatus: "pending" });
         expect(own.drawn).toBe(ids.length + 1);
         expect((await inViewOf(db, viewer)).total).toBe(ids.length + 1);
 

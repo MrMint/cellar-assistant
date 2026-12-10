@@ -6,5 +6,8 @@
  * (`src/lib/dev-checks/client-boundary.ts`, rule 1).
  */
 
-/** The search field's words, drawn and loading alike. */
-export const SEARCH_PLACEHOLDER = "Bottles, places, lists";
+/** The search field's words, drawn and loading alike (HOM-7: a mixed group is items). */
+export const SEARCH_PLACEHOLDER = "Items, places, lists";
+
+/** The field's name for a screen reader (Landing a11y table). */
+export const SEARCH_LABEL = "Search items, places, lists";

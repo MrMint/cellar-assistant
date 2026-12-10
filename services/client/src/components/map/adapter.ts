@@ -321,6 +321,22 @@ export type PhotoNode = {
   readonly file?: { readonly url: string } | null;
 };
 
+/** F-75: a photo someone added to the place (`Place.userPhotos`). */
+export type PlaceUserPhoto = {
+  readonly id: string;
+  readonly fileId: string;
+  /** The viewer added it, so may remove it. */
+  readonly mine: boolean;
+  readonly url: string | null;
+};
+
+/** `Place.userPhotos` nodes, newest first as the server sends them. */
+export function userPhotosFrom(
+  nodes: readonly PlaceUserPhoto[],
+): PlaceUserPhoto[] {
+  return nodes.map(({ id, fileId, mine, url }) => ({ id, fileId, mine, url }));
+}
+
 /** The old `transformDbPhotos`, ordered by `display_order` as before. */
 export function photosFrom(nodes: readonly PhotoNode[]): PlaceGooglePhoto[] {
   return [...nodes]

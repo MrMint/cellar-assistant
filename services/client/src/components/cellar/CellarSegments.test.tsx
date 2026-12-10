@@ -1,6 +1,7 @@
 /**
- * F-139 (FR-5, amended): the Cellars board's switch reads "Cellars · Your
- * bar", and Your bar goes to recipes.
+ * F-139 (FR-5, amended), RA-18 (3): the Cellars board's switch reads
+ * "Cellars · Recipes", and Recipes goes to recipes. A11Y-2/A11Y-13: the
+ * strip is outlined as a group, the current segment wears the ring.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -29,5 +30,15 @@ describe("Cellars · Recipes (F-139)", () => {
     const out = renderToStaticMarkup(<CellarSegments current="cellars" />);
     assert.equal(out.match(/(?<![\w-])h-11\b/g)?.length, 2);
     assert.doesNotMatch(out, /min-h-10/);
+  });
+
+  test("outlined as a group, the current one sel with an inset ink ring (A11Y-2, A11Y-13)", () => {
+    const out = renderToStaticMarkup(<CellarSegments current="cellars" />);
+    assert.match(out, /<nav[^>]*class="[^"]*\bborder-edge-2\b/);
+    const current = out.match(/<a[^>]*aria-current="page"[^>]*>/)?.[0] ?? "";
+    assert.match(current, /\bbg-sel\b/);
+    assert.match(current, /\binset-ring-ink\b/);
+    const other = out.match(/<a(?![^>]*aria-current)[^>]*>/)?.[0] ?? "";
+    assert.doesNotMatch(other, /inset-ring-ink/);
   });
 });

@@ -29,7 +29,7 @@
  */
 
 import type { CountryCode } from "libphonenumber-js";
-
+import { ShoppingBag } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -46,7 +46,7 @@ import {
 import PhoneInput from "react-phone-number-input/input";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
-import { Check, Close, Place } from "@/components/app/icons";
+import { Add, Check, Close, ICON_STROKE, Place } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
@@ -105,6 +105,12 @@ const CATEGORY_OPTIONS: CategoryOption<UserPlaceCategory>[] = [
 ];
 
 /** The six kinds' categories (the chips), apart from the rest. */
+/**
+ * The kind chips' glyphs (F-71, FI1-26): the capture sheet's, but Shop is the
+ * board's bag, not a storefront.
+ */
+export const FORM_KIND_ICON = { ...KIND_ICON, Shop: ShoppingBag } as const;
+
 const KIND_SLUGS: ReadonlySet<string> = new Set(
   NEW_PLACE_KINDS.map((kind) => kind.category),
 );
@@ -210,6 +216,24 @@ function categoryOptionsFor(
         tier: "Other",
       },
   );
+}
+
+/**
+ * The pin's line (F-181, the boards' Map `create` and Places-Place add): the
+ * address the pin drafted, else "No address here".
+ */
+export function pinLineWords({
+  loading,
+  editing,
+  address,
+}: {
+  loading: boolean;
+  editing: boolean;
+  address: string;
+}): string {
+  if (loading) return "Loading address...";
+  if (editing) return address || "No address yet";
+  return address || "No address here";
 }
 
 // =============================================================================
@@ -559,6 +583,10 @@ export function CreatePlaceForm({
   const categoriesValue = watch("categories");
   const awaitingChoice = duplicates.length > 0 && !duplicatesConfirmed;
   const named = nameValue.trim().length >= 3;
+  // PLC-59 (B1, RA-4): the primary is dim until a name and a kind are set.
+  // `aria-disabled`, not `disabled`: a tap still runs the checks, which say
+  // what is missing, and the button stays in the tab order.
+  const ready = nameValue.trim() !== "" && categoriesValue.length > 0;
   const pickKind = (slug: string) => {
     feedback("toggle");
     const others = categoriesValue.filter(
@@ -575,11 +603,7 @@ export function CreatePlaceForm({
     .map((part) => part.trim())
     .filter(Boolean)
     .join(", ");
-  const pinLine = addressLoading
-    ? "Loading address..."
-    : editing
-      ? address || "No address yet"
-      : `From the pin · ${address || "no address found"}`;
+  const pinLine = pinLineWords({ loading: addressLoading, editing, address });
   const detailsId = `${fieldId}-details`;
   // A field "More details" holds is wrong: open it so the error shows.
   const onInvalid = (invalid: Partial<Record<keyof FormFields, unknown>>) => {
@@ -654,7 +678,7 @@ export function CreatePlaceForm({
                 aria-invalid={!!errors.name || undefined}
                 aria-describedby={errorOf("name")}
                 autoComplete="off"
-                placeholder="Name, as it’s signed"
+                placeholder="Name of the place"
                 className="h-12 text-base"
               />
               {errors.name && (
@@ -704,7 +728,7 @@ export function CreatePlaceForm({
               const on = categoriesValue.some(
                 (option) => option.value === kind.category,
               );
-              const Glyph = KIND_ICON[kind.label];
+              const Glyph = FORM_KIND_ICON[kind.label];
               return (
                 <button
                   key={kind.category}
@@ -727,6 +751,25 @@ export function CreatePlaceForm({
               );
             })}
           </fieldset>
+          {/* F-71 (H5-69, Places-Place `create`): the rest of the kinds,
+              under the six — the categories field, opened and focused. */}
+          {!detailsOpen && (
+            <Button
+              type="button"
+              variant="quiet"
+              data-slot="more-kinds"
+              className="self-start"
+              onClick={() => {
+                setDetailsOpen(true);
+                requestAnimationFrame(() =>
+                  document.getElementById(idOf("categories"))?.focus(),
+                );
+              }}
+            >
+              <Add aria-hidden strokeWidth={ICON_STROKE} />
+              More kinds
+            </Button>
+          )}
           {errors.categories && !detailsOpen && (
             <p className="t-cap m-0 text-danger">{errors.categories.message}</p>
           )}
@@ -735,7 +778,11 @@ export function CreatePlaceForm({
         {/* The pin's address, and More details */}
         <div className="flex min-h-11 items-center gap-2">
           <Place aria-hidden className="size-5 shrink-0 text-glyph" />
-          <span className="t-body min-w-0 flex-1 truncate text-ink-2">
+          {/* PLC-59: the whole address, up to two lines, never cut short. */}
+          <span
+            data-slot="pin-line"
+            className="t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2"
+          >
             {pinLine}
           </span>
           <Button
@@ -1046,22 +1093,45 @@ export function CreatePlaceForm({
         </div>
 
         {/* Why Add is waiting, then Add here */}
-        {(checking || awaitingChoice) && (
-          <p className="t-body m-0 text-center text-ink-2">
+        {(checking || awaitingChoice || (!ready && !editing)) && (
+          <p data-slot="add-hint" className="t-body m-0 text-center text-ink-2">
             {awaitingChoice
               ? "Open it, or say it’s new"
-              : "Checking for it nearby"}
+              : checking
+                ? "Checking for it nearby"
+                : nameValue.trim() === ""
+                  ? "Name it to add it"
+                  : "Pick a kind to add it"}
           </p>
         )}
         <Button
           type="submit"
-          disabled={loading || checking || awaitingChoice}
+          // create-busy: "Adding" at full strength, never dimmed; a second
+          // tap while it saves does nothing.
+          disabled={checking || awaitingChoice}
+          aria-disabled={(!ready && !loading) || undefined}
           aria-busy={loading || undefined}
+          onClick={(event) => {
+            if (loading) event.preventDefault();
+          }}
           size="lg"
-          className="w-full"
+          // The board's off primary (B1): a `raised` fill with ink-2 words,
+          // not the teal at 40 %.
+          className={cn(
+            "w-full",
+            !ready &&
+              !loading &&
+              "bg-raised text-ink-2 aria-disabled:opacity-100",
+          )}
         >
-          {loading && <Spinner />}
-          {editing ? "Send for review" : "Add here"}
+          {loading && <Spinner aria-hidden />}
+          {loading
+            ? editing
+              ? "Sending"
+              : "Adding"
+            : editing
+              ? "Send for review"
+              : "Add here"}
         </Button>
       </div>
     </form>

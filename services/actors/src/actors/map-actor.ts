@@ -76,6 +76,10 @@ import type {
   MapInViewInput,
   MapInViewPage,
   MapPlace,
+  MapPlaceRank,
+  MapRanksInput,
+  MapTownPoint,
+  MapTownsInput,
   Page,
   PageArgs,
   PlacesTileArgs,
@@ -84,8 +88,12 @@ import type {
 import {
   emptyPage,
   ForbiddenError,
+  MAP_RANKS_MAX_IDS,
   MAP_RESULT_CAP,
+  MAP_TOWN_POINTS_CAP,
+  MAP_TOWNS_MAX_LISTS,
   MapActorDescriptor,
+  malformedTierListId,
   offsetCursor,
   parseOffsetCursor,
   searchHash,
@@ -96,8 +104,10 @@ import { sql } from "@cellar-assistant/db/orm";
 import { requireSignedIn } from "../lib/guards.ts";
 import {
   type MapPointFilters,
+  placeRanksFor,
   placesInView,
   placesTile,
+  placeTownPoints,
 } from "../lib/map-tiles.ts";
 import {
   type ClusteredPlaceRow,
@@ -183,6 +193,58 @@ export class MapActor
       totalCount: total,
       total,
     };
+  }
+
+  /**
+   * H5-90 / F-148: the viewer's rank for each place asked, read through the
+   * pins' own `ranksSql` (`placeRanksFor`), so a row's rank tile and its pin
+   * agree. Only the viewer's own lists rank a place; a `fromListId` that is
+   * not theirs changes nothing. At most `MAP_RANKS_MAX_IDS` ids per call.
+   */
+  async ranks(
+    ctx: Ctx,
+    input: MapRanksInput,
+  ): Promise<readonly MapPlaceRank[]> {
+    await this.#authorizeTiles(ctx, {});
+    if (input.placeIds.length > MAP_RANKS_MAX_IDS) {
+      throw new ValidationError(
+        `ask for at most ${MAP_RANKS_MAX_IDS} places' ranks at once`,
+      );
+    }
+    const fromListId = input.fromListId ?? null;
+    const malformed = malformedTierListId([
+      ...input.placeIds,
+      ...(fromListId === null ? [] : [fromListId]),
+    ]);
+    if (malformed !== null) {
+      throw new ValidationError(`not a place or list id: ${malformed}`);
+    }
+    return placeRanksFor(this.db, ctx, input.placeIds, fromListId);
+  }
+
+  /**
+   * H5-156 / F-144: the places on the viewer's chosen lists, wherever they
+   * are, with their towns, for the town chips. The lists go through the same
+   * privacy gate as every map read (L31); none, or none visible, reads nothing.
+   */
+  async towns(
+    ctx: Ctx,
+    input: MapTownsInput,
+  ): Promise<readonly MapTownPoint[]> {
+    if (input.tierListIds.length > MAP_TOWNS_MAX_LISTS) {
+      throw new ValidationError(
+        `name at most ${MAP_TOWNS_MAX_LISTS} lists at once`,
+      );
+    }
+    const bad = malformedTierListId(input.tierListIds);
+    if (bad !== null) {
+      throw new ValidationError(`not a tier list id: ${bad}`);
+    }
+    const filters = await this.#authorizeTiles(ctx, {
+      tierListIds: [...input.tierListIds],
+    });
+    if (filters === null || input.tierListIds.length === 0) return [];
+    return placeTownPoints(this.db, ctx, filters, MAP_TOWN_POINTS_CAP);
   }
 
   /**

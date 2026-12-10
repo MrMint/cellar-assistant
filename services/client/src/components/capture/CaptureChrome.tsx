@@ -1,6 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { IconButton } from "@/components/app/IconButton";
 import { Close } from "@/components/app/icons";
 import { canGoBack } from "@/components/app/nav-history";
@@ -61,9 +69,78 @@ export function CaptureHeader({
           <h1 className="m-0 flex min-w-0 justify-center">{title}</h1>
         )}
       </div>
-      <div className="flex justify-end">{trailing}</div>
+      {/* Empty, it is where the camera puts `Light` (R8 §5: X, title, Light;
+          an empty slot keeps the title still on a camera with no torch). */}
+      <div
+        className="flex justify-end"
+        data-slot={trailing === undefined ? "capture-light-slot" : undefined}
+      >
+        {trailing}
+      </div>
     </div>
   );
+}
+
+/** A no-feed page inside reports itself up every scope around it. */
+const CaptureScopeContext = createContext<((delta: number) => void) | null>(
+  null,
+);
+
+/**
+ * The capture page's theme (Capture-Camera § Theme): dark while the camera
+ * has a picture (the live viewfinder, `starting`, a carried photo), and the
+ * page's own theme while a no-feed page shows (`first-ask`, `blocked`,
+ * `no-camera`, `busy`, `slow-start`, `menu-no-reading`,
+ * `recipe-no-reading`). It wraps the header and the dock with the camera,
+ * so the whole page turns at once. A `.keep-dark` ancestor still wins, so
+ * the surface around it uses a scope rather than `.keep-dark`.
+ */
+export function CaptureScope({
+  className,
+  children,
+  slot = "capture-scope",
+  ref,
+}: {
+  className?: string;
+  children: ReactNode;
+  slot?: string;
+  ref?: Ref<HTMLDivElement>;
+}) {
+  const parent = useContext(CaptureScopeContext);
+  const [noFeed, setNoFeed] = useState(0);
+  const report = useCallback(
+    (delta: number) => {
+      setNoFeed((n) => n + delta);
+      parent?.(delta);
+    },
+    [parent],
+  );
+  return (
+    <CaptureScopeContext.Provider value={report}>
+      <div
+        ref={ref}
+        data-slot={slot}
+        data-feed={noFeed > 0 ? "none" : "picture"}
+        className={cn(
+          noFeed === 0 && "keep-dark",
+          "bg-background text-ink",
+          className,
+        )}
+      >
+        {children}
+      </div>
+    </CaptureScopeContext.Provider>
+  );
+}
+
+/** Mounted, a no-feed page turns every scope around it to the page theme. */
+export function useNoFeedPage(active = true) {
+  const report = useContext(CaptureScopeContext);
+  useEffect(() => {
+    if (report === null || !active) return;
+    report(1);
+    return () => report(-1);
+  }, [report, active]);
 }
 
 /**

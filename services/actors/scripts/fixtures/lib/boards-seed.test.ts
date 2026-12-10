@@ -3,9 +3,12 @@
  * FAILED onboarding may carry, and which recast mode a run is in. Pure: no stack needed.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { USERS } from "../../demo-seed-data.ts";
 import { recastMode } from "../stages/recast.ts";
+import { fixtureId } from "./api.ts";
 import {
   failedOnboardingRow,
   friendsOf,
@@ -13,10 +16,42 @@ import {
   rankedAmong,
   TO_FINISH_DRAFTS,
   TO_FINISH_FAILED,
+  UNVISITED_PLACE,
   VISITED_UNRANKED,
   withGuess,
 } from "./boards-seed.ts";
 import { PHOTOS_DIR } from "./photos.ts";
+
+describe("the untouched place (F-168 add-place-saved)", () => {
+  it("is a friend's, not one of me's visited places, and full's recast seeds it", () => {
+    expect(UNVISITED_PLACE.by).not.toBe("test@test.com");
+    expect(USERS.map((u) => u.email)).toContain(UNVISITED_PLACE.by);
+    const names = new Set<string>(VISITED_UNRANKED.map((p) => p.name));
+    expect(names.has(UNVISITED_PLACE.name)).toBe(false);
+    const src = readFileSync(
+      fileURLToPath(new URL("../stages/recast.ts", import.meta.url)),
+      "utf8",
+    );
+    // The cast holds only places `me` reaches, so the manifest names this one by its fixture id.
+    const manifest = readFileSync(
+      fileURLToPath(
+        new URL(
+          "../../../../../docs/design/boards/manifest.json",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    );
+    expect(manifest).toContain(`/places/${fixtureId(UNVISITED_PLACE.key)}"`);
+    // recast's own places are made by `me`: a shared name or key would be touched already.
+    expect(src).not.toContain(UNVISITED_PLACE.name);
+    expect(src).not.toContain(`"${UNVISITED_PLACE.key}"`);
+    const main = src.slice(src.indexOf("async function main()"));
+    expect(main.slice(main.indexOf("const me = await userIdFor"))).toMatch(
+      /seedUnvisitedPlace\(ME\)/,
+    );
+  });
+});
 
 const ME = "00000000-0000-0000-0000-00000000000a";
 const MAYA = "00000000-0000-0000-0000-00000000000b";
@@ -82,7 +117,7 @@ describe("recastMode", () => {
   });
   it("refuses a mode it does not know, rather than running everything", () => {
     expect(() => recastMode(["--only", "everything"])).toThrow(
-      /takes unfriend or befriend/,
+      /takes unfriend, befriend/,
     );
     expect(() => recastMode(["--only"])).toThrow();
   });

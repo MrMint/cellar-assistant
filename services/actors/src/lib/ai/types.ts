@@ -170,13 +170,17 @@ export type ProviderName =
   | "ollama"
   | "google-ai"
   | "vertex-ai"
-  | "openai-compatible";
+  | "openai-compatible"
+  // L74: scripted answers for the local and board stacks only (`./fixture.ts`).
+  // `readAIProviderConfig` refuses it under NODE_ENV=production.
+  | "fixture";
 
 export const PROVIDER_NAMES = [
   "ollama",
   "google-ai",
   "vertex-ai",
   "openai-compatible",
+  "fixture",
 ] as const satisfies readonly ProviderName[];
 
 export const isProviderName = (value: string): value is ProviderName =>

@@ -30,6 +30,24 @@ export interface TierListItemDisplay {
   publicRatingCount: number | null;
   /** F-15: the row's thumb, the item's or place's first photo. */
   photoUrl?: string | null;
+  /** What the Filter sheet groups the entry by (J-27); absent is none. */
+  facets?: EntryFacets;
+  /** A place's point, for Near me and the distance in its row. */
+  location?: { latitude: number; longitude: number } | null;
+}
+
+/**
+ * The Filter sheet's groups (LST-16, LST-87): a place list filters by Place
+ * type, City and State; an item list by Style, Country and Maker. Band is
+ * the entry's own band, so it is not here.
+ */
+export interface EntryFacets {
+  kind: string | null;
+  city: string | null;
+  state: string | null;
+  style: string | null;
+  country: string | null;
+  maker: string | null;
 }
 
 export interface TierListData {

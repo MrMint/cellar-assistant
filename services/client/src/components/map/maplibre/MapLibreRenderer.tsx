@@ -3,7 +3,6 @@
 import type * as GeoJSON from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AttributionControl,
@@ -14,6 +13,7 @@ import {
 import { Add, Decrease, ICON_STROKE, MyLocation } from "@/components/app/icons";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
@@ -27,14 +27,8 @@ import { MapBottomStack } from "../core/MapBottomStack";
 import { MapErrorBanner } from "../core/MapErrorBanner";
 import { MapPlacesColumn, MapPlacesDock } from "../core/MapPlaces";
 import { MapShell } from "../core/MapShell";
-import { matchesKinds, quickLookIndex } from "../core/map-places";
-import {
-  edgeOf,
-  extentOf,
-  firstView,
-  moveTo,
-  type OwnPoint,
-} from "../core/own-places";
+import { quickLookIndex } from "../core/map-places";
+import { edgeOf, extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
@@ -43,6 +37,7 @@ import {
   locationButtonAction,
   locationPrePromptVisible,
 } from "../hooks/geolocation-store";
+import { placePageHref } from "../hooks/map-url";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { useMapDeepLink } from "../hooks/useMapDeepLink";
 import { useMapInitialFlight } from "../hooks/useMapInitialFlight";
@@ -68,18 +63,30 @@ import {
 } from "../places/PlaceDetailsDrawer";
 import type { PlaceResult } from "../types";
 import { getDrawerOffset } from "../utils/layout";
-import { basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
-import { INTERACTIVE_LAYER_IDS } from "./constants";
+import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
+import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
-import { OwnerPins } from "./OwnerPins";
-import { splitOwnerPins } from "./owner-pins";
-import { POISymbolLayer } from "./POISymbolLayer";
+import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
+import {
+  holdLocationFlight,
+  OWN_PLACES_WAIT_MS,
+  openingView,
+} from "./opening-view";
+import { PlacesTileLayers } from "./PlacesTileLayers";
 import { type MapTheme, mapPalette } from "./palette";
+import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
+import {
+  placeFromTile,
+  reconcileList,
+  type TileView,
+  tileFiltersFor,
+} from "./tile-view";
 import { UserLocationLayer } from "./UserLocationLayer";
-import { loadPOIIcons } from "./utils/iconLoader";
 import { MAPLIBRE_WORKER_URL } from "./workerUrl";
+
+const NO_HITS: readonly PlaceResult[] = [];
 
 interface MapLibreRendererProps {
   userId: string;
@@ -108,21 +115,21 @@ function useHeightOf(element: HTMLElement | null): number {
 const FALLBACK_MAP_HEIGHT = 700;
 
 /**
- * N20/N22: the attribution is a licensing obligation. On a phone the dock
- * covers the map's foot and Me's avatar holds the top right (F-1), so it
- * sits at the top left, clear of both and of the tab bar (F-34); from md it
- * sits at the foot, beside the zoom discs.
+ * N20/N22: the attribution is a licensing obligation. On a phone it sits at
+ * the bottom left riding just above the dock's edge (Map board; F-67, F-68),
+ * clear of the dock, the tab bar, a list's bar and the status pill at the
+ * top; from md it sits at the foot, beside the zoom discs.
  */
 export const ATTRIBUTION_POSITION = {
-  phone: "top-left",
+  phone: "bottom-left",
   desktop: "bottom-right",
 } as const satisfies Record<"phone" | "desktop", string>;
 
 /**
  * The Map (Map board; desktop/Places 13). On a phone, the map fills the
  * content area under the dock (search, kind chips, the list in view); a pin
- * or a row opens the quick look, and Open page the place's sheet (the
- * drawer). From `md`, the list is a column beside the map and a place opens
+ * or a row opens the quick look, and Open page the place page (FR-14); a
+ * `?placeId=` link opens the drawer. From `md`, the list is a column beside the map and a place opens
  * in the desktop pane over the map's left edge (P2's `PlacePane`, L32). The
  * map's style and pins follow the app's theme (L23), and Map options can
  * switch the map alone.
@@ -133,7 +140,6 @@ export function MapLibreRenderer({
 }: MapLibreRendererProps) {
   const mapRef = useRef<MapRef>(null);
   const detailDrawerRef = useRef<PlaceDetailsDrawerRef>(null);
-  const [iconsLoaded, setIconsLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   // The map's own box: the drawer's offsets come from where it sits.
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -149,7 +155,6 @@ export function MapLibreRenderer({
   const navigate = useNavigate();
   const isDesktop = useMediaQuery(breakpointUp("md"));
   const hasSidebar = useMediaQuery("(min-width: 600px)");
-  const currentParams = useSearchParams();
 
   // URL state sync
   const searchParams = useMapSearchParams();
@@ -162,7 +167,7 @@ export function MapLibreRenderer({
 
   // MapLibre-specific hooks
   const { bounds, handleBoundsChange } = useMapBoundsML();
-  useMapInteraction(mapRef, iconsLoaded);
+  useMapInteraction(mapRef, mapReady);
 
   // Geolocation (survives remounts via module-level store). D14: asked for
   // when the map opens, but only after our own one-line reason.
@@ -178,7 +183,13 @@ export function MapLibreRenderer({
   );
 
   // The list the dock, the column, the quick look and the pins share.
-  const list = useMapList({ bounds: bounds ?? null, origin, userId });
+  const fetchedList = useMapList({ bounds: bounds ?? null, origin, userId });
+  // FR-6: what the tiles draw in view; the list and "In view" follow it.
+  const [tileView, setTileView] = useState<TileView | null>(null);
+  const list = useMemo(
+    () => reconcileList(fetchedList, tileView),
+    [fetchedList, tileView],
+  );
 
   // L23: the map follows the app's theme; Map options switch the map alone
   // until the theme next changes.
@@ -188,8 +199,6 @@ export function MapLibreRenderer({
   }, [appTheme, mapActions]);
   const mapTheme: MapTheme = mapCore.isDarkMode ? "dark" : "light";
   const palette = useMemo(() => mapPalette(mapTheme), [mapTheme]);
-  const paletteRef = useRef(palette);
-  paletteRef.current = palette;
 
   /** N22: the searched name Add a place carries into the sheet's form. */
   const [addName, setAddName] = useState("");
@@ -201,6 +210,14 @@ export function MapLibreRenderer({
   /** FS-1: the sheet's size along the edge it covers, for the map's padding. */
   const [sheetPx, setSheetPx] = useState(0);
 
+  // O-6, W-13: the map opens on your places; it flies to you only when you
+  // have none (or they never arrive: no place lists).
+  const [ownWaitOver, setOwnWaitOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOwnWaitOver(true), OWN_PLACES_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Initial flight + view state
   const { initialViewState, isLocationReady } = useMapInitialFlight({
     mapRef,
@@ -209,7 +226,11 @@ export function MapLibreRenderer({
     locationLoading,
     cachedLocation,
     // F-191: a list's link opens on the list, not on you.
-    suppressFlight: searchParams.list !== null,
+    suppressFlight: holdLocationFlight({
+      listLink: searchParams.list !== null,
+      ownLoaded: fetchedList.own.loaded || ownWaitOver,
+      ownCount: fetchedList.own.points.length,
+    }),
   });
 
   // Place selection ↔ URL coordination
@@ -245,18 +266,17 @@ export function MapLibreRenderer({
       setPeekId(index === null ? null : (list.places[index]?.id ?? null)),
     [list.places],
   );
-  // Open page lands on `?placeId=` (the drawer): the quick look gives way.
+  // A `?placeId=` deep link opens the drawer: the quick look gives way.
   useEffect(() => {
     if (searchParams.placeId) setPeekId(null);
   }, [searchParams.placeId]);
 
+  // FR-14 (W3-12): Open page is the place's page; on a list's map it names
+  // the list, so the page's rank is the rank the card showed (H5-85).
+  const fromList = searchParams.list;
   const placeHref = useCallback(
-    (place: PlaceResult) => {
-      const next = new URLSearchParams(currentParams?.toString() ?? "");
-      next.set("placeId", place.id);
-      return `/map?${next.toString()}`;
-    },
-    [currentParams],
+    (place: PlaceResult) => placePageHref(place.id, fromList),
+    [fromList],
   );
 
   // Place lookup map — on click we look up the full PlaceResult by ID
@@ -269,19 +289,14 @@ export function MapLibreRenderer({
     }
     return lookup;
   }, [mapItems]);
-
-  // The pins follow the kind chips too.
-  const pinItems = useMemo(
-    () =>
-      list.kinds.length === 0
-        ? mapItems
-        : mapItems.filter(
-            (item) => "is_cluster" in item || matchesKinds(item, list.kinds),
-          ),
-    [mapItems, list.kinds],
-  );
-  // F-196: the owner's ranked places draw as photo pins; the rest as symbols.
-  const pins = useMemo(() => splitOwnerPins(pinItems), [pinItems]);
+  // PLC-26: a photo pin's photo, from the list's copy of the place.
+  const photoUrls = useMemo(() => {
+    const urls = new Map<string, string>();
+    placeLookup.forEach((place, id) => {
+      if (place.photo_url) urls.set(id, place.photo_url);
+    });
+    return urls;
+  }, [placeLookup]);
 
   // ── Sync effects ─────────────────────────────────────────────────────
 
@@ -312,22 +327,6 @@ export function MapLibreRenderer({
     }
   }, [geocodeTarget, mapReady, mapActions]);
 
-  // Memoize filters
-  const filters = useMemo(
-    () => ({
-      selectedItemTypes: mapFilters.selectedItemTypes,
-      minRating: mapFilters.minRating,
-      searchQuery: mapFilters.searchQuery,
-      visitStatuses: mapFilters.visitStatuses,
-    }),
-    [
-      mapFilters.selectedItemTypes,
-      mapFilters.minRating,
-      mapFilters.searchQuery,
-      mapFilters.visitStatuses,
-    ],
-  );
-
   // Preserve selected place when mapItems update
   useEffect(() => {
     const selectedPlace = mapUI.selectedPlace;
@@ -343,36 +342,11 @@ export function MapLibreRenderer({
     }
   }, [mapItems, mapUI.selectedPlace, mapActions]);
 
-  // The pins are drawn in the map's theme: redraw them when it changes.
-  useEffect(() => {
-    if (!iconsLoaded) return;
-    const map = mapRef.current?.getMap();
-    if (!map) return;
-    loadPOIIcons(map, palette).catch((err) => {
-      console.error("Failed to redraw map icons:", err);
-    });
-  }, [palette, iconsLoaded]);
-
   // ── Event handlers ───────────────────────────────────────────────────
 
-  const handleMapLoad = useCallback(async () => {
+  const handleMapLoad = useCallback(() => {
     const map = mapRef.current?.getMap();
     if (!map) return;
-
-    try {
-      await loadPOIIcons(map, paletteRef.current);
-      setIconsLoaded(true);
-    } catch (err) {
-      console.error("Failed to load map icons:", err);
-      mapActions.setError("The map's pins didn't load. Reload the page.");
-      return;
-    }
-    // A new basemap (the theme changed) drops the sprites it held.
-    map.on("style.load", () => {
-      loadPOIIcons(map, paletteRef.current).catch((err) => {
-        console.error("Failed to reload map icons:", err);
-      });
-    });
 
     // Report initial bounds so XState can fetch data immediately
     const b = map.getBounds();
@@ -472,29 +446,29 @@ export function MapLibreRenderer({
         return;
       }
 
-      const props = feature.properties;
+      const props = feature.properties ?? {};
+      const [lng, lat] = (feature.geometry as GeoJSON.Point).coordinates;
 
-      if (props?.isCluster) {
-        // Cluster clicked - fly to it zoomed in (capped at 18)
-        const coordinates = (feature.geometry as GeoJSON.Point).coordinates;
+      if (feature.layer.id === LAYER_IDS.CLUSTERS) {
+        // A cluster zooms in past the zoom that folds it (capped at 18).
         const currentZoom = mapRef.current?.getMap()?.getZoom() ?? 10;
         mapRef.current?.flyTo({
-          center: [coordinates[0], coordinates[1]],
+          center: [lng ?? 0, lat ?? 0],
           zoom: Math.min(currentZoom + 3, 18),
           duration: 800,
         });
         return;
       }
 
-      // Individual place clicked — look up from the pre-built map,
-      // falling back to selectedPlace (for the always-visible selected pin layer)
-      const placeId = props?.id as string | undefined;
+      // A place: the list's copy when it has one, else the selected place,
+      // else what the tile itself carries (the sheet fetches the rest).
+      const placeId = typeof props.id === "string" ? props.id : undefined;
       if (placeId) {
         const place =
           placeLookup.get(placeId) ??
           (mapUI.selectedPlace?.id === placeId
             ? mapUI.selectedPlace
-            : undefined);
+            : placeFromTile(props, [lng ?? 0, lat ?? 0]));
         if (place) openPlace(place);
       }
     },
@@ -583,7 +557,9 @@ export function MapLibreRenderer({
 
   // FS-1: `/map?add=1` (a capture sheet's "Add a place") opens the sheet
   // once the map is up.
-  const { add: addRequested, clearAdd } = searchParams;
+  // H5-91: the param's parser reads "1" as well as "true".
+  const { clearAdd } = searchParams;
+  const addRequested = searchParams.add;
   useEffect(() => {
     if (!addRequested || !mapReady) return;
     // The URL first: the sheet's layer pushes a Back entry as it opens, and a
@@ -644,25 +620,22 @@ export function MapLibreRenderer({
     [isDesktop, mapHeight],
   );
 
-  // F-33 / F-191: the first view, once your places are known. Located, the
-  // map stays on you (the beyond chip points at the rest); not located, or
-  // opened from a list's link, it opens on them. A place link wins.
+  // O-6, W-13 (F-33, F-191): the first view, once your places are known, is
+  // fitted to them (a list's link: the list's), located or not; with none,
+  // the map stays on you. A place link wins.
   const firstViewDoneRef = useRef(false);
   const { own } = list;
-  const located = userLocation !== null || cachedLocation != null;
   const openedOnList = searchParams.list !== null;
   const openedOnPlace = searchParams.placeId !== null;
   useEffect(() => {
     if (firstViewDoneRef.current || !mapReady || !own.loaded) return;
     firstViewDoneRef.current = true;
-    if (openedOnPlace) return;
-    const move = firstView({
-      extent: extentOf(own.points),
-      located,
-      list: openedOnList,
+    const view = openingView({
+      placeLink: openedOnPlace,
+      ownCount: own.points.length,
     });
-    if (move !== null) showPoints(own.points);
-  }, [mapReady, own, located, openedOnList, openedOnPlace, showPoints]);
+    if (view === "own") showPoints(own.points);
+  }, [mapReady, own, openedOnPlace, showPoints]);
 
   // F-34 (desktop/Places): on a list's link, "Show nearby places" adds every
   // other place to the list's on the map; off, the list's alone again.
@@ -674,12 +647,49 @@ export function MapLibreRenderer({
     mapActions.setTierListIds(nearOn ? [] : listTierKey.split(","));
   }, [nearOn, openedOnList, listTierKey, mapActions]);
 
+  // The tiles' filters: the same the list's query gets (`actions.ts`).
+  const tileFilters = useMemo(
+    () =>
+      tileFiltersFor({
+        itemTypes: mapFilters.selectedItemTypes,
+        minRating: mapFilters.minRating,
+        visitStatuses: mapFilters.visitStatuses,
+        tierListIds:
+          openedOnList && nearOn
+            ? []
+            : listTierKey === ""
+              ? []
+              : listTierKey.split(","),
+        fromListId: searchParams.list,
+      }),
+    [
+      mapFilters.selectedItemTypes,
+      mapFilters.minRating,
+      mapFilters.visitStatuses,
+      openedOnList,
+      nearOn,
+      listTierKey,
+      searchParams.list,
+    ],
+  );
+
   const handleMapTheme = useCallback(
     (theme: MapTheme) => mapActions.setDarkMode(theme === "dark"),
     [mapActions],
   );
 
-  const mapStyle = basemapStyle(mapCore.isDarkMode);
+  // F-146: offline, a look the map never drew online is the paper in that
+  // look, not the other look's last map under the app's chrome.
+  const online = useOnline();
+  const isDarkMode = mapCore.isDarkMode;
+  const [lastOnlineStyle, setLastOnlineStyle] = useState<string | null>(null);
+  useEffect(() => {
+    if (online) setLastOnlineStyle(basemapStyle(isDarkMode));
+  }, [online, isDarkMode]);
+  const mapStyle = useMemo(
+    () => basemapFor({ isDarkMode, online, lastOnline: lastOnlineStyle }),
+    [isDarkMode, online, lastOnlineStyle],
+  );
 
   // Location loading state
   if (!isLocationReady) {
@@ -690,7 +700,7 @@ export function MapLibreRenderer({
 
   const errorCard = mapUI.error ? (
     <MapErrorBanner message={mapUI.error} onDismiss={mapActions.clearError} />
-  ) : placesError ? (
+  ) : placesError && online ? (
     <MapErrorBanner message={placesError} />
   ) : null;
   const prePrompt =
@@ -711,7 +721,7 @@ export function MapLibreRenderer({
       if (place) openPlace(place);
     },
     onAddPlace: handleAddPlace,
-    onShowBeyond: () => showPoints(list.beyond.points),
+    onShowPoints: showPoints,
   };
 
   // Desktop: the open place, and its neighbours in the list.
@@ -745,10 +755,12 @@ export function MapLibreRenderer({
           "relative isolate h-full min-w-0 flex-1 overflow-hidden",
           // N22: the theme's surface until the first tile, never a cream flash.
           "bg-surface-1",
-          // The attribution stays (a licensing obligation), on the theme's
-          // surface instead of MapLibre's white pill. `!`: MapLibre's
-          // stylesheet is unlayered, so a plain (layered) utility loses.
-          "[&_.maplibregl-ctrl-attrib]:bg-surface-1/75! [&_.maplibregl-ctrl-attrib]:text-ink-3! [&_.maplibregl-ctrl-attrib_a]:text-ink-2!",
+          // The attribution stays (a licensing obligation).
+          ...ATTRIBUTION_CLASSES,
+          // Phone: on the dock's edge (`DOCK_EDGE_VAR`, the dock publishes
+          // it); the control's own 10 px margin + 2 = the locate disc's 12.
+          !isDesktop &&
+            "[&_.maplibregl-ctrl-bottom-left]:bottom-[calc(var(--map-dock-edge,0px)+2px)]!",
           mapTheme === "dark" && "[&_.maplibregl-ctrl-attrib-button]:invert!",
         )}
       >
@@ -769,36 +781,39 @@ export function MapLibreRenderer({
             background: MAP_CANVAS_BACKGROUND,
           }}
         >
-          {iconsLoaded && (
-            <POISymbolLayer
-              items={pins.rest}
-              filters={filters}
-              wantToGo={wantToGo}
-              palette={palette}
-              currentZoom={mapCore.currentZoom}
-            />
-          )}
-
-          {iconsLoaded && (
-            <SelectedPlaceLayer
-              // An owner's pin shows its own selected state (F-196).
-              selectedPlace={
-                pins.owner.some(
-                  (pin) => pin.place.id === mapUI.selectedPlace?.id,
-                )
-                  ? null
-                  : mapUI.selectedPlace
-              }
-              wantToGo={wantToGo}
-              palette={palette}
-            />
-          )}
-
-          <OwnerPins
-            pins={pins.owner}
+          <PlacesTileLayers
+            filters={tileFilters}
+            kinds={list.kinds}
+            wantToGo={wantToGo}
+            palette={palette}
             selectedId={mapUI.selectedPlace?.id ?? null}
-            onOpen={openPlace}
+            bounds={bounds ?? null}
+            photoUrls={photoUrls}
+            onView={setTileView}
           />
+
+          {mapReady && (
+            // Map board `search-map` (H5-90): a search's hits as named pins.
+            <SearchHitsLayer
+              hits={list.query === "" ? NO_HITS : list.places}
+              ranks={list.ranks}
+              selectedId={mapUI.selectedPlace?.id ?? null}
+              palette={palette}
+            />
+          )}
+
+          {mapReady && (
+            <SelectedPlaceLayer
+              // The tiles draw it already when it is a point in view.
+              selectedPlace={
+                mapUI.selectedPlace !== null &&
+                !tileView?.pointIds.has(mapUI.selectedPlace.id)
+                  ? mapUI.selectedPlace
+                  : null
+              }
+              palette={palette}
+            />
+          )}
 
           {userLocation && (
             <UserLocationLayer location={userLocation} palette={palette} />
@@ -852,12 +867,14 @@ export function MapLibreRenderer({
             <div className="absolute right-4 bottom-10 z-[12] flex flex-col gap-2">
               <GlassDisc
                 aria-label="Zoom in"
+                className={MAP_CONTROL_EDGE}
                 onClick={() => mapRef.current?.zoomIn({ duration: 300 })}
               >
                 <Add aria-hidden strokeWidth={ICON_STROKE} />
               </GlassDisc>
               <GlassDisc
                 aria-label="Zoom out"
+                className={MAP_CONTROL_EDGE}
                 onClick={() => mapRef.current?.zoomOut({ duration: 300 })}
               >
                 <Decrease aria-hidden strokeWidth={ICON_STROKE} />
@@ -865,6 +882,7 @@ export function MapLibreRenderer({
               <GlassDisc
                 aria-label="Go to my location"
                 onClick={handleLocationClick}
+                className={MAP_CONTROL_EDGE}
               >
                 <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
               </GlassDisc>
@@ -885,12 +903,15 @@ export function MapLibreRenderer({
                 {prePrompt !== null && (
                   <div className="w-full">{prePrompt}</div>
                 )}
-                <GlassDisc
-                  aria-label="Go to my location"
-                  onClick={handleLocationClick}
-                >
-                  <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
-                </GlassDisc>
+                <span data-slot="map-locate">
+                  <GlassDisc
+                    aria-label="Go to my location"
+                    onClick={handleLocationClick}
+                    className={MAP_CONTROL_EDGE}
+                  >
+                    <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                  </GlassDisc>
+                </span>
               </>
             }
           />
@@ -955,6 +976,8 @@ export function MapLibreRenderer({
           }}
           onIndexChange={setPeek}
           hrefFor={placeHref}
+          // H-29: the card's rank is the rank on the list the map came from.
+          fromListId={searchParams.list}
         />
       )}
     </div>

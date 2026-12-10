@@ -1,5 +1,5 @@
 /**
- * Delete on a place under review lands on /map (m06-place-under-review).
+ * Delete place (the page's ⋯, L1-10) lands on /map (m06-place-under-review).
  *
  * The confirm sheet is an overlay layer: opening it pushes a history entry,
  * and closing it takes that entry back off with `history.back()`
@@ -50,7 +50,26 @@ const { AppRouterContext } = await import(
 const { onOverlayEntry, resetLayers } = await import(
   "@/components/app/overlays/layers"
 );
-const { PlaceReviewPanel } = await import("./PlaceReviewPanel");
+const { useState } = await import("react");
+const { PlaceDeleteSheet } = await import("./PlaceReviewPanel");
+
+/** The page's ⋯ "Delete place" (L1-10), standing in for the menu. */
+function DeleteFromMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Delete place
+      </button>
+      <PlaceDeleteSheet
+        placeId="p1"
+        placeName="Corner Wine Room"
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
+  );
+}
 
 const answer: typeof fetch = async () =>
   new Response(
@@ -128,23 +147,16 @@ test("Delete lands on /map after the confirm sheet has taken its entry off", asy
   root.render(
     <AppRouterContext.Provider value={router as never}>
       <Provider value={client}>
-        <PlaceReviewPanel
-          placeId="p1"
-          placeName="Corner Wine Room"
-          status="PENDING"
-          rejectionReason={null}
-          categories={[]}
-          description={null}
-          suggestedCategories={[]}
-          suggestedDescription={null}
-          refetch={() => {}}
-        />
+        <DeleteFromMenu />
       </Provider>
     </AppRouterContext.Provider>,
   );
   click(
-    await waitFor(() => buttonNamed(container, "Delete"), "the panel's Delete"),
-    "the panel's Delete",
+    await waitFor(
+      () => buttonNamed(container, "Delete place"),
+      "the menu's Delete place",
+    ),
+    "the menu's Delete place",
   );
   const sheet = await waitFor(
     () => document.querySelector('[role="alertdialog"]'),

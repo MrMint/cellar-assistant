@@ -8,15 +8,17 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { stripTags } from "@/test-support/markup";
 import { initialsOf } from "../UserAvatar";
+import { BandSheetContent, bandCount } from "./BandSheet";
 import { barShares } from "./Chart";
 import { countLine } from "./CountStrip";
 import { parseDecimal } from "./Field";
 import { HistoryList, HistoryRow } from "./HistoryRow";
 import { BANDS, bandName, RankChip } from "./Rank";
-import { bandAt, bandStarts, indexAtFraction } from "./Scrubber";
+import { bandAt, bandStarts, indexAtFraction, Scrubber } from "./Scrubber";
 import { formatKitScore, PublicRating, Stars } from "./Stars";
-import { StatTile } from "./StatTile";
+import { StatCell, StatStrip, StatTile } from "./StatTile";
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(node);
 
@@ -82,6 +84,17 @@ describe("Scrubber helpers", () => {
     assert.equal(indexAtFraction(5, 1), 4);
     assert.equal(indexAtFraction(0, 0.5), 0);
   });
+  test("LST-5: the thumb is a round grip with no number; the rank is the value text", () => {
+    const m = html(
+      <Scrubber bands={bands} value={3} onValueChange={() => undefined} />,
+    );
+    const thumb =
+      /data-slot="scrubber-thumb"[^>]*>([\s\S]*?)<\/span><\/div>/.exec(m);
+    assert.ok(thumb, "no thumb");
+    assert.match(m, /data-slot="scrubber-thumb"[^>]*rounded-full/);
+    assert.doesNotMatch(stripTags(thumb[1] ?? ""), /\d/);
+    assert.match(m, /aria-valuetext="#4, Good"/);
+  });
 });
 
 describe("Field", () => {
@@ -134,5 +147,59 @@ describe("History and stats", () => {
     const m = html(<StatTile value="240" label="Bottles" />);
     assert.match(m, /t-score[^>]*>240/);
     assert.match(m, /Bottles/);
+  });
+  // HOM-33: Me's numbers are one strip, not four tiles.
+  test("a strip is one card of cells, number over noun", () => {
+    const m = html(
+      <StatStrip>
+        <StatCell value={225} label="items" />
+        <StatCell value={300} label="check-ins" />
+      </StatStrip>,
+    );
+    assert.equal(m.match(/data-slot="stat-strip"/g)?.length, 1);
+    assert.equal(m.match(/data-slot="stat-cell"/g)?.length, 2);
+    assert.match(m, /225<\/span><span[^>]*>items/);
+    assert.doesNotMatch(m, /stat-tile/);
+  });
+});
+
+describe("BandSheet (pour #848)", () => {
+  const sheet = (over: Partial<Parameters<typeof BandSheetContent>[0]> = {}) =>
+    html(
+      <BandSheetContent
+        open
+        onOpenChange={() => {}}
+        subject="Sencha"
+        rank={3}
+        band={4}
+        listName="Teas"
+        counts={{ 5: 1, 4: 9 }}
+        onChoose={() => {}}
+        onRemove={() => {}}
+        {...over}
+      />,
+    );
+
+  test("A5: each band's count carries its noun, and the row is named by it", () => {
+    assert.equal(bandCount(1), "1 item");
+    assert.equal(bandCount(1240), "1,240 items");
+    assert.equal(bandCount(2, ["place", "places"]), "2 places");
+    const markup = sheet();
+    assert.match(markup, /aria-label="Outstanding, 1 item"/);
+    assert.match(markup, /aria-label="Very Good, 9 items, Sencha is here"/);
+    assert.match(markup, />9 items</);
+    assert.match(markup, /aria-label="Bad, 0 items"/);
+  });
+
+  test("A4: Remove from list is an outlined danger button", () => {
+    const remove =
+      /<button[^>]*data-slot="band-sheet-remove"[^>]*class="([^"]*)"|<button[^>]*class="([^"]*)"[^>]*data-slot="band-sheet-remove"/.exec(
+        sheet(),
+      );
+    assert.ok(remove, "no Remove button");
+    const classes = remove[1] ?? remove[2] ?? "";
+    assert.match(classes, /\bborder-destructive\b/);
+    assert.match(classes, /\btext-destructive\b/);
+    assert.match(classes, /\bw-full\b/);
   });
 });

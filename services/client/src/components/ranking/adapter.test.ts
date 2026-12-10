@@ -1,7 +1,7 @@
 /**
  * The rankings adapters: the scope control (N15), the card's score/count
- * source (pinned against `82450ad1`'s `RankingsClient`), rank numerals, and
- * the empty states.
+ * source (pinned against `82450ad1`'s `RankingsClient`), the row's maker,
+ * and the empty states.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -10,12 +10,9 @@ import {
   rankingCount,
   rankingCountLine,
   rankingRowFromEntry,
-  rankingsCacheKey,
   rankingsEmptyState,
   scopeOfSegment,
   segmentFromParam,
-  wearsCrown,
-  withRanks,
 } from "./adapter";
 
 describe("the scope control (N15: Me · Friends · Everyone, Me by default)", () => {
@@ -42,15 +39,6 @@ describe("the scope control (N15: Me · Friends · Everyone, Me by default)", ()
     assert.equal(scopeOfSegment("me"), "ME");
     assert.equal(scopeOfSegment("friends"), "FRIENDS");
     assert.equal(scopeOfSegment("everyone"), "EVERYONE");
-  });
-});
-
-describe("withRanks", () => {
-  test("1-based, in board order", () => {
-    assert.deepEqual(
-      withRanks([{ id: "a" }, { id: "b" }, { id: "c" }]).map((r) => r.rank),
-      [1, 2, 3],
-    );
   });
 });
 
@@ -91,6 +79,8 @@ describe("rankingRowFromEntry", () => {
     assert.equal(row.item.favoriteCount, 2);
     assert.equal(row.item.reviewed, false);
     assert.match(row.item.subtitle ?? "", /^Asahi Shuzo · /);
+    // pin-top's meta line names the maker: "Sake · Asahi Shuzo".
+    assert.equal(row.maker, "Asahi Shuzo");
   });
 });
 
@@ -118,7 +108,7 @@ describe("rankingsEmptyState (one line, one action)", () => {
   });
 });
 
-describe("the count line and the crown (SR-1, CROSS-LOT ruling 1)", () => {
+describe("the count line (SR-1)", () => {
   test("a count at the cap is never shown as a total", () => {
     assert.equal(rankingCount(12, 200), "12");
     assert.equal(rankingCount(200, 200), "200+");
@@ -139,19 +129,4 @@ describe("the count line and the crown (SR-1, CROSS-LOT ruling 1)", () => {
     );
     assert.equal(rankingCountLine("me", null, false, 200), null);
   });
-  test("only the owner's own unfiltered #1 wears the crown", () => {
-    assert.equal(wearsCrown("me", false, 1), true);
-    assert.equal(wearsCrown("me", false, 2), false);
-    assert.equal(wearsCrown("me", true, 1), false);
-    assert.equal(wearsCrown("friends", false, 1), false);
-    assert.equal(wearsCrown("everyone", false, 1), false);
-  });
-});
-
-test("rankingsCacheKey keeps scroll restore per filter", () => {
-  assert.equal(rankingsCacheKey(undefined, "me"), "rankings-all-me");
-  assert.equal(
-    rankingsCacheKey(["WINE", "BEER"], "friends"),
-    "rankings-WINE,BEER-friends",
-  );
 });

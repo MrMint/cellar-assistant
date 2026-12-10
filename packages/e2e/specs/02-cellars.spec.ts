@@ -26,7 +26,15 @@ test.afterAll(async () => {
 test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   const name = unique("E2 Cellar");
 
-  await primary.goto("/cellars/add");
+  // H5-61: New cellar opens its sheet over the index (Cellars-Shelves `add`).
+  await primary.goto("/cellars");
+  await primary
+    .getByRole("main")
+    .getByRole("button", { name: "New cellar" })
+    .click();
+  await expect(
+    primary.getByRole("dialog", { name: "New cellar" }),
+  ).toBeVisible();
   await expect(primary.getByLabel("Name")).toBeVisible();
   const whoSees = primary.getByRole("radiogroup", { name: "Who sees it" });
   await expect(whoSees).toBeVisible();
@@ -37,7 +45,7 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
 
   await primary.getByLabel("Name").fill(name);
   await primary
-    .getByRole("main")
+    .getByRole("dialog")
     .getByRole("button", { name: "Make cellar", exact: true })
     .click();
 
@@ -51,10 +59,10 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   // The breadcrumb carries the cellar's name; an empty cellar is the
   // first-run state with its one action (N15), not an empty grid.
   await expect(primary.getByText(name).first()).toBeVisible();
-  // C1's empty shelf (lot-cellars-shelves-07): one dashed "Add a bottle".
+  // The empty shelf (EmptyShelf, kit EmptyState): one solid "Add an item".
   await expect(primary.getByText(`Nothing in ${name} yet`)).toBeVisible();
   await expect(
-    primary.getByRole("main").getByRole("link", { name: /Add a bottle/ }),
+    primary.getByRole("main").getByRole("link", { name: /Add an item/ }),
   ).toHaveAttribute("href", `/cellars/${cellarId}/items/add`);
 
   // The old form's default privacy is FRIENDS; read back what the server
@@ -82,9 +90,18 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   await expect(
     primary.getByRole("heading", { name: "Cellars", level: 1 }),
   ).toBeVisible();
-  await expect(
-    primary.getByRole("main").getByRole("link", { name: "New cellar" }),
-  ).toHaveAttribute("href", "/cellars/add");
+  // H5-61: New cellar is a button that opens the New cellar sheet over the
+  // index (Cellars-Shelves `add`), not a link to /cellars/add.
+  const newCellar = primary
+    .getByRole("main")
+    .getByRole("button", { name: "New cellar" });
+  await expect(newCellar).toBeVisible();
+  await newCellar.click();
+  const sheet = primary.getByRole("dialog", { name: "New cellar" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel("Name")).toBeVisible();
+  await primary.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
   // `myCellars` puts your own cellars first, by most recent activity (D13); a
   // cellar created a moment ago is the newest, so it is in the first rows.
   const card = primary.getByRole("link", { name, exact: true });
@@ -109,7 +126,7 @@ test("a cellar's privacy can be changed to PRIVATE", async ({
     .click();
 
   await primary
-    .getByRole("main")
+    .getByRole("dialog")
     .getByRole("button", { name: "Make cellar", exact: true })
     .click();
   await expect(primary).toHaveURL(/\/cellars\/[0-9a-f-]{36}\/items/, {

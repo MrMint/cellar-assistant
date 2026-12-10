@@ -1,55 +1,42 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { useState } from "react";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
-import { CellarForm } from "@/components/cellar/CellarForm";
-import { ApiError } from "@/components/cellar-api/ApiError";
-import { PageLoading } from "@/components/common/PageLoading";
-import { userFromProfile } from "./adapter";
-import { useAllFriends } from "./useAllFriends";
+import {
+  NewCellarSheet,
+  useCloseToParent,
+} from "@/components/cellar/CellarForm";
 
 /**
- * `82450ad1:src/components/cellar/AddCellarClient.tsx`, restored.
- *
- * `user(id).friends { friend }` → `myFriends` (the viewer is implicit, so no
- * `userId` prop), walked to its last page so the co-owner picker offers every
- * friend, as the old unbounded read did. Same loading state, same form, and
- * the same destination: the new cellar's items page.
+ * `/cellars/add` (CEL-12, MC-sheets): New cellar as the sheet, open over the
+ * page. Closing it (Cancel, drag down, Escape) goes back where you were, or
+ * to the index on a cold load. Make cellar replaces this route with the new
+ * cellar's shelf, so Back does not reopen an empty form.
  */
 export function AddCellarClient() {
   const router = useRouter();
   const navigate = useNavigate();
-
-  const friends = useAllFriends();
-
-  const handleSubmitted = useCallback(
-    (id: string) => {
-      navigate.push(`/cellars/${id}/items`);
-      router.refresh();
-    },
-    [navigate, router],
-  );
-
-  if (friends.loading) return <PageLoading />;
-  // A failure partway through still leaves a usable form — the friends read
-  // so far — with the error above it rather than a silently short picker.
-  if (friends.failure !== null && friends.rows.length === 0) {
-    return <ApiError error={friends.failure} />;
-  }
-
-  const form = (
-    <CellarForm
-      friends={friends.rows.map(userFromProfile)}
-      onSubmitted={handleSubmitted}
-      onCancel={() => navigate.back()}
-    />
-  );
-  if (friends.failure === null) return form;
+  const [open, setOpen] = useState(true);
+  const close = useCloseToParent("/cellars");
   return (
-    <div className="flex flex-col gap-4">
-      <ApiError error={friends.failure} />
-      {form}
-    </div>
+    <NewCellarSheet
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) close();
+      }}
+      onCreated={(id) => {
+        // F-176: the sheet takes its history entry back off a tick after it
+        // closes; a replace made before that lands on the sheet's entry and
+        // is popped with it, leaving you on /cellars/add (as H5-125 was).
+        setOpen(false);
+        afterHistorySettles(() => {
+          navigate.replace(`/cellars/${id}/items`);
+          router.refresh();
+        });
+      }}
+    />
   );
 }

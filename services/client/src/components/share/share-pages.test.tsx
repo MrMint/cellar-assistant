@@ -86,6 +86,23 @@ describe("X21: a main landmark, the skip link's target", () => {
     const html = renderToStaticMarkup(<SharedNotFound />);
     assert.match(html, /<main[^>]*id="main-content"/);
   });
+
+  test("LST-68: a list's gone link per Social-Lists shared-gone", () => {
+    const html = renderToStaticMarkup(<SharedNotFound noun="list" />);
+    // The title in the large light style, the one line under it.
+    assert.match(
+      html,
+      /<h1 class="[^"]*\bt-title\b[^"]*font-light[^"]*">Can’t open this list<\/h1>/,
+    );
+    assert.match(html, /It’s gone, or it isn’t shared with you\./);
+    // Sign in sits in the top bar, outlined; the body has no button.
+    const [top, body] = html.split("<main");
+    assert.match(top ?? "", /href="\/sign-in"[^>]*>Sign in</);
+    assert.match(top ?? "", /border/);
+    assert.doesNotMatch(body ?? "", /Sign in/);
+    // The glyph in a disc, not the search-x of the app's not-found.
+    assert.match(html, /rounded-full bg-card/);
+  });
 });
 
 describe("SharedTierListView", () => {

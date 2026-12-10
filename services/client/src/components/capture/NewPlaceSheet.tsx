@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import {
-  Back,
-  Cocktail,
-  ErrorIcon,
-  More,
-  Place,
-  Store,
-} from "@/components/app/icons";
+import { Back, Cocktail, ErrorIcon, More, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import {
   BeerGlyph,
@@ -26,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { KnownPlace } from "@/lib/capture/menu-place";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { ShopBag } from "./add/camera-glyphs";
 import {
   categoryFromTypes,
   kindLabel,
@@ -49,7 +43,7 @@ export const KIND_ICON = {
   Bar: Cocktail,
   Beer: BeerGlyph,
   Wine: WineGlyph,
-  Shop: Store,
+  Shop: ShopBag,
 } as const;
 
 export type CreatedPlace = {
@@ -241,13 +235,29 @@ export function NewPlaceSheet({
               Full form
             </Link>
           </Button>
+          {/* PLC-59 (B1, RA-4), one form with Places-Place create: dim
+              (`aria-disabled`) until a name and a kind are set — a tap then
+              says what is missing; busy at full strength, and a second tap
+              while it saves does nothing. */}
           <Button
-            className="flex-1"
-            onClick={() => void submit()}
-            disabled={saving || pinned === null}
+            className={cn(
+              "flex-1",
+              !saving &&
+                (name.trim() === "" || category === null) &&
+                "bg-raised text-ink-2 aria-disabled:opacity-100",
+            )}
+            onClick={() => {
+              if (!saving) void submit();
+            }}
+            disabled={pinned === null}
+            aria-disabled={
+              (!saving && (name.trim() === "" || category === null)) ||
+              undefined
+            }
+            aria-busy={saving || undefined}
           >
             {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            {hasPhoto ? "Add place and scan" : "Add place"}
+            {saving ? "Adding" : hasPhoto ? "Add place and scan" : "Add place"}
           </Button>
         </div>
       }

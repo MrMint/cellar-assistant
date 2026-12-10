@@ -592,12 +592,21 @@ export const isFeedAuthors = (value: unknown): value is FeedAuthors =>
 
 /**
  * What `friendsFeed` reads: the kinds (empty = all four) and whose rows
- * (absent = `FRIENDS`).
+ * (absent = `FRIENDS`). `authorId` narrows `authors` to one person in it
+ * (H5-29's day view): an id outside `authors` reads nothing, so it never
+ * widens what the viewer may see. `during` keeps the rows whose
+ * `occurredAt` lies in `[from, until)` — the viewer's local day, which only
+ * the browser knows, sent as two ISO instants.
  */
 export type FriendsFeedFilter = {
   readonly kinds: readonly ActivityKind[];
   readonly authors?: FeedAuthors;
+  readonly authorId?: string;
+  readonly during?: { readonly from: string; readonly until: string };
 };
+
+/** The longest `during` the feed takes: a local day, DST's 25 h included. */
+export const FEED_DURING_MAX_MS = 25 * 60 * 60 * 1000;
 
 const FEED_CURSOR_PREFIX = "feed:";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

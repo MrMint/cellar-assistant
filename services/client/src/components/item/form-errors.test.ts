@@ -11,7 +11,12 @@ import {
   requiredRule,
   requiredSummary,
 } from "./form-errors";
-import { entryPath, formLayout } from "./itemFormLayout";
+import {
+  entryPath,
+  formLayout,
+  reviewGuessesLabel,
+  toCheckLabel,
+} from "./itemFormLayout";
 
 describe("N03: required fields say what's wrong", () => {
   test("a required entry's rule carries its message", () => {
@@ -129,5 +134,14 @@ describe("N03: required fields say what's wrong", () => {
         }
       }
     }
+  });
+});
+
+describe("ITM-84: the guesses button names its act", () => {
+  test("Review 1 guess, Review 3 guesses", () => {
+    assert.equal(reviewGuessesLabel(1), "Review 1 guess");
+    assert.equal(reviewGuessesLabel(3), "Review 3 guesses");
+    // The menu-line and onboarding sheets keep the counter.
+    assert.equal(toCheckLabel(1), "1 to check");
   });
 });

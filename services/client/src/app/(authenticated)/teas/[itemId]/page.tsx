@@ -1,4 +1,9 @@
-import { ItemPage, itemPageMetadata } from "@/components/item/ItemPage";
+import {
+  ItemPage,
+  itemPageMetadata,
+  type RouteSearchParams,
+  shelfOrigin,
+} from "@/components/item/ItemPage";
 
 /**
  * `/teas/[itemId]` — the old `TeaDetails` page, restored as the shared
@@ -14,9 +19,13 @@ export function generateMetadata({
 
 export default async function TeaItemPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ itemId: string }>;
+  searchParams: RouteSearchParams;
 }) {
   const { itemId } = await params;
-  return <ItemPage type="TEA" itemId={itemId} />;
+  return (
+    <ItemPage type="TEA" itemId={itemId} {...shelfOrigin(await searchParams)} />
+  );
 }

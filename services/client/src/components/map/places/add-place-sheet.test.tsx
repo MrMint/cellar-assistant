@@ -57,6 +57,12 @@ describe("the Add a place sheet (FS-1)", () => {
         assert.match(html, new RegExp(`aria-pressed="false"[^>]*>.*?${kind}`));
       }
       assert.match(html, />Add here<\/button>/);
+      // F-71 (FI1-26, H5-69): the regular title, More kinds under the six,
+      // and Shop's glyph is the bag, not the storefront.
+      assert.match(html, /<h2[^>]*font-normal[^>]*>Add a place<\/h2>/);
+      assert.match(html, /data-slot="more-kinds"[^>]*>.*?More kinds<\/button>/);
+      assert.match(html, /lucide-shopping-bag/);
+      assert.doesNotMatch(html, /lucide-store/);
       // One close, the sheet's: not the page's "Back to map" too.
       assert.doesNotMatch(html, /Back to map/);
       assert.doesNotMatch(html, /Confirm Location/);

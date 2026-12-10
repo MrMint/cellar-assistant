@@ -131,21 +131,24 @@ export function LabelPlate({
           {plate.producer !== undefined && plate.producer !== "" && (
             <p
               data-slot="label-plate-producer"
-              className="m-0 line-clamp-1 break-words text-[length:clamp(9px,4.5cqw,12px)] text-ink-2 leading-[1.2]"
+              className="m-0 line-clamp-1 max-w-full wrap-anywhere text-[length:clamp(9px,4.5cqw,12px)] text-ink-2 leading-[1.2]"
             >
               {plate.producer}
             </p>
           )}
+          {/* H5-128: `max-w-full wrap-anywhere` keep each line inside the
+              paper; a word wider than a small plate's column breaks rather
+              than centring out past both edges. */}
           <p
             data-slot="label-plate-name"
-            className="m-0 line-clamp-3 break-words font-semibold text-[length:clamp(11px,6cqw,16px)] text-ink leading-[1.2]"
+            className="m-0 line-clamp-3 max-w-full wrap-anywhere font-semibold text-[length:clamp(11px,6cqw,16px)] text-ink leading-[1.2]"
           >
             {plate.name}
           </p>
           {plate.vintage !== undefined && plate.vintage !== "" && (
             <p
               data-slot="label-plate-vintage"
-              className="tabular m-0 text-[length:clamp(9px,4.5cqw,12px)] text-ink-2 leading-[1.2]"
+              className="tabular m-0 max-w-full wrap-anywhere text-[length:clamp(9px,4.5cqw,12px)] text-ink-2 leading-[1.2]"
             >
               {plate.vintage}
             </p>

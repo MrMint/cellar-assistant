@@ -12,9 +12,6 @@
  *   E2c merge (`lib/items/extraction-merge.ts`) — fill-empty-only, and every
  *   proposal a field cannot hold reported rather than dropped — into the
  *   restored form's own values ({@link formDefaultsFromOnboarding}).
- * - `QuickAddCard`'s `QuickAddItemDefaults` (snake_case) is derived from those
- *   form values ({@link quickAddDefaultsFrom}), so the card and the form can
- *   never disagree about what will be saved.
  * - `insert_{type}s_one(item_onboarding_id, barcode on_conflict…)` becomes
  *   `confirmItemOnboarding` ({@link confirmInputFrom}); the barcode is the
  *   session's (scanned) or `ensureBarcode` + `linkBarcodeItem` (typed, X11).
@@ -50,7 +47,6 @@ import {
   type SkippedProposal,
 } from "@/lib/items/extraction-merge";
 import { smartTitleCase } from "@/utilities/smart-title-case";
-import type { QuickAddItemDefaults } from "../QuickAddCard";
 import type { CatalogMatch } from "./catalog-match";
 
 /** What the analyze step hands the form and the quick-add card. */
@@ -348,55 +344,6 @@ export const canQuickAdd = ({
   defaults !== undefined &&
   (confidence ?? 0) >= CONFIDENCE_THRESHOLDS.HIGH &&
   match?.exact === true;
-
-const nonEmpty = (value: string | undefined): string | undefined =>
-  value === undefined || value.trim() === "" ? undefined : value;
-
-/** The card's summary fields, read off the form values it would save. */
-export const quickAddDefaultsFrom = (
-  type: ApiItemType,
-  { values, brandName }: OnboardingDefaults,
-): QuickAddItemDefaults => {
-  const a = values.attributes;
-  const base: QuickAddItemDefaults = {
-    name: nonEmpty(values.name),
-    description: nonEmpty(values.description),
-    country: nonEmpty(values.country),
-    brand_name: nonEmpty(brandName),
-  };
-  switch (type) {
-    case "WINE":
-      return {
-        ...base,
-        vintage: nonEmpty(a.vintage),
-        variety: nonEmpty(a.variety),
-        style: nonEmpty(a.style),
-        region: nonEmpty(a.region),
-      };
-    case "BEER":
-      return { ...base, style: nonEmpty(a.style) };
-    case "SPIRIT":
-      return {
-        ...base,
-        type: nonEmpty(a.spiritType),
-        style: nonEmpty(a.style),
-      };
-    case "COFFEE":
-      return { ...base, roast_level: nonEmpty(a.roastLevel) };
-    case "SAKE":
-      return {
-        ...base,
-        category: nonEmpty(a.category),
-        type: nonEmpty(a.sakeType),
-      };
-    case "TEA":
-      return {
-        ...base,
-        category: nonEmpty(a.category),
-        caffeine_level: nonEmpty(a.caffeineLevel),
-      };
-  }
-};
 
 /**
  * The merge's `skipped` proposals as lines the form shows (N19): what the

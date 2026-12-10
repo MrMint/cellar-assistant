@@ -136,7 +136,7 @@ describe("the rating editor (F-146)", () => {
     await click("Add");
     // The refresh hands the page the review it just wrote.
     await render(saved);
-    await click("Edit note");
+    await click("Edit your note");
     assert.equal(shownScore(), "4");
     assert.equal(shownNote(), "Bright and bitter");
   });
@@ -209,5 +209,27 @@ describe("Cancel (F-147)", () => {
       score: 4,
       text: "Bright and bitter",
     });
+  });
+});
+
+describe("the note under the stars (ITM-52, H-42)", () => {
+  test("a saved note is a quote that opens the editor, with no Edit note button", async () => {
+    await render(saved);
+    const quote = button("Edit your note");
+    assert.equal(quote.textContent, "“Bright and bitter”");
+    assert.ok(quote.querySelector(".t-quote"), "the note is set as t-quote");
+    assert.ok(
+      ![...document.querySelectorAll("button")].some(
+        (b) => b.textContent === "Edit note",
+      ),
+    );
+    await click("Edit your note");
+    assert.equal(shownNote(), "Bright and bitter");
+  });
+
+  test("with no note, Add a note is offered and no quote is drawn", async () => {
+    await render({ id: "r-1", score: 4, text: null });
+    assert.ok(button("Add a note"));
+    assert.equal(document.querySelector('[data-slot="review-note"]'), null);
   });
 });

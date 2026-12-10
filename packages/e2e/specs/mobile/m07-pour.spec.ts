@@ -137,42 +137,49 @@ const bottleState = async () => {
   };
 };
 
-test("a sealed bottle pours: the first pour opens it, and Undo seals it again", async ({
+test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", async ({
   page,
   noise,
 }) => {
   await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   await expect(page.getByRole("heading", { name: teaName })).toBeVisible();
 
-  // The item page has no bottom bar now: Pour is the bottle row's own
-  // action ("Steep from <cellar>"), before the bottle is opened too, since
-  // the first pour opens it. Scrolled to, it is on screen above the tab bar.
-  const pour = page.getByRole("button", { name: /^Steep from /, exact: false });
+  // The bottle block (RA-14, Cellars-Pour): a sealed bottle's row offers
+  // Open one; once open, its ghost act is Steep… (Pour… for a bottle).
+  const block = page.getByRole("region", { name: "In your cellar" });
+  const openOne = block.getByRole("button", { name: "Open one" });
+  await openOne.scrollIntoViewIfNeeded();
+  await expect(openOne).toBeVisible({ timeout: 20_000 });
+  await expect(block.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
+  await openOne.click();
+  await expect
+    .poll(async () => (await bottleState()).openAt, { timeout: 20_000 })
+    .not.toBeNull();
+
+  const pour = block.getByRole("button", { name: /^Steep…$/ });
   await pour.scrollIntoViewIfNeeded();
   await expect(pour).toBeVisible({ timeout: 20_000 });
   const viewport = page.viewportSize();
   expect((await edgesOf(pour)).bottom).toBeLessThanOrEqual(
     viewport?.height ?? 844,
   );
-  await expect(
-    page.getByRole("button", { name: "Mark as opened" }),
-  ).toBeVisible();
 
   await pour.click();
   const sheet = page.getByRole("dialog", { name: "Steep" });
   await expect(sheet).toBeVisible();
-  const level = sheet.getByRole("slider", { name: "Level" });
+  const level = sheet.getByRole("slider", { name: "Level after this pour" });
   // A pot of tea is 8 g of a 100 g tin.
   await expect(level).toHaveAttribute("aria-valuenow", "92");
 
-  // The level is the control: drag it down inside the bottle. The sheet
-  // slides up from below the screen as it opens, so measure the bottle once
+  // The level is a slider (Q-63): drag its thumb along the track. The sheet
+  // slides up from below the screen as it opens, so measure the track once
   // it is on screen and has stopped moving — measured mid-slide, the drag
   // lands on the overlay and closes the sheet instead.
-  let settled = await level.boundingBox();
+  const track = sheet.locator('[data-slot="pour-level"]');
+  let settled = await track.boundingBox();
   await expect
     .poll(async () => {
-      const now = await level.boundingBox();
+      const now = await track.boundingBox();
       const still =
         now !== null &&
         settled !== null &&
@@ -182,14 +189,14 @@ test("a sealed bottle pours: the first pour opens it, and Undo seals it again", 
       return still;
     })
     .toBe(true);
-  const box = await level.boundingBox();
-  expect(box, "the bottle is drawn").not.toBeNull();
-  if (box !== null) {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
+  const box = await track.boundingBox();
+  const thumb = await level.boundingBox();
+  expect(box, "the slider is drawn").not.toBeNull();
+  if (box !== null && thumb !== null) {
+    const y = thumb.y + thumb.height / 2;
+    await page.mouse.move(thumb.x + thumb.width / 2, y);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.75, {
-      steps: 6,
-    });
+    await page.mouse.move(box.x + box.width * 0.5, y, { steps: 6 });
     await page.mouse.up();
   }
   await expect
@@ -211,29 +218,24 @@ test("a sealed bottle pours: the first pour opens it, and Undo seals it again", 
   await expect
     .poll(async () => (await bottleState()).percentageRemaining)
     .toBe(97);
-  expect(
-    (await bottleState()).openAt,
-    "the first pour opened it",
-  ).not.toBeNull();
-  await expect(page.getByText("Remaining: 97%")).toBeVisible({
-    timeout: 20_000,
-  });
   // The pour logged the drink: it is in "Your log".
   const log = page
-    .locator("section", {
-      has: page.getByRole("heading", { name: "Your log" }),
-    })
-    .locator('[data-slot="drink-log-entry"]');
+    .getByRole("region", { name: "Your log" })
+    .getByRole("listitem");
   await expect(log).toHaveCount(1, { timeout: 20_000 });
 
-  // Undo: the log goes, the level comes back, the seal too.
-  await page.getByRole("button", { name: "Undo" }).click();
+  // Undo the pour: the log goes and the level comes back; the bottle stays
+  // open (Open one was its own step, with its own Undo).
+  await page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Steeped 3 g" })
+    .getByRole("button", { name: "Undo" })
+    .click();
   await expect
-    .poll(async () => await bottleState(), { timeout: 20_000 })
-    .toMatchObject({ openAt: null, percentageRemaining: 100 });
-  await expect(
-    page.getByRole("button", { name: "Mark as opened" }),
-  ).toBeVisible({ timeout: 20_000 });
+    .poll(async () => (await bottleState()).percentageRemaining, {
+      timeout: 20_000,
+    })
+    .toBe(100);
   await expect(log).toHaveCount(0, { timeout: 20_000 });
 
   expect(noise.pageErrors).toEqual([]);
@@ -257,43 +259,52 @@ test("the last pour: Finished, then the rating, then the band it reads as", asyn
   expect(set.updateCellarItem.__typename).toBe("CellarItem");
 
   await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
-  await page.getByRole("button", { name: /^Steep from / }).click();
+  // The open bottle's ghost act in the block (bottle #857, RA-14).
+  await page
+    .getByRole("region", { name: "In your cellar" })
+    .getByRole("button", { name: /^Steep…$/ })
+    .click();
   const sheet = page.getByRole("dialog", { name: "Steep" });
   await sheet.getByRole("radio", { name: /^The rest/ }).click();
   await sheet.getByRole("button", { name: "Steep the last of it" }).click();
 
-  const last = page.getByRole("dialog", { name: "That’s the last of it" });
-  await expect(last).toBeVisible({ timeout: 20_000 });
-  await last.getByRole("button", { name: "Finished" }).click();
+  // F-110 (fix-itempour #901): the sheet closes and the bottle block asks
+  // "Finished it?" in the card, with Not yet and Finished.
+  const block = page.getByRole("region", { name: "In your cellar" });
+  await expect(block).toContainText("Finished it?", { timeout: 20_000 });
+  const last = block.locator('[data-slot="finish-ask"]');
+  await expect(last.getByRole("button", { name: "Not yet" })).toBeVisible();
+  await last.getByRole("button", { name: "Finished", exact: true }).click();
   await expect(
     page.getByText("Finished. Moved out of the cellar."),
   ).toBeVisible({ timeout: 20_000 });
 
   const rate = page.getByRole("dialog", { name: "How was it?" });
   await expect(rate).toBeVisible({ timeout: 20_000 });
-  // Save stays disabled until there is a score, and a trial click waits for
-  // an enabled button, so pick the score before the hit test below.
-  // The stars are visually-hidden radios: pick one as a keyboard does.
+  // Leftovers 3: the "Finished" Undo toast sits above the open sheet (M5's
+  // `--sheet-inset`), so it never covers the sheet's action area. Measure
+  // both while the toast is still showing — it stays five seconds
+  // (UNDO_TOAST_MS), so before anything else.
+  const finished = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Finished. Moved out of the cellar." });
+  const save = rate.getByRole("button", { name: /^Save/ });
+  await expect(page.locator("html[data-sheet-open]")).toHaveCount(1);
+  await expect(finished).toBeVisible();
+  const [toastBox, saveBox] = await Promise.all([
+    finished.boundingBox({ timeout: 2_000 }),
+    save.boundingBox({ timeout: 2_000 }),
+  ]);
+  // Save stays disabled until there is a score. The stars are
+  // visually-hidden radios: pick one as a keyboard does.
   const four = rate.getByRole("radio", { name: /^4\.5 stars/ });
   await four.focus();
   await page.keyboard.press("Space");
   await expect(four).toBeChecked();
-  // Leftovers 3: the "Finished" Undo toast sits above the open sheet (M5's
-  // `--sheet-inset`), so it never covers the sheet's action area. Prove it
-  // while the toast is still showing: Save takes a hit-tested tap (a trial
-  // click fails when another element would receive it) and the two boxes do
-  // not overlap.
-  const finished = page
-    .locator("[data-sonner-toast]")
-    .filter({ hasText: "Finished. Moved out of the cellar." });
-  const save = rate.getByRole("button", { name: "Save 4.5" });
-  await expect(page.locator("html[data-sheet-open]")).toHaveCount(1);
-  await expect(finished).toBeVisible();
+  // Save takes a hit-tested tap (a trial click fails when another element
+  // would receive it).
+  await expect(save).toHaveAccessibleName("Save 4.5");
   await save.click({ trial: true });
-  const [toastBox, saveBox] = await Promise.all([
-    finished.boundingBox(),
-    save.boundingBox(),
-  ]);
   expect(toastBox, "the toast has a box").not.toBeNull();
   expect(saveBox, "Save has a box").not.toBeNull();
   if (toastBox !== null && saveBox !== null) {

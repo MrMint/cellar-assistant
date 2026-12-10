@@ -14,6 +14,7 @@
 
 import type { PlateStyleFields } from "@/components/app/LabelPlate";
 import { inferBrandType } from "@/components/brand/adapter";
+import { homeCellarIdOf } from "@/components/capture/home-cellar";
 import {
   type ApiItemType,
   cellarItemHref,
@@ -36,6 +37,7 @@ import {
   formatBeerStyle,
   formatCountry,
   formatSpiritType,
+  formatWineStyle,
   formatWineVariety,
 } from "@/utilities/formatters";
 import { displayItemName } from "@/utilities/smart-title-case";
@@ -48,11 +50,12 @@ import {
 } from "./fragments";
 import type { ItemBrand } from "./ItemBrands";
 import { plateStyleFields } from "./ItemCard/adapter";
-import type { ItemCellar, ItemCellarUser } from "./ItemCellars";
 import type { ItemRecipeIngredient } from "./ItemRecipes";
 import type { Review } from "./ItemReviews";
 import type { ItemTierListEntry } from "./ItemTierLists";
 import {
+  type CheckField,
+  checkFields,
   type Fact,
   itemFacts,
   type ScoreSummary,
@@ -212,6 +215,78 @@ export const itemSubtitlePhrases = (
   }
 };
 
+/**
+ * The hero's one meta line (CEL-69, ITM-65), in the board's order: year ·
+ * style · strength, the maker appended by the hero. Country and region live
+ * in About. A wine with no vintage reads "NV" (D21); every other kind drops
+ * the year it does not have. Style words are sentence case ("Green tea").
+ */
+export const itemMetaPhrases = (
+  type: ApiItemType,
+  attributes: ItemAttributesSource,
+): string[] => {
+  const abv = formatAsPercentage(num(attributes.alcoholContentPercentage));
+  const year = formatVintage(str(attributes.vintage));
+  const word = (value: string | undefined) => sentenceWord(value);
+  const phrases = ((): Array<string | undefined> => {
+    switch (type) {
+      case "WINE":
+        return [
+          formatItemVintage(
+            "WINE",
+            attributes.vintage === null ? null : str(attributes.vintage),
+          ),
+          formatWineVariety(str(attributes.variety)) ??
+            word(formatWineStyle(str(attributes.wineStyle))),
+          abv,
+        ];
+      case "BEER":
+        return [year, word(formatBeerStyle(str(attributes.beerStyle))), abv];
+      case "SPIRIT":
+        return [
+          year,
+          word(str(attributes.spiritStyle)) ??
+            word(formatSpiritType(str(attributes.spiritType))),
+          abv,
+        ];
+      case "COFFEE": {
+        const roast = word(formatEnum(str(attributes.roastLevel)));
+        return [roast === undefined ? undefined : `${roast} roast`];
+      }
+      case "SAKE":
+        return [
+          word(formatEnum(str(attributes.sakeType))) ??
+            word(formatEnum(str(attributes.category))),
+          abv,
+        ];
+      case "TEA": {
+        const category = word(formatEnum(str(attributes.category)));
+        // A tea's year is its harvest year (FI2-28), an integer on the wire.
+        const harvest = num(attributes.harvestYear);
+        return [
+          harvest === undefined ? year : String(harvest),
+          category === undefined ? undefined : `${category} tea`,
+        ];
+      }
+    }
+  })();
+  return phrases.filter(
+    (phrase): phrase is string => phrase !== undefined && phrase !== "",
+  );
+};
+
+/** "Loose Leaf" → "Loose leaf": the app's own words, not names. */
+const sentenceWord = (value: string | undefined): string | undefined =>
+  value === undefined || value === ""
+    ? undefined
+    : value.charAt(0).toUpperCase() +
+      value
+        .slice(1)
+        .replace(
+          /\b([A-Z])([a-z]+)/g,
+          (_, first: string, rest: string) => `${first.toLowerCase()}${rest}`,
+        );
+
 export type Characteristic = { label: string; value: string | number };
 
 /**
@@ -310,6 +385,21 @@ type Profile = {
   id: string;
   displayName: string;
   avatarUrl?: string | null;
+};
+
+/** A cellar owner as the item page holds it (from the old `ItemCellars`). */
+export type ItemCellarUser = {
+  id: string;
+  displayName: string;
+  avatarUrl: string;
+};
+
+/** A cellar the item is in, with its owners (from the old `ItemCellars`). */
+export type ItemCellar = {
+  id: string;
+  name: string;
+  createdBy: ItemCellarUser;
+  co_owners: ItemCellarUser[];
 };
 
 /**
@@ -517,17 +607,38 @@ export const addableCellars = (
     name: string;
     createdById: string;
     coOwnerIds: readonly string[];
+    /** Bottles still in it, for the add sheet's "29 items" (H5-40). */
+    itemCount?: number | null;
+    /** When it was made: the home cellar is the oldest you made. */
+    createdAt?: string | null;
   }[],
   viewerId: string | null,
-): { id: string; name: string }[] =>
-  viewerId === null
-    ? []
-    : nodes
-        .filter(
-          (node) =>
-            node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
-        )
-        .map((node) => ({ id: node.id, name: node.name }));
+): {
+  id: string;
+  name: string;
+  itemCount?: number | null;
+  /** The viewer's home cellar, as Home's where block names it (FR-27). */
+  home?: boolean;
+}[] => {
+  if (viewerId === null) return [];
+  const mine = nodes.filter(
+    (node) =>
+      node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
+  );
+  // One rule for home, capture's (`home-cellar.ts`, FR-27).
+  const homeId = homeCellarIdOf(
+    mine.flatMap((node) =>
+      node.createdAt == null ? [] : [{ ...node, createdAt: node.createdAt }],
+    ),
+    viewerId,
+  );
+  return mine.map((node) => ({
+    id: node.id,
+    name: node.name,
+    ...(node.itemCount === undefined ? {} : { itemCount: node.itemCount }),
+    ...(node.id === homeId ? { home: true } : {}),
+  }));
+};
 
 /** The old `getIsCellarOwner`: creator or co-owner. */
 export const isCellarOwner = (
@@ -536,6 +647,27 @@ export const isCellarOwner = (
 ): boolean =>
   viewerId !== null &&
   (cellar.createdById === viewerId || cellar.coOwnerIds.includes(viewerId));
+
+/**
+ * Which bottle a cellar URL carrying a catalog item id opens: the cellar's
+ * one bottle of it (`bottleFor`, UI parity decision 1); else, for a visitor,
+ * its first live one (F-208, Cellars-Pour `visitor`: open first, then
+ * sealed), because a visitor's item page has no "Your bottles" and the
+ * bottle's card counts the rest. Else null: the owner goes to the item page.
+ */
+export const cellarBottleForId = (
+  cellar: {
+    createdById: string;
+    coOwnerIds: readonly string[];
+    bottleFor?: { id: string } | null;
+    firstLiveBottleFor?: { id: string } | null;
+  },
+  viewerId: string | null,
+): string | null =>
+  cellar.bottleFor?.id ??
+  (isCellarOwner(cellar, viewerId)
+    ? null
+    : (cellar.firstLiveBottleFor?.id ?? null));
 
 /* -------------------------------------------------------------------------- */
 /* Whole pages                                                                 */
@@ -552,6 +684,15 @@ export type ItemView = {
   /** X08: on the viewer's Want to try list. */
   isWantToTry: boolean;
   subTitlePhrases: Array<string | undefined>;
+  /** The hero's meta line, before the maker: "2019 · Zinfandel · 14.5%". */
+  meta?: readonly string[];
+  /**
+   * RA-11's check card: fields the label read guessed that nobody has
+   * confirmed (`Item.unconfirmedFields`), for the item's creator.
+   */
+  unconfirmedFields?: readonly string[];
+  /** Those guesses as the check card asks them ("Style · Geuze"). */
+  checks?: readonly CheckField[];
   /** X09: the fact sheet — every recorded attribute, for all six types. */
   facts: Fact[];
   flavorProfile: string | null;
@@ -638,6 +779,15 @@ export const itemViewFromFragment = (
     isFavorite: item.isFavorite,
     isWantToTry: item.isWantToTry,
     subTitlePhrases: itemSubtitlePhrases(type, core, attributes),
+    meta: itemMetaPhrases(type, attributes),
+    unconfirmedFields: item.unconfirmedFields ?? [],
+    checks: checkFields(
+      item.unconfirmedFields ?? [],
+      core,
+      attributes,
+      (brands.find((brand) => brand.is_primary === true) ?? brands[0])?.brand
+        .name ?? null,
+    ),
     facts: itemFacts(type, core, attributes),
     flavorProfile: tea.flavorProfile,
     ingredients: tea.ingredients,
@@ -679,6 +829,8 @@ export const yourBottlesFromFragment = (
       emptyAt: (node.emptyAt as string | null) ?? null,
       percentageRemaining: node.percentageRemaining,
       levelBeforeEmpty: node.levelBeforeEmpty ?? null,
+      createdAt: (node.createdAt as string | null) ?? null,
+      location: node.location ?? null,
     })),
     total: connection.totalCount ?? null,
   };

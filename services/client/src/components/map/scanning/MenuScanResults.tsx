@@ -130,6 +130,46 @@ function ScanBar({ placeName }: { placeName?: string | null }) {
   );
 }
 
+/**
+ * A scan that could not be read (Places-Menus `failed`, PLC-47): one short
+ * line, Retake as the one solid button (the capture's menu mode, on this
+ * place when it has one) and the way back as text. No pipeline or support
+ * text: the reader can do nothing with it.
+ */
+export function ScanReadFailed({
+  place,
+}: {
+  place: { readonly id: string; readonly name: string } | null;
+}) {
+  const retake =
+    place === null
+      ? "/add?mode=menu"
+      : `/add?mode=menu&place=${encodeURIComponent(place.id)}`;
+  return (
+    <EmptyState
+      illustration={<ErrorIcon aria-hidden className="size-7 text-glyph" />}
+      title="Couldn't read this menu"
+      description="Try a sharper photo, closer in."
+      action={
+        <div className="flex flex-col items-center gap-2">
+          <Button asChild>
+            <Link href={retake} underline="none">
+              Retake
+            </Link>
+          </Button>
+          {place !== null && (
+            <Button variant="ghost" asChild>
+              <Link href={`/places/${place.id}`} underline="none">
+                Back to {place.name}
+              </Link>
+            </Button>
+          )}
+        </div>
+      }
+    />
+  );
+}
+
 export function MenuScanResults({ scanId }: MenuScanResultsProps) {
   const [{ data, fetching, error: transportError }, reexecute] = useQuery({
     query: ScanResultsQuery,
@@ -430,22 +470,7 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
       {actionError && <Notice tone="danger">{actionError}</Notice>}
 
       {failed ? (
-        <EmptyState
-          illustration={<ErrorIcon aria-hidden className="size-7 text-glyph" />}
-          title="Couldn't read this menu"
-          description={
-            scan.processing_error ?? "Try a sharper photo, closer in."
-          }
-          action={
-            scan.place ? (
-              <Button variant="outline" asChild>
-                <Link href={`/places/${scan.place.id}`} underline="none">
-                  Back to {scan.place.name}
-                </Link>
-              </Button>
-            ) : undefined
-          }
-        />
+        <ScanReadFailed place={scan.place} />
       ) : items.length === 0 && !settled ? (
         <MenuLineSkeleton />
       ) : items.length === 0 ? (

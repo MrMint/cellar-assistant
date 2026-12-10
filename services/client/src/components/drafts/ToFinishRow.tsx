@@ -1,0 +1,127 @@
+import { ChevronRight } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+import { Inbox } from "./glyphs";
+
+/** "1 to finish", "5 to finish": the door's words. */
+export const toFinishLabel = (count: number): string => `${count} to finish`;
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+export type ToFinishRowState = "idle" | "reading" | "offline";
+
+export type ToFinishRowProps = {
+  /** `toFinishCount`: drafts, failed reads and scans with matches (L73). */
+  count: number;
+  href?: string;
+  className?: string;
+  /**
+   * Which Landing state to draw. `idle` (default) names the breakdown;
+   * `reading` (HOM-12) spins in the tile while labels are read; `offline`
+   * says the list waits for a connection.
+   */
+  state?: ToFinishRowState;
+  /** Labels being read now (the capture queue). */
+  reading?: number;
+  /** Menu matches still to confirm (L73, FR-7). */
+  menuMatches?: number;
+  /** `reading` state: how many of the rows need the person now. */
+  needYou?: number;
+};
+
+/**
+ * The sub line's parts, in the Landing board's words: idle "Reading 1
+ * label · 2 menu matches", reading "Reading 4 now · 2 need you", offline
+ * "Waits for a connection". Zero counts are left out.
+ */
+export const toFinishParts = ({
+  state = "idle",
+  reading = 0,
+  menuMatches = 0,
+  needYou = 0,
+}: Pick<
+  ToFinishRowProps,
+  "state" | "reading" | "menuMatches" | "needYou"
+>): string[] => {
+  if (state === "offline") return ["Waits for a connection"];
+  if (state === "reading") {
+    return [
+      ...(reading > 0 ? [`Reading ${reading} now`] : []),
+      ...(needYou > 0 ? [`${needYou} need you`] : []),
+    ];
+  }
+  return [
+    ...(reading > 0 ? [`Reading ${plural(reading, "label", "labels")}`] : []),
+    ...(menuMatches > 0
+      ? [plural(menuMatches, "menu match", "menu matches")]
+      : []),
+  ];
+};
+
+/** "4 to finish, reading 1 label, 2 menu matches" (W1-9, FR-7). */
+export const toFinishAria = (count: number, parts: readonly string[]): string =>
+  [
+    toFinishLabel(count),
+    ...parts.map((part) => part.charAt(0).toLowerCase() + part.slice(1)),
+  ].join(", ");
+
+/**
+ * MC-tofinish-row (ADD-64, RSH-5, PLC-87; Landing `toFinish*`): the page
+ * row to To finish — the inbox tile (FI1-9), `n to finish` over a sub line
+ * that names the breakdown, and a chevron, on the card tone with no outline
+ * (it is a row, not a card). Pressed (HOM-10), the row takes the raised fill
+ * and the tile the `sel` one. A link (R8 §2 "Page rows"). Renders nothing at
+ * 0: nothing waits, so there is no door. The shelf passes
+ * `/to-finish?cellar=<id>`; Home leaves `href` out for all of them.
+ */
+export function ToFinishRow({
+  count,
+  href = "/to-finish",
+  className,
+  state = "idle",
+  reading,
+  menuMatches,
+  needYou,
+}: ToFinishRowProps) {
+  if (!Number.isFinite(count) || count <= 0) return null;
+  const parts = toFinishParts({ state, reading, menuMatches, needYou });
+  return (
+    <Link
+      href={href}
+      underline="none"
+      data-slot="to-finish-row"
+      data-state={state}
+      aria-label={parts.length === 0 ? undefined : toFinishAria(count, parts)}
+      className={cn(
+        "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised",
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        data-slot="to-finish-tile"
+        className="flex size-10 shrink-0 items-center justify-center rounded-[6px] bg-raised text-ink-2 transition-colors group-active:bg-sel"
+      >
+        {state === "reading" ? (
+          <Spinner className="size-5" />
+        ) : (
+          <Inbox className="size-6" strokeWidth={1.75} />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="tabular truncate">{toFinishLabel(count)}</span>
+        {parts.length > 0 && (
+          <span
+            data-slot="to-finish-sub"
+            className="t-cap tabular truncate text-ink-2"
+          >
+            {parts.join(" · ")}
+          </span>
+        )}
+      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />
+    </Link>
+  );
+}

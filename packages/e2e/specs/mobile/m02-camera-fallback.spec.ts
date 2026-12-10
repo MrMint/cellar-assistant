@@ -46,7 +46,11 @@ async function openLabelCamera(page: Page): Promise<void> {
 }
 
 const library = (page: Page) =>
-  page.getByRole("button", { name: /choose a photo|library/i }).first();
+  page
+    .getByRole("button", {
+      name: /choose a photo|use a photo|choose from your photos|library/i,
+    })
+    .first();
 
 async function expectLibraryFallback(page: Page, timeout: number) {
   await expect(

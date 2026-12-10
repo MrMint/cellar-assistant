@@ -1,7 +1,7 @@
 /**
  * Render tests for the onboarding flow: the snap-once capture (X05, N21) and
- * the restored pieces it kept — `common/QuickAddCard.tsx` and the old
- * `{T}Form.tsx` in create mode (`82450ad1`).
+ * the restored piece it kept — the old `{T}Form.tsx` in create mode
+ * (`82450ad1`).
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -25,10 +25,7 @@ mock.module("next/navigation", () => ({
 const { ItemOnboarding } = await import("./ItemOnboarding");
 const { OnboardingItemForm } = await import("./OnboardingItemForm");
 const { emptyDefaults } = await import("./adapter");
-const { QuickAddCard } = await import("../QuickAddCard");
-const { formDefaultsFromOnboarding, quickAddDefaultsFrom } = await import(
-  "./adapter"
-);
+const { formDefaultsFromOnboarding } = await import("./adapter");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -58,7 +55,7 @@ describe("ItemOnboarding (snap-once, X05/N21)", () => {
     assert.match(text(render(<ItemOnboarding type="TEA" />)), /Add tea/);
   });
 
-  test("a generic entry asks the type; the surface's mode row sits under the camera", () => {
+  test("a generic entry preselects no kind (ADD-18, H5-9); the surface's mode row sits under the camera", () => {
     const html = render(
       <ItemOnboarding
         type="WINE"
@@ -69,10 +66,13 @@ describe("ItemOnboarding (snap-once, X05/N21)", () => {
     );
     const words = text(html);
     assert.match(words, /Close[\s\S]*Add a bottle/);
-    assert.match(html, /aria-label="What are you adding\?"/);
-    for (const type of ["Wine", "Beer", "Spirit", "Sake", "Coffee", "Tea"]) {
-      assert.match(words, new RegExp(`\\b${type}\\b`));
-    }
+    // The read gives the kind: no chip row above the viewfinder.
+    assert.doesNotMatch(html, /aria-label="What are you adding\?"/);
+    // H5-9: the header and the dock are one capture scope with the camera.
+    assert.match(
+      html,
+      /data-slot="capture-scope"[\s\S]*data-slot="capture-camera"/,
+    );
     // X06: right under the picture, above the shutter row and "Type it".
     assert.match(
       html,
@@ -93,8 +93,8 @@ describe("ItemOnboarding (snap-once, X05/N21)", () => {
     assert.match(html, /src="data:image\/jpeg;base64,AA=="/);
     assert.match(text(html), /Read this label/);
     assert.match(text(html), /Retake/);
-    // The type row is still there, so the read's type is the person's.
-    assert.match(html, /aria-label="What are you adding\?"/);
+    // No type row: the read gives the kind (ADD-18).
+    assert.doesNotMatch(html, /aria-label="What are you adding\?"/);
   });
 });
 
@@ -105,51 +105,11 @@ const wine = formDefaultsFromOnboarding("WINE", {
   wine: { vintage: "2015-01-01", style: "RED", region: "Margaux" },
 });
 
-describe("QuickAddCard", () => {
-  test("name, summary and the two buttons; no countdown (B-223)", () => {
-    const html = text(
-      render(
-        <QuickAddCard
-          defaults={quickAddDefaultsFrom("WINE", wine)}
-          itemType="WINE"
-          confidence={0.93}
-          onConfirm={async () => undefined}
-          onEdit={noop}
-        />,
-      ),
-    );
-    assert.match(html, /Château Margaux/);
-    assert.match(html, /2015 · RED · Margaux · France/);
-    assert.doesNotMatch(html, /Adding in|% match/);
-    assert.match(html, /Not this/);
-    assert.match(html, /\+1 bottle/);
-  });
-});
-
-describe("QuickAddCard with a known item's summary", () => {
-  test("the summary given replaces the one built from the read", () => {
-    const html = text(
-      render(
-        <QuickAddCard
-          defaults={quickAddDefaultsFrom("WINE", wine)}
-          itemType="WINE"
-          confidence={0.93}
-          summary="2015 · Cabernet Sauvignon"
-          onConfirm={async () => undefined}
-          onEdit={noop}
-        />,
-      ),
-    );
-    assert.match(html, /2015 · Cabernet Sauvignon/);
-    assert.doesNotMatch(html, /RED/);
-  });
-});
-
 describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
   const labels = (html: string) =>
     [...html.matchAll(/<label[^>]*>([^<]*)/g)].map((match) => match[1]);
 
-  test("wine: old field order, Brand after Description, Barcode last, 'Add'", () => {
+  test("wine: old field order, Winery (H-55) after Description, Barcode last, 'Add'", () => {
     const html = render(
       <OnboardingItemForm
         type="WINE"
@@ -162,7 +122,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
       "Name",
       "Vintage",
       "Description",
-      "Brand",
+      "Winery",
       "Style",
       "Variety",
       "Country",
@@ -193,6 +153,26 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     assert.doesNotMatch(text(html), /Read from label/);
   });
 
+  test("F-32 (W1-10): 'Add a bottle', and the footer sticks to the scroller's foot", () => {
+    const html = render(
+      <OnboardingItemForm
+        type="WINE"
+        itemOnboardingId="o"
+        defaultValues={wine}
+        onCreated={noop}
+        cellarId="c1"
+      />,
+    );
+    assert.match(text(html), /Add a bottle/);
+    assert.doesNotMatch(text(html), /Add bottle/);
+    const footer = html.match(/<div[^>]*data-slot="draft-footer"[^>]*>/)?.[0];
+    assert.ok(footer !== undefined, "the footer renders");
+    // The main scroller is p-4: a sticky bottom-0 box keeps clear of that
+    // padding, so a field showed under the footer.
+    assert.match(footer, /\bsticky\b/);
+    assert.match(footer, /-bottom-4/);
+  });
+
   test("a scanned code pre-fills the Barcode field as printed", () => {
     const html = render(
       <OnboardingItemForm
@@ -204,6 +184,21 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
       />,
     );
     assert.match(html, /value="081240050376"/);
+  });
+
+  test("F-186: the Barcode field sits flush with the other fields", () => {
+    const html = render(
+      <OnboardingItemForm
+        type="BEER"
+        itemOnboardingId="o"
+        defaultValues={formDefaultsFromOnboarding("BEER", {})}
+        onCreated={noop}
+      />,
+    );
+    const tag = html.match(/<div[^>]*data-field="barcode"[^>]*>/)?.[0];
+    assert.ok(tag, "the Barcode field is drawn");
+    const classes = tag.match(/class="([^"]*)"/)?.[1] ?? "";
+    assert.doesNotMatch(classes, /\bpl-|\bborder-l/);
   });
 });
 

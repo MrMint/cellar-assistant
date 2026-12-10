@@ -10,12 +10,14 @@
  * pin icon mapping and the place kind.
  * `src/lib/dev-checks/client-boundary.ts` (rule 1) guards the shape.
  */
+import { createLucideIcon } from "lucide-react";
 import { Cocktail } from "@/components/app/icons";
 import {
   BeerGlyph,
   CoffeeGlyph,
   FoodGlyph,
   SpiritGlyph,
+  TeaGlyph,
   WineGlyph,
 } from "@/components/app/parts/glyphs";
 import { categoryToIcon } from "../maplibre/utils/geoJsonTransform";
@@ -29,6 +31,39 @@ export const KIND_GLYPH = {
   bar: Cocktail,
   other: FoodGlyph,
 } as const;
+
+/**
+ * A shop: the shopping bag the Places boards draw for a liquor store, a
+ * bottle shop or a grocer (FI3-16), not the bar's cocktail glass. Lucide's
+ * bag is not the board's, so it is drawn here from the board's path.
+ */
+export const ShopGlyph = createLucideIcon("place-shop", [
+  ["path", { d: "M5 8h14l-1 12H6z", key: "bag" }],
+  ["path", { d: "M9 8V6a3 3 0 0 1 6 0v2", key: "handle" }],
+]);
+
+/** The categories the boards' `shop` kind holds (Places-Place `KIND_OF`). */
+const SHOP_CATEGORIES = new Set([
+  "liquor_store",
+  "beverage_store",
+  "wine_shop",
+  "bottle_shop",
+  "supermarket",
+  "grocery_store",
+  "convenience_store",
+  "organic_grocery_store",
+  "shopping",
+  "retail",
+]);
+
+/** Whether a place's category is a shop (draws the bag). */
+export const isShopCategory = (category: string | null | undefined) =>
+  category !== null &&
+  category !== undefined &&
+  SHOP_CATEGORIES.has(category.toLowerCase());
+
+/** Tea houses have their own glyph (Map board § Components), as the pins. */
+const TEA_CATEGORIES = new Set(["tea_house", "tea_shop", "bubble_tea"]);
 
 /** The pin's category icon (`categoryToIcon`) as the kit's row glyph. */
 const PIN_ICON_GLYPH: Record<string, (typeof KIND_GLYPH)[PlaceKind]> = {
@@ -49,7 +84,11 @@ const PIN_ICON_GLYPH: Record<string, (typeof KIND_GLYPH)[PlaceKind]> = {
  */
 export function placeGlyph(
   place: Pick<PlaceResult, "primary_category" | "categories">,
-): (typeof KIND_GLYPH)[PlaceKind] {
+): (typeof KIND_GLYPH)[PlaceKind] | typeof ShopGlyph {
+  // FI3-16: a shop's row shows the bag, as its page's pin does.
+  if (isShopCategory(place.primary_category)) return ShopGlyph;
+  // H5-14: a tea house's row shows the tea glyph its pin draws.
+  if (TEA_CATEGORIES.has(place.primary_category)) return TeaGlyph;
   return (
     PIN_ICON_GLYPH[categoryToIcon(place.primary_category)] ??
     KIND_GLYPH[placeKind(place)]

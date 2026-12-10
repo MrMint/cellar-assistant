@@ -1,0 +1,348 @@
+/**
+ * Draws the map's marks (`pin-art.ts` names them) onto a canvas, at twice
+ * their CSS size. Synchronous on purpose: MapLibre asks for a missing sprite
+ * in `styleimagemissing` and only a sprite added inside that handler is laid
+ * out with the tile, so glyphs are `Path2D` strokes, not decoded SVG. A
+ * photo pin is drawn first with its glyph standing in for the photo, then
+ * redrawn with the photo once it has loaded (`updateImage`, same size).
+ */
+
+import type { MapPalette } from "./palette";
+import {
+  BOOKMARK_GLYPH,
+  PIN_GLYPHS,
+  type PinGlyph,
+  type PinImage,
+} from "./pin-art";
+
+export const PIN_PIXEL_RATIO = 2;
+
+/** CSS sizes of each mark (Map board § Components). */
+export const PIN_SIZE = {
+  /** The raised disc: 28 across, its glyph 16. */
+  disc: 28,
+  glyph: 16,
+  /** A rank chip's height; its disc is 20 across, its glyph 12. */
+  chip: 24,
+  chipDisc: 20,
+  chipGlyph: 12,
+  /** A photo pin's photo, inside a 3 px band ring. */
+  photo: 44,
+  photoRing: 3,
+  /** The rank chip under a photo. */
+  photoChip: 18,
+  cluster: 34,
+  clusterRing: 2.5,
+  badge: 14,
+} as const;
+
+type Drawn = { width: number; height: number; data: Uint8ClampedArray };
+
+const font = (px: number): string => {
+  const family =
+    typeof document === "undefined"
+      ? "sans-serif"
+      : getComputedStyle(document.body).fontFamily || "sans-serif";
+  return `600 ${px}px ${family}`;
+};
+
+function canvasOf(
+  width: number,
+  height: number,
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width * PIN_PIXEL_RATIO);
+  canvas.height = Math.ceil(height * PIN_PIXEL_RATIO);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("A 2D canvas is not available");
+  ctx.scale(PIN_PIXEL_RATIO, PIN_PIXEL_RATIO);
+  return { canvas, ctx };
+}
+
+function done(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): Drawn {
+  const { width, height } = canvas;
+  return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+}
+
+function strokeGlyph(
+  ctx: CanvasRenderingContext2D,
+  paths: readonly string[],
+  cx: number,
+  cy: number,
+  size: number,
+  colour: string,
+): void {
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const d of paths) ctx.stroke(new Path2D(d));
+  ctx.restore();
+}
+
+function withShadow(
+  ctx: CanvasRenderingContext2D,
+  palette: MapPalette,
+  draw: () => void,
+): void {
+  ctx.save();
+  ctx.shadowColor = palette.shadow;
+  ctx.shadowBlur = 3;
+  ctx.shadowOffsetY = 1;
+  draw();
+  ctx.restore();
+}
+
+function disc(
+  ctx: CanvasRenderingContext2D,
+  palette: MapPalette,
+  cx: number,
+  cy: number,
+  diameter: number,
+  glyph: PinGlyph,
+  glyphSize: number,
+  edge = true,
+): void {
+  const r = diameter / 2;
+  withShadow(ctx, palette, () => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = palette.disc;
+    ctx.fill();
+  });
+  if (edge) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+    ctx.strokeStyle = palette.discEdge;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  strokeGlyph(ctx, PIN_GLYPHS[glyph], cx, cy, glyphSize, palette.glyph);
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** "#12", or "" without a rank. */
+const rankText = (rank: number | null): string =>
+  rank === null ? "" : `#${rank}`;
+
+function textWidth(text: string, px: number): number {
+  if (text === "") return 0;
+  const { ctx } = canvasOf(1, 1);
+  ctx.font = font(px);
+  return Math.ceil(ctx.measureText(text).width);
+}
+
+/** The rank chip's width: its disc, and its "#n" when there is one. */
+export function chipWidth(rank: number | null): number {
+  const text = textWidth(rankText(rank), 13);
+  return 2 + PIN_SIZE.chipDisc + (text > 0 ? 4 + text + 7 : 2);
+}
+
+/**
+ * The ranked place (Map board: "a tag"): the kit rank chip in the band's
+ * colour, joined to a raised disc with the kind's glyph.
+ */
+function drawRank(
+  image: Extract<PinImage, { kind: "rank" }>,
+  palette: MapPalette,
+): Drawn {
+  const h = PIN_SIZE.chip;
+  const w = chipWidth(image.rank);
+  const pad = 3;
+  const { canvas, ctx } = canvasOf(w + pad * 2, h + pad * 2);
+  withShadow(ctx, palette, () => {
+    roundRect(ctx, pad, pad, w, h, 4);
+    ctx.fillStyle = palette.band[image.band];
+    ctx.fill();
+  });
+  const discX = pad + 2 + PIN_SIZE.chipDisc / 2;
+  disc(
+    ctx,
+    palette,
+    discX,
+    pad + h / 2,
+    PIN_SIZE.chipDisc,
+    image.glyph,
+    PIN_SIZE.chipGlyph,
+    false,
+  );
+  const text = rankText(image.rank);
+  if (text !== "") {
+    ctx.font = font(13);
+    ctx.fillStyle = palette.onBand;
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, discX + PIN_SIZE.chipDisc / 2 + 4, pad + h / 2 + 0.5);
+  }
+  return done(canvas, ctx);
+}
+
+/**
+ * The photo pin: a round photo in a ring of the band's colour, the rank
+ * chip under it. The sprite is symmetric about the photo's centre, so the
+ * photo sits on the place's coordinate.
+ */
+function drawPhoto(
+  image: Extract<PinImage, { kind: "photo" }>,
+  palette: MapPalette,
+  photo: CanvasImageSource | null,
+): Drawn {
+  const { photo: size, photoRing: ring, photoChip: chipH } = PIN_SIZE;
+  const text = rankText(image.rank);
+  const chipW = text === "" ? 0 : textWidth(text, 12) + 12;
+  const foot = chipH - 6;
+  const w = Math.max(size, chipW) + 6;
+  const h = size + foot * 2 + 6;
+  const { canvas, ctx } = canvasOf(w, h);
+  const cx = w / 2;
+  const cy = h / 2;
+  withShadow(ctx, palette, () => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
+    ctx.fillStyle = palette.band[image.band];
+    ctx.fill();
+  });
+  const inner = size / 2 - ring;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, inner, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = palette.disc;
+  ctx.fillRect(cx - inner, cy - inner, inner * 2, inner * 2);
+  if (photo) {
+    const iw = "naturalWidth" in photo ? photo.naturalWidth : inner * 2;
+    const ih = "naturalHeight" in photo ? photo.naturalHeight : inner * 2;
+    const scale = Math.max((inner * 2) / iw, (inner * 2) / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(photo, cx - dw / 2, cy - dh / 2, dw, dh);
+  } else {
+    strokeGlyph(
+      ctx,
+      PIN_GLYPHS[image.glyph],
+      cx,
+      cy,
+      PIN_SIZE.glyph,
+      palette.glyph,
+    );
+  }
+  ctx.restore();
+  if (text !== "") {
+    const y = cy + size / 2 - 6;
+    withShadow(ctx, palette, () => {
+      roundRect(ctx, cx - chipW / 2, y, chipW, chipH, 4);
+      ctx.fillStyle = palette.band[image.band];
+      ctx.fill();
+    });
+    ctx.font = font(12);
+    ctx.fillStyle = palette.onBand;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, y + chipH / 2 + 0.5);
+  }
+  return done(canvas, ctx);
+}
+
+/** A count disc, ringed in its best place's band (neutral when unknown). */
+function drawCluster(
+  image: Extract<PinImage, { kind: "cluster" }>,
+  palette: MapPalette,
+): Drawn {
+  const size = PIN_SIZE.cluster;
+  const pad = 3;
+  const { canvas, ctx } = canvasOf(size + pad * 2, size + pad * 2);
+  const c = pad + size / 2;
+  withShadow(ctx, palette, () => {
+    ctx.beginPath();
+    ctx.arc(c, c, size / 2, 0, Math.PI * 2);
+    ctx.fillStyle = palette.disc;
+    ctx.fill();
+  });
+  ctx.beginPath();
+  ctx.arc(c, c, size / 2 - PIN_SIZE.clusterRing / 2, 0, Math.PI * 2);
+  ctx.strokeStyle =
+    image.band === null ? palette.discEdge : palette.band[image.band];
+  ctx.lineWidth = PIN_SIZE.clusterRing;
+  ctx.stroke();
+  if (image.count !== null) {
+    ctx.font = font(13);
+    ctx.fillStyle = palette.clusterInk;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(image.count), c, c + 0.5);
+  }
+  return done(canvas, ctx);
+}
+
+/** X08's badge: a small disc with the bookmark. */
+function drawWant(palette: MapPalette): Drawn {
+  const size = PIN_SIZE.badge;
+  const { canvas, ctx } = canvasOf(size, size);
+  const c = size / 2;
+  ctx.beginPath();
+  ctx.arc(c, c, c - 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = palette.badgeBody;
+  ctx.fill();
+  ctx.strokeStyle = palette.badgeInk;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  strokeGlyph(ctx, BOOKMARK_GLYPH, c, c, 9, palette.badgeInk);
+  return done(canvas, ctx);
+}
+
+function drawPlace(
+  image: Extract<PinImage, { kind: "place" }>,
+  palette: MapPalette,
+): Drawn {
+  const size = PIN_SIZE.disc;
+  const pad = 3;
+  const { canvas, ctx } = canvasOf(size + pad * 2, size + pad * 2);
+  disc(
+    ctx,
+    palette,
+    pad + size / 2,
+    pad + size / 2,
+    size,
+    image.glyph,
+    PIN_SIZE.glyph,
+  );
+  return done(canvas, ctx);
+}
+
+/** Draws `image` in `palette`; a photo pin with its photo once it is here. */
+export function drawPin(
+  image: PinImage,
+  palette: MapPalette,
+  photo: CanvasImageSource | null = null,
+): Drawn {
+  switch (image.kind) {
+    case "place":
+      return drawPlace(image, palette);
+    case "rank":
+      return drawRank(image, palette);
+    case "photo":
+      return drawPhoto(image, palette, photo);
+    case "cluster":
+      return drawCluster(image, palette);
+    case "want":
+      return drawWant(palette);
+  }
+}

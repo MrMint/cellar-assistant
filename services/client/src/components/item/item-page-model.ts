@@ -13,6 +13,7 @@
  */
 
 import { bottleState } from "@/components/cellar/bottle-state";
+import { cellarNoun } from "@/components/cellar/list/model";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   formatAsPercentage,
@@ -125,7 +126,30 @@ const facts = (
   );
 
 const fromCharacteristics = (rows: readonly Characteristic[]): Fact[] =>
-  rows.map((row) => ({ label: row.label, value: String(row.value) }));
+  rows.map((row) => ({
+    label: sentence(row.label) ?? row.label,
+    value:
+      typeof row.value === "string"
+        ? (sentence(row.value) ?? row.value)
+        : String(row.value),
+  }));
+
+/**
+ * The About card's values in sentence case, as the board writes them
+ * ("Loose leaf", "Medium roast"): the enum formatters title-case every word.
+ * Only for words the app spells itself; names (regions, varieties,
+ * makers) keep their own capitals.
+ */
+export const sentence = (value: string | undefined): string | undefined =>
+  value === undefined || value === ""
+    ? value
+    : value.charAt(0).toUpperCase() +
+      value
+        .slice(1)
+        .replace(
+          /\b([A-Z])([a-z]+)/g,
+          (_, first: string, rest: string) => `${first.toLowerCase()}${rest}`,
+        );
 
 /**
  * What the item *is*, one labelled row per recorded attribute, for every
@@ -146,55 +170,76 @@ export const itemFacts = (
     case "WINE":
       return facts([
         {
+          label: "Style",
+          value: sentence(formatWineStyle(str(attributes.wineStyle))),
+        },
+        {
+          label: "Variety",
+          value: formatWineVariety(str(attributes.variety)),
+        },
+        { label: "Region", value: str(attributes.region) },
+        { label: "Strength", value: abv },
+        { label: "Country", value: country },
+        {
           label: "Vintage",
           value: formatItemVintage(
             "WINE",
             attributes.vintage === null ? null : str(attributes.vintage),
           ),
         },
-        { label: "Style", value: formatWineStyle(str(attributes.wineStyle)) },
-        {
-          label: "Variety",
-          value: formatWineVariety(str(attributes.variety)),
-        },
-        { label: "Region", value: str(attributes.region) },
-        { label: "Country", value: country },
         {
           label: "Designation",
           value: formatEnum(str(attributes.specialDesignation)),
         },
         { label: "Vineyard", value: str(attributes.vineyardDesignation) },
-        { label: "ABV", value: abv },
       ]);
     case "BEER":
       return facts([
-        { label: "Style", value: formatBeerStyle(str(attributes.beerStyle)) },
-        { label: "Vintage", value: formatVintage(str(attributes.vintage)) },
-        { label: "ABV", value: abv },
-        { label: "IBU", value: num(attributes.internationalBitternessUnit) },
+        {
+          label: "Style",
+          value: sentence(formatBeerStyle(str(attributes.beerStyle))),
+        },
+        { label: "Strength", value: abv },
         { label: "Country", value: country },
+        { label: "IBU", value: num(attributes.internationalBitternessUnit) },
+        { label: "Vintage", value: formatVintage(str(attributes.vintage)) },
       ]);
     case "SPIRIT":
       return facts([
-        { label: "Type", value: formatSpiritType(str(attributes.spiritType)) },
-        { label: "Style", value: str(attributes.spiritStyle) },
-        { label: "Vintage", value: formatVintage(str(attributes.vintage)) },
-        { label: "ABV", value: abv },
+        {
+          label: "Type",
+          value: formatSpiritType(str(attributes.spiritType)),
+        },
+        { label: "Style", value: sentence(str(attributes.spiritStyle)) },
+        { label: "Strength", value: abv },
         { label: "Country", value: country },
+        { label: "Vintage", value: formatVintage(str(attributes.vintage)) },
       ]);
     case "COFFEE":
       return facts([
-        { label: "Roast", value: formatEnum(str(attributes.roastLevel)) },
-        { label: "Species", value: formatEnum(str(attributes.species)) },
-        { label: "Cultivar", value: formatEnum(str(attributes.cultivar)) },
-        { label: "Process", value: formatEnum(str(attributes.process)) },
+        {
+          label: "Roast",
+          value: sentence(formatEnum(str(attributes.roastLevel))),
+        },
+        {
+          label: "Species",
+          value: sentence(formatEnum(str(attributes.species))),
+        },
+        {
+          label: "Cultivar",
+          value: sentence(formatEnum(str(attributes.cultivar))),
+        },
+        {
+          label: "Process",
+          value: sentence(formatEnum(str(attributes.process))),
+        },
         { label: "Country", value: country },
       ]);
     case "SAKE":
       return [
         ...fromCharacteristics(itemCharacteristics("SAKE", attributes)),
         ...facts([
-          { label: "Amino Acid", value: num(attributes.aminoAcid) },
+          { label: "Amino acid", value: num(attributes.aminoAcid) },
           { label: "Region", value: str(attributes.region) },
           { label: "Country", value: country },
         ]),
@@ -252,6 +297,10 @@ export type YourBottle = {
    * null when nothing was kept (or the read did not say).
    */
   readonly levelBeforeEmpty?: number | null;
+  /** When it went into the cellar: the row's "Added Nov 3" (H5-44). */
+  readonly createdAt?: string | null;
+  /** Where in the cellar it sits ("Rack A"), when you said (H5-44). */
+  readonly location?: string | null;
 };
 
 /**
@@ -313,3 +362,258 @@ export const cookingRecipes = (
   recipes: readonly ItemRecipeIngredient[],
 ): ItemRecipeIngredient[] =>
   recipes.filter((ingredient) => ingredient.recipe.type === "food");
+
+/* -------------------------------------------------------------------------- */
+/* RA-11's check card: the label read's guesses, one at a time                 */
+/* -------------------------------------------------------------------------- */
+
+/** One guess the check card asks about: "Style · Geuze". */
+export type CheckField = {
+  /** As the server names it in `unconfirmedFields` (sent back verbatim). */
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+};
+
+/** "alcohol_content_percentage" and "alcoholContentPercentage" alike. */
+const word = (key: string): string => key.replace(/[_\s-]/g, "").toLowerCase();
+
+const CHECK_LABEL: Readonly<Record<string, string>> = {
+  name: "Name",
+  brandname: "Maker",
+  country: "Country",
+  vintage: "Vintage",
+  winestyle: "Style",
+  beerstyle: "Style",
+  spiritstyle: "Style",
+  style: "Style",
+  spirittype: "Type",
+  variety: "Variety",
+  region: "Region",
+  alcoholcontentpercentage: "Strength",
+  category: "Style",
+  form: "Form",
+  roastlevel: "Roast",
+  process: "Process",
+  saketype: "Type",
+};
+
+/** "polishingRatio" → "Polishing ratio": a key no table names. */
+const keyLabel = (key: string): string => {
+  const spaced = key
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+};
+
+/** A stored enum ("LOOSE_LEAF") in the card's words ("Loose leaf"). */
+const checkValue = (key: string, value: unknown): string | undefined => {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return word(key) === "alcoholcontentpercentage"
+      ? formatAsPercentage(value)
+      : String(value);
+  }
+  if (typeof value !== "string" || value.trim() === "") return undefined;
+  if (word(key) === "country") return formatCountry(value) ?? value;
+  return /^[A-Z0-9_]+$/.test(value) ? sentence(formatEnum(value)) : value;
+};
+
+/**
+ * RA-11 (ADD-68): what the item page's check card asks, in order — each
+ * field the label read guessed (`Item.unconfirmedFields`) that still holds a
+ * value, labelled as About labels it. A guess with no value left is not a
+ * question this card can ask ("Looks right" about nothing), so it drops out;
+ * the edit form still marks it.
+ */
+export const checkFields = (
+  unconfirmed: readonly string[],
+  core: { name: string; country?: string | null },
+  attributes: ItemAttributesSource,
+  maker: string | null,
+): CheckField[] =>
+  unconfirmed.flatMap((key) => {
+    const w = word(key);
+    const raw =
+      w === "name"
+        ? core.name
+        : w === "brandname"
+          ? maker
+          : w === "country"
+            ? core.country
+            : Object.entries(attributes).find(([k]) => word(k) === w)?.[1];
+    const value = checkValue(key, raw);
+    return value === undefined
+      ? []
+      : [{ key, label: CHECK_LABEL[w] ?? keyLabel(key), value }];
+  });
+
+/**
+ * The one write "Looks right" makes: `updateItem` with this guess in
+ * `confirmedFields` and nothing in `input`, so no value changes. Null for a
+ * field that is not among the item's guesses — the card never confirms
+ * something the label read did not guess.
+ */
+export const confirmCheckVariables = (
+  item: { itemId: string; type: ApiItemType; unconfirmed: readonly string[] },
+  key: string,
+): {
+  itemId: string;
+  type: ApiItemType;
+  confirmedFields: string[];
+  input: Record<string, never>;
+} | null =>
+  item.unconfirmed.includes(key)
+    ? {
+        itemId: item.itemId,
+        type: item.type,
+        confirmedFields: [key],
+        input: {},
+      }
+    : null;
+
+/* -------------------------------------------------------------------------- */
+/* RSH-10's pager: Previous / Next through the shelf you came from             */
+/* -------------------------------------------------------------------------- */
+
+/** A neighbour on the shelf, as the pager's tile draws it. */
+export type PagerStop = {
+  readonly name: string;
+  readonly href: string;
+  readonly type: ApiItemType;
+  readonly photoUrl: string | null;
+  readonly photoPlaceholder: string | null;
+};
+
+export type ShelfPager = {
+  /** "20 of 26 bottles · A–Z" (Q-26: the pager walks tiles; F-161's noun). */
+  readonly line: string;
+  readonly previous: PagerStop | null;
+  readonly next: PagerStop | null;
+};
+
+/**
+ * MC-pager (RSH-10): where this item sits on the shelf it was opened from,
+ * in the order the shelf drew (`sections`, already arranged), and its
+ * neighbours — each linked with the same `from`/`sort`, so the pager keeps
+ * walking. The tile is found by its lead bottle on a bottle's URL, else by
+ * the item. Null when it is not on that shelf (it moved, or the link is
+ * stale): then there is no pager, never a wrong one.
+ */
+export const shelfPager = (
+  sections: readonly {
+    readonly bottles: readonly {
+      readonly key: string;
+      readonly itemId: string;
+      readonly type: ApiItemType;
+      readonly name: string;
+      readonly href: string;
+      readonly photoUrl: string | null;
+      readonly photoPlaceholder: string | null;
+      /** ×N: how many identical bottles the tile stands for. */
+      readonly count?: number;
+    }[];
+  }[],
+  at: { readonly itemId: string; readonly bottleId: string | null },
+  link: (href: string) => string,
+  sortWord: string,
+): ShelfPager | null => {
+  const seen = new Set<string>();
+  const tiles = sections
+    .flatMap((section) => section.bottles)
+    .filter((tile) => {
+      if (seen.has(tile.key)) return false;
+      seen.add(tile.key);
+      return true;
+    });
+  const byBottle =
+    at.bottleId === null
+      ? -1
+      : tiles.findIndex((tile) => tile.key === at.bottleId);
+  const index =
+    byBottle >= 0
+      ? byBottle
+      : tiles.findIndex((tile) => tile.itemId === at.itemId);
+  if (index < 0) return null;
+  const stop = (i: number): PagerStop | null => {
+    const tile = tiles[i];
+    return tile === undefined
+      ? null
+      : {
+          name: tile.name,
+          href: link(tile.href),
+          type: tile.type,
+          photoUrl: tile.photoUrl,
+          photoPlaceholder: tile.photoPlaceholder,
+        };
+  };
+  // F-161 (W2-7): the shelf's own count noun, never "items". F-196: and
+  // its own count — bottles, not tiles: a ×2 tile is two bottles, so the
+  // total is the shelf's "27 bottles" and the place is this tile's first.
+  const [one, many] = cellarNoun(tiles.map((tile) => tile.type));
+  const bottlesIn = (tile: { readonly count?: number }) =>
+    Math.max(1, tile.count ?? 1);
+  const total = tiles.reduce((sum, tile) => sum + bottlesIn(tile), 0);
+  const place =
+    tiles.slice(0, index).reduce((sum, tile) => sum + bottlesIn(tile), 0) + 1;
+  return {
+    line: `${place} of ${total} ${total === 1 ? one : many} · ${sortWord}`,
+    previous: stop(index - 1),
+    next: stop(index + 1),
+  };
+};
+
+/**
+ * About's Maker row (H5-47): the maker's name and its page, `/makers/<id>`
+ * (L19, H-25 — never the `/brands/` redirect). Null with no maker.
+ */
+export const makerLink = (
+  producer: { readonly brandId: string; readonly name: string } | null,
+): { name: string; href: string } | null =>
+  producer === null
+    ? null
+    : { name: producer.name, href: `/makers/${producer.brandId}` };
+
+/**
+ * MC-pager: the shelf a tile link names (`?from=<cellarId>&sort=<sort>`),
+ * or nulls. Only a single, non-empty value counts.
+ */
+export const shelfOrigin = (
+  params: Record<string, string | string[] | undefined>,
+): {
+  from: string | null;
+  sort: string | null;
+  fromListId: string | null;
+  startPhoto: boolean;
+} => {
+  const one = (value: string | string[] | undefined) =>
+    typeof value === "string" && value !== "" ? value : null;
+  return {
+    from: one(params.from),
+    sort: one(params.sort),
+    // FR-16 (H5-153): the list it was opened from, so its rank leads Your
+    // rank on the first render (F-122), not only after mount.
+    fromListId: one(params.list),
+    // H5-164: a list's "Add a photo" link (`?photo=1`) opens the camera.
+    startPhoto: params.photo === "1",
+  };
+};
+
+/**
+ * The hero's one meta line (CEL-69, ITM-65): "2019 · Zinfandel · 14.5% ·
+ * Ridge" — year, style and strength first, the maker last. Country and region
+ * are About's. Blank phrases and a maker the phrases already name drop out.
+ */
+export const heroMetaLine = (
+  phrases: readonly (string | null | undefined)[],
+  maker: string | null,
+): string => {
+  const shown = phrases.filter(
+    (phrase): phrase is string =>
+      phrase !== null &&
+      phrase !== undefined &&
+      phrase.trim() !== "" &&
+      phrase !== maker,
+  );
+  return (maker === null ? shown : [...shown, maker]).join(" · ");
+};

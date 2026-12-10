@@ -88,7 +88,7 @@ export function MakeabilitySummary({
       <Link
         href="/recipes/bar"
         underline="none"
-        className="t-head relative shrink-0 text-act-ink after:absolute after:-inset-3 after:content-['']"
+        className="t-head inline-flex min-h-11 shrink-0 items-center rounded-md border border-edge-2 px-3 text-act-ink"
       >
         Make now
       </Link>

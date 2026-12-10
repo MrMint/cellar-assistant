@@ -40,9 +40,19 @@ export function indexAtFraction(total: number, fraction: number): number {
 }
 
 /**
+ * Tier-list N-30 (F-89c): the short rail, 280 px tall, its bottom 166 px
+ * above the screen's, so the whole rail sits in the lower half, under the
+ * thumb. A host anchors it with {@link SHORT_RAIL_TOP}.
+ */
+export const SHORT_RAIL_PX = 280;
+export const SHORT_RAIL_BOTTOM_PX = 166;
+/** The sticky top that holds a short rail's bottom at 166 px. */
+export const SHORT_RAIL_TOP = `max(4rem, calc(100dvh - ${SHORT_RAIL_PX + SHORT_RAIL_BOTTOM_PX}px))`;
+
+/**
  * KIT § 2 / § 4: the tier list's scrubber, on the left, never moving. A rail
- * of the bands in proportion (k5 at the top), with a thumb at the current
- * rank. Dragging or tapping jumps the list; crossing into another band is a
+ * of the bands in proportion (k5 at the top), with a round thumb at the
+ * current rank (LST-5: a grip, never a number). Dragging or tapping jumps the list; crossing into another band is a
  * detent (haptic and sound). A slider to assistive tech: arrows step one
  * rank, Page Up / Page Down jump a band, Home / End the ends.
  */
@@ -51,6 +61,7 @@ export function Scrubber({
   value,
   onValueChange,
   "aria-label": ariaLabel = "Jump to a rank",
+  short = false,
   className,
 }: {
   bands: readonly ScrubberBand[];
@@ -58,6 +69,8 @@ export function Scrubber({
   value: number;
   onValueChange: (index: number) => void;
   "aria-label"?: string;
+  /** The board's short rail (N-30): 280 px, not the host's full height. */
+  short?: boolean;
   className?: string;
 }) {
   const total = bands.reduce((n, b) => n + b.count, 0);
@@ -122,6 +135,8 @@ export function Scrubber({
       aria-valuenow={value + 1}
       aria-valuetext={`#${value + 1}${band === undefined ? "" : `, ${bandName(band)}`}`}
       data-slot="scrubber"
+      data-rail={short ? "short" : undefined}
+      style={short ? { height: SHORT_RAIL_PX } : undefined}
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -153,13 +168,16 @@ export function Scrubber({
             />
           ))}
         {total > 0 && (
+          // LST-5: a round thumb with a grip, no number: the rank is the
+          // slider's value text, and the row it points at shows it.
           <span
             aria-hidden
             data-slot="scrubber-thumb"
-            className="t-micro tabular absolute left-1/2 flex h-6 min-w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm border border-edge-2 bg-card px-1 text-ink shadow-pop"
+            className="absolute left-1/2 flex size-6 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-[3px] rounded-full bg-ink shadow-pop ring-1 ring-edge-2"
             style={{ top: `${thumbTop}%` }}
           >
-            {value + 1}
+            <span className="h-0.5 w-2.5 rounded-full bg-background" />
+            <span className="h-0.5 w-2.5 rounded-full bg-background" />
           </span>
         )}
       </div>

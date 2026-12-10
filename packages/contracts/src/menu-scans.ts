@@ -328,6 +328,16 @@ export type CreateMenuScanInput = {
   readonly placeHint?: MenuScanPlaceHint | null;
 };
 
+/**
+ * The error a stopped scan records (`menu_scans.processing_error`): its owner
+ * stopped it (H5-86). A scan is `failed` with this error, not a new status.
+ */
+export const MENU_SCAN_STOPPED = "stopped";
+
+/** Whether a scan's stored error says its owner stopped it. */
+export const isStoppedScanError = (stored: string | null | undefined) =>
+  stored === MENU_SCAN_STOPPED;
+
 export type ProcessMenuScanResult = {
   readonly menuScanId: string;
   readonly status: MenuScanStatus;
@@ -415,6 +425,13 @@ export type MenuScanActorInterface = {
   /** Counted fresh on every read; scan owner only, exactly as `get`. */
   matchCounts(ctx: Ctx): Promise<MenuScanMatchCounts>;
   create(ctx: Ctx, input: CreateMenuScanInput): Promise<MenuScanDto>;
+  /**
+   * Stop (H5-86, Places-Place `scan-slow`): the owner gives up on a scan
+   * still reading. It ends `failed` with `MENU_SCAN_STOPPED` as its error,
+   * and a read that finishes afterwards writes nothing. Scan owner only;
+   * idempotent on a scan already failed; a read scan is a `ConflictError`.
+   */
+  stop(ctx: Ctx): Promise<MenuScanDto>;
   actOnSuggestion(
     ctx: Ctx,
     input: ActOnSuggestionInput,
@@ -466,6 +483,7 @@ export const MenuScanActorDescriptor: ActorDescriptor<
     matchCounts: {},
     // Enqueues menu extraction, then match verification.
     create: { modelBacked: true },
+    stop: {},
     actOnSuggestion: {},
   },
   internalMethods: {

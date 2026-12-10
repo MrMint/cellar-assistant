@@ -87,9 +87,9 @@ export const PourTierListBandQuery = graphql(
 );
 
 /**
- * Where a list's history stands just after the sheet's band move: the edit
- * on top, so the move's Undo can name it (`expectedSeq`, D4) — the move
- * payload does not carry it.
+ * Where a list's history stands just after the sheet's band move or removal:
+ * the edit on top, so its Undo can name it (`expectedSeq`, D4) — neither
+ * payload carries it.
  */
 export const PourTierListHistoryQuery = graphql(
   `
@@ -102,6 +102,7 @@ export const PourTierListHistoryQuery = graphql(
           undo {
             seq
             kind
+            entryId
             fromBand
             toBand
           }

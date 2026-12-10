@@ -22,6 +22,10 @@ mock.module("next/navigation", () => ({
 }));
 
 const { default: CreatePlacePage } = await import("./page");
+// H5-159: the map reads `?add` through the URL parser (`parseAsFlag`).
+const { parseAsFlag } = await import("@/components/map/hooks/map-url");
+const addSheetAsked = (raw: string | null): boolean =>
+  raw === null ? false : parseAsFlag.parse(raw) === true;
 
 const redirectOf = async (params: Record<string, string>) => {
   try {
@@ -35,7 +39,18 @@ const redirectOf = async (params: Record<string, string>) => {
 
 describe("/map/create-place without a pin (FS-1)", () => {
   test("opens the Add a place sheet on the map", async () => {
-    assert.equal(await redirectOf({}), "/map?add=1");
+    const to = await redirectOf({});
+    assert.equal(to, "/map?add=1");
+    // F-65 (FI3-1): the map reads that URL as a request for the sheet.
+    const add = new URL(to ?? "", "http://x").searchParams.get("add");
+    assert.equal(addSheetAsked(add), true);
+  });
+  test("only add=1 or add=true asks for the sheet (F-65)", () => {
+    assert.equal(addSheetAsked("1"), true);
+    assert.equal(addSheetAsked("true"), true);
+    assert.equal(addSheetAsked(null), false);
+    assert.equal(addSheetAsked("0"), false);
+    assert.equal(addSheetAsked("false"), false);
   });
   test("a pin still opens the form at it", async () => {
     assert.equal(await redirectOf({ lat: "43.07", lng: "-89.4" }), null);

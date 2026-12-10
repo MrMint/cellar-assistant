@@ -1,20 +1,73 @@
 "use client";
 
-import { ICON_STROKE, MyLocation } from "@/components/app/icons";
+import Image from "next/image";
+import { useMemo, useState } from "react";
+import { useQuery } from "urql";
+import { FilterChip } from "@/components/app/FilterChip";
+import {
+  ChevronRight,
+  ICON_STROKE,
+  MyLocation,
+  Place,
+} from "@/components/app/icons";
+import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
+import { ShowMore } from "@/components/app/ShowMore";
+import { useWhere, useWhereCellars } from "@/components/capture/where";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
-import type { NearbyPlace } from "@/components/search/adapter";
-import { NearbyPlaces } from "@/components/search/NearbyPlaces";
+import { formatCategoryName } from "@/components/map/places/place-utils";
+import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
-import { SectionHead } from "./HomeLayout";
+import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
+import {
+  NEAR_READ,
+  type NearPlace,
+  type NearSlot,
+  nearPlacesFromNodes,
+  nearRowWords,
+  nearView,
+} from "./near";
+import { PressLink } from "./PressLink";
+import { HomeNearbyPlacesQuery } from "./queries";
+
+export { NEAR_READ };
+/** Rows before Show more, and how many each Show more adds (Landing "near"). */
+export const NEAR_ROWS = 6;
+
+/** A kind chip: one category and how many places near you are it. */
+export type NearChip = {
+  readonly category: string;
+  readonly label: string;
+  readonly count: number;
+};
+
+/**
+ * Near's kind chips (HOM-65): each category the places near you have, with
+ * its count, the most common first; ties keep the nearest's order.
+ */
+export const nearChips = (places: readonly NearPlace[]): NearChip[] => {
+  const counts = new Map<string, number>();
+  for (const place of places) {
+    if (place.primaryCategory === "") continue;
+    counts.set(
+      place.primaryCategory,
+      (counts.get(place.primaryCategory) ?? 0) + 1,
+    );
+  }
+  return Array.from(counts, ([category, count]) => ({
+    category,
+    label: formatCategoryName(category),
+    count,
+  })).sort((a, b) => b.count - a.count);
+};
 
 /** D14's one line, Home's version: why we are about to ask. */
 export const HOME_LOCATION_COPY =
   "Use your location to see bars, shops and restaurants near you.";
 
 /**
- * Home's Nearby (X10, D14). Nothing here asks the browser by itself: when the
+ * Home's Near (X10, D14; Landing "near", HOM-65). Nothing here asks the browser by itself: when the
  * browser has not been asked yet, the app says why in one line first, and
  * only "Use my location" raises the browser's prompt (the same store the
  * map uses, so a "Not now" here holds there too, for the session). Once
@@ -24,14 +77,22 @@ export const HOME_LOCATION_COPY =
 export function NearbySection({
   initialPlaces,
   cachedLocation,
+  slot = "after-open",
 }: {
-  initialPlaces?: NearbyPlace[];
+  initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
+  /**
+   * Which of Home's two Near slots this is (F-182): Home draws both, and
+   * each draws only when Near belongs there, so Near moves up under To
+   * finish when you are at a place.
+   */
+  slot?: NearSlot;
 }) {
   const geo = useGeolocation();
   const hasInitial = initialPlaces !== undefined && initialPlaces.length > 0;
 
   if (!hasInitial && cachedLocation == null && locationPrePromptVisible(geo)) {
+    if (slot === "at-place") return null;
     return (
       <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
         <SectionHead id="nearby-heading" title="Nearby" />
@@ -58,9 +119,218 @@ export function NearbySection({
   }
 
   return (
-    <NearbyPlaces
+    <NearList
       initialPlaces={initialPlaces}
       cachedLocation={cachedLocation}
+      slot={slot}
     />
+  );
+}
+
+/**
+ * The places near you (Landing "near"): "Near <place>" when you are at one,
+ * else "Near you", with the count and Map at the head; kind chips with their
+ * counts; the nearest {@link NEAR_ROWS} as rows in one card, and Show more
+ * growing the list in place. The server's first read (from the location
+ * cookie) draws first; the client then reads {@link NEAR_READ} from the live
+ * position. A failed read draws what was there, or, with nothing there,
+ * the one "Couldn't load places" row with Try again (Landing "offline").
+ */
+function NearList({
+  initialPlaces,
+  cachedLocation,
+  slot,
+}: {
+  initialPlaces?: NearPlace[];
+  cachedLocation?: CachedLocation | null;
+  slot: NearSlot;
+}) {
+  const geo = useGeolocation();
+  // MC-where, as the where-block reads it: the place you are at, or the
+  // cellar it names (F-182).
+  const where = useWhere();
+  const cellars = useWhereCellars();
+  const whereCellarName =
+    cellars?.find((cellar) => cellar.id === where.cellarId)?.name ?? null;
+  const [kind, setKind] = useState<string | null>(null);
+  const [shown, setShown] = useState(NEAR_ROWS);
+  const latitude = geo.location?.latitude ?? cachedLocation?.latitude;
+  const longitude = geo.location?.longitude ?? cachedLocation?.longitude;
+  const point =
+    latitude != null && longitude != null
+      ? { lat: latitude, lng: longitude }
+      : null;
+  const [result, reread] = useQuery({
+    query: HomeNearbyPlacesQuery,
+    variables: {
+      location: point ?? { lat: 0, lng: 0 },
+      categories: null,
+      limit: NEAR_READ,
+      first: NEAR_READ,
+    },
+    pause: point === null,
+  });
+  const fetched = useMemo(
+    () =>
+      result.data?.me
+        ? nearPlacesFromNodes(
+            result.data.me.nearbyPlaces.edges.map((edge) => edge.node),
+          )
+        : null,
+    [result.data],
+  );
+  const read = fetched ?? initialPlaces;
+  const view = useMemo(
+    () =>
+      nearView({
+        places: read ?? [],
+        point: { lat: latitude ?? 0, lng: longitude ?? 0 },
+        wherePlace: where.place ?? null,
+        whereCellarName,
+      }),
+    [read, latitude, longitude, where.place, whereCellarName],
+  );
+  const places = view.places;
+  const chips = useMemo(() => nearChips(places), [places]);
+
+  if (point === null) return null;
+  if (view.slot !== slot) return null;
+  // Landing "offline" (F-37): a failed read with nothing to show keeps the
+  // section, one row: "Couldn't load places", "You're offline", Try again.
+  if (places.length === 0) {
+    if (result.error === undefined) return null;
+    return (
+      <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
+        <SectionHead id="nearby-heading" title="Near you" />
+        <LoadErrorRow
+          what="places"
+          onRetry={() => reread({ requestPolicy: "network-only" })}
+          className="rounded-md bg-card px-3"
+        />
+      </section>
+    );
+  }
+
+  const picked =
+    kind === null
+      ? places
+      : places.filter((place) => place.primaryCategory === kind);
+  const rows = picked.slice(0, shown);
+
+  return (
+    <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
+      <SectionHead
+        id="nearby-heading"
+        title={view.title}
+        count={places.length}
+        action={
+          <PressLink href="/map" className={SEE_ALL_CLASS}>
+            Map
+          </PressLink>
+        }
+      />
+      {chips.length > 1 && (
+        <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+          <legend className="sr-only">Kind of place</legend>
+          <FilterChip
+            selected={kind === null}
+            onClick={() => {
+              setKind(null);
+              setShown(NEAR_ROWS);
+            }}
+          >
+            All <span className="tabular text-ink-2">{places.length}</span>
+          </FilterChip>
+          {chips.map((chip) => (
+            <FilterChip
+              key={chip.category}
+              selected={kind === chip.category}
+              onClick={() => {
+                setKind(kind === chip.category ? null : chip.category);
+                setShown(NEAR_ROWS);
+              }}
+            >
+              {chip.label}{" "}
+              <span className="tabular text-ink-2">{chip.count}</span>
+            </FilterChip>
+          ))}
+        </fieldset>
+      )}
+      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-md bg-card p-0 [&>li+li_[data-slot=near-body]]:border-t">
+        {rows.map((place) => (
+          <li key={place.id} data-slot="near-row">
+            <NearRow place={place} />
+          </li>
+        ))}
+      </ul>
+      {picked.length > rows.length && (
+        <ShowMore
+          pending={false}
+          onClick={() => setShown((count) => count + NEAR_ROWS)}
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * One place (Landing "near", H5-29): your rank tile ("#n" on its band's
+ * fill) when you ranked it, else its photo or the place glyph; the name;
+ * "kind · distance · band", or "· Not ranked".
+ */
+function NearRow({ place }: { place: NearPlace }) {
+  const { meta, label } = nearRowWords(place);
+  return (
+    <div className="relative flex items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised">
+      {place.rank !== null && place.band !== null ? (
+        <span
+          data-slot="rank-tile"
+          data-band={place.band}
+          className={`t-head tabular flex size-10 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset ${BAND_FILL[place.band]}`}
+        >
+          #{place.rank}
+          <span className="sr-only">, {bandName(place.band)}</span>
+        </span>
+      ) : (
+        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised">
+          {place.photoUrl !== null ? (
+            <Image
+              src={place.photoUrl}
+              alt=""
+              fill
+              sizes="40px"
+              className="object-cover"
+            />
+          ) : (
+            <Place
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 text-glyph"
+            />
+          )}
+        </span>
+      )}
+      <div
+        data-slot="near-body"
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-1 self-stretch border-rule py-2 pr-3"
+      >
+        <div className="flex min-w-0 flex-1 flex-col">
+          <PressLink
+            href={`/places/${place.id}`}
+            overlay
+            aria-label={label}
+            className="t-head truncate text-ink"
+          >
+            {place.name}
+          </PressLink>
+          <span className="t-cap tabular truncate text-ink-2">{meta}</span>
+        </div>
+        <ChevronRight
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="size-5 shrink-0 text-glyph"
+        />
+      </div>
+    </div>
   );
 }

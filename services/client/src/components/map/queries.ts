@@ -345,6 +345,8 @@ export const PlaceCardQuery = graphql(
         rating
         ratingCount
         isFavorite
+        isVisited
+        wantToTry
         myBand
         yourRank {
           rank
@@ -431,6 +433,16 @@ export const PlaceDetailsQuery = graphql(
           attributions
           detailsFetchedAt
           photosFetchedAt
+        }
+        userPhotos(first: $photos) {
+          edges {
+            node {
+              id
+              fileId
+              mine
+              url
+            }
+          }
         }
         photos(first: $photos) {
           edges {
@@ -862,6 +874,60 @@ export const CreateMenuScanMutation = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Stop (H5-86): the owner gives up on a scan still reading. */
+export const StopMenuScanMutation = graphql(
+  `
+  mutation MapStopMenuScan($menuScanId: ID!) {
+    stopMenuScan(menuScanId: $menuScanId) {
+      __typename
+      ... on MenuScan {
+        id
+        processingStatus
+        processingError
+        stopped
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** F-75 (H5-86): attach the viewer's own verified upload to a place. */
+export const AddPlacePhotoMutation = graphql(
+  `
+  mutation MapAddPlacePhoto($placeId: ID!, $fileId: ID!) {
+    addPlacePhoto(placeId: $placeId, fileId: $fileId) {
+      __typename
+      ... on PlaceUserPhoto {
+        id
+        fileId
+        mine
+        url
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** F-75: remove a photo the viewer added. */
+export const RemovePlacePhotoMutation = graphql(
+  `
+  mutation MapRemovePlacePhoto($placeId: ID!, $photoId: ID!) {
+    removePlacePhoto(placeId: $placeId, photoId: $photoId) {
+      __typename
+      ... on RemovedPlaceUserPhoto {
+        removed
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** `getMenuScanStatus`. */
 export const MenuScanStatusQuery = graphql(
   `
@@ -903,6 +969,7 @@ export const ScanHistoryQuery = graphql(
             id
             processingStatus
             processingError
+            stopped
             itemsDetected
             confidenceScore
             scannedAt
@@ -1096,4 +1163,63 @@ export const SavedPlacesQuery = graphql(
   }
 `,
   [PlaceInteractionFragment, ActorErrorFieldsFragment],
+);
+
+/**
+ * H5-90 / F-148: the viewer's rank for each place asked (`MapActor.ranks`),
+ * on the pins' own rule and with no cap on how many lists or entries: only
+ * the ids asked are ranked, at most 200 a call (`MAP_RANKS_MAX_IDS`;
+ * `usePlaceRanks` splits a longer run). A place on none of the viewer's
+ * lists has no edge.
+ */
+export const MapPlaceRanksQuery = graphql(
+  `
+  query MapPlaceRanks($placeIds: [ID!]!, $fromListId: ID) {
+    myPlaceRanks(placeIds: $placeIds, fromListId: $fromListId) {
+      __typename
+      ... on MapPlaceRankConnection {
+        edges {
+          node {
+            placeId
+            rank
+            band
+            listId
+            listName
+            of
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * H5-156 / F-144: the places on the chosen lists, wherever they are, each
+ * with its town, for the town chips and the map's first view.
+ */
+export const MapTownPointsQuery = graphql(
+  `
+  query MapTownPoints($tierListIds: [ID!]!) {
+    mapTownPoints(tierListIds: $tierListIds) {
+      __typename
+      ... on MapTownPointConnection {
+        edges {
+          node {
+            placeId
+            lng
+            lat
+            town
+            primaryCategory
+            categories
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
 );

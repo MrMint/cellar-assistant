@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { settleAnchor } from "../stages/demo.ts";
-import { gql, readEnv, seedNow } from "./api.ts";
+import { boardDaysAgo, dayBack, gql, readEnv, seedNow } from "./api.ts";
 
 const STACK = {
   DATABASE_URL: "postgres://cellar:cellar@localhost:15433/cellar",
@@ -129,6 +129,33 @@ describe("turbo's actors#test env", () => {
       expect(listed.has(name)).toBe(true);
     });
   }
+});
+
+describe("the boards' days (F-201, RV2-11)", () => {
+  // The boards' day, and a wall clock well after it.
+  const today = seedNow("2026-12-02", Date.parse("2026-12-08T15:00:00Z"));
+  const wall = Date.parse("2026-12-08T15:00:00Z");
+  const local = (d: Date) =>
+    d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const at = (d: number, kind: Parameters<typeof boardDaysAgo>[1], h = 18) =>
+    local(dayBack(today, boardDaysAgo(d, kind), h, wall));
+
+  it("puts demo's drink logs and bottles on the day the boards draw", () => {
+    // Ridge: a check-in 68 days back is Sep 26 on Cellars-Pour; bottles 420 back are Oct 9, 2025.
+    expect(at(68, "demoLog", 22)).toBe("2026-09-26");
+    expect(at(420, "demoAcquired")).toBe("2025-10-09");
+  });
+
+  it("puts scale's opened and finished bottles on the day the boards draw", () => {
+    // Cellars-Shelves' finished diary: a bottle emptied a day back reads Nov 30, not Dec 1.
+    expect(at(1, "scaleEmptied", 19)).toBe("2026-11-30");
+    expect(at(4, "scaleOpened", 17)).toBe("2026-11-27");
+  });
+
+  it("leaves every other row on its offset, at local midday in US zones", () => {
+    expect(local(dayBack(today, 205, 19, wall))).toBe("2026-05-11");
+    expect(local(dayBack(today, 0, 18, wall))).toBe("2026-12-02");
+  });
 });
 
 describe("the seed's today (L33)", () => {

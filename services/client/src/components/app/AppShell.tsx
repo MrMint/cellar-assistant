@@ -157,7 +157,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 "group-has-[[data-shell-clip]]/shell:flex group-has-[[data-shell-clip]]/shell:flex-col group-has-[[data-shell-clip]]/shell:overflow-y-hidden",
               )}
             >
-              <OfflineStrip />
+              {/* A page that places its own strip (Home, H5-96) hides this one. */}
+              <OfflineStrip className="group-has-[[data-offline-slot]]/shell:hidden" />
               {children}
             </main>
           </RouteTransition>

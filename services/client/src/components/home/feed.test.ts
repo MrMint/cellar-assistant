@@ -1,16 +1,23 @@
 /**
- * Home's Friends feed (X10): sentences, and bursts folded into one line.
+ * The Activity feed's rows (J-7): eyebrow, name, verdict, where, and a
+ * person's check-ins on one day folded into one row.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  BURST_WINDOW_MS,
+  AUTHOR_CHIPS,
+  activityChipsOf,
+  activityHref,
+  dayWord,
   FEED_RESET,
   type FeedNode,
   feedEntriesFromNodes,
-  filterBursts,
-  groupBursts,
-  sentenceText,
+  groupRows,
+  HOME_FEED_ROWS,
+  localDayWindow,
+  rowLabel,
+  singleRows,
+  utcDay,
 } from "./feed";
 
 const VIEWER = "viewer";
@@ -154,6 +161,7 @@ const ranked = (
   minutesAgo: number,
   name: string,
   rank: number,
+  band = 5,
 ) =>
   ({
     ...base(user, minutesAgo),
@@ -163,185 +171,219 @@ const ranked = (
     tierListItem: {
       __typename: "TierListItem",
       id: `t-${serial}`,
+      band,
       tierListId: "l1",
       tierList: { __typename: "TierList", id: "l1", name: "Reds, ranked" },
     },
   }) as unknown as FeedNode;
 
-const bursts = (nodes: FeedNode[]) =>
-  groupBursts(feedEntriesFromNodes(nodes, VIEWER));
+const rows = (nodes: FeedNode[]) =>
+  groupRows(feedEntriesFromNodes(nodes, VIEWER));
 
-describe("sentences", () => {
-  test("one of each kind reads as a sentence with its links", () => {
-    const [add, rate, had, rank] = bursts([
+const DAY = 24 * 60;
+
+describe("a row reads as the board's", () => {
+  test("each kind: eyebrow of who and the verb, the name, verdict, where", () => {
+    const [add, rate, had, rank] = rows([
       added(SAM, 1, "Barolo"),
       reviewed(ANA, 2, "Pliny", 4.5),
       drank(SAM, 3, "Lagavulin", { score: 4, place: "Old Mill" }),
-      ranked(ANA, 4, "Barolo", 2),
+      ranked(ANA, 4, "Barolo", 2, 4),
     ]);
-    assert.equal(
-      sentenceText(add?.sentence ?? []),
-      "Sam Lee added Barolo to Weekend Wines",
-    );
-    assert.deepEqual(
-      add?.sentence.filter((t) => t.href !== undefined).map((t) => t.href),
-      ["/beers/w-Barolo", "/cellars/c1/items"],
-    );
-    assert.equal(sentenceText(rate?.sentence ?? []), "Ana rated Pliny ★4.5");
-    assert.equal(
-      sentenceText(had?.sentence ?? []),
-      "Sam Lee had Lagavulin · ★4 · at Old Mill",
-    );
-    assert.equal(
-      sentenceText(rank?.sentence ?? []),
-      "Ana ranked Barolo #2 in Reds, ranked",
-    );
+    assert.equal(add?.eyebrow, "Sam Lee added");
+    assert.equal(add?.title, "Barolo");
+    assert.equal(add?.where, "Weekend Wines");
+    assert.equal(add?.verdict, null);
+    assert.equal(add?.href, "/beers/w-Barolo");
+    assert.equal(add?.verb, "added");
+
+    assert.equal(rate?.eyebrow, "Ana rated");
+    assert.deepEqual(rate?.verdict, { kind: "stars", value: 4.5, own: false });
+    assert.equal(rate?.verb, "rated");
+
+    assert.equal(had?.eyebrow, "Sam Lee checked in");
+    assert.equal(had?.where, "Old Mill");
+    assert.deepEqual(had?.verdict, { kind: "stars", value: 4, own: false });
+    assert.equal(had?.verb, "checked-in");
+
+    assert.equal(rank?.eyebrow, "Ana ranked");
+    assert.deepEqual(rank?.verdict, { kind: "rank", rank: 2, band: 4 });
+    assert.equal(rank?.where, "Very Good · Reds, ranked");
+    assert.equal(rank?.verb, "ranked");
   });
 
-  test("a drink the viewer was at says 'with you'", () => {
-    const [had] = bursts([
-      drank(SAM, 1, "Negroni", {
-        companions: [{ ...ANA, id: VIEWER, displayName: "Riley" }, ANA],
-        companionIds: [VIEWER, "ana"],
-      }),
-    ]);
-    assert.equal(
-      sentenceText(had?.sentence ?? []),
-      "Sam Lee had Negroni · with you and Ana",
-    );
+  test("the viewer's own rows say You and keep gold stars, no bookmark", () => {
+    const me = { ...SAM, id: VIEWER, displayName: "Riley" };
+    const [mine] = rows([reviewed(me, 1, "Pliny", 4)]);
+    assert.equal(mine?.eyebrow, "You rated");
+    assert.equal(mine?.own, true);
+    assert.deepEqual(mine?.verdict, { kind: "stars", value: 4, own: true });
+    assert.equal(mine?.save, null);
   });
 
-  test("a log's note is the line under it", () => {
-    const [had] = bursts([
-      drank(SAM, 1, "Negroni", { note: "Bitter, bright" }),
-    ]);
-    assert.equal(had?.detail, "Bitter, bright");
+  test("a friend's single row keeps the bookmark", () => {
+    const node = reviewed(SAM, 1, "Pliny", 4);
+    const [row] = rows([node]);
+    assert.notEqual(row?.save, null);
+    assert.equal(row?.save?.saved, false);
+  });
+
+  test("the accessible name says verb, name, stars and day", () => {
+    const [row] = rows([drank(SAM, 1, "Lagavulin", { score: 4 })]);
+    assert.ok(row);
+    assert.equal(
+      rowLabel(row, "Today"),
+      "Sam Lee checked in, Lagavulin, their stars 4, Today",
+    );
   });
 });
 
 describe("Made it (ux-c L08)", () => {
   test("a friend's recipe log reads 'made', linking the recipe", () => {
-    const [burst] = bursts([made(SAM, 1, "Negroni", { score: 4 })]);
-    assert.equal(
-      sentenceText(burst?.sentence ?? []),
-      "Sam Lee made Negroni · ★4",
-    );
-    assert.deepEqual(
-      burst?.sentence.filter((t) => t.href !== undefined).map((t) => t.href),
-      ["/recipes/r-Negroni"],
-    );
-    assert.equal(burst?.entries[0]?.itemType, "RECIPE");
+    const [row] = rows([made(SAM, 1, "Negroni", { score: 4 })]);
+    assert.equal(row?.eyebrow, "Sam Lee made");
+    assert.equal(row?.title, "Negroni");
+    assert.equal(row?.href, "/recipes/r-Negroni");
+    assert.equal(row?.entries[0]?.itemType, "RECIPE");
   });
 
   test("L44: a log whose recipe was deleted says so, and links nowhere", () => {
-    const [burst] = bursts([made(ANA, 1, null)]);
-    assert.equal(
-      sentenceText(burst?.sentence ?? []),
-      "Ana made a recipe that was deleted",
-    );
-    assert.equal(
-      burst?.sentence.some((t) => t.href !== undefined),
-      false,
-    );
-  });
-
-  test("an item log next to a recipe log still reads 'had'", () => {
-    const [first, second] = bursts([
-      drank(SAM, 1, "Lagavulin"),
-      made(ANA, 2, "Daiquiri"),
-    ]);
-    assert.equal(sentenceText(first?.sentence ?? []), "Sam Lee had Lagavulin");
-    assert.equal(sentenceText(second?.sentence ?? []), "Ana made Daiquiri");
+    const [row] = rows([made(ANA, 1, null)]);
+    assert.equal(row?.title, "a recipe that was deleted");
+    assert.equal(row?.href, "");
   });
 });
 
-describe("bursts", () => {
-  test("a run of additions to one cellar is one line, linking the cellar", () => {
-    const [burst, ...rest] = bursts([
-      added(SAM, 1, "Barolo"),
-      added(SAM, 5, "Barbaresco"),
-      added(SAM, 9, "Chianti"),
-      added(SAM, 12, "Brunello"),
+describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
+  test("one person's check-ins on one day fold into one row at the newest", () => {
+    const [group, rate, ...rest] = rows([
+      drank(SAM, 1, "Lagavulin", { place: "Old Mill" }),
+      reviewed(ANA, 2, "Pliny", 4),
+      drank(SAM, 3, "Barolo", { place: "Old Mill" }),
+      drank(SAM, 4, "Lagavulin", { place: "Old Mill" }),
     ]);
     assert.equal(rest.length, 0);
-    assert.equal(burst?.entries.length, 4);
-    assert.equal(
-      sentenceText(burst?.sentence ?? []),
-      "Sam Lee added 4 bottles to Weekend Wines",
-    );
-    assert.equal(burst?.detail, "Barolo, Barbaresco, Chianti and 1 more");
-    assert.equal(burst?.href, "/cellars/c1/items");
+    assert.equal(group?.eyebrow, "Sam Lee checked in 3");
+    assert.equal(group?.title, "Lagavulin, Barolo");
+    assert.equal(group?.where, "Old Mill");
+    assert.equal(group?.verdict, null);
+    assert.equal(group?.save, null, "which of them would it save?");
+    assert.equal(rate?.eyebrow, "Ana rated");
   });
 
-  test("ratings in a row become 'rated N things' with the scores listed", () => {
-    const [burst] = bursts([
-      reviewed(SAM, 1, "Barolo", 4.5),
-      reviewed(SAM, 2, "Pliny", 4),
+  test("two places leave the where off; another day or person is another row", () => {
+    const [today, ana, yesterday] = rows([
+      drank(SAM, 1, "A", { place: "Old Mill" }),
+      drank(SAM, 2, "B", { place: "Corner Bar" }),
+      drank(ANA, 3, "C"),
+      drank(SAM, DAY, "D"),
     ]);
-    assert.equal(sentenceText(burst?.sentence ?? []), "Sam Lee rated 2 things");
-    assert.equal(burst?.detail, "Barolo ★4.5 · Pliny ★4");
+    assert.equal(today?.eyebrow, "Sam Lee checked in 2");
+    assert.equal(today?.where, null);
+    assert.equal(ana?.eyebrow, "Ana checked in");
+    assert.equal(yesterday?.title, "D");
   });
 
-  test("another person, another kind, another cellar, or a long gap breaks a burst", () => {
-    const split = bursts([
+  test("ratings, adds and rankings are never grouped", () => {
+    const out = rows([
       added(SAM, 1, "A"),
-      added(ANA, 2, "B"),
-      added(SAM, 3, "C"),
+      added(SAM, 2, "B"),
+      reviewed(SAM, 3, "C", 4),
       reviewed(SAM, 4, "D", 3),
-      added(SAM, 5, "E", { id: "c2", name: "Garage" }),
-      added(SAM, 6 + BURST_WINDOW_MS / 60_000, "F", {
-        id: "c2",
-        name: "Garage",
-      }),
+      ranked(SAM, 5, "E", 1),
+      ranked(SAM, 6, "F", 2),
     ]);
-    assert.equal(split.length, 6);
+    assert.equal(out.length, 6);
   });
 
-  test("a burst cut by a page boundary joins up when the next page lands", () => {
-    const page1 = [added(SAM, 1, "A"), added(SAM, 2, "B")];
-    const page2 = [added(SAM, 3, "C")];
-    assert.equal(bursts(page1).length, 1);
-    const joined = bursts([...page1, ...page2]);
-    assert.equal(joined.length, 1);
-    assert.equal(joined[0]?.entries.length, 3);
-    assert.equal(joined[0]?.id, bursts(page1)[0]?.id);
+  test("a day a page boundary cut in two joins up when the next page lands", () => {
+    const first = [drank(SAM, 1, "A"), reviewed(ANA, 2, "B", 4)];
+    const second = [drank(SAM, 3, "C")];
+    assert.equal(rows(first).length, 2);
+    const joined = rows([...first, ...second]);
+    assert.equal(joined.length, 2);
+    assert.equal(joined[0]?.title, "A, C");
+    assert.equal(joined[0]?.id, rows(first)[0]?.id, "the row keeps its key");
+  });
+
+  test("the day is keyed by the given zone: UTC before mount", () => {
+    assert.equal(utcDay("2026-10-09T23:30:00.000Z"), "2026-10-09");
+    const nodes = [drank(SAM, 1, "A"), drank(SAM, 2, "B")];
+    const entries = feedEntriesFromNodes(nodes, VIEWER);
+    assert.equal(groupRows(entries, (iso) => iso).length, 2);
+    assert.equal(groupRows(entries).length, 1);
   });
 });
 
-describe("one thing more than once (W-11)", () => {
-  test("two pours of one bottle read 'had X twice', not 'X and X'", () => {
-    const [burst, ...rest] = bursts([
-      drank(SAM, 1, "Lagavulin"),
-      drank(SAM, 20, "Lagavulin"),
+describe("a grouped check-in row opens its day view (H5-29)", () => {
+  test("the group goes to /activity for that person and day; a single one to its item", () => {
+    const [group, single] = rows([
+      drank(SAM, 1, "A"),
+      drank(SAM, 2, "B"),
+      drank(ANA, 3, "C"),
     ]);
-    assert.equal(rest.length, 0);
-    assert.equal(
-      sentenceText(burst?.sentence ?? []),
-      "Sam Lee had Lagavulin twice",
-    );
-    assert.equal(burst?.detail, null);
+    assert.equal(group?.href, "/activity?person=sam&day=2026-10-09");
+    assert.notEqual(single?.href, "");
+    assert.doesNotMatch(single?.href ?? "", /^\/activity/);
   });
 
-  test("three pours read '3 times'", () => {
-    const [burst] = bursts([
-      drank(SAM, 1, "Negroni"),
-      drank(SAM, 2, "Negroni"),
-      drank(SAM, 3, "Negroni"),
-    ]);
-    assert.equal(
-      sentenceText(burst?.sentence ?? []),
-      "Sam Lee had Negroni 3 times",
+  test("a local day key is padded for the link", () => {
+    const entries = feedEntriesFromNodes(
+      [drank(SAM, 1, "A"), drank(SAM, 2, "B")],
+      VIEWER,
     );
+    const [group] = groupRows(entries, () => "2026-3-7");
+    assert.equal(group?.href, "/activity?person=sam&day=2026-03-07");
   });
 
-  test("a burst with a repeat names each thing once", () => {
-    const [burst] = bursts([
-      drank(SAM, 1, "Lagavulin"),
-      drank(SAM, 2, "Negroni"),
-      drank(SAM, 3, "Lagavulin"),
-    ]);
-    assert.equal(sentenceText(burst?.sentence ?? []), "Sam Lee had 3 drinks");
-    assert.equal(burst?.detail, "Lagavulin ×2 and Negroni");
+  test("the day view never folds: one row per check-in, each to its item", () => {
+    const entries = feedEntriesFromNodes(
+      [drank(SAM, 1, "A"), drank(SAM, 2, "B")],
+      VIEWER,
+    );
+    const out = singleRows(entries);
+    assert.deepEqual(
+      out.map((row) => [row.title, row.who]),
+      [
+        ["A", "Sam Lee"],
+        ["B", "Sam Lee"],
+      ],
+    );
+    assert.doesNotMatch(out[0]?.href ?? "", /^\/activity/);
+  });
+
+  test("localDayWindow: the browser's midnight to the next, or null for no such day", () => {
+    const span = localDayWindow("2026-12-07");
+    assert.ok(span !== null);
+    assert.equal(
+      new Date(span.from).getTime(),
+      new Date(2026, 11, 7).getTime(),
+    );
+    assert.equal(
+      new Date(span.until).getTime(),
+      new Date(2026, 11, 8).getTime(),
+    );
+    for (const bad of ["2026-02-30", "2026-13-01", "yesterday", "2026-1-1"]) {
+      assert.equal(localDayWindow(bad), null, bad);
+    }
+  });
+});
+
+describe("dayWord (KIT 3.4 dateAgo)", () => {
+  const noon = new Date(2026, 9, 9, 12).getTime();
+  const daysBack = (n: number) => new Date(2026, 9, 9 - n, 9).toISOString();
+  test("Today, Yesterday, days ago, then the date", () => {
+    assert.equal(dayWord(daysBack(0), noon), "Today");
+    assert.equal(dayWord(daysBack(1), noon), "Yesterday");
+    assert.equal(dayWord(daysBack(4), noon), "4 days ago");
+    assert.match(dayWord(daysBack(20), noon), /Sep/);
+  });
+});
+
+describe("Home's chips and length (L47, HOM-67)", () => {
+  test("Home has All, You, Friends only and shows six rows", () => {
+    assert.deepEqual([...AUTHOR_CHIPS], ["All", "You", "Friends"]);
+    assert.equal(HOME_FEED_ROWS, 6);
   });
 });
 
@@ -355,26 +397,38 @@ describe("a chip and back (W-10)", () => {
     const older = reviewed(ANA, 400, "Pliny", 4);
     const entries = feedEntriesFromNodes([newest, older, newest], VIEWER);
     assert.equal(entries.length, 2);
-    assert.deepEqual(
-      bursts([newest, older, newest]).map((b) => b.entries.length),
-      [1, 1],
-    );
+    assert.equal(rows([newest, older, newest]).length, 2);
   });
 });
 
-describe("feed chips", () => {
-  test("Rated keeps ratings and logged glasses, Ranked lists, Added bottles", () => {
-    const all = bursts([
-      added(SAM, 1, "Barolo"),
-      reviewed(ANA, 2, "Pliny", 4.5),
-      drank(SAM, 3, "Lagavulin", { score: 4, place: "Old Mill" }),
-      ranked(ANA, 4, "Barolo", 2),
-    ]);
-    const kinds = (filter: Parameters<typeof filterBursts>[1]) =>
-      filterBursts(all, filter).map((burst) => burst.kind);
-    assert.equal(kinds("All").length, 4);
-    assert.deepEqual(kinds("Rated").sort(), ["drank", "reviewed"]);
-    assert.deepEqual(kinds("Ranked"), ["tier-listed"]);
-    assert.deepEqual(kinds("Added"), ["added"]);
+describe("/activity's chips in its URL (H5-118)", () => {
+  test("who and kind open the page narrowed; anything else is All", () => {
+    assert.deepEqual(activityChipsOf({ who: "you", kind: "had" }), {
+      author: "You",
+      chip: "Had",
+    });
+    assert.deepEqual(activityChipsOf({ who: "Friends" }), {
+      author: "Friends",
+      chip: "All",
+    });
+    assert.deepEqual(activityChipsOf({ who: "nobody", kind: ["had"] }), {
+      author: "All",
+      chip: "All",
+    });
+  });
+
+  test("the href round-trips, and is plain for All · All", () => {
+    assert.equal(activityHref("All", "All"), "/activity");
+    assert.equal(activityHref("You", "Had"), "/activity?who=you&kind=had");
+    const query = new URLSearchParams(
+      activityHref("Friends", "Ranked").split("?")[1],
+    );
+    assert.deepEqual(
+      activityChipsOf({
+        who: query.get("who") ?? undefined,
+        kind: query.get("kind") ?? undefined,
+      }),
+      { author: "Friends", chip: "Ranked" },
+    );
   });
 });

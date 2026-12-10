@@ -1,43 +1,53 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { Page } from "@/components/app/Page";
-import { HomeColumns, HomeRowsFallback } from "@/components/home/HomeLayout";
+import { ActivityLoading } from "@/components/home/FriendsFeed";
+import {
+  HomeColumns,
+  HomeRowsFallback,
+  ShortcutChips,
+} from "@/components/home/HomeLayout";
 import {
   CollectionLine,
   ContinueSectionServer,
-  FriendsRankedSection,
   FriendsSection,
-  InboxSection,
   NearbySectionServer,
   NewPersonGate,
   preloadHome,
+  ToFinishSection,
+  WhereSection,
 } from "@/components/home/sections";
 import { TodayHeader } from "@/components/home/TodayHeader";
 import { getServerUser, getViewerId } from "@/utilities/auth-server";
+import { HomeCompactBar } from "./HomeCompactBar";
+import { WhereBlockFallback } from "./WhereBlockFallback";
 
 export const metadata: Metadata = { title: "Home" };
 
+/** The id on Home's header, which the compact bar watches (FI1-11). */
+const HOME_HEAD_ID = "home-head";
+
 /**
- * `/` — Home (the Landing and Shell-Home boards; L22: there is no signed-out
- * landing). Every landing comes here: sign-in, sign-up and the installed
- * app's `start_url`.
+ * `/` — Home (the Landing board, which owns every Home frame; L22: there is
+ * no signed-out landing). Every landing comes here: sign-in, sign-up and the
+ * installed app's `start_url`.
  *
- * Top to bottom on a phone, and the left column from `md`:
+ * Top to bottom on a phone (Landing round 8 and (c)):
  *
- * 1. **The greeting, the count and the search field** (Scan, Photo).
- * 2. **The AI tray** (no header: failures first) and **Waiting on you**
- *    (matches, Needs details, n to check, friend requests, finished reads).
- * 3. **Open**: the open bottles as tiles, the furthest past its best first,
- *    and "Rate the n"; then **Drink soon**: sealed bottles whose window is
- *    ending, each with Open (Shell-Home ruling 1).
- * 4. **Nearby**, place-aware: "You're at …" within 25 m (DECISIONS 23).
+ * 1. **The greeting**, the item count under it and the Me avatar; the
+ *    **search field** with Scan and Photo.
+ * 2. **You're at** — the cellar, the place, or "Where are you?" — which
+ *    opens the where sheet (HOM-3).
+ * 3. **Favorites, Want to try, Top rated** (HOM-4).
+ * 4. **To finish**, only when something waits (HOM-5).
+ * 5. **Open**, the rail past its best first; **Near**; then **Activity**.
+ *    At a place, Near moves up above Open, right under To finish (F-182).
  *
- * The right column from `md`, after the rest on a phone: **Friends ranked**
- * and the **Friends** feed.
- *
- * A new person (no bottles yet) gets the hero empty state instead, and no
- * count that isn't theirs (CROSS-LOT 3). Each section streams in, and fails,
- * on its own (`components/home/sections`); all their reads start at once
+ * From `md` Activity takes the right column. A new person (no items yet)
+ * gets "No items yet" and the one call to action, Add an item, instead of
+ * 2–5 (Landing first-run). Each section streams in, and fails, on its own
+ * (`components/home/sections`); all their reads start at once
  * (`preloadHome`), so the gate's stats read is not a hop in front of them.
  */
 export default async function Today() {
@@ -52,40 +62,55 @@ export default async function Today() {
       <CollectionLine />
     </Suspense>
   );
+  const toFinish = (
+    <Suspense fallback={null}>
+      <ToFinishSection />
+    </Suspense>
+  );
   return (
     <Page wide className="pb-6">
-      <Suspense fallback={<TodayHeader />}>
-        <Greeting collectionLine={collectionLine} />
-      </Suspense>
+      <HomeCompactBar headId={HOME_HEAD_ID} />
+      {/* A box of its own, not `contents`: the bar observes it. */}
+      <div id={HOME_HEAD_ID}>
+        <Suspense fallback={<TodayHeader />}>
+          <Greeting collectionLine={collectionLine} />
+        </Suspense>
+      </div>
+      {/* FI1-8 / H5-96: offline-top draws the strip under the search field. */}
+      <OfflineStrip placed />
       <Suspense fallback={<HomeRowsFallback />}>
         <NewPersonGate
-          inbox={<InboxSection />}
+          toFinish={toFinish}
           full={
-            <HomeColumns
-              main={
-                <>
-                  <Suspense fallback={null}>
-                    <InboxSection />
-                  </Suspense>
-                  <Suspense fallback={<HomeRowsFallback tiles />}>
-                    <ContinueSectionServer />
-                  </Suspense>
-                  <Suspense fallback={null}>
-                    <NearbySectionServer />
-                  </Suspense>
-                </>
-              }
-              side={
-                <>
-                  <Suspense fallback={null}>
-                    <FriendsRankedSection />
-                  </Suspense>
-                  <Suspense fallback={<HomeRowsFallback />}>
+            <>
+              <Suspense fallback={<WhereBlockFallback />}>
+                <WhereSection />
+              </Suspense>
+              <ShortcutChips />
+              {toFinish}
+              <HomeColumns
+                main={
+                  <>
+                    {/* Landing `bar` (F-182): at a place, Near comes
+                        right under To finish; else after Open. */}
+                    <Suspense fallback={null}>
+                      <NearbySectionServer slot="at-place" />
+                    </Suspense>
+                    <Suspense fallback={<HomeRowsFallback tiles />}>
+                      <ContinueSectionServer />
+                    </Suspense>
+                    <Suspense fallback={null}>
+                      <NearbySectionServer slot="after-open" />
+                    </Suspense>
+                  </>
+                }
+                side={
+                  <Suspense fallback={<ActivityLoading />}>
                     <FriendsSection viewerId={viewerId} />
                   </Suspense>
-                </>
-              }
-            />
+                }
+              />
+            </>
           }
         />
       </Suspense>

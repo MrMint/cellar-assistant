@@ -9,6 +9,7 @@ import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import {
   AddItemReviewMutation,
+  DeleteItemReviewMutation,
   SetFavoriteMutation,
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
@@ -42,7 +43,8 @@ export const CellarListMyReviewQuery = graphql(
 
 /** What a key write changed on one item, shown before the server says so. */
 type Override = {
-  value: boolean | number;
+  /** A rating's null is "not rated": the Undo of a first rating (H5-147). */
+  value: boolean | number | null;
   /** Which write set it: a later write's answer never settles an earlier. */
   token: number;
   /** The write landed: the next page read from the server replaces it. */
@@ -59,14 +61,14 @@ type Field = "favorite" | "rating";
  */
 export const ListOverlayContext = createContext<Pick<
   ListOverlay,
-  "set" | "settle"
+  "set" | "settle" | "drop"
 > | null>(null);
 
 export type ListOverlay = {
   /** The page's bottles, with every key write in flight or landed drawn. */
   bottles: readonly ListBottle[];
   /** Draw `value` for the item at once; returns the write's token. */
-  set: (itemId: string, field: Field, value: boolean | number) => number;
+  set: (itemId: string, field: Field, value: boolean | number | null) => number;
   /** The write landed: keep drawing it until the page reads again. */
   settle: (itemId: string, field: Field, token: number) => void;
   /** The write failed: draw what the page says again. */
@@ -101,7 +103,7 @@ export function useListOverlay(given: readonly ListBottle[]): ListOverlay {
   const tokens = useRef(0);
 
   const set = useCallback(
-    (itemId: string, field: Field, value: boolean | number) => {
+    (itemId: string, field: Field, value: boolean | number | null) => {
       tokens.current += 1;
       const token = tokens.current;
       setOverrides((current) =>
@@ -151,7 +153,9 @@ export function useListOverlay(given: readonly ListBottle[]): ListOverlay {
         ...(typeof favorite?.value === "boolean"
           ? { favorite: favorite.value }
           : {}),
-        ...(typeof rating?.value === "number" ? { rating: rating.value } : {}),
+        ...(rating !== undefined && typeof rating.value !== "boolean"
+          ? { rating: rating.value }
+          : {}),
       };
     });
   }, [given, overrides]);
@@ -176,6 +180,8 @@ export function useBottleKeyWrites(
 ): {
   favourite: (bottle: ListBottle) => void;
   rate: (bottle: ListBottle, score: number) => void;
+  /** The selected bottle's own review has been read: `rate` will write. */
+  ready: boolean;
 } {
   const refresh = useBackgroundRefresh();
   const [mine] = useQuery({
@@ -196,6 +202,9 @@ export function useBottleKeyWrites(
    * second key press waits on it and updates, rather than adding twice).
    */
   const added = useRef(new Map<string, Promise<string | null>>());
+  /** Reviews an Undo deleted: a stale read of one is no review at all. */
+  const gone = useRef(new Set<string>());
+  const [, deleteReview] = useMutation(DeleteItemReviewMutation);
 
   const favourite = useCallback(
     (bottle: ListBottle) => {
@@ -232,33 +241,89 @@ export function useBottleKeyWrites(
     [setFavorite, set, settle, drop, refresh],
   );
 
+  /**
+   * Undo a rating: the score it had back on the same review, or, for a
+   * first rating, the review deleted (the tile shows "not rated" again).
+   */
+  const undoRating = useCallback(
+    async (bottle: ListBottle, reviewId: string, before: number | null) => {
+      const token = set(bottle.itemId, "rating", before);
+      let result: { ok: true } | { ok: false; error: { message: string } };
+      if (before === null) {
+        result = unwrapResult(
+          (
+            await deleteReview({
+              itemId: bottle.itemId,
+              type: bottle.type,
+              reviewId,
+            })
+          ).data?.deleteItemReview,
+          "DeletedItemReview",
+        );
+        if (result.ok) {
+          added.current.delete(bottle.itemId);
+          gone.current.add(reviewId);
+        }
+      } else {
+        result = unwrapResult(
+          (
+            await updateReview({
+              itemId: bottle.itemId,
+              type: bottle.type,
+              reviewId,
+              input: { score: before },
+            })
+          ).data?.updateItemReview,
+          "ItemReview",
+        );
+      }
+      if (!result.ok) {
+        drop(bottle.itemId, "rating", token);
+        notify("Couldn't undo that", {
+          tone: "error",
+          description: result.error.message,
+        });
+        return;
+      }
+      settle(bottle.itemId, "rating", token);
+      notify("Change undone");
+      refresh();
+    },
+    [set, settle, drop, deleteReview, updateReview, refresh],
+  );
+
   const rate = useCallback(
     (bottle: ListBottle, score: number) => {
       const item = unwrapResult(mine.data?.item, "QueryItemSuccess");
       if (!item.ok || item.data.data.id !== bottle.itemId) return;
       feedback("tick");
+      // What the tile drew before this press: the Undo puts it back.
+      const before = bottle.rating;
       const token = set(bottle.itemId, "rating", score);
-      const read = item.data.data.myReview?.id ?? null;
+      const readId = item.data.data.myReview?.id ?? null;
+      const read = readId !== null && gone.current.has(readId) ? null : readId;
       void (async () => {
         const known = (await added.current.get(bottle.itemId)) ?? read;
         let refusal: string | null = null;
+        let reviewId: string | null = known;
         if (known === null) {
-          const reviewId = crypto.randomUUID();
+          const minted = crypto.randomUUID();
           const adding = addReview({
             itemId: bottle.itemId,
             type: bottle.type,
-            input: { reviewId, score },
+            input: { reviewId: minted, score },
           }).then((response) => {
             const result = unwrapResult(
               response.data?.addItemReview,
               "ItemReview",
             );
-            if (result.ok) return reviewId;
+            if (result.ok) return minted;
             refusal = result.error.message;
             return null;
           });
           added.current.set(bottle.itemId, adding);
-          if ((await adding) === null) added.current.delete(bottle.itemId);
+          reviewId = await adding;
+          if (reviewId === null) added.current.delete(bottle.itemId);
         } else {
           const result = unwrapResult(
             (
@@ -282,14 +347,32 @@ export function useBottleKeyWrites(
           return;
         }
         settle(bottle.itemId, "rating", token);
+        const written = reviewId;
         notify(`Rated ${formatKitScore(score)} · ${bottle.name}`, {
           tone: "success",
+          // H5-147: the tile's rating takes back like every other write.
+          undo:
+            written === null
+              ? undefined
+              : () => void undoRating(bottle, written, before),
         });
         refresh();
       })();
     },
-    [mine.data, set, settle, drop, addReview, updateReview, refresh],
+    [
+      mine.data,
+      set,
+      settle,
+      drop,
+      addReview,
+      updateReview,
+      refresh,
+      undoRating,
+    ],
   );
 
-  return { favourite, rate };
+  const read = unwrapResult(mine.data?.item, "QueryItemSuccess");
+  const ready =
+    selected !== undefined && read.ok && read.data.data.id === selected.itemId;
+  return { favourite, rate, ready };
 }

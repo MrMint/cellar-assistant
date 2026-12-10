@@ -324,13 +324,16 @@ export const insertAt = (
  * - exactly one id changed band → that one (a band change);
  * - none changed band → in the one band whose order changed, the id whose
  *   removal makes before and after equal (a single drag within a band; on a
- *   swap of neighbours either qualifies, and the one that travelled further
- *   — then the one that moved up — is taken);
+ *   swap of neighbours either qualifies: `moved`, the id the caller says it
+ *   moved, when it is one of them (H5-49: Move down swaps the picked row with
+ *   the one below, and only the caller knows which of the two it picked);
+ *   else the one that travelled further, then the one that moved up);
  * - anything else (several ids, several bands) → `null`.
  */
 export const movedEntry = (
   before: BandOrders,
   after: BandOrders,
+  moved?: string,
 ): { id: string; fromBand: number; toBand: number } | null => {
   const bandOf = (orders: BandOrders) => {
     const map = new Map<string, number>();
@@ -364,6 +367,9 @@ export const movedEntry = (
     ),
   );
   if (candidates.length === 0) return null;
+  if (moved !== undefined && candidates.includes(moved)) {
+    return { id: moved, fromBand: Number(band), toBand: Number(band) };
+  }
   const travel = (id: string) => b.indexOf(id) - a.indexOf(id);
   const [best] = [...candidates].sort(
     (x, y) =>

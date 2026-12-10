@@ -48,10 +48,18 @@ describe("isPrivateEndpoint", () => {
 });
 
 describe("freeModelProviders", () => {
-  it("frees ollama always, and openai-compatible at its default localhost endpoint", () => {
+  it("frees ollama and fixture always, and openai-compatible at its default localhost endpoint", () => {
     const free = freeModelProviders({});
-    expect([...free.chat].sort()).toEqual(["ollama", "openai-compatible"]);
-    expect([...free.embedding].sort()).toEqual(["ollama", "openai-compatible"]);
+    expect([...free.chat].sort()).toEqual([
+      "fixture",
+      "ollama",
+      "openai-compatible",
+    ]);
+    expect([...free.embedding].sort()).toEqual([
+      "fixture",
+      "ollama",
+      "openai-compatible",
+    ]);
   });
 
   it("charges openai-compatible pointed at a hosted API", () => {

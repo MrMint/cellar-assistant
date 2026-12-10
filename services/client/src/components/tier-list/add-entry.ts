@@ -28,21 +28,6 @@ export const ADD_ENTRY_SECTIONS: readonly AddEntrySection[] = [
   "FRIENDS_RANKED",
 ];
 
-/**
- * F-180: what "Cafés only" keeps — the map's coffee kinds
- * (`map/core/map-places.ts`), as `places.categories` values.
- */
-export const CAFE_CATEGORIES: readonly string[] = [
-  "coffee_shop",
-  "cafe",
-  "coffee_roastery",
-  "coffee_roaster",
-  "tea_house",
-  "bubble_tea",
-  "bakery",
-  "espresso_bar",
-];
-
 /** A row with no score, or a score below the bands, lands in Unrated. */
 export const isUnratedPick = (candidate: AddEntryCandidate): boolean =>
   bandForScore(candidate.myScore) === 0;
@@ -72,7 +57,22 @@ export type AddEntryCandidate = {
   myScore: number | null;
   /** X16: why a suggestion is offered, in words. Absent on a search row. */
   reason?: string;
+  /**
+   * H5-50/H5-166: the entry's first photo (an item's image, a place's
+   * photo), drawn over the kind's glyph; null when it has none.
+   */
+  photoUrl?: string | null;
 };
+
+/** `images(first: 1)` / `photos(first: 1)` as the pickers read them. */
+export type FirstPhotoField =
+  | { edges: readonly { node: { file: { url: string | null } | null } }[] }
+  | null
+  | undefined;
+
+/** The picker reads' first photo URL, or null. */
+export const firstPhotoOf = (photos: FirstPhotoField): string | null =>
+  photos?.edges[0]?.node.file?.url ?? null;
 
 /** A candidate's identity on the list: its board href. */
 export const candidateKey = candidateHref;
@@ -111,6 +111,8 @@ export type SuggestionFacts = {
   friendName?: string | null;
   friendBand?: number | null;
   friendCount?: number | null;
+  /** Your own score, for a tasted row with no logs: "Rated 4.5". */
+  myScore?: number | null;
 };
 
 /**
@@ -135,7 +137,10 @@ export function suggestionReason(
       if (entityType === "place") {
         return logs > 0 ? `Drank here ${times(logs)}` : "You've been";
       }
-      return logs > 0 ? `Logged ${times(logs)}` : "Rated";
+      if (logs > 0) return `Logged ${times(logs)}`;
+      return facts.myScore === null || facts.myScore === undefined
+        ? "Rated"
+        : `Rated ${facts.myScore.toFixed(1)}`;
     }
     case "FRIENDS_RANKED": {
       const who = facts.friendName?.trim() || "A friend";
@@ -163,9 +168,16 @@ export type SuggestionNode = {
         id: string;
         name: string;
         displayName: string | null;
+        photos?: FirstPhotoField;
       })
     | null;
-  item: (EntryItemFields & { id: string; name: string }) | null;
+  item:
+    | (EntryItemFields & {
+        id: string;
+        name: string;
+        images?: FirstPhotoField;
+      })
+    | null;
 };
 
 const isSection = (value: string): value is AddEntrySection =>
@@ -191,6 +203,7 @@ export function suggestionSections(
       friendName: node.friend?.displayName ?? null,
       friendBand: node.friendBand,
       friendCount: node.friendCount,
+      myScore: node.myScore,
     };
     let row: AddEntryCandidate | null = null;
     if (entityType === "place" && node.place !== null) {
@@ -200,6 +213,7 @@ export function suggestionSections(
         name: node.place.displayName ?? node.place.name,
         subtitle: placeEntrySubtitle(node.place),
         myScore: node.myScore,
+        photoUrl: firstPhotoOf(node.place.photos),
       };
     } else if (
       entityType !== "place" &&
@@ -212,6 +226,7 @@ export function suggestionSections(
         name: displayItemName(node.item.name),
         subtitle: itemEntrySubtitle(node.item),
         myScore: node.myScore,
+        photoUrl: firstPhotoOf(node.item.images),
       };
     }
     if (row === null) continue;

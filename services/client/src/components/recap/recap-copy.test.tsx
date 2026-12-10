@@ -11,6 +11,7 @@ import { RecapShareCard } from "./RecapShareCard";
 import { RecapStamp } from "./RecapStamp";
 import {
   currentRecapPeriod,
+  lastCompleteRecapMonth,
   type RecapCardView,
   recapCardCopy,
   recapEndStats,
@@ -84,6 +85,27 @@ describe("stamps", () => {
     );
     assert.match(html, /aria-label="Stamp: 3\+ recipes made"/);
   });
+
+  // HOM-35 / WALK-30: gold is only the owner's verdict, never a stamp ring.
+  test("draws no gold ring, large or small", () => {
+    for (const size of ["lg", "sm"] as const) {
+      const html = renderToStaticMarkup(
+        <RecapStamp stamp={{ kind: "TYPES", tier: 3, count: 4 }} size={size} />,
+      );
+      assert.doesNotMatch(html, /gold/, size);
+    }
+  });
+
+  // W-19: "kinds of drink" and "recipes made" ran together; a small stamp's
+  // noun wraps inside its own column instead of truncating into the next.
+  test("a small stamp's noun wraps within its column", () => {
+    const html = renderToStaticMarkup(
+      <RecapStamp stamp={{ kind: "TYPES", tier: 3, count: 4 }} size="sm" />,
+    );
+    assert.doesNotMatch(html, /truncate/);
+    assert.match(html, /line-clamp-2/);
+    assert.match(html, /break-words/);
+  });
 });
 
 describe("periods", () => {
@@ -102,6 +124,20 @@ describe("periods", () => {
       "Your 2026",
     );
     assert.equal(currentRecapPeriod(now), "2026-11");
+  });
+
+  // HOM-36: on 6 December Me names November, not a six-day December.
+  test("the last complete month is the one before this", () => {
+    assert.deepEqual(lastCompleteRecapMonth(new Date(2026, 11, 6)), {
+      kind: "month",
+      year: 2026,
+      month: 11,
+    });
+    assert.deepEqual(lastCompleteRecapMonth(new Date(2027, 0, 3)), {
+      kind: "month",
+      year: 2026,
+      month: 12,
+    });
   });
 });
 

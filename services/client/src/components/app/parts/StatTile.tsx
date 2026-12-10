@@ -50,3 +50,52 @@ export function StatGrid({
     </div>
   );
 }
+
+/**
+ * Shell-Home Me's one stat strip ("225 items · 300 check-ins · 49 places ·
+ * 5 lists"): a single card, its cells side by side with a hairline between.
+ * Wrap a cell in an `app/Link` when it opens what it counts.
+ */
+export function StatStrip({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-slot="stat-strip"
+      className={cn(
+        "flex items-stretch overflow-hidden rounded-md border border-edge bg-card py-3 [&>*+*]:border-l [&>*+*]:border-edge",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** One cell of a `StatStrip`: the number over its noun, centred. */
+export function StatCell({
+  value,
+  label,
+  className,
+}: {
+  value: ReactNode;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="stat-cell"
+      className={cn(
+        "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 [a:active>&]:bg-raised",
+        className,
+      )}
+    >
+      <span className="t-head tabular text-ink">{value}</span>
+      <span className="t-cap truncate text-ink-2">{label}</span>
+    </div>
+  );
+}

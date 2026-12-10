@@ -1,18 +1,28 @@
 "use client";
 
 import Image from "next/image";
-import { type MouseEvent, useCallback, useContext } from "react";
+import {
+  createContext,
+  type MouseEvent,
+  useCallback,
+  useContext,
+  useState,
+} from "react";
+import { ChevronRight } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
 import { CellarTile } from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
-import { PublicRating, Stars } from "@/components/app/parts/Stars";
+import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
+import { RatingInput } from "@/components/app/RatingInput";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { itemTypeTokens } from "@/components/app/TypeChip";
+import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type ListBottle, noteDateLabel, openBadge } from "./model";
-import { ListOverlayContext } from "./rate";
+import { ListOverlayContext, useBottleKeyWrites } from "./rate";
 import { useFavorite } from "./useFavorite";
 
 export type TileSelect = "pointer" | "keyboard" | null;
@@ -28,6 +38,8 @@ export type ListItemProps = {
   onOpen?: (key: string) => void;
   /** How it was selected, for the ring's colour; null when not selected. */
   selected?: TileSelect;
+  /** The photo badge in place of the open one ("New" on the rail). */
+  badge?: string;
   /**
    * Carries the tile's element id (jumps and keyboard moves scroll to it).
    * False where the same bottle may show twice, as on shelves.
@@ -68,10 +80,37 @@ export function BottlePlate({ bottle }: { bottle: ListBottle }) {
 }
 
 /**
- * A tile of the cellar list (combined-01): F2b's `CellarTile` with the
- * name as the page link, the heart, the open badge, ×N for identical
- * bottles, and the wide note tile when the owner wrote a note (combined-05).
- * Hold 400 ms to peek; on desktop a click selects it and opens the pane.
+ * MC-pager: what a tile's link carries so the item page can step through
+ * the shelf in its order (`?from=<cellarId>&sort=<arrangement>`). Identity
+ * outside a `CellarList`.
+ */
+export const ShelfHrefContext = createContext<(href: string) => string>(
+  (href) => href,
+);
+
+/**
+ * F-126 (FR-10, Q-23): set on a friend's shelf. Its tiles and rows show the
+ * owner's rating (`ownerRating`) in the read-only `other` tone, named for
+ * the owner; a tap on it never opens the rate sheet, so it never writes the
+ * viewer's rating (the viewer rates from the item page). Null on a shelf
+ * you can edit.
+ */
+export const ShelfVisitorContext = createContext<{
+  ownerName: string | null;
+} | null>(null);
+
+/** "Sam's rating 4.5 stars", or "Owner's rating …" without a name. */
+const ownerRatingLabel = (ownerName: string | null, score: number): string =>
+  `${ownerName ?? "Owner"}'s rating ${formatKitScore(score)} stars`;
+
+/**
+ * A tile of the cellar list (Cellars-Shelves `shelf`; CEL-23): the kit's
+ * `CellarTile` with the name as the page link over the whole tile
+ * (A11Y-15), "year · style" then the maker, the open badge, ×N for
+ * identical bottles, the wide note tile when the owner wrote a note, and
+ * the verdict foot: your stars open the rating sheet (H5-27, WALK-15), the
+ * heart toggles the favourite. Hold 400 ms to peek; on desktop a click
+ * selects it and opens the pane.
  */
 export function ListTile({
   bottle,
@@ -79,9 +118,14 @@ export function ListTile({
   onOpen,
   selected,
   anchor = true,
+  badge,
 }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const overlay = useContext(ListOverlayContext);
+  const shelfHref = useContext(ShelfHrefContext);
+  const visitor = useContext(ShelfVisitorContext);
+  const [rating, setRating] = useState(false);
+  const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
   const itemId = bottle.itemId;
   const recordFavourite = useCallback(
     (favorited: boolean) => {
@@ -115,14 +159,14 @@ export function ListTile({
         "touch-none-select relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && "col-span-2",
         selectionClass(selected),
-        // Desktop hover (KIT § 3): the edge brightens to dash, the photo 1.03.
-        "[@media(hover:hover)]:[&_article]:hover:border-dash [&_img]:transition-transform [&_img]:duration-(--ca-dur-short) [@media(hover:hover)]:[&:hover_img]:scale-103",
+        // Desktop hover (KIT § 3): the photo 1.03.
+        "[&_img]:transition-transform [&_img]:duration-(--ca-dur-short) [@media(hover:hover)]:[&:hover_img]:scale-103",
       )}
     >
       <CellarTile
         name={
           <Link
-            href={bottle.href}
+            href={shelfHref(bottle.href)}
             overlay
             onClick={paneClick(onOpen, bottle.key)}
             className="outline-none"
@@ -131,13 +175,37 @@ export function ListTile({
           </Link>
         }
         maker={bottle.maker}
+        year={bottle.year}
         style={bottle.style}
         glyph={glyph}
         photoUrl={bottle.photoUrl}
         photoPlaceholder={bottle.photoPlaceholder}
-        plate={<BottlePlate bottle={bottle} />}
-        rating={bottle.rating}
-        badge={openBadge(bottle)}
+        badge={badge ?? openBadge(bottle)}
+        verdict={
+          visitor !== null ? (
+            shown === null ? undefined : (
+              <span
+                role="img"
+                aria-label={ownerRatingLabel(visitor.ownerName, shown)}
+                data-slot="cellar-tile-owner-rating"
+                className="flex min-w-0 items-center gap-1.5"
+              >
+                <Stars value={shown} tone="other" size="sm" />
+                <span className="t-head tabular">{formatKitScore(shown)}</span>
+              </span>
+            )
+          ) : overlay === null || bottle.rating === null ? undefined : (
+            <RateButton
+              bottle={bottle}
+              onRate={() => {
+                feedback("press");
+                setRating(true);
+              }}
+            />
+          )
+        }
+        rating={shown}
+        ratingTone={visitor === null ? "owner" : "other"}
         heart={
           <Heart
             on={favourite.on}
@@ -157,25 +225,121 @@ export function ListTile({
       {bottle.count > 1 && (
         <span
           data-slot="cellar-list-count"
-          className="t-micro tabular pointer-events-none absolute top-2 left-2 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass"
+          className="t-micro tabular pointer-events-none absolute top-2 right-2 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass"
         >
           ×{bottle.count}
         </span>
+      )}
+      {overlay !== null && visitor === null && rating && (
+        <RateSheet bottle={bottle} open={rating} onOpenChange={setRating} />
       )}
     </div>
   );
 }
 
 /**
- * A row of the rows view (combined-21, desktop-08): a 64 thumb, the name,
- * maker · style, and the owner's stars (or the public rating when unrated)
- * at the right of the name. No heart: rows are for scanning.
+ * The foot's stars and score as a button (H5-27): a tap opens the rating
+ * sheet. Only a rated tile has one; an unrated foot holds just the heart
+ * (CEL-43), and rating it is the item page's.
+ */
+function RateButton({
+  bottle,
+  onRate,
+}: {
+  bottle: ListBottle;
+  onRate: () => void;
+}) {
+  const score = formatKitScore(bottle.rating ?? 0);
+  return (
+    <button
+      type="button"
+      data-slot="cellar-tile-rate"
+      aria-label={`Your rating ${score}, change it`}
+      onClick={onRate}
+      className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+    >
+      <Stars value={bottle.rating} size="sm" />
+      <span className="t-head tabular">{score}</span>
+    </button>
+  );
+}
+
+/**
+ * The rating sheet (H5-27, WALK-15): five stars, one tap rates and closes.
+ * It writes through the list's key writes, so the tile shows the new stars
+ * at once and goes back if the write is refused. The stars wait until your
+ * own review has been read, so a rating updates it rather than adding one.
+ */
+function RateSheet({
+  bottle,
+  open,
+  onOpenChange,
+}: {
+  bottle: ListBottle;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Rate ${bottle.name}`}
+    >
+      {open && (
+        <RateChoices bottle={bottle} onDone={() => onOpenChange(false)} />
+      )}
+    </ResponsiveDialog>
+  );
+}
+
+function RateChoices({
+  bottle,
+  onDone,
+}: {
+  bottle: ListBottle;
+  onDone: () => void;
+}) {
+  const overlay = useContext(ListOverlayContext);
+  const writes = useBottleKeyWrites(
+    bottle,
+    overlay ?? { set: () => 0, settle: () => {}, drop: () => {} },
+  );
+  // F-128 (FR-9): the one rating scale, half stars 0.5 to 5, showing the
+  // true current value (never rounded), as the item page's Check in sheet.
+  return (
+    <div
+      aria-busy={!writes.ready}
+      data-slot="cellar-rate-choices"
+      className="flex justify-center py-4"
+    >
+      <RatingInput
+        value={bottle.rating}
+        label="Your rating"
+        disabled={!writes.ready}
+        onChange={(score) => {
+          writes.rate(bottle, score);
+          onDone();
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * A row of the rows view (Cellar-flow `list`; CEL-34, RA-17): a 64 thumb,
+ * the name on one line, and one meta line led by your rating ("4.5 ★"),
+ * then the open badge, year, style and maker; a chevron at the end. Unrated
+ * says nothing. No heart: rows are for scanning.
  */
 export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
-  const Glyph = itemTypeTokens[bottle.type].glyph;
-  const badge = openBadge(bottle);
-  const line = [badge, bottle.maker, bottle.style].filter(Boolean).join(" · ");
+  const shelfHref = useContext(ShelfHrefContext);
+  const visitor = useContext(ShelfVisitorContext);
+  // F-126: a friend's shelf leads with the owner's rating, in ink-2.
+  const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
+  const line = [openBadge(bottle), bottle.year, bottle.style, bottle.maker]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div
       id={tileId(bottle.key)}
@@ -185,7 +349,7 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
       data-selected={selected ?? undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
-        "touch-none-select relative flex min-h-[76px] scroll-mt-40 items-center gap-3 px-3 py-1.5 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
+        "touch-none-select relative flex min-h-[76px] scroll-mt-40 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
         selectionClass(selected),
       )}
     >
@@ -209,31 +373,43 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-start justify-between gap-2">
-          <Link
-            href={bottle.href}
-            overlay
-            onClick={paneClick(onOpen, bottle.key)}
-            className="t-head line-clamp-2 min-w-0 break-words text-ink outline-none"
-          >
-            {bottle.name}
-          </Link>
-          {bottle.rating !== null ? (
-            <Stars value={bottle.rating} size="sm" className="shrink-0" />
-          ) : bottle.publicScore !== null ? (
-            <PublicRating
-              value={bottle.publicScore}
-              count={bottle.publicCount}
-            />
-          ) : null}
-        </div>
-        {line !== "" && (
-          <span className="flex min-w-0 items-center gap-1.5 text-ink-2">
-            <Glyph aria-hidden className="size-3.5 shrink-0 text-glyph" />
-            <span className="t-cap truncate">{line}</span>
-          </span>
-        )}
+        <Link
+          href={shelfHref(bottle.href)}
+          overlay
+          onClick={paneClick(onOpen, bottle.key)}
+          className="t-head truncate text-ink outline-none"
+        >
+          {bottle.name}
+        </Link>
+        <span className="t-cap flex min-w-0 items-center gap-1 text-ink-2">
+          {shown !== null && (
+            <span
+              data-slot="cellar-row-rating"
+              className="inline-flex shrink-0 items-center gap-0.5 text-ink"
+            >
+              <span className="tabular">{formatKitScore(shown)}</span>
+              <StarGlyph
+                fraction={1}
+                fillClass={visitor === null ? "text-gold" : "text-ink-2"}
+                className="size-3.5"
+              />
+              <span className="sr-only">
+                {visitor === null
+                  ? "your rating"
+                  : `${visitor.ownerName ?? "Owner"}'s rating`}
+              </span>
+              {line !== "" && (
+                <span aria-hidden className="text-ink-2">
+                  {" "}
+                  ·
+                </span>
+              )}
+            </span>
+          )}
+          <span className="truncate">{line}</span>
+        </span>
       </div>
+      <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
     </div>
   );
 }

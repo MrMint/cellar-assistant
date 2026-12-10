@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/api/auth-client";
 import { completeSignOut } from "@/lib/auth/sign-out";
@@ -12,8 +13,8 @@ import { purgeUserCaches } from "@/lib/pwa/purge-caches";
 import { cn } from "@/lib/utils";
 
 /**
- * Sign out, as the last row of Settings (Shell-Me ruling 2; it was the last
- * row of the `/me` hub, and before D1 the old side bar's avatar menu).
+ * Sign out, an outlined button at the foot of the Me hub (Shell-Home Me,
+ * scrolled; HOM-38, A42). No confirm (RA-20): signing out loses nothing.
  *
  * Sign out of **better-auth**, which is the system `/sign-in` signs viewers
  * into. It has to be a browser `fetch` rather than a server action, for the
@@ -72,21 +73,18 @@ export function SignOutButton({ className }: { className?: string }) {
   };
 
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
       disabled={pending}
+      aria-busy={pending || undefined}
       onPointerDown={() => feedback("press", { phase: "down" })}
       onPointerUp={() => feedback("press", { phase: "up" })}
       onClick={() => void handleSignOut()}
-      className={cn(
-        // Plain ink, last in Settings (Shell-Me): destructive red is kept for
-        // confirms (KIT § 4), and signing out loses nothing.
-        "t-body flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left text-ink outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-raised disabled:opacity-40",
-        className,
-      )}
+      className={cn("w-full", className)}
     >
-      <span className="flex-1">Sign out</span>
+      Sign out
       {pending && <Spinner aria-hidden className="text-ink-3" />}
-    </button>
+    </Button>
   );
 }

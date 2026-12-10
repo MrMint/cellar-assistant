@@ -92,6 +92,26 @@ describe("the tab a pushed page was opened from", () => {
     );
   });
 
+  test("a maker's page lights Cellars, even pushed from search (FI2-22)", async () => {
+    const { originTab } = await import("./nav-history");
+    // Cellars-Shelves `brand`: search → Ridge Vineyards lights Cellars.
+    assert.equal(
+      originTab("/makers/b1", ["/", "/search?in=brands&q=Ridge"], {
+        "/search?in=brands&q=Ridge": "home",
+      }),
+      "cellars",
+    );
+    assert.equal(originTab("/makers", ["/"], {}), "cellars");
+    // A page pushed from the maker keeps Cellars.
+    assert.equal(
+      originTab("/wines/w1", ["/search", "/makers/b1"], {
+        "/search": "home",
+        "/makers/b1": "cellars",
+      }),
+      "cellars",
+    );
+  });
+
   test("a cold open lights the route's own tab; Back keeps the record", async () => {
     const { originTab } = await import("./nav-history");
     assert.equal(originTab("/cellars/c1/items", [], {}), "cellars");
@@ -124,11 +144,12 @@ describe("the tab a pushed page was opened from", () => {
       JSON.stringify({ "/wines/1": "search", "/": 7 }),
     );
     // A retired key ("search") falls back to the route, and recording the
-    // next page writes back only real tabs.
-    assert.equal(litTabFor("/wines/1"), undefined);
+    // next page writes back only real tabs (an item's page is Cellars',
+    // FI2-27).
+    assert.equal(litTabFor("/wines/1"), "cellars");
     recordNavigation("/wines/2");
     const stored = JSON.parse(sessionStorage.getItem("ca:nav-origins") ?? "{}");
-    assert.deepEqual(stored, {});
+    assert.deepEqual(stored, { "/wines/2": "cellars" });
     sessionStorage.clear();
   });
 });
@@ -148,6 +169,46 @@ describe("a cold load", () => {
     assert.equal(isColdLoad("/me", ["/tier-lists", "/me"], "/me"), false);
     assert.equal(isColdLoad("/to-finish", ["/tier-lists"], null), false);
     assert.equal(isColdLoad("/to-finish", ["/tier-lists"], "/"), false);
+    // Loaded from the stack's top: a full-document push, not a cold load.
+    assert.equal(
+      isColdLoad("/nope", ["/", "/cellars"], "/nope", "/cellars"),
+      false,
+    );
+    // From anywhere else (another page, another site) it is still cold.
+    assert.equal(isColdLoad("/nope", ["/", "/cellars"], "/nope", "/"), true);
+  });
+
+  test("CEL-50: a dead link opened from Cellars, which Next loads as a new document, keeps Cellars lit", async () => {
+    const {
+      litTabFor,
+      readNavStack,
+      recordNavigation,
+      setDocumentRecordedForTests,
+    } = await import("./nav-history");
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/", "/cellars"]));
+    sessionStorage.setItem(
+      "ca:nav-origins",
+      JSON.stringify({ "/": "home", "/cellars": "cellars" }),
+    );
+    const referrer = Object.getOwnPropertyDescriptor(document, "referrer");
+    Object.defineProperty(document, "referrer", {
+      configurable: true,
+      get: () => `${window.location.origin}/cellars`,
+    });
+    try {
+      setDocumentRecordedForTests(false);
+      land("/nope-nothing");
+      assert.equal(litTabFor("/nope-nothing"), "cellars");
+      recordNavigation("/nope-nothing");
+      assert.deepEqual(readNavStack(), ["/", "/cellars", "/nope-nothing"]);
+      assert.equal(litTabFor("/nope-nothing"), "cellars");
+    } finally {
+      if (referrer) Object.defineProperty(document, "referrer", referrer);
+      else Reflect.deleteProperty(document, "referrer");
+      sessionStorage.clear();
+      land("/");
+    }
   });
 
   test("/tier-lists, then type /to-finish: Home is lit and the stack starts over", async () => {
@@ -213,5 +274,45 @@ describe("a cold load", () => {
     assert.deepEqual(readNavStack(), ["/tier-lists", "/me"]);
     sessionStorage.clear();
     land("/");
+  });
+});
+
+describe("a list's map lights Lists (H5-93)", () => {
+  test("/map?list= is the list's page; the bare /map is Map's root", async () => {
+    const { listMapTab } = await import("./nav-history");
+    assert.equal(listMapTab("/map", "?list=l1"), "lists");
+    assert.equal(listMapTab("/map", ""), undefined);
+    assert.equal(listMapTab("/map", "?list="), undefined);
+    assert.equal(listMapTab("/places/p1", "?list=l1"), undefined);
+  });
+
+  test("the bar reads it: opened from Home, a list's map still lights Lists", async () => {
+    const { useLitTab, setDocumentRecordedForTests } = await import(
+      "./nav-history"
+    );
+    sessionStorage.clear();
+    sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/"]));
+    setDocumentRecordedForTests(true);
+    window.history.replaceState(null, "", "/map?list=l1");
+    let lit: string | undefined;
+    const Probe = () => {
+      lit = useLitTab("/map");
+      return null;
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(React.createElement(Probe)));
+    assert.equal(lit, "lists");
+
+    await act(async () => {
+      window.history.replaceState(null, "", "/map");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    assert.equal(lit, "map");
+    await act(async () => root.unmount());
+    container.remove();
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
   });
 });

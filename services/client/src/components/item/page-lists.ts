@@ -21,6 +21,8 @@ import {
   brandFromNode,
   type CellarSource,
   cellarFromNode,
+  type ItemCellar,
+  type ItemCellarUser,
   userFromProfile,
 } from "./adapter";
 import {
@@ -32,7 +34,6 @@ import {
   ItemPageRelationsFragment,
 } from "./fragments";
 import type { ItemBrand } from "./ItemBrands";
-import type { ItemCellar, ItemCellarUser } from "./ItemCellars";
 
 export type PageQuery = typeof apiServerQuery;
 // `null` in place of a `PageQuery` below: first pages only (100 of each),

@@ -131,6 +131,33 @@ describe("CellarForm (lot-cellars-shelves-03)", () => {
     assert.match(html, /<button[^>]*type="submit"[^>]*>Make cellar<\/button>/);
   });
 
+  test("CEL-13: Make cellar is aria-disabled until named, and says why", () => {
+    const html = render(
+      <CellarForm friends={[]} onSubmitted={() => {}} onCancel={() => {}} />,
+    );
+    const primary = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
+    assert.match(primary, /aria-disabled="true"/);
+    assert.doesNotMatch(primary, /\sdisabled=""/, "still focusable");
+    const why = primary.match(/aria-describedby="([^"]+)"/)?.[1];
+    assert.ok(why);
+    assert.match(html, new RegExp(`id="${why}"[^>]*>Add a name first<`));
+  });
+
+  test("CEL-14: Co-owners is a chevron row reading who is chosen", () => {
+    const html = render(
+      <CellarForm
+        friends={[{ id: "u2", displayName: "Bo", avatarUrl: "" }]}
+        defaults={{ name: "Home", privacy: "FRIENDS", co_owners: ["u2"] }}
+        onSubmitted={() => {}}
+      />,
+    );
+    assert.match(
+      html,
+      /data-slot="co-owner-row"[^>]*aria-label="Co-owners: Bo"/,
+    );
+    assert.doesNotMatch(html, /role="combobox"/);
+  });
+
   test("'Save' when editing, with the stored privacy's line", () => {
     const html = render(
       <CellarForm
@@ -141,6 +168,7 @@ describe("CellarForm (lot-cellars-shelves-03)", () => {
       />,
     );
     assert.match(html, /<button[^>]*type="submit"[^>]*>Save<\/button>/);
+    assert.doesNotMatch(html, /Add a name first/);
     assert.match(html, /value="Basement"/);
     assert.match(html, /Only you and co-owners/);
     assert.doesNotMatch(html, />Cancel</);
@@ -149,9 +177,36 @@ describe("CellarForm (lot-cellars-shelves-03)", () => {
 
 describe("Delete cellar: refused while it holds bottles", async () => {
   const { deleteRefusal } = await import("../cellar-api/DeleteCellarButton");
-  test("the refusal's words; none for an empty cellar", () => {
-    assert.equal(deleteRefusal(240), "Holds 240 bottles. Empty it first.");
-    assert.equal(deleteRefusal(1), "Holds 1 bottle. Empty it first.");
+  test("CEL-19: the refusal's words, in items; none for an empty cellar", () => {
+    assert.equal(deleteRefusal(240), "Holds 240 items. Empty it first.");
+    assert.equal(deleteRefusal(1), "Holds 1 item. Empty it first.");
     assert.equal(deleteRefusal(0), null);
+    assert.equal(deleteRefusal(0, 0), null);
+  });
+
+  test("H5-20: finished bottles block a delete too, and are named", () => {
+    assert.equal(
+      deleteRefusal(27, 2),
+      "Holds 27 items and 2 finished. Empty it first.",
+    );
+    assert.equal(
+      deleteRefusal(0, 1),
+      "Holds 1 finished item. Remove them first.",
+    );
+  });
+});
+
+describe("Edit cellar's head (CEL-17) and primary (D20)", async () => {
+  const { cellarCountLine, cellarPrimaryLabel } = await import("./CellarForm");
+  test("the count under the title", () => {
+    assert.equal(cellarCountLine(27), "27 bottles");
+    assert.equal(cellarCountLine(1), "1 bottle");
+    assert.equal(cellarCountLine(0), "Empty");
+  });
+  test("busy reads Saving, new or edit", () => {
+    assert.equal(cellarPrimaryLabel(false, false), "Make cellar");
+    assert.equal(cellarPrimaryLabel(true, false), "Save");
+    assert.equal(cellarPrimaryLabel(false, true), "Saving");
+    assert.equal(cellarPrimaryLabel(true, true), "Saving");
   });
 });

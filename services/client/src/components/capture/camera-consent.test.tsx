@@ -73,7 +73,7 @@ const mount = async () => {
 const explain = () => container.querySelector('[data-slot="camera-explain"]');
 const turnOn = () =>
   [...container.querySelectorAll("button")].find(
-    (button) => button.textContent?.trim() === "Turn on the camera",
+    (button) => button.textContent?.trim() === "Allow camera",
   );
 
 after(async () => {

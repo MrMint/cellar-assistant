@@ -240,10 +240,7 @@ for (const route of REMOVED_TYPE_INDEXES) {
  * the status on a private page; the public share and invite links keep real
  * 404s through `src/proxy.ts`).
  */
-const MISSING_ROWS = [
-  "/cellars/00000000-0000-4000-8000-000000000000/items",
-  "/places/00000000-0000-4000-8000-000000000000",
-];
+const MISSING_ROWS = ["/cellars/00000000-0000-4000-8000-000000000000/items"];
 
 for (const route of MISSING_ROWS) {
   test(`${route} is the shared not-found page, not indexed`, async ({
@@ -261,6 +258,21 @@ for (const route of MISSING_ROWS) {
     ).toBeVisible();
   });
 }
+
+/**
+ * A place that is gone (or not the viewer's to see) lands on the map with a
+ * toast saying so (Places-Place `gone`, PLC-55), not the shared not-found
+ * page: a place link's reader wants the map, and the link is replaced.
+ */
+test("a gone place's link lands on the map with a toast", async ({
+  primary,
+}) => {
+  await primary.goto("/places/00000000-0000-4000-8000-000000000000");
+  await expect(primary).toHaveURL(/\/map(\?|$)/);
+  await expect(
+    primary.getByText("That place isn’t on the map anymore"),
+  ).toBeVisible();
+});
 
 test("an unknown item-type segment is a 404, not a broken wizard", async ({
   primary,

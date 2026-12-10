@@ -172,6 +172,7 @@ export const TABLE_WRITERS = {
   places: "PlaceActor",
   place_google_enrichments: "PlaceActor",
   place_google_photos: "PlaceActor",
+  place_user_photos: "PlaceActor",
   place_menus: "PlaceActor",
   place_menu_items: "PlaceActor",
   place_brands: "PlaceActor",

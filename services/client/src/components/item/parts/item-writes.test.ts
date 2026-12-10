@@ -21,6 +21,7 @@ import {
   confirmedFields,
   moveBottle,
   moveTargets,
+  openBottle,
   removeMyRating,
 } from "./item-writes";
 
@@ -296,5 +297,60 @@ describe("confirmedFields (F-162, H-128)", () => {
       confirmedFields(["name"], new Set(["attributes.region"])),
       [],
     );
+  });
+});
+
+describe("openBottle (RA-14 Open one, ITM-27)", () => {
+  const sealedBottle = {
+    id: "b-1",
+    cellarId: "c-home",
+    isOwner: true,
+    openAt: null,
+    emptyAt: null,
+  };
+  const deps = (exec: ReturnType<typeof recorder>["exec"]) => ({
+    open: exec("open", "openCellarItem"),
+    update: exec("update", "updateCellarItem"),
+  });
+
+  test("opens your sealed bottle in its own cellar; Undo clears the open stamp", async () => {
+    const { calls, exec } = recorder(() => ({ __typename: "CellarItem" }));
+    const result = await openBottle(deps(exec), sealedBottle);
+    assert.ok(result.ok);
+    assert.deepEqual(calls, [
+      { name: "open", variables: { cellarId: "c-home", cellarItemId: "b-1" } },
+    ]);
+    const undone = await result.undo();
+    assert.ok(undone.ok);
+    assert.deepEqual(calls[1], {
+      name: "update",
+      variables: {
+        cellarId: "c-home",
+        cellarItemId: "b-1",
+        input: { openAt: null },
+      },
+    });
+  });
+
+  test("refuses, sending nothing, a bottle that is not yours, open, or finished", async () => {
+    for (const wrong of [
+      { ...sealedBottle, isOwner: false },
+      { ...sealedBottle, openAt: "2026-12-01T00:00:00Z" },
+      { ...sealedBottle, emptyAt: "2026-12-01T00:00:00Z" },
+    ]) {
+      const { calls, exec } = recorder();
+      const result = await openBottle(deps(exec), wrong);
+      assert.equal(result.ok, false);
+      assert.equal(calls.length, 0);
+    }
+  });
+
+  test("a refusal from the server is shown, with no Undo", async () => {
+    const { exec } = recorder(() => ({
+      __typename: "ForbiddenError",
+      message: "Not your cellar",
+    }));
+    const result = await openBottle(deps(exec), sealedBottle);
+    assert.deepEqual(result, { ok: false, message: "Not your cellar" });
   });
 });

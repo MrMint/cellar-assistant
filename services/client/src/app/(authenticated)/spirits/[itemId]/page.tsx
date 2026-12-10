@@ -1,4 +1,9 @@
-import { ItemPage, itemPageMetadata } from "@/components/item/ItemPage";
+import {
+  ItemPage,
+  itemPageMetadata,
+  type RouteSearchParams,
+  shelfOrigin,
+} from "@/components/item/ItemPage";
 
 /**
  * `/spirits/[itemId]` — the old `SpiritDetails` page, restored as the shared
@@ -14,9 +19,17 @@ export function generateMetadata({
 
 export default async function SpiritItemPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ itemId: string }>;
+  searchParams: RouteSearchParams;
 }) {
   const { itemId } = await params;
-  return <ItemPage type="SPIRIT" itemId={itemId} />;
+  return (
+    <ItemPage
+      type="SPIRIT"
+      itemId={itemId}
+      {...shelfOrigin(await searchParams)}
+    />
+  );
 }

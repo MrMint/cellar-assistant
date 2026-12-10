@@ -2,6 +2,7 @@ import { eventually, unique } from "../fixtures/data.ts";
 import {
   bodyText,
   expect,
+  openEditOrder,
   settleNetwork,
   test,
   watch,
@@ -42,10 +43,9 @@ let listName: string;
 
 test("creates a tier list", async ({ api, primary }) => {
   listName = unique("E2 Tier List");
-  // Whether the form will offer "Start with your ratings" for wines, asked
-  // up front: the switch appears only once the form's own templates read
-  // lands, so a bare `isVisible()` raced it and, losing, created the list
-  // pre-filled (the switch is on by default).
+  // Whether the form will offer "From my ratings" for wines, asked up
+  // front: the switch appears only once the form's own templates read lands,
+  // so a bare `isVisible()` raced it. The switch is off by default (Q-87).
   const templates = await api.raw(
     `query { me { tierListTemplates(first: 10) { edges { node { listType ratedCount } } } } }`,
   );
@@ -67,8 +67,7 @@ test("creates a tier list", async ({ api, primary }) => {
     name: /From my ratings/,
   });
   if (ratedWines > 0) {
-    await expect(fromRatings).toBeChecked({ timeout: 15_000 });
-    await fromRatings.click();
+    await expect(fromRatings).toBeVisible({ timeout: 15_000 });
     await expect(fromRatings).not.toBeChecked();
   }
   await primary.getByRole("button", { name: /^(Create|Save)/ }).click();
@@ -116,7 +115,8 @@ test("adds entries to it", async ({ api, primary }) => {
     // tasted"), then the dock's "Add a wine": one at a time either way.
     await primary
       .getByRole("button", {
-        name: index === 0 ? "Add from what you've tasted" : "Add a wine",
+        // LST-9 (typographic apostrophe), beside the empty list's "Add a wine".
+        name: index === 0 ? "Add from what you’ve tasted" : "Add a wine",
         exact: true,
       })
       .click();
@@ -134,9 +134,7 @@ test("adds entries to it", async ({ api, primary }) => {
         /query TierListItemPicker\b/.test(response.request().postData() ?? ""),
       { timeout: 25_000 },
     );
-    await dialog
-      .getByPlaceholder("Search wines by name or description")
-      .fill(item.name);
+    await dialog.getByPlaceholder("Search wines").fill(item.name);
     await searched;
     // Lexical retrieval (N08) brings back every "E2 Wine …" for any one of
     // their names, so pick the row that *is* this item, not the first row.
@@ -172,7 +170,10 @@ test("adds entries to it", async ({ api, primary }) => {
   // Read-only, each row is a link to its entry.
   for (const item of items.slice(0, 2)) {
     await expect(
-      primary.getByRole("link", { name: item.name, exact: true }),
+      // The row's link reads its rank and vintage too ("#1 <name> 2019").
+      primary.getByRole("link", {
+        name: new RegExp(`\\b${escapeRegExp(item.name)}\\b`),
+      }),
       `"${item.name}" did not land on the board`,
     ).toBeVisible({ timeout: 20_000 });
   }
@@ -199,9 +200,7 @@ test("a drag between bands survives a reload", async ({ api, primary }) => {
   await expect(
     primary.locator('[aria-roledescription="sortable"]'),
   ).toHaveCount(0);
-  await primary
-    .getByRole("button", { name: "Edit order", exact: true })
-    .click();
+  await openEditOrder(primary);
   const handle = primary.locator('[aria-roledescription="sortable"]').first();
   await expect(handle, "no drag handle on the board").toBeVisible({
     timeout: 20_000,
@@ -367,9 +366,12 @@ test("/tier-lists: your own lists are under Yours and never under Discover (X11)
     (edge: { node: { id: string } }) => edge.node.id,
   );
   await primary.goto("/tier-lists");
-  await expect(primary.getByRole("region", { name: "Yours" })).toBeVisible();
+  // The board names Yours' region "Your lists"; the others by their title.
+  await expect(
+    primary.getByRole("region", { name: "Your lists", exact: true }),
+  ).toBeVisible();
   const discoverLinks = await primary
-    .getByRole("region", { name: "Discover" })
+    .getByRole("region", { name: "Discover", exact: true })
     .locator('a[href^="/tier-lists/"]')
     .evaluateAll((links) =>
       links.map((link) => link.getAttribute("href") ?? ""),

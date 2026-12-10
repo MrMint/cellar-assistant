@@ -2,7 +2,8 @@
  * F-182: a READY Insights card carries "Rewrite" (F-86,
  * `rewriteTierListInsights`) for the list's owner. It asks once per tap,
  * shows the working card, and a refusal (the AI allowance) reads "Limit
- * reached" rather than nothing. A visitor, or a card that is not READY,
+ * reached" rather than nothing. A FAILED write over an earlier read
+ * rewrites too (F-192). A visitor, or a card with no read to rewrite,
  * offers no Rewrite, so the wrong write cannot be sent.
  */
 import { mock } from "bun:test";
@@ -152,10 +153,24 @@ describe("F-182: Rewrite on a READY Insights card", () => {
     );
   });
 
-  test("a visitor, or a card that is not READY, offers no Rewrite", async () => {
+  test("F-192: a FAILED attempt over an earlier read offers Rewrite", async () => {
+    await renderPanel({ status: "FAILED", failureReason: "AI_ERROR" });
+    assert.match(document.body.textContent ?? "", /The Traditionalist/);
+    const button = rewriteButton();
+    assert.ok(button, "no Rewrite on the earlier read after a failed write");
+    await tap(button);
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith("rewrite")),
+      ["rewrite tl-1"],
+    );
+  });
+
+  test("a visitor, or a card with no read to rewrite, offers no Rewrite", async () => {
     await renderPanel({}, false);
     assert.equal(rewriteButton(), undefined);
-    for (const status of ["PENDING", "FAILED", "IDLE"]) {
+    await renderPanel({ status: "FAILED", aiInsights: null });
+    assert.equal(rewriteButton(), undefined, "Rewrite shown with no read");
+    for (const status of ["PENDING", "IDLE"]) {
       await renderPanel({ status });
       assert.equal(rewriteButton(), undefined, `Rewrite shown while ${status}`);
     }

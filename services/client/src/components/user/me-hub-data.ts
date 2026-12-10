@@ -11,6 +11,8 @@
  * there is a GraphQL error, which fails the whole operation, and it must not
  * take the pinned lists and the Friends badge down with it.
  */
+
+import type { TierListInsightsItem } from "@/components/tier-list/types";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, type ResultOf } from "@/lib/api/graphql";
 
@@ -134,16 +136,17 @@ export const badgeText = (count: number): string =>
 export type CountTile = { key: keyof MeCounts; value: number; noun: string };
 
 const NOUNS: Record<keyof MeCounts, readonly [string, string]> = {
-  bottles: ["bottle", "bottles"],
-  logs: ["log", "logs"],
+  bottles: ["item", "items"],
+  logs: ["check-in", "check-ins"],
   places: ["place", "places"],
   tierLists: ["list", "lists"],
 };
 
 /**
- * The count row (design §3.7): each count names its noun, and a count of zero
- * is not shown — a new account's Me has no row of zeros. Fixed order, so a
- * tile never moves when another one appears.
+ * The stat strip (Shell-Home Me, HOM-33): "225 items · 300 check-ins ·
+ * 49 places · 5 lists", the board's nouns (WALK-13). A count of zero is not
+ * shown, so a new account's Me has no row of zeros. Fixed order, so a cell
+ * never moves when another one appears.
  */
 export const countTiles = (counts: MeCounts | null | undefined): CountTile[] =>
   counts === null || counts === undefined
@@ -162,34 +165,20 @@ export const countTiles = (counts: MeCounts | null | undefined): CountTile[] =>
 /** Requests drawn as rows on the hub; the rest wait on Friends. */
 export const REQUEST_ROWS = 3;
 
-/**
- * How many entries a pinned list may hold and still draw its band strip.
- * H-131: the strip reads `bandCounts` (F-85), which counts every entry, so
- * there is no sample to hide any more and no cap.
- */
-export const BAND_STRIP_MAX = Number.POSITIVE_INFINITY;
+/** How far the "sent" count reads; past it the row says "20+ sent". */
+export const SENT_REQUESTS_PAGE = 20;
 
 /**
- * The hub's own extras (Shell-Me), a document of its own because the shell
- * reads `MeHubQuery` on every page for the Me badge: the Loved, Want to try
- * and Friends counts, each pinned list's bands, and the requests drawn as
- * rows. The pages are literals, not variables: a variable `first` is costed
- * at the cap (`avatar.test.ts` runs its rule). 3 = PINNED_TIER_LISTS,
- * 3 = REQUEST_ROWS. Each list's bands come from `bandCounts` (F-85, H-131),
- * not a page of its entries.
+ * The hub's own extras (Shell-Home Me), a document of its own because the
+ * shell reads `MeHubQuery` on every page for the Me badge: the Friends
+ * count, the requests the viewer sent and is waiting on, and the requests
+ * sent to the viewer, drawn as rows to answer in place. The pages are
+ * literals, not variables: a variable `first` is costed at the cap
+ * (`avatar.test.ts` runs its rule). 3 = REQUEST_ROWS, 20 = SENT_REQUESTS_PAGE.
  */
 export const MeExtrasQuery = graphql(
   `
   query MeExtras {
-    me {
-      id
-      favorites(first: 1) {
-        totalCount
-      }
-      wantToTry(first: 1) {
-        totalCount
-      }
-    }
     myFriends(first: 1) {
       __typename
       ... on FriendConnection {
@@ -197,13 +186,13 @@ export const MeExtrasQuery = graphql(
       }
       ...ActorErrorFields
     }
-    myTierLists(first: 3, section: MINE) {
+    sent: myFriendRequests(direction: OUTGOING, first: 20) {
       __typename
-      ... on TierListConnection {
+      ... on FriendRequestConnection {
         edges {
           node {
             id
-            bandCounts
+            status
           }
         }
       }
@@ -232,8 +221,6 @@ export const MeExtrasQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
-export type BandCount = { band: number; count: number };
-
 export type HubRequest = {
   id: string;
   userId: string;
@@ -242,29 +229,18 @@ export type HubRequest = {
 };
 
 export type MeExtras = {
-  loved: number | null;
-  wantToTry: number | null;
   friends: number | null;
-  /** Each pinned list's entries per band, best band first; by list id. */
-  bands: Record<string, BandCount[]>;
+  /** Requests the viewer sent that are still pending, up to the page. */
+  sent: number | null;
   /** Pending requests sent to the viewer, the only ones Accept can answer. */
   requests: HubRequest[];
 };
 
 export const EMPTY_ME_EXTRAS: MeExtras = {
-  loved: null,
-  wantToTry: null,
   friends: null,
-  bands: {},
+  sent: null,
   requests: [],
 };
-
-/** `bandCounts` (indexed by band, bottom first) → the bands held, best first. */
-const bandsOf = (counts: readonly number[]): BandCount[] =>
-  counts
-    .map((count, band) => ({ band, count }))
-    .filter(({ count }) => count > 0)
-    .reverse();
 
 /** The extras' result → the hub's props; any failed part reads as absent. */
 export const meExtrasFromResult = (
@@ -273,21 +249,17 @@ export const meExtrasFromResult = (
   if (data === null || data === undefined) return EMPTY_ME_EXTRAS;
   const friends =
     data.myFriends.__typename === "FriendConnection" ? data.myFriends : null;
-  const lists =
-    data.myTierLists.__typename === "TierListConnection"
-      ? data.myTierLists.edges
-      : [];
+  const sent =
+    data.sent.__typename === "FriendRequestConnection"
+      ? data.sent.edges.filter(({ node }) => node.status === "PENDING").length
+      : null;
   const requests =
     data.myFriendRequests.__typename === "FriendRequestConnection"
       ? data.myFriendRequests.edges
       : [];
   return {
-    loved: data.me?.favorites.totalCount ?? null,
-    wantToTry: data.me?.wantToTry.totalCount ?? null,
     friends: friends?.totalCount ?? null,
-    bands: Object.fromEntries(
-      lists.map(({ node }) => [node.id, bandsOf(node.bandCounts)]),
-    ),
+    sent,
     requests: requests
       .filter(
         ({ node }) =>
@@ -300,6 +272,167 @@ export const meExtrasFromResult = (
         avatarUrl: node.user.avatarUrl ?? null,
       })),
   };
+};
+
+/**
+ * The Friends row's second line (Shell-Home Me): "3 friends · 1 sent", and
+ * what is left to answer when there are more requests than rows. Empty when
+ * nothing is known.
+ */
+export const friendsLine = ({
+  friends,
+  sent,
+  moreRequests = 0,
+}: {
+  friends: number | null;
+  sent: number | null;
+  moreRequests?: number;
+}): string => {
+  const parts: string[] = [];
+  if (friends !== null)
+    parts.push(`${friends} ${friends === 1 ? "friend" : "friends"}`);
+  if (sent !== null && sent > 0)
+    parts.push(
+      `${sent >= SENT_REQUESTS_PAGE ? `${SENT_REQUESTS_PAGE}+` : sent} sent`,
+    );
+  if (moreRequests > 0)
+    parts.push(
+      `${moreRequests} more ${moreRequests === 1 ? "request" : "requests"}`,
+    );
+  return parts.join(" · ");
+};
+
+/**
+ * Me's "Your taste" numbers (Shell-Home Me): "149 ratings" on Taste profile
+ * and "6 kinds tried" on Stamps. Read in the browser after the hub paints,
+ * so the hub never waits on the stamps. The ratings are
+ * `Viewer.counts.ratings` (H5-142, F-142): plain SQL with the taste
+ * profile's own rule, so Me no longer wakes the model-backed `tasteProfile`
+ * just to count.
+ */
+export const MeTasteQuery = graphql(
+  `
+  query MeTaste {
+    me {
+      id
+      counts {
+        ratings
+      }
+    }
+    breadthStamps {
+      __typename
+      ... on BreadthStamps {
+        types {
+          count
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+export type MeTaste = {
+  /** How many ratings the profile is drawn from, or null when unread. */
+  ratings: number | null;
+  /** Distinct kinds of drink tried (the TYPES stamp's count), or null. */
+  kinds: number | null;
+};
+
+export const meTasteFromResult = (
+  data: ResultOf<typeof MeTasteQuery> | null | undefined,
+): MeTaste => ({
+  ratings: data?.me?.counts.ratings ?? null,
+  kinds:
+    data?.breadthStamps.__typename === "BreadthStamps"
+      ? (data.breadthStamps.types?.count ?? 0)
+      : null,
+});
+
+/** "149 ratings", "1 rating"; nothing when unread. */
+export const ratingsLine = (ratings: number | null): string | undefined =>
+  ratings === null
+    ? undefined
+    : `${ratings} ${ratings === 1 ? "rating" : "ratings"}`;
+
+/** "6 kinds tried"; nothing when unread or none yet. */
+export const kindsLine = (kinds: number | null): string | undefined =>
+  kinds === null || kinds === 0
+    ? undefined
+    : `${kinds} ${kinds === 1 ? "kind" : "kinds"} tried`;
+
+/**
+ * The Palate Passport and its badges on Me's Stamps page (LST-22, RA-18:
+ * they left the place list's Insights for Me). Drawn from every place the
+ * viewer has ranked on their own place lists: the first ten lists, a
+ * hundred entries each (10 × 100 rows, well under the row limit).
+ */
+export const MePassportQuery = graphql(
+  `
+  query MePassport {
+    myTierLists(first: 10, section: MINE) {
+      __typename
+      ... on TierListConnection {
+        edges {
+          node {
+            id
+            listType
+            items(first: 100) {
+              edges {
+                node {
+                  id
+                  band
+                  place {
+                    id
+                    name
+                    displayName
+                    countryCode
+                    region
+                    primaryCategory
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * The passport's entries: each place once, at the best band any of the
+ * viewer's place lists gives it. Item lists and failed reads add nothing;
+ * null when the read failed (no passport drawn rather than an empty one).
+ */
+export const passportItemsFromResult = (
+  data: ResultOf<typeof MePassportQuery> | null | undefined,
+): TierListInsightsItem[] | null => {
+  const lists = data?.myTierLists;
+  if (lists?.__typename !== "TierListConnection") return null;
+  const byPlace = new Map<string, TierListInsightsItem>();
+  for (const { node: list } of lists.edges) {
+    if (list.listType !== "place") continue;
+    for (const { node } of list.items.edges) {
+      const place = node.place;
+      if (place === null || place === undefined) continue;
+      const held = byPlace.get(place.id);
+      if (held !== undefined && held.band >= node.band) continue;
+      byPlace.set(place.id, {
+        id: place.id,
+        band: node.band,
+        name: place.displayName ?? place.name,
+        countryCode: place.countryCode ?? null,
+        region: place.region ?? null,
+        primaryCategory: place.primaryCategory ?? null,
+      });
+    }
+  }
+  return Array.from(byPlace.values());
 };
 
 /** SDL `PermissionType`: who sees a cellar. */
@@ -360,6 +493,23 @@ export const SetDefaultCellarPrivacyMutation = graphql(
 
 /** One allowance's use: calls counted of the cap, summed over its rows. */
 export type Use = { used: number; limit: number };
+
+const GROUPED = new Intl.NumberFormat("en-US");
+
+/**
+ * Usage's value (W3-13): "2,143 of 56,200 calls", grouped the same on the
+ * server and the client, with its unit (each allowance counts calls).
+ */
+export const usageLine = ({ used, limit }: Use): string =>
+  `${GROUPED.format(used)} of ${GROUPED.format(limit)} calls`;
+
+/**
+ * One wording for each Account row (W3-13), on Me and on Settings. Settings
+ * holds theme, sound and haptics, and no units; Edit profile changes the
+ * name and picture, not the email.
+ */
+export const SETTINGS_LINE = "Theme, sound and haptics";
+export const EDIT_PROFILE_LINE = "Name and picture";
 
 export type SettingsData = {
   /** Null until read (or when the read failed): the row shows no value. */

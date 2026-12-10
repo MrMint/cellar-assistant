@@ -77,6 +77,7 @@ type ViewerCountsShape = {
   logs: number;
   places: number;
   tierLists: number;
+  ratings: number;
 };
 
 const ViewerCountsType = builder
@@ -102,6 +103,11 @@ const ViewerCountsType = builder
       }),
       tierLists: t.exposeInt("tierLists", {
         description: "Tier lists you made, whatever their privacy.",
+      }),
+      ratings: t.exposeInt("ratings", {
+        description:
+          "Distinct items you have scored, on a review or a log — the " +
+          "`TasteProfile.ratingCount` number, read without the model (H5-60).",
       }),
     }),
   });

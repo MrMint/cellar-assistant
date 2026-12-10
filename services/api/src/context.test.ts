@@ -278,7 +278,7 @@ describe("a malformed id, through the real resolver and the real invoker", () =>
     expect(body.errors).toBeUndefined();
     expect(body.data?.cellar).toEqual({
       __typename: "NotFoundError",
-      message: "CellarActor(not-a-uuid) has no row",
+      message: "That cellar doesn't exist, or it isn't shared with you.",
     });
     expect(urls).toEqual([`${SIDECAR}CellarActor/not-a-uuid/method/get`]);
   });
@@ -293,7 +293,7 @@ describe("a malformed id, through the real resolver and the real invoker", () =>
     expect(body.errors).toBeUndefined();
     expect(body.data?.item).toEqual({
       __typename: "NotFoundError",
-      message: "ItemActor(sake:not-a-uuid) has no row",
+      message: "That item doesn't exist, or it isn't shared with you.",
     });
     expect(urls).toEqual([
       `${SIDECAR}ItemActor/${encodeURIComponent("sake:not-a-uuid")}/method/card`,

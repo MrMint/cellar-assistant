@@ -34,6 +34,11 @@ export type MenuLineListProps = {
   renderStatus?: (line: MenuItemView) => ReactNode;
   /** After any change the server confirmed: re-read the lines. */
   onChanged?: () => void;
+  /**
+   * The place page's sample (Places-Place `sample`): the lines as given, in
+   * one list with no group heads, each a one-line name, its note and price.
+   */
+  compact?: boolean;
   className?: string;
 };
 
@@ -49,6 +54,7 @@ export function MenuLineList({
   place,
   renderStatus,
   onChanged,
+  compact = false,
   className,
 }: MenuLineListProps) {
   const groups = useMemo(() => groupMenuLines(lines), [lines]);
@@ -103,42 +109,49 @@ export function MenuLineList({
     if (!open && sheet === which) setSheet(null);
   };
 
+  const row = (line: MenuItemView) => (
+    <MenuLineRow
+      key={line.id}
+      line={line}
+      compact={compact}
+      status={renderStatus?.(line)}
+      onOpen={
+        place === null
+          ? undefined
+          : () => {
+              setSelectedId(line.id);
+              setSheet("line");
+            }
+      }
+    />
+  );
+
   return (
     <div className={cn("flex flex-col gap-6", className)}>
-      {groups.map((group) => (
-        <section
-          key={group.key}
-          aria-labelledby={`menu-group-${group.key}`}
-          data-slot="menu-group"
-          data-group={group.key}
-          className="flex flex-col"
-        >
-          <h3
-            id={`menu-group-${group.key}`}
-            className="t-micro flex items-baseline justify-between gap-2 border-rule border-b pb-2 text-ink-2"
+      {compact && (
+        <ul data-slot="menu-sample" className="flex flex-col">
+          {lines.map(row)}
+        </ul>
+      )}
+      {!compact &&
+        groups.map((group) => (
+          <section
+            key={group.key}
+            aria-labelledby={`menu-group-${group.key}`}
+            data-slot="menu-group"
+            data-group={group.key}
+            className="flex flex-col"
           >
-            {group.label}
-            <span className="t-cap tabular">{group.lines.length}</span>
-          </h3>
-          <ul className="flex flex-col">
-            {group.lines.map((line) => (
-              <MenuLineRow
-                key={line.id}
-                line={line}
-                status={renderStatus?.(line)}
-                onOpen={
-                  place === null
-                    ? undefined
-                    : () => {
-                        setSelectedId(line.id);
-                        setSheet("line");
-                      }
-                }
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+            <h3
+              id={`menu-group-${group.key}`}
+              className="t-micro flex items-baseline justify-between gap-2 border-rule border-b pb-2 text-ink-2"
+            >
+              {group.label}
+              <span className="t-cap tabular">{group.lines.length}</span>
+            </h3>
+            <ul className="flex flex-col">{group.lines.map(row)}</ul>
+          </section>
+        ))}
 
       {place !== null && (
         <>

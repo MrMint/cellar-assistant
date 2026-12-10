@@ -92,13 +92,17 @@ export type UserProfileDto = {
  * - `places` — distinct places they have been: marked visited, or named on
  *   one of their logs; a place under review someone else created is left out
  *   (X27);
- * - `tierLists` — tier lists they created, whatever their privacy.
+ * - `tierLists` — tier lists they created, whatever their privacy;
+ * - `ratings` — distinct items they have scored, on a review or a log (the
+ *   items `TasteActor.profile`'s `ratingCount` counts for its own viewer),
+ *   read without the model, so Me needn't ask the taste profile (H5-60).
  */
 export type UserCountsDto = {
   readonly bottles: number;
   readonly logs: number;
   readonly places: number;
   readonly tierLists: number;
+  readonly ratings: number;
 };
 
 export type SetAvatarInput = {

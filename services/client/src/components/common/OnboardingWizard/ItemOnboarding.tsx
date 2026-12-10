@@ -16,31 +16,60 @@ import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { TypeChip } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
+import { DoneButton } from "@/components/capture/add/DoneButton";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import {
   CaptureHeader,
   CapturePhotoPreview,
+  CaptureScope,
 } from "@/components/capture/CaptureChrome";
 import {
   type AddableCellar,
   CellarPicker,
 } from "@/components/capture/CellarPicker";
 import { captureDrafts } from "@/components/capture/drafts";
+import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import { CaptureFileUrlQuery } from "@/components/capture/queries";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
-import { TypePicker } from "@/components/capture/TypePicker";
+import { addNew } from "@/components/capture/which-one/add-new";
+import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
+import { ContextChip } from "@/components/capture/which-one/ContextChip";
+import { KindSheet } from "@/components/capture/which-one/KindSheet";
+import {
+  nextToSend,
+  sendEvents,
+  shouldWait,
+  type Waiting,
+  waitingEntry,
+} from "@/components/capture/which-one/offline-queue";
+import { PhotosSheet } from "@/components/capture/which-one/PhotosSheet";
+import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
+import { quickAddWords } from "@/components/capture/which-one/quick-add";
+import {
+  isToFinish,
+  type StripEntry,
+} from "@/components/capture/which-one/strip";
+import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import {
+  ConfirmNeedsDetailsDraftMutation,
+  DiscardNeedsDetailsDraftMutation,
+} from "@/components/drafts/queries";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useOnHide } from "@/hooks/useOnHide";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
+import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { opensBackLabel } from "@/lib/capture/back-label";
+import { useOpenBackLabel } from "@/lib/capture/back-label-intent";
 import {
-  defaultCellarId,
   defaultItemType,
   readCapturePrefs,
   rememberCapturePrefs,
@@ -53,16 +82,32 @@ import {
 import { feedback } from "@/lib/feedback";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
-import { QuickAddCard } from "../QuickAddCard";
-import { emptyDefaults, finishedHref } from "./adapter";
+import { closeSettled } from "./actors/closeOnboarding";
+import {
+  emptyDefaults,
+  finishedHref,
+  type OnboardingDefaults,
+} from "./adapter";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { catalogMatchSummary } from "./catalog-match";
-import { finishLaterToast } from "./draft-save";
+import {
+  finishLaterToast,
+  saveOnboardingDraft,
+  TO_FINISH_HREF,
+} from "./draft-save";
 import { type OnboardingResult, OnboardingWizard } from "./index";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine } from "./machines";
 import { OnboardingItemForm } from "./OnboardingItemForm";
-import { type FiledBottle, filedBottleOf, undoFiledBottle } from "./undo-file";
+import { SaveDraftMutation } from "./queries";
+import { stripAskOf } from "./strip-ask";
+import {
+  type FiledBottle,
+  filedBottleOf,
+  undoFiledBottle,
+  undoFinish,
+  undoLanding,
+} from "./undo-file";
 
 export type ItemOnboardingProps = {
   /** The type to read the label as: the route's, or the first default. */
@@ -88,6 +133,12 @@ export type ItemOnboardingProps = {
    * `cellars`, or it is ignored.
    */
   resumeCellarId?: string;
+  /**
+   * `?replaces=<draft id>` (F-178, To finish's `Retake`): the failed draft
+   * this visit's shot replaces. It is discarded once a label shot is sent,
+   * never before, so leaving the camera without one keeps it.
+   */
+  replaces?: string;
   /** Before the title: the capture surface's Close (X06). */
   leading?: ReactNode;
   /**
@@ -105,6 +156,17 @@ export type ItemOnboardingProps = {
    * photo. Without it, the photo is carried to `/add?mode=menu`.
    */
   onScanAsMenu?: (photo: string | undefined) => void;
+  /**
+   * HOM-52: where ＋ was pressed (`/add?place=`), shown as the title's `At
+   * <place> ×` chip; its × calls `onClearPlace`.
+   */
+  contextPlace?: { id: string; name: string };
+  onClearPlace?: () => void;
+  /**
+   * `?retry=<file id>` (Capture-Place `resume-failed`, `Try again`): read a
+   * failed draft's stored label again, in a new session.
+   */
+  retryFileId?: string;
 };
 
 /**
@@ -121,54 +183,341 @@ type Filed = {
   bottle?: FiledBottle;
 };
 
+/** A photo on the strip, with what its Undo or Finish needs. */
+type VisitEntry = StripEntry & {
+  /** Added: the bottle Undo takes back out. */
+  bottle?: FiledBottle;
+  /** Where its bottle goes (the camera title's cellar when it was shot). */
+  cellarId?: string;
+  /** New: the read, which `Add new` creates the item from. */
+  defaults?: OnboardingDefaults;
+  /** New: its draft save (To finish lists it as New), awaited before Add new. */
+  saved?: Promise<unknown>;
+  /**
+   * F-26: a read short of sure, in a known kind: Finish opens its draft form
+   * (not the kind sheet), once the draft is saved.
+   */
+  opensForm?: boolean;
+};
+
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const navigate = useNavigate();
   const pathname = usePathname();
   const [run, setRun] = useState(0);
-  const [tray, setTray] = useState<readonly Filed[]>([]);
-  // Held here, not in the run: "Snap another" remounts the run while the
-  // toast's Undo is still up.
+  // Capture-Camera `.qbar`: every photo this visit, held here, not in the
+  // run, so the strip outlives each run the shutter starts.
+  const [entries, setEntries] = useState<readonly VisitEntry[]>([]);
+  const [photosOpen, setPhotosOpen] = useState(false);
+  const [asking, setAsking] = useState<VisitEntry | null>(null);
+  const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
+  const replaceEntry = useCallback(
+    (id: string, next: (entry: VisitEntry) => VisitEntry | null) =>
+      setEntries((before) =>
+        before.flatMap((entry) => {
+          if (entry.id !== id) return [entry];
+          const replaced = next(entry);
+          return replaced === null ? [] : [replaced];
+        }),
+      ),
+    [],
+  );
+  // F-178: the draft a Retake replaces goes once a shot is sent (each run's
+  // shutter, so it is held here). A failed discard is tried at the next shot.
+  const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const replacing = useRef(props.replaces);
+  const onShotSent = useCallback(() => {
+    const id = replacing.current;
+    if (id === undefined) return;
+    replacing.current = undefined;
+    void discardDraft({ onboardingId: id }).then((result) => {
+      if (result.error !== undefined) replacing.current = id;
+    });
+  }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
+  const [, reopenDraft] = useMutation(ReopenDraftMutation);
+  // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
+  const undoing = useRef(false);
   const undoFiled = useCallback(
     async (filed: Filed) => {
-      if (filed.bottle === undefined) return;
+      if (filed.bottle === undefined || undoing.current) return;
+      undoing.current = true;
       try {
-        await undoFiledBottle(
+        // F-209: a finished To finish draft comes back with its bottle gone.
+        await undoFinish(
           (variables) => removeFromCellar(variables),
+          (variables) => reopenDraft(variables),
           filed.bottle,
+          closeSettled,
         );
-        setTray((before) => before.filter((entry) => entry !== filed));
         feedback("success");
-        notify("Taken back out");
+        notify(
+          filed.bottle.draftId === undefined
+            ? "Taken back out"
+            : "Taken back out · back on To finish",
+        );
+        // F-212: a resumed draft lands back on To finish, where it now is.
+        const landing = undoLanding(filed.bottle);
+        if (landing.to === "href") navigate.replace(landing.href);
       } catch (error) {
         feedback("refuse");
         notify(
           error instanceof Error ? error.message : "That bottle stayed in.",
           { tone: "error" },
         );
+      } finally {
+        undoing.current = false;
       }
     },
-    [removeFromCellar],
+    [removeFromCellar, reopenDraft, navigate],
+  );
+  // The strip's Undo: no toast while the camera is open (the strip says
+  // it); only a refusal is told, since the bottle stayed in.
+  const undoEntry = useCallback(
+    async (entry: VisitEntry) => {
+      const { bottle } = entry;
+      if (bottle === undefined || entry.busy) return;
+      replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
+      try {
+        await undoFiledBottle(
+          (variables) => removeFromCellar(variables),
+          bottle,
+        );
+        feedback("success");
+        replaceEntry(entry.id, () => null);
+      } catch (error) {
+        feedback("refuse");
+        replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        notify(
+          error instanceof Error ? error.message : "That bottle stayed in.",
+          { tone: "error" },
+        );
+      }
+    },
+    [removeFromCellar, replaceEntry],
+  );
+  // ADD-39/56: `Add new` creates the read item from its own session, into
+  // the cellar it was shot for; the ghost button spins while it is in flight.
+  const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
+  const addNewEntry = useCallback(
+    async (entry: VisitEntry) => {
+      const { defaults, itemType } = entry;
+      if (entry.busy || defaults === undefined || itemType === undefined) {
+        return;
+      }
+      replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
+      try {
+        // Its draft first, so the confirm finds the session saved.
+        await entry.saved?.catch(() => undefined);
+        const added = await addNew({
+          confirm: (variables) => confirmOnboarding(variables),
+          onboardingId: entry.id,
+          itemType,
+          defaults,
+          cellarId: entry.cellarId ?? null,
+        });
+        feedback("success");
+        replaceEntry(entry.id, (now) => ({
+          ...now,
+          status: "added",
+          busy: false,
+          itemType: added.itemType,
+          href: finishedHref({
+            type: added.itemType,
+            itemId: added.itemId,
+            cellarId: now.cellarId,
+            cellarItemId: added.cellarItemId,
+          }),
+          ...(() => {
+            const bottle = filedBottleOf({
+              cellarId: now.cellarId,
+              cellarItemId: added.cellarItemId,
+            });
+            return bottle === undefined ? {} : { bottle };
+          })(),
+        }));
+      } catch (error) {
+        feedback("refuse");
+        replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        notify(error instanceof Error ? error.message : "It wasn't added.", {
+          tone: "error",
+        });
+      }
+    },
+    [confirmOnboarding, replaceEntry],
+  );
+  // ADD-53: offline, the shutter stays live and each label shot waits on
+  // the strip; back online, they are sent one at a time, as they were shot.
+  const online = useOnlineStatus();
+  const queued = nextToSend(entries, online);
+  const takeQueued = useCallback(
+    (id: string) => replaceEntry(id, () => null),
+    [replaceEntry],
   );
   const [resumeId, setResumeId] = useState(() => draftIdFrom(props.resumeId));
+  // H5-67: the `Into <cellar> ×` chip's ×, for this visit: the next runs
+  // open on the remembered cellar, not the one ＋ carried.
+  const [intoCleared, setIntoCleared] = useState(false);
   const restart = useCallback(() => {
     // Drop `?draft=`: the next run is a new bottle.
     if (resumeId !== undefined) navigate.replace(pathname);
     setResumeId(undefined);
+    setKind(undefined);
     setRun((n) => n + 1);
   }, [resumeId, navigate, pathname]);
+  // `None of these` and `What is it?`'s answer: the photo's draft, reopened
+  // here as the draft sheet (in the kind picked, when one was).
+  const resumeDraft = useCallback(
+    (id: string, as?: ApiItemType) => {
+      const query = new URLSearchParams({ draft: id });
+      if (as !== undefined) query.set("type", as);
+      navigate.replace(`${pathname}?${query.toString()}`);
+      setResumeId(id);
+      setKind(as);
+      setRun((n) => n + 1);
+    },
+    [navigate, pathname],
+  );
+  // The strip's and the Photos sheet's Finish: the ask's sheet, or, for a
+  // read short of sure in a known kind (F-26), its draft form, once saved.
+  const finishEntry = useCallback(
+    (entry: VisitEntry) => {
+      if (!entry.opensForm) {
+        setAsking(entry);
+        return;
+      }
+      void (entry.saved ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() => {
+          replaceEntry(entry.id, () => null);
+          resumeDraft(entry.id, entry.itemType);
+        });
+    },
+    [replaceEntry, resumeDraft],
+  );
+  // `Done` (and X) with asks open: they wait in To finish, and it says so.
+  const leave = useCallback(
+    (cellarId: string | undefined) => {
+      const waiting = entries.filter(isToFinish).length;
+      if (waiting > 0) {
+        notify(
+          waiting === 1 ? "Kept in To finish" : `${waiting} kept in To finish`,
+          {
+            actionLabel: "View",
+            undo: () => navigate.push(TO_FINISH_HREF),
+          },
+        );
+      }
+      const lastAdded = entries.findLast((entry) => entry.status === "added");
+      navigate.push(
+        cellarId !== undefined
+          ? `/cellars/${cellarId}/items`
+          : (lastAdded?.href ?? TO_FINISH_HREF),
+      );
+    },
+    [entries, navigate],
+  );
+  const strip =
+    entries.length === 0 ? undefined : (
+      <CaptureStrip
+        entries={entries}
+        onOpenPhotos={() => setPhotosOpen(true)}
+        onFinish={(entry) => finishEntry(entry as VisitEntry)}
+        onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
+        onUndo={(entry) => void undoEntry(entry as VisitEntry)}
+      />
+    );
   return (
-    <ItemOnboardingRun
-      key={run}
-      {...props}
-      resumeId={resumeId}
-      // A carried photo is the first bottle's; "Snap another" is a new one.
-      initialPhoto={run === 0 ? props.initialPhoto : undefined}
-      onRestart={restart}
-      tray={tray}
-      onFiled={(filed) => setTray((before) => [...before, filed])}
-      onUndoFiled={undoFiled}
-    />
+    <>
+      <ItemOnboardingRun
+        key={run}
+        {...props}
+        {...(kind === undefined ? {} : { type: kind, typeExplicit: true })}
+        resumeId={resumeId}
+        resumeCellarId={intoCleared ? undefined : props.resumeCellarId}
+        onClearInto={() => setIntoCleared(true)}
+        // A carried photo is the first bottle's; "Snap another" is a new one.
+        initialPhoto={run === 0 ? props.initialPhoto : undefined}
+        retryFileId={run === 0 ? props.retryFileId : undefined}
+        onShotSent={onShotSent}
+        onRestart={restart}
+        strip={strip}
+        shotCount={entries.length}
+        onLeave={leave}
+        onResult={(entry) => setEntries((before) => [...before, entry])}
+        onUndoFiled={undoFiled}
+        online={online}
+        queued={queued}
+        onTakeQueued={takeQueued}
+      />
+      <PhotosSheet
+        open={photosOpen}
+        onOpenChange={setPhotosOpen}
+        entries={entries}
+        onFinish={(entry) => {
+          setPhotosOpen(false);
+          finishEntry(entry as VisitEntry);
+        }}
+        onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
+        onUndo={(entry) => void undoEntry(entry as VisitEntry)}
+        onRetake={(entry) => {
+          replaceEntry(entry.id, () => null);
+          setPhotosOpen(false);
+        }}
+        onDone={() => leave(entries.at(-1)?.cellarId)}
+      />
+      {asking !== null && asking.status === "which" && (
+        <WhichOneSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setAsking(null);
+          }}
+          onboardingId={asking.id}
+          cellarId={asking.cellarId ?? null}
+          cellarName={asking.cellarName}
+          photo={asking.photo}
+          read={{
+            ...(asking.maker === undefined ? {} : { maker: asking.maker }),
+            ...(asking.name === undefined ? {} : { name: asking.name }),
+          }}
+          onAdded={(filed) =>
+            replaceEntry(asking.id, (entry) => ({
+              ...entry,
+              status: "added",
+              name: filed.item.name,
+              itemType: filed.item.type,
+              href: finishedHref({
+                type: filed.item.type,
+                itemId: filed.item.id,
+                cellarId: entry.cellarId,
+                cellarItemId: filed.cellarItemId,
+              }),
+              bottle: filedBottleOf({
+                cellarId: entry.cellarId,
+                cellarItemId: filed.cellarItemId,
+              }),
+            }))
+          }
+          onNoneOfThese={() => {
+            replaceEntry(asking.id, () => null);
+            resumeDraft(asking.id);
+          }}
+        />
+      )}
+      <KindSheet
+        open={asking !== null && asking.status === "what"}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        photo={asking?.photo}
+        name={asking?.name}
+        onPick={(picked) => {
+          if (asking === null) return;
+          replaceEntry(asking.id, () => null);
+          setAsking(null);
+          resumeDraft(asking.id, picked);
+        }}
+      />
+    </>
   );
 };
 
@@ -186,18 +535,46 @@ const ItemOnboardingRun = ({
   initialPhoto,
   onScanAsMenu,
   onRestart,
-  tray = [],
-  onFiled,
+  strip,
+  shotCount = 0,
+  onLeave,
+  onResult,
   onUndoFiled,
+  contextPlace,
+  onClearPlace,
+  onClearInto,
+  retryFileId,
+  online = true,
+  queued,
+  onTakeQueued,
+  onShotSent,
 }: ItemOnboardingProps & {
   onRestart: () => void;
-  tray?: readonly Filed[];
-  onFiled?: (filed: Filed) => void;
+  /** F-178: a label shot was sent to be read. */
+  onShotSent?: () => void;
+  /** ADD-53: the browser's connection; offline, a label shot waits. */
+  online?: boolean;
+  /** Online again: the first shot waiting, for this run to send. */
+  queued?: Waiting;
+  /** This run took `queued`: off the strip, it reads here now. */
+  onTakeQueued?: (id: string) => void;
+  /** The `Into <cellar> ×` chip's ×. */
+  onClearInto?: () => void;
+  /** The capture strip, on the viewfinder from the first photo on. */
+  strip?: ReactNode;
+  /** Photos on the strip this visit: `Done` shows from the first. */
+  shotCount?: number;
+  /** `Done`: leave the camera for where the bottles went. */
+  onLeave?: (cellarId: string | undefined) => void;
+  /** A camera shot's result, for the strip. */
+  onResult?: (entry: VisitEntry) => void;
   onUndoFiled?: (filed: Filed) => void;
 }) => {
   const urqlClient = useClient();
+  const [, saveDraft] = useMutation(SaveDraftMutation);
   const navigate = useNavigate();
   const pathname = usePathname();
+  const capabilities = useAiCapabilities();
 
   const resumeHref = useCallback(
     (id: string, itemType: ApiItemType, cellarId?: string) => {
@@ -223,11 +600,15 @@ const ItemOnboardingRun = ({
         resumeId === undefined
           ? undefined
           : captureDrafts.get(resumeId)?.meta.photo,
+      retryFileId,
       onRestart,
     },
   });
   const { context } = state;
   const itemType = context.itemType;
+  const cellarName =
+    pinnedCellarName ??
+    cellars?.find((cellar) => cellar.id === context.cellarId)?.name;
 
   // Next keeps `/add` mounted, hidden, after Close (Cache Components'
   // Activity), so the next open came back to this run's camera step, the
@@ -235,8 +616,11 @@ const ItemOnboardingRun = ({
   // visit clean. A resumed draft (`?draft=`) and a run past the shutter keep
   // what they have: that is the person's work.
   const atCamera = state.matches("wizard");
+  // W1-2: a run restarts once. An offline shot restarts it at the camera;
+  // its unmount must not restart the run that replaced it (React #185).
+  const restarted = useRef(false);
   useOnHide(() => {
-    if (atCamera && resumeId === undefined) onRestart();
+    if (atCamera && resumeId === undefined && !restarted.current) onRestart();
   });
   // The scanner's code, as read off the label — not a stored (canonical)
   // one, so it is shown and sent as printed.
@@ -260,13 +644,15 @@ const ItemOnboardingRun = ({
     if (pinnedCellarId === undefined && cellars !== undefined) {
       // F-59: a draft reopens on its own cellar (and the read's answer,
       // for one saved with "Finish later", replaces this when it lands).
-      const resumed =
-        resumeId === undefined
-          ? undefined
-          : cellars.find((cellar) => cellar.id === resumeCellarId)?.id;
+      // ADD-17/WALK-8/H5-67: without a draft, `?cellar=` is where ＋ was
+      // pressed, so it is the default over the last used.
+      const resumed = cellars.find(
+        (cellar) => cellar.id === resumeCellarId,
+      )?.id;
       send({
         type: "SET_CELLAR",
-        cellarId: resumed ?? defaultCellarId(null, prefs, cellars),
+        // FR-27 (F-188): else the home cellar, never the last used.
+        cellarId: resumed ?? defaultCaptureCellarId(cellars),
       });
     }
   }, [
@@ -280,6 +666,8 @@ const ItemOnboardingRun = ({
     send,
   ]);
 
+  // ADD-45: this run's bottle came off the viewfinder's barcode card.
+  const cardShot = useRef(false);
   const handleOnComplete = useCallback(
     ({
       existingItemId,
@@ -289,8 +677,28 @@ const ItemOnboardingRun = ({
       frontLabelDataUrl,
       displayImageDataUrl,
       declinedItemIds,
+      fromCard,
     }: OnboardingResult) => {
+      // ADD-53: offline, the label waits on the strip and the shutter
+      // stays live (a fresh run), with the kind and cellar shot for.
+      if (
+        frontLabelDataUrl !== undefined &&
+        shouldWait(online, { frontLabelDataUrl, existingItemId, barcode })
+      ) {
+        feedback("press");
+        onResult?.(
+          waitingEntry({
+            photo: frontLabelDataUrl,
+            itemType: context.itemType,
+            cellarId: context.cellarId,
+          }),
+        );
+        restarted.current = true;
+        onRestart();
+        return;
+      }
       rememberCapturePrefs({ mode: "bottle", itemType: context.itemType });
+      cardShot.current = fromCard === true;
       send({
         type: "COMPLETE",
         barcode,
@@ -301,9 +709,29 @@ const ItemOnboardingRun = ({
         displayImageDataUrl,
         declinedItemIds,
       });
+      if (frontLabelDataUrl !== undefined) onShotSent?.();
     },
-    [send, context.itemType],
+    [
+      send,
+      context.itemType,
+      context.cellarId,
+      online,
+      onResult,
+      onRestart,
+      onShotSent,
+    ],
   );
+
+  // ADD-53: back online, a run at the camera sends the first waiting shot
+  // as it was shot (its kind, its cellar), then the next run the next.
+  const sentQueued = useRef(false);
+  useEffect(() => {
+    if (queued === undefined || !atCamera || sentQueued.current) return;
+    sentQueued.current = true;
+    onTakeQueued?.(queued.id);
+    for (const event of sendEvents(queued)) send(event);
+    handleOnComplete({ frontLabelDataUrl: queued.photo });
+  }, [queued, atCamera, onTakeQueued, send, handleOnComplete]);
 
   // "Keep going in the background" (X05), offered once the read has run
   // BACKGROUND_AFTER_MS from the shutter.
@@ -379,14 +807,18 @@ const ItemOnboardingRun = ({
     }
   }, [state.value, context.itemOnboardingId, context.cellarId]);
 
-  // Capture-Camera 04 / Add-bottle 06: a bottle shot from the camera lands
-  // with a toast, and the camera stays open for the next one; the tray
-  // keeps count and "Done" leaves. A typed one (no photo) opens its page.
+  // Capture-Camera § The rule for a read: a bottle shot from the camera
+  // lands on the strip (name · Added to Home Cellar · Undo) and the camera
+  // stays open for the next one; "Done" leaves. A typed one (no photo)
+  // opens its page. No toast while the camera is open — except
+  // `photo-not-saved`, which the board draws as one.
   const filedOnce = useRef(false);
   const shotFromCamera = context.frontLabel !== undefined;
   useEffect(() => {
     if (state.value !== "finalPrompt" || filedOnce.current) return;
-    if (!shotFromCamera || context.existingItemId === undefined) return;
+    // A bottle from the barcode card lands on the strip too (ADD-45).
+    if (!(shotFromCamera || cardShot.current)) return;
+    if (context.existingItemId === undefined) return;
     filedOnce.current = true;
     const name = context.itemName ?? itemTypeLabel(itemType);
     const href = finishedHref({
@@ -395,75 +827,188 @@ const ItemOnboardingRun = ({
       cellarId: context.cellarId,
       cellarItemId: context.cellarItemId,
     });
-    const filed: Filed = {
-      name,
-      href,
-      photo: context.displayImageDataUrl,
-      bottle: filedBottleOf({
-        cellarId: context.cellarId,
-        cellarItemId: context.cellarItemId,
-      }),
-    };
     feedback("success");
-    // Capture-Place: a bottle kept gets its one-tap Undo; catalog only, View.
-    notify(
-      context.imageError === undefined
-        ? `Added ${name}`
-        : "Added, photo not saved",
-      filed.bottle !== undefined && onUndoFiled !== undefined
-        ? { undo: () => onUndoFiled(filed) }
-        : { undo: () => navigate.push(href), actionLabel: "View" },
-    );
-    onFiled?.(filed);
+    if (context.imageError !== undefined) {
+      notify("Added, photo not saved", { tone: "error" });
+    }
+    onResult?.({
+      id: context.itemOnboardingId,
+      status: "added",
+      name,
+      itemType,
+      href,
+      ...(context.displayImageDataUrl === undefined
+        ? {}
+        : { photo: context.displayImageDataUrl }),
+      ...(context.cellarId === undefined
+        ? {}
+        : { cellarId: context.cellarId, cellarName }),
+      ...(() => {
+        const bottle = filedBottleOf({
+          cellarId: context.cellarId,
+          cellarItemId: context.cellarItemId,
+        });
+        return bottle === undefined ? {} : { bottle };
+      })(),
+    });
     send({ type: "SNAP_ANOTHER" });
   }, [
     state.value,
     shotFromCamera,
     context.existingItemId,
+    context.itemOnboardingId,
     context.itemName,
     context.cellarId,
     context.cellarItemId,
     context.imageError,
     context.displayImageDataUrl,
+    cellarName,
     itemType,
-    navigate,
-    onFiled,
-    onUndoFiled,
+    onResult,
     send,
   ]);
 
-  const lastFiled = tray.at(-1);
+  // RA-2: a sure read of an item the catalogue holds lands without a form.
+  // Shot from the camera, the quick-add card is not shown: it files at
+  // once, and the strip's Undo takes it back.
+  useEffect(() => {
+    if (state.value === "quickReview" && shotFromCamera && !context.resumed) {
+      send({ type: "CONFIRM" });
+    }
+  }, [state.value, shotFromCamera, context.resumed, send]);
+
+  // A camera shot that asks (`Which one?`, `What is it?`) or could not be
+  // read goes onto the strip, and the camera is back for the next photo.
+  // The ask waits on the strip and in To finish: never opened by itself.
+  const askedOnce = useRef(false);
+  useEffect(() => {
+    const status =
+      state.value === "asked"
+        ? "which"
+        : state.value === "askedKind"
+          ? "what"
+          : state.value === "unreadable"
+            ? "failed"
+            : null;
+    if (status === null || askedOnce.current) return;
+    if (!shotFromCamera || context.resumed) return;
+    askedOnce.current = true;
+    const values = context.defaults?.values;
+    const name = values?.name.trim() || undefined;
+    const maker = context.defaults?.brandName.trim() || undefined;
+    // C-4: no feedback when a read arrives; only a touch gets one.
+    onResult?.({
+      id: context.itemOnboardingId,
+      status,
+      ...(name === undefined ? {} : { name }),
+      ...(maker === undefined ? {} : { maker }),
+      ...(context.displayImageDataUrl === undefined
+        ? {}
+        : { photo: context.displayImageDataUrl }),
+      ...(context.cellarId === undefined
+        ? {}
+        : { cellarId: context.cellarId, cellarName }),
+    });
+    if (status === "what" && context.defaults !== undefined) {
+      // UNKNOWN_KIND lists on To finish as a saved draft: keep it, in its
+      // own (unknown) kind, so Finish later and Done leave it waiting there.
+      void saveOnboardingDraft({
+        save: (variables) => saveDraft(variables),
+        type: itemType,
+        onboardingId: context.itemOnboardingId,
+        cellarId: context.cellarId ?? null,
+        values: context.defaults.values,
+        brandName: context.defaults.brandName,
+        guessed: [],
+        touched: new Set(),
+        keepKind: true,
+      }).catch(() => {
+        // The strip still holds it; To finish will not until it is saved.
+      });
+    }
+    onRestart();
+  }, [
+    state.value,
+    shotFromCamera,
+    context.resumed,
+    context.defaults,
+    context.itemOnboardingId,
+    context.displayImageDataUrl,
+    context.cellarId,
+    cellarName,
+    itemType,
+    saveDraft,
+    onResult,
+    onRestart,
+  ]);
+
+  // F-26 (FR-6): a read shot here never opens the form by itself. A sure
+  // read the catalog does not hold goes onto the strip as `New · <kind> ·
+  // <maker>` with one tap, `Add new` (ADD-39); anything less is an ask whose
+  // Finish opens the draft form. Either way its draft is saved so that,
+  // unanswered, it waits in To finish.
+  const stripAsk = state.matches("form")
+    ? stripAskOf({
+        shotHere: shotFromCamera && !context.resumed,
+        labelSent: context.labelSent,
+        confidence: context.confidence,
+        unknownKind: context.unknownKind,
+        hasCatalogMatch:
+          context.catalogMatch !== undefined ||
+          context.declinedMatch !== undefined,
+        itemType,
+        defaults: context.defaults,
+      })
+    : null;
+  const newOnce = useRef(false);
+  useEffect(() => {
+    if (stripAsk === null || newOnce.current) return;
+    const { defaults } = context;
+    if (defaults === undefined) return;
+    newOnce.current = true;
+    const name = defaults.values.name.trim();
+    const maker = defaults.brandName.trim() || undefined;
+    const saved = saveOnboardingDraft({
+      save: (variables) => saveDraft(variables),
+      type: itemType,
+      onboardingId: context.itemOnboardingId,
+      cellarId: context.cellarId ?? null,
+      values: defaults.values,
+      brandName: defaults.brandName,
+      guessed: [],
+      touched: new Set(),
+    });
+    // Unsaved, it is still on the strip; `Add new` reports its own refusal.
+    saved.catch(() => undefined);
+    // C-4: no feedback here; a read arriving is not a touch, and the strip
+    // entry appearing is the signal.
+    onResult?.({
+      id: context.itemOnboardingId,
+      // `check` asks `What is it?` in its known kind: Finish opens the form.
+      status: stripAsk === "new" ? "new" : "what",
+      ...(name === "" ? {} : { name }),
+      itemType,
+      ...(stripAsk === "new" ? { defaults } : { opensForm: true }),
+      saved,
+      ...(maker === undefined ? {} : { maker }),
+      ...(context.displayImageDataUrl === undefined
+        ? {}
+        : { photo: context.displayImageDataUrl }),
+      ...(context.cellarId === undefined
+        ? {}
+        : { cellarId: context.cellarId, cellarName }),
+    });
+    onRestart();
+  }, [stripAsk, context, itemType, cellarName, saveDraft, onResult, onRestart]);
+
+  // `Done` (R8 §5, FI1-4): the board's plain text button in the shoot row's
+  // last slot, from the first photo on; it leaves for where the bottles went.
   const trayButton =
-    lastFiled === undefined ? undefined : (
-      <button
-        type="button"
-        data-slot="capture-tray"
-        aria-label={`Done, ${tray.length} added`}
-        onClick={() => {
-          feedback("press");
-          navigate.push(
-            context.cellarId === undefined
-              ? lastFiled.href
-              : `/cellars/${context.cellarId}/items`,
-          );
-        }}
-        className="flex min-h-11 flex-col items-center gap-0.5 rounded-lg px-2 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100"
-      >
-        <span className="relative block size-11 rounded-md border-2 border-ink bg-raised">
-          {lastFiled.photo !== undefined && (
-            // biome-ignore lint/performance/noImgElement: the local capture (data URL).
-            <img
-              src={lastFiled.photo}
-              alt=""
-              className="size-full rounded-[4px] object-cover"
-            />
-          )}
-          <span className="t-micro absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full bg-act text-on-act tabular-nums">
-            {tray.length}
-          </span>
-        </span>
-        <span className="t-cap text-ink">Done</span>
-      </button>
+    shotCount === 0 ? undefined : (
+      <DoneButton
+        label={`Done, ${shotCount} ${shotCount === 1 ? "photo" : "photos"}`}
+        onClick={() => onLeave?.(context.cellarId)}
+      />
     );
 
   // Quick add files another bottle of the matched catalogue item (N02). It
@@ -517,10 +1062,28 @@ const ItemOnboardingRun = ({
   };
 
   const [backOpen, setBackOpen] = useState(false);
+  // H5-5: `/add?draft=…&back=1` (To finish's `Back label`) opens the
+  // back-label camera once, when the reopened draft's form first shows.
+  const openBackLabel = useOpenBackLabel();
+  const backAsked = useRef(false);
+  const atForm = state.matches("form") && stripAsk === null;
+  useEffect(() => {
+    if (
+      !opensBackLabel({
+        asked: openBackLabel,
+        opened: backAsked.current,
+        atForm,
+        labelSent: context.labelSent === true,
+        hasBackLabel: context.backLabelFileId !== undefined,
+      })
+    )
+      return;
+    backAsked.current = true;
+    setBackOpen(true);
+  }, [openBackLabel, atForm, context.labelSent, context.backLabelFileId]);
+  // `Which one?` over a reopened draft: whether its close was an answer.
+  const answered = useRef(false);
   const inCellar = isNotNil(context.cellarId);
-  const cellarName =
-    pinnedCellarName ??
-    cellars?.find((cellar) => cellar.id === context.cellarId)?.name;
   const typeLabel = itemTypeLabel(itemType);
   const showCellarPicker =
     pinnedCellarId === undefined && cellars !== undefined && cellars.length > 0;
@@ -587,50 +1150,59 @@ const ItemOnboardingRun = ({
     );
   };
 
+  // H5-67/HOM-52 (Shell-Home `Plus`): ＋ pressed in a cellar or at a place
+  // opens with that context as one chip in the title slot; its × clears it
+  // and the title is the picker again. Only for a new bottle (a reopened
+  // draft's cellar is its own) and while the bottle still goes there.
+  const contextCellar =
+    showCellarPicker && resumeId === undefined
+      ? cellars?.find(
+          (cellar) =>
+            cellar.id === resumeCellarId && cellar.id === context.cellarId,
+        )
+      : undefined;
+  const clearInto = () => {
+    onClearInto?.();
+    send({
+      type: "SET_CELLAR",
+      cellarId: defaultCaptureCellarId(cellars ?? []),
+    });
+  };
   // Capture-Camera 01: the title says where the bottle goes, and is the
   // "Add to" picker itself when the person may choose.
-  const title = showCellarPicker ? (
-    <CellarPicker
-      cellars={cellars ?? []}
-      value={context.cellarId ?? null}
-      onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
-      leaveWarning={
-        state.matches("form")
-          ? "What you've typed isn't saved. Finish later keeps it in To finish."
-          : undefined
-      }
-    />
-  ) : cellarName !== undefined ? (
-    `Add to ${cellarName}`
-  ) : chooseType ? (
-    "Add a bottle"
-  ) : (
-    `Add ${typeLabel.toLowerCase()}`
-  );
+  const title =
+    contextPlace !== undefined && onClearPlace !== undefined ? (
+      <ContextChip kind="at" name={contextPlace.name} onClear={onClearPlace} />
+    ) : contextCellar !== undefined ? (
+      <ContextChip kind="into" name={contextCellar.name} onClear={clearInto} />
+    ) : showCellarPicker ? (
+      <CellarPicker
+        cellars={cellars ?? []}
+        value={context.cellarId ?? null}
+        onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
+        leaveWarning={
+          state.matches("form")
+            ? "What you've typed isn't saved. Finish later keeps it in To finish."
+            : undefined
+        }
+      />
+    ) : cellarName !== undefined ? (
+      `Add to ${cellarName}`
+    ) : chooseType ? (
+      "Add a bottle"
+    ) : (
+      `Add ${typeLabel.toLowerCase()}`
+    );
   const framing = state.value === "wizard";
 
   return (
     <div className="flex flex-col gap-4">
-      {/* The camera is one dark place, header included (LIGHT-capture 1). */}
-      <div
-        className={
-          framing ? "keep-dark -mx-4 bg-background text-ink" : undefined
-        }
-      >
-        <CaptureHeader leading={leading} title={title} />
-
-        {framing && (
+      {framing ? (
+        // Capture-Camera § Theme: dark while the camera has a picture, the
+        // page's theme on a no-feed page, header and dock with it (H5-9).
+        <CaptureScope className="-mx-4">
+          <CaptureHeader leading={leading} title={title} />
           <div className="flex w-full flex-col gap-3">
-            {chooseType && (
-              <TypePicker
-                className="mx-0 px-4"
-                value={itemType}
-                onValueChange={(next) => {
-                  send({ type: "SET_TYPE", itemType: next });
-                  rememberCapturePrefs({ itemType: next });
-                }}
-              />
-            )}
             {carried !== undefined ? (
               <>
                 <CapturePhotoPreview
@@ -656,11 +1228,19 @@ const ItemOnboardingRun = ({
                 inCellar={inCellar}
                 belowCamera={modeRow}
                 tray={trayButton}
+                strip={strip}
+                readingOff={
+                  isOffered(capabilities, "labelRead")
+                    ? undefined
+                    : "Label reading isn’t set up"
+                }
               />
             )}
           </div>
-        )}
-      </div>
+        </CaptureScope>
+      ) : (
+        <CaptureHeader leading={leading} title={title} />
+      )}
 
       {reading && (
         <div className="flex w-full max-w-[600px] flex-col gap-3">
@@ -722,32 +1302,24 @@ const ItemOnboardingRun = ({
       )}
 
       {state.value === "quickReview" && isNotNil(catalogMatch) && (
-        <div className="flex w-full max-w-[600px] flex-col gap-3">
-          <QuickAddCard
-            heading={
-              inCellar && cellarName !== undefined
-                ? `In ${cellarName} already?`
-                : "Is it this one?"
-            }
-            // The card names the item it will file, in the catalogue's
-            // words — not the label read's, and not its raw enum codes.
-            defaults={{
-              name: catalogMatch.item.name,
-              vintage: catalogMatch.item.vintage,
-              brand_name: catalogMatch.brandName,
-            }}
-            summary={catalogMatchSummary(catalogMatch)}
-            itemType={itemType}
-            confidence={context.confidence ?? 0}
-            confirmLabel={inCellar ? "+1 bottle" : "Use this"}
-            editLabel="Not this"
-            onConfirm={handleQuickAddConfirm}
-            onEdit={handleQuickAddEdit}
-          />
-        </div>
+        // PLC-78 (Capture-Place `quick-add`): the hit as a sheet, named in
+        // the catalogue's words — not the label read's, nor raw enum codes.
+        <QuickAddSheet
+          words={quickAddWords({
+            ...(inCellar ? { cellarName: cellarName ?? "your cellar" } : {}),
+            vintage: catalogMatch.item.vintage,
+            style: catalogMatch.item.subtitle,
+            maker: catalogMatch.brandName,
+          })}
+          name={catalogMatch.item.name}
+          itemType={itemType}
+          photo={displayPhoto}
+          onConfirm={() => void handleQuickAddConfirm()}
+          onNotThis={handleQuickAddEdit}
+        />
       )}
 
-      {state.matches("form") && (
+      {state.matches("form") && stripAsk === null && (
         <div data-slot="draft-card" className="flex flex-col gap-4">
           <div className="flex max-w-[600px] items-center gap-3">
             {labelPhoto !== undefined && (
@@ -902,6 +1474,41 @@ const ItemOnboardingRun = ({
         </div>
       )}
 
+      {state.value === "asked" && (!shotFromCamera || context.resumed) && (
+        // H5-3: a `Which one?` draft reopened here (from To finish) asks
+        // over the page; Finish later leaves it waiting in To finish.
+        <WhichOneSheet
+          open
+          onOpenChange={(open) => {
+            if (!open && !answered.current) navigate.push(TO_FINISH_HREF);
+          }}
+          onboardingId={context.itemOnboardingId}
+          cellarId={context.cellarId ?? null}
+          cellarName={cellarName}
+          photo={labelPhoto}
+          read={{
+            itemType,
+            maker: context.defaults?.brandName.trim() || undefined,
+            name: context.defaults?.values.name.trim() || undefined,
+          }}
+          onAdded={(filed) => {
+            answered.current = true;
+            navigate.push(
+              finishedHref({
+                type: filed.item.type,
+                itemId: filed.item.id,
+                cellarId: context.cellarId,
+                cellarItemId: filed.cellarItemId,
+              }),
+            );
+          }}
+          onNoneOfThese={() => {
+            answered.current = true;
+            send({ type: "NONE_OF_THESE" });
+          }}
+        />
+      )}
+
       <SuccessSheet
         open={
           (state.value === "finalPrompt" || state.value === "leaving") &&
@@ -917,7 +1524,15 @@ const ItemOnboardingRun = ({
           onUndoFiled !== undefined && filedBottleOf(context) !== undefined
             ? () => {
                 const bottle = filedBottleOf(context);
-                send({ type: "SNAP_ANOTHER" });
+                // F-212: only a fresh capture goes back to the camera; a
+                // resumed draft stays on this sheet until Undo lands it on
+                // To finish (and stays here if the bottle stayed in).
+                if (
+                  bottle === undefined ||
+                  undoLanding(bottle).to === "camera"
+                ) {
+                  send({ type: "SNAP_ANOTHER" });
+                }
                 onUndoFiled({
                   name: context.itemName ?? itemTypeLabel(itemType),
                   href: "",

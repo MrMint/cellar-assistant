@@ -306,6 +306,49 @@ describe("create place (restored)", () => {
     );
     assert.match(html, /value="Copper Lantern"/);
   });
+
+  test("PLC-59: Add here is dim (aria-disabled, not disabled) on the empty form", () => {
+    const html = render(<CreatePlaceForm latitude={43.07} longitude={-89.4} />);
+    const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
+    assert.match(submit, /aria-disabled="true"/);
+    assert.doesNotMatch(submit, /\sdisabled=""/);
+    // The pin's line wraps to two lines rather than cutting the address.
+    const pin = html.match(/<span[^>]*data-slot="pin-line"[^>]*>/)?.[0] ?? "";
+    assert.match(pin, /line-clamp-2/);
+    // The board's off primary: raised, ink-2, with why above it.
+    assert.match(submit, /bg-raised/);
+    assert.doesNotMatch(submit, /bg-primary/);
+    assert.match(html, /data-slot="add-hint"[^>]*>Name it to add it</);
+    assert.doesNotMatch(pin, /\btruncate\b/);
+  });
+
+  test("PLC-59: with a name and a kind, Add here is solid", () => {
+    const html = render(
+      <CreatePlaceForm
+        latitude={43.07}
+        longitude={-89.4}
+        edit={{
+          placeId: "p1",
+          reviewStatus: "PENDING",
+          rejectionReason: null,
+          values: {
+            name: "Copper Lantern",
+            categories: ["bar"],
+            street_address: "",
+            locality: "",
+            region: "",
+            postcode: "",
+            country_code: "",
+            phone: "",
+            website: "",
+            description: "",
+          },
+        }}
+      />,
+    );
+    const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
+    assert.doesNotMatch(submit, /aria-disabled="/);
+  });
 });
 
 describe("drawer content (restored)", () => {
@@ -342,6 +385,12 @@ describe("drawer content (restored)", () => {
     // D27: the heart is Favorite (WALK-14); Save is the Want to try bookmark.
     assert.match(html, /Favorite/);
     assert.match(html, /Want to try/);
+    // H5-141 (W3-3): the place page's "Visited", a pressed toggle.
+    assert.doesNotMatch(html, /Mark (as (not )?)?visited/i);
+    assert.match(
+      html,
+      /aria-pressed="false"[^>]*>(?:(?!<\/button>).)*>Visited<\/button>/,
+    );
     assert.match(html, /Menu Items/);
     assert.match(html, /Kubota Junmai/);
     assert.doesNotMatch(html, /Load more/);

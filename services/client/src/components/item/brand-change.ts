@@ -1,7 +1,7 @@
 /**
- * X19 / D8 — changing an item's brand, for the edit form's BrandPicker and the
- * item page's "Wrong brand? Change it". Both go through here so they cannot
- * disagree about what a change *is*:
+ * X19 / D8 — changing an item's brand, for the edit surfaces' Maker row (the
+ * item page draws no "Wrong maker?" row since FI2-17). Every change goes
+ * through here so none can disagree about what a change *is*:
  *
  * - a new name is `resolveBrand` (find-or-create — the only brand creation a
  *   client has) and then `replaceItemBrand`, which makes it the primary and
@@ -25,6 +25,14 @@ import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import type { ShownBrand } from "./shown-brand";
 
 export { type ShownBrand, shownBrandOf } from "./shown-brand";
+
+/** What a failed change says — the actor's English is never shown. */
+export const brandChangeMessage = (error: ApiFailure): string =>
+  error.code === "FORBIDDEN"
+    ? "Only whoever added this can change its maker."
+    : error.code === "TRANSPORT"
+      ? "No connection — the maker wasn't changed. Try again."
+      : "The maker wasn't changed. Try again.";
 
 /** A change that happened — what an Undo needs to put it back exactly. */
 export type AppliedBrandChange = {

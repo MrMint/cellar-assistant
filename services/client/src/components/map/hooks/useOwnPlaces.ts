@@ -4,14 +4,10 @@ import { useMemo } from "react";
 import { useQuery } from "urql";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
-import { type MapEntryNode, mapItemsFromBrowse } from "../adapter";
-import {
-  listChip,
-  type OwnPoint,
-  pointsFrom,
-  WORLD_BOUNDS,
-} from "../core/own-places";
-import { MAP_FEATURE_LIMIT, MAP_PAGE_SIZE, MapBrowseQuery } from "../queries";
+import { filterKindOf } from "../core/map-places";
+import { listChip, type OwnPoint } from "../core/own-places";
+import { MapTownPointsQuery } from "../queries";
+import { listBarMeta } from "./list-bar";
 
 /** F-191: the name and owner of the list a `/map?list=` link opened. */
 export const MapListChipQuery = graphql(
@@ -26,6 +22,8 @@ export const MapListChipQuery = graphql(
         id
         name
         createdById
+        privacy
+        itemCount
       }
       ...ActorErrorFields
     }
@@ -34,31 +32,49 @@ export const MapListChipQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+type TownPointNode = {
+  readonly placeId: string;
+  readonly lng: number;
+  readonly lat: number;
+  readonly town: string | null;
+  readonly primaryCategory: string | null;
+  readonly categories: readonly string[];
+};
+
+/** `mapTownPoints` rows as points: one place each, with its town and kind. */
+export function ownPointsFrom(nodes: readonly TownPointNode[]): OwnPoint[] {
+  return nodes.map((node) => ({
+    lng: node.lng,
+    lat: node.lat,
+    count: 1,
+    id: node.placeId,
+    town: node.town,
+    kind: filterKindOf({
+      primary_category: node.primaryCategory ?? "",
+      categories: [...node.categories],
+    }),
+  }));
+}
+
 /**
- * The places on `tierListIds`, wherever they are (F-33, F-34, F-191): one
- * whole-world `mapBrowse` filtered to those lists, as points. Empty while
- * there are no lists to read.
+ * The places on `tierListIds`, wherever they are (F-33, F-34, F-191,
+ * H5-156): `mapTownPoints` over those lists, one point per place with its
+ * town. Empty while there are no lists to read.
  */
 export function useOwnPlaces(tierListIds: readonly string[]): {
   points: OwnPoint[];
   loaded: boolean;
 } {
   const [{ data, fetching }] = useQuery({
-    query: MapBrowseQuery,
-    variables: {
-      bounds: WORLD_BOUNDS,
-      tierListIds: [...tierListIds],
-      limit: MAP_FEATURE_LIMIT,
-      first: MAP_PAGE_SIZE,
-    },
+    query: MapTownPointsQuery,
+    variables: { tierListIds: [...tierListIds] },
     pause: tierListIds.length === 0,
   });
-  const browse = data?.mapBrowse;
+  const answer = data?.mapTownPoints;
   const points = useMemo(() => {
-    if (browse?.__typename !== "MapEntryConnection") return [];
-    const nodes = browse.edges.map((edge) => edge.node as MapEntryNode);
-    return pointsFrom(mapItemsFromBrowse(nodes, { bounds: WORLD_BOUNDS }));
-  }, [browse]);
+    if (answer?.__typename !== "MapTownPointConnection") return [];
+    return ownPointsFrom(answer.edges.map((edge) => edge.node));
+  }, [answer]);
   return {
     points,
     loaded: tierListIds.length > 0 && !fetching && data !== undefined,
@@ -74,4 +90,33 @@ export function useListChip(listId: string | null) {
   });
   const list = data?.tierList?.__typename === "TierList" ? data.tierList : null;
   return listChip({ listId, list, viewerId: data?.me?.id ?? null });
+}
+
+/** What a list's map's top bar says (PLC-20): its name, who sees it, its size. */
+export type MapListBar = {
+  readonly id: string;
+  readonly name: string;
+  /** "Friends · 113 places"; null until the list is read. */
+  readonly meta: string | null;
+  readonly count: number | null;
+};
+
+/** The top bar of a `/map?list=<id>` link (PLC-20); null without one. */
+export function useListBar(listId: string | null): MapListBar | null {
+  const [{ data }] = useQuery({
+    query: MapListChipQuery,
+    variables: { id: listId ?? "" },
+    pause: listId === null,
+  });
+  const list = data?.tierList?.__typename === "TierList" ? data.tierList : null;
+  return useMemo(() => {
+    if (listId === null) return null;
+    if (list === null) return { id: listId, name: "", meta: null, count: null };
+    return {
+      id: listId,
+      name: list.name,
+      meta: listBarMeta(list.privacy, list.itemCount),
+      count: list.itemCount,
+    };
+  }, [listId, list]);
 }

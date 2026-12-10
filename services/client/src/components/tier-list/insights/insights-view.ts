@@ -21,6 +21,7 @@
 import type { AiOutcome } from "@/lib/ai/outcome";
 import { aiOutcome, retryPhrase } from "@/lib/ai/outcome";
 import type { ActorErrorReason } from "@/lib/api/errors";
+import { now as clockNow } from "@/lib/clock";
 
 export type InsightsStatus =
   | "NOT_ENOUGH_ENTRIES"
@@ -48,6 +49,12 @@ export type InsightsViewInput = {
    * writes it (`shouldRequestInsights`). Absent reads as a visitor.
    */
   readonly isOwner?: boolean;
+  /**
+   * LST-90: whether the deployment offers generated insights
+   * (`viewer.aiCapabilities.tierListInsights`). Absent reads as offered, as
+   * `isOffered` does before the answer arrives.
+   */
+  readonly aiOffered?: boolean;
 };
 
 export type InsightsView = {
@@ -59,6 +66,11 @@ export type InsightsView = {
   readonly notice: AiOutcome | null;
   /** One quiet line: what will happen next, when nothing is wrong. */
   readonly hint: string | null;
+  /**
+   * LST-90: the AI is off here. The card says so quietly ("AI is off",
+   * Settings) and the charts carry on; never the red failure card.
+   */
+  readonly off: boolean;
 };
 
 const quiet = (hint: string | null = null): InsightsView => ({
@@ -66,14 +78,23 @@ const quiet = (hint: string | null = null): InsightsView => ({
   poll: false,
   notice: null,
   hint,
+  off: false,
 });
+
+const OFF: InsightsView = { ...quiet(), off: true };
+
+/** W3-10: the quiet note under a read whose latest update failed. */
+export const LAST_UPDATE_FAILED =
+  "The last update didn't finish. This is the previous read.";
 
 export const insightsView = (
   input: InsightsViewInput,
   options: { now?: Date; locale?: string; timeZone?: string } = {},
 ): InsightsView => {
-  const now = options.now ?? new Date();
+  // H-43: the app clock, so a fixture's day is the board's day.
+  const now = options.now ?? new Date(clockNow());
   const status = input.status ?? legacyStatus(input);
+  if (input.aiOffered === false && status !== "NOT_ENOUGH_ENTRIES") return OFF;
 
   switch (status) {
     case "NOT_ENOUGH_ENTRIES":
@@ -83,15 +104,7 @@ export const insightsView = (
           : `Insights appear once this list has at least ${MIN_INSIGHT_ENTRIES} entries.`,
       );
     case "UNAVAILABLE":
-      return {
-        ...quiet(),
-        notice: {
-          ...aiOutcome({ code: "CONFLICT", reason: "AI_UNCONFIGURED" }),
-          title: "Insights aren't available here",
-          message:
-            "Your rankings and charts below still work; generated insights aren't offered on this server.",
-        },
-      };
+      return OFF;
     case "PENDING": {
       const at = input.retryAt === null ? null : Date.parse(input.retryAt);
       const soon = at === null || at - now.getTime() <= POLL_HORIZON_MS;
@@ -106,9 +119,12 @@ export const insightsView = (
           poll: soon,
         };
       }
-      return { generating: soon, poll: soon, notice: null, hint: null };
+      return { ...quiet(), generating: soon, poll: soon };
     }
     case "FAILED": {
+      // W3-10: a previous read still stands, so it shows alone; the failed
+      // update is one quiet line under it, never the failure card beside it.
+      if (input.hasInsights) return quiet(LAST_UPDATE_FAILED);
       const outcome = aiOutcome(
         {
           code: null,
@@ -150,7 +166,7 @@ export const insightsView = (
           isOwner: input.isOwner ?? false,
         })
       ) {
-        return { generating: true, poll: false, notice: null, hint: null };
+        return { ...quiet(), generating: true };
       }
       return quiet(input.hasInsights ? null : "No insights written yet.");
     default:

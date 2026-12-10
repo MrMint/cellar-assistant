@@ -2,16 +2,20 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { type AppIcon, ICON_STROKE } from "../icons";
-import { type Band, RankChip } from "./Rank";
+import { BAND_FILL, type Band, bandName, Crown } from "./Rank";
 import { PublicRating } from "./Stars";
 
 /**
- * KIT § 2 "Place row": a card, 56 minimum, with a 54 thumb (the photo, or
- * the place's kind glyph flat on raised: "Place its kind glyph, flat"), the
- * name in t-head, the kind glyph with "area · distance" in t-cap, and the
- * public rating at the right. A ranked place adds its band chip after the
- * name, and the owner's #1 its crown. Press .97. To make it a link, put an
- * `app/Link` with `overlay` in `name`.
+ * KIT § 4 "Place row" (RA-17, Map board R8): no card, no border. A run of
+ * rows is one panel parted by hairlines, which the text column draws, so a
+ * row in a list after another (`li + li`) shows its rule. The row leads with
+ * a 40 × 40 tile: the owner's rank on the band's fill ("#10"), else the
+ * place's photo, else its kind glyph on raised. The name in t-body wraps to
+ * two lines; under it one t-cap meta line ("Outstanding · Cocktail bar ·
+ * 35 m"); the public rating at the right only when the caller passes one.
+ * Rows grow from 56. Pressed, the row turns raised. To make it a target, put
+ * a button or an `app/Link` with `overlay` in `name`: the row is its
+ * positioning context. The tile is not a separate target (L1-03).
  */
 export function PlaceRow({
   name,
@@ -27,7 +31,7 @@ export function PlaceRow({
   /** The place's kind glyph (coffee, food, bar…). */
   glyph: AppIcon;
   photoUrl?: string | null;
-  /** "Wauwatosa · 1.7 km", with a narrow no-break space before the unit. */
+  /** The meta line: "Outstanding · Cocktail bar · 35 m". */
   where: string;
   rating?: number | null;
   ratingCount?: number | null;
@@ -39,45 +43,54 @@ export function PlaceRow({
     <div
       data-slot="place-row"
       className={cn(
-        "relative flex min-h-14 overflow-hidden rounded-md border border-edge bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 motion-reduce:has-[a[data-slot=link]:active]:scale-100",
+        "relative flex min-h-14 items-center gap-3 transition-colors duration-(--ca-dur-micro) ease-standard has-[:is(a,button):active]:bg-raised",
         className,
       )}
     >
-      <div className="relative flex w-[54px] shrink-0 items-center justify-center self-stretch bg-raised">
-        {photoUrl ? (
-          <Image
-            src={photoUrl}
-            alt=""
-            fill
-            sizes="54px"
-            className="object-cover"
-          />
-        ) : (
-          <Glyph aria-hidden strokeWidth={1.25} className="size-6 text-glyph" />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-px px-2.5 py-1.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="t-head min-w-0 flex-1 truncate text-ink">
-            {name}
-          </span>
-          {rank !== undefined && (
-            <RankChip
-              rank={rank.rank}
-              band={rank.band}
-              crown={rank.crown ?? false}
+      {rank !== undefined ? (
+        <span
+          data-slot="rank-tile"
+          data-band={rank.band}
+          className={cn(
+            "t-head tabular relative flex size-10 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset",
+            BAND_FILL[rank.band],
+          )}
+        >
+          #{rank.rank}
+          <span className="sr-only">, {bandName(rank.band)}</span>
+          {rank.crown && (
+            <Crown className="-top-1.5 -right-1.5 absolute size-3.5" />
+          )}
+        </span>
+      ) : (
+        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised">
+          {photoUrl ? (
+            <Image
+              src={photoUrl}
+              alt=""
+              fill
+              sizes="40px"
+              className="object-cover"
+            />
+          ) : (
+            <Glyph
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 text-glyph"
             />
           )}
+        </span>
+      )}
+      <div className="flex min-h-14 min-w-0 flex-1 items-center gap-2 self-stretch border-rule py-2 in-[li+li]:border-t">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="t-body line-clamp-2 break-words text-ink">
+            {name}
+          </span>
+          <span className="t-cap tabular truncate text-ink-2">{where}</span>
         </div>
-        <div className="flex min-w-0 items-center gap-1 text-ink-2">
-          <Glyph
-            aria-hidden
-            strokeWidth={ICON_STROKE}
-            className="size-3.5 shrink-0 text-glyph"
-          />
-          <span className="t-cap tabular min-w-0 flex-1 truncate">{where}</span>
+        {rating !== undefined && rating !== null && (
           <PublicRating value={rating} count={ratingCount} />
-        </div>
+        )}
       </div>
     </div>
   );

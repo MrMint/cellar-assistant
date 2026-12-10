@@ -1,11 +1,14 @@
 "use client";
 
+import { Slot } from "radix-ui";
 import { useState } from "react";
+import { BottomSheet } from "@/components/app/BottomSheet";
 import { Arrange, Check } from "@/components/app/icons";
 import { AnchoredSheet } from "@/components/app/overlays/AnchoredSheet";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { Button } from "@/components/ui/button";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { CELLAR_STATUSES, type CellarStatus } from "../cellarItemsQuery";
@@ -29,6 +32,10 @@ export type ArrangeSheetProps = {
  * Sort (Newest, Top rated, Unrated, Least left), and "Jump to a letter".
  * Group headers only, no hint lines (Shelves ruling 5: 25 words). A bottom
  * sheet on a phone, a 280 popover at the button from `md`.
+ *
+ * Each choice is a radio (CEL-25): the chosen one a filled action disc with
+ * a check, the rest a 1.5 px `ink-3` ring. On a phone "Jump to a letter"
+ * sits on the sheet's title line (CEL-27), so the sheet draws its own title.
  */
 export function ArrangeSheet({
   arrangement,
@@ -40,6 +47,7 @@ export function ArrangeSheet({
   searching,
 }: ArrangeSheetProps) {
   const [open, setOpen] = useState(false);
+  const desktop = useMediaQuery(breakpointUp("md"));
   const current = arrangementOf(arrangement);
   const choose = (next: Arrangement) => {
     if (next !== arrangement) feedback("detent");
@@ -64,10 +72,98 @@ export function ArrangeSheet({
         )}
       >
         {entry.short}
-        {on && <Check aria-hidden className="size-5 text-act-ink" />}
+        <RadioMark on={on} />
       </button>
     );
   };
+  // FI2-23 (H5-160): Finished is a diary in finish order, so the button
+  // names the view, as the board's `finished` state draws it.
+  const finished = status === "finished";
+  const trigger = (
+    <Button
+      variant="outline"
+      aria-label={`Arrange: ${finished ? "Finished" : current.label}`}
+      data-slot="cellar-arrange"
+      className="tabular"
+    >
+      <Arrange aria-hidden />
+      {searching ? "Match" : finished ? "Finished" : current.short}
+    </Button>
+  );
+  const jumpButton = (
+    <Button
+      variant="quiet"
+      data-slot="cellar-arrange-jump"
+      onClick={() => {
+        setOpen(false);
+        onJump();
+      }}
+    >
+      Jump to a letter
+    </Button>
+  );
+  const choices = (
+    <>
+      <SegmentedControl
+        aria-label="Show"
+        value={status}
+        onValueChange={(next) => {
+          setOpen(false);
+          afterHistorySettles(() => onStatusChange(next));
+        }}
+        options={CELLAR_STATUSES.map((entry) => ({
+          value: entry.value,
+          label: entry.label,
+          count: statusCounts[entry.value],
+        }))}
+      />
+      <div role="menu" aria-label="Group" className="flex flex-col">
+        <p className="t-cap px-2 pt-1 text-ink-2">Group</p>
+        {ARRANGEMENTS.filter((entry) => entry.group === "order").map(row)}
+      </div>
+      <div role="menu" aria-label="Sort" className="flex flex-col">
+        <p className="t-cap px-2 pt-1 text-ink-2">Sort</p>
+        {ARRANGEMENTS.filter((entry) => entry.group === "sort").map(row)}
+      </div>
+    </>
+  );
+
+  if (!desktop) {
+    return (
+      <>
+        <Slot.Root
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {trigger}
+        </Slot.Root>
+        <BottomSheet
+          open={open}
+          onOpenChange={setOpen}
+          title="Arrange"
+          hideTitle
+        >
+          <div
+            className="flex flex-col gap-3 pb-2"
+            data-slot="cellar-arrange-sheet"
+          >
+            <div
+              data-slot="cellar-arrange-title"
+              className="-mr-2 flex items-center justify-between gap-2 pt-3"
+            >
+              <p aria-hidden className="t-title font-light">
+                Arrange
+              </p>
+              {jumpButton}
+            </div>
+            {choices}
+          </div>
+        </BottomSheet>
+      </>
+    );
+  }
+
   return (
     <AnchoredSheet
       open={open}
@@ -75,55 +171,37 @@ export function ArrangeSheet({
       title="Arrange"
       align="end"
       tooltip={{ label: "Arrange" }}
-      trigger={
-        <Button
-          variant="outline"
-          aria-label={`Arrange: ${current.label}`}
-          data-slot="cellar-arrange"
-          className="tabular"
-        >
-          <Arrange aria-hidden />
-          {searching ? "Match" : current.short}
-        </Button>
-      }
+      trigger={trigger}
     >
       <div
         className="flex flex-col gap-3 pb-2"
         data-slot="cellar-arrange-sheet"
       >
-        <div className="flex justify-end">
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setOpen(false);
-              onJump();
-            }}
-          >
-            Jump to a letter
-          </Button>
-        </div>
-        <SegmentedControl
-          aria-label="Show"
-          value={status}
-          onValueChange={(next) => {
-            setOpen(false);
-            afterHistorySettles(() => onStatusChange(next));
-          }}
-          options={CELLAR_STATUSES.map((entry) => ({
-            value: entry.value,
-            label: entry.label,
-            count: statusCounts[entry.value],
-          }))}
-        />
-        <div role="menu" aria-label="Group" className="flex flex-col">
-          <p className="t-cap px-2 pt-1 text-ink-2">Group</p>
-          {ARRANGEMENTS.filter((entry) => entry.group === "order").map(row)}
-        </div>
-        <div role="menu" aria-label="Sort" className="flex flex-col">
-          <p className="t-cap px-2 pt-1 text-ink-2">Sort</p>
-          {ARRANGEMENTS.filter((entry) => entry.group === "sort").map(row)}
-        </div>
+        <div className="flex justify-end">{jumpButton}</div>
+        {choices}
       </div>
     </AnchoredSheet>
+  );
+}
+
+/**
+ * A radio's mark (CEL-25; Cellars-Shelves `.rad`): 22 px, an `ink-3` ring
+ * when off, a filled action disc with a check when on.
+ */
+function RadioMark({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden
+      data-slot="radio-mark"
+      data-state={on ? "on" : "off"}
+      className={cn(
+        "flex size-[22px] shrink-0 items-center justify-center rounded-full",
+        on
+          ? "bg-primary text-primary-foreground"
+          : "ring-[1.5px] ring-ink-3 ring-inset",
+      )}
+    >
+      {on && <Check className="size-3 stroke-[2.5]" />}
+    </span>
   );
 }

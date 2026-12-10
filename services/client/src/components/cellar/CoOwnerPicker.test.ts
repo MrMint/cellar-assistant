@@ -1,35 +1,36 @@
 /**
- * The co-owner picker's search matches friends by name only. Each cmdk item's
- * `value` is the friend's id, and cmdk's default fuzzy filter would score
- * that uuid as well, so a short query kept nearly everyone in the list.
+ * The Co-owners chevron row (CEL-14) reads who is chosen; the people step
+ * toggles one friend per tap.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { defaultFilter } from "cmdk";
-import { matchFriendName } from "./CoOwnerPicker";
+import { coOwnerSummary, toggleCoOwner } from "./CoOwnerPicker";
 
-const id = "3fca2b9e-0c1d-4e5f-a6b7-c8d9e0f1a2b3";
+const friends = [
+  { id: "u1", displayName: "Ada", avatarUrl: "" },
+  { id: "u2", displayName: "Bo", avatarUrl: "" },
+  { id: "u3", displayName: "Cy", avatarUrl: "" },
+];
 
-describe("CoOwnerPicker search", () => {
-  test("the default filter would match a uuid the name does not contain", () => {
-    // The reason for a custom filter: "ca" is in no part of "Bo Lindqvist",
-    // but it is a subsequence of the id.
-    assert.ok(defaultFilter(id, "ca", ["Bo Lindqvist"]) > 0);
-    assert.equal(matchFriendName(id, "ca", ["Bo Lindqvist"]), 0);
+describe("Co-owners row", () => {
+  test("None when nobody is chosen", () => {
+    assert.equal(coOwnerSummary(friends, []), "None");
   });
 
-  test("a name containing the query matches, case aside", () => {
-    assert.equal(matchFriendName(id, "lind", ["Bo Lindqvist"]), 1);
-    assert.equal(matchFriendName(id, "  BO ", ["Bo Lindqvist"]), 1);
+  test("the chosen names, in the list's order", () => {
+    assert.equal(coOwnerSummary(friends, ["u3", "u1"]), "Ada, Cy");
   });
 
-  test("an empty query keeps everyone", () => {
-    assert.equal(matchFriendName(id, "", ["Bo Lindqvist"]), 1);
-    assert.equal(matchFriendName(id, "   ", []), 1);
+  test("an id with no friend to name is left out, never shown raw", () => {
+    assert.equal(coOwnerSummary(friends, ["gone"]), "None");
+    assert.equal(coOwnerSummary(friends, ["gone", "u2"]), "Bo");
   });
+});
 
-  test("no keywords, no match for a real query", () => {
-    assert.equal(matchFriendName(id, "bo", []), 0);
-    assert.equal(matchFriendName(id, "bo"), 0);
+describe("people step", () => {
+  test("a tap turns a friend on, another turns them off", () => {
+    assert.deepEqual(toggleCoOwner([], "u1"), ["u1"]);
+    assert.deepEqual(toggleCoOwner(["u1", "u2"], "u1"), ["u2"]);
+    assert.deepEqual(toggleCoOwner(["u2"], "u3"), ["u2", "u3"]);
   });
 });

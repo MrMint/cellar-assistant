@@ -1,0 +1,753 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import {
+  type Context,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Client } from "urql";
+import * as urql from "urql";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
+import { graphql } from "@/lib/api/graphql";
+import { now } from "@/lib/clock";
+import {
+  GEOLOCATION_COOKIE_NAME,
+  parseGeolocationCookie,
+} from "@/lib/geo-cookie/parse";
+import { homeCellarIdOf } from "./home-cellar";
+
+/**
+ * MC-where: where the viewer is, as far as the app can tell without asking.
+ *
+ * - **The cellar**: the one the route is in (`/cellars/<id>/…`), else the
+ *   last cellar visited, remembered in this browser. Plus opens Add into it
+ *   (J-25, WALK-8) and Home's where-block reads it (hometop). Only a cellar
+ *   the viewer may add to (creator or co-owner) is ever remembered or read
+ *   back (W1-3): a friend's cellar is never "where you are". The route
+ *   cellar is still carried on Plus, so the add page can say it is not yours.
+ * - **The place**: a place picked in Home's where sheet within the last
+ *   `PICK_TTL_MS` (H5-81), else one of the viewer's own places (one they have
+ *   a row for — visited, saved, wanted — or added) within
+ *   `WHERE_PLACE_WITHIN_METERS` of the position the geolocation cookie holds.
+ *   The cookie is written by the map's location hook; this never asks for
+ *   the position itself.
+ *
+ * All of it is one viewer's, so sign-out forgets it (`forgetWhere`, from the
+ * purge in `lib/pwa/purge-caches.ts`).
+ *
+ * The pure rules are exported and tested as data (`place/where.test.ts`).
+ */
+export type Where = {
+  cellarId?: string;
+  place?: { id: string; name: string };
+};
+
+/** How near one of your places has to be for you to be "at" it. */
+export const WHERE_PLACE_WITHIN_METERS = 150;
+
+/** The localStorage key holding the last cellar visited. */
+export const LAST_CELLAR_KEY = "ca-where-last-cellar";
+
+/** `/cellars/<id>` segments that are routes, not cellars. */
+const NOT_A_CELLAR = new Set(["add"]);
+
+/** The cellar a route is in: `/cellars/<id>` and anything under it. */
+export const cellarIdFromPath = (
+  pathname: string | null | undefined,
+): string | undefined => {
+  const id = /^\/cellars\/([^/?#]+)/.exec(pathname ?? "")?.[1];
+  if (id === undefined || NOT_A_CELLAR.has(id)) return undefined;
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The value of one cookie in a `document.cookie` string. */
+export const cookieValue = (
+  cookie: string,
+  name: string,
+): string | undefined => {
+  for (const part of cookie.split(";")) {
+    const at = part.indexOf("=");
+    if (at === -1) continue;
+    if (part.slice(0, at).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(at + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+};
+
+export type NearbyCandidate = {
+  readonly id: string;
+  readonly name: string;
+  readonly distanceMeters: number;
+  /** The viewer has a row for it (visited, saved, wanted) or added it. */
+  readonly yours: boolean;
+};
+
+/** The nearest of your places within `within` metres, if any. */
+export const nearestOwnPlace = (
+  places: readonly NearbyCandidate[],
+  within: number = WHERE_PLACE_WITHIN_METERS,
+): { id: string; name: string } | undefined => {
+  let best: NearbyCandidate | undefined;
+  for (const place of places) {
+    if (!place.yours || !Number.isFinite(place.distanceMeters)) continue;
+    if (place.distanceMeters > within) continue;
+    if (best === undefined || place.distanceMeters < best.distanceMeters) {
+      best = place;
+    }
+  }
+  return best === undefined ? undefined : { id: best.id, name: best.name };
+};
+
+type LngLat = { readonly lat: number; readonly lng: number };
+
+const EARTH_METERS = 6_371_000;
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** Great-circle distance between two points, in metres. */
+export const metersBetween = (a: LngLat, b: LngLat): number => {
+  const dLat = toRadians(b.lat - a.lat);
+  const dLng = toRadians(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(a.lat)) *
+      Math.cos(toRadians(b.lat)) *
+      Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+
+/**
+ * A box `within` metres each side of a point (FI1-1): small enough that the
+ * map never clusters it, unlike `nearbyPlaces`' 2 km browse of 8 features,
+ * which folded the place you stand in into a bubble and dropped it.
+ */
+export const boundsAround = (
+  at: LngLat,
+  within: number = WHERE_PLACE_WITHIN_METERS,
+): { west: number; south: number; east: number; north: number } => {
+  const dLat = (within / EARTH_METERS) * (180 / Math.PI);
+  const dLng = dLat / Math.max(0.01, Math.cos(toRadians(at.lat)));
+  const clamp = (value: number, limit: number) =>
+    Math.min(limit, Math.max(-limit, value));
+  return {
+    west: clamp(at.lng - dLng, 180),
+    south: clamp(at.lat - dLat, 90),
+    east: clamp(at.lng + dLng, 180),
+    north: clamp(at.lat + dLat, 90),
+  };
+};
+
+/** The places within `within` metres of a point, nearest first. */
+export const placesWithin = <P extends { readonly location: LngLat }>(
+  at: LngLat,
+  places: readonly P[],
+  within: number = WHERE_PLACE_WITHIN_METERS,
+): (P & { distanceMeters: number })[] =>
+  places
+    .map((place) => ({
+      ...place,
+      distanceMeters: metersBetween(at, place.location),
+    }))
+    .filter((place) => place.distanceMeters <= within)
+    .sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+/** MC-where: every place in a small box around you (`boundsAround`). */
+export const WherePlacesHereQuery = graphql(
+  `
+  query WherePlacesHere($bounds: MapBoundsInput!, $limit: Int, $first: Int) {
+    mapBrowse(bounds: $bounds, limit: $limit, first: $first) {
+      __typename
+      ... on MapEntryConnection {
+        edges {
+          node {
+            __typename
+            ... on MapPlace {
+              id
+              name
+              location {
+                lat
+                lng
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** Home's place block (Landing `bar`): its kind and city, and your rank for it. */
+export const WherePlaceFactsQuery = graphql(
+  `
+  query WherePlaceFacts($id: ID!) {
+    place(id: $id) {
+      __typename
+      ... on Place {
+        id
+        primaryCategory
+        locality
+      }
+      ...ActorErrorFields
+    }
+    placeCard(id: $id) {
+      __typename
+      ... on PlaceCard {
+        id
+        yourRank {
+          rank
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** MC-where: is this place yours (a row for it, or you added it)? */
+export const WherePlaceMineQuery = graphql(
+  `
+  query WherePlaceMine($placeId: ID!) {
+    me {
+      id
+    }
+    place(id: $placeId) {
+      __typename
+      ... on Place {
+        id
+        createdById
+        myInteraction {
+          __typename
+          id
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * The route cellar wins; else the last one visited, if the viewer may still
+ * add to it. Until the writable set is known (`null`) the last one is not
+ * trusted: it may be another account's, or a friend's.
+ */
+export const whereCellar = (
+  pathname: string | null | undefined,
+  lastVisited: string | null | undefined,
+  writable: ReadonlySet<string> | null,
+): string | undefined => {
+  const route = cellarIdFromPath(pathname);
+  if (route !== undefined) return route;
+  if (lastVisited == null || writable === null) return undefined;
+  return writable.has(lastVisited) ? lastVisited : undefined;
+};
+
+// --- the viewer's own cellars ------------------------------------------------
+
+/** One cellar the viewer may add to, as the where sheet draws it. */
+export type WhereCellar = {
+  readonly id: string;
+  readonly name: string;
+  /** Bottles still in it (D13). */
+  readonly itemCount: number;
+  /** "items", "bottles" or "bags": what the count line calls them. */
+  readonly noun: "items" | "bottles" | "bags";
+  /** The other people who keep it with the viewer, by display name. */
+  readonly with: readonly string[];
+  /** The viewer's home cellar (`writableCellars` says which). */
+  readonly home: boolean;
+};
+
+export type WhereCellarNode = {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly createdById: string;
+  readonly coOwnerIds: readonly string[];
+  readonly itemCount: number;
+  readonly itemCounts: Readonly<
+    Record<"wine" | "beer" | "spirit" | "coffee" | "tea" | "sake", number>
+  >;
+  readonly createdBy?: {
+    readonly id: string;
+    readonly displayName: string;
+  } | null;
+  readonly coOwners?: readonly {
+    readonly id: string;
+    readonly displayName: string;
+  }[];
+};
+
+const BAGGED = new Set(["coffee", "tea"]);
+
+/** Landing where-sheet's noun: one kind is bottles, coffee or tea bags. */
+export const cellarNoun = (
+  counts: WhereCellarNode["itemCounts"],
+): WhereCellar["noun"] => {
+  const kinds = Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .map(([kind]) => kind);
+  if (kinds.length > 0 && kinds.every((kind) => BAGGED.has(kind))) {
+    return "bags";
+  }
+  return kinds.length === 1 ? "bottles" : "items";
+};
+
+/**
+ * The cellars the viewer may add to (creator or co-owner), with who else
+ * keeps each and which is their home cellar: the oldest one they created
+ * that holds anything, else the oldest one they created.
+ * Anything else `myCellars` returns (a friend's, a public one) is dropped.
+ */
+export const writableCellars = (
+  nodes: readonly WhereCellarNode[],
+  viewerId: string | null | undefined,
+): WhereCellar[] => {
+  if (viewerId == null) return [];
+  const mine = nodes.filter(
+    (node) =>
+      node.createdById === viewerId || node.coOwnerIds.includes(viewerId),
+  );
+  const homeId = homeCellarIdOf(mine, viewerId);
+  return mine.map((node) => {
+    const people = [
+      ...(node.createdBy == null ? [] : [node.createdBy]),
+      ...(node.coOwners ?? []),
+    ];
+    const seen = new Set<string>([viewerId]);
+    const others: string[] = [];
+    for (const person of people) {
+      if (seen.has(person.id)) continue;
+      seen.add(person.id);
+      others.push(person.displayName);
+    }
+    return {
+      id: node.id,
+      name: node.name,
+      itemCount: node.itemCount,
+      noun: cellarNoun(node.itemCounts),
+      with: others,
+      home: node.id === homeId,
+    };
+  });
+};
+
+/** The viewer's cellars, for MC-where and Home's where sheet. */
+export const WhereCellarsQuery = graphql(
+  `
+  query WhereCellars {
+    me {
+      id
+    }
+    myCellars(first: 100) {
+      __typename
+      ... on CellarConnection {
+        edges {
+          node {
+            __typename
+            id
+            name
+            createdAt
+            createdById
+            coOwnerIds
+            itemCount
+            itemCounts {
+              wine
+              beer
+              spirit
+              coffee
+              tea
+              sake
+            }
+            createdBy {
+              id
+              displayName
+            }
+            coOwners(first: 20) {
+              edges {
+                node {
+                  id
+                  displayName
+                }
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * Plus's href: Add, carrying where you are as `?cellar=` (and `&place=`).
+ * The add page checks the cellar against the ones you can add to.
+ */
+export const captureHrefFor = (where: Where, base = "/add"): string => {
+  const params = new URLSearchParams();
+  if (where.cellarId !== undefined) params.set("cellar", where.cellarId);
+  if (where.place !== undefined) params.set("place", where.place.id);
+  const query = params.toString();
+  return query === "" ? base : `${base}?${query}`;
+};
+
+// --- the browser's side ---------------------------------------------------
+
+export type WhereStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const browserStorage = (): WhereStorage | null => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const lastCellarListeners = new Set<() => void>();
+
+export const readLastCellar = (
+  storage: WhereStorage | null = browserStorage(),
+): string | null => {
+  try {
+    return storage?.getItem(LAST_CELLAR_KEY) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const rememberLastCellar = (
+  cellarId: string,
+  storage: WhereStorage | null = browserStorage(),
+): void => {
+  try {
+    if (storage === null || storage.getItem(LAST_CELLAR_KEY) === cellarId) {
+      return;
+    }
+    storage.setItem(LAST_CELLAR_KEY, cellarId);
+  } catch {
+    return;
+  }
+  lastCellarListeners.forEach((listener) => {
+    listener();
+  });
+};
+
+const subscribeLastCellar = (listener: () => void) => {
+  lastCellarListeners.add(listener);
+  return () => {
+    lastCellarListeners.delete(listener);
+  };
+};
+
+// --- the where sheet's pick ---------------------------------------------------
+
+/** What Home's where sheet remembers, with when it was picked (ms). */
+export type WherePick =
+  | { readonly kind: "cellar"; readonly id: string; readonly at: number }
+  | {
+      readonly kind: "place";
+      readonly id: string;
+      readonly name: string;
+      readonly at: number;
+    };
+
+/** How long a pick outweighs the app's own guess. */
+export const PICK_TTL_MS = 3 * 60 * 60 * 1000;
+
+/** The localStorage key holding the sheet's last pick. */
+export const WHERE_PICK_KEY = "ca-home-where-pick";
+
+/** A stored pick, or undefined when absent, unreadable or stale. */
+export const parseWherePick = (
+  raw: string | null | undefined,
+  at: number,
+): WherePick | undefined => {
+  if (raw == null || raw === "") return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null) return undefined;
+  const pick = value as Record<string, unknown>;
+  if (typeof pick.id !== "string" || pick.id === "") return undefined;
+  if (typeof pick.at !== "number" || !Number.isFinite(pick.at)) {
+    return undefined;
+  }
+  if (pick.at > at || at - pick.at > PICK_TTL_MS) return undefined;
+  if (pick.kind === "cellar") {
+    return { kind: "cellar", id: pick.id, at: pick.at };
+  }
+  if (pick.kind === "place" && typeof pick.name === "string") {
+    return { kind: "place", id: pick.id, name: pick.name, at: pick.at };
+  }
+  return undefined;
+};
+
+export const readWherePickRaw = (
+  storage: WhereStorage | null = browserStorage(),
+): string | null => {
+  try {
+    return storage?.getItem(WHERE_PICK_KEY) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Keep the where sheet's pick (H5-81: MC-where's setter). A place pick is
+ * where ＋ files next (`?place=`); a cellar pick also becomes the last
+ * cellar visited, so ＋ takes its "Into …" from it.
+ */
+export const rememberWherePick = (
+  pick: WherePick,
+  storage: WhereStorage | null = browserStorage(),
+): void => {
+  if (pick.kind === "cellar") rememberLastCellar(pick.id, storage);
+  try {
+    storage?.setItem(WHERE_PICK_KEY, JSON.stringify(pick));
+  } catch {
+    // Private mode: the pick lasts as long as the page.
+  }
+  lastCellarListeners.forEach((listener) => {
+    listener();
+  });
+};
+
+/**
+ * Forget where this viewer was: the last cellar and the sheet's pick
+ * (C-6). Sign-out's purge calls it. Never throws.
+ */
+export const forgetWhere = (
+  storage: WhereStorage | null = browserStorage(),
+): void => {
+  if (storage === null) return;
+  for (const key of [LAST_CELLAR_KEY, WHERE_PICK_KEY]) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Blocked storage holds nothing to forget.
+    }
+  }
+  lastCellarListeners.forEach((listener) => {
+    listener();
+  });
+};
+
+/**
+ * urql's context, read off the module namespace: a test that mocks `urql`
+ * without `Context` then gets a stand-in with no client, not an import
+ * error for every module that draws ＋.
+ */
+const NoUrql = createContext<Partial<Client>>({});
+const UrqlContext: Context<Partial<Client>> =
+  (urql as { Context?: Context<Partial<Client>> }).Context ?? NoUrql;
+
+const noSubscribe = () => () => {};
+const onServer = (): null => null;
+const lastCellarNow = (): string | null => readLastCellar();
+
+const readCookieLocation = (): string | null =>
+  typeof document === "undefined"
+    ? null
+    : (cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME) ?? null);
+
+/**
+ * Enough features that a 150 m box is never clustered: `mapBrowse` folds
+ * places into cluster bubbles once a box holds more than `limit`.
+ */
+const HERE_LIMIT = 50;
+
+/** How many of the nearest places are checked for being yours. */
+const HERE_CHECKS = 3;
+
+const pickRawNow = (): string | null => readWherePickRaw();
+
+/**
+ * F-206: the pick a snapshot holds, reading the clock only when there is one.
+ * The server's snapshot is null, and a clock read there leaves a prerender
+ * hole under Cache Components (at Add, in the rail and the tab bar).
+ */
+export const wherePickOf = (
+  raw: string | null | undefined,
+  clock: () => number = now,
+): WherePick | undefined =>
+  raw == null || raw === "" ? undefined : parseWherePick(raw, clock());
+
+/** The sheet's fresh pick, if any. Settles after mount. */
+export function useWherePick(): WherePick | undefined {
+  const raw = useSyncExternalStore(subscribeLastCellar, pickRawNow, onServer);
+  return useMemo(() => wherePickOf(raw), [raw]);
+}
+
+/**
+ * The viewer's cellars they may add to, read through the client directly
+ * (see `useWhere`). `null` until the read answers; empty when it fails or
+ * there is no client.
+ */
+export function useWhereCellars(): WhereCellar[] | null {
+  const client = useContext(UrqlContext);
+  const [cellars, setCellars] = useState<WhereCellar[] | null>(null);
+  useEffect(() => {
+    // No client (tests, the kit gallery): no cellars, rather than waiting.
+    if (typeof client.query !== "function") {
+      setCellars([]);
+      return;
+    }
+    let live = true;
+    client
+      .query(WhereCellarsQuery, {})
+      .toPromise()
+      .then(({ data }) => {
+        if (!live) return;
+        const connection = data?.myCellars;
+        if (connection?.__typename !== "CellarConnection") {
+          // A failed read trusts no cellar: none is "where you are".
+          setCellars([]);
+          return;
+        }
+        setCellars(
+          writableCellars(
+            connection.edges.map(({ node }) => ({
+              ...node,
+              coOwners: node.coOwners.edges.map((edge) => edge.node),
+            })),
+            data?.me?.id,
+          ),
+        );
+      })
+      .catch(() => {
+        if (live) setCellars([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  return cellars;
+}
+
+/**
+ * MC-where's hook. Settles after mount (the last cellar and the cookie live
+ * in this browser), so the server render and the first client render agree.
+ * Visiting a cellar route the viewer may add to remembers it as the last one.
+ */
+export function useWhere(): Where {
+  const pathname = usePathname();
+  const routeCellar = cellarIdFromPath(pathname);
+  const cellars = useWhereCellars();
+  const writable = useMemo(
+    () =>
+      cellars === null ? null : new Set(cellars.map((cellar) => cellar.id)),
+    [cellars],
+  );
+  useEffect(() => {
+    if (routeCellar !== undefined && writable?.has(routeCellar) === true) {
+      rememberLastCellar(routeCellar);
+    }
+  }, [routeCellar, writable]);
+
+  const lastCellar = useSyncExternalStore(
+    subscribeLastCellar,
+    lastCellarNow,
+    onServer,
+  );
+  const pick = useWherePick();
+  // The cookie changes only with the map's location watch; read per render.
+  const cookie = useSyncExternalStore(
+    noSubscribe,
+    readCookieLocation,
+    onServer,
+  );
+  const location = useMemo(
+    () => parseGeolocationCookie(cookie ?? undefined),
+    [cookie],
+  );
+  // Read through the client directly, not `useQuery`: the shell renders
+  // Plus in trees with no urql provider (tests, the kit gallery), where
+  // there is simply no place.
+  const client = useContext(UrqlContext);
+  const [nearby, setNearby] = useState<Where["place"]>();
+  useEffect(() => {
+    setNearby(undefined);
+    if (location === null || typeof client.query !== "function") return;
+    const query = client.query.bind(client);
+    let live = true;
+    const here = { lat: location.latitude, lng: location.longitude };
+    (async () => {
+      const browse = await query(WherePlacesHereQuery, {
+        bounds: boundsAround(here),
+        limit: HERE_LIMIT,
+        first: HERE_LIMIT,
+      }).toPromise();
+      const connection = browse.data?.mapBrowse;
+      if (connection?.__typename !== "MapEntryConnection") return;
+      const near = placesWithin(
+        here,
+        connection.edges.flatMap(({ node }) =>
+          node.__typename === "MapPlace" && node.location != null
+            ? [{ id: node.id, name: node.name, location: node.location }]
+            : [],
+        ),
+      ).slice(0, HERE_CHECKS);
+      // The browse says nothing of who has been there: ask the nearest few.
+      const candidates = await Promise.all(
+        near.map(async (place): Promise<NearbyCandidate> => {
+          const { data } = await query(WherePlaceMineQuery, {
+            placeId: place.id,
+          }).toPromise();
+          const node = data?.place;
+          return {
+            id: place.id,
+            name: place.name,
+            distanceMeters: place.distanceMeters,
+            yours:
+              node?.__typename === "Place" &&
+              (node.myInteraction != null ||
+                (node.createdById != null &&
+                  node.createdById === data?.me?.id)),
+          };
+        }),
+      );
+      if (live) setNearby(nearestOwnPlace(candidates));
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, location]);
+
+  const cellarId = whereCellar(pathname, lastCellar, writable);
+  const picked =
+    pick?.kind === "place" ? { id: pick.id, name: pick.name } : undefined;
+  const placeId = picked?.id ?? nearby?.id;
+  const placeName = picked?.name ?? nearby?.name;
+  return useMemo(
+    () => ({
+      ...(cellarId === undefined ? {} : { cellarId }),
+      ...(placeId === undefined || placeName === undefined
+        ? {}
+        : { place: { id: placeId, name: placeName } }),
+    }),
+    [cellarId, placeId, placeName],
+  );
+}
