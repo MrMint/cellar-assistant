@@ -141,7 +141,19 @@ export type ItemOnboardingDto = {
    * the draft the reopen put back.
    */
   readonly reopenCount: number;
+  /**
+   * J-44 (MC-import): how the session began. `import` is a spreadsheet row
+   * `CellarActor.importItems` could not match, saved as a draft with no
+   * photo; every other path is `capture`.
+   */
+  readonly source: OnboardingSource;
 };
+
+/** J-44: how an onboarding session began (`item_onboardings.source`). */
+export const ONBOARDING_SOURCES = ["capture", "import"] as const;
+export type OnboardingSource = (typeof ONBOARDING_SOURCES)[number];
+export const isOnboardingSource = (value: string): value is OnboardingSource =>
+  (ONBOARDING_SOURCES as readonly string[]).includes(value);
 
 /**
  * H5-202: `closeAsMatched`'s optional guard. `expectedReopenCount` is the
@@ -348,6 +360,18 @@ export type OpenDraftInput = {
 };
 
 /**
+ * J-44 (MC-import): an imported row the catalogue did not match, saved as a
+ * draft with no photo, aimed at the cellar the file went into.
+ */
+export type OpenImportDraftInput = {
+  readonly cellarId: string;
+  readonly itemType: ItemType;
+  readonly name: string;
+  /** A year; kept as the draft's vintage where the kind has one. */
+  readonly vintage?: number | null;
+};
+
+/**
  * X07 "Add to catalog": the same text-only pass for an item that does not
  * exist yet — a menu line nobody has filed, drafted into a card the person
  * confirms. The type and the details the draft already holds are context;
@@ -407,6 +431,18 @@ export type ItemOnboardingActorInterface = {
    * type is refused, since the row's type is what `confirm` creates.
    */
   openDraft(ctx: Ctx, input: OpenDraftInput): Promise<ItemOnboardingDto>;
+  /**
+   * J-44 (MC-import): `openDraft` and `saveDraft` in one write — a
+   * `NEEDS_DETAILS` draft with source `import`, the row's name and vintage,
+   * aimed at `cellarId` (creator or co-owner, like `saveDraft`). Keyed by the
+   * id `CellarActor.importItems` derived for the row; idempotent: an existing
+   * draft at the id is answered as it is, finished or deleted ones included,
+   * so a replayed import writes nothing twice.
+   */
+  openImportDraft(
+    ctx: Ctx,
+    input: OpenImportDraftInput,
+  ): Promise<ItemOnboardingDto>;
   /**
    * SV-B · MC-drafts: keep an unfinished bottle on the account. Owner only;
    * refused once the session has `CONFIRMED` or `MATCHED`. Idempotent: the
@@ -537,6 +573,7 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     defaults: {},
     // One insert, no model (X07).
     openDraft: {},
+    openImportDraft: {},
     // One update, no model (SV-B).
     saveDraft: {},
     // Enqueues the new item's `regenerateVector` (an embedding).

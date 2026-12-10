@@ -56,6 +56,7 @@ export const listBottleFromNode = (
   const lead = readFragment(CellarBottleCardFragment, card.lead);
   const item = readFragment(ItemCardFragment, lead.item);
   const review = group.lead.item.myReview;
+  const owner = group.lead.ownerReview ?? null;
   const bottle = cell.bottle;
   return {
     key: cell.item.id,
@@ -80,6 +81,9 @@ export const listBottleFromNode = (
     match: cell.group?.match ?? null,
     note: review === null ? null : noteWords(review.text),
     noteDate: review?.updatedAt ?? null,
+    ownerNote: owner === null ? null : noteWords(owner.text),
+    ownerNoteDate: owner?.updatedAt ?? null,
+    bottleIds: group.bottleIds,
     addedAt: bottle.createdAt ?? null,
     href: cellarBottleHref(cellarId, cell),
   };

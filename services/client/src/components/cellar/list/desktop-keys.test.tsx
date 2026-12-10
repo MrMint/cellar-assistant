@@ -138,7 +138,7 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <NuqsTestingAdapter>
+        <NuqsTestingAdapter hasMemory>
           <CellarList
             cellarId="c1"
             cellarName="Home"
@@ -187,10 +187,11 @@ const selected = () =>
   container.querySelector("[data-selected]")?.getAttribute("data-key") ?? null;
 const pane = () => container.querySelector('[data-slot="desktop-pane"]');
 
-describe("desktop cellar keys", () => {
-  test("arrows select, Enter opens the pane, Esc closes it, Backspace clears", async () => {
+describe("desktop cellar keys (MC-sel)", () => {
+  test("J/K and arrows select, Enter opens the pane, a second Enter the page, Esc closes then clears", async () => {
+    pushed.length = 0;
     assert.equal(selected(), null);
-    await press("ArrowRight");
+    await press("j");
     assert.equal(selected(), "b1");
     assert.equal(
       container.querySelector("[data-selected]")?.getAttribute("data-selected"),
@@ -206,39 +207,37 @@ describe("desktop cellar keys", () => {
     assert.ok(pane(), "Enter opens the pane");
     assert.ok(container.querySelector('[data-testid="item-pane"]'));
     assert.equal(pane()?.getAttribute("aria-label"), "Demo Ale 1");
+    await press("j");
+    assert.equal(selected(), "b2", "J moves the pane along");
+    assert.equal(pane()?.getAttribute("aria-label"), "Demo Ale 2");
+
+    await press("Enter");
+    assert.deepEqual(pushed, ["/cellars/c1/beers/b2?from=c1&sort=a-z"]);
 
     await press("Escape");
     assert.equal(pane(), null, "Esc closes the pane");
-    assert.equal(selected(), "b1", "the selection stays");
-
-    await press("Backspace");
-    assert.equal(selected(), null);
+    assert.equal(selected(), "b2", "the selection stays");
+    await press("Escape");
+    assert.equal(selected(), null, "a second Esc clears it");
   });
 
-  test("F favourites the selected bottle, 1 to 5 rate it (F-144)", async () => {
+  test("H favourites the selected bottle; F and 1 to 5 are gone (L5-22)", async () => {
     sent.length = 0;
-    await press("f");
+    await press("h");
     assert.deepEqual(sent, [], "nothing selected: nothing sent");
-    await press("ArrowRight");
+    await press("j");
     await press("f");
+    await press("4");
+    assert.deepEqual(sent, [], "F and 4 send nothing");
+    await press("h");
     assert.deepEqual(sent.at(-1), {
       op: "SetItemFavorite",
       vars: { itemId: "i1", type: "BEER", favorited: true },
     });
-    await press("4");
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-    const rated = sent.at(-1);
-    assert.equal(rated?.op, "AddItemReview");
-    assert.equal(rated?.vars.itemId, "i1");
-    assert.equal(
-      (rated?.vars.input as { score?: number } | undefined)?.score,
-      4,
-    );
   });
 
   test("a click on a tile opens the pane, not the page", async () => {
+    pushed.length = 0;
     const link = container.querySelector<HTMLAnchorElement>(
       '[data-key="b2"] a[data-slot="link"]',
     );
@@ -247,5 +246,60 @@ describe("desktop cellar keys", () => {
     assert.equal(selected(), "b2");
     assert.ok(pane());
     assert.deepEqual(pushed, []);
+  });
+
+  test("X ticks the selection into the bulk bar, Shift-click a run, Esc clears", async () => {
+    const bar = () =>
+      container.querySelector('[data-slot="cellar-select-bar"]');
+    assert.equal(bar(), null);
+    await press("j");
+    await press("x");
+    assert.equal(bar()?.getAttribute("aria-label"), "1 selected");
+    assert.equal(
+      container.querySelector('[data-slot="cellar-list-toolbar"]'),
+      null,
+      "the bulk bar takes the filter bar's place",
+    );
+    const link = container.querySelector<HTMLAnchorElement>(
+      '[data-key="b3"] a[data-slot="link"]',
+    );
+    assert.ok(link);
+    await act(async () => {
+      link.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, shiftKey: true, button: 0 }),
+      );
+    });
+    assert.equal(bar()?.getAttribute("aria-label"), "3 selected");
+    assert.equal(pane(), null, "ticking never opens the pane");
+    await press("Escape");
+    assert.equal(bar(), null);
+  });
+
+  test("T shows the table, sortable by its heads", async () => {
+    await press("t");
+    const table = container.querySelector('[data-slot="cellar-table"]');
+    assert.ok(table, "T switches to the table");
+    const heads = [...container.querySelectorAll("th[scope=col]")].map(
+      (th) => th.textContent,
+    );
+    assert.deepEqual(heads.slice(1, 8), [
+      "Name",
+      "Kind",
+      "Vintage",
+      "Maker",
+      "Rating",
+      "Left",
+      "Added",
+    ]);
+    const nameHead = [
+      ...container.querySelectorAll("th[scope=col] button"),
+    ].find((b) => b.textContent === "Name") as HTMLButtonElement | undefined;
+    assert.ok(nameHead);
+    await act(async () => nameHead.click());
+    assert.equal(
+      nameHead.closest("th")?.getAttribute("aria-sort"),
+      "ascending",
+    );
+    await press("t");
   });
 });

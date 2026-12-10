@@ -1,7 +1,12 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { type MouseEvent, useEffect, useState } from "react";
+import * as navigation from "next/navigation";
+import {
+  type ComponentProps,
+  type MouseEvent,
+  useEffect,
+  useState,
+} from "react";
 import { captureHrefFor, useWhere } from "@/components/capture/where";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -17,6 +22,7 @@ import {
   TRAILING_TABS,
 } from "./nav";
 import { useLitTab } from "./nav-history";
+import { useOpenAdd } from "./overlays/app-keys";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
 import { badgeCount, meLabel, useShellViewer } from "./overlays/ShellViewer";
 import { UserAvatar } from "./UserAvatar";
@@ -70,10 +76,15 @@ export function useOptimisticTab(): [
   TabKey | undefined,
   (key: TabKey) => void,
 ] {
-  const pathname = usePathname() ?? "/";
+  const pathname = navigation.usePathname() ?? "/";
+  // DSB-21: a query change is a route change too (`/map?list=` lights Lists,
+  // not the Map a moment ago tapped), so the tapped tab resets on either.
+  // Read off the module object: a test that mocks next/navigation without
+  // useSearchParams (HeaderBar.test, H5C-adda-5) still loads the bar.
+  const search = navigation.useSearchParams?.()?.toString() ?? "";
   const [pending, setPending] = useState<TabKey | undefined>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every route change, which is what pathname signals.
-  useEffect(() => setPending(undefined), [pathname]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every route change, which is what pathname and the query signal.
+  useEffect(() => setPending(undefined), [pathname, search]);
   const lit = useLitTab(pathname);
   return [pending ?? lit, setPending];
 }
@@ -132,6 +143,9 @@ function TabLink({
  * prefetched at pointerdown like every tab (X24). It carries where you are
  * (MC-where): the cellar you are in or last visited, and the place you are
  * at, so Add opens there rather than in the first cellar (WALK-8, ADD-17).
+ *
+ * On the rail, once the shell provides `openAdd` (MC-add, L22), Add is a
+ * button that opens the Add dialog over the page instead (H5C-seams-2).
  */
 export function CaptureButton({
   className,
@@ -141,6 +155,34 @@ export function CaptureButton({
   variant?: "tab" | "rail";
 }) {
   const where = useWhere();
+  const openAdd = useOpenAdd();
+  const classes = cn(
+    "relative flex items-center justify-center rounded-md bg-raised text-ink outline-none ring-[1.5px] ring-ink-3 ring-inset hover:bg-sel focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:bg-sel",
+    PRESS_CLASS,
+    variant === "tab" ? "h-11 w-13" : "h-11 w-12",
+    className,
+  );
+  if (variant === "rail" && openAdd !== null) {
+    return (
+      <button
+        {...(rest as Omit<ComponentProps<"button">, "type">)}
+        type="button"
+        aria-label="Add"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="N"
+        data-slot="capture-button"
+        {...pressFeedback()}
+        onClick={() => {
+          feedback("tick");
+          openAdd();
+        }}
+        className={classes}
+      >
+        <CaptureIcon aria-hidden className="size-6" strokeWidth={2} />
+        <HapticOverlay />
+      </button>
+    );
+  }
   return (
     <Link
       {...rest}
@@ -150,12 +192,7 @@ export function CaptureButton({
       data-slot="capture-button"
       {...pressFeedback()}
       onClick={() => feedback("tick")}
-      className={cn(
-        "relative flex items-center justify-center rounded-md bg-raised text-ink outline-none ring-[1.5px] ring-ink-3 ring-inset hover:bg-sel focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:bg-sel",
-        PRESS_CLASS,
-        variant === "tab" ? "h-11 w-13" : "h-11 w-12",
-        className,
-      )}
+      className={classes}
     >
       <CaptureIcon aria-hidden className="size-6" strokeWidth={2} />
       <HapticOverlay />
@@ -266,7 +303,7 @@ export function useTabTap(): {
   active: TabKey | undefined;
   onTap: (event: MouseEvent<HTMLAnchorElement>, tab: Tab) => void;
 } {
-  const pathname = usePathname() ?? "/";
+  const pathname = navigation.usePathname() ?? "/";
   const navigate = useNavigate();
   const [active, setActive] = useOptimisticTab();
   const onTap = (event: MouseEvent<HTMLAnchorElement>, tab: Tab) => {

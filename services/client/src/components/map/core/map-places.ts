@@ -398,3 +398,83 @@ export function searchGroups(
 export function googleMapsSearchHref(query: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
+
+/** The panel's orders (Map-desktop `sort-open`); see `desktop/map-desk.tsx`. */
+export type PlaceOrder = "nearest" | "rank" | "name";
+
+/**
+ * The panel's rows in an order (DSB-13): Nearest (without a position, the
+ * order they came in), By rank (ranked places by rank, then the rest
+ * nearest first), or Name (A to Z, the locale's way). Never sorts in place.
+ */
+export function sortPlaces(
+  places: readonly PlaceResult[],
+  order: PlaceOrder,
+  origin: UserLocation | null | undefined,
+  ranks: ReadonlyMap<string, RowRank> = new Map(),
+): PlaceResult[] {
+  const meters = (place: PlaceResult) =>
+    distanceTo(place, origin) ?? Number.POSITIVE_INFINITY;
+  const byDistance = (a: PlaceResult, b: PlaceResult) => {
+    const d = meters(a) - meters(b);
+    return Number.isNaN(d) ? 0 : d;
+  };
+  const rows = [...places];
+  if (order === "name") {
+    return rows.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    );
+  }
+  if (order === "rank") {
+    return rows.sort((a, b) => {
+      const ra = ranks.get(a.id)?.rank ?? Number.POSITIVE_INFINITY;
+      const rb = ranks.get(b.id)?.rank ?? Number.POSITIVE_INFINITY;
+      return ra !== rb ? ra - rb : byDistance(a, b);
+    });
+  }
+  return origin ? rows.sort(byDistance) : rows;
+}
+
+/**
+ * Search hits split by the map's view (Map-desktop `search`): "In view",
+ * then "Beyond this view". Without bounds, one run. An empty group is left
+ * out.
+ */
+export function searchViewGroups(
+  places: readonly PlaceResult[],
+  bounds: MapBounds | null | undefined,
+): PlaceGroup[] {
+  if (!bounds) return places.length > 0 ? [{ title: null, places }] : [];
+  return [
+    { title: "In view", places: places.filter((p) => inside(p, bounds)) },
+    {
+      title: "Beyond this view",
+      places: places.filter((p) => !inside(p, bounds)),
+    },
+  ].filter((group) => group.places.length > 0);
+}
+
+/**
+ * How long the map waits on a place search (H5C-mapbe-2): the api's 15 s
+ * actor budget, plus the trip.
+ */
+export const SEARCH_TIMEOUT_MS = 20_000;
+
+/** What a search that outlasted {@link SEARCH_TIMEOUT_MS} says. */
+export const SEARCH_TIMEOUT_MESSAGE = "The search took too long. Try again.";
+
+/**
+ * `work`, or a rejection with `message` after `ms` (DSB-14): a search that
+ * never answers ends in the error frame, not a spinner for good.
+ */
+export function withTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  message: string = SEARCH_TIMEOUT_MESSAGE,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
