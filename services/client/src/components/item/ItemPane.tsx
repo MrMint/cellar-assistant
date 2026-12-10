@@ -127,6 +127,11 @@ export function ItemPane({
             cellarId={cellarId ?? null}
             parent={cellarId === undefined ? "/" : `/cellars/${cellarId}/items`}
             pane
+            // F-201 (Home-desktop `search`): the pane with no disc chrome is
+            // search's quick look, which leads with Check in and Add to a
+            // list under the title; the shelf's pane (a `source`) keeps the
+            // bottle block's order (Cellars-desktop `shelf-pane`).
+            paneLead={source === undefined}
           />
         </div>
       </PaneRefreshProvider>
