@@ -92,7 +92,13 @@ export function NewListSheet({
           // A draft read after mount re-seeds the form once.
           key={draft === null ? "blank" : "draft"}
           onSubmitted={onSubmitted}
-          onCancel={() => close(false)}
+          // F-223 (V2-b-8): Cancel is a discard, so the next New list opens
+          // blank. A dismissal (Esc, outside, a swipe) keeps the draft.
+          onCancel={() => {
+            clearDraft(draftStorage());
+            latest.current = null;
+            onOpenChange(false);
+          }}
           onValuesChange={(values) => {
             latest.current = values;
           }}

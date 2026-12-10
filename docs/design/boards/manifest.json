@@ -2935,7 +2935,8 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"]
     },
     {
       "board": "Home-desktop",
@@ -3499,7 +3500,7 @@
         "press j",
         "press j",
         "press j",
-        "press Enter",
+        "press Space",
         "wait 600"
       ],
       "writes": true
@@ -3859,7 +3860,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": ["press j", "press Enter", "wait 600"]
+      "setup": ["press j", "press Space", "wait 600"]
     },
     {
       "board": "Cellars-desktop",

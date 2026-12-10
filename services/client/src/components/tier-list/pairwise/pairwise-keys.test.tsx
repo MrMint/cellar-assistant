@@ -283,6 +283,61 @@ describe("PairwisePlacement keys (add-pair)", () => {
     await press("ArrowLeft");
     assert.equal(adds().length, 0, "the phone sheet has no keys");
   });
+
+  test("F-219: the dialog draws About the same and Skip side by side, Back to bands in the head, the step under it", async () => {
+    await render(
+      <PairwisePlacement
+        tierListId="tl-1"
+        candidate={blanton}
+        onDone={() => {}}
+        keys
+      />,
+    );
+    const actions = document.querySelector('[data-slot="pair-actions"]');
+    assert.ok(actions, "no action row");
+    assert.ok(actions.className.includes("grid-cols-2"), actions.className);
+    const buttons = Array.from(actions.querySelectorAll("button"));
+    assert.deepEqual(
+      buttons.map((b) => b.getAttribute("aria-keyshortcuts")),
+      ["=", "S"],
+    );
+    assert.match(buttons[0]?.textContent ?? "", /^About the same/);
+    assert.match(buttons[1]?.textContent ?? "", /^Skip/);
+    const head = document.querySelector('[data-slot="pairwise-head"]');
+    assert.ok(head, "no head");
+    const back = head.querySelector('button[aria-label="Back to bands"]');
+    assert.ok(back, "Back to bands is the head's chevron");
+    assert.equal(
+      head.querySelector("#pairwise-step"),
+      null,
+      "the step sits under the head, clear of Close",
+    );
+    assert.ok(document.querySelector("#pairwise-step"), "the step is drawn");
+    assert.equal(
+      Array.from(document.querySelectorAll("button")).filter((b) =>
+        b.textContent?.includes("Back to bands"),
+      ).length,
+      0,
+      "no third full-width button",
+    );
+  });
+
+  test("F-219: the phone sheet keeps its three stacked buttons", async () => {
+    await render(
+      <PairwisePlacement
+        tierListId="tl-1"
+        candidate={blanton}
+        onDone={() => {}}
+      />,
+    );
+    assert.equal(document.querySelector('[data-slot="pair-actions"]'), null);
+    const texts = Array.from(document.querySelectorAll("button")).map((b) =>
+      b.textContent?.trim(),
+    );
+    assert.ok(texts.includes("About the same"));
+    assert.ok(texts.some((t) => t?.startsWith("Skip, put it at the end of")));
+    assert.ok(texts.includes("Back to bands"));
+  });
 });
 
 describe("PairwiseDialog", () => {
