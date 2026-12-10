@@ -37,6 +37,8 @@ export function ListBody({
   selectedKey,
   selectedBy,
   onJump,
+  picked = null,
+  onPick,
 }: {
   sections: readonly ListSection[];
   view: ListView;
@@ -46,6 +48,9 @@ export function ListBody({
   selectedBy: TileSelect;
   /** Opens the jump sheet; a maker's head draws its jump control with it. */
   onJump?: () => void;
+  /** DSA-81: the ticked tiles while selecting; null when not selecting. */
+  picked?: ReadonlySet<string> | null;
+  onPick?: (key: string, range: boolean) => void;
 }) {
   return (
     <div
@@ -77,6 +82,8 @@ export function ListBody({
                   onPeek={onPeek}
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
+                  picked={picked === null ? undefined : picked.has(bottle.key)}
+                  onPick={onPick}
                 />
               ))}
             </div>

@@ -28,8 +28,8 @@ import {
   shelvesOf,
   sortBottles,
   stripCounts,
+  withOwnerNotes,
   withoutMaker,
-  withoutViewerNotes,
 } from "./model";
 
 let n = 0;
@@ -354,10 +354,22 @@ describe("fix-shelfb: search, header and counts", () => {
 
   test("H5-111: a friend's shelf drops the viewer's own notes", () => {
     const mine = bottle({ note: "My words", noteDate: "2026-01-01" });
-    const [seen] = withoutViewerNotes([mine]);
+    const [seen] = withOwnerNotes([mine]);
     assert.equal(seen?.note, null);
     assert.equal(seen?.noteDate, null);
     const plain = [bottle({})];
-    assert.equal(withoutViewerNotes(plain), plain);
+    assert.equal(withOwnerNotes(plain), plain);
+  });
+
+  test("FR-10 (H5-162): a friend's shelf shows the owner's note instead", () => {
+    const both = bottle({
+      note: "My words",
+      noteDate: "2026-01-01",
+      ownerNote: "Their words",
+      ownerNoteDate: "2026-02-02",
+    });
+    const [seen] = withOwnerNotes([both]);
+    assert.equal(seen?.note, "Their words");
+    assert.equal(seen?.noteDate, "2026-02-02");
   });
 });

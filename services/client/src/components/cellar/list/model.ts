@@ -55,6 +55,14 @@ export type ListBottle = {
   /** The owner's note, as words, for the wide tile. */
   note: string | null;
   noteDate: string | null;
+  /**
+   * FR-10 (H5-162): the cellar owner's own note (`CellarItem.ownerReview`),
+   * which a friend's shelf shows in place of `note` (the viewer's own).
+   */
+  ownerNote?: string | null;
+  ownerNoteDate?: string | null;
+  /** Every bottle the tile stands for (×N), for the bulk writes. */
+  bottleIds?: readonly string[];
   addedAt: string | null;
   href: string;
 };
@@ -721,17 +729,25 @@ export const makerHitOf = (
 };
 
 /**
- * H5-111: a shelf the viewer can't edit is a friend's. The note the read
- * carries is the viewer's own review (`myReview`), so the friend's wide
- * tile would show the viewer's words as if they were the owner's: it shows
- * none. (The owner's note needs `CellarItem.ownerReview`, a back-end
- * hand-off.) The owner's rating is `ownerRating` (F-126).
+ * H5-111, FR-10 (H5-162): a shelf the viewer can't edit is a friend's. The
+ * `note` the read carries is the viewer's own review (`myReview`), so a
+ * friend's wide tile shows the owner's note (`CellarItem.ownerReview`) in
+ * its place, or none; never the viewer's words as if they were the owner's.
+ * The owner's rating is `ownerRating` (F-126).
  */
-export const withoutViewerNotes = (
+export const withOwnerNotes = (
   bottles: readonly ListBottle[],
 ): readonly ListBottle[] =>
-  bottles.some((b) => b.note !== null || b.noteDate !== null)
-    ? bottles.map((b) => ({ ...b, note: null, noteDate: null }))
+  bottles.some(
+    (b) =>
+      b.note !== null || b.noteDate !== null || (b.ownerNote ?? null) !== null,
+  )
+    ? bottles.map((b) => ({
+        ...b,
+        note: b.ownerNote ?? null,
+        noteDate:
+          (b.ownerNote ?? null) === null ? null : (b.ownerNoteDate ?? null),
+      }))
     : bottles;
 
 const DAY = new Intl.DateTimeFormat("en-US", {
