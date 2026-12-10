@@ -260,6 +260,30 @@ describe("ListMenu (list-menu)", () => {
   });
 });
 
+describe("ListFilterPanel units (F-175)", () => {
+  test("Near me's chips follow the Units setting", async () => {
+    window.localStorage.setItem("ca-units", "mi");
+    try {
+      await render(
+        <ListFilterPanel
+          items={ROWS}
+          listType="place"
+          filter={NO_FILTER}
+          onFilterChange={() => {}}
+          origin={{ latitude: 43.07, longitude: -89.4 }}
+          onClose={() => {}}
+        />,
+      );
+      const near = one('[role="group"][aria-label="Near me"]');
+      const text = near.textContent ?? "";
+      assert.doesNotMatch(text, /km/);
+      assert.match(text, /mi\b/);
+    } finally {
+      window.localStorage.removeItem("ca-units");
+    }
+  });
+});
+
 describe("ListFilterPanel (filter)", () => {
   test("groups with counts from the rows; a chip toggles; the tally updates", async () => {
     const seen: ListFilter[] = [];

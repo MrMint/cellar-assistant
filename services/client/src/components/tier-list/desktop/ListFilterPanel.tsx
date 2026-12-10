@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FilterChip } from "@/components/app/FilterChip";
 import { Close, Filter, ICON_STROKE } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { type Band, BandMarker } from "@/components/app/parts/Rank";
 import type { UserLocation } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
+import { formatDistanceIn, useUnits } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import {
   filterCount,
@@ -53,7 +54,17 @@ export function ListFilterPanel({
   onClose,
   className,
 }: ListFilterPanelProps) {
-  const groups = filterGroups(items, listType, filter, origin);
+  // F-175 (F-166, FR-1): Near me's chips read in this device's units, as the
+  // page's own chips do.
+  const [units] = useUnits();
+  const inUnits = useMemo(
+    () =>
+      units === "km"
+        ? undefined
+        : (metres: number) => formatDistanceIn(metres, units),
+    [units],
+  );
+  const groups = filterGroups(items, listType, filter, origin, inUnits);
   const tally = filterTally(items, filter, origin);
   const active = filterCount(filter) > 0;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
