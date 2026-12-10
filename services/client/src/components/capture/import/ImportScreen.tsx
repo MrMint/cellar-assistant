@@ -64,10 +64,20 @@ export function ImportScreen({
   mode,
   cellars,
   carriedCellarId,
+  carriedName,
+  onLeave,
 }: {
   mode: ImportMode;
   cellars: readonly AddableCellar[];
   carriedCellarId: string | undefined;
+  /** Type it's carried name (`?name=` on the route). */
+  carriedName?: string;
+  /**
+   * From `md` up the screen is a dialog over the page it was opened from,
+   * held by the shell (F-205): leaving closes it there (`toAdd`: Back to
+   * Add, which opens Add again) instead of stepping through history.
+   */
+  onLeave?: (toAdd: boolean) => void;
 }) {
   const navigate = useNavigate();
   const send = useImportSender();
@@ -100,6 +110,10 @@ export function ImportScreen({
   const leave = (toAdd: boolean) => {
     if (left.current) return;
     left.current = true;
+    if (onLeave !== undefined) {
+      onLeave(toAdd);
+      return;
+    }
     if (toAdd) reopenAddOnReturn(cellar?.id);
     if (!canGoBack()) {
       navigate.replace(cellar === undefined ? "/" : landedHref(cellar.id, []));
@@ -288,7 +302,11 @@ export function ImportScreen({
           <h2 className="t-title line-clamp-1 text-ink">{title}</h2>
         </header>
         {mode === "type" ? (
-          <TypeTable cellarId={cellar?.id ?? null} renderFooter={footer} />
+          <TypeTable
+            cellarId={cellar?.id ?? null}
+            renderFooter={footer}
+            {...(carriedName === undefined ? {} : { name: carriedName })}
+          />
         ) : (
           <SheetImport
             cellars={cellars}

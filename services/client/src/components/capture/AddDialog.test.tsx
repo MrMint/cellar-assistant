@@ -380,6 +380,26 @@ describe("AddDialog", () => {
     });
   }
 
+  for (const [words, mode] of [
+    ["Type it", "type"],
+    ["Import a spreadsheet", "import"],
+  ] as const) {
+    test(`F-205: "${words}" opens imports' dialog over this page, not the route`, async () => {
+      const asked: unknown[] = [];
+      await act(async () => {
+        root.render(<Held onImport={(start) => asked.push(start)} />);
+      });
+      await settle();
+      await act(async () => {
+        button(words)?.click();
+      });
+      await settle();
+      assert.deepEqual(pushed, [], "no /add/import push");
+      assert.deepEqual(asked, [{ mode, cellar: "home" }]);
+      assert.equal(onOverlayEntry(), false, "Add's entry came off first");
+    });
+  }
+
   test("a carried cellar of the viewer's own is the title's (F-10)", async () => {
     await render({ cellar: "basement" });
     assert.match(text(), /Add to Basement Racks/);

@@ -108,9 +108,12 @@ const cellClass =
 export function TypeTable({
   cellarId,
   renderFooter,
+  name,
 }: {
   cellarId: string | null;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
+  /** The carried name, when the screen is a dialog over a page (F-205). */
+  name?: string;
 }) {
   const keys = useRef(1);
   const nextKey = () => {
@@ -118,7 +121,8 @@ export function TypeTable({
     return keys.current;
   };
   // F-131: search's "Add it" carries the name it looked for (`?name=`).
-  const carriedName = useSearchParams()?.get("name")?.trim() ?? "";
+  const param = useSearchParams()?.get("name");
+  const carriedName = (name ?? param ?? "").trim();
   const [rows, setRows] = useState<TypedRow[]>(() =>
     carriedName === ""
       ? [blankRow(0)]

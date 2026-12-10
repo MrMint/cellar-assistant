@@ -56,6 +56,24 @@ export const coldAdd = (read: Read): ColdAdd => {
   return { kind: "dialog", cellar: carried };
 };
 
+/**
+ * F-205 (V2-fid-31): what imports' dialog opens with, read from
+ * `/add?mode=` or `/add/import?mode=&cellar=&name=`, for the shell to open
+ * it over the page behind (from `md` up) instead of over an empty route.
+ */
+export const importStartOf = (
+  read: Read,
+): { mode: "type" | "import"; cellar?: string; name?: string } => {
+  const cellar = read("cellar");
+  const name = read("name");
+  return {
+    // As the route reads it (`importModeOf`): anything but type imports.
+    mode: read("mode") === "type" ? "type" : "import",
+    ...(present(cellar) ? { cellar: cellar ?? "" } : {}),
+    ...(present(name) ? { name: (name ?? "").trim() } : {}),
+  };
+};
+
 /** An `/add` URL or one of its children (`/add/import`, `/add/wine`). */
 const isAddPath = (location: string): boolean =>
   /^\/add(?:[/?#]|$)/.test(location);

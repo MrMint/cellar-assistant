@@ -15,8 +15,13 @@ import { AddDialog } from "@/components/capture/AddDialog";
 import {
   coldAdd,
   coldAddLeave,
+  importStartOf,
   takeAddReturn,
 } from "@/components/capture/add/cold-add";
+import {
+  ImportDialog,
+  type ImportStart,
+} from "@/components/capture/import/ImportDialog";
 import {
   DesktopHeader,
   DesktopHeaderProvider,
@@ -27,6 +32,7 @@ import { mainContentProps } from "./main-content";
 import { isCaptureRoute } from "./nav";
 import { canGoBack, useNavHistoryTracker } from "./nav-history";
 import { type OpenAddOptions, useProvideAddAction } from "./overlays/app-keys";
+import { afterHistorySettles } from "./overlays/layers";
 import { useEdgeSwipeBack, usePullToRefresh } from "./overlays/gestures";
 import { KeysDialog, useShellKeys } from "./overlays/KeysDialog";
 import { OfflineStrip } from "./overlays/OfflineStrip";
@@ -334,6 +340,13 @@ type AddState = {
   path: string | null;
 };
 
+/** Imports' dialog over a page (F-205), and the page it belongs to. */
+type ImportState = { start: ImportStart; path: string } | null;
+
+/** `/add/import` itself (imports' route, a dialog over a page from md). */
+const isImportRoute = (pathname: string): boolean =>
+  pathname === "/add/import" || pathname === "/add/import/";
+
 /**
  * L22 · MC-add: from `md` up, Add is the 560 `AddDialog` over the page you
  * are on, opened by state (N, the rail's Add, `openAdd`), and the URL does
@@ -345,6 +358,12 @@ type AddState = {
  * `?mode=type|import` is imports' screen (`coldAdd`, F-10). The dialog
  * belongs to the page it opened over: leaving that page closes it. Phones
  * keep the `/add` route (no provider, so N and ＋ navigate).
+ *
+ * Imports' screen (Type it, Import a spreadsheet) is held the same way from
+ * `md` up (F-205): Add's links open it over the same page, and a cold
+ * `/add?mode=` or `/add/import` steps off the URL as `/add` does and opens it
+ * there, so a real page is always behind it. Back to Add closes it and opens
+ * Add again over that page (F-206).
  */
 function DesktopAdd() {
   const desktop = useMediaQuery(breakpointUp("md"));
@@ -354,8 +373,11 @@ function DesktopAdd() {
   const nav = useRef(navigate);
   nav.current = navigate;
   const [state, setState] = useState<AddState>({ open: false, path: null });
-  // A cold /add's dialog, waiting for the page behind it.
-  const waiting = useRef<{ cellar?: string } | null>(null);
+  const [imports, setImports] = useState<ImportState>(null);
+  // A cold /add's dialog (or imports'), waiting for the page behind it.
+  const waiting = useRef<{ cellar?: string; imports?: ImportStart } | null>(
+    null,
+  );
   const wide = useRef(desktop);
   wide.current = desktop;
   // Where this document was before the URL it shows now (`null` until a
@@ -380,19 +402,22 @@ function DesktopAdd() {
   useProvideAddAction(desktop ? openAdd : null);
 
   useEffect(() => {
-    if (!desktop || !isAddIndexRoute(pathname)) return;
+    const index = isAddIndexRoute(pathname);
+    if (!desktop || !(index || isImportRoute(pathname))) return;
     const search = new URLSearchParams(query);
-    const cold = coldAdd((name) => search.get(name));
+    const read = (name: string) => search.get(name);
+    const cold = index ? coldAdd(read) : ({ kind: "import" } as const);
     if (cold.kind === "route") {
       // The capture surface has the column; a dialog left open goes.
       setState((s) => (s.open ? { open: false, path: null } : s));
       return;
     }
-    if (cold.kind === "import") {
-      nav.current.replace(cold.href);
-      return;
-    }
-    waiting.current = cold.cellar === undefined ? {} : { cellar: cold.cellar };
+    waiting.current =
+      cold.kind === "import"
+        ? { imports: importStartOf(read) }
+        : cold.cellar === undefined
+          ? {}
+          : { cellar: cold.cellar };
     const leave = coldAddLeave({
       canGoBack: canGoBack(),
       previous: shown.current.previous,
@@ -408,9 +433,16 @@ function DesktopAdd() {
     if (pathname.startsWith("/add/")) return;
     const back = takeAddReturn();
     if (isAddIndexRoute(pathname)) return;
-    const cold = waiting.current ?? (wide.current ? back : null);
+    const cold: { cellar?: string; imports?: ImportStart } | null =
+      waiting.current ?? (wide.current ? back : null);
+    setImports((s) => (s === null || s.path === pathname ? s : null));
     if (cold !== null) {
       waiting.current = null;
+      const start = cold.imports;
+      if (start !== undefined) {
+        setImports({ start, path: pathname });
+        return;
+      }
       setState({ open: true, cellar: cold.cellar, path: pathname });
       return;
     }
@@ -421,13 +453,36 @@ function DesktopAdd() {
 
   if (!desktop) return null;
   return (
-    <AddDialog
-      open={state.open}
-      start={state.start}
-      cellar={state.cellar}
-      onOpenChange={(open) =>
-        setState((s) => (open ? { ...s, open } : { open: false, path: null }))
-      }
-    />
+    <>
+      <AddDialog
+        open={state.open}
+        start={state.start}
+        cellar={state.cellar}
+        onOpenChange={(open) =>
+          setState((s) =>
+            open ? { ...s, open } : { open: false, path: null },
+          )
+        }
+        onImport={(start) => setImports({ start, path: here.current })}
+      />
+      {imports !== null && (
+        <ImportDialog
+          start={imports.start}
+          onLeave={(toAdd) => {
+            const cellar = imports.start.cellar;
+            setImports(null);
+            // Add opens once the screen's own entry has come off (F-206).
+            if (toAdd)
+              afterHistorySettles(() =>
+                setState({
+                  open: true,
+                  ...(cellar === undefined ? {} : { cellar }),
+                  path: here.current,
+                }),
+              );
+          }}
+        />
+      )}
+    </>
   );
 }

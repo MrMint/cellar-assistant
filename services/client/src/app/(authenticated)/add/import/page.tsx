@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { loadAddableCellars } from "@/components/capture/addable-cellars";
-import { ImportScreen } from "@/components/capture/import/ImportScreen";
+import { ImportRoute } from "@/components/capture/import/ImportRoute";
 import { importModeOf } from "@/components/capture/import/mode";
 
 export const metadata: Metadata = { title: "Import" };
@@ -22,7 +22,7 @@ export default async function ImportPage({
   const params = await searchParams;
   const cellars = await loadAddableCellars();
   return (
-    <ImportScreen
+    <ImportRoute
       mode={importModeOf(one(params.mode))}
       cellars={cellars}
       carriedCellarId={one(params.cellar)}

@@ -11,6 +11,7 @@ import {
   coldAdd,
   coldAddLeave,
   importHref,
+  importStartOf,
   reopenAddOnReturn,
   takeAddReturn,
 } from "./cold-add";
@@ -117,5 +118,21 @@ describe("the Add return (F-206, V2-b-11)", () => {
     assert.equal(takeAddReturn(), null, "taken once");
     reopenAddOnReturn(undefined);
     assert.deepEqual(takeAddReturn(), {});
+  });
+});
+
+describe("importStartOf (F-205, V2-fid-31)", () => {
+  test("reads mode, cellar and name as the route does", () => {
+    assert.deepEqual(importStartOf(reader("mode=type&cellar=c1&name=Rioja ")), {
+      mode: "type",
+      cellar: "c1",
+      name: "Rioja",
+    });
+    assert.deepEqual(importStartOf(reader("mode=import")), { mode: "import" });
+    // As `importModeOf`: anything but type is the spreadsheet.
+    assert.deepEqual(importStartOf(reader("")), { mode: "import" });
+    assert.deepEqual(importStartOf(reader("mode=type&cellar=&name=")), {
+      mode: "type",
+    });
   });
 });

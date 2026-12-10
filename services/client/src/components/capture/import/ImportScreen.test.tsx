@@ -681,6 +681,51 @@ describe("ImportScreen", () => {
     assert.equal(backs + replaced.length, 1);
   });
 
+  describe("F-205 (V2-fid-31): over a page, leaving closes the dialog there", () => {
+    const renderHeld = (leaves: boolean[], name?: string) =>
+      act(() =>
+        root.render(
+          <Provider value={client as never}>
+            <ImportScreen
+              mode="type"
+              cellars={MINE}
+              carriedCellarId="basement"
+              {...(name === undefined ? {} : { carriedName: name })}
+              onLeave={(toAdd) => leaves.push(toAdd)}
+            />
+          </Provider>,
+        ),
+      );
+
+    test("Back to Add asks the shell once, and steps through no history", async () => {
+      canBack = true;
+      const leaves: boolean[] = [];
+      renderHeld(leaves);
+      await settle();
+      const back = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back to Add"]',
+      );
+      assert.ok(back);
+      await act(async () => {
+        back.click();
+      });
+      await act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await settle();
+      assert.deepEqual(leaves, [true]);
+      assert.equal(backs + replaced.length, 0);
+      assert.equal(takeAddReturn(), null, "the shell, not the URL, reopens Add");
+    });
+
+    test("Type it takes the carried name into row 1", async () => {
+      const leaves: boolean[] = [];
+      renderHeld(leaves, "Rioja Alta");
+      await settle();
+      assert.equal(nameCell(1)?.value, "Rioja Alta");
+    });
+  });
+
   describe("F-206 (V2-b-11): leaving steps back once, to the page Add was over", () => {
     const steps: number[] = [];
     const realGo = window.history.go;
