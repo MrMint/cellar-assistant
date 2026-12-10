@@ -41,6 +41,7 @@ import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { canAddToCellar, editCoOwnerOptions, userFromProfile } from "./adapter";
 import { CoOwnerList, CoOwnerRow } from "./CoOwnerPicker";
 import { useAllFriends } from "./useAllFriends";
@@ -295,6 +296,10 @@ export const CellarForm = ({
                     aria-required
                     autoComplete="off"
                     enterKeyHint="done"
+                    placeholder="Name this cellar"
+                    // index-new: Name has focus when New cellar opens (from a
+                    // click, a key or the route, never a gesture or scroll).
+                    autoFocus={isNil(id)}
                     aria-invalid={fieldState.error !== undefined || undefined}
                     disabled={isSubmitting}
                   />
@@ -386,7 +391,11 @@ export const CellarForm = ({
               )}
               <Button
                 type="submit"
-                className="flex-1 md:flex-none"
+                className={cn(
+                  "flex-1 md:flex-none",
+                  // D15: off until named, `raised` with an ink-3 label.
+                  !named && "bg-raised text-ink-3 hover:bg-raised",
+                )}
                 aria-disabled={!named || undefined}
                 aria-describedby={named ? undefined : whyId}
                 aria-busy={busy || undefined}
@@ -451,16 +460,14 @@ function LocationField({
   const searching = place === null && query.length >= 2;
 
   return (
-    <div
-      role="group"
-      aria-labelledby={`${ids}-label`}
+    <fieldset
       data-slot="cellar-location"
-      className="flex flex-col gap-2"
+      className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
     >
-      {/* A group head, not a <label>: the chosen place has no input. */}
-      <p id={`${ids}-label`} className="t-head m-0 text-ink">
+      {/* The group's legend, not a <label>: the chosen place has no input. */}
+      <legend id={`${ids}-label`} className="t-head mb-2 p-0 text-ink">
         Where it is
-      </p>
+      </legend>
       {place !== null ? (
         <div className="flex min-h-11 items-center gap-3 rounded-md bg-raised pr-1 pl-3">
           <Place aria-hidden className="size-4 shrink-0 text-ink-2" />
@@ -538,7 +545,7 @@ function LocationField({
           )}
         </>
       )}
-    </div>
+    </fieldset>
   );
 }
 
