@@ -34,6 +34,7 @@ import {
   ItemOnboardingActorDescriptor,
   itemActorId,
   ONBOARDING_CANDIDATES_MAX,
+  ONBOARDING_SOURCES,
   ONBOARDING_STATUSES,
   offsetPage,
   onboardingCandidatesOf,
@@ -138,6 +139,13 @@ const draftImageUrlOf = (
   }
   return loader.load(onboarding.id);
 };
+
+const ItemOnboardingSourceEnum = builder.enumType("ItemOnboardingSource", {
+  description:
+    "J-44: `item_onboardings.source` — how the session began. Lower case, " +
+    "like `CellarItemSource`, whose `import` it mirrors.",
+  values: ONBOARDING_SOURCES,
+});
 
 const VintageAnswerEnum = builder.enumType("VintageAnswer", {
   description:
@@ -324,6 +332,14 @@ export const ItemOnboardingType = builder
           onboarding.draftFields === null
             ? null
             : JSON.parse(onboarding.draftFields),
+      }),
+      source: t.field({
+        type: ItemOnboardingSourceEnum,
+        description:
+          "J-44: how the session began — `import` for a spreadsheet row " +
+          "`importCellarItems` saved as a draft (no photo), `capture` " +
+          "otherwise.",
+        resolve: (onboarding) => onboarding.source,
       }),
       reopenCount: t.exposeInt("reopenCount", {
         description:

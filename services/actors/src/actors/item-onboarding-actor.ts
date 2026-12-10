@@ -91,6 +91,7 @@ import type {
   ItemType,
   OnboardingStatus,
   OpenDraftInput,
+  OpenImportDraftInput,
   ReadTarget,
   ReprocessResult,
   RereadLabelInput,
@@ -119,11 +120,11 @@ import {
   ITEM_TYPES,
   ItemOnboardingActorDescriptor,
   isItemType,
+  isOnboardingSource,
   isOnboardingStatus,
   isVintageAnswer,
   itemActorId,
   itemAttributeKeys,
-  NON_VINTAGE,
   normalizeBrandName,
   ONBOARDING_CANDIDATES_MAX,
   type OnboardingCandidateDto,
@@ -136,6 +137,13 @@ import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
+import {
+  type LookAlikeRow,
+  lookAlikeRows,
+  normalisedName,
+  sameVintage,
+  VINTAGE_READ_KEY,
+} from "../lib/catalog-look-alikes.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { derivedUuid } from "../lib/derived-uuid.ts";
@@ -359,85 +367,17 @@ const detectedItemTypeOf = (raw: string | null): ItemType | null => {
 /* -------------------------------------------------------------------------- */
 
 /**
- * `pg_trgm.strict_word_similarity_threshold` for the look-alike lookup: the
- * read's name has to match a run of whole words in the item's name at least
- * this well. Item search's lexical arm uses the same value
- * (`LEXICAL_THRESHOLD`), so "Which one?" offers what a search for the name
- * would have found first.
- */
-export const CANDIDATE_WORD_THRESHOLD = 0.5;
-
-/**
  * How far below the best match a candidate may score and still be offered.
  * Without it a read of "Duvel" that names one item exactly would also offer
  * every name that merely contains the word.
  */
 export const CANDIDATE_SPREAD = 0.25;
 
-type LookAlikeRow = {
-  readonly item_type: string;
-  readonly item_id: string;
-  readonly name: string;
-  readonly score: number;
-  /** The item's vintage column as text (`2015-01-01`, `2015`), or `null`. */
-  readonly vintage?: string | null;
-};
-
-/**
- * The read's key for each kind's vintage, and the item column it compares
- * with — `null` for the two kinds with no vintage. The client's quick-add
- * (`OnboardingWizard/catalog-match.ts`, `VINTAGE_KEY`) uses the same table.
- */
-const VINTAGE_READ_KEY: Readonly<Record<ItemType, string | null>> = {
-  WINE: "vintage",
-  BEER: "vintage",
-  SPIRIT: "vintage",
-  SAKE: "vintageYear",
-  COFFEE: null,
-  TEA: null,
-};
-
-const NON_VINTAGE_TEXT = /^(n\.?\s*v\.?|non[-\s]?vintage|multi[-\s]?vintage)$/i;
-
-/** A year, or "NV" — `undefined` for anything else (catalog-match's `vintageOf`). */
-const vintageOf = (value: unknown): string | undefined => {
-  if (typeof value === "number" && Number.isInteger(value)) {
-    return vintageOf(String(value));
-  }
-  if (typeof value !== "string") return undefined;
-  if (NON_VINTAGE_TEXT.test(value.trim())) return NON_VINTAGE;
-  const year = value.trim().slice(0, 4);
-  return /^\d{4}$/.test(year) ? year : undefined;
-};
-
-/**
- * MC-whichone's vintage rule, the client's `sameVintage` (catalog-match.ts):
- * the same year, or both NV — NV is never a dated bottle, nor a dated one NV.
- * A wine's `NULL` vintage is NV (X19), and a wine read with no vintage at all
- * matches nothing: it is not evidence the bottle is the NV one. A beer,
- * spirit or sake also matches when neither side has one; coffee and tea
- * have no vintage to compare.
- */
-export const sameVintage = (
-  type: ItemType,
-  read: Record<string, unknown>,
-  itemVintage: string | null | undefined,
-): boolean => {
-  const key = VINTAGE_READ_KEY[type];
-  if (key === null) return true;
-  const ours = vintageOf(read[key]);
-  if (type === "WINE" && ours === undefined) return false;
-  const theirs =
-    itemVintage === null || itemVintage === undefined
-      ? type === "WINE"
-        ? NON_VINTAGE
-        : undefined
-      : vintageOf(itemVintage);
-  return ours === theirs;
-};
-
-const normalisedName = (name: string): string =>
-  name.trim().replace(/\s+/g, " ").toLowerCase();
+// Moved to `lib/catalog-look-alikes.ts` (J-44 shares them); kept importable here.
+export {
+  CANDIDATE_WORD_THRESHOLD,
+  sameVintage,
+} from "../lib/catalog-look-alikes.ts";
 
 /**
  * Which of the scored rows to keep, best first: a name the read gave exactly
@@ -487,31 +427,14 @@ const lookAlikes = async (
   readName: string,
   types: readonly ItemType[],
 ): Promise<OnboardingCandidateDto[]> => {
-  const name = readName.trim();
-  if (name.length === 0 || types.length === 0) return [];
-  await tx.execute(sql`
-    select set_config('pg_trgm.strict_word_similarity_threshold',
-                      ${String(CANDIDATE_WORD_THRESHOLD)}, true)
-  `);
-  const arms = sql.join(
-    types.map(
-      (type) => sql`
-        select ${type}::text as item_type, t.id::text as item_id, t.name as name,
-               ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
-               ((strict_word_similarity(${name}, t.name)
-                 + similarity(${name}, t.name)) / 2)::float8 as score
-        from ${ITEM_TABLES[type]} t
-        where ${name} <<% t.name`,
-    ),
-    sql` union all `,
+  const rows = await lookAlikeRows(
+    tx,
+    readName,
+    types,
+    ONBOARDING_CANDIDATES_MAX * 8,
   );
-  const { rows } = await tx.execute<LookAlikeRow>(sql`
-    select item_type, item_id, name, vintage, score from (${arms}) look_alikes
-    order by score desc, name asc, item_id asc
-    limit ${ONBOARDING_CANDIDATES_MAX * 8}
-  `);
   return pickCandidates(
-    name,
+    readName.trim(),
     rows.filter(
       (row) =>
         isItemType(row.item_type) &&
@@ -579,6 +502,7 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   imageId: row.imageId,
   draftFields: jsonOrNull(row.draftFields),
   reopenCount: row.reopenCount,
+  source: isOnboardingSource(row.source) ? row.source : "capture",
 });
 
 /* -------------------------------------------------------------------------- */
@@ -968,6 +892,74 @@ export class ItemOnboardingActor
       );
     }
     return dto;
+  }
+
+  /**
+   * J-44 (MC-import): an imported row the catalogue did not match, as a
+   * draft — `openDraft` and `saveDraft` in one write, with source `import`.
+   *
+   * The cellar is authorized like `saveDraft`'s, against the caller, who
+   * owns the draft. Idempotent on the key, which `CellarActor.importItems`
+   * derived from (owner, cellar, importId, rowIndex): an existing row is
+   * answered as it is — a draft finished or deleted since is not brought
+   * back — and one at that id that is somebody else's is absent.
+   */
+  async openImportDraft(
+    ctx: Ctx,
+    input: OpenImportDraftInput,
+  ): Promise<ItemOnboardingDto> {
+    requireUuid(this.key, "onboardingId");
+    const userId = ctx.viewerId;
+    if (userId === null) {
+      throw new ForbiddenError("sign in to import into a cellar");
+    }
+    if (!isItemType(input.itemType)) {
+      throw new ValidationError(`"${input.itemType}" is not an item type`);
+    }
+    const name = draftText(input.name, "name");
+    if (name === null) {
+      throw new ValidationError("an imported draft needs a name");
+    }
+    const vintage = input.vintage ?? null;
+    if (
+      vintage !== null &&
+      (!Number.isInteger(vintage) || vintage < 1000 || vintage > 9999)
+    ) {
+      throw new ValidationError("vintage must be a year");
+    }
+    const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
+    if (this.aggregate === null) {
+      await this.#requireCellarWriteAccess(cellarId, userId);
+      const vintageKey = VINTAGE_READ_KEY[input.itemType];
+      const dated = vintage !== null && vintageKey !== null;
+      const fields: SaveDraftFields = {
+        name,
+        description: null,
+        country: null,
+        brandName: null,
+        attributes: dated ? { [vintageKey]: String(vintage) } : null,
+      };
+      await this.tx(async (tx) => {
+        await tx
+          .insert(itemOnboardings)
+          .values({
+            id: this.key,
+            userId,
+            itemType: input.itemType,
+            status: "NEEDS_DETAILS",
+            source: "import",
+            cellarId,
+            draftFields: fields,
+            displayName: name,
+            vintageAnswer: dated ? "VINTAGE" : "UNANSWERED",
+          })
+          .onConflictDoNothing({ target: itemOnboardings.id });
+      });
+      await this.reload();
+    }
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    return onboardingRowToDto(aggregate.row);
   }
 
   /**

@@ -510,10 +510,14 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	// H5-202: bumped by every reopenDraft, so a close sent before a reopen is
 	// told apart from one sent after it (closeAsMatched's expectedReopenCount).
 	reopenCount: integer("reopen_count").default(0).notNull(),
+	// J-44 (MC-import): how the draft began. `import` is a spreadsheet row the
+	// catalogue did not match; every other path is `capture`.
+	source: text().default("capture").notNull(),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
+	check("item_onboardings_source_check", sql`(source = ANY (ARRAY['capture'::text, 'import'::text]))`),
 ]);
 
 export const itemReviews = pgTable("item_reviews", {
