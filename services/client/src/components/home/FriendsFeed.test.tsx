@@ -256,6 +256,88 @@ describe("/activity from md: list and preview (DSA-13)", () => {
     assert.equal(stepChip("Friends", 1), "Friends");
     assert.equal(stepChip("All", -1), "All");
   });
+
+  test("one chip row: the whose chips and the kinds folded into it (F-196, FR-17)", async () => {
+    await mount(activity());
+    const rows = host.querySelectorAll("fieldset");
+    assert.equal(rows.length, 1, "one chip row, not two");
+    const names = Array.from(rows[0]?.querySelectorAll("button") ?? []).map(
+      (b) => b.textContent,
+    );
+    assert.deepEqual(names, [
+      "All",
+      "You",
+      "Friends",
+      "Rated",
+      "Ranked",
+      "Had",
+      "Added",
+    ]);
+  });
+
+  test("a kind chip narrows the whose chip's feed and a second press clears it", async () => {
+    await mount(activity());
+    const chip = (name: string) =>
+      Array.from(host.querySelectorAll("fieldset button")).find(
+        (b) => b.textContent === name,
+      ) as HTMLButtonElement | undefined;
+    const pressed = () =>
+      Array.from(host.querySelectorAll("fieldset button"))
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.textContent);
+    assert.deepEqual(pressed(), ["All"]);
+    await act(async () => chip("Had")?.click());
+    assert.deepEqual(pressed(), ["All", "Had"]);
+    await act(async () => chip("You")?.click());
+    assert.deepEqual(pressed(), ["You", "Had"]);
+    await act(async () => chip("Had")?.click());
+    assert.deepEqual(pressed(), ["You"]);
+  });
+
+  test("a friend's day pane offers Want to try on each row, as the phone does (F-195, V2-a-1)", async () => {
+    await mount(
+      <ActivityFeed
+        initialNodes={[
+          node(SAM, 1, "CHECKED_IN", "Delta"),
+          node(SAM, 2, "CHECKED_IN", "Echo"),
+        ]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+      />,
+    );
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null, "the day pane opened");
+    const saves = Array.from(open.querySelectorAll("li button"))
+      .map((b) => b.getAttribute("aria-label") ?? "")
+      .filter((label) => /Want to try/.test(label));
+    assert.deepEqual(saves, ["Want to try Delta", "Want to try Echo"]);
+  });
+
+  test("my own day pane offers no Want to try (nothing to save)", async () => {
+    await mount(activity());
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null);
+    const saves = Array.from(open.querySelectorAll("li button")).filter((b) =>
+      /Want to try/.test(b.getAttribute("aria-label") ?? ""),
+    );
+    assert.equal(saves.length, 0);
+  });
+
+  test("a photo-less single row's pane takes the slim head, no placeholder discs (F-197, FR-8)", async () => {
+    await mount(activity());
+    await press("j");
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null, "the pane opened");
+    assert.equal(open.querySelector(".h-80"), null, "no 320 photo head");
+    assert.ok(open.querySelector('[data-slot="pane-head"]'), "the slim head");
+  });
 });
 
 describe("Home from md: J/K and the keys (home-select)", () => {

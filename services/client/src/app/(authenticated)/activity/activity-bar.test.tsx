@@ -27,7 +27,12 @@ describe("/activity's pinned compact bar (F-184)", () => {
       <ActivityBar parent="/" backLabel="Back to Home" />,
     );
     const header = /<header\b[^>]*>/.exec(html)?.[0] ?? "";
-    assert.match(header, /\bsticky top-0\b/, header);
+    assert.match(header, /\bsticky\b/, header);
+    // F-198 (V2-fid-13): the app's scroller pads 16, and a sticky `top-0`
+    // pinned the bar 16 below its place in the flow, over the large title.
+    // `-top-4` pins it where it sits, so the title is drawn in full.
+    assert.match(header, /\s-top-4\b/, header);
+    assert.doesNotMatch(header, /\stop-0\b/, header);
     assert.match(html, /aria-label="Back to Home"/);
     // The compact word sits inside the sticky header, unseen until scrolled.
     const inHeader = html.slice(0, html.indexOf("</header>"));

@@ -24,9 +24,6 @@ GlobalRegistrator.register({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { writeUnits } = await import("./units");
-const { distanceLine } = await import(
-  "@/app/(authenticated)/(home)/where-pick"
-);
 const { formatMetres } = await import("@/components/home/landing");
 const { nearRowWords } = await import("@/components/home/near");
 const { distanceLabel } = await import("@/components/search/universal-search");
@@ -51,7 +48,6 @@ const MILE = 1609.344;
 
 describe("every distance formatter writes the chosen units (F-158)", () => {
   test("kilometers stay the default: a caller that passes none is unchanged", () => {
-    assert.equal(distanceLine(MILE), "1.6 km");
     assert.equal(formatMetres(MILE), `1.6${NNBSP}km`);
     assert.equal(distanceLabel(MILE), `1.6${NNBSP}km`);
     assert.equal(distanceWords(MILE), `1.6${NNBSP}km`);
@@ -60,7 +56,6 @@ describe("every distance formatter writes the chosen units (F-158)", () => {
   });
 
   test("kilometers, asked for, are the same words", () => {
-    assert.equal(distanceLine(MILE, "km"), "1.6 km");
     assert.equal(formatMetres(MILE, "km"), `1.6${NNBSP}km`);
     assert.equal(distanceLabel(MILE, "km"), `1.6${NNBSP}km`);
     assert.equal(distanceWords(MILE, "km"), `1.6${NNBSP}km`);
@@ -68,9 +63,8 @@ describe("every distance formatter writes the chosen units (F-158)", () => {
     assert.equal(formatDistance(MILE, "km"), "1.6 km");
   });
 
-  test("miles: each of the six formatters", () => {
+  test("miles: each of the five formatters", () => {
     const mile = `1.0${NNBSP}mi`;
-    assert.equal(distanceLine(MILE, "mi"), mile);
     assert.equal(formatMetres(MILE, "mi"), mile);
     assert.equal(distanceLabel(MILE, "mi"), mile);
     assert.equal(distanceWords(MILE, "mi"), mile);

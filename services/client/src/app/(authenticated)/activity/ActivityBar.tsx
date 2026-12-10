@@ -31,7 +31,9 @@ export function ActivityBar({
         parent={parent}
         backLabel={backLabel}
         sticky
-        className="md:hidden"
+        // F-198: the scroller pads 16 and `top-0` pinned the bar 16 below
+        // its place, over the large title; `-top-4` pins it where it sits.
+        className="-top-4 md:hidden"
         title={
           <span
             aria-hidden
