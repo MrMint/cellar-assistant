@@ -32,7 +32,9 @@
  * from disk. `config.ts` imports the endpoint default from here, so the two
  * cannot disagree about where an unset endpoint points.
  */
-import { ValidationError } from "@cellar-assistant/contracts";
+import { ConflictError, ValidationError } from "@cellar-assistant/contracts";
+import { emit } from "../telemetry.ts";
+import { noModelResponse } from "./no-response.ts";
 import type { ProviderName } from "./types.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -152,4 +154,29 @@ export const freeModelProviders = (env: Env): FreeModelProviders => {
     chat: withCompat(override ?? isPrivateEndpoint(chatEndpoint)),
     embedding: withCompat(override ?? isPrivateEndpoint(embeddingEndpoint)),
   };
+};
+
+/**
+ * FR-5 (CB-2): a provider refused a model call for billing (HTTP 402). Every
+ * `AI_BILLING` is raised here, so each one logs the one structured line the
+ * `ai-billing-402` alert matches (`ai.billing_refused`), whether it was a
+ * request path or an outbox delivery, the decider or a generative provider.
+ * The event carries the provider and the call's name only: never the key, an
+ * account id or the response body (`detail` goes into the error alone, and the
+ * caller scrubs that). Refused before anything ran, so nothing was billed and
+ * the reservation goes back (D17); a `ConflictError`, so an outbox delivery
+ * waits on its backoff for the top-up (L31).
+ */
+export const billingRefused = (
+  provider: ProviderName,
+  what: string,
+  detail: string,
+): ConflictError => {
+  emit({
+    name: "ai.billing_refused",
+    severity: "ERROR",
+    message: `${provider} ${what} refused for billing (402)`,
+    attributes: { "ai.provider": provider, "ai.what": what },
+  });
+  return noModelResponse(new ConflictError(detail, "AI_BILLING"));
 };

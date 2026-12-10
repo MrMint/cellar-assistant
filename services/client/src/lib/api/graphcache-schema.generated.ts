@@ -4759,6 +4759,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "displayMaker", type: { kind: "SCALAR", name: "String" } },
           { name: "displayName", type: { kind: "SCALAR", name: "String" } },
           { name: "draftFields", type: { kind: "SCALAR", name: "JSON" } },
+          {
+            name: "duplicateChecked",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
           { name: "frontLabelImageId", type: { kind: "SCALAR", name: "ID" } },
           {
             name: "id",

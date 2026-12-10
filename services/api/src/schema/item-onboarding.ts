@@ -31,6 +31,7 @@ import {
   DRAFT_IMAGE_BATCH_MAX_IDS,
   DraftsCollectionActorDescriptor,
   draftImageBatchActorId,
+  duplicateCheckedOf,
   ItemOnboardingActorDescriptor,
   itemActorId,
   ONBOARDING_CANDIDATES_MAX,
@@ -163,8 +164,10 @@ const OnboardingCandidateType = builder
       }),
       confidence: t.exposeFloat("confidence", {
         description:
-          "0–1: how closely the item's name matched the name read off the " +
-          "label (word and whole-name trigram similarity).",
+          "0–1: when `ItemOnboarding.duplicateChecked`, the duplicate " +
+          "check's probability that this is the same item; otherwise how " +
+          "closely the item's name matched the name read off the label " +
+          "(word and whole-name trigram similarity), never a same-item claim.",
       }),
     }),
   });
@@ -252,6 +255,14 @@ export const ItemOnboardingType = builder
               toPageArgs(args),
             ),
           ),
+      }),
+      duplicateChecked: t.boolean({
+        description:
+          "FR-2: true when the duplicate check answered for this read, so " +
+          "each candidate's `confidence` is its probability of being the " +
+          "same item. False with no decider, no front-label photo, a failed " +
+          "check, or no lookup: the confidences are then name closeness.",
+        resolve: (onboarding) => duplicateCheckedOf(onboarding.defaults),
       }),
       detectedItemType: t.field({
         type: ItemTypeEnum,
