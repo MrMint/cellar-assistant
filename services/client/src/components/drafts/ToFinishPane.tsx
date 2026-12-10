@@ -11,7 +11,8 @@ import {
 import { AI, ErrorIcon, Keyboard } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useAppKey } from "@/components/app/overlays/app-keys";
-import { openLayers, useOverlayLayer } from "@/components/app/overlays/layers";
+import { DesktopPane } from "@/components/app/overlays/DesktopPane";
+import { openLayers } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
@@ -76,6 +77,11 @@ const CHIP =
  * dialog's inline ask), the draft (`to-finish-draft`), the kind ask
  * (`to-finish-kind`), or the failed photo. Moving to another row keeps this
  * one as it is, so the pane has no Finish later.
+ *
+ * FR-8 (F-36): it is the shared `DesktopPane` with no `photo`, so the slim
+ * head: the region's name and an outlined Close, no 320 photo and no glass
+ * discs (the body's own 80 photo is the draft's). It has no ⋯: Delete draft
+ * closes the body (F-65).
  */
 export function ToFinishPane({
   row,
@@ -108,14 +114,12 @@ export function ToFinishPane({
   /** Delete draft (F-65): the list offers Undo. */
   onDelete: (row: PaneRow) => void;
 }) {
-  useOverlayLayer(open, onClose, { escape: true });
-  if (!open) return null;
-  const label = paneLabel(row);
   return (
-    <aside
-      data-slot="to-finish-pane"
-      aria-label={label}
-      className="flex h-full w-110 shrink-0 flex-col border-hair border-l bg-card text-ink"
+    <DesktopPane
+      open={open}
+      onClose={onClose}
+      title={paneLabel(row)}
+      className="overflow-hidden bg-card"
     >
       <PaneRemove.Provider
         value={
@@ -157,7 +161,7 @@ export function ToFinishPane({
           />
         )}
       </PaneRemove.Provider>
-    </aside>
+    </DesktopPane>
   );
 }
 
@@ -180,7 +184,10 @@ function PaneBody({
   const remove = useContext(PaneRemove);
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
+      <div
+        data-slot="to-finish-body"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6"
+      >
         {children}
         {remove}
       </div>

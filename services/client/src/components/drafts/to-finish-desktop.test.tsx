@@ -270,8 +270,15 @@ const React = await import("react");
 const { act } = React;
 type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
+const { MotionGlobalConfig } = await import("motion/react");
+MotionGlobalConfig.skipAnimations = true;
 const { Client, Provider, fetchExchange } = await import("urql");
-const { handleAppKey } = await import("@/components/app/overlays/app-keys");
+const { handleAppKey, usePageKeyGroups } = await import(
+  "@/components/app/overlays/app-keys"
+);
+const { LIST_SELECTION_KEYS } = await import(
+  "@/components/app/overlays/list-selection"
+);
 const { resetLayers } = await import("@/components/app/overlays/layers");
 const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
 
@@ -328,7 +335,7 @@ const commandEnter = async () => {
     );
   });
 };
-const pane = () => document.querySelector('[data-slot="to-finish-pane"]');
+const pane = () => document.querySelector('[data-slot="desktop-pane"]');
 const paneName = () => pane()?.getAttribute("aria-label") ?? null;
 const current = () =>
   document
@@ -445,6 +452,72 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
       "pointer",
     );
     assert.equal(paneName(), "New beer Quayside Stout");
+    assert.deepEqual(writes(), []);
+  });
+});
+
+describe("C-add-5 (F-34): the keys open, they never file", () => {
+  test("Enter on an Add new row takes focus into the pane and files nothing; O does nothing", async () => {
+    await render(screen());
+    await flush(5);
+    await press("j");
+    await press("j");
+    assert.equal(current(), "Quayside Stout");
+    await press("Enter");
+    await flush(20);
+    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.ok(
+      pane()
+        ?.querySelector('[data-slot="to-finish-body"]')
+        ?.contains(document.activeElement),
+      "focus is in the pane's body, not its head",
+    );
+    await press("Enter");
+    await press("o");
+    await flush(20);
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(toasts, []);
+    assert.deepEqual(pushed, []);
+    assert.equal(current(), "Quayside Stout");
+  });
+
+  test("the keys dialog lists the board's On To finish group, not MC-sel's", async () => {
+    let groups: readonly {
+      title: string;
+      rows: readonly { keys: string; does: string }[];
+    }[] = [];
+    function Groups() {
+      groups = usePageKeyGroups();
+      return null;
+    }
+    await render(
+      <>
+        {screen()}
+        <Groups />
+      </>,
+    );
+    await flush(5);
+    assert.equal(groups.includes(LIST_SELECTION_KEYS), false);
+    const own = groups.find((group) => group.title === "On To finish");
+    assert.ok(own, "On To finish is listed");
+    assert.deepEqual(
+      own.rows.map((row) => row.keys),
+      ["J K", "Enter", "1–6", "⌘ Enter"],
+    );
+  });
+});
+
+describe("FR-8 (F-36): the pane's slim head", () => {
+  test("no photo head and no glass discs: the title and an outlined Close", async () => {
+    await render(screen());
+    await flush(5);
+    const head = pane()?.querySelector('[data-slot="pane-head"]');
+    assert.ok(head, "the slim head is drawn");
+    assert.match(head.textContent ?? "", /Which one\? Hillside Garnacha/);
+    assert.equal(pane()?.querySelector('[data-slot="glass-disc"]'), null);
+    await click(head.querySelector('button[aria-label="Close"]'));
+    assert.equal(pane(), null);
+    assert.equal(current(), "Hillside Garnacha");
     assert.deepEqual(writes(), []);
   });
 });

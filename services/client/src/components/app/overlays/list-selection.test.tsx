@@ -17,9 +17,12 @@ const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { handleAppKey, usePageKeyGroups } = await import("./app-keys");
 const { openLayers, resetLayers, useOverlayLayer } = await import("./layers");
-const { useListSelection, stepIndex, LIST_SELECTION_KEYS } = await import(
-  "./list-selection"
-);
+const {
+  useListSelection,
+  stepIndex,
+  LIST_SELECTION_KEYS,
+  LIST_SELECTION_PAGE_KEYS,
+} = await import("./list-selection");
 
 type Row = { id: string; name: string };
 const ROWS: Row[] = [
@@ -40,11 +43,21 @@ function Pane({ open, onClose }: { open: boolean; onClose: () => void }) {
   return null;
 }
 
-function List({ enabled = true }: { enabled?: boolean }) {
+function List({
+  enabled = true,
+  enter,
+  keys,
+}: {
+  enabled?: boolean;
+  enter?: "pane" | "page";
+  keys?: null;
+}) {
   const sel = useListSelection({
     items: ROWS,
     getId: (row) => row.id,
     enabled,
+    ...(enter === undefined ? {} : { enter }),
+    ...(keys === undefined ? {} : { keys }),
     onOpen: (row) => opened.push(row.id),
     onOpenPage: (row) => pages.push(row.id),
   });
@@ -254,5 +267,65 @@ describe("useListSelection", () => {
       ),
     );
     assert.equal(groups.includes(LIST_SELECTION_KEYS), true);
+  });
+
+  test('FR-2 (F-38): enter "page" opens the page on Enter and the pane on Space', async () => {
+    await act(async () => root.render(<List enter="page" />));
+    await press("j");
+    assert.equal(await press("Enter"), true);
+    assert.deepEqual(pages, ["a"]);
+    assert.equal(state.paneOpen, false);
+    assert.equal(await press(" "), true);
+    assert.equal(state.paneOpen, true);
+    assert.deepEqual(opened, ["a"]);
+    // With the pane open, Enter is still the page, never a second pane.
+    await press("j");
+    await press("Enter");
+    assert.deepEqual(pages, ["a", "b"]);
+    // Nothing selected: both keys are declined.
+    await press("Escape");
+    await press("Escape");
+    assert.equal(await press("Enter"), false);
+    assert.equal(await press(" "), false);
+  });
+
+  test("the default keeps Enter on the pane and leaves Space alone", async () => {
+    await act(async () => root.render(<List />));
+    await press("j");
+    assert.equal(await press(" "), false);
+    assert.equal(state.paneOpen, false);
+  });
+
+  test("F-135: the keys dialog says what Enter and Space do; keys: null lists none", async () => {
+    let groups: readonly unknown[] = [];
+    function Groups() {
+      groups = usePageKeyGroups();
+      return null;
+    }
+    await act(async () =>
+      root.render(
+        <>
+          <List enter="page" />
+          <Groups />
+        </>,
+      ),
+    );
+    assert.equal(groups.includes(LIST_SELECTION_PAGE_KEYS), true);
+    assert.equal(groups.includes(LIST_SELECTION_KEYS), false);
+    const rows = LIST_SELECTION_PAGE_KEYS.rows.map((row) =>
+      [row.keys, row.does].join(" · "),
+    );
+    assert.ok(rows.includes("Enter · Open the page"));
+    assert.ok(rows.includes("Space · Open in the pane"));
+    await act(async () =>
+      root.render(
+        <>
+          <List keys={null} />
+          <Groups />
+        </>,
+      ),
+    );
+    assert.equal(groups.includes(LIST_SELECTION_KEYS), false);
+    assert.equal(groups.includes(LIST_SELECTION_PAGE_KEYS), false);
   });
 });
