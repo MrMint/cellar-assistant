@@ -71,6 +71,7 @@ import {
   BandMarker,
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { MorphTitle } from "@/components/app/RouteTransition";
 import { useNavigate } from "@/components/app/useNavigate";
 import { HomeNearbyPlacesQuery } from "@/components/home/queries";
@@ -101,10 +102,10 @@ import {
   filterCount,
   type ListFilter,
   matchesFilter,
-  NEAR_RADII,
   type NearRadius,
   NO_FILTER,
   nearLabel,
+  nearRadiiFor,
   onListHrefs,
   placeEntrySubtitle,
   rankOf,
@@ -141,6 +142,7 @@ import {
   SUGGESTIONS_PAGE_SIZE,
   TierListAddSuggestionsQuery,
   TierListPlacePickerQuery,
+  TierListWherePickQuery,
 } from "./queries";
 import {
   type BoardOrder,
@@ -289,6 +291,25 @@ function KeyHint({ keys, does }: { keys: readonly string[]; does: string }) {
     </span>
   );
 }
+
+/** F-221: a place picked to measure from while location is off. */
+type WherePicked = {
+  id: string;
+  name: string;
+  subtitle: string;
+  latitude: number;
+  longitude: number;
+};
+
+/**
+ * F-221: how to turn location back on. A web page cannot open the device's
+ * Settings, so it says where the switch is.
+ */
+const LOCATION_HELP_STEPS = [
+  "Open this site's settings: the icon beside the address",
+  "Set Location to Allow",
+  "Come back and tap Near me",
+] as const;
 
 /** LST-10: who sees the list, in the Lists index's words. */
 export const PRIVACY_WORDS: Readonly<Record<string, string>> = {
@@ -740,7 +761,42 @@ export function TierListViewPage({
   // ---------------------------------------------------------------------------
 
   const geo = useGeolocation();
-  const origin = geo.location;
+  /**
+   * F-221: with location off, a place picked instead ("Pick a place
+   * instead") stands in for where you are, until a real fix arrives.
+   */
+  const [pickedWhere, setPickedWhere] = useState<WherePicked | null>(null);
+  const origin = geo.location ?? pickedWhere;
+  const [whereOpen, setWhereOpen] = useState(false);
+  const [whereQuery, setWhereQuery] = useState("");
+  const [wherePhrase, setWherePhrase] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setWherePhrase(whereQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [whereQuery]);
+  const [whereFound] = useQuery({
+    query: TierListWherePickQuery,
+    variables: { query: wherePhrase, first: 8 },
+    pause: !whereOpen || wherePhrase.length < 2,
+  });
+  const whereResults = useMemo((): WherePicked[] => {
+    const result = unwrapResult(
+      whereFound.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    if (!result.ok) return [];
+    return result.data.edges.map(({ node }) => ({
+      id: node.place.id,
+      name: node.place.displayName ?? node.place.name,
+      subtitle: [node.place.locality, node.place.countryCode]
+        .filter((part): part is string => part !== null && part !== "")
+        .join(", "),
+      latitude: node.place.location.lat,
+      longitude: node.place.location.lng,
+    }));
+  }, [whereFound.data]);
+  const [locationHelpOpen, setLocationHelpOpen] = useState(false);
+  const locationOff = geo.permission === "denied";
   const [locationAskOpen, setLocationAskOpen] = useState(false);
   /** What to do once a fix arrives: Near me turns Nearest on. */
   const [pendingNear, setPendingNear] = useState(false);
@@ -804,7 +860,7 @@ export function TierListViewPage({
   const nearCounts = useMemo(
     () =>
       Object.fromEntries(
-        NEAR_RADII.map((radius) => [
+        nearRadiiFor(units).map((radius) => [
           radius,
           data.items.filter((item) => {
             const meters = distanceFrom(item, origin);
@@ -812,7 +868,7 @@ export function TierListViewPage({
           }).length,
         ]),
       ) as Record<NearRadius, number>,
-    [data.items, origin],
+    [data.items, origin, units],
   );
 
   // ---------------------------------------------------------------------------
@@ -924,6 +980,46 @@ export function TierListViewPage({
 
   const chips = filterChips(filter, inUnits);
 
+  /**
+   * RSH-21: what is on, and how many it leaves, each chip removable. The
+   * phone draws it above the board; the desktop under its toolbar (F-215,
+   * V2-fid-26).
+   */
+  const appliedFilters = (className?: string) =>
+    chips.length > 0 && (
+      <fieldset
+        data-slot="applied-filters"
+        className={cn(
+          "m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 py-0.5",
+          className,
+        )}
+      >
+        <legend className="sr-only">Filters on</legend>
+        <span className="t-cap tabular shrink-0 text-ink-2">
+          {shownCount} of {data.items.length}
+        </span>
+        {chips.map((chip) => (
+          <FilterChip
+            key={`${chip.key}:${chip.value}`}
+            selected
+            aria-label={`Remove the filter ${chip.label}`}
+            onClick={() =>
+              setFilter((current) => withoutChip(current, chip.key, chip.value))
+            }
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {chip.label}
+              <Close
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 text-ink-2"
+              />
+            </span>
+          </FilterChip>
+        ))}
+      </fieldset>
+    );
+
   const locationAsk = (
     <PermissionRequest
       open={locationAskOpen}
@@ -932,17 +1028,111 @@ export function TierListViewPage({
         if (!open && origin === null) setPendingNear(false);
       }}
       kind="location"
-      state={geo.permission === "denied" ? "off" : "ask"}
+      state={locationOff ? "off" : "ask"}
+      // F-221: a web page cannot open the phone's Settings, so the quiet
+      // button says how instead of pretending to.
+      {...(locationOff ? { words: { quiet: "How to turn it on" } } : {})}
       onAction={() => {
         setLocationAskOpen(false);
-        if (geo.permission !== "denied") geo.request();
+        // F-221: off, "Pick a place instead" opens the where pick; Near me
+        // (pendingNear) then measures from the place picked.
+        if (locationOff) {
+          setWhereQuery("");
+          setWhereOpen(true);
+          return;
+        }
+        geo.request();
       }}
       onQuiet={() => {
         setLocationAskOpen(false);
         setPendingNear(false);
-        if (geo.permission !== "denied") geo.dismiss();
+        if (locationOff) {
+          setLocationHelpOpen(true);
+          return;
+        }
+        geo.dismiss();
       }}
     />
+  );
+
+  const wherePick = (
+    <ResponsiveDialog
+      open={whereOpen}
+      onOpenChange={(open) => {
+        setWhereOpen(open);
+        if (!open && origin === null) setPendingNear(false);
+      }}
+      title="Pick a place"
+      description="Distances on this list measure from it."
+    >
+      <div data-slot="where-pick" className="flex flex-col gap-3 pb-2">
+        <Input
+          type="search"
+          aria-label="Search places"
+          placeholder="Search places"
+          value={whereQuery}
+          onChange={(event) => setWhereQuery(event.target.value)}
+        />
+        {wherePhrase.length >= 2 &&
+          !whereFound.fetching &&
+          whereResults.length === 0 && (
+            <p className="t-cap m-0 text-ink-2">No places match.</p>
+          )}
+        <ul className="m-0 flex list-none flex-col p-0">
+          {whereResults.map((place) => (
+            <li key={place.id}>
+              <button
+                type="button"
+                className="flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1.5 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => {
+                  feedback("press");
+                  setPickedWhere(place);
+                  setWhereOpen(false);
+                }}
+              >
+                <span className="t-body text-ink">{place.name}</span>
+                {place.subtitle !== "" && (
+                  <span className="t-cap text-ink-2">{place.subtitle}</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </ResponsiveDialog>
+  );
+
+  const locationHelp = (
+    <ResponsiveDialog
+      open={locationHelpOpen}
+      onOpenChange={setLocationHelpOpen}
+      title="Turn on location"
+    >
+      <div data-slot="location-help" className="flex flex-col gap-4 pb-2">
+        <ol className="m-0 flex list-none flex-col gap-3 p-0">
+          {LOCATION_HELP_STEPS.map((stepText, index) => (
+            <li key={stepText} className="flex items-center gap-3">
+              <span
+                aria-hidden
+                className="t-head tabular flex size-8 shrink-0 items-center justify-center rounded-full bg-raised text-ink"
+              >
+                {index + 1}
+              </span>
+              <span className="t-body text-ink">{stepText}</span>
+            </li>
+          ))}
+        </ol>
+        <Button
+          className="w-full"
+          onClick={() => {
+            feedback("primary");
+            setLocationHelpOpen(false);
+          }}
+        >
+          Done
+        </Button>
+      </div>
+    </ResponsiveDialog>
   );
 
   // ---------------------------------------------------------------------------
@@ -980,10 +1170,20 @@ export function TierListViewPage({
       return next;
     });
   }, []);
+  const selectRow = selection.select;
   const closeCompare = useCallback(() => {
     setCompareOpen(false);
     setPicks([]);
-  }, []);
+    // F-224: a ⌘-click leaves focus on its row's link. That row becomes the
+    // selection, so its ring is the selection's and Space opens its pane.
+    const focused =
+      typeof document === "undefined"
+        ? null
+        : (document.activeElement?.closest<HTMLElement>(
+            "[data-slot='tier-list-entry']",
+          )?.id ?? null);
+    if (focused !== null && focused !== "") selectRow(focused);
+  }, [selectRow]);
   const [swapping, setSwapping] = useState(false);
   const [insightsHidden, setInsightsHidden] = useState(false);
   const [deskSortOpen, setDeskSortOpen] = useState(false);
@@ -1290,7 +1490,10 @@ export function TierListViewPage({
       );
     } else if (placeShown && paneEntry !== null) {
       side = (
-        <div className="sticky top-0 h-[calc(100dvh-76px)] w-110 shrink-0 self-start">
+        <div
+          data-slot="list-place-pane"
+          className="sticky top-0 h-[calc(100dvh-76px)] w-110 shrink-0 self-start"
+        >
           <div className="relative h-full">
             <MapPlacePane
               placeId={paneEntry.id}
@@ -1328,7 +1531,9 @@ export function TierListViewPage({
             grounded: { tierListId: data.id, isOwner: data.isOwner },
             noun: noun(2),
             entries: data.items,
-            add: data.isOwner ? { label: addLabel, onAdd: openAdd } : null,
+            // F-216 (V2-fid-27, Q-44): the page keeps one solid Add, in the
+            // toolbar or the empty list's centre, so the column draws none.
+            add: null,
             onShowBand: (band) =>
               setFilter({ ...NO_FILTER, picked: { band: [String(band)] } }),
           }}
@@ -1405,41 +1610,71 @@ export function TierListViewPage({
               aria-label="List actions"
               className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
             >
-              <ListSortPopover
-                value={order}
-                onValueChange={(next) => {
-                  if (next === "near" && origin === null) {
-                    askForLocation(true);
-                    return;
-                  }
-                  setOrder(next);
-                }}
-                unavailable={ALL_ORDERS.filter(
-                  (value) => !ordersFor(data.listType).includes(value),
-                )}
-                open={deskSortOpen}
-                onOpenChange={setDeskSortOpen}
-              />
-              <Button
-                variant="outline"
-                className={cn(TOOL, filterOpen && "border-ink bg-sel")}
-                aria-pressed={filterOpen}
-                aria-keyshortcuts="X"
-                onClick={() => setFilterOpen((open) => !open)}
-              >
-                <Filter aria-hidden strokeWidth={ICON_STROKE} />
-                {filters > 0 ? `Filter · ${filters}` : "Filter"}
-              </Button>
-              {isPlaceList && (
-                <Button
-                  variant="outline"
-                  className={cn(TOOL, order === "near" && "border-ink bg-sel")}
-                  aria-pressed={order === "near"}
-                  onClick={toggleNear}
-                >
-                  <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
-                  Near me
-                </Button>
+              {picks.length > 0 ? (
+                // F-214 (V2-fid-25): with rows picked the tools give way to
+                // the pick itself, "2 selected" and Clear, as the board draws.
+                <>
+                  <span
+                    role="status"
+                    className="t-head tabular px-1 text-ink"
+                    data-slot="picked-count"
+                  >
+                    {picks.length} selected
+                  </span>
+                  <Button
+                    variant="outline"
+                    className={TOOL}
+                    aria-keyshortcuts="Escape"
+                    onClick={() => {
+                      feedback("press");
+                      closeCompare();
+                    }}
+                  >
+                    Clear
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <ListSortPopover
+                    value={order}
+                    onValueChange={(next) => {
+                      if (next === "near" && origin === null) {
+                        askForLocation(true);
+                        return;
+                      }
+                      setOrder(next);
+                    }}
+                    unavailable={ALL_ORDERS.filter(
+                      (value) => !ordersFor(data.listType).includes(value),
+                    )}
+                    open={deskSortOpen}
+                    onOpenChange={setDeskSortOpen}
+                  />
+                  <Button
+                    variant="outline"
+                    className={cn(TOOL, filterOpen && "border-ink bg-sel")}
+                    aria-pressed={filterOpen}
+                    aria-keyshortcuts="X"
+                    onClick={() => setFilterOpen((open) => !open)}
+                  >
+                    <Filter aria-hidden strokeWidth={ICON_STROKE} />
+                    {filters > 0 ? `Filter · ${filters}` : "Filter"}
+                  </Button>
+                  {isPlaceList && (
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        TOOL,
+                        order === "near" && "border-ink bg-sel",
+                      )}
+                      aria-pressed={order === "near"}
+                      onClick={toggleNear}
+                    >
+                      <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                      Near me
+                    </Button>
+                  )}
+                </>
               )}
               {data.isOwner && (
                 // At 1280 the pair wraps to its own line, still on the right.
@@ -1485,6 +1720,7 @@ export function TierListViewPage({
             {editReason}
           </p>
         )}
+        {!isArranging && appliedFilters()}
         {cappedTotal !== null && (
           <p role="note" className="t-cap m-0 text-ink-2">
             Showing the first {thousands(LIST_ENTRY_CAP)} of{" "}
@@ -1593,6 +1829,8 @@ export function TierListViewPage({
           {side}
         </div>
         {locationAsk}
+        {wherePick}
+        {locationHelp}
         {canShare && (
           <ListShareSheet
             open={shareOpen}
@@ -1814,36 +2052,7 @@ export function TierListViewPage({
           )}
         </div>
         <TabsContent value="rankings" className="flex flex-col gap-3">
-          {!isArranging && chips.length > 0 && (
-            // RSH-21: what is on, and how many it leaves.
-            <fieldset className="-mx-4 m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 px-4 py-0.5">
-              <legend className="sr-only">Filters on</legend>
-              <span className="t-cap tabular shrink-0 text-ink-2">
-                {shownCount} of {data.items.length}
-              </span>
-              {chips.map((chip) => (
-                <FilterChip
-                  key={`${chip.key}:${chip.value}`}
-                  selected
-                  aria-label={`Remove the filter ${chip.label}`}
-                  onClick={() =>
-                    setFilter((current) =>
-                      withoutChip(current, chip.key, chip.value),
-                    )
-                  }
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    {chip.label}
-                    <Close
-                      aria-hidden
-                      strokeWidth={ICON_STROKE}
-                      className="size-4 text-ink-2"
-                    />
-                  </span>
-                </FilterChip>
-              ))}
-            </fieldset>
-          )}
+          {!isArranging && appliedFilters("-mx-4 px-4")}
           {board}
         </TabsContent>
         <TabsContent value="insights">
@@ -2098,17 +2307,16 @@ export function TierListViewPage({
         title="Filter"
         snapPoints={["full"]}
         footer={
-          // F-154 (FI3-22): solid "Show n places" once something is
-          // picked; with nothing picked, an outlined "Done".
+          // F-220 (V2-fid-30): the sheet ends in the board's solid commit,
+          // "Show n places", picked or not; it says what closing shows.
           <Button
-            variant={filters > 0 ? "default" : "outline"}
             className="w-full"
             onClick={() => {
               feedback("primary");
               setFilterOpen(false);
             }}
           >
-            {filters > 0 ? `Show ${shownCount} ${noun(shownCount)}` : "Done"}
+            {`Show ${shownCount} ${noun(shownCount)}`}
           </Button>
         }
       >
@@ -2139,7 +2347,7 @@ export function TierListViewPage({
                 </Button>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {NEAR_RADII.map((radius) => (
+                  {nearRadiiFor(units).map((radius) => (
                     <FilterChip
                       key={radius}
                       selected={filter.near === radius}
@@ -2216,6 +2424,8 @@ export function TierListViewPage({
       </BottomSheet>
 
       {locationAsk}
+      {wherePick}
+      {locationHelp}
 
       {canShare && (
         <ListShareSheet
