@@ -379,7 +379,7 @@ describe("installSeams records what a client may offer (N07, D25)", () => {
       recipePhoto: true,
       tierListInsights: true,
       detailSuggestions: true,
-      // Decision-only (L38): no decider here, and none has shipped.
+      // Decision-only (L38): no decider here, so none is offered.
       photoRouting: false,
       flavourProfiles: false,
       duplicateCheck: false,
@@ -747,12 +747,12 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
       "menu_match",
       "label_decision",
     ]);
-    // L38: installed; labelread and flavourbe have shipped, dupbe has not.
+    // L38: installed; labelread, flavourbe and dupbe have all shipped.
     expect(m.capabilities.aiCapabilities()).toMatchObject({
       menuScan: true,
       photoRouting: true, // labelread ships it (L38, L47)
       flavourProfiles: true,
-      duplicateCheck: false,
+      duplicateCheck: true, // dupbe ships it (L38, L47)
     });
   });
 
@@ -824,7 +824,7 @@ describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
       photoRouting: true, // labelread ships it (L38, L47)
       // flavourbe ships it (L38): the decider alone is enough.
       flavourProfiles: true,
-      duplicateCheck: false,
+      duplicateCheck: true, // dupbe ships it (L38, L47)
     });
   });
 
