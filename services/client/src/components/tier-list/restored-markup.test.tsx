@@ -74,6 +74,55 @@ const data = {
 };
 
 describe("TierListView (rows and scrubber)", () => {
+  test("a row leads with its item's picture, the rank a band badge on it", () => {
+    const rows = [
+      { ...items[0], photoUrl: "https://files.test/row-0.jpg" },
+      ...items.slice(1),
+    ];
+    const html = render(
+      <TierListView
+        tierListId="tl-1"
+        items={rows}
+        listType="wine"
+        isOwner
+        viewerIsOwner
+      />,
+    );
+    const tiles = html.match(
+      /<span aria-hidden="true" data-slot="rank-tile"(?:(?!data-slot="rank-tile").)*?data-slot="rank-badge"[^>]*>#\d+<\/span><\/span>/gs,
+    );
+    assert.equal(tiles?.length, rows.length, "one tile per row");
+    const [first, second] = tiles ?? [];
+    // The photo: a 48px square, cropped to fill.
+    assert.match(first ?? "", /class="relative flex size-12 shrink-0"/);
+    assert.match(
+      first ?? "",
+      /data-slot="row-photo"[^>]*rounded-sm[^>]*>\s*<img[^>]*alt=""[^>]*class="object-cover"[^>]*row-0\.jpg/,
+    );
+    assert.doesNotMatch(first ?? "", /data-slot="row-glyph"/);
+    // The badge: "#1" in its band's solid fill with a card-coloured edge,
+    // and the owner's crown on their #1.
+    assert.match(
+      first ?? "",
+      /data-slot="rank-badge" class="[^"]*outline-2 outline-card[^"]*text-on-band[^"]*bg-band-5[^"]*">#1</,
+    );
+    assert.match(first ?? "", /data-slot="crown"/);
+    // No photo: the kind's glyph on raised, still badged, no crown.
+    assert.doesNotMatch(second ?? "", /<img/);
+    assert.match(
+      second ?? "",
+      /data-slot="row-photo"[^>]*bg-raised[^>]*><svg[^>]*data-slot="row-glyph"/,
+    );
+    assert.match(second ?? "", /<svg[^>]*class="[^"]*lucide-kit-wine/);
+    assert.match(second ?? "", /data-slot="rank-badge"[^>]*bg-band-5[^>]*>#2</);
+    assert.doesNotMatch(second ?? "", /data-slot="crown"/);
+    // Unrated: a neutral badge, still edged.
+    assert.match(
+      html,
+      /data-slot="rank-badge" class="[^"]*outline-card[^"]*bg-raised text-ink-2[^"]*">#12</,
+    );
+  });
+
   test("arranging: every band drawn, Unrated when used, the owner's #1 crowned, handles named", () => {
     const html = render(
       <TierListView tierListId="tl-1" items={items} isOwner arranging />,
@@ -99,7 +148,7 @@ describe("TierListView (rows and scrubber)", () => {
     assert.match(html, />11 · #1–11</);
     // One crown, on the owner's #1; every row's tile says its rank.
     assert.equal(html.match(/data-slot="crown"/g)?.length, 1);
-    assert.match(html, /data-slot="rank-tile"[^>]*>#11</);
+    assert.match(html, /data-slot="rank-badge"[^>]*>#11</);
     assert.match(
       html,
       /aria-label="Entry 1, #1 in Outstanding, Wine bar · Austin, rated 4\.6, tap to pick up"/,

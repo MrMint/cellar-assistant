@@ -286,32 +286,75 @@ export function rowMeta(
 // One row
 // =============================================================================
 
-/** LST-2: the band-tinted rank tile that leads a row; Unrated is neutral. */
+/**
+ * The kind's glyph a row without a photo shows, the quick look's own set.
+ * Provided by the board, so a row needs no `listType` prop.
+ */
+const RowGlyphContext = createContext<AppIcon>(Place);
+
+/**
+ * LST-2: a row leads with its item's picture (the old app's, by the owner's
+ * ask), or the kind's glyph on raised without one. The rank rides on it as a
+ * small badge in its band's fill with a card-coloured edge, so "#n" reads on
+ * any photo; Unrated is neutral. The owner's #1 keeps its crown.
+ */
 function RankTile({
   rank,
   band,
   crown,
+  photoUrl,
 }: {
   rank: number;
   band: number;
   crown: boolean;
+  photoUrl?: string | null;
 }) {
+  const Glyph = useContext(RowGlyphContext);
   return (
     <span
       aria-hidden
       data-slot="rank-tile"
       data-band={band}
-      className={cn(
-        "t-head tabular relative flex size-10 shrink-0 items-center justify-center rounded-sm",
-        isRanked(band)
-          ? cn("text-on-band ring-1 ring-band-edge ring-inset", BAND_FILL[band])
-          : "bg-raised text-ink-2",
-      )}
+      className="relative flex size-12 shrink-0"
     >
+      <span
+        data-slot="row-photo"
+        className="relative flex size-12 items-center justify-center overflow-hidden rounded-sm bg-raised"
+      >
+        {photoUrl ? (
+          <Image
+            src={photoUrl}
+            alt=""
+            fill
+            sizes="48px"
+            className="object-cover"
+          />
+        ) : (
+          <Glyph
+            aria-hidden
+            data-slot="row-glyph"
+            strokeWidth={1.5}
+            className="size-6 text-glyph"
+          />
+        )}
+      </span>
       {crown && (
-        <Crown className="absolute -top-3 left-1/2 size-4 -translate-x-1/2" />
+        <Crown className="absolute -top-2 left-1/2 size-4 -translate-x-1/2 drop-shadow-[0_1px_1px_rgb(0_0_0/0.6)]" />
       )}
-      #{rank}
+      <span
+        data-slot="rank-badge"
+        className={cn(
+          "t-micro tabular absolute -right-1.5 -bottom-1.5 flex h-5 min-w-5 items-center justify-center rounded-xs px-1 outline-2 outline-card",
+          isRanked(band)
+            ? cn(
+                "text-on-band ring-1 ring-band-edge ring-inset",
+                BAND_FILL[band],
+              )
+            : "bg-raised text-ink-2 ring-1 ring-edge-2 ring-inset",
+        )}
+      >
+        #{rank}
+      </span>
     </span>
   );
 }
@@ -437,7 +480,12 @@ const EntryRow = memo(function EntryRow({
             selected && !picked && "ring-2 ring-ring-select ring-inset",
           )}
         >
-          <RankTile rank={rank} band={item.band} crown={crown} />
+          <RankTile
+            rank={rank}
+            band={item.band}
+            crown={crown}
+            photoUrl={item.photoUrl}
+          />
           <div className="flex min-h-[64px] min-w-0 flex-1 items-center gap-1 border-line border-t py-2 pr-1 [div:first-child>div>&]:border-t-0">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="t-body line-clamp-2 break-words text-ink">
@@ -714,7 +762,12 @@ function DragOverlayRow({
 }) {
   return (
     <div className="flex min-h-[64px] scale-[1.03] cursor-grabbing items-center gap-3 rounded-md bg-card pl-3 shadow-pop">
-      <RankTile rank={rank} band={item.band} crown={false} />
+      <RankTile
+        rank={rank}
+        band={item.band}
+        crown={false}
+        photoUrl={item.photoUrl}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-2 pr-3">
         <span className="t-body line-clamp-2 text-ink">{item.name}</span>
         <span className="t-cap truncate text-ink-2">{item.subtitle}</span>
@@ -1791,160 +1844,164 @@ export function TierListView({
 
   return (
     <BoardPartsContext.Provider value={parts}>
-      <parts.Board
-        id={dndId}
-        overlay={
-          activeItem ? (
-            <DragOverlayRow
-              item={activeItem}
-              rank={rankOf(bandMap, activeItem.id) ?? 0}
-            />
-          ) : null
-        }
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
-        onDragCancel={handleDragCancel}
-      >
-        {/* F-214: no rows as the browser's scroll anchor, so a reordered
-            row never drags the view with it; keepRowInView scrolls. */}
-        <div
-          ref={boardRef}
-          data-slot="tier-board"
-          className="flex gap-1 [overflow-anchor:none]"
+      <RowGlyphContext.Provider value={glyph}>
+        <parts.Board
+          id={dndId}
+          overlay={
+            activeItem ? (
+              <DragOverlayRow
+                item={activeItem}
+                rank={rankOf(bandMap, activeItem.id) ?? 0}
+              />
+            ) : null
+          }
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
         >
-          <div className="flex min-w-0 flex-1 flex-col gap-4">
-            {sections.map((section) =>
-              // Bands never collapse; under a filter, only bands with rows.
-              (!isRanked(section.band) && section.ids.length === 0) ||
-              (filtering && section.shown === 0) ? null : (
-                <BandSection
-                  key={section.band}
-                  band={section.band}
-                  itemIds={section.ids}
-                  itemMap={itemMap}
-                  rankOffset={section.rankOffset}
-                  indexOffset={section.indexOffset}
-                  shown={section.shown}
-                  filtering={filtering}
-                  metaOf={metaOf}
-                  canEdit={canEdit}
-                  viewerIsOwner={isOwner}
-                  pickedId={pickedId}
-                  {...(selectedItemId === undefined ? {} : { selectedItemId })}
-                  layout={layout}
-                  visible={visible}
-                  onPick={handlePick}
-                  onQuickLook={setQuickLookId}
-                />
-              ),
-            )}
-            {footer}
-          </div>
-          {/* DECISIONS 38: the scrubber on the left, never moving; under a
+          {/* F-214: no rows as the browser's scroll anchor, so a reordered
+            row never drags the view with it; keepRowInView scrolls. */}
+          <div
+            ref={boardRef}
+            data-slot="tier-board"
+            className="flex gap-1 [overflow-anchor:none]"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              {sections.map((section) =>
+                // Bands never collapse; under a filter, only bands with rows.
+                (!isRanked(section.band) && section.ids.length === 0) ||
+                (filtering && section.shown === 0) ? null : (
+                  <BandSection
+                    key={section.band}
+                    band={section.band}
+                    itemIds={section.ids}
+                    itemMap={itemMap}
+                    rankOffset={section.rankOffset}
+                    indexOffset={section.indexOffset}
+                    shown={section.shown}
+                    filtering={filtering}
+                    metaOf={metaOf}
+                    canEdit={canEdit}
+                    viewerIsOwner={isOwner}
+                    pickedId={pickedId}
+                    {...(selectedItemId === undefined
+                      ? {}
+                      : { selectedItemId })}
+                    layout={layout}
+                    visible={visible}
+                    onPick={handlePick}
+                    onQuickLook={setQuickLookId}
+                  />
+                ),
+              )}
+              {footer}
+            </div>
+            {/* DECISIONS 38: the scrubber on the left, never moving; under a
               filter there is too little to scrub. In reading order it follows
               the bands, as on the board; `-order-1` draws it first. */}
-          {!filtering && (
-            // F-89c (N-30): a 48 px lane down the board's whole height, and
-            // in it the short rail, held low (its bottom 166 px up).
-            <div
-              data-slot="scrubber-lane"
-              className="-order-1 w-12 shrink-0 self-stretch"
-            >
-              <div className="sticky" style={{ top: SHORT_RAIL_TOP }}>
-                <Scrubber
-                  short
-                  bands={scrubberBands}
-                  aria-label="Move through the list"
-                  value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
-                  onValueChange={jumpTo}
-                />
+            {!filtering && (
+              // F-89c (N-30): a 48 px lane down the board's whole height, and
+              // in it the short rail, held low (its bottom 166 px up).
+              <div
+                data-slot="scrubber-lane"
+                className="-order-1 w-12 shrink-0 self-stretch"
+              >
+                <div className="sticky" style={{ top: SHORT_RAIL_TOP }}>
+                  <Scrubber
+                    short
+                    bands={scrubberBands}
+                    aria-label="Move through the list"
+                    value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
+                    onValueChange={jumpTo}
+                  />
+                </div>
               </div>
-            </div>
+            )}
+          </div>
+
+          {canEdit && (
+            // LST-39 / LST-40: an opaque bar. Nothing picked: the caption, Add
+            // and Done. A row picked: where it stands, and the ways to move it.
+            // F-91: the dock's treatment, flush and full width with a
+            // hairline top (Tier-list edit-order `.ebar`), not a floating bar.
+            <ActionBar
+              role="region"
+              aria-label="Rearranging"
+              data-slot="edit-bar"
+              className="sticky -bottom-4 -mx-4 -mb-4 mt-3 w-auto max-w-none flex-col items-stretch gap-2 rounded-none border-edge border-t bg-card! px-4 pt-2 pb-2.5"
+            >
+              <div className="flex min-h-11 items-center gap-1">
+                <p
+                  className="t-cap tabular m-0 min-w-0 flex-1 truncate px-1 text-ink-2"
+                  aria-live="polite"
+                >
+                  {picked !== null && pickedRank !== null && pickedBand !== null
+                    ? `#${pickedRank} · ${picked.name} · ${BAND_LABELS[pickedBand]}`
+                    : `Drag ≡ or tap a ${noun(1)} to move it`}
+                </p>
+                {arrangeTools}
+              </div>
+              <div className="flex items-center gap-2">
+                {picked === null ? (
+                  onAdd !== undefined && (
+                    <Button
+                      variant="outline"
+                      className="min-w-0 flex-1"
+                      onClick={onAdd}
+                    >
+                      <Add aria-hidden strokeWidth={ICON_STROKE} />
+                      Add a {noun(1)}
+                    </Button>
+                  )
+                ) : (
+                  <>
+                    {/* F-91: square, 52 wide, named as the board names them. */}
+                    <IconButton
+                      variant="outline"
+                      data-shape="square"
+                      className="h-11 w-13 rounded-md"
+                      aria-label="Move up one"
+                      onClick={() =>
+                        pickedId && void applyMove(pickedId, { kind: "up" })
+                      }
+                    >
+                      <ChevronUp />
+                    </IconButton>
+                    <IconButton
+                      variant="outline"
+                      data-shape="square"
+                      className="h-11 w-13 rounded-md"
+                      aria-label="Move down one"
+                      onClick={() =>
+                        pickedId && void applyMove(pickedId, { kind: "down" })
+                      }
+                    >
+                      <ChevronDown />
+                    </IconButton>
+                    <Button
+                      variant="outline"
+                      className="min-w-0 flex-1"
+                      onClick={() => setBandSheetOpen(true)}
+                    >
+                      Move to band…
+                    </Button>
+                  </>
+                )}
+                <Button
+                  className={cn(picked === null ? "min-w-0 flex-1" : "px-5")}
+                  onClick={onDone}
+                >
+                  Done
+                </Button>
+              </div>
+            </ActionBar>
           )}
-        </div>
 
-        {canEdit && (
-          // LST-39 / LST-40: an opaque bar. Nothing picked: the caption, Add
-          // and Done. A row picked: where it stands, and the ways to move it.
-          // F-91: the dock's treatment, flush and full width with a
-          // hairline top (Tier-list edit-order `.ebar`), not a floating bar.
-          <ActionBar
-            role="region"
-            aria-label="Rearranging"
-            data-slot="edit-bar"
-            className="sticky -bottom-4 -mx-4 -mb-4 mt-3 w-auto max-w-none flex-col items-stretch gap-2 rounded-none border-edge border-t bg-card! px-4 pt-2 pb-2.5"
-          >
-            <div className="flex min-h-11 items-center gap-1">
-              <p
-                className="t-cap tabular m-0 min-w-0 flex-1 truncate px-1 text-ink-2"
-                aria-live="polite"
-              >
-                {picked !== null && pickedRank !== null && pickedBand !== null
-                  ? `#${pickedRank} · ${picked.name} · ${BAND_LABELS[pickedBand]}`
-                  : `Drag ≡ or tap a ${noun(1)} to move it`}
-              </p>
-              {arrangeTools}
-            </div>
-            <div className="flex items-center gap-2">
-              {picked === null ? (
-                onAdd !== undefined && (
-                  <Button
-                    variant="outline"
-                    className="min-w-0 flex-1"
-                    onClick={onAdd}
-                  >
-                    <Add aria-hidden strokeWidth={ICON_STROKE} />
-                    Add a {noun(1)}
-                  </Button>
-                )
-              ) : (
-                <>
-                  {/* F-91: square, 52 wide, named as the board names them. */}
-                  <IconButton
-                    variant="outline"
-                    data-shape="square"
-                    className="h-11 w-13 rounded-md"
-                    aria-label="Move up one"
-                    onClick={() =>
-                      pickedId && void applyMove(pickedId, { kind: "up" })
-                    }
-                  >
-                    <ChevronUp />
-                  </IconButton>
-                  <IconButton
-                    variant="outline"
-                    data-shape="square"
-                    className="h-11 w-13 rounded-md"
-                    aria-label="Move down one"
-                    onClick={() =>
-                      pickedId && void applyMove(pickedId, { kind: "down" })
-                    }
-                  >
-                    <ChevronDown />
-                  </IconButton>
-                  <Button
-                    variant="outline"
-                    className="min-w-0 flex-1"
-                    onClick={() => setBandSheetOpen(true)}
-                  >
-                    Move to band…
-                  </Button>
-                </>
-              )}
-              <Button
-                className={cn(picked === null ? "min-w-0 flex-1" : "px-5")}
-                onClick={onDone}
-              >
-                Done
-              </Button>
-            </div>
-          </ActionBar>
-        )}
-
-        {bandSheets}
-        {quickLook}
-      </parts.Board>
+          {bandSheets}
+          {quickLook}
+        </parts.Board>
+      </RowGlyphContext.Provider>
     </BoardPartsContext.Provider>
   );
 }
