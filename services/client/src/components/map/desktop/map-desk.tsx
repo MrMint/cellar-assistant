@@ -9,17 +9,19 @@ import {
   useState,
 } from "react";
 import { notify } from "@/components/app/notify";
+import type { Band } from "@/components/app/parts/Rank";
 import { feedback } from "@/lib/feedback";
+import { sortPlaces } from "../core/map-places";
+import type { PlaceResult, UserLocation } from "../types";
 
 /** The panel's two views (Map-desktop `places`, `table`; T). */
 export type MapView = "list" | "table";
 
 /**
- * The panel's orders (Map-desktop `sort-open`): Nearest, By rank, Name.
- * "Recently added" waits for an added date the API does not send yet
- * (H5C-mapa-1).
+ * The panel's orders (Map-desktop `sort-open`): Nearest, By rank, Name,
+ * Recently added (F-189: by `MapPlaceRank.addedAt`).
  */
-export type MapSort = "nearest" | "rank" | "name";
+export type MapSort = "nearest" | "rank" | "name" | "added";
 
 /** A plan stops at ten: the most waypoints a maps app takes (L28). */
 export const MAX_PICKS = 10;
@@ -88,6 +90,43 @@ export function refusePick(): void {
  */
 export const sortFor = (sort: MapSort, located: boolean): MapSort =>
   sort === "nearest" && !located ? "name" : sort;
+
+/** What the rows need of a rank to sort by it: its place and added date. */
+type SortRank = {
+  readonly rank: number;
+  readonly band: Band | null;
+  readonly addedAt?: string | null;
+};
+
+const addedTime = (rank: SortRank | undefined): number | null => {
+  const at = rank?.addedAt ? Date.parse(rank.addedAt) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+};
+
+/**
+ * The panel's rows in `sort` (F-189). Recently added puts the newest place
+ * on a list first; a place on no list (no added date) sorts last, nearest
+ * first among themselves. The other orders are the map's own
+ * (`sortPlaces`).
+ */
+export function sortMapRows(
+  places: readonly PlaceResult[],
+  sort: MapSort,
+  origin: UserLocation | null,
+  ranks: ReadonlyMap<string, SortRank>,
+): PlaceResult[] {
+  if (sort !== "added") return sortPlaces(places, sort, origin, ranks);
+  const near = sortPlaces(places, "nearest", origin, ranks);
+  const index = new Map(near.map((place, i) => [place.id, i]));
+  return near.sort((a, b) => {
+    const ta = addedTime(ranks.get(a.id));
+    const tb = addedTime(ranks.get(b.id));
+    if (ta === null || tb === null) {
+      if (ta !== tb) return ta === null ? 1 : -1;
+    } else if (ta !== tb) return tb - ta;
+    return (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0);
+  });
+}
 
 /** The next picks after a toggle, or null when the toggle is refused. */
 export function togglePickIn(

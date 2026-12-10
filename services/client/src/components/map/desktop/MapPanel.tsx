@@ -16,10 +16,12 @@ import {
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
 import { useListSelection } from "@/components/app/overlays/list-selection";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
+import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,7 +35,6 @@ import {
   placeMeta,
   placeRowLabel,
   searchViewGroups,
-  sortPlaces,
 } from "../core/map-places";
 import { BandFilters, PlaceFilters } from "../core/PlaceFilters";
 import { placeGlyph } from "../core/place-glyph";
@@ -42,7 +43,13 @@ import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { PlaceResult, UserLocation } from "../types";
 import { MapSortPopover } from "./MapSortPopover";
-import { type MapView, refusePick, sortFor, useMapDesk } from "./map-desk";
+import {
+  type MapView,
+  refusePick,
+  sortFor,
+  sortMapRows,
+  useMapDesk,
+} from "./map-desk";
 import { PickBar } from "./PickBar";
 import { PlaceTable } from "./PlaceTable";
 
@@ -113,13 +120,30 @@ export function MapPanel({
 
   // F-117: Nearest without a position reads by name, and the sort says so.
   const sort = sortFor(desk.sort, origin !== null);
-  const rows = useMemo(
+  const sorted = useMemo(
     () =>
       searching
         ? list.places
-        : sortPlaces(list.places, sort, origin, list.ranks),
+        : sortMapRows(list.places, sort, origin, list.ranks),
     [searching, list.places, sort, origin, list.ranks],
   );
+  // F-188: offline, the last places stay listed under the offline line
+  // (the board's `offline`: "the list and map come from cache"), never
+  // "In view 0" and the empty state.
+  const offline = useConnectionLost();
+  const kept = useRef<PlaceResult[]>([]);
+  if (!offline && !searching && sorted.length > 0) kept.current = sorted;
+  const fromCache =
+    offline && !searching && sorted.length === 0 && kept.current.length > 0;
+  const rows = fromCache ? kept.current : sorted;
+  // F-180: until the map has a view the in-view ask has not gone out, and
+  // nothing has answered: that is loading, never "No places in view".
+  const loading =
+    !fromCache &&
+    (list.loading || (!searching && list.bounds === null && rows.length === 0));
+  // F-186: an empty list's map draws only its head and the empty state.
+  const emptyList =
+    listMap && list.bar !== null && list.bar.count === 0 && !searching;
   const { setOrder } = desk;
   useEffect(() => {
     setOrder(rows.map((place) => place.id));
@@ -212,7 +236,7 @@ export function MapPanel({
   usePageKeys(MAP_PANEL_KEYS);
 
   const picking = desk.picks.length > 0;
-  const count = list.inView;
+  const count = fromCache ? rows.length : list.inView;
   const row = (place: PlaceResult) => {
     const rank = list.ranks.get(place.id) ?? null;
     const props = selection.rowProps(place.id);
@@ -298,7 +322,23 @@ export function MapPanel({
         </div>
       );
     }
-    if (list.loading && rows.length === 0) {
+    // An empty list knows it is empty from its own count (DSB-22, F-186).
+    if (emptyList && list.bar !== null) {
+      return (
+        <div role="status" data-slot="map-list-empty" className="px-4 pt-6">
+          <EmptyState
+            illustration={<EmptyDisc glyph="place" />}
+            title="No places on this list yet"
+            action={
+              <Button asChild>
+                <Link href={listAddHref(list.bar.id)}>Add a place</Link>
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+    if (loading && rows.length === 0) {
       return (
         <div
           data-slot="map-list"
@@ -319,21 +359,6 @@ export function MapPanel({
       );
     }
     if (rows.length === 0) {
-      if (listMap && list.bar !== null && list.bar.count === 0 && !searching) {
-        return (
-          <div role="status" data-slot="map-list-empty" className="px-4 pt-6">
-            <EmptyState
-              illustration={<EmptyDisc glyph="place" />}
-              title="No places on this list yet"
-              action={
-                <Button asChild>
-                  <Link href={listAddHref(list.bar.id)}>Add a place</Link>
-                </Button>
-              }
-            />
-          </div>
-        );
-      }
       return (
         <div role="status" data-slot="map-list" className="px-4 pt-6">
           {searching ? (
@@ -355,6 +380,12 @@ export function MapPanel({
                   </Button>
                 </div>
               }
+            />
+          ) : offline ? (
+            <EmptyState
+              illustration={<EmptyDisc glyph="place" />}
+              title="Couldn’t load places"
+              description="You’re offline"
             />
           ) : (
             <EmptyState
@@ -385,7 +416,9 @@ export function MapPanel({
               ? { column: "name", direction: "asc" }
               : sort === "nearest"
                 ? { column: "distance", direction: "asc" }
-                : { column: "rank", direction: "asc" }
+                : sort === "added"
+                  ? { column: "added", direction: "desc" }
+                  : { column: "rank", direction: "asc" }
           }
         />
       );
@@ -496,7 +529,13 @@ export function MapPanel({
           </div>
         )}
         {list.bar !== null ? (
-          <BandFilters bands={list.bands} onBandsChange={list.setBands} wrap />
+          !emptyList && (
+            <BandFilters
+              bands={list.bands}
+              onBandsChange={list.setBands}
+              wrap
+            />
+          )
         ) : (
           <PlaceFilters
             variant="desktop"
@@ -507,29 +546,33 @@ export function MapPanel({
             onMineChange={list.setMine}
           />
         )}
-        <div className="flex min-h-11 items-center gap-3">
-          <h2 className="t-title m-0 font-light text-ink">
-            {searching ? "Places" : "In view"}
-          </h2>
-          {/* DSB-15: a count only once there is one; a zero is a claim. */}
-          {!list.loading && !list.failed && (
-            <span className="t-title tabular font-light text-ink-2">
-              {count}
-              {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
-            </span>
-          )}
-          {!searching && (
-            <MapSortPopover
-              className="ml-auto"
-              value={sort}
-              onValueChange={desk.setSort}
-              open={sortOpen}
-              onOpenChange={setSortOpen}
-              unavailable={origin === null ? ["nearest"] : []}
-              unavailableNote="Needs your location"
-            />
-          )}
-        </div>
+        {/* F-188: the board's offline line, over the kept places. */}
+        <OfflineStrip placed className="-mb-3" />
+        {!emptyList && (
+          <div className="flex min-h-11 items-center gap-3">
+            <h2 className="t-title m-0 font-light text-ink">
+              {searching ? "Places" : "In view"}
+            </h2>
+            {/* DSB-15: a count only once there is one; a zero is a claim. */}
+            {!loading && !list.failed && (
+              <span className="t-title tabular font-light text-ink-2">
+                {count}
+                {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
+              </span>
+            )}
+            {!searching && (
+              <MapSortPopover
+                className="ml-auto"
+                value={sort}
+                onValueChange={desk.setSort}
+                open={sortOpen}
+                onOpenChange={setSortOpen}
+                unavailable={origin === null ? ["nearest"] : []}
+                unavailableNote="Needs your location"
+              />
+            )}
+          </div>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">{body()}</div>
       {!listMap && <PickBar />}

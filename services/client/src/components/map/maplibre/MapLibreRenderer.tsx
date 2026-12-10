@@ -27,7 +27,7 @@ import { MapErrorBanner } from "../core/MapErrorBanner";
 import { MapPlacesColumn, MapPlacesDock } from "../core/MapPlaces";
 import { MapShell } from "../core/MapShell";
 import { quickLookIndex } from "../core/map-places";
-import { edgeOf, extentOf, moveTo, type OwnPoint } from "../core/own-places";
+import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
@@ -1009,17 +1009,11 @@ export function MapLibreRenderer({
               {errorCard}
               {prePrompt}
             </MapBottomStack>
-            {list.query === "" && bounds && (
-              <EdgeCounts
-                edges={list.beyond.edges}
-                onShow={(edge) =>
-                  showPoints(
-                    list.beyond.points.filter(
-                      (point) => edgeOf(point, bounds) === edge,
-                    ),
-                  )
-                }
-              />
+            {/* F-182 (FR-16): the town chips along the top edge; while
+                searching they count the search's hits (Map-desktop
+                `search`). */}
+            {bounds && (
+              <EdgeCounts towns={list.towns} onShowPoints={showPoints} />
             )}
             <MapZoomControl
               className="absolute right-4 bottom-10 z-[12]"

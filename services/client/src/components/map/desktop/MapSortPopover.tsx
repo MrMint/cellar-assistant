@@ -17,6 +17,7 @@ export const MAP_SORTS: readonly { value: MapSort; label: string }[] = [
   { value: "nearest", label: "Nearest" },
   { value: "rank", label: "By rank" },
   { value: "name", label: "Name" },
+  { value: "added", label: "Recently added" },
 ];
 
 export const mapSortLabel = (sort: MapSort): string =>
