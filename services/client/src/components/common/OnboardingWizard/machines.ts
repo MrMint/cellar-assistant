@@ -210,6 +210,11 @@ export const OnboardingMachine = createMachine(
         itemType: ApiItemType;
         draft?: DraftInput;
         resumed: boolean;
+        /**
+         * H5-202: the session's `reopenCount` when it was read; the close
+         * of a matched bottle expects it (0 for a session started here).
+         */
+        reopenCount: number;
         /** The page fixed the cellar (`/cellars/<id>/…/add`): a draft's own
          * cellar does not replace it. */
         cellarPinned: boolean;
@@ -312,6 +317,7 @@ export const OnboardingMachine = createMachine(
       itemType: input.itemType,
       draft: input.draft,
       resumed: input.resumeId !== undefined,
+      reopenCount: 0,
       cellarPinned: input.cellarId !== undefined && input.cellarId !== null,
       frontLabel: input.resumePhoto,
       displayImageDataUrl: input.resumePhoto,
@@ -501,6 +507,10 @@ export const OnboardingMachine = createMachine(
               assign({
                 candidateCount: ({ event }) => event.output.candidateCount ?? 0,
                 unknownKind: ({ event }) => event.output.unknownKind === true,
+                // H5C-be-mig-1: only a resumed draft carries a count of its
+                // own; a session started here closes expecting 0.
+                reopenCount: ({ event, context }) =>
+                  context.resumed ? (event.output.reopenCount ?? 0) : 0,
                 itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>
@@ -785,6 +795,8 @@ export const OnboardingMachine = createMachine(
                       }
                     : {
                         itemOnboardingId: event.output.itemOnboardingId,
+                        // A re-read is a new session, started here (N21).
+                        reopenCount: 0,
                         backLabelFileId: event.output.backLabelFileId,
                         confidence: event.output.confidence,
                         labelSent: true,
@@ -1001,6 +1013,7 @@ export const OnboardingMachine = createMachine(
           input: {
             urqlClient: context.urqlClient,
             itemOnboardingId: context.itemOnboardingId,
+            expectedReopenCount: context.reopenCount,
           },
         });
       }),

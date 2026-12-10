@@ -57,6 +57,7 @@ const run = ({
   readAs = undefined as ApiItemType | undefined,
   candidateCount = undefined as number | undefined,
   unknownKind = undefined as boolean | undefined,
+  reopenCount = undefined as number | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -107,6 +108,7 @@ const run = ({
             ...(readAs === undefined ? {} : { itemType: readAs }),
             ...(candidateCount === undefined ? {} : { candidateCount }),
             ...(unknownKind === undefined ? {} : { unknownKind }),
+            ...(reopenCount === undefined ? {} : { reopenCount }),
           };
         },
       ),
@@ -464,6 +466,35 @@ describe("the onboarding is closed when an existing item is filed", () => {
       await waitFor(actor, () => closed.length > 0);
       assert.deepEqual(closedIds(closed), ["onb"], `inCellar=${inCellar}`);
     }
+  });
+
+  // H5C-be-mig-1 (H5-202): the close names the session's reopenCount, so a
+  // draft reopened elsewhere since is left as it is (a late close).
+  test("a session the wizard started closes expecting reopenCount 0", async () => {
+    const { actor, closed } = run({ confidence: 0.95, match: exact });
+    await settled(actor);
+    actor.send({ type: "CONFIRM" });
+    await waitFor(actor, () => closed.length > 0);
+    assert.deepEqual(
+      closed.map((c) => c.expectedReopenCount),
+      [0],
+    );
+  });
+
+  test("a resumed draft closes expecting the reopenCount it was read at", async () => {
+    const { actor, closed } = run({
+      confidence: 0.5,
+      match: exact,
+      resumeId: "draft-1",
+      reopenCount: 3,
+    });
+    await settled(actor);
+    actor.send({ type: "USE_MATCH" });
+    await waitFor(actor, () => closed.length > 0);
+    assert.deepEqual(
+      closed.map((c) => [c.itemOnboardingId, c.expectedReopenCount]),
+      [["draft-1", 3]],
+    );
   });
 
   test("a created item does not (confirmItemOnboarding closes its own)", async () => {
