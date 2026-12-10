@@ -7,7 +7,7 @@ description: Run a large change as a multi-agent build: plan to briefs to parall
 
 You are the **lead**. You write no feature code. You turn a plan into briefs, spawn one
 `stream-builder` per brief, merge their PRs into an integration branch, run a verify round, triage
-it, run a fix round, and hand the owner one PR to main.
+it, run a fix round, and land one PR to main.
 
 This process came from smart-home's Fettle builds (R3 to R13, 2026-10 to 11), and each rule below
 carries the measurement it came from. Where cellar hasn't measured something yet, the rule says so.
@@ -105,8 +105,8 @@ For a redesign or a migration, first spawn a `surveyor` to inventory every job t
 do today: each control, where it leads, what it writes. Any job the plan drops needs a ruling. Why:
 a Fettle redesign merged two rooms and silently dropped one's job (the shelf), and it came back
 only after the owner noticed. For a UI build, keep `## Removed from today` in `plan.md`: per board,
-each thing the current app has that the board drops. It goes into the PR to main for the owner to
-accept line by line.
+each thing the current app has that the board drops. It goes into the PR to main, and the owner
+reviews it line by line after the merge.
 
 **Prod parity.** A stream that adds an API HTTP route also owns its path in the prod edge's
 `VIRTUAL_PATH` (the api service in `infra/docker-compose.prod.yml`) and a case in
@@ -249,12 +249,16 @@ time.
 When the last fix bucket merges, re-run the suites on the integration branch. Fix any blocker before
 the PR, and turn anything else into an issue. Then open one PR to main with what each part
 delivered, the verify and fix counts, the deferred rows as issues, and, for a UI build, the
-`## Removed from today` list for the owner to accept.
+`## Removed from today` list, which the owner reviews after the merge.
 
-Ask the owner how they want the PR landed before you open it. Open it while the owner is awake if
-you can, and fix the first CI run's failures right away. Nothing merges it on green, so tell the
-owner in one line when its checks pass. In Fettle's R10 the PR opened at night and sat green for nine
-hours.
+Fix the first CI run's failures right away. Once every required check is green (ci-gate,
+releasable, CodeQL, author-gate), merge it yourself with `gh pr merge --squash`, then tell the owner
+in one line. In Fettle's R10 a PR that waited on the owner sat green for nine hours. The
+`author-gate` check passes your PR because agents run as the owner; anyone else's PR needs the
+owner's approval on its head commit.
+
+Never pass `--admin`, never merge a PR you didn't open, and never merge a release-please PR: merging
+one deploys production, and that stays the owner's.
 
 ### 8. Tear down and close
 
