@@ -155,8 +155,15 @@ export const TO_FINISH_KEYS: KeyGroup = {
   ],
 };
 
-const VERB =
-  "t-head flex min-h-11 shrink-0 items-center px-3 text-act-ink outline-none focus-visible:underline";
+/**
+ * A phone row's verb (W-a-18, F-35): teal words in a 3:1 outline, so it reads
+ * as a control and not as text. 36 tall in the row; the row (or the button's
+ * own hit area) is the 44 target.
+ */
+const VERB = cn(
+  buttonVariants({ variant: "quiet-outline" }),
+  "h-9 self-center px-3",
+);
 
 /**
  * `/to-finish` (J-8; RA-1, RA-11; Add-bottle `to-finish`): what blocks
@@ -785,7 +792,7 @@ export function NeedsDetailsScreen({
                                   buttonVariants({ variant: "outline" }),
                                   "h-10 shrink-0 px-3.5",
                                 )
-                              : cn(VERB, "pr-0")
+                              : VERB
                           }
                         >
                           Confirm
@@ -1105,7 +1112,7 @@ function RowBody({
         </span>
       </span>
       {verbInBody && (
-        <span aria-hidden className={cn(VERB, "pr-0")}>
+        <span aria-hidden className={VERB}>
           {row.verb}
         </span>
       )}
