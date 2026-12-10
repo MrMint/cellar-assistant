@@ -127,6 +127,12 @@ describe("notify: a second action (F-150)", () => {
     assert.equal(undone, 0);
   });
 
+  test("its outline is the Toaster's action outline", async () => {
+    const { SECOND_ACTION_CLASS } = await import("./notify");
+    const { TOAST_ACTION_CLASS } = await import("./Toaster");
+    assert.equal(SECOND_ACTION_CLASS, TOAST_ACTION_CLASS);
+  });
+
   test("an update without it drops it", async () => {
     notify("Saved as “Friday”", {
       id: "saved",

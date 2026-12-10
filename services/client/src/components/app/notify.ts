@@ -2,7 +2,14 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { type ExternalToast, toast } from "sonner";
 import { feedback } from "@/lib/feedback";
 import { toastMs } from "@/lib/motion";
-import { TOAST_ACTION_CLASS } from "./Toaster";
+
+/**
+ * The second action's outline (O-4): the Toaster's `TOAST_ACTION_CLASS`,
+ * restated rather than imported so notify stays free of the Toaster's
+ * sheet and layout modules (notify.test keeps the two equal).
+ */
+export const SECOND_ACTION_CLASS =
+  "t-head !h-11 !min-w-11 !rounded-sm !border !border-toast-act !bg-transparent !px-3 !text-toast-act";
 
 /** How long a toast with Undo stays (SPEC movement 25): five seconds. */
 export const UNDO_TOAST_MS = toastMs;
@@ -107,7 +114,7 @@ export function notify(
             label: actionLabelNode(secondAction.label, secondAction.ariaLabel),
             onClick: () => secondAction.onClick(),
           },
-    classNames: { cancelButton: TOAST_ACTION_CLASS },
+    classNames: { cancelButton: SECOND_ACTION_CLASS },
     ...(undo === undefined || tone === "loading"
       ? {}
       : { duration: UNDO_TOAST_MS }),
