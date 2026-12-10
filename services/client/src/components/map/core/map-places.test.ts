@@ -331,6 +331,17 @@ describe("the map's place rows (PLC-3, PLC-16, PLC-19)", () => {
     expect(groups[1]?.places.map((p) => p.id)).toEqual(["far"]);
   });
 
+  it("follows the Units setting: Within 1 mi in miles, a clean threshold (FR-13)", () => {
+    // 0.016° of longitude at the equator is about 1.78 km: inside 2 km, outside 1 mi.
+    const hits = [at("mid", 0.016), at("near", 0.001)];
+    const km = searchGroups(hits, origin, "km");
+    expect(km.map((g) => g.title)).toEqual(["Within 2 km"]);
+    const mi = searchGroups(hits, origin, "mi");
+    expect(mi.map((g) => g.title)).toEqual(["Within 1 mi", "Farther away"]);
+    expect(mi[0]?.places.map((p) => p.id)).toEqual(["near"]);
+    expect(mi[1]?.places.map((p) => p.id)).toEqual(["mid"]);
+  });
+
   it("keeps one ungrouped run without a position, and drops empty groups", () => {
     expect(searchGroups([at("a", 0.05)], null)).toEqual([
       { title: null, places: [at("a", 0.05)] },
