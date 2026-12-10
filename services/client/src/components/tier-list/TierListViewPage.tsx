@@ -19,18 +19,31 @@
  * own rating puts it in (`bandForScore`).
  */
 
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useQuery } from "urql";
 import { ActionBar } from "@/components/app/ActionBar";
 import { AppBar } from "@/components/app/AppBar";
 import { BottomSheet } from "@/components/app/BottomSheet";
+import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
+import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
   Arrange,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Close,
   Edit,
@@ -40,28 +53,43 @@ import {
   MapIcon,
   More,
   MyLocation,
+  Redo,
   Search,
   ShareOut,
+  Undo,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
+import { useListSelection } from "@/components/app/overlays/list-selection";
 import { PermissionRequest } from "@/components/app/overlays/PermissionRequest";
 import {
   BandMarker,
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
 import { MorphTitle } from "@/components/app/RouteTransition";
+import { useNavigate } from "@/components/app/useNavigate";
+import { HomeNearbyPlacesQuery } from "@/components/home/queries";
+import { distanceWords } from "@/components/map/core/map-places";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { ListShareSheet } from "@/components/share/ListShareSheet";
+import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { type AddEntryCandidate, AddEntryModal } from "./AddEntryModal";
 import { useTierListActions } from "./actions";
 import {
+  bandMapOf,
   distanceFrom,
   FACET_TITLES,
   type FacetKey,
@@ -76,11 +104,21 @@ import {
   NO_FILTER,
   nearLabel,
   onListHrefs,
+  placeEntrySubtitle,
+  rankOf,
   toggleFacet,
   withoutChip,
 } from "./adapter";
-import { addedMessage } from "./add-entry";
+import { addedMessage, firstPhotoOf } from "./add-entry";
 import { entryNoun } from "./constants";
+import { AddPlacesDialog } from "./desktop/AddPlacesDialog";
+import { ComparePane } from "./desktop/ComparePane";
+import { ListFilterNoMatch, ListFilterPanel } from "./desktop/ListFilterPanel";
+import { ListInsightsColumn } from "./desktop/ListInsightsColumn";
+import { ListMenu } from "./desktop/ListMenu";
+import { ListSortPopover } from "./desktop/ListSortPopover";
+import { PairwiseDialog } from "./desktop/PairwiseDialog";
+import { type AddPlaceSection, swapCalls } from "./desktop/panels";
 import {
   bandForScore,
   historyActionLabel,
@@ -91,10 +129,13 @@ import {
 import { TierListInsightsPanel } from "./insights/TierListInsightsPanel";
 import { ListDetailsSheet } from "./lists/ListSheets";
 import { usePullToSearch } from "./pull-to-search";
+import { LIST_ENTRY_CAP, TierListPlacePickerQuery } from "./queries";
 import {
   type BoardOrder,
+  entryOfHref,
   matchesQuery,
   ORDER_LABELS,
+  type RankedRow,
   TIER_LIST_EDIT_TOAST,
   TierListView,
 } from "./TierListView";
@@ -103,6 +144,86 @@ import type { TierListData, TierListInsightsData } from "./types";
 interface TierListViewPageProps {
   data: TierListData;
   insightsData: TierListInsightsData;
+  /**
+   * L26: the desktop page reads the whole list up to a cap. When the list
+   * holds more, how many it holds, so the page can say so; else null.
+   */
+  cappedTotal?: number | null;
+}
+
+/**
+ * Map's place pane (MC-placepane, L12), loaded when a desktop row opens it:
+ * the map's modules stay out of the phone's list page.
+ */
+const MapPlacePane = dynamic(
+  () =>
+    import("@/components/map/desktop/MapPlacePane").then(
+      (module) => module.MapPlacePane,
+    ),
+  { ssr: false },
+);
+
+/** Every order the desktop popover draws (`ordersFor` says which apply). */
+const ALL_ORDERS: readonly BoardOrder[] = ["rank", "near", "city", "crowd"];
+
+/** DSB-68 / Lists-desktop `keys`: what the keys dialog lists on a list. */
+const ON_THIS_LIST_KEYS: KeyGroup = {
+  title: "On this list",
+  rows: [
+    { keys: "J K", does: "Next, previous row" },
+    { keys: "Enter", does: "Open in the pane, then its page" },
+    { keys: "Space", does: "Place pane" },
+    { keys: "[ ]", does: "Band before, after" },
+    { keys: "S", does: "Order" },
+    { keys: "X", does: "Filter" },
+    { keys: "I", does: "Show or hide Insights" },
+    { keys: "E", does: "Edit order" },
+    { keys: "A", does: "Add" },
+    { keys: "⌘ click", does: "Pick a row" },
+    { keys: "C", does: "Compare the two picked" },
+  ],
+};
+const IN_EDIT_ORDER_KEYS: KeyGroup = {
+  title: "In Edit order",
+  rows: [
+    { keys: "Alt ↑ ↓", does: "Move up, down" },
+    { keys: "Alt ⇧ ↑ ↓", does: "Top, end of the band" },
+    { keys: "5 – 1", does: "Move to that band" },
+    { keys: "Delete", does: "Remove" },
+    { keys: "⌘ Z  ⇧ ⌘ Z", does: "Undo, redo" },
+    { keys: "Esc", does: "Done" },
+  ],
+};
+
+/** The desktop toolbar's buttons: 44 tall, outlined unless the one solid. */
+const TOOL = "h-11 shrink-0";
+
+/** Edit order's keycap strip (Lists-desktop `edit-order`). */
+/** 1350 -> "1,350", without a locale (hydration-safe: no toLocale*). */
+function thousands(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function KeyHint({ keys, does }: { keys: readonly string[]; does: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {keys.map((key) =>
+        key === "–" ? (
+          <span key={key} aria-hidden>
+            –
+          </span>
+        ) : (
+          <kbd
+            key={key}
+            className="t-micro tabular inline-flex h-6 min-w-6 items-center justify-center rounded-sm border border-edge-2 px-1.5 text-ink-2"
+          >
+            {key}
+          </kbd>
+        ),
+      )}
+      <span className="ml-1">{does}</span>
+    </span>
+  );
 }
 
 /** LST-10: who sees the list, in the Lists index's words. */
@@ -210,6 +331,7 @@ export function sessionHistory(
 export function TierListViewPage({
   data,
   insightsData,
+  cappedTotal = null,
 }: TierListViewPageProps) {
   const TAB_VALUES = ["rankings", "insights"] as const;
   const [tab, setTab] = useQueryState(
@@ -221,8 +343,13 @@ export function TierListViewPage({
   const [addParam, setAddParam] = useQueryState("add");
 
   const refresh = useBackgroundRefresh();
-  const { addItemsToTierListAction, undoAction, redoAction } =
-    useTierListActions();
+  const {
+    addItemsToTierListAction,
+    undoAction,
+    redoAction,
+    reorderBandAction,
+    deleteTierListAction,
+  } = useTierListActions();
   const [arranging, setArranging] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -423,7 +550,10 @@ export function TierListViewPage({
   );
 
   const handleEdited = useCallback(() => markEdited(), [markEdited]);
-  const handleUndo = useCallback(() => void step("undo"), [step]);
+  const handleUndo = useCallback(
+    (seq?: number) => void step("undo", seq),
+    [step],
+  );
 
   const isEmpty = data.items.length === 0;
   const noun = (count: number) => entryNoun(data.listType, count);
@@ -621,6 +751,699 @@ export function TierListViewPage({
   );
 
   const chips = filterChips(filter);
+
+  const locationAsk = (
+    <PermissionRequest
+      open={locationAskOpen}
+      onOpenChange={(open) => {
+        setLocationAskOpen(open);
+        if (!open && origin === null) setPendingNear(false);
+      }}
+      kind="location"
+      state={geo.permission === "denied" ? "off" : "ask"}
+      onAction={() => {
+        setLocationAskOpen(false);
+        if (geo.permission !== "denied") geo.request();
+      }}
+      onQuiet={() => {
+        setLocationAskOpen(false);
+        setPendingNear(false);
+        if (geo.permission !== "denied") geo.dismiss();
+      }}
+    />
+  );
+
+  // ---------------------------------------------------------------------------
+  // Lists-desktop (from md): one page, no tabs (DSB-54 to DSB-69, J-48)
+  // ---------------------------------------------------------------------------
+
+  const router = useRouter();
+  const navigate = useNavigate();
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const deskOn = desktop && !isEmpty;
+  /** The rows as the board draws them: what J/K walks, Compare ranks. */
+  const [rows, setRows] = useState<readonly RankedRow[]>([]);
+  const selection = useListSelection<RankedRow>({
+    items: rows,
+    getId: (row) => row.item.id,
+    enabled: deskOn && !isArranging,
+    // The pane is the place pane; an item list goes to the item's page.
+    onOpen: (row) => {
+      if (!isPlaceList) navigate.push(row.item.href);
+    },
+    onOpenPage: (row) => navigate.push(row.item.href),
+  });
+  const [picks, setPicks] = useState<readonly string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const pickRow = useCallback((id: string) => {
+    feedback("tick");
+    setPicks((current) => {
+      const next = current.includes(id)
+        ? current.filter((other) => other !== id)
+        : [...current, id].slice(-2);
+      // Two picked: the Compare pane opens (Doors).
+      setCompareOpen(next.length === 2);
+      return next;
+    });
+  }, []);
+  const closeCompare = useCallback(() => {
+    setCompareOpen(false);
+    setPicks([]);
+  }, []);
+  const [swapping, setSwapping] = useState(false);
+  const [insightsHidden, setInsightsHidden] = useState(false);
+  const [deskSortOpen, setDeskSortOpen] = useState(false);
+  const [deskMenuOpen, setDeskMenuOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [placesOpen, setPlacesOpen] = useState(false);
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [placePhrase, setPlacePhrase] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setPlacePhrase(placeQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [placeQuery]);
+  const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
+  const narrowed = filters > 0 || query.trim() !== "";
+
+  /** Every entry's rank on the whole list, for Compare (FR-26). */
+  const bandMap = useMemo(() => bandMapOf(data.items), [data.items]);
+  const compareEntry = (id: string | undefined) => {
+    const item = data.items.find((entry) => entry.id === id);
+    const rank = id === undefined ? null : rankOf(bandMap, id);
+    return item === undefined || rank === null ? null : { item, rank };
+  };
+  const compareA = compareEntry(picks[0]);
+  const compareB = compareEntry(picks[1]);
+  // Q-45: Swap them is the owner's, on the list's own order, unfiltered.
+  const canSwap = data.isOwner && order === "rank" && !narrowed;
+  const swap = useCallback(async () => {
+    const [aId, bId] = picks;
+    if (!data.isOwner || aId === undefined || bId === undefined) return;
+    const calls = swapCalls(bandMap, aId, bId);
+    if (calls === null) return;
+    setSwapping(true);
+    let failed: string | null = null;
+    // Across bands the API reorders one band per call: two calls, two Undos.
+    for (const call of calls) {
+      const result = await reorderBandAction(call, data.id);
+      if (!result.success) {
+        failed = result.error ?? "Couldn’t swap them just now.";
+        break;
+      }
+      markEdited();
+    }
+    setSwapping(false);
+    if (failed !== null) {
+      notify(failed, { tone: "error", id: TIER_LIST_EDIT_TOAST });
+      refresh();
+      return;
+    }
+    closeCompare();
+    notify("Swapped", {
+      id: TIER_LIST_EDIT_TOAST,
+      undo: () => void step("undo"),
+    });
+    refresh();
+  }, [
+    bandMap,
+    closeCompare,
+    data.id,
+    data.isOwner,
+    markEdited,
+    picks,
+    refresh,
+    reorderBandAction,
+    step,
+  ]);
+
+  const confirmDelete = useCallback(async () => {
+    if (!data.isOwner) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteTierListAction(data.id);
+    setDeleting(false);
+    if (!result.success) {
+      setDeleteError(result.error ?? "Couldn’t delete it just now.");
+      return;
+    }
+    setDeleteOpen(false);
+    navigate.push("/tier-lists");
+    router.refresh();
+  }, [data.id, data.isOwner, deleteTierListAction, navigate, router]);
+
+  // Add a place (DSB-74, Q-47): near you and not on this list, or a search.
+  const point =
+    origin === null ? null : { lat: origin.latitude, lng: origin.longitude };
+  const [nearby] = useQuery({
+    query: HomeNearbyPlacesQuery,
+    variables: {
+      location: point ?? { lat: 0, lng: 0 },
+      categories: null,
+      limit: 30,
+      first: 30,
+    },
+    pause: !placesOpen || point === null,
+  });
+  const [found] = useQuery({
+    query: TierListPlacePickerQuery,
+    variables: { query: placePhrase, first: 20, filterCategories: null },
+    pause: !placesOpen || placePhrase === "",
+  });
+  const placeSections = useMemo((): AddPlaceSection[] => {
+    const edges = nearby.data?.me?.nearbyPlaces.edges ?? [];
+    return [
+      {
+        title: "Near you · not on this list",
+        candidates: edges.map(({ node }) => ({
+          id: node.place.id,
+          entityType: "place" as const,
+          name: node.place.name,
+          subtitle: [
+            placeEntrySubtitle({
+              primaryCategory: node.place.primaryCategory,
+              locality: null,
+              countryCode: null,
+            }),
+            distanceWords(node.distanceMeters),
+          ]
+            .filter((part) => part !== "")
+            .join(" · "),
+          myScore: null,
+          photoUrl: firstPhotoOf(node.place.photos),
+        })),
+      },
+    ];
+  }, [nearby.data]);
+  const placeResults = useMemo((): AddEntryCandidate[] | null => {
+    if (placePhrase === "") return null;
+    const result = unwrapResult(
+      found.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    if (!result.ok) return null;
+    return result.data.edges.map((edge) => ({
+      id: edge.node.id,
+      entityType: "place" as const,
+      name: edge.node.place.displayName ?? edge.node.place.name,
+      subtitle: placeEntrySubtitle(edge.node.place),
+      myScore: edge.node.place.myInteraction?.rating ?? null,
+      photoUrl: firstPhotoOf(edge.node.place.photos),
+    }));
+  }, [found.data, placePhrase]);
+  const deskAdd = useCallback(() => {
+    if (!data.isOwner) return;
+    if (!isPlaceList) {
+      openAdd();
+      return;
+    }
+    setPlaceQuery("");
+    setPlacesOpen(true);
+    if (origin === null && geo.permission === "granted") geo.request();
+  }, [data.isOwner, geo, isPlaceList, openAdd, origin]);
+
+  const canEditOrder = data.isOwner && !narrowed;
+  const enterEditOrder = () => {
+    if (!canEditOrder) return;
+    feedback("press");
+    closeCompare();
+    selection.closePane();
+    startEditOrder();
+  };
+
+  // The page's keys (Lists-desktop `keys`); each says false on a phone.
+  usePageKeys(
+    deskOn ? (isArranging ? IN_EDIT_ORDER_KEYS : ON_THIS_LIST_KEYS) : null,
+  );
+  const reading = deskOn && !isArranging;
+  useAppKey(" ", () => {
+    if (!reading) return false;
+    selection.openPane();
+    return true;
+  });
+  const stepBand = (direction: 1 | -1) => {
+    if (!reading || rows.length === 0) return false;
+    const at = rows.findIndex((row) => row.item.id === selection.selectedId);
+    const band = at < 0 ? null : (rows[at]?.item.band ?? null);
+    const target =
+      direction === 1
+        ? rows.find((row, i) => i > at && row.item.band !== band)
+        : rows
+            .slice(0, Math.max(at, 0))
+            .reverse()
+            .find((row) => row.item.band !== band);
+    if (target === undefined) return true;
+    // To the first row of that band.
+    const first = rows.find((row) => row.item.band === target.item.band);
+    selection.select(first?.item.id ?? target.item.id);
+    return true;
+  };
+  useAppKey("[", () => stepBand(-1));
+  useAppKey("]", () => stepBand(1));
+  useAppKey("s", () => {
+    if (!reading) return false;
+    setDeskSortOpen(true);
+    return true;
+  });
+  useAppKey("x", () => {
+    if (!reading) return false;
+    setFilterOpen((open) => !open);
+    return true;
+  });
+  useAppKey("i", () => {
+    if (!reading) return false;
+    setInsightsHidden((hidden) => !hidden);
+    return true;
+  });
+  useAppKey("e", () => {
+    if (!reading || !canEditOrder) return false;
+    enterEditOrder();
+    return true;
+  });
+  useAppKey("a", () => {
+    if (!desktop || !data.isOwner) return false;
+    deskAdd();
+    return true;
+  });
+  useAppKey("c", () => {
+    if (!reading || picks.length !== 2) return false;
+    setCompareOpen(true);
+    return true;
+  });
+  const deskPicks = useMemo(() => new Set(picks), [picks]);
+
+  if (desktop) {
+    const paneRow =
+      selection.paneOpen && isPlaceList && !isArranging
+        ? selection.selected
+        : undefined;
+    const paneEntry =
+      paneRow === undefined ? null : entryOfHref(paneRow.item.href);
+    const paneIndex =
+      paneRow === undefined
+        ? -1
+        : rows.findIndex((row) => row.item.id === paneRow.item.id);
+    const addLabel = `Add a ${noun(1)}`;
+    const undoLabel =
+      history.undo === null ? "Undo" : historyActionLabel("undo", history.undo);
+    const redoLabel =
+      history.redo === null ? "Redo" : historyActionLabel("redo", history.redo);
+    const compareShown =
+      deskOn && compareOpen && compareA !== null && compareB !== null;
+    const placeShown = paneRow !== undefined && paneEntry?.kind === "place";
+    let side: ReactNode = null;
+    if (compareShown && compareA !== null && compareB !== null) {
+      side = (
+        <ComparePane
+          a={compareA}
+          b={compareB}
+          listType={data.listType}
+          onClose={closeCompare}
+          {...(canSwap ? { onSwap: () => void swap() } : {})}
+          swapping={swapping}
+          className="sticky top-0 max-h-[calc(100dvh-76px)] self-start"
+        />
+      );
+    } else if (placeShown && paneEntry !== null) {
+      side = (
+        <div className="sticky top-0 h-[calc(100dvh-76px)] w-110 shrink-0 self-start">
+          <div className="relative h-full">
+            <MapPlacePane
+              placeId={paneEntry.id}
+              fromListId={data.id}
+              position={{ index: paneIndex + 1, total: rows.length }}
+              sortLabel={ORDER_LABELS[order]}
+              {...(paneIndex > 0 ? { onPrevious: selection.previous } : {})}
+              {...(paneIndex < rows.length - 1
+                ? { onNext: selection.next }
+                : {})}
+              onClose={selection.closePane}
+              className="border-r-0 border-l shadow-none"
+            />
+          </div>
+        </div>
+      );
+    } else if (filterOpen && !isEmpty) {
+      side = (
+        <ListFilterPanel
+          items={data.items}
+          listType={data.listType}
+          filter={filter}
+          onFilterChange={setFilter}
+          origin={origin}
+          onClose={() => setFilterOpen(false)}
+          className="sticky top-4 w-90 shrink-0 self-start"
+        />
+      );
+    } else if (!insightsHidden) {
+      side = (
+        <ListInsightsColumn
+          panel={{
+            insights: insightsData,
+            grounded: { tierListId: data.id, isOwner: data.isOwner },
+            noun: noun(2),
+            entries: data.items,
+            add: data.isOwner ? { label: addLabel, onAdd: deskAdd } : null,
+            onShowBand: (band) =>
+              setFilter({ ...NO_FILTER, picked: { band: [String(band)] } }),
+          }}
+          onHide={() => setInsightsHidden(true)}
+          className="sticky top-4 w-90 shrink-0 self-start"
+        />
+      );
+    }
+    const paneOpen = compareShown || placeShown;
+    const editReason = narrowed ? "Clear filters to edit the order" : null;
+    const deskHead = (
+      <>
+        {isArranging ? (
+          <div className="flex flex-col gap-3">
+            <div
+              role="toolbar"
+              aria-label="Edit order"
+              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+            >
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-label={undoLabel}
+                aria-keyshortcuts="Meta+Z"
+                disabled={!history.canUndo}
+                onClick={() => void step("undo")}
+              >
+                <Undo aria-hidden strokeWidth={ICON_STROKE} />
+                Undo
+              </Button>
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-label={redoLabel}
+                aria-keyshortcuts="Shift+Meta+Z"
+                disabled={!history.canRedo}
+                onClick={() => void step("redo")}
+              >
+                <Redo aria-hidden strokeWidth={ICON_STROKE} />
+                Redo
+              </Button>
+              <span className="flex-1" />
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-keyshortcuts="A"
+                onClick={deskAdd}
+              >
+                <Add aria-hidden strokeWidth={ICON_STROKE} />
+                {addLabel}
+              </Button>
+              <Button
+                className={TOOL}
+                aria-keyshortcuts="Escape"
+                onClick={() => setArranging(false)}
+              >
+                Done
+              </Button>
+            </div>
+            <p
+              data-slot="edit-keys"
+              className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
+            >
+              <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
+              <KeyHint keys={["5", "–", "1"]} does="Band" />
+              <KeyHint keys={["Delete"]} does="Remove" />
+              <KeyHint keys={["⌘", "Z"]} does="Undo" />
+            </p>
+          </div>
+        ) : (
+          !isEmpty && (
+            <div
+              role="toolbar"
+              aria-label="List actions"
+              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+            >
+              <ListSortPopover
+                value={order}
+                onValueChange={(next) => {
+                  if (next === "near" && origin === null) {
+                    askForLocation(true);
+                    return;
+                  }
+                  setOrder(next);
+                }}
+                unavailable={ALL_ORDERS.filter(
+                  (value) => !ordersFor(data.listType).includes(value),
+                )}
+                open={deskSortOpen}
+                onOpenChange={setDeskSortOpen}
+              />
+              <Button
+                variant="outline"
+                className={cn(TOOL, filterOpen && "border-ink bg-sel")}
+                aria-pressed={filterOpen}
+                aria-keyshortcuts="X"
+                onClick={() => setFilterOpen((open) => !open)}
+              >
+                <Filter aria-hidden strokeWidth={ICON_STROKE} />
+                {filters > 0 ? `Filter · ${filters}` : "Filter"}
+              </Button>
+              {isPlaceList && (
+                <Button
+                  variant="outline"
+                  className={cn(TOOL, order === "near" && "border-ink bg-sel")}
+                  aria-pressed={order === "near"}
+                  onClick={toggleNear}
+                >
+                  <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                  Near me
+                </Button>
+              )}
+              {data.isOwner && (
+                // At 1280 the pair wraps to its own line, still on the right.
+                <div className="ml-auto flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      TOOL,
+                      editReason !== null &&
+                        "cursor-not-allowed border-transparent bg-raised text-ink-3",
+                    )}
+                    aria-disabled={editReason !== null}
+                    aria-describedby={
+                      editReason === null ? undefined : "edit-order-why"
+                    }
+                    aria-keyshortcuts="E"
+                    onClick={enterEditOrder}
+                  >
+                    Edit order
+                  </Button>
+                  {/* Q-44: with a pane open, the page keeps one solid. */}
+                  <Button
+                    variant={paneOpen ? "outline" : "default"}
+                    className={TOOL}
+                    aria-keyshortcuts="A"
+                    onClick={deskAdd}
+                  >
+                    <Add aria-hidden strokeWidth={ICON_STROKE} />
+                    {addLabel}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )
+        )}
+        {editReason !== null && data.isOwner && !isArranging && (
+          <p
+            id="edit-order-why"
+            className="t-cap m-0 -mt-2 text-right text-ink-3"
+          >
+            {editReason}
+          </p>
+        )}
+        {cappedTotal !== null && (
+          <p role="note" className="t-cap m-0 text-ink-2">
+            Showing the first {thousands(LIST_ENTRY_CAP)} of{" "}
+            {thousands(cappedTotal)} {noun(cappedTotal)}. The band index and the
+            filter count these.
+          </p>
+        )}
+      </>
+    );
+    const deskBoard = isEmpty ? (
+      emptyState
+    ) : (
+      <TierListView
+        tierListId={data.id}
+        items={data.items}
+        isOwner={data.isOwner}
+        listName={data.name}
+        listType={data.listType}
+        arranging={isArranging}
+        query={query}
+        filter={filter}
+        origin={origin}
+        order={order}
+        onClearSearch={() => setQuery("")}
+        onClearFilters={clearFilters}
+        onEdited={handleEdited}
+        onUndo={handleUndo}
+        onAdd={deskAdd}
+        onDone={() => setArranging(false)}
+        desktop={{
+          head: deskHead,
+          rowProps: selection.rowProps,
+          picks: deskPicks,
+          onPickRow: pickRow,
+          onRows: setRows,
+        }}
+      />
+    );
+
+    return (
+      <div className="flex min-h-full w-full flex-col gap-4">
+        <DesktopHeaderContent
+          back={
+            <IconButton asChild aria-label="Back to Lists">
+              <Link href="/tier-lists" underline="none">
+                <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+              </Link>
+            </IconButton>
+          }
+          title={data.name}
+          meta={`${privacyWord}${data.itemCount > 0 ? ` · ${data.itemCount} ${noun(data.itemCount)}` : ""}`}
+          actions={
+            <>
+              {canShare && (
+                <Button variant="outline" onClick={() => setShareOpen(true)}>
+                  <ShareOut aria-hidden strokeWidth={ICON_STROKE} />
+                  Share
+                </Button>
+              )}
+              <ListMenu
+                mapHref={
+                  isPlaceList
+                    ? `/map?list=${encodeURIComponent(data.id)}`
+                    : null
+                }
+                isOwner={data.isOwner}
+                onDetails={() => setDetailsOpen(true)}
+                onDelete={() => {
+                  setDeleteError(null);
+                  setDeleteOpen(true);
+                }}
+                open={deskMenuOpen}
+                onOpenChange={setDeskMenuOpen}
+              />
+            </>
+          }
+          search={{ scope: "lists", placeholder: "Search lists" }}
+        />
+        <div className="flex items-start gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            {(isEmpty || (filterOpen && narrowed && shownCount === 0)) && (
+              <div className="ml-48 flex max-w-180 flex-col gap-4">
+                {deskHead}
+              </div>
+            )}
+            {filterOpen && narrowed && shownCount === 0 ? (
+              <div className="ml-48 max-w-180">
+                <ListFilterNoMatch
+                  noun={noun(2)}
+                  onClearFilters={clearFilters}
+                />
+              </div>
+            ) : (
+              deskBoard
+            )}
+          </div>
+          {side}
+        </div>
+        {locationAsk}
+        {canShare && (
+          <ListShareSheet
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            tierListId={data.id}
+            name={data.name}
+            privacy={data.privacy}
+          />
+        )}
+        {data.isOwner && (
+          <>
+            <ListDetailsSheet
+              open={detailsOpen}
+              onOpenChange={setDetailsOpen}
+              tierList={data}
+              viewerId={data.createdById}
+            />
+            <ConfirmSheet
+              open={deleteOpen}
+              onOpenChange={(next) => {
+                if (!deleting) setDeleteOpen(next);
+              }}
+              title="Delete this list?"
+              description={`${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`}
+              confirmLabel="Delete"
+              onConfirm={() => void confirmDelete()}
+              pending={deleting}
+            >
+              {deleteError !== null && (
+                <p role="alert" className="t-cap m-0 text-danger">
+                  {deleteError}
+                </p>
+              )}
+            </ConfirmSheet>
+            {isPlaceList ? (
+              <>
+                <AddPlacesDialog
+                  open={placesOpen}
+                  onClose={() => setPlacesOpen(false)}
+                  sections={placeSections}
+                  onList={onList}
+                  query={placeQuery}
+                  onQueryChange={setPlaceQuery}
+                  results={placeResults}
+                  loading={nearby.fetching || found.fetching}
+                  error={
+                    found.error === undefined
+                      ? null
+                      : "Couldn’t search just now."
+                  }
+                  onConfirm={(chosen) => {
+                    setPlacesOpen(false);
+                    setPairs(chosen);
+                  }}
+                />
+                <PairwiseDialog
+                  open={pairs.length > 0}
+                  onClose={() => {
+                    setPairs([]);
+                    markEdited();
+                    refresh();
+                  }}
+                  tierListId={data.id}
+                  candidates={pairs}
+                />
+              </>
+            ) : (
+              <AddEntryModal
+                key={addSession}
+                open={addOpen}
+                onClose={() => setAddOpen(false)}
+                onAdd={(candidates, band) => void handleAdd(candidates, band)}
+                bandCounts={bandCounts}
+                busy={adding}
+                error={addError}
+                listType={data.listType}
+                listName={data.name}
+                onList={onList}
+                tierListId={data.id}
+              />
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1155,24 +1978,7 @@ export function TierListViewPage({
         </div>
       </BottomSheet>
 
-      <PermissionRequest
-        open={locationAskOpen}
-        onOpenChange={(open) => {
-          setLocationAskOpen(open);
-          if (!open && origin === null) setPendingNear(false);
-        }}
-        kind="location"
-        state={geo.permission === "denied" ? "off" : "ask"}
-        onAction={() => {
-          setLocationAskOpen(false);
-          if (geo.permission !== "denied") geo.request();
-        }}
-        onQuiet={() => {
-          setLocationAskOpen(false);
-          setPendingNear(false);
-          if (geo.permission !== "denied") geo.dismiss();
-        }}
-      />
+      {locationAsk}
 
       {canShare && (
         <ListShareSheet
