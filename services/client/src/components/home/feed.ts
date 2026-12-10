@@ -162,6 +162,8 @@ export type FeedRow = {
   readonly href: string;
   /** A friend's single row keeps the bookmark; every other row a chevron. */
   readonly save: ActivitySave | null;
+  /** The entries with their place, cellar and band: the day pane's rows. */
+  readonly sources: readonly FeedEntry[];
 };
 
 /** A day key in UTC: what the server and the first render agree on. */
@@ -302,6 +304,7 @@ const rowOf = (
       ? dayViewHref(entry.userId, dayOf(entry.timestamp))
       : entry.itemHref,
     save: !many && !own ? (entry.save ?? null) : null,
+    sources: group,
   };
 };
 
@@ -398,3 +401,50 @@ export const rowLabel = (row: FeedRow, day: string): string => {
 
 /** Home shows this many rows, then See all (Landing "end", HOM-67). */
 export const HOME_FEED_ROWS = 6;
+
+/**
+ * From `md` Home's Activity runs to 13 rows, then See all activity
+ * (Home-desktop `home-more`: the column is taller).
+ */
+export const HOME_FEED_ROWS_DESKTOP = 13;
+
+/** A grouped row: a day's check-ins, which the 440 pane opens (DSA-13). */
+export const isDayRow = (row: FeedRow): boolean => row.entries.length > 1;
+
+/**
+ * The day pane's head (Home-desktop `activity`): "Today · You" over
+ * "2 check-ins", and the places they were had at, each once.
+ */
+export const dayPaneHead = (
+  row: FeedRow,
+  now: number,
+): {
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly places: string;
+} => {
+  const day = dayWord(row.timestamp, now);
+  const count = row.sources.length;
+  const places = Array.from(
+    new Set(
+      row.sources
+        .map((source) => source.place)
+        .filter((place): place is string => place !== null && place !== ""),
+    ),
+  );
+  return {
+    eyebrow: [day, row.who].filter((part) => part !== "").join(" · "),
+    title: `${count} check-in${count === 1 ? "" : "s"}`,
+    places: places.join(" · "),
+  };
+};
+
+/** "7:53 PM": a check-in's time in the browser's zone (after mount only). */
+export const timeOfDay = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+};
