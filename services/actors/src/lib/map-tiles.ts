@@ -58,6 +58,9 @@ import {
   CLUSTER_MAX_ZOOM,
   CLUSTERS_LAYER,
   isPlaceReviewStatus,
+  MAP_DISC_RADIUS_PX,
+  MAP_PIN_REACH_PX,
+  MAP_TILE_PX,
   PLACES_LAYER,
   TILE_EXTENT,
 } from "@cellar-assistant/contracts";
@@ -332,19 +335,15 @@ const photoSql = (placeId: SQL): SQL => sql`(
 
 /*
  * Marks never overlap at a clustered zoom (F-207, H5-188). The sizes are the
- * client's (`pin-draw.ts` PIN_SIZE), in CSS px on a tile MapLibre draws
- * `TILE_PX` across.
+ * ones the client draws (`MAP_PIN_SIZE`, H5-197), in CSS px on a tile MapLibre
+ * draws `MAP_TILE_PX` across.
  */
-const TILE_PX = 512;
 /** A cluster cell's side on screen: 64 px. */
-const CELL_PX = (TILE_PX * CLUSTER_CELL) / TILE_EXTENT;
-/** Half a cluster disc (PIN_SIZE.cluster 34). */
-const DISC_RADIUS_PX = 17;
-/**
- * How far a place's pin reaches from its coordinate: a photo pin's 22 px
- * radius plus the rank chip's 12 px foot under it, the largest pin drawn.
- */
-const PIN_REACH_PX = 34;
+const CELL_PX = (MAP_TILE_PX * CLUSTER_CELL) / TILE_EXTENT;
+/** Half a cluster disc. */
+const DISC_RADIUS_PX = MAP_DISC_RADIUS_PX;
+/** The largest pin's reach from its coordinate (photo plus its chip's foot). */
+const PIN_REACH_PX = MAP_PIN_REACH_PX;
 /**
  * A disc's centre stays this far inside its cell, so the discs of two
  * neighbouring cells are at least twice this apart and never touch.
