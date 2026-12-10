@@ -2,21 +2,12 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -85,7 +76,11 @@ export type AppBarProps = {
    * this place", H5-86). Defaults to "More actions".
    */
   overflowLabel?: string;
-  /** Desktop only (N26): hidden below `md`, where Back does the job. */
+  /**
+   * Ignored (A113, L5): desktop shows Back, not a breadcrumb trail. Kept so
+   * the screens that still pass one compile; each screen's stream drops it.
+   * @deprecated
+   */
   breadcrumbs?: readonly { label: string; href?: string }[];
   /**
    * `photo`: the bar floats over a page hero (KIT § 2 "Top bar and discs"):
@@ -152,7 +147,6 @@ export function AppBar({
   actions = [],
   overflow = [],
   overflowLabel = "More actions",
-  breadcrumbs,
   tone = "page",
   sticky = false,
   className,
@@ -222,30 +216,6 @@ export function AppBar({
         className,
       )}
     >
-      {breadcrumbs !== undefined && breadcrumbs.length > 0 && (
-        <Breadcrumb className="hidden md:block">
-          <BreadcrumbList>
-            {breadcrumbs.map((crumb, i) => (
-              <Fragment key={`${crumb.label}-${crumb.href ?? i}`}>
-                {i > 0 && <BreadcrumbSeparator />}
-                <BreadcrumbItem>
-                  {i === breadcrumbs.length - 1 ? (
-                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                  ) : crumb.href !== undefined ? (
-                    <BreadcrumbLink asChild>
-                      <Link href={crumb.href}>{crumb.label}</Link>
-                    </BreadcrumbLink>
-                  ) : (
-                    // An ancestor with no page of its own (an item's type
-                    // label): plain text, not a second "current page".
-                    <span data-slot="breadcrumb-text">{crumb.label}</span>
-                  )}
-                </BreadcrumbItem>
-              </Fragment>
-            ))}
-          </BreadcrumbList>
-        </Breadcrumb>
-      )}
       <div className="flex min-h-11 items-center gap-1">
         {showBack && (
           <BarButton
