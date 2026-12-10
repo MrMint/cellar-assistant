@@ -17,7 +17,7 @@ that runs hundreds of turns at half a million tokens costs many times what the s
 bounded pieces. For a build of parallel streams, use the `multi-agent-build` skill
 (`.claude/skills/multi-agent-build/SKILL.md`): it is the lead's process, phase by phase. The rules
 every agent needs are below. The first four are enforced by hooks in `.claude/hooks/`, which
-`bun run test:harness` tests; the last three are yours to keep.
+`bun run test:harness` tests; the last four are yours to keep.
 
 - **Spawn each role as its agent type,** defined in `.claude/agents/`: `stream-builder` for build and
   fix streams, `reviewer` for review rounds, `verifier` for checking the running app, `scout` for a
@@ -42,3 +42,6 @@ every agent needs are below. The first four are enforced by hooks in `.claude/ho
   rather than whole files, and look at a screenshot once and write down what it showed.
 - **Measure after each build.** `node tools/agent-spend.ts --since <date>` gives spend by role and
   agent, flags unroled and oversized agents, and prints the streams' search-turn share.
+- **Merging:** an agent merges a PR it opened once its required checks are green (`gh pr merge
+  --squash`, never `--admin`). It never merges a PR someone else opened, and never a release-please
+  PR: merging one deploys production, and production deploys stay the owner's.
