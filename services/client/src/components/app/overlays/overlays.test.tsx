@@ -41,8 +41,15 @@ const { encode } = await import("uqr");
 const { QrCode, qrMatrix, qrPath } = await import("./QrCode");
 const { closeTopOnEscape, openLayers, resetLayers, useOverlayLayer } =
   await import("./layers");
-const { handleAppKey, ANYWHERE_KEYS, CHORD_WINDOW_MS, addPageKeys, useAppKey } =
-  await import("./app-keys");
+const {
+  handleAppKey,
+  ANYWHERE_KEYS,
+  CHORD_WINDOW_MS,
+  addPageKeys,
+  openAddOr,
+  useAppKey,
+  useProvideAddAction,
+} = await import("./app-keys");
 const { KeysList } = await import("./KeysDialog");
 const { ShareSheetBody } = await import("./ShareSheet");
 const { notify, pauseToasts, dismissNotification } = await import("../notify");
@@ -287,6 +294,68 @@ describe("app keys", () => {
       handleAppKey({ ...key("n"), metaKey: true }, actions, chord),
       false,
     );
+  });
+
+  test("H5-203: an Escape a sheet prevented does not also close the pane beneath", async () => {
+    const closed: string[] = [];
+    function Pane() {
+      useOverlayLayer(true, () => closed.push("pane"), { escape: true });
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await React.act(async () => root.render(<Pane />));
+    const chord = { armed: false };
+    assert.equal(
+      handleAppKey(
+        { ...key("Escape"), defaultPrevented: true },
+        actions,
+        chord,
+      ),
+      false,
+    );
+    assert.deepEqual(closed, []);
+    assert.equal(handleAppKey(key("Escape"), actions, chord), true);
+    assert.deepEqual(closed, ["pane"]);
+    await React.act(async () => root.unmount());
+  });
+
+  test("G-19: with no layer open, Escape reaches the screen's own Escape", async () => {
+    const pressed: string[] = [];
+    function Screen() {
+      useAppKey("Escape", () => pressed.push("clear"));
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await React.act(async () => root.render(<Screen />));
+    const chord = { armed: false };
+    assert.equal(handleAppKey(key("Escape"), actions, chord), true);
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    assert.equal(handleAppKey(key("Escape", input), actions, chord), false);
+    await React.act(async () => root.unmount());
+    assert.equal(handleAppKey(key("Escape"), actions, chord), false);
+    assert.deepEqual(pressed, ["clear"]);
+    document.body.innerHTML = "";
+  });
+
+  test("MC-add: N calls the provided openAdd, and /add once it is gone", async () => {
+    const added: string[] = [];
+    function Shell() {
+      useProvideAddAction((options) => added.push(options?.mode ?? "add"));
+      return null;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await React.act(async () => root.render(<Shell />));
+    const chord = { armed: false };
+    assert.equal(handleAppKey(key("n"), actions, chord), true);
+    openAddOr(actions.navigate, { mode: "import" });
+    await React.act(async () => root.unmount());
+    handleAppKey(key("n"), actions, chord);
+    assert.deepEqual(added, ["add", "import"]);
+    assert.deepEqual(calls, ["go /add"]);
   });
 });
 

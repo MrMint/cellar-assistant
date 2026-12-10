@@ -121,12 +121,25 @@ export const isTabRoot = (pathname: string): boolean =>
   BAR_TABS.some((tab) => tab.href === pathname);
 
 /**
+ * Whether the route is a list drawn on the map (`/map?list=<id>`, DSB-21).
+ * The bare `/map`, or an empty `list=`, is Map's root.
+ */
+export const isListMap = (pathname: string, search: string): boolean =>
+  pathname === "/map" && (new URLSearchParams(search).get("list") ?? "") !== "";
+
+/**
  * The tab drawn current for `pathname` from the route alone: a tab's root
  * lights that tab, anything else the tab it belongs to (`activeTab`). A page
  * pushed from another tab keeps that one lit instead (WALK-2, RA-19 (8)):
- * `litTabFor` in `nav-history.ts` adds the origin.
+ * `litTabFor` in `nav-history.ts` adds the origin. `search` is the query
+ * (`location.search`): a list's map (`/map?list=`) is the list's page, so
+ * it lights Lists, not Map (DSB-21).
  */
-export function litTab(pathname: string): TabKey | undefined {
+export function litTab(
+  pathname: string,
+  search: string = "",
+): TabKey | undefined {
+  if (isListMap(pathname, search)) return "lists";
   return (
     activeTab(pathname) ??
     (ITEM_ROUTES.some((prefix) => isUnder(pathname, prefix))

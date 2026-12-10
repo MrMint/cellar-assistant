@@ -1150,7 +1150,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
 
         expect(
           await actor.removeItem(userCtx(owner, "r2"), a.id.toUpperCase()),
-        ).toEqual({ id: a.id });
+        ).toMatchObject({ id: a.id });
         const left = (await actor.items(userCtx(owner, "r3"), page)).entries
           .map((e) => e.node)
           .sort((x, y) => x.position - y.position)
@@ -2381,6 +2381,38 @@ describe.skipIf(skip)("TierListActor edit history (D4)", () => {
           .filter((cell) => !cell.endsWith(String(wines[1])))
           .map((cell, index) => cell.replace(/^3:\d+:/, `3:${index}:`)),
       );
+    });
+  });
+
+  it("H5-187: removeItem returns its edit's seq, which undo takes as is", async () => {
+    await withTestDb(async (db) => {
+      const { actor, wines, ctx } = await setup(db);
+      const rows = [];
+      for (const wineId of wines) {
+        rows.push(
+          await actor.addItem(ctx, { entry: { type: "WINE", id: wineId } }),
+        );
+      }
+      const middle = rows[1];
+      if (middle === undefined) throw new Error("fixture");
+      const before = await board(actor, ctx);
+
+      // The wrong user cannot remove, and so writes no edit to undo.
+      const stranger = await seedUser(db);
+      const lastBefore = (await actor.editHistory(ctx))?.undo?.seq;
+      await expect(
+        actor.removeItem(userCtx(stranger, "r"), middle.id),
+      ).rejects.toThrow();
+      expect((await actor.editHistory(ctx))?.undo?.seq).toBe(lastBefore);
+
+      const removed = await actor.removeItem(ctx, middle.id);
+      expect(removed.id).toBe(middle.id);
+      const top = (await actor.editHistory(ctx))?.undo;
+      expect(top).toMatchObject({ kind: "REMOVE" });
+      expect(removed.seq).toBe(top?.seq);
+
+      await actor.undo(ctx, removed.seq);
+      expect(await board(actor, ctx)).toEqual(before);
     });
   });
 

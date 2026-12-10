@@ -280,6 +280,7 @@ export const ItemOnboardingFragment = graphql(`
     backLabelImageId
     aiModel
     userId
+    reopenCount
     createdAt
     updatedAt
   }
@@ -535,15 +536,24 @@ export const StartItemOnboardingMutation = graphql(
 /**
  * Close a session whose bottle was an item the catalogue already held (the
  * quick-add, or "+1 bottle"): `MATCHED`, nothing created. Idempotent.
+ *
+ * H5-202: `$expectedReopenCount` is the session's `reopenCount` when the close
+ * was decided. A `reopenDraft` that lands first moves the count on, and the
+ * server then leaves the draft as it is (the close is late). Omitted, the
+ * close is unconditional.
  */
 export const CloseItemOnboardingMutation = graphql(
   `
-  mutation CloseItemOnboarding($onboardingId: ID!) {
-    closeItemOnboarding(onboardingId: $onboardingId) {
+  mutation CloseItemOnboarding($onboardingId: ID!, $expectedReopenCount: Int) {
+    closeItemOnboarding(
+      onboardingId: $onboardingId
+      expectedReopenCount: $expectedReopenCount
+    ) {
       __typename
       ... on ItemOnboarding {
         id
         status
+        reopenCount
       }
       ...ActorErrorFields
     }
@@ -564,6 +574,7 @@ export const ReopenDraftMutation = graphql(
       ... on ItemOnboarding {
         id
         status
+        reopenCount
       }
       ...ActorErrorFields
     }

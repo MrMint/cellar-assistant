@@ -77,7 +77,7 @@ import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
-import { ItemInterface, ItemTypeEnum } from "./item.ts";
+import { ItemInterface, ItemReviewType, ItemTypeEnum } from "./item.ts";
 import {
   type Connection,
   connectionFromPage,
@@ -85,6 +85,7 @@ import {
   toPageArgs,
 } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
+import { PlaceStubType } from "./tier-list.ts";
 import { Viewer } from "./viewer.ts";
 
 /* -------------------------------------------------------------------------- */
@@ -582,12 +583,26 @@ export const CellarType = CellarLoadable.implement({
         "Emptied bottles — the status segment's Finished (X04). Not part " +
         "of `itemCounts`, which counts what is still in the cellar (D13).",
     }),
+    openCount: t.exposeInt("openCount", {
+      description:
+        "H5-181: bottles open and not finished — `dashboard.openCount`'s " +
+        "number, without the dashboard's check-in read.",
+    }),
     itemCounts: t.field({
       type: ItemTypeCountsType,
       description:
         "Non-empty bottles per item type (UI parity G1). Bottles, not " +
         "distinct items: two bottles of one wine count 2.",
       resolve: (cellar) => cellar.itemCounts,
+    }),
+    place: t.field({
+      type: PlaceStubType,
+      nullable: true,
+      description:
+        "H5-186: where the cellar is; its point is the place's. Null when " +
+        "unset, or when it is somebody's unshared place you may not see.",
+      resolve: (cellar) =>
+        cellar.placeId === null ? null : { id: cellar.placeId },
     }),
     createdAt: t.expose("createdAt", { type: "DateTime" }),
     updatedAt: t.expose("updatedAt", { type: "DateTime" }),
@@ -777,6 +792,39 @@ const reviewOf = (
   return loader.load(`${itemKey}|${userId}`);
 };
 
+/**
+ * The cellar creator's review of this bottle's item. The owner is learned from
+ * the bottle's own cellar through `CellarLoadable`, which re-applies
+ * `canSeeCellar`: a cellar the viewer cannot see yields no owner, and so no
+ * review is read on anyone's behalf. Anonymous viewers get nothing.
+ */
+const ownerReviewOf = async (
+  bottle: CellarItemDto,
+  context: ApiContext,
+): Promise<ItemReviewDto | null> => {
+  if (context.ctx.viewerId === null) return null;
+  const cellar = await CellarLoadable.getDataloader(context)
+    .load(bottle.cellarId)
+    .catch(() => null);
+  const owner = cellar?.createdById;
+  if (owner === undefined || owner === "") return null;
+  return reviewOf(context, itemActorId(bottle.item), owner);
+};
+
+builder.objectField(CellarItemType, "ownerReview", (t) =>
+  t.field({
+    type: ItemReviewType,
+    nullable: true,
+    description:
+      "H5-162: the cellar creator's own review of this item (score and " +
+      "note), so a friend's shelf can show the owner's note. Null when the " +
+      "owner has not reviewed it, when the cellar is not visible, or for an " +
+      "anonymous viewer. Never the viewer's own review unless the viewer is " +
+      "the owner.",
+    resolve: (bottle, _args, context) => ownerReviewOf(bottle, context),
+  }),
+);
+
 builder.objectField(CellarItemType, "ownerScore", (t) =>
   t.float({
     nullable: true,
@@ -785,16 +833,8 @@ builder.objectField(CellarItemType, "ownerScore", (t) =>
       "for a friend's shelf, where the tile shows the owner's rating, " +
       "read-only. Null when the owner has not rated it, or for an anonymous " +
       "viewer. Never the viewer's own score unless the viewer is the owner.",
-    resolve: async (bottle, _args, context) => {
-      if (context.ctx.viewerId === null) return null;
-      const cellar = await CellarLoadable.getDataloader(context)
-        .load(bottle.cellarId)
-        .catch(() => null);
-      const owner = cellar?.createdById;
-      if (owner === undefined || owner === "") return null;
-      const review = await reviewOf(context, itemActorId(bottle.item), owner);
-      return review?.score ?? null;
-    },
+    resolve: async (bottle, _args, context) =>
+      (await ownerReviewOf(bottle, context))?.score ?? null,
   }),
 );
 
@@ -854,6 +894,11 @@ const CreateCellarInput = builder.inputType("CreateCellarInput", {
       required: false,
       description: "Co-owners besides you. You are filtered out if listed.",
     }),
+    placeId: t.id({
+      required: false,
+      description:
+        "H5-186: where the cellar is. A place you may see, else NotFoundError.",
+    }),
   }),
 });
 
@@ -867,6 +912,12 @@ const UpdateCellarInput = builder.inputType("UpdateCellarInput", {
     name: t.string({ required: false }),
     privacy: t.field({ type: PermissionTypeEnum, required: false }),
     coOwnerIds: t.idList({ required: false }),
+    placeId: t.id({
+      required: false,
+      description:
+        "H5-186: where the cellar is; null clears it. Any owner may set it, " +
+        "to a place they may see (NotFoundError otherwise).",
+    }),
   }),
 });
 
@@ -950,12 +1001,14 @@ const toCreateInput = (input: {
   name: string;
   privacy?: PermissionType | null;
   coOwnerIds?: readonly string[] | null;
+  placeId?: string | number | null;
 }): CreateCellarInputType => ({
   name: input.name,
   ...(present(input.privacy) ? { privacy: input.privacy } : {}),
   ...(present(input.coOwnerIds)
     ? { coOwnerIds: input.coOwnerIds.map(String) }
     : {}),
+  ...(present(input.placeId) ? { placeId: String(input.placeId) } : {}),
 });
 
 const UPDATE_CELLAR = {
@@ -966,6 +1019,8 @@ const UPDATE_CELLAR = {
   // absent, but the actor has no meaning for it (`normaliseOwners` expects a
   // list), so it is refused rather than silently read as "leave it".
   coOwnerIds: { policy: "reject", map: (ids) => ids.map(String) },
+  // H5-186: `null` clears where the cellar is.
+  placeId: { policy: "clearable", map: String },
 } satisfies PatchPolicy<typeof UpdateCellarInput.$inferInput>;
 
 const toAddItemInput = (input: {

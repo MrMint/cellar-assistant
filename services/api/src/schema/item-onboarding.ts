@@ -52,6 +52,7 @@ import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 import { ItemInterface, ItemTypeEnum } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
+import { present } from "./patch.ts";
 import { Viewer } from "./viewer.ts";
 
 const OnboardingStatusEnum = builder.enumType("OnboardingStatus", {
@@ -323,6 +324,12 @@ export const ItemOnboardingType = builder
           onboarding.draftFields === null
             ? null
             : JSON.parse(onboarding.draftFields),
+      }),
+      reopenCount: t.exposeInt("reopenCount", {
+        description:
+          "H5-202: how many times `reopenDraft` has put this session back. " +
+          "Pass it to `closeItemOnboarding` so a close sent before a reopen " +
+          "cannot re-close the draft.",
       }),
     }),
   });
@@ -597,13 +604,30 @@ builder.mutationField("closeItemOnboarding", (t) =>
       "Closes a session whose bottle turned out to be an item the catalogue " +
       "already held (the quick-add, or “Is it this one? +1 bottle”): its " +
       "status becomes `MATCHED` and nothing is created. Idempotent; a " +
-      "session that already `CONFIRMED` an item of its own stays `CONFIRMED`.",
+      "session that already `CONFIRMED` an item of its own stays `CONFIRMED`. " +
+      "H5-202: with `expectedReopenCount`, a session reopened since " +
+      "(`reopenCount` moved on) is left as it is: the close is late.",
     errors: {},
-    args: { onboardingId: t.arg.id({ required: true }) },
-    resolve: (_root, args, context) =>
-      context
+    args: {
+      onboardingId: t.arg.id({ required: true }),
+      expectedReopenCount: t.arg.int({
+        required: false,
+        description:
+          "The session's `reopenCount` when you decided to close it. Omit " +
+          "to close unconditionally.",
+      }),
+    },
+    resolve: (_root, args, context) => {
+      const expected = args.expectedReopenCount;
+      if (present(expected) && expected < 0) {
+        throw new ValidationError("expectedReopenCount cannot be negative");
+      }
+      return context
         .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
-        .closeAsMatched(),
+        .closeAsMatched(
+          present(expected) ? { expectedReopenCount: expected } : {},
+        );
+    },
   }),
 );
 
