@@ -163,6 +163,13 @@ export const writeRecents = (
   }
 };
 
+/**
+ * The old query-string recents: one list for every account on the device.
+ * Nothing writes it now; sign-out still clears it, so a previous account's
+ * queries do not outlive it (C-core-9).
+ */
+const LEGACY_KEY = "ca:recent-searches";
+
 /** Forget every account's recents (sign-out). Never throws. */
 export const forgetSearchRecents = (store: Store | null = local()): void => {
   if (store === null) return;
@@ -170,7 +177,7 @@ export const forgetSearchRecents = (store: Store | null = local()): void => {
     const keys: string[] = [];
     for (let index = 0; index < store.length; index += 1) {
       const key = store.key(index);
-      if (key?.startsWith(`${PREFIX}:`)) keys.push(key);
+      if (key?.startsWith(`${PREFIX}:`) || key === LEGACY_KEY) keys.push(key);
     }
     for (const key of keys) store.removeItem(key);
   } catch {

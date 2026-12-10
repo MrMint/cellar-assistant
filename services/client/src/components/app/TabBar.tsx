@@ -1,6 +1,6 @@
 "use client";
 
-import * as navigation from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   type ComponentProps,
   type MouseEvent,
@@ -76,12 +76,10 @@ export function useOptimisticTab(): [
   TabKey | undefined,
   (key: TabKey) => void,
 ] {
-  const pathname = navigation.usePathname() ?? "/";
+  const pathname = usePathname() ?? "/";
   // DSB-21: a query change is a route change too (`/map?list=` lights Lists,
   // not the Map a moment ago tapped), so the tapped tab resets on either.
-  // Read off the module object: a test that mocks next/navigation without
-  // useSearchParams (HeaderBar.test, H5C-adda-5) still loads the bar.
-  const search = navigation.useSearchParams?.()?.toString() ?? "";
+  const search = useSearchParams()?.toString() ?? "";
   const [pending, setPending] = useState<TabKey | undefined>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every route change, which is what pathname and the query signal.
   useEffect(() => setPending(undefined), [pathname, search]);
@@ -303,7 +301,7 @@ export function useTabTap(): {
   active: TabKey | undefined;
   onTap: (event: MouseEvent<HTMLAnchorElement>, tab: Tab) => void;
 } {
-  const pathname = navigation.usePathname() ?? "/";
+  const pathname = usePathname() ?? "/";
   const navigate = useNavigate();
   const [active, setActive] = useOptimisticTab();
   const onTap = (event: MouseEvent<HTMLAnchorElement>, tab: Tab) => {

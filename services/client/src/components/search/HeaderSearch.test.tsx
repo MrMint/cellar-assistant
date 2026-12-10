@@ -248,6 +248,168 @@ describe("the header search", () => {
     assert.equal(field()?.value, "");
   });
 
+  test("F-47: the popover adds no Tab stops; ↓ reaches Photo and Scan", async () => {
+    window.localStorage.setItem(
+      "ca.search.recents:viewer-1",
+      JSON.stringify(OPENED),
+    );
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    const pop = host.querySelector('[data-slot="header-search-popover"]');
+    assert.ok(pop);
+    const stops = [...pop.querySelectorAll<HTMLElement>("a, button")].filter(
+      (element) => element.tabIndex >= 0,
+    );
+    assert.deepEqual(
+      stops.map((element) => element.textContent),
+      [],
+      "Tab leaves the field for the page",
+    );
+    const input = field();
+    assert.ok(input);
+    const key = (k: string) =>
+      act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key: k, bubbles: true }),
+        );
+      });
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    const active = input.getAttribute("aria-activedescendant");
+    assert.ok(active);
+    assert.equal(
+      host.querySelector(`#${CSS.escape(active)}`)?.textContent,
+      "Photo",
+    );
+    await key("ArrowDown");
+    await key("Enter");
+    assert.deepEqual(pushes, ["/search?with=scan"]);
+    window.localStorage.clear();
+  });
+
+  test("F-48: focus leaving the search closes the popover", async () => {
+    await act(async () => root.render(<Shell lists={false} />));
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    await act(async () => field()?.focus());
+    assert.ok(host.querySelector('[data-slot="header-search-popover"]'));
+    await act(async () => outside.focus());
+    assert.equal(
+      host.querySelector('[data-slot="header-search-popover"]'),
+      null,
+    );
+  });
+
+  test("F-49: Escape closes (not the field's own clear), then leaves the field", async () => {
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    await typeInto("rye");
+    const input = field();
+    assert.ok(input);
+    const pressEscape = async () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      await act(async () => {
+        input.dispatchEvent(event);
+      });
+      return event;
+    };
+    const first = await pressEscape();
+    assert.equal(first.defaultPrevented, true, "the words stay");
+    assert.equal(
+      host.querySelector('[data-slot="header-search-popover"]'),
+      null,
+    );
+    assert.equal(document.activeElement, input);
+    await pressEscape();
+    assert.notEqual(document.activeElement, input, "J/K and / are the page's");
+  });
+
+  test("F-50: Return leaves the field, so J and K are the results'", async () => {
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    await typeInto("home");
+    const input = field();
+    assert.ok(input);
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    assert.deepEqual(pushes, ["/search?q=home"]);
+    assert.notEqual(document.activeElement, input);
+  });
+
+  test("F-137: a page can claim the field to search itself", async () => {
+    const queries: string[] = [];
+    const onQuery = (query: string) => {
+      queries.push(query);
+    };
+    await act(async () =>
+      root.render(
+        <DesktopHeaderProvider>
+          <DesktopHeader scrollerRef={{ current: null }} />
+          <DesktopHeaderContent
+            title="Every place, ranked"
+            search={{ placeholder: "Search this list", onQuery }}
+          />
+        </DesktopHeaderProvider>,
+      ),
+    );
+    assert.equal(field()?.placeholder, "Search this list");
+    await act(async () => field()?.focus());
+    assert.equal(
+      host.querySelector('[data-slot="header-search-popover"]'),
+      null,
+      "no popover: the page is the result",
+    );
+    await typeInto("copper");
+    assert.deepEqual(queries, ["copper"]);
+    const input = field();
+    assert.ok(input);
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    assert.deepEqual(pushes, [], "Return stays on the page");
+    const clear = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Clear search"]',
+    );
+    assert.ok(clear);
+    await act(async () => clear.click());
+    assert.deepEqual(queries, ["copper", ""]);
+    await typeInto("rye");
+    await act(async () => root.render(<Shell lists={false} />));
+    assert.equal(field()?.value, "", "leaving drops the page's words");
+    assert.equal(field()?.placeholder, HEADER_SEARCH_LABEL);
+  });
+
+  test("F-45: the title's neighbour sits after the title, not in back", async () => {
+    await act(async () =>
+      root.render(
+        <DesktopHeaderProvider>
+          <DesktopHeader scrollerRef={{ current: null }} />
+          <DesktopHeaderContent
+            back={<button type="button">Back</button>}
+            title="Cellars"
+            beside={<span data-testid="segments">Cellars Recipes</span>}
+          />
+        </DesktopHeaderProvider>,
+      ),
+    );
+    const lead = host.querySelector("h1")?.closest("[data-slot=header-lead]");
+    assert.ok(lead);
+    const order = [...lead.querySelectorAll("button, h1, [data-testid]")].map(
+      (element) => element.tagName,
+    );
+    assert.deepEqual(order, ["BUTTON", "H1", "SPAN"]);
+  });
+
   test("leaving the screen puts back All and the default words", async () => {
     await act(async () => root.render(<Shell lists />));
     await act(async () => root.render(<Shell lists={false} />));
