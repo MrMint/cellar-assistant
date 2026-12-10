@@ -1225,37 +1225,6 @@ export const SavedPlacesQuery = graphql(
 );
 
 /**
- * H5-90 / F-148: the viewer's rank for each place asked (`MapActor.ranks`),
- * on the pins' own rule and with no cap on how many lists or entries: only
- * the ids asked are ranked, at most 200 a call (`MAP_RANKS_MAX_IDS`;
- * `usePlaceRanks` splits a longer run). A place on none of the viewer's
- * lists has no edge.
- */
-export const MapPlaceRanksQuery = graphql(
-  `
-  query MapPlaceRanks($placeIds: [ID!]!, $fromListId: ID) {
-    myPlaceRanks(placeIds: $placeIds, fromListId: $fromListId) {
-      __typename
-      ... on MapPlaceRankConnection {
-        edges {
-          node {
-            placeId
-            rank
-            band
-            listId
-            listName
-            of
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
-);
-
-/**
  * H5-156 / F-144: the places on the chosen lists, wherever they are, each
  * with its town, for the town chips and the map's first view.
  */

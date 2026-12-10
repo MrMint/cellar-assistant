@@ -225,6 +225,7 @@ export const ItemReviews = ({
             itemType={type}
             label={`Friends: ${plural(friendsRow.count, "rating", "ratings")}, average ${tasteScore(friendsRow.average)}`}
             className={cn(ROW, "hidden md:flex")}
+            tone="row"
           >
             <RowBody
               glyph={People}

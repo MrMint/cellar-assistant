@@ -52,6 +52,8 @@ interface PlaceMenuItemsProps {
   onChanged?: () => void;
   /** The page's sample: one flat list of one-line rows (Places-Place `sample`). */
   compact?: boolean;
+  /** The menu section these lines are ("Draft"), naming their list. */
+  label?: string;
 }
 
 export function PlaceMenuItems({
@@ -64,6 +66,7 @@ export function PlaceMenuItems({
   onLoadMore,
   onChanged,
   compact = false,
+  label,
 }: PlaceMenuItemsProps) {
   if (menuItems.length === 0) {
     return (
@@ -80,7 +83,33 @@ export function PlaceMenuItems({
         place={{ id: placeId, name: placeName }}
         onChanged={onChanged}
         compact={compact}
+        label={label}
       />
+      <MenuLoadMore
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        loadMoreError={loadMoreError}
+        onLoadMore={onLoadMore}
+      />
+    </div>
+  );
+}
+
+/**
+ * The menu's tail: why more did not load, and Load more. One part, so the
+ * desktop's by-section menu (DSB-34) says what the list does (F-120).
+ */
+function MenuLoadMore({
+  hasMore,
+  loadingMore,
+  loadMoreError,
+  onLoadMore,
+}: Pick<
+  PlaceMenuItemsProps,
+  "hasMore" | "loadingMore" | "loadMoreError" | "onLoadMore"
+>) {
+  return (
+    <>
       {loadMoreError && (
         <Alert variant="destructive">
           <AlertDescription>{loadMoreError}</AlertDescription>
@@ -97,7 +126,7 @@ export function PlaceMenuItems({
           Load more
         </Button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -244,21 +273,17 @@ export function PlaceMenuSection({
               userId={userId}
               menuItems={section.lines}
               compact
+              label={section.label}
               onChanged={onChanged}
             />
           </section>
         ))}
-        {hasMore && onLoadMore && (
-          <Button
-            variant="outline"
-            disabled={loadingMore}
-            aria-busy={loadingMore || undefined}
-            onClick={onLoadMore}
-          >
-            {loadingMore && <Spinner />}
-            Load more
-          </Button>
-        )}
+        <MenuLoadMore
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={onLoadMore}
+        />
       </div>
     ) : (
       hasMenu && (

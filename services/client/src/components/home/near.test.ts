@@ -4,7 +4,12 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { nearPlacesFromNodes, nearRowWords, nearView } from "./near";
+import {
+  nearOrigin,
+  nearPlacesFromNodes,
+  nearRowWords,
+  nearView,
+} from "./near";
 
 type Node = Parameters<typeof nearPlacesFromNodes>[0][number];
 
@@ -98,5 +103,52 @@ describe("nearView (F-182, RV1-5; Landing `bar`, `near`)", () => {
   test("not at a place, no cellar: Near you", () => {
     const view = nearView({ places, point: { lat: 43.2, lng: -89.4 } });
     assert.deepEqual([view.slot, view.title], ["after-open", "Near you"]);
+  });
+});
+
+describe("Near <cellar> from Cellar.place (F-59, H5C-homea-1, FR-28)", () => {
+  const cellar = {
+    name: "Home Cellar",
+    place: { id: "p0", location: { lat: 43.07, lng: -89.4 } },
+  };
+
+  test("your location wins: the cellar's place is not read", () => {
+    const live = { lat: 1, lng: 2 };
+    assert.deepEqual(nearOrigin({ live, cellar }), {
+      point: live,
+      cellarPlaceId: null,
+    });
+  });
+
+  test("no location: Near reads around the cellar's place", () => {
+    assert.deepEqual(nearOrigin({ live: null, cellar }), {
+      point: { lat: 43.07, lng: -89.4 },
+      cellarPlaceId: "p0",
+    });
+  });
+
+  test("no location and a cellar with no place (or none): nothing to read", () => {
+    assert.equal(
+      nearOrigin({ live: null, cellar: { name: "Shed", place: null } }),
+      null,
+    );
+    assert.equal(nearOrigin({ live: null, cellar: null }), null);
+  });
+
+  test("read from the cellar: Near <cellar>, after Open, without its place", () => {
+    const places = [
+      { id: "p0", name: "Home", coordinates: [-89.4, 43.07] as const },
+      { id: "p1", name: "Tea House", coordinates: [-89.39, 43.07] as const },
+    ];
+    const view = nearView({
+      places,
+      point: { lat: 43.07, lng: -89.4 },
+      whereCellarName: "Home Cellar",
+      cellarPlaceId: "p0",
+    });
+    assert.deepEqual(
+      [view.slot, view.title, view.places.map((place) => place.id)],
+      ["after-open", "Near Home Cellar", ["p1"]],
+    );
   });
 });

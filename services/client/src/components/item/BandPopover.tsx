@@ -35,7 +35,8 @@ const ROW =
  * the rank row (the phone keeps `app/parts/BandSheet`). The list's name as a
  * caption, the five bands with their counts and a radio, then "Exact
  * position…" and "Remove from list" in danger text. Picking a band closes
- * it; Esc closes it and focus goes back to the row (Radix). Removal is
+ * it; Esc closes it and focus goes back to the row (Radix). It opens with
+ * focus on the checked band (W-b-14), else the first. Removal is
  * undone from its toast, so it asks nothing first (KIT: Undo, not confirm).
  */
 export function BandPopover({
@@ -61,6 +62,18 @@ export function BandPopover({
         align="start"
         sideOffset={8}
         className="flex w-[280px] flex-col p-2"
+        onOpenAutoFocus={(event) => {
+          // F-83: Radix would focus the first band; the checked one is
+          // where the entry is, so focus starts there.
+          const content = event.currentTarget;
+          if (!(content instanceof HTMLElement)) return;
+          const checked = content.querySelector<HTMLElement>(
+            '[role="radio"][aria-checked="true"]',
+          );
+          if (checked === null) return;
+          event.preventDefault();
+          checked.focus();
+        }}
       >
         <p className="t-cap px-2 pt-1 pb-1.5 text-ink-2">{listName}</p>
         <div role="radiogroup" aria-label="Band" className="flex flex-col">

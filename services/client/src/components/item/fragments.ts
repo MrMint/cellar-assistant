@@ -691,10 +691,10 @@ export const RestoreCellarItemMutation = graphql(
 );
 
 /**
- * O-8 / F-119: what "Friends' check-ins" reads — the item's check-ins any
- * scope can show, your friends, and who you are; `friendCheckIns` keeps your
- * friends' own and drops yours and anyone else's (a stranger's entry seen
- * only through a cellar). At most 100 of each are read.
+ * O-8 / F-119: what "Friends' check-ins" reads — the item's check-ins by
+ * your friends (scope FRIENDS, F-86: the board's Friends region), your
+ * friends, and who you are; `friendCheckIns` still keeps only your friends'
+ * own, should the two reads ever disagree. At most 100 of each are read.
  */
 export const ItemFriendsCheckInsQuery = graphql(
   `
@@ -723,7 +723,7 @@ export const ItemFriendsCheckInsQuery = graphql(
         data {
           __typename
           id
-          checkIns(first: 100, scope: ALL) {
+          checkIns(first: 100, scope: FRIENDS) {
             edges {
               node {
                 ...DrinkLogEntry

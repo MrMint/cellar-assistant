@@ -100,7 +100,7 @@ type Outcome =
   | { success: true; tierListId?: string }
   | { success: false; error: string };
 
-/** The two writes Save as list makes (`useTierListActions`). */
+/** The writes Save as list makes (`useTierListActions`). */
 export type PlanListActions = {
   createList: (
     name: string,
@@ -111,33 +111,67 @@ export type PlanListActions = {
     listId: string,
     picks: readonly { id: string; entityType: string; band: number }[],
   ) => Promise<{ success: true } | { success: false; error: string }>;
+  /** Undo (F-121): the list it made goes again. */
+  deleteList: (
+    listId: string,
+  ) => Promise<{ success: true } | { success: false; error: string }>;
 };
 
+/** The list a save made: its id and the name it was given. */
+export type PlanList = { listId: string; name: string };
+
 export type SavePlanResult =
-  | { ok: true; listId: string; name: string }
-  | { ok: false; error: string };
+  | ({ ok: true } & PlanList)
+  | {
+      ok: false;
+      error: string;
+      /**
+       * F-119: the list was made and the stops did not go on it. A retry
+       * passes it back as `made`, so it fills that list rather than making
+       * another empty one.
+       */
+      made?: PlanList;
+    };
 
 /**
  * Save as list: one new private place list, then the stops on it unbanded
  * in pick order. It never writes to a list it did not just create, and with
- * no stops it writes nothing.
+ * no stops it writes nothing. Given `made` (a retry after the stops failed
+ * to go on), it adds to that list and makes no new one.
  */
 export async function savePlanAsList(
   stops: readonly PlaceResult[],
   actions: PlanListActions,
   on: Date = new Date(),
+  made: PlanList | null = null,
 ): Promise<SavePlanResult> {
   const kept = planStops(stops);
   if (kept.length === 0) return { ok: false, error: "Pick a place first." };
-  const name = planListName(on);
-  const created = await actions.createList(name, PLAN_LIST_PRIVACY, "place");
-  if (!created.success) return { ok: false, error: created.error };
-  const listId = created.tierListId;
-  if (!listId) return { ok: false, error: "The list wasn't made." };
+  let list = made;
+  if (list === null) {
+    const name = planListName(on);
+    const created = await actions.createList(name, PLAN_LIST_PRIVACY, "place");
+    if (!created.success) return { ok: false, error: created.error };
+    if (!created.tierListId)
+      return { ok: false, error: "The list wasn't made." };
+    list = { listId: created.tierListId, name };
+  }
   const added = await actions.addItems(
-    listId,
+    list.listId,
     kept.map((stop) => ({ id: stop.id, entityType: "place", band: 0 })),
   );
-  if (!added.success) return { ok: false, error: added.error };
-  return { ok: true, listId, name };
+  if (!added.success) return { ok: false, error: added.error, made: list };
+  return { ok: true, ...list };
+}
+
+/**
+ * Undo a save (F-121): the list it made goes again, and nothing else. Null
+ * when it went; else the refusal, in its own words.
+ */
+export async function undoPlanList(
+  list: PlanList,
+  actions: Pick<PlanListActions, "deleteList">,
+): Promise<string | null> {
+  const undone = await actions.deleteList(list.listId);
+  return undone.success ? null : undone.error;
 }

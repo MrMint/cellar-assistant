@@ -67,10 +67,12 @@ describe("planDirectionsHref", () => {
 
 type Call =
   | { kind: "create"; name: string; privacy: string; listType: string }
-  | { kind: "add"; listId: string; ids: string[]; types: string[] };
+  | { kind: "add"; listId: string; ids: string[]; types: string[] }
+  | { kind: "delete"; listId: string };
 
-function fakeActions(created = "new-list") {
+function fakeActions(created = "new-list", addFailures = 0) {
   const calls: Call[] = [];
+  let failuresLeft = addFailures;
   return {
     calls,
     actions: {
@@ -88,6 +90,14 @@ function fakeActions(created = "new-list") {
           ids: picks.map((p) => p.id),
           types: picks.map((p) => p.entityType),
         });
+        if (failuresLeft > 0) {
+          failuresLeft -= 1;
+          return { success: false as const, error: "Couldn't add" };
+        }
+        return { success: true as const };
+      },
+      deleteList: async (listId: string) => {
+        calls.push({ kind: "delete", listId });
         return { success: true as const };
       },
     },
@@ -148,6 +158,7 @@ describe("savePlanAsList (the write path)", () => {
         calls.push("add");
         return { success: true as const };
       },
+      deleteList: async () => ({ success: true as const }),
     });
     assert.deepEqual(result, { ok: false, error: "No" });
     assert.deepEqual(calls, []);
@@ -162,5 +173,29 @@ describe("savePlanAsList (the write path)", () => {
     assert.equal(add.ids.length, 10);
     assert.equal(new Set(add.ids).size, 10);
     assert.equal(add.ids[0], "a");
+  });
+
+  test("F-119: a failed add says which list it made, and a retry fills that list", async () => {
+    const { calls, actions } = fakeActions("made-once", 1);
+    const on = new Date(2026, 11, 10);
+    const failed = await savePlanAsList([A, B], actions, on);
+    assert.equal(failed.ok, false);
+    const made = failed.ok ? null : (failed.made ?? null);
+    assert.deepEqual(made, { listId: "made-once", name: planListName(on) });
+    const retried = await savePlanAsList([A, B], actions, on, made);
+    assert.deepEqual(retried, {
+      ok: true,
+      listId: "made-once",
+      name: planListName(on),
+    });
+    assert.equal(
+      calls.filter((c) => c.kind === "create").length,
+      1,
+      "the retry makes no second list",
+    );
+    assert.deepEqual(
+      calls.filter((c) => c.kind === "add").map((c) => c.listId),
+      ["made-once", "made-once"],
+    );
   });
 });

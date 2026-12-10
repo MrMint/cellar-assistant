@@ -7,6 +7,7 @@ import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { CellarTile } from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
+import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { useFavorite } from "@/components/cellar/list/useFavorite";
 import { feedback } from "@/lib/feedback";
@@ -113,7 +114,7 @@ export function ContinueSection({
             )}
           >
             <CellarTile
-              className="h-full"
+              className="@container h-full"
               name={
                 <PressLink href={bottle.href} overlay>
                   {bottle.title}
@@ -132,6 +133,7 @@ export function ContinueSection({
                 />
               }
               rating={bottle.rating}
+              verdict={<OpenVerdict rating={bottle.rating} />}
               badge={badge.text}
               heart={<OpenHeart bottle={bottle} />}
             />
@@ -171,6 +173,24 @@ function PageButton({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * The foot's stars and score, as the tile draws them, except that a tile
+ * under the board's 171 (three across the right column at 1280, or the
+ * phone's 150) drops the score so the 44 heart stays inside it (F-62,
+ * W-a-10). The stars carry the rating on their own.
+ */
+function OpenVerdict({ rating }: { rating: number | null }) {
+  if (rating === null) return null;
+  return (
+    <>
+      <Stars value={rating} tone="owner" size="sm" />
+      <span className="t-head tabular @max-[10.5rem]:hidden">
+        {formatKitScore(rating)}
+      </span>
+    </>
   );
 }
 
