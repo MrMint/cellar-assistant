@@ -28,6 +28,14 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// Library picks skip the canvas (happy-dom has none): the photo as given.
+let libraryPhoto = "data:image/jpeg;base64,/9j/AA==";
+const libraryImage = await import("@/lib/camera/library-image");
+mock.module("@/lib/camera/library-image", () => ({
+  ...libraryImage,
+  libraryImageToDataUrl: async () => libraryPhoto,
+}));
+
 window.matchMedia = ((query: string) =>
   ({
     matches: false,
@@ -68,10 +76,26 @@ const place = (id: string, name: string, distanceMeters: number) => ({
 });
 /** Capabilities a test switches off (`menuScan: false`, …). */
 let capsOff: Record<string, boolean> = {};
+/**
+ * The photo router's answers, in the order photos are classified (F-13); a
+ * gate holds that answer until the test releases it.
+ */
+let routes: { kind: string; itemType?: string; gate?: Promise<void> }[] = [];
 /** The scan's creation answers with nothing: the menu is not sent. */
 let scanFails = false;
 const answers: Record<string, (variables: Record<string, unknown>) => unknown> =
   {
+    ClassifyCapturePhoto: async () => {
+      const route = routes.shift();
+      if (route?.gate !== undefined) await route.gate;
+      return {
+        classifyCapturePhoto: {
+          __typename: "CapturePhotoClassification",
+          kind: route?.kind ?? "OTHER",
+          itemType: route?.itemType ?? null,
+        },
+      };
+    },
     AiCapabilities: () => ({
       me: {
         __typename: "Viewer",
@@ -177,7 +201,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
-  const data = answers[operationName]?.(variables) ?? {};
+  const data = (await answers[operationName]?.(variables)) ?? {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -249,6 +273,7 @@ beforeEach(() => {
   pushed.length = 0;
   uploadGate = null;
   capsOff = {};
+  routes = [];
   scanFails = false;
   window.localStorage.clear();
 });
@@ -641,5 +666,105 @@ describe("MenuCapture with a preset place (H5-79, F-24)", () => {
   test("the viewfinder is full-bleed: the scope adds no side padding back", () => {
     assert.match(MENU_SCOPE_CLASS, /-mx-4/);
     assert.doesNotMatch(MENU_SCOPE_CLASS, /\bpx-/);
+  });
+});
+
+describe("the photo router on (F-13: CC-2, CC-3)", () => {
+  const ops = () => sent.map((s) => s.operationName);
+  const pick = async (photo: string) => {
+    libraryPhoto = photo;
+    const input =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(input, "the library input");
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [new File(["x"], "a.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+  };
+  const pinnedSurface = (
+    <CaptureSurface
+      type="WINE"
+      typeExplicit
+      pinned={{ cellarId: "c1", cellarName: "Home Cellar", chooseType: false }}
+    />
+  );
+  beforeEach(() => {
+    capsOff = { photoRouting: true };
+    answers.OnboardingStart = (variables) => ({
+      startItemOnboarding: {
+        __typename: "ItemOnboarding",
+        id: variables.onboardingId,
+        itemType: "WINE",
+        status: "NEEDS_DETAILS",
+        defaults: { name: "Norton Reserva Malbec" },
+        confidence: 0.95,
+        barcode: null,
+        barcodeType: null,
+        frontLabelImageId: "file-menu",
+        backLabelImageId: null,
+        aiModel: null,
+        userId: "me",
+        createdAt: "2026-12-02T00:00:00Z",
+        updatedAt: "2026-12-02T00:00:00Z",
+        cellarId: null,
+        draftFields: null,
+        detectedItemType: "WINE",
+        candidates: { edges: [] },
+      },
+    });
+  });
+  afterEach(() => {
+    delete answers.OnboardingStart;
+  });
+
+  test("CC-2: a photo moved from Menu to a kind keeps the pinned cellar", async () => {
+    routes = [{ kind: "MENU" }];
+    await render(pinnedSurface);
+    await settle();
+    await pick("data:image/jpeg;base64,/9j/QkJC");
+    assert.equal(heading(), "Scan a menu");
+    await click(button("Not a menu?"));
+    await settle();
+    await click(button(/^Wine/));
+    for (let i = 0; i < 4; i += 1) await settle();
+    const save = sent.find((s) => s.operationName === "SaveOnboardingDraft");
+    assert.ok(save, "the read was kept as a draft");
+    assert.equal(
+      (save.variables.input as { cellarId: unknown }).cellarId,
+      "c1",
+      "into the pinned cellar, not dropped",
+    );
+  });
+
+  test("CC-3: a menu answer waits for a label still being routed", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    routes = [{ kind: "LABEL", itemType: "WINE", gate }, { kind: "MENU" }];
+    await render(pinnedSurface);
+    await settle();
+    await settle();
+    await pick("data:image/jpeg;base64,/9j/QUFB");
+    await pick("data:image/jpeg;base64,/9j/QkJC");
+    await settle();
+    assert.notEqual(heading(), "Scan a menu", "the label is still in flight");
+    assert.equal(
+      document.querySelectorAll('[data-slot="capture-strip"]').length > 0,
+      true,
+    );
+    assert.equal(ops().includes("OnboardingStart"), false);
+    await act(async () => release());
+    for (let i = 0; i < 4; i += 1) await settle();
+    assert.ok(ops().includes("OnboardingStart"), "the label was read");
+    assert.ok(
+      ops().includes("SaveOnboardingDraft"),
+      "and kept before the move",
+    );
+    assert.equal(heading(), "Scan a menu", "then the camera moved");
   });
 });

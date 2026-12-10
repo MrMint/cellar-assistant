@@ -226,6 +226,12 @@ type VisitEntry = StripEntry & {
   opensForm?: boolean;
   /** Decisions I: to be read as a label by the next run at the camera. */
   toRead?: boolean;
+  /**
+   * F-11 (CC-3): the router sent this photo to Menu or Recipe. The camera
+   * moves once no other photo is still being routed or waiting to be read,
+   * since the move unmounts this strip and those have nothing saved yet.
+   */
+  moveTo?: "menu" | "recipe";
 };
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
@@ -235,6 +241,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // Capture-Camera `.qbar`: every photo this visit, held here, not in the
   // run, so the strip outlives each run the shutter starts.
   const [entries, setEntries] = useState<readonly VisitEntry[]>([]);
+  // F-11: the run that took a routed label to read; it is busy until the
+  // next run starts (its result is on the strip by then).
+  const [takenBy, setTakenBy] = useState<number | null>(null);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
@@ -268,8 +277,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       void routePhoto(urqlClient, classify, shot.photo).then(
         ({ answer, fileId }) => {
           if (answer.to === "menu" || answer.to === "recipe") {
-            replaceEntry(id, () => null);
-            onMove?.(answer.to, shot.photo, "router");
+            const moveTo = answer.to;
+            replaceEntry(id, (entry) => ({ ...entry, moveTo }));
             return;
           }
           if (answer.to === "label") {
@@ -295,8 +304,26 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         },
       );
     },
-    [urqlClient, classify, replaceEntry, onMove, onRoutedLabel],
+    [urqlClient, classify, replaceEntry, onRoutedLabel],
   );
+  // F-11 (CC-3): the move waits for the photos still in flight on the strip.
+  const pendingMove = entries.find((entry) => entry.moveTo !== undefined);
+  const inFlight =
+    takenBy === run ||
+    entries.some(
+      (entry) =>
+        entry.moveTo === undefined &&
+        (entry.status === "routing" || entry.toRead === true),
+    );
+  const moved = useRef(false);
+  useEffect(() => {
+    if (pendingMove?.moveTo === undefined || inFlight || moved.current) return;
+    const { photo } = pendingMove;
+    if (photo === undefined) return;
+    moved.current = true;
+    replaceEntry(pendingMove.id, () => null);
+    onMove?.(pendingMove.moveTo, photo, "router");
+  }, [pendingMove, inFlight, replaceEntry, onMove]);
   // A photo handed over from Menu or Recipe (`Not a menu?`): read it here.
   const handed = useRef(false);
   useEffect(() => {
@@ -316,8 +343,11 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   }, [props.readNow]);
   const routedNext = entries.find((entry) => entry.toRead === true);
   const takeRouted = useCallback(
-    (id: string) => replaceEntry(id, () => null),
-    [replaceEntry],
+    (id: string) => {
+      setTakenBy(run);
+      replaceEntry(id, () => null);
+    },
+    [replaceEntry, run],
   );
   // F-178: the draft a Retake replaces goes once a shot is sent (each run's
   // shutter, so it is held here). A failed discard is tried at the next shot.
@@ -972,7 +1002,12 @@ const ItemOnboardingRun = ({
     if (routedNext.itemType !== undefined) {
       send({ type: "SET_TYPE", itemType: routedNext.itemType });
     }
-    send({ type: "SET_CELLAR", cellarId: routedNext.cellarId ?? null });
+    // F-10 (CC-2): a routed shot carries the cellar it was shot for (none
+    // is a choice too). A photo handed over from Menu or Recipe carries
+    // none, so it keeps this run's: the default, or the pinned cellar.
+    if (routedNext.routed === true || routedNext.cellarId !== undefined) {
+      send({ type: "SET_CELLAR", cellarId: routedNext.cellarId ?? null });
+    }
     rememberCapturePrefs({ mode: "bottle" });
     // With no file yet (a photo handed over from Menu), the run uploads it.
     send({
