@@ -66,8 +66,12 @@ The lead's tools, each with a `--help`:
 
 - **Start the lead in a worktree cut from `origin/main` for this build, at the repo root's
   `.claude/worktrees/`,** and keep the build's state in `$BUILD`, not in that worktree. A session
-  loads its agent definitions, hooks and skills from its own checkout, once, when it starts. The SessionStart freshness hook warns when a checkout is far behind main. Measured
-  2026-11-22: the primary checkout was 109 commits behind and spawned none of these roles.
+  loads its agent definitions, hooks and skills once, when it starts, from the primary checkout,
+  worktree sessions included. The SessionStart freshness hook fast-forwards the primary to
+  `origin/main` when it is clean and on `main`, and says why when it cannot; a lead whose start
+  message says `.claude/` moved, or that the fast-forward was refused, fixes that and restarts before
+  spawning anything. Measured 2026-11-22: the primary was 109 commits behind and spawned none of
+  these roles; 2026-12-09: 1434 behind, so the 5C lead had no `board-editor`.
 - **Never nest worktrees.** Create every stream's worktree under the repo root's
   `.claude/worktrees/`, never under another worktree's. In 2026-11 cellar held about forty worktrees
   nested inside one build's worktree, which `git worktree list` shows but nothing tears down in
