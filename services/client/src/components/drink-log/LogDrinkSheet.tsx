@@ -282,18 +282,22 @@ export function LogDrinkSheet({
       dismissible={!saving}
       title={isNew ? "Check in" : "Edit check-in"}
       description={subject.itemName}
+      // DSA-90: from `md` the board's 560 dialog (Cellars-desktop
+      // item-checkin), its buttons at the right, Cancel outlined (FR-1).
+      className="md:max-w-[560px]"
       footer={
         // CROSS-LOT form-sheet footer: the quiet way out left, primary right.
-        <div className="flex w-full items-center gap-3">
+        <div className="flex w-full items-center gap-3 md:justify-end">
           <Button
             variant="quiet"
+            className="md:border md:border-edge-2"
             disabled={saving}
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
           <Button
-            className="min-w-0 flex-1"
+            className="min-w-0 flex-1 md:flex-none"
             disabled={saving || whenProblem !== null}
             aria-busy={saving || undefined}
             onClick={() => void save()}
