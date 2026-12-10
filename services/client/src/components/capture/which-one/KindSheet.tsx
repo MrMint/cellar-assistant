@@ -1,7 +1,11 @@
 "use client";
 
 import { BottomSheet } from "@/components/app/BottomSheet";
-import { ICON_STROKE, Lists as Menu, Recipe } from "@/components/app/icons";
+import {
+  ICON_STROKE,
+  MenuKind as Menu,
+  RecipeKind as Recipe,
+} from "@/components/app/icons";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import {
   type ApiItemType,

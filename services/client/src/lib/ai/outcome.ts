@@ -69,6 +69,11 @@ export type AiOutcomeOptions = {
    * must never answer "That photo couldn't be used".
    */
   readonly subject?: "photo" | "search";
+  /**
+   * FR-4: the feature's name for the one paused line, "reading labels" →
+   * "Reading labels is paused". Without it the line is "Paused for now".
+   */
+  readonly paused?: string;
   /** For `retryAt` phrasing; defaults to the app clock (`lib/clock`, H-43). */
   readonly now?: Date;
   /** For `retryAt` phrasing; defaults to the runtime's. */
@@ -137,6 +142,20 @@ export const aiOutcome = (
         kind: "unavailable",
         title: "Not available right now",
         message: `This isn't available here right now.${instead}`,
+        retryAt: null,
+        canRetry: false,
+        tone: "neutral",
+      };
+    case "AI_BILLING":
+      // FR-4 (L31): treated like AI_UNCONFIGURED — nothing to retry until an
+      // operator acts. One quiet line; never billing or money in the words.
+      return {
+        kind: "unavailable",
+        title:
+          options.paused === undefined
+            ? "Paused for now"
+            : `${sentence(options.paused)} is paused`,
+        message: `This is paused for now.${instead}`,
         retryAt: null,
         canRetry: false,
         tone: "neutral",

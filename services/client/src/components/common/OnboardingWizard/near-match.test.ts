@@ -8,7 +8,7 @@ import { isNearMatch } from "./machines";
 const read = { values: { name: "Los Arcos Tequila" } };
 const near = { name: "Los Arcos Reposado", confidence: 0.93 };
 const base = {
-  duplicateCheck: true,
+  duplicateChecked: true,
   candidateCount: 1,
   topCandidate: near,
   defaults: read,
@@ -41,11 +41,54 @@ describe("isNearMatch", () => {
   });
 
   test("without the duplicate check nothing asks (today's flow)", () => {
-    assert.equal(isNearMatch({ ...base, duplicateCheck: false }), false);
+    assert.equal(isNearMatch({ ...base, duplicateChecked: false }), false);
   });
 
   test("no candidate, no ask", () => {
     const { topCandidate: _t, ...none } = base;
     assert.equal(isNearMatch(none), false);
+  });
+
+  test("F-8: the same name at another year asks, check or not", () => {
+    const vintaged = {
+      values: {
+        name: "Norton Reserva Malbec",
+        attributes: { vintage: "2019" },
+      },
+    };
+    const known = {
+      name: "Norton Reserva Malbec",
+      confidence: 0.95,
+      year: "2006",
+    };
+    for (const duplicateChecked of [true, false]) {
+      assert.equal(
+        isNearMatch({
+          ...base,
+          duplicateChecked,
+          topCandidate: known,
+          defaults: vintaged,
+        }),
+        true,
+      );
+    }
+    assert.equal(
+      isNearMatch({
+        ...base,
+        topCandidate: { ...known, year: "2019" },
+        defaults: vintaged,
+      }),
+      false,
+      "same name and year is the exact lane",
+    );
+    assert.equal(
+      isNearMatch({
+        ...base,
+        topCandidate: known,
+        defaults: { values: { name: "Norton Reserva Malbec" } },
+      }),
+      false,
+      "no year read: nothing differs",
+    );
   });
 });
