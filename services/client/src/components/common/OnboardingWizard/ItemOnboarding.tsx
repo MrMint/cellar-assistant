@@ -232,6 +232,14 @@ type VisitEntry = StripEntry & {
    * since the move unmounts this strip and those have nothing saved yet.
    */
   moveTo?: "menu" | "recipe";
+  /**
+   * F-15 (N49): the router could not tell. The photo is read as a label in
+   * the session's kind, so it has a server row: a read naming no kind lists
+   * as UNKNOWN_KIND in To finish (5B's path) until a kind is picked.
+   */
+  routerAsk?: boolean;
+  /** F-15: this `What is it?` has its own draft (`id` is its session). */
+  drafted?: boolean;
 };
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
@@ -244,6 +252,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // F-11: the run that took a routed label to read; it is busy until the
   // next run starts (its result is on the strip by then).
   const [takenBy, setTakenBy] = useState<number | null>(null);
+  // F-15: the run that took a router's can't-tell to read.
+  const [askTakenBy, setAskTakenBy] = useState<number | null>(null);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
@@ -295,10 +305,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             onRoutedLabel?.();
             return;
           }
+          // F-15 (N49): can't tell is read as a label in the session's kind
+          // (no kind given), so it gets a server row like 5B's ask: a read
+          // naming no kind comes back as `What is it?` with its draft.
           replaceEntry(id, ({ itemType: _kind, ...entry }) => ({
             ...entry,
-            status: "what",
-            routed: true,
+            status: "reading",
+            routerAsk: true,
+            toRead: true,
             ...(fileId === undefined ? {} : { fileId }),
           }));
         },
@@ -345,9 +359,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const takeRouted = useCallback(
     (id: string) => {
       setTakenBy(run);
+      setAskTakenBy(
+        entries.find((entry) => entry.id === id)?.routerAsk === true
+          ? run
+          : null,
+      );
       replaceEntry(id, () => null);
     },
-    [replaceEntry, run],
+    [replaceEntry, run, entries],
   );
   // F-178: the draft a Retake replaces goes once a shot is sent (each run's
   // shutter, so it is held here). A failed discard is tried at the next shot.
@@ -571,7 +590,18 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         strip={strip}
         shotCount={entries.length}
         onLeave={leave}
-        onResult={(entry) => setEntries((before) => [...before, entry])}
+        onResult={(entry) =>
+          setEntries((before) => [
+            ...before,
+            // F-15: the router's can't-tell, read with no kind named, keeps
+            // its `Couldn't tell` ask; its Finish answers the saved draft.
+            askTakenBy === run &&
+            entry.status === "what" &&
+            entry.opensForm !== true
+              ? { ...entry, routed: true, drafted: true }
+              : entry,
+          ])
+        }
         onUndoFiled={undoFiled}
         online={online}
         queued={queued}
@@ -718,6 +748,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 const { photo } = asking;
                 replaceEntry(asking.id, () => null);
                 setAsking(null);
+                // F-15: not a bottle after all; its draft leaves To finish.
+                if (asking.drafted === true) {
+                  void discardDraft({ onboardingId: asking.id });
+                }
                 if (photo !== undefined) onMove?.(mode, photo, "person");
               },
             }
@@ -727,7 +761,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           setAsking(null);
           // The router's ask has no draft yet: the photo is read here now,
           // as the kind picked, from the file the router already has.
-          if (asking.routed === true) {
+          if (asking.routed === true && asking.drafted !== true) {
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "reading",

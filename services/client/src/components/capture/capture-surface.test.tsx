@@ -767,4 +767,40 @@ describe("the photo router on (F-13: CC-2, CC-3)", () => {
     );
     assert.equal(heading(), "Scan a menu", "then the camera moved");
   });
+
+  test("F-15 (N49): a can't-tell photo is read and kept as a draft for To finish", async () => {
+    routes = [{ kind: "OTHER" }];
+    const start = answers.OnboardingStart;
+    answers.OnboardingStart = (variables) => {
+      const answer = start?.(variables) as {
+        startItemOnboarding: Record<string, unknown>;
+      };
+      return {
+        startItemOnboarding: {
+          ...answer.startItemOnboarding,
+          detectedItemType: null,
+        },
+      };
+    };
+    await render(pinnedSurface);
+    await settle();
+    await pick("data:image/jpeg;base64,/9j/QkJC");
+    for (let i = 0; i < 4; i += 1) await settle();
+    const read = sent.find((s) => s.operationName === "OnboardingStart");
+    assert.ok(read, "the photo was read as a label");
+    assert.equal(
+      (read.variables.input as { itemType: unknown }).itemType,
+      "WINE",
+      "in the session's kind",
+    );
+    const save = sent.find((s) => s.operationName === "SaveOnboardingDraft");
+    assert.ok(save, "a server row, so To finish lists it");
+    assert.equal(
+      save.variables.input && read.variables.onboardingId,
+      (save.variables.input as { onboardingId: unknown }).onboardingId,
+    );
+    const text = document.body.textContent ?? "";
+    assert.match(text, /What is it\?/);
+    assert.match(text, /Couldn’t tell/);
+  });
 });
