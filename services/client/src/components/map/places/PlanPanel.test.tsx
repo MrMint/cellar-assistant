@@ -1,0 +1,57 @@
+/**
+ * F-121 (W-b-19): "Saved as …" comes with Undo, and the panel then opens the
+ * list it made.
+ */
+import { describe, expect, it } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { undoPlanList } from "./plan";
+import { PlanSaveButton } from "./PlanPanel";
+
+describe("Save as list, once saved (F-121)", () => {
+  it("offers Save as list before saving", () => {
+    const html = renderToStaticMarkup(
+      <PlanSaveButton
+        saved={null}
+        saving={false}
+        disabled={false}
+        onSave={() => {}}
+      />,
+    );
+    expect(html).toContain("Save as list");
+    expect(html).not.toContain("/tier-lists/");
+  });
+
+  it("then opens the list it made", () => {
+    const html = renderToStaticMarkup(
+      <PlanSaveButton
+        saved={{ listId: "l1", name: "Night out · Dec 10" }}
+        saving={false}
+        disabled={false}
+        onSave={() => {}}
+      />,
+    );
+    expect(html).toContain('href="/tier-lists/l1"');
+    expect(html).toContain("Open the list");
+    expect(html).toContain("Open “Night out · Dec 10”");
+  });
+
+  it("Undo removes the list it made, and only that list", async () => {
+    const removed: string[] = [];
+    const error = await undoPlanList(
+      { listId: "l1", name: "Night out" },
+      {
+        deleteList: async (listId) => {
+          removed.push(listId);
+          return { success: true };
+        },
+      },
+    );
+    expect(error).toBeNull();
+    expect(removed).toEqual(["l1"]);
+    const refused = await undoPlanList(
+      { listId: "l1", name: "Night out" },
+      { deleteList: async () => ({ success: false, error: "Not yours" }) },
+    );
+    expect(refused).toBe("Not yours");
+  });
+});
