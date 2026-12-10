@@ -57,7 +57,7 @@ export function CountStrip({
 }
 
 const segmentClass =
-  "flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-segment outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2";
+  "flex h-11 flex-1 flex-col items-center justify-center rounded-segment px-1.5 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2";
 /** A selected segment: `sel` and an inset 1 px ink ring (3:1, distinct). */
 const segmentOn = "bg-sel text-ink ring-1 ring-ink ring-inset";
 
@@ -112,7 +112,9 @@ export function CountFilters<K extends string>({
         )}
         <span className="t-head tabular text-ink">{cell.count}</span>
       </span>
-      <span className="t-micro">{cell.label}</span>
+      <span className="t-micro min-w-8 whitespace-nowrap text-center">
+        {cell.label}
+      </span>
     </>
   );
   return (
@@ -139,7 +141,9 @@ export function CountFilters<K extends string>({
         </button>
       )}
       {shown.length > 0 && (
-        <div className="flex h-[46px] min-w-0 flex-1 rounded-md border border-edge-2">
+        // F-136: the segments keep their own width (label + 44 target);
+        // more cells than the row holds scroll, never squash.
+        <div className="flex h-[46px] min-w-0 flex-1 overflow-x-auto rounded-md border border-edge-2 [scrollbar-width:none]">
           {all !== undefined && (
             <button
               type="button"
