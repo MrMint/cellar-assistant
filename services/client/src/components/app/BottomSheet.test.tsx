@@ -70,6 +70,27 @@ describe("BottomSheet opening focus (F-254)", () => {
     assert.equal(document.activeElement?.id, "kind");
   });
 
+  test("closing hands focus back to the opener while vaul still holds the sheet", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const sheetWith = (open: boolean) => (
+      <BottomSheet open={open} onOpenChange={() => {}} title="New list">
+        <button type="button">Beer</button>
+      </BottomSheet>
+    );
+    await act(async () => {
+      root.render(sheetWith(true));
+      await wait(20);
+    });
+    assert.notEqual(document.activeElement, opener);
+    await act(async () => {
+      root.render(sheetWith(false));
+      await wait(20);
+    });
+    assert.equal(document.activeElement, opener);
+  });
+
   test("a text field first: the sheet itself takes focus, not the field", async () => {
     await act(async () => {
       root.render(

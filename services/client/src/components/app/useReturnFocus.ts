@@ -112,12 +112,17 @@ listen();
 
 export function useReturnFocus(open: boolean): (event: Event) => void {
   const opener = useRef<Opener | null>(null);
+  // Set once focus has been handed back for this open: a second call (the
+  // sheet hands it back as it closes, then its focus scope unmounts) keeps
+  // Radix's own restore from moving it again.
+  const returned = useRef(false);
 
   useLayoutEffect(() => {
     listen();
     if (!open) return;
     const entry = { opener: currentOpener() };
     opener.current = entry.opener;
+    returned.current = false;
     openModals.push(entry);
     return () => {
       const index = openModals.indexOf(entry);
@@ -126,9 +131,14 @@ export function useReturnFocus(open: boolean): (event: Event) => void {
   }, [open]);
 
   return useCallback((event: Event) => {
+    if (returned.current) {
+      event.preventDefault();
+      return;
+    }
     const element = returnTarget(opener.current);
     opener.current = null;
     if (element === null) return;
+    returned.current = true;
     event.preventDefault();
     element.focus({ preventScroll: true });
   }, []);

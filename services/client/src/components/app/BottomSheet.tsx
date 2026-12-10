@@ -447,12 +447,29 @@ export function BottomSheet({
     return () => window.clearTimeout(timer);
   }, [open, snap, settleAfterMs]);
 
+  // F-254: focus is inside the sheet now, and vaul keeps a closed sheet
+  // mounted through its exit, so its focus scope's restore comes late (or,
+  // where nothing animates, never). Hand focus back as it closes, when it is
+  // still in the sheet or the close dropped it on <body>; focus the person
+  // moved elsewhere stays there.
+  const wasOpenForFocus = useRef(open);
+  useEffect(() => {
+    const closing = wasOpenForFocus.current && !open;
+    wasOpenForFocus.current = open;
+    if (!closing) return;
+    const active = document.activeElement;
+    const dropped = active === null || active === document.body;
+    if (!dropped && !contentRef.current?.contains(active)) return;
+    returnFocus(new Event("close", { cancelable: true }));
+  }, [open, returnFocus]);
+
   // `onClosed` once the close transition is over, **however** the sheet was
   // closed. vaul's own `onAnimationEnd` fires only for a close vaul started
   // (drag, backdrop, Escape): a controlled `open={false}` from the parent —
   // a row that closes the sheet and then wants a dialog — never reached it,
   // so the dialog never opened. Watching `open` covers both, once; reopening
   // before the timer cancels it.
+
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
   const wasOpen = useRef(open);
