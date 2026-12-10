@@ -568,6 +568,22 @@ const EntryRow = memo(function EntryRow({
                       }
                       selection?.onClick();
                     }}
+                    onKeyDown={(event) => {
+                      // F-224: Space on a focused row is the list's (open
+                      // its pane), not the link's page scroll. Enter stays
+                      // the link's: it opens the page (FR-2).
+                      if (
+                        selection === null ||
+                        event.key !== " " ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.altKey ||
+                        event.shiftKey
+                      )
+                        return;
+                      event.preventDefault();
+                      selection.onClick();
+                    }}
                   >
                     {item.name}
                   </Link>
@@ -1978,6 +1994,9 @@ export function TierListView({
     return (
       <DeskContext.Provider value={desktop ?? null}>
         <div data-slot="tier-board" className="flex flex-col gap-4">
+          {/* The desktop's toolbar stays over a Nearest or By city order,
+              so its sort, Filter and Near me can take it back to rank. */}
+          {onDesk && desktop?.head}
           {groups.map(([title, rows]) => {
             const indexOffset = offset;
             offset += rows.length;

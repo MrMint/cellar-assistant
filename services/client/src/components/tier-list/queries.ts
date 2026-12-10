@@ -600,6 +600,43 @@ export const TierListItemPickerQuery = graphql(
 );
 
 /**
+ * F-221: "Pick a place instead" (location off). Places by phrase with their
+ * point, so the one picked stands in for where you are: Nearest and Near me
+ * measure from it.
+ */
+export const TierListWherePickQuery = graphql(
+  `
+    query TierListWherePick($query: String!, $first: Int!) {
+      placeSearch(query: $query, first: $first) {
+        __typename
+        ... on PlaceSearchConnection {
+          edges {
+            cursor
+            node {
+              id
+              name
+              place {
+                id
+                name
+                displayName
+                locality
+                countryCode
+                location {
+                  lat
+                  lng
+                }
+              }
+            }
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * Places by phrase, with no `bounds`: a tier list is not a viewport, and
  * `placeSearch` without bounds searches globally. `filterCategories` is the
  * picker's "Cafés only" (F-180), null for every kind.
