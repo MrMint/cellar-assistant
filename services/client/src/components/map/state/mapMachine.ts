@@ -579,24 +579,8 @@ export const mapMachine = createMachine(
         states: {
           // Data loading sub-state
           data: {
-            initial: "start",
+            initial: "idle",
             states: {
-              // F-179: a search the URL carried (`/map?search=…`, a reload)
-              // reached context before the map loaded; nothing else would
-              // send it, since bounds changes skip a fetch while a global
-              // search is on. Run it as the map becomes ready.
-              start: {
-                always: [
-                  {
-                    target: "loading",
-                    guard: ({ context }) =>
-                      context.bounds !== undefined &&
-                      context.isSemanticSearch &&
-                      context.searchQuery.trim().length > 0,
-                  },
-                  { target: "idle" },
-                ],
-              },
               idle: {
                 on: {
                   REFRESH_PLACES: [
@@ -622,9 +606,17 @@ export const mapMachine = createMachine(
                             ? event.bounds
                             : context.bounds;
                         if (boundsToCheck === undefined) return false;
-                        // Skip refetch when global semantic search is active
+                        // Skip refetch when global semantic search is active,
+                        // unless that search was never answered (F-179): a
+                        // term the URL carried reached context before the
+                        // map loaded, and the map's first bounds are what
+                        // let it run.
                         if (context.isSemanticSearch && context.globalSearch)
-                          return false;
+                          return (
+                            context.searchQuery.trim().length > 0 &&
+                            (context.semanticResultsQuery ?? "").trim() !==
+                              context.searchQuery.trim()
+                          );
                         return true;
                       },
                       actions: ["setBounds", "clearError"],

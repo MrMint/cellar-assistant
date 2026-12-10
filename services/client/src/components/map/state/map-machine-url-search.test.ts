@@ -12,7 +12,12 @@ const start = (calls: FetchInput[]) =>
       actors: {
         fetchPlaces: fromPromise(async ({ input }) => {
           calls.push(input as FetchInput);
-          return { places: [], semanticResults: [] } as never;
+          const { searchQuery } = input as FetchInput;
+          return {
+            places: [],
+            semanticResults: [],
+            searchedQuery: searchQuery,
+          } as never;
         }),
       },
     }),
@@ -28,13 +33,27 @@ describe("a map search from the URL (F-179)", () => {
     // changes skip a fetch while a global search is on: no request at all.
     const calls: FetchInput[] = [];
     const actor = start(calls);
+    // The renderer's order: the URL's term on mount, INITIALIZE on the
+    // map's load, and its bounds a debounce later.
     actor.send({ type: "PERFORM_SEMANTIC_SEARCH", query: "ramen" });
-    actor.send({ type: "SET_BOUNDS", bounds });
     actor.send({ type: "INITIALIZE" });
+    actor.send({ type: "SET_BOUNDS", bounds });
     assert.ok(actor.getSnapshot().matches({ idle: { data: "loading" } }));
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.searchQuery, "ramen");
     assert.equal(calls[0]?.isSemanticSearch, true);
+    actor.stop();
+  });
+
+  test("once answered, moving the map does not search again", async () => {
+    const calls: FetchInput[] = [];
+    const actor = start(calls);
+    actor.send({ type: "PERFORM_SEMANTIC_SEARCH", query: "ramen" });
+    actor.send({ type: "INITIALIZE" });
+    actor.send({ type: "SET_BOUNDS", bounds });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    actor.send({ type: "SET_BOUNDS", bounds: { ...bounds, north: 2 } });
+    assert.equal(calls.length, 1);
     actor.stop();
   });
 
