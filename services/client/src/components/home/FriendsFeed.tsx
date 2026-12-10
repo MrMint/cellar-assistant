@@ -818,7 +818,7 @@ function ActivityPane({
         <>
           <div className="flex flex-col gap-1">
             <p className="t-cap m-0 text-ink-2">{head?.eyebrow}</p>
-            <h2 className="t-title m-0 text-ink">{head?.title}</h2>
+            <h2 className="t-screen m-0 text-ink">{head?.title}</h2>
             {head !== null && head.places !== "" && (
               <p className="t-cap m-0 text-ink-2">{head.places}</p>
             )}
@@ -834,7 +834,7 @@ function ActivityPane({
       ) : (
         <div className="flex flex-col gap-1">
           <p className="t-cap m-0 text-ink-2">{row.eyebrow}</p>
-          <h2 className="t-title m-0 text-ink">{row.title}</h2>
+          <h2 className="t-screen m-0 text-ink">{row.title}</h2>
           <p className="t-cap m-0 flex min-w-0 items-center gap-1.5 text-ink-2">
             <Meta
               row={row}
