@@ -86,10 +86,26 @@ export function streamOf(head: string, integration: string): string {
   return head.startsWith(prefix) ? head.slice(prefix.length) : head;
 }
 
+/** Removes HTML comments until none is left, then any stray `<!--` or `-->`, so nested or
+ *  unclosed markers can't survive (an unclosed `<!--` drops the rest of the text). */
+export function stripComments(text: string): string {
+  let out = text;
+  for (;;) {
+    // Each pass only shrinks the text, and runs again because a removal can join a new marker
+    // (`<-->!--` becomes `<!--`).
+    let next = out.replace(/<!--[\s\S]*?-->/g, "");
+    const open = next.indexOf("<!--");
+    if (open !== -1) next = next.slice(0, open);
+    next = next.replaceAll("-->", "");
+    if (next === out) return out;
+    out = next;
+  }
+}
+
 /** The PR body's first paragraph of prose: skips comments, headings and blank lines, joins the
  *  paragraph's lines and caps it at PARAGRAPH_MAX characters. */
 export function firstParagraph(body: string): string {
-  const text = body.replace(/<!--[\s\S]*?-->/g, "").replace(/\r/g, "");
+  const text = stripComments(body).replace(/\r/g, "");
   const para: string[] = [];
   for (const line of text.split("\n")) {
     const t = line.trim();

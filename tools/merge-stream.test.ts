@@ -15,6 +15,7 @@ import {
   refusals,
   resumeLine,
   streamOf,
+  stripComments,
 } from "./merge-stream.ts";
 
 const pr = (over: Partial<PrView> = {}): PrView => ({
@@ -71,6 +72,22 @@ describe("firstParagraph", () => {
     );
     assert.equal(firstParagraph("<!-- x -->\nOne.\n\nTwo."), "One.");
     assert.equal(firstParagraph(""), "");
+  });
+  it("leaves no comment marker from nested, overlapping or unclosed comments", () => {
+    for (const input of [
+      "<!<!--- x -->-- y -->",
+      "<!-- unclosed",
+      "a <!-- b <!-- c --> d --> e",
+      "<-->!-- z",
+      "x --> y",
+    ]) {
+      const out = stripComments(input);
+      assert.ok(!out.includes("<!--"), `${input} → ${out}`);
+      assert.ok(!out.includes("-->"), `${input} → ${out}`);
+    }
+    assert.equal(stripComments("keep <!-- unclosed"), "keep ");
+    assert.equal(firstParagraph("<!-- unclosed\n\nhidden"), "");
+    assert.equal(firstParagraph("Shown.<!-- note -->"), "Shown.");
   });
   it("caps a long paragraph", () => {
     const long = firstParagraph("word ".repeat(400));
