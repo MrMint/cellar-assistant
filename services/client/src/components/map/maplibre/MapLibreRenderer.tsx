@@ -576,7 +576,10 @@ export function MapLibreRenderer({
   useEffect(() => {
     const map = mapRef.current?.getMap();
     if (!map || !mapReady) return;
-    const padding = mapPaddingFor(isDesktop, isPlacing ? sheetPx : 0);
+    const padding = mapPaddingFor(
+      isDesktop,
+      isPlacing && !isDesktop ? sheetPx : 0,
+    );
     const now = map.getPadding();
     if (
       now.top === padding.top &&
@@ -1003,7 +1006,8 @@ export function MapLibreRenderer({
         )}
 
         {/* FS-1: Add a place — the pin over the live map, the sheet beside */}
-        {isPlacing && (
+        {/* From md the dialog has its own strip and pin (DSB-40). */}
+        {isPlacing && !isDesktop && (
           <CenterPinOverlay padding={mapPaddingFor(isDesktop, sheetPx)} />
         )}
         {isPlacing && pinAt !== null && (

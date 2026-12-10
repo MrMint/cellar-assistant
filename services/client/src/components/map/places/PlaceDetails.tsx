@@ -56,6 +56,7 @@ import { PlaceCardQuery } from "../queries";
 import { GoogleAttribution } from "./GoogleAttribution";
 import { reportedFirst, useOwnListEntries } from "./own-list-entries";
 import { PlaceAppBar, placeOverflowLabel } from "./PlaceAppBar";
+import { PLACE_HEAD_ID, PlaceDesktopHeader } from "./PlaceDesktopHeader";
 import {
   PlaceDetailsShell,
   type PlaceHero as PlaceHeroData,
@@ -355,8 +356,9 @@ export function PlaceDetails({
         mapHref={`/map?placeId=${encodeURIComponent(placeData.id)}`}
         rank={rank === null ? null : { rank: rank.rank, band: rank.band }}
         className={cn(
+          // Map-desktop `page`: the hero is a 184 map strip across the column.
           desktop &&
-            "mx-0 [&>div:first-child]:h-[360px] [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]]:hidden [&>div:last-child]:px-0",
+            "mx-0 [&>div:first-child]:h-46 [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]]:hidden [&>div:last-child]:px-0",
         )}
       />
     </div>
@@ -521,36 +523,43 @@ export function PlaceDetails({
     );
   }
 
+  // Map-desktop `page` (DSB-31): one 720 column under the desktop header —
+  // the map strip, the name, the summary, Your rank beside the address, the
+  // action tiles, On your lists, then the menu (`page-more`).
   return (
-    <Page wide>
-      {/* Desktop 01 (5C): the page's own bar — Map crumbs, ⋯. */}
-      <AppBar
-        parent="/map"
-        breadcrumbs={[
-          { label: "Map", href: "/map" },
-          { label: placeData.name },
-        ]}
+    <Page>
+      <PlaceDesktopHeader
+        name={placeData.name}
+        backHref="/map"
+        backLabel="Map"
         overflow={overflow}
         overflowLabel={placeOverflowLabel(placeData.name)}
       />
-      <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-6">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div
+        data-slot="place-column"
+        className="mx-auto flex w-full max-w-180 flex-col gap-6"
+      >
+        <div
+          id={PLACE_HEAD_ID}
+          data-slot="place-head"
+          className="flex flex-col"
+        >
           {heroBlock}
           {intro}
-          {menuSection}
-          {info}
         </div>
-        <aside className="flex flex-col gap-4">
-          {reviewCard}
+        {reviewCard}
+        <div className="grid grid-cols-2 items-stretch gap-4 [&>*]:m-0">
           {rankBlock}
           {where}
-          {actionsRow}
-          {suggestions}
-          <PlaceListsCard entries={tierListEntries} />
-          {addedByYou}
-        </aside>
+        </div>
+        {actionsRow}
+        {suggestions}
+        <PlaceListsCard entries={tierListEntries} />
+        {menuSection}
+        {info}
+        {addedByYou}
+        {footer}
       </div>
-      {footer}
       {overlays}
     </Page>
   );
