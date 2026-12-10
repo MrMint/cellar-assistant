@@ -10,6 +10,8 @@
 //   * a project agent (`.claude/agents/<type>.md`) whose frontmatter sets no `effort` or no
 //     `maxTurns`: it is unroled in the same way, whatever its name.
 //   * `model: opus` on a role in NO_OPUS: search and mechanical work, where Opus buys nothing.
+//   * `model: fable` on any role, even with one-off: the owner retired Fable (2026-12); the design
+//     roles that used it run on Opus at high effort.
 // Allowed through: a description starting with ONE_OFF ("one-off:"), for a single short task no
 // role fits, and every built-in type not named above (Explore, Plan, claude-code-guide…). The
 // refusal lists the roles from the agent files themselves, so it cannot drift from them: a new role
@@ -78,6 +80,9 @@ export function refusal(toolName, input, agents) {
     const type = typeof input.subagent_type === "string" && input.subagent_type.trim() !== "" ? input.subagent_type.trim() : null;
     const model = typeof input.model === "string" ? input.model.toLowerCase() : "";
 
+    if (model.includes("fable")) {
+        return "No agent runs on Fable here: the owner moved every Fable role to Opus. Pass `model: opus` (or drop `model`) and set the depth with `effort`.";
+    }
     if (type !== null && NO_OPUS.has(type) && model.includes("opus")) {
         return `\`${type}\` is a search or mechanical role, and Opus buys nothing there. Drop \`model\` to use its own, or pass sonnet or haiku.`;
     }
