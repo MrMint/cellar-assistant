@@ -218,15 +218,11 @@ describe("AddDialog", () => {
     );
     assert.ok(box, "no dialog content");
     const resize = async (height: number) => {
-      box.getBoundingClientRect = () =>
-        ({
-          height,
-          width: 560,
-          top: 0,
-          left: 0,
-          right: 560,
-          bottom: height,
-        }) as DOMRect;
+      // F-178: the hold reads the layout box (`offsetHeight`), never the rect.
+      Object.defineProperty(box, "offsetHeight", {
+        configurable: true,
+        get: () => height,
+      });
       await act(async () => {
         for (const o of observers) {
           if (o.targets.includes(box))
@@ -382,6 +378,26 @@ describe("AddDialog", () => {
       // Pushed over the dialog's own entry, the push was turned into a
       // replace and the dialog's Back then popped it (W-a-1).
       assert.deepEqual(overlayAtPush, [false]);
+    });
+  }
+
+  for (const [words, mode] of [
+    ["Type it", "type"],
+    ["Import a spreadsheet", "import"],
+  ] as const) {
+    test(`F-205: "${words}" opens imports' dialog over this page, not the route`, async () => {
+      const asked: unknown[] = [];
+      await act(async () => {
+        root.render(<Held onImport={(start) => asked.push(start)} />);
+      });
+      await settle();
+      await act(async () => {
+        button(words)?.click();
+      });
+      await settle();
+      assert.deepEqual(pushed, [], "no /add/import push");
+      assert.deepEqual(asked, [{ mode, cellar: "home" }]);
+      assert.equal(onOverlayEntry(), false, "Add's entry came off first");
     });
   }
 

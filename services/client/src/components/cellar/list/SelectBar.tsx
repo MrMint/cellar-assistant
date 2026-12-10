@@ -43,9 +43,8 @@ import { formatCount } from "./model";
 /**
  * The shelf's bulk bar (Cellars-desktop `select`, DSA-81): it takes the
  * filter bar's place while selecting. "N selected", Move to… (your other
- * cellars with their counts, then New cellar…), Add to a list… (F-71),
- * Finish; Select all and
- * Clear at the end. Move and Finish are client loops over the selection
+ * cellars with their counts, then New cellar…), Finish, Add to a list…
+ * (F-71; board order, F-212); Select all and Clear at the end. Move and Finish are client loops over the selection
  * (L30), at most {@link MAX_BULK} bottles, and each answers with a toast
  * whose Undo puts back what changed.
  */
@@ -242,7 +241,7 @@ export function SelectBar({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-70">
           <DropdownMenuLabel className="t-cap text-ink-2">
-            Move {formatCount(count)} to
+            Move {formatCount(bottleIdsOf(picked).length)} to
           </DropdownMenuLabel>
           {targets.map((target) => (
             <DropdownMenuItem
@@ -267,6 +266,16 @@ export function SelectBar({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {/* F-212 (V2-fid-19): Move to, Finish, Add to a list, as the board. */}
+      <Button
+        variant="outline"
+        disabled={none}
+        onClick={() => void finish()}
+        data-slot="cellar-select-finish"
+      >
+        <Success aria-hidden />
+        Finish
+      </Button>
       <DropdownMenu open={listsOpen} onOpenChange={setListsOpen}>
         <DropdownMenuTrigger asChild disabled={none}>
           <Button variant="outline" data-slot="cellar-select-list">
@@ -306,15 +315,6 @@ export function SelectBar({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button
-        variant="outline"
-        disabled={none}
-        onClick={() => void finish()}
-        data-slot="cellar-select-finish"
-      >
-        <Success aria-hidden />
-        Finish
-      </Button>
       <span className="flex-1" />
       <Button
         variant="outline"
@@ -365,6 +365,14 @@ export type BulkTile = {
   type?: ApiItemType;
   rating?: number | null;
 };
+
+/**
+ * Every bottle the tiles stand for, a ×N tile's N (F-69): what Move and
+ * Finish write, and what the Move head counts (F-210).
+ */
+export function bottleIdsOf(tiles: readonly BulkTile[]): string[] {
+  return tiles.flatMap((tile) => tile.bottleIds ?? [tile.key]);
+}
 
 /**
  * F-71: what Add to a list sends for a selection. A list ranks one kind, so
@@ -450,7 +458,7 @@ export async function moveBottles(
     targets: readonly MoveTarget[];
   },
 ): Promise<BulkResult> {
-  const ids = bottles.flatMap((b) => b.bottleIds ?? [b.key]);
+  const ids = bottleIdsOf(bottles);
   const refusal = guard(canEdit, ids);
   if (refusal !== null) return refusal;
   if (to === cellarId) return refused("They are already here");
@@ -489,7 +497,7 @@ export async function finishBottles(
   }: { cellarId: string; canEdit: boolean; bottles: readonly BulkTile[] },
 ): Promise<BulkResult> {
   // F-69: every bottle a ×N tile stands for, as Move moves them all.
-  const ids = bottles.flatMap((b) => b.bottleIds ?? [b.key]);
+  const ids = bottleIdsOf(bottles);
   const refusal = guard(canEdit, ids);
   if (refusal !== null) return refusal;
   // F-67: a sealed bottle is stamped opened as it is finished (the server

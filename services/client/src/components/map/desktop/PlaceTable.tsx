@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, ICON_STROKE } from "@/components/app/icons";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { bandName, RankChip } from "@/components/app/parts/Rank";
+import { Timestamp } from "@/components/common/Timestamp";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,13 @@ import type { PlaceRank } from "../core/place-ranks";
 import type { PlaceResult, UserLocation } from "../types";
 
 /** The table's sortable columns (Map-desktop `table`). */
-export type TableColumn = "rank" | "name" | "kind" | "band" | "distance";
+export type TableColumn =
+  | "rank"
+  | "name"
+  | "kind"
+  | "band"
+  | "distance"
+  | "added";
 export type TableSort = { column: TableColumn; direction: "asc" | "desc" };
 
 const COLUMNS: readonly { column: TableColumn; label: string; end?: true }[] = [
@@ -26,7 +33,17 @@ const COLUMNS: readonly { column: TableColumn; label: string; end?: true }[] = [
   { column: "kind", label: "Kind" },
   { column: "band", label: "Band" },
   { column: "distance", label: "Distance", end: true },
+  { column: "added", label: "Added" },
 ];
+
+/** A row's rank, with when the place joined its list (F-190), if known. */
+export type TableRank = PlaceRank & { readonly addedAt?: string | null };
+
+/** `addedAt` as a time, or null when the place is on no list. */
+const addedTime = (rank: TableRank | null | undefined): number | null => {
+  const at = rank?.addedAt ? Date.parse(rank.addedAt) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+};
 
 /**
  * The table's rows in a column's order. A place without the column's value
@@ -37,7 +54,7 @@ export function sortTable(
   places: readonly PlaceResult[],
   sort: TableSort,
   origin: UserLocation | null,
-  ranks: ReadonlyMap<string, PlaceRank>,
+  ranks: ReadonlyMap<string, TableRank>,
 ): PlaceResult[] {
   const value = (place: PlaceResult): number | string | null => {
     switch (sort.column) {
@@ -50,6 +67,8 @@ export function sortTable(
       }
       case "distance":
         return distanceTo(place, origin);
+      case "added":
+        return addedTime(ranks.get(place.id));
       case "kind":
         return categoryWords(place.primary_category).toLowerCase();
       case "name":
@@ -73,10 +92,11 @@ export function sortTable(
 
 /**
  * DSB-23, Map-desktop `table` (Advanced 1, L28): the panel's rows as a
- * sortable table: #, Name, Kind, Band, Distance. A column head sorts by it
- * (again: the other way), and says so with `aria-sort`. A row opens the
- * pane like a list row (its name is the button), and hovering it lights
- * its pin. The board's Added column waits for an added date (H5C-mapa-1).
+ * sortable table: #, Name, Kind, Band, Distance, Added. A column head sorts
+ * by it (again: the other way), and says so with `aria-sort`; Added sorts
+ * newest first. A row opens the pane like a list row (its name is the
+ * button), and hovering it lights its pin. Added (F-190) is when the place
+ * joined its list (`MapPlaceRank.addedAt`), blank when it is on none.
  */
 export function PlaceTable({
   places,
@@ -95,7 +115,7 @@ export function PlaceTable({
 }: {
   places: readonly PlaceResult[];
   origin: UserLocation | null;
-  ranks: ReadonlyMap<string, PlaceRank>;
+  ranks: ReadonlyMap<string, TableRank>;
   /** The keyboard's selection (J, K). */
   selectedId: string | null;
   /** The place the pane is open on. */
@@ -119,7 +139,7 @@ export function PlaceTable({
     setSort((now) =>
       now.column === column
         ? { column, direction: now.direction === "asc" ? "desc" : "asc" }
-        : { column, direction: "asc" },
+        : { column, direction: column === "added" ? "desc" : "asc" },
     );
   };
 
@@ -241,6 +261,11 @@ export function PlaceTable({
               </td>
               <td className="t-cap tabular px-2 py-2 text-right text-ink-2">
                 {meters === null ? "" : distanceWords(meters, units)}
+              </td>
+              <td className="t-cap tabular px-2 py-2 text-ink-2">
+                {rank?.addedAt && addedTime(rank) !== null ? (
+                  <Timestamp iso={rank.addedAt} precision="date" />
+                ) : null}
               </td>
             </tr>
           );

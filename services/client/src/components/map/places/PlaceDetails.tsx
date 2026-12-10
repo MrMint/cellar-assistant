@@ -142,6 +142,19 @@ function useDistanceMeters(lat: number, lng: number): number | null {
   }, [cookie, lat, lng]);
 }
 
+/**
+ * F-191 (FR-8): the place's name and kinds under the map pane's slim head,
+ * with no image (the board draws none there).
+ */
+export function PlacePaneTitle({ name, meta }: { name: string; meta: string }) {
+  return (
+    <div data-slot="place-pane-title" className="flex flex-col gap-1 pt-2">
+      <h2 className="t-title m-0 text-ink">{name}</h2>
+      {meta !== "" && <p className="t-cap m-0 text-ink-2">{meta}</p>}
+    </div>
+  );
+}
+
 interface PlaceDetailsProps {
   placeId: string;
   /**
@@ -342,7 +355,11 @@ export function PlaceDetails({
 
   // ── Sections ───────────────────────────────────────────────────────
 
-  const heroBlock = (
+  // F-191 (FR-8): the map's pane has its own slim head; the place follows
+  // with no photo, map strip or discs. The page keeps its hero.
+  const heroBlock = pane ? (
+    <PlacePaneTitle name={placeData.name} meta={meta} />
+  ) : (
     <div
       className={cn("relative", !pane && !desktop && "-mt-4")}
       data-slot="place-hero-block"

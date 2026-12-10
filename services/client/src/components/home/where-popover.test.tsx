@@ -43,7 +43,7 @@ const { act, useState } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
 const { fetchExchange } = await import("@urql/core");
-const { WherePopover } = await import(
+const { WherePopover, whereOptions } = await import(
   "@/app/(authenticated)/(home)/WherePopover"
 );
 
@@ -199,6 +199,74 @@ describe("WherePopover", () => {
     const classes = (block?.className ?? "").split(" ");
     assert.ok(classes.includes("[&>button]:border"), block?.className);
     assert.ok(classes.includes("[&>button]:border-edge-2"), block?.className);
+  });
+
+  test("where you are leads, then the places near you, then the other cellars (F-199)", () => {
+    const cellar = (id: string, home = false) => ({
+      id,
+      name: id,
+      itemCount: 1,
+      noun: "bottles" as const,
+      with: [],
+      home,
+    });
+    const place = (id: string) => ({ id, name: id }) as never;
+    const cellars = [
+      cellar("Attic"),
+      cellar("Basement"),
+      cellar("Home", true),
+      cellar("Office"),
+    ];
+    const places = [place("p1"), place("p2"), place("p3")];
+    const ids = (selected: string | null) =>
+      whereOptions({ cellars, places, selected }).map((o) =>
+        o.kind === "cellar" ? o.cellar.id : o.place.id,
+      );
+    // Board home-where: Home Cellar picked, then the places, then the rest.
+    assert.deepEqual(ids("Home"), [
+      "Home",
+      "p1",
+      "p2",
+      "p3",
+      "Attic",
+      "Basement",
+      "Office",
+    ]);
+    assert.deepEqual(ids("Office"), [
+      "Office",
+      "p1",
+      "p2",
+      "p3",
+      "Attic",
+      "Basement",
+      "Home",
+    ]);
+    assert.deepEqual(ids("p2"), [
+      "p2",
+      "p1",
+      "p3",
+      "Attic",
+      "Basement",
+      "Home",
+      "Office",
+    ]);
+    // Nowhere picked: your home cellar leads.
+    assert.equal(ids(null)[0], "Home");
+  });
+
+  test("eight cellars never push Search places out of the frame: the list scrolls (F-199)", async () => {
+    await openIt();
+    const list = document.querySelector(
+      '[data-slot="where-popover"] [role=listbox]',
+    );
+    const classes = (list?.className ?? "").split(" ");
+    assert.ok(classes.includes("max-h-80"), list?.className);
+    assert.ok(classes.includes("overflow-y-auto"), list?.className);
+    const content = popover()?.className.split(" ") ?? [];
+    assert.ok(
+      content.includes("max-h-(--radix-popover-content-available-height)"),
+      popover()?.className,
+    );
   });
 
   test("Search places is a field; its results pick in the popover (F-58, FR-6)", async () => {

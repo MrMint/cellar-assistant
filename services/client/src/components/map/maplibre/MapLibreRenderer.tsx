@@ -28,7 +28,7 @@ import { MapPlacesColumn, MapPlacesDock } from "../core/MapPlaces";
 import { MapShell } from "../core/MapShell";
 import { MapLoadingChip } from "../core/MapStatusPill";
 import { quickLookIndex } from "../core/map-places";
-import { edgeOf, extentOf, moveTo, type OwnPoint } from "../core/own-places";
+import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
@@ -71,6 +71,7 @@ import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
+import { locateCamera } from "./locate-view";
 import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
 import {
@@ -595,11 +596,8 @@ export function MapLibreRenderer({
   // On demand (D14): the location button asks when nobody has yet.
   const handleLocationClick = useCallback(() => {
     if (userLocation && mapRef.current) {
-      mapRef.current.flyTo({
-        center: [userLocation.longitude, userLocation.latitude],
-        zoom: 16,
-        duration: 600,
-      });
+      // FR-19: the neighbourhood the boards frame, not the street.
+      mapRef.current.flyTo(locateCamera(userLocation));
       return;
     }
     if (userLocation) return;
@@ -1012,17 +1010,11 @@ export function MapLibreRenderer({
               {errorCard}
               {prePrompt}
             </MapBottomStack>
-            {list.query === "" && bounds && (
-              <EdgeCounts
-                edges={list.beyond.edges}
-                onShow={(edge) =>
-                  showPoints(
-                    list.beyond.points.filter(
-                      (point) => edgeOf(point, bounds) === edge,
-                    ),
-                  )
-                }
-              />
+            {/* F-182 (FR-16): the town chips along the top edge; while
+                searching they count the search's hits (Map-desktop
+                `search`). */}
+            {bounds && (
+              <EdgeCounts towns={list.towns} onShowPoints={showPoints} />
             )}
             <MapZoomControl
               className="absolute right-4 bottom-10 z-[12]"

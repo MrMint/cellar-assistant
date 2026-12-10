@@ -1,7 +1,7 @@
 const PRIVACY_WORDS = {
   PRIVATE: "Private",
   FRIENDS: "Friends",
-  PUBLIC: "Public",
+  PUBLIC: "Everyone",
 } as const;
 
 /**

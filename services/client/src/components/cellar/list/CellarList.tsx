@@ -156,10 +156,12 @@ const VIEWS = [
 /** From `md` the second view is the table (Cellars-desktop `table`). */
 const DESK_VIEWS = [VIEWS[0], { ...VIEWS[1], label: "Table" }] as const;
 
-/** The header search on a shelf: the Cellars scope (MC-header, F-73). */
+/**
+ * The header search on a shelf: the Cellars scope (MC-header, F-73); its
+ * placeholder and `onQuery` are the shelf's own (F-211).
+ */
 const HEADER_SEARCH = {
   scope: "cellars",
-  placeholder: "Search cellars",
 } as const satisfies HeaderSearchConfig;
 
 /**
@@ -653,6 +655,30 @@ export function CellarList({
     feedback("tick");
     void setSearch(null);
   };
+  // F-211 (V2-fid-18): on desktop the header field is the shelf's one search
+  // ("Search Home Cellar", Cellars-desktop), so the toolbar draws none. Its
+  // words reach the shelf as the toolbar's did, 300 ms after the last key.
+  const headerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (headerTimer.current !== null) clearTimeout(headerTimer.current);
+    },
+    [],
+  );
+  const headerSearch = useMemo(
+    () => ({
+      ...HEADER_SEARCH,
+      placeholder: `Search ${cellarName}`,
+      onQuery: (query: string) => {
+        if (headerTimer.current !== null) clearTimeout(headerTimer.current);
+        headerTimer.current = setTimeout(() => {
+          headerTimer.current = null;
+          void setSearch(query.trim() === "" ? null : query);
+        }, 300);
+      },
+    }),
+    [cellarName, setSearch],
+  );
 
   return (
     <ListOverlayContext.Provider value={overlayWrites}>
@@ -675,9 +701,10 @@ export function CellarList({
                   }
                   title={cellarName}
                   meta={countLine ?? undefined}
-                  // F-73 (MC-header): the header search opens on Cellars
-                  // here; "Search <cellar>" in the toolbar searches this one.
-                  search={HEADER_SEARCH}
+                  // F-73 (MC-header): the header search keeps the Cellars
+                  // scope; F-211: it is the shelf's one field and searches
+                  // this cellar, "Search <cellar>" as the board draws.
+                  search={headerSearch}
                   actions={
                     canEdit ? (
                       <>
@@ -772,19 +799,21 @@ export function CellarList({
                       className="flex flex-col gap-3 md:flex-row md:items-center md:gap-2"
                     >
                       <div className="flex items-center gap-2 md:order-2 md:ml-auto">
-                        <SearchField
-                          aria-label="Search this cellar"
-                          placeholder={
-                            desktop ? `Search ${cellarName}` : "Search"
-                          }
-                          defaultValue={search}
-                          debounceTimeout={300}
-                          searching={pending}
-                          onDebounced={(value) =>
-                            void setSearch(value.trim() === "" ? null : value)
-                          }
-                          className="min-w-0 flex-1 md:w-60 md:flex-none"
-                        />
+                        {/* F-211: phone only; on desktop the header's
+                            field searches the shelf. */}
+                        {!desktop && (
+                          <SearchField
+                            aria-label="Search this cellar"
+                            placeholder="Search"
+                            defaultValue={search}
+                            debounceTimeout={300}
+                            searching={pending}
+                            onDebounced={(value) =>
+                              void setSearch(value.trim() === "" ? null : value)
+                            }
+                            className="min-w-0 flex-1"
+                          />
+                        )}
                         {canPick && !finishedView && (
                           <Button
                             variant="outline"

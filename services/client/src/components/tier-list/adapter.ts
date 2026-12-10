@@ -711,7 +711,22 @@ export const facetKeysFor = (listType: string): readonly FacetKey[] =>
 
 /** Near me's two radii, in metres (the board's "Within 2 km", "Within 10 km"). */
 export const NEAR_RADII = [2000, 10000] as const;
-export type NearRadius = (typeof NEAR_RADII)[number];
+
+const METRES_PER_MILE = 1609.344;
+
+/** F-176 (FR-13): in miles, clean thresholds of their own: 1 mi and 5 mi. */
+export const NEAR_RADII_MI = [METRES_PER_MILE, 5 * METRES_PER_MILE] as const;
+
+/**
+ * Near me's radii, in metres, for the device's units: "Within 2 km" and
+ * "Within 10 km", or "Within 1 mi" and "Within 5 mi". Each filters at the
+ * distance its label names, never at a kilometre radius read in miles.
+ */
+export const nearRadiiFor = (units: "km" | "mi"): readonly NearRadius[] =>
+  units === "mi" ? NEAR_RADII_MI : NEAR_RADII;
+
+/** A radius in metres: one of `NEAR_RADII` or `NEAR_RADII_MI`. */
+export type NearRadius = number;
 
 export type ListFilter = {
   near: NearRadius | null;
@@ -729,16 +744,21 @@ export const NO_FILTER: ListFilter = { near: null, picked: {} };
 export type DistanceWords = (metres: number) => string;
 
 /**
- * F-158: the radius in the device's units (Settings, FR-1). Without
- * `inUnits` (kilometres), the board's round "Within 2 km".
+ * F-158: the radius in the device's units (Settings, FR-1). A mile radius
+ * (`NEAR_RADII_MI`) reads as its round "Within 1 mi" (F-176, FR-13);
+ * otherwise, without `inUnits` (kilometres), the board's round "Within 2 km".
  */
 export const nearLabel = (
   radius: NearRadius,
   inUnits?: DistanceWords,
-): string =>
-  inUnits === undefined
+): string => {
+  const miles = radius / METRES_PER_MILE;
+  if ((NEAR_RADII_MI as readonly number[]).includes(radius))
+    return `Within ${Math.round(miles)} mi`;
+  return inUnits === undefined
     ? `Within ${radius / 1000} km`
     : `Within ${inUnits(radius)}`;
+};
 
 /** The entry's value in a group, or null when it has none there. */
 export function facetValueOf(

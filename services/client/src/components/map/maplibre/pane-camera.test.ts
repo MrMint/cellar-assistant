@@ -17,11 +17,11 @@ describe("paneMoveFor (F-110, W-b-4)", () => {
     expect(paneZoomFor("pan", 11.5)).toBe(11.5);
   });
 
-  it("flies to street zoom for a place off the map", () => {
+  it("flies in to the neighbourhood (FR-19) for a place off the map", () => {
     expect(paneMoveFor({ x: -300, y: 400 }, view)).toBe("fly");
     expect(paneMoveFor({ x: 700, y: 2000 }, view)).toBe("fly");
     expect(paneMoveFor({ x: Number.NaN, y: 0 }, view)).toBe("fly");
-    expect(paneZoomFor("fly", 11.5)).toBe(15);
+    expect(paneZoomFor("fly", 11.5)).toBe(14);
     expect(paneZoomFor("fly", 17)).toBe(17);
   });
 

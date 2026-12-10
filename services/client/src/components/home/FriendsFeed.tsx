@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   type MouseEvent,
+  type ReactNode,
   type Ref,
   useEffect,
   useMemo,
@@ -222,18 +223,24 @@ const useFeed = ({
 
 /**
  * The whose chips (O-5, L47): All, You, Friends, 44 tall, one picked. Home
- * and `/activity` draw the same row.
+ * and `/activity` draw the same row; `/activity` folds its kind chips into
+ * it after a rule (F-196, FR-17: the board draws one row).
  */
 function AuthorChips({
   value,
   onChange,
+  legend = "Whose activity",
+  children,
 }: {
   value: AuthorChip;
   onChange: (next: AuthorChip) => void;
+  legend?: string;
+  /** More chips in the same row (`/activity`'s kinds). */
+  children?: ReactNode;
 }) {
   return (
     <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-      <legend className="sr-only">Whose activity</legend>
+      <legend className="sr-only">{legend}</legend>
       {AUTHOR_CHIPS.map((name) => (
         <FilterChip
           key={name}
@@ -245,6 +252,16 @@ function AuthorChips({
           {name}
         </FilterChip>
       ))}
+      {children !== undefined && (
+        <>
+          <span
+            aria-hidden
+            data-slot="chip-rule"
+            className="mx-1 h-6 w-px shrink-0 self-center bg-rule"
+          />
+          {children}
+        </>
+      )}
     </fieldset>
   );
 }
@@ -535,9 +552,11 @@ export function ActivityFeed({
   const empty = rows.length === 0 && !resetting;
   return (
     <div className="flex flex-col gap-3 md:max-w-180">
-      <AuthorChips value={author} onChange={changeAuthor} />
-      <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
-        <legend className="sr-only">Kind of activity</legend>
+      <AuthorChips
+        value={author}
+        onChange={changeAuthor}
+        legend="Filter activity"
+      >
         {ACTIVITY_CHIPS.filter((name) => name !== "All").map((name) => (
           <FilterChip
             key={name}
@@ -547,7 +566,7 @@ export function ActivityFeed({
             {name}
           </FilterChip>
         ))}
-      </fieldset>
+      </AuthorChips>
       {empty && feed.failure !== null ? (
         <LoadError what="activity" onRetry={() => read(author, chip)} />
       ) : empty && author === "Friends" && chip === "All" ? (
@@ -805,11 +824,12 @@ function ActivityPane({
       open={open}
       onClose={onClose}
       // A day's pane takes the slim head (FR-8, F-63): "Today · You" in
-      // the head, no photo; one thing keeps its photo.
+      // the head, no photo. One thing keeps its photo only when it has one;
+      // a glyph never fills the 320 head (F-197).
       title={head?.eyebrow ?? row.title}
       photo={
-        day ? undefined : (
-          <span className="absolute inset-0 flex items-center justify-center [&>svg]:size-16">
+        day || !single?.itemImageUrl ? undefined : (
+          <span className="absolute inset-0">
             <Thumb row={row} />
           </span>
         )
@@ -925,7 +945,15 @@ function PaneEntryRow({ row }: { row: FeedRow }) {
         </>
       }
       trailing={
-        row.href === "" ? undefined : (
+        // A friend's thing keeps its Want to try here too (F-195): the
+        // phone's day view and the single-item pane offer it.
+        row.save !== null ? (
+          <WantToTryButton
+            target={row.save.target}
+            saved={row.save.saved}
+            name={entry.itemName}
+          />
+        ) : row.href === "" ? undefined : (
           <ChevronRight
             aria-hidden
             strokeWidth={ICON_STROKE}

@@ -45,6 +45,43 @@ export const WHERE_POPOVER_PLACES = 5;
 export const whereCellarLine = (cellar: WhereCellar): string =>
   cellar.home ? "Your cellar" : cellarCountLine(cellar);
 
+/** One option in the popover's listbox: a cellar of yours, or a place. */
+export type WhereOption<P extends { readonly id: string }> =
+  | { readonly kind: "cellar"; readonly cellar: WhereCellar }
+  | { readonly kind: "place"; readonly place: P };
+
+/**
+ * The popover's options in order (F-199, Home-desktop `home-where`): where
+ * you are first (the picked cellar or place, else your home cellar), then
+ * the places nearest you, then your other cellars A to Z. The listbox shows
+ * six rows and scrolls, so the Search places field stays at its foot.
+ */
+export const whereOptions = <P extends { readonly id: string }>({
+  cellars,
+  places,
+  selected,
+}: {
+  cellars: readonly WhereCellar[];
+  places: readonly P[];
+  selected: string | null;
+}): WhereOption<P>[] => {
+  const all: WhereOption<P>[] = [
+    ...places.map((place) => ({ kind: "place" as const, place })),
+    ...cellarsAtoZ(cellars).map((cellar) => ({
+      kind: "cellar" as const,
+      cellar,
+    })),
+  ];
+  const idOf = (option: WhereOption<P>) =>
+    option.kind === "cellar" ? option.cellar.id : option.place.id;
+  const lead =
+    all.find((option) => idOf(option) === selected) ??
+    all.find((option) => option.kind === "cellar" && option.cellar.home);
+  return lead === undefined
+    ? all
+    : [lead, ...all.filter((option) => option !== lead)];
+};
+
 const ROW =
   "flex min-h-13 w-full min-w-0 items-center gap-3 px-2 py-1.5 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised";
 
@@ -120,9 +157,10 @@ const intoList = (event: KeyboardEvent<HTMLDivElement>) => {
 /**
  * Home-desktop `home-where` (DSA-14): from `md` "You're at" opens a 340
  * popover under the block, not the phone's sheet. "Where are you?", then
- * one listbox: your cellars A to Z, then the places nearest you with their
- * kind, distance and standing ("Cocktail bar · 35 m · Outstanding"), from
- * the location the map already holds (this never asks for it); the Search
+ * one listbox ({@link whereOptions}): where you are, the places nearest you
+ * with their kind, distance and standing ("Cocktail bar · 35 m ·
+ * Outstanding"), from the location the map already holds (this never asks
+ * for it), then your other cellars; six rows show and the rest scroll. The
  * places field at the foot, whose results take the listbox's place in the
  * popover (FR-6). Picking a row closes it; Esc closes it; either way focus
  * goes back to the block's trigger (F-60).
@@ -205,7 +243,7 @@ export function WherePopover({
         aria-label="Where are you?"
         role="dialog"
         data-slot="where-popover"
-        className="flex w-[340px] flex-col gap-2 rounded-md border-edge bg-card p-3"
+        className="flex max-h-(--radix-popover-content-available-height) w-[340px] flex-col gap-2 rounded-md border-edge bg-card p-3"
         onOpenAutoFocus={() => {
           closedOutside.current = false;
         }}
@@ -230,7 +268,9 @@ export function WherePopover({
           tabIndex={-1}
           aria-labelledby="where-popover-title"
           onKeyDown={moveFocus}
-          className="flex flex-col divide-y divide-rule"
+          // About six rows, as the board draws; the rest scroll, so the
+          // Search places field is always in view (F-199).
+          className="flex max-h-80 min-h-0 flex-col divide-y divide-rule overflow-y-auto overscroll-contain"
         >
           {searching
             ? found.map((place) => (
@@ -258,7 +298,37 @@ export function WherePopover({
               ))
             : null}
           {!searching &&
-            cellarsAtoZ(cellars).map((cellar) => {
+            whereOptions({ cellars, places, selected }).map((option) => {
+              if (option.kind === "place") {
+                const { place } = option;
+                const on = place.id === selected;
+                return (
+                  <button
+                    key={place.id}
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    className={ROW}
+                    onClick={() =>
+                      pick(() =>
+                        onPickPlace({ id: place.id, name: place.name }),
+                      )
+                    }
+                  >
+                    <Well icon={Place} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="t-body truncate text-ink">
+                        {place.name}
+                      </span>
+                      <span className="t-cap tabular truncate text-ink-2">
+                        {nearRowWords(place, units).meta}
+                      </span>
+                    </span>
+                    <Radio on={on} />
+                  </button>
+                );
+              }
+              const { cellar } = option;
               const on = cellar.id === selected;
               return (
                 <button
@@ -276,33 +346,6 @@ export function WherePopover({
                     </span>
                     <span className="t-cap tabular truncate text-ink-2">
                       {whereCellarLine(cellar)}
-                    </span>
-                  </span>
-                  <Radio on={on} />
-                </button>
-              );
-            })}
-          {!searching &&
-            places.map((place) => {
-              const on = place.id === selected;
-              return (
-                <button
-                  key={place.id}
-                  type="button"
-                  role="option"
-                  aria-selected={on}
-                  className={ROW}
-                  onClick={() =>
-                    pick(() => onPickPlace({ id: place.id, name: place.name }))
-                  }
-                >
-                  <Well icon={Place} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="t-body truncate text-ink">
-                      {place.name}
-                    </span>
-                    <span className="t-cap tabular truncate text-ink-2">
-                      {nearRowWords(place, units).meta}
                     </span>
                   </span>
                   <Radio on={on} />
