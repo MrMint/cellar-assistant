@@ -17,6 +17,11 @@ import {
   ITEM_TYPES,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { fetchMatches } from "./api";
 import { bottlesOf, type ImportRow, yearOf } from "./columns";
@@ -337,110 +342,131 @@ export function TypeTable({
                     {n}
                   </th>
                   <td className="relative">
-                    <input
-                      ref={(el) => {
-                        names.current[index] = el;
+                    <Popover
+                      open={open === index && options.length > 0}
+                      onOpenChange={(next) => {
+                        if (!next) setOpen((at) => (at === index ? null : at));
                       }}
-                      role="combobox"
-                      aria-label={`Name, row ${n}`}
-                      aria-expanded={open === index && options.length > 0}
-                      aria-controls={listId}
-                      aria-autocomplete="list"
-                      aria-activedescendant={
-                        open === index && options.length > 0
-                          ? `${listId}-${hi}`
-                          : undefined
-                      }
-                      placeholder={
-                        index === rows.length - 1 ? "Name" : undefined
-                      }
-                      value={row.name}
-                      onChange={(event) => {
-                        edit(index, {
-                          name: event.target.value,
-                          choice: undefined,
-                        });
-                        setOpen(index);
-                        setHi(0);
-                      }}
-                      onFocus={() => {
-                        if (row.name.trim() !== "" && line === null) {
-                          setOpen(index);
-                          setHi(0);
-                        }
-                      }}
-                      onBlur={() => setOpen((at) => (at === index ? null : at))}
-                      onKeyDown={(event) => onNameKey(index, event)}
-                      className={cellClass}
-                    />
-                    {line !== null && (
-                      <span className="t-cap mt-1 flex items-center gap-1 text-ink-2">
-                        <Check aria-hidden className="size-3.5 shrink-0" />
-                        <span className="line-clamp-1">
-                          {line.name} · {candidateMeta(line)}
-                        </span>
-                      </span>
-                    )}
-                    {row.choice?.kind === "new" && (
-                      <span className="t-cap mt-1 block text-ink-2">
-                        New · goes to To finish
-                      </span>
-                    )}
-                    {open === index && options.length > 0 && (
-                      <div
-                        id={listId}
-                        role="listbox"
-                        aria-label={`Matches for ${row.name.trim()}`}
-                        className="absolute top-12 left-0 z-40 flex w-105 flex-col rounded-lg border border-edge-2 bg-card p-1.5 shadow-lg"
-                      >
-                        {options.map((option, at) => (
-                          <div
-                            key={
-                              option.kind === "item"
-                                ? option.candidate.itemId
-                                : "new"
+                    >
+                      <PopoverAnchor asChild>
+                        <input
+                          ref={(el) => {
+                            names.current[index] = el;
+                          }}
+                          role="combobox"
+                          aria-label={`Name, row ${n}`}
+                          aria-expanded={open === index && options.length > 0}
+                          aria-controls={listId}
+                          aria-autocomplete="list"
+                          aria-activedescendant={
+                            open === index && options.length > 0
+                              ? `${listId}-${hi}`
+                              : undefined
+                          }
+                          placeholder={
+                            index === rows.length - 1 ? "Name" : undefined
+                          }
+                          value={row.name}
+                          onChange={(event) => {
+                            edit(index, {
+                              name: event.target.value,
+                              choice: undefined,
+                            });
+                            setOpen(index);
+                            setHi(0);
+                          }}
+                          onFocus={() => {
+                            if (row.name.trim() !== "" && line === null) {
+                              setOpen(index);
+                              setHi(0);
                             }
-                            id={`${listId}-${at}`}
-                            role="option"
-                            aria-selected={at === hi}
-                            tabIndex={-1}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => pick(index, option)}
-                            onKeyDown={() => {}}
-                            className={cn(
-                              "flex min-h-13 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5",
-                              at === hi && "bg-raised",
-                            )}
-                          >
-                            <span className="flex size-10 shrink-0 items-center justify-center">
-                              {option.kind === "item" ? (
-                                <TypeGlyph
-                                  type={option.candidate.itemType}
-                                  className="size-5"
-                                />
-                              ) : (
-                                <Add
-                                  aria-hidden
-                                  className="size-5 text-ink-2"
-                                />
+                          }}
+                          onBlur={() =>
+                            setOpen((at) => (at === index ? null : at))
+                          }
+                          onKeyDown={(event) => onNameKey(index, event)}
+                          className={cellClass}
+                        />
+                      </PopoverAnchor>
+                      {line !== null && (
+                        <span className="t-cap mt-1 flex items-center gap-1 text-ink-2">
+                          <Check aria-hidden className="size-3.5 shrink-0" />
+                          <span className="line-clamp-1">
+                            {line.name} · {candidateMeta(line)}
+                          </span>
+                        </span>
+                      )}
+                      {row.choice?.kind === "new" && (
+                        <span className="t-cap mt-1 block text-ink-2">
+                          New · goes to To finish
+                        </span>
+                      )}
+                      <PopoverContent
+                        align="start"
+                        className="w-105 p-1.5"
+                        // Focus stays in the name cell: the list follows it.
+                        onOpenAutoFocus={(event) => event.preventDefault()}
+                        onCloseAutoFocus={(event) => event.preventDefault()}
+                        onInteractOutside={(event) => {
+                          if (event.target === names.current[index])
+                            event.preventDefault();
+                        }}
+                      >
+                        <div
+                          id={listId}
+                          role="listbox"
+                          aria-label={`Matches for ${row.name.trim()}`}
+                          className="flex flex-col"
+                        >
+                          {options.map((option, at) => (
+                            <div
+                              key={
+                                option.kind === "item"
+                                  ? option.candidate.itemId
+                                  : "new"
+                              }
+                              id={`${listId}-${at}`}
+                              role="option"
+                              aria-selected={at === hi}
+                              tabIndex={-1}
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => pick(index, option)}
+                              onKeyDown={() => {}}
+                              className={cn(
+                                "flex min-h-13 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5",
+                                at === hi && "bg-raised",
                               )}
-                            </span>
-                            <span className="flex min-w-0 flex-col">
-                              <span className="t-body line-clamp-1 text-ink">
-                                {option.kind === "item"
-                                  ? option.candidate.name
-                                  : `Add “${option.name}” as new`}
+                            >
+                              <span className="flex size-10 shrink-0 items-center justify-center">
+                                {option.kind === "item" ? (
+                                  <TypeGlyph
+                                    type={option.candidate.itemType}
+                                    className="size-5"
+                                  />
+                                ) : (
+                                  <Add
+                                    aria-hidden
+                                    className="size-5 text-ink-2"
+                                  />
+                                )}
                               </span>
-                              <span className="t-cap line-clamp-1 text-ink-2">
-                                {option.kind === "item"
-                                  ? candidateMeta(option.candidate)
-                                  : "You pick the kind"}
+                              <span className="flex min-w-0 flex-col">
+                                <span className="t-body line-clamp-1 text-ink">
+                                  {option.kind === "item"
+                                    ? option.candidate.name
+                                    : `Add “${option.name}” as new`}
+                                </span>
+                                <span className="t-cap line-clamp-1 text-ink-2">
+                                  {option.kind === "item"
+                                    ? candidateMeta(option.candidate)
+                                    : "You pick the kind"}
+                                </span>
                               </span>
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                            </div>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </td>
                   <td className="relative">
                     <select

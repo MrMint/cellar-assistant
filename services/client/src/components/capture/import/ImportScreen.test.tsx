@@ -17,6 +17,7 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const replaced: string[] = [];
+let backs = 0;
 mock.module("next/navigation", () => ({
   usePathname: () => "/add/import",
   useRouter: () => ({ push() {}, replace() {}, back() {}, refresh() {} }),
@@ -26,7 +27,9 @@ mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({
     push() {},
     replace: (href: string) => replaced.push(href),
-    back() {},
+    back: () => {
+      backs += 1;
+    },
   }),
 }));
 mock.module("@/hooks/useMediaQuery", () => ({
@@ -83,7 +86,9 @@ const client = {
   mutation: (_doc: unknown, vars: Vars) => ({
     toPromise: async () => {
       mutations.push(vars);
-      const input = vars.input as { rows: { rowIndex: number; itemId?: string }[] };
+      const input = vars.input as {
+        rows: { rowIndex: number; itemId?: string }[];
+      };
       return {
         data: {
           importCellarItems: {
@@ -137,6 +142,7 @@ describe("ImportScreen", () => {
   let root: ReturnType<typeof createRoot>;
   beforeEach(() => {
     replaced.length = 0;
+    backs = 0;
     queries.length = 0;
     mutations.length = 0;
     host = document.createElement("div");
@@ -152,22 +158,20 @@ describe("ImportScreen", () => {
     act(() =>
       root.render(
         <Provider value={client as never}>
-          <ImportScreen
-            mode={mode}
-            cellars={MINE}
-            carriedCellarId={carried}
-          />
+          <ImportScreen mode={mode} cellars={MINE} carriedCellarId={carried} />
         </Provider>,
       ),
     );
 
   const load = async (text: string, name = "cellar.csv") => {
-    const input = document.body.querySelector<HTMLInputElement>(
-      'input[type="file"]',
-    );
+    const input =
+      document.body.querySelector<HTMLInputElement>('input[type="file"]');
     assert.ok(input);
     const file = new File([text], name, { type: "text/csv" });
-    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    Object.defineProperty(input, "files", {
+      value: [file],
+      configurable: true,
+    });
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -184,7 +188,10 @@ describe("ImportScreen", () => {
     render("import", "friends-cellar");
     await load("Wine,Type,Qty\nAlpha,Red,2\nBeta,Red,1\nGamma,Red,3\n");
 
-    assert.match(document.body.textContent ?? "", /1 match · 1 new · 1 to check/);
+    assert.match(
+      document.body.textContent ?? "",
+      /1 match · 1 new · 1 to check/,
+    );
     assert.match(document.body.textContent ?? "", /Into Home Cellar/);
     assert.equal(queries[0]?.cellarId, "home");
 
@@ -283,5 +290,40 @@ describe("ImportScreen", () => {
       input.rows.map((r) => r.itemId),
       ["a"],
     );
+  });
+
+  test("type table: Escape closes the match list, not the dialog", async () => {
+    answer = () => ({ status: "CHECK", ids: ["b1", "b2"] });
+    render("type", "basement");
+    const first = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Name, row 1"]',
+    );
+    assert.ok(first);
+    await act(async () => {
+      first.focus();
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(first, "Beta");
+      first.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(300);
+    assert.ok(document.body.querySelector('[role="listbox"]'));
+    assert.equal(
+      document.body.querySelectorAll('[role="option"]').length,
+      3,
+      "two matches and Add as new",
+    );
+    await act(async () => {
+      first.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle();
+    assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    assert.ok(document.body.contains(first));
+    assert.equal(backs, 0);
+    assert.equal(replaced.length, 0);
   });
 });

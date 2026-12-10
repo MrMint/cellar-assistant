@@ -14,8 +14,8 @@ import {
   planOf,
   type RowMatch,
   runImport,
-  targetCellarOf,
   tallyOf,
+  targetCellarOf,
 } from "./plan";
 
 const row = (rowIndex: number, over: Partial<ImportRow> = {}): ImportRow => ({
@@ -130,10 +130,7 @@ describe("planOf", () => {
 });
 
 describe("targetCellarOf", () => {
-  const mine = [
-    { id: "basement" },
-    { id: "home", home: true },
-  ];
+  const mine = [{ id: "basement" }, { id: "home", home: true }];
   it("never takes a carried id that is not one of the viewer's cellars", () => {
     expect(targetCellarOf(mine, "friends-cellar")).toBe("home");
   });
