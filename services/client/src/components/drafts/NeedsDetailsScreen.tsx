@@ -695,7 +695,11 @@ export function NeedsDetailsScreen({
           />
         ) : (
           <>
+            {/* `list-none` drops the list role in WebKit and in the outline;
+                say it, so "To finish" stays a named list. */}
             <ul
+              // biome-ignore lint/a11y/noRedundantRoles: see above
+              role="list"
               aria-label="To finish"
               className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
             >
