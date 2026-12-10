@@ -84,6 +84,8 @@ export function NewListSheet({
       onOpenChange={close}
       title="New list"
       description={draft !== null ? "Your draft" : undefined}
+      // Lists-desktop `new-list` (DSB-52, RA-20): a 560 form dialog.
+      className="md:max-w-[560px]"
     >
       {open && (
         <TierListForm
