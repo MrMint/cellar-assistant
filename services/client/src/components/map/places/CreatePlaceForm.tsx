@@ -236,6 +236,24 @@ export function pinLineWords({
   return address || "No address here";
 }
 
+/**
+ * F-184 (Map-desktop add-busy): the address block's visibility. With More
+ * details open it shows everywhere. Closed, a phone keeps it folded (the
+ * pin line says the address); from `md` an address the pin found shows in
+ * the form, as the board draws, and with none "the pin decides" (it stays
+ * folded).
+ */
+export function addressBlockClass({
+  detailsOpen,
+  known,
+}: {
+  detailsOpen: boolean;
+  known: boolean;
+}): string {
+  if (detailsOpen) return "";
+  return known ? "hidden md:flex" : "hidden";
+}
+
 // =============================================================================
 // Component
 // =============================================================================
@@ -605,6 +623,8 @@ export function CreatePlaceForm({
     .join(", ");
   const pinLine = pinLineWords({ loading: addressLoading, editing, address });
   const detailsId = `${fieldId}-details`;
+  /** F-184: from md, the pin's address shows as fields, not as a line. */
+  const inlineAddress = !detailsOpen && address !== "";
   // A field "More details" holds is wrong: open it so the error shows.
   const onInvalid = (invalid: Partial<Record<keyof FormFields, unknown>>) => {
     if (Object.keys(invalid).some((name) => name !== "name")) {
@@ -722,7 +742,8 @@ export function CreatePlaceForm({
 
         {/* The six kinds; the rest are under More details. */}
         <div className="flex flex-col gap-1">
-          <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0">
+          {/* F-184: one row of chips from md (the dialog), the phone's 3x2. */}
+          <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0 md:flex md:flex-wrap">
             <legend className="sr-only">Kind</legend>
             {NEW_PLACE_KINDS.map((kind) => {
               const on = categoriesValue.some(
@@ -736,7 +757,7 @@ export function CreatePlaceForm({
                   aria-pressed={on}
                   onClick={() => pickKind(kind.category)}
                   className={cn(
-                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border md:px-3 transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
                     on
                       ? "border-edge-2 bg-sel text-ink"
                       : "border-edge text-ink-2",
@@ -776,12 +797,27 @@ export function CreatePlaceForm({
         </div>
 
         {/* The pin's address, and More details */}
-        <div className="flex min-h-11 items-center gap-2">
-          <Place aria-hidden className="size-5 shrink-0 text-glyph" />
-          {/* PLC-59: the whole address, up to two lines, never cut short. */}
+        <div
+          className={cn(
+            "flex min-h-11 items-center gap-2",
+            inlineAddress && "md:justify-end",
+          )}
+        >
+          <Place
+            aria-hidden
+            className={cn(
+              "size-5 shrink-0 text-glyph",
+              inlineAddress && "md:hidden",
+            )}
+          />
+          {/* PLC-59: the whole address, up to two lines, never cut short.
+              F-184: from md the address block says it, so the line goes. */}
           <span
             data-slot="pin-line"
-            className="t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2"
+            className={cn(
+              "t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2",
+              inlineAddress && "md:hidden",
+            )}
           >
             {pinLine}
           </span>
@@ -789,7 +825,7 @@ export function CreatePlaceForm({
             type="button"
             variant="quiet"
             aria-expanded={detailsOpen}
-            aria-controls={detailsId}
+            aria-controls={`${detailsId} ${detailsId}-more`}
             onClick={() => setDetailsOpen((open) => !open)}
           >
             {detailsOpen ? "Fewer details" : "More details"}
@@ -862,8 +898,17 @@ export function CreatePlaceForm({
               </Field>
             )}
           />
+        </div>
 
-          {/* Address */}
+        {/* Address (F-184): its own block, so from md an address the pin
+            found shows in the form with More details closed. */}
+        <div
+          data-slot="place-address"
+          className={cn(
+            "flex flex-col gap-4",
+            addressBlockClass({ detailsOpen, known: address !== "" }),
+          )}
+        >
           <h2 className="t-head m-0 text-ink">Address</h2>
           {pinAddressNotFound(addressLoading, pinDraft) && (
             <p className="t-cap m-0 text-ink-2">
@@ -977,7 +1022,13 @@ export function CreatePlaceForm({
               )}
             />
           </div>
+        </div>
 
+        <div
+          id={`${detailsId}-more`}
+          hidden={!detailsOpen}
+          className="flex flex-col gap-4"
+        >
           {/* Contact */}
           <h2 className="t-head m-0 text-ink">Contact</h2>
 
@@ -1094,7 +1145,13 @@ export function CreatePlaceForm({
 
         {/* Why Add is waiting, then Add here */}
         {(checking || awaitingChoice || (!ready && !editing)) && (
-          <p data-slot="add-hint" className="t-body m-0 text-center text-ink-2">
+          <p
+            data-slot="add-hint"
+            className={cn(
+              "t-body m-0 text-center text-ink-2",
+              sheet && "md:text-right",
+            )}
+          >
             {awaitingChoice
               ? "Open it, or say it’s new"
               : checking
@@ -1104,35 +1161,59 @@ export function CreatePlaceForm({
                   : "Pick a kind to add it"}
           </p>
         )}
-        <Button
-          type="submit"
-          // create-busy: "Adding" at full strength, never dimmed; a second
-          // tap while it saves does nothing.
-          disabled={checking || awaitingChoice}
-          aria-disabled={(!ready && !loading) || undefined}
-          aria-busy={loading || undefined}
-          onClick={(event) => {
-            if (loading) event.preventDefault();
-          }}
-          size="lg"
-          // The board's off primary (B1): a `raised` fill with ink-2 words,
-          // not the teal at 40 %.
-          className={cn(
-            "w-full",
-            !ready &&
-              !loading &&
-              "bg-raised text-ink-2 aria-disabled:opacity-100",
-          )}
+        {/* F-184 (Map-desktop add): in the dialog, Cancel then the commit,
+            right-aligned; a phone's sheet keeps one full-width commit (its
+            own close leaves). */}
+        <div
+          data-slot="create-place-foot"
+          className={cn("flex gap-2", sheet && "md:justify-end")}
         >
-          {loading && <Spinner aria-hidden />}
-          {loading
-            ? editing
-              ? "Sending"
-              : "Adding"
-            : editing
-              ? "Send for review"
-              : "Add here"}
-        </Button>
+          {sheet && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              data-slot="create-place-cancel"
+              className="hidden md:inline-flex"
+              onClick={() => {
+                feedback("press");
+                sheet.onCancel();
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="submit"
+            // create-busy: "Adding" at full strength, never dimmed; a second
+            // tap while it saves does nothing.
+            disabled={checking || awaitingChoice}
+            aria-disabled={(!ready && !loading) || undefined}
+            aria-busy={loading || undefined}
+            onClick={(event) => {
+              if (loading) event.preventDefault();
+            }}
+            size="lg"
+            // The board's off primary (B1): a `raised` fill with ink-2 words,
+            // not the teal at 40 %.
+            className={cn(
+              "w-full",
+              sheet && "md:w-auto",
+              !ready &&
+                !loading &&
+                "bg-raised text-ink-2 aria-disabled:opacity-100",
+            )}
+          >
+            {loading && <Spinner aria-hidden />}
+            {loading
+              ? editing
+                ? "Sending"
+                : "Adding"
+              : editing
+                ? "Send for review"
+                : "Add here"}
+          </Button>
+        </div>
       </div>
     </form>
   );
