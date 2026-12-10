@@ -408,8 +408,36 @@ function WrapperList() {
   );
 }
 
+/**
+ * DesktopPane's own focus return: it notes what held focus as it opened and
+ * hands focus back there as it closes, in a child effect, before the hook's.
+ */
+function ReturningPane({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  useOverlayLayer(open, onClose, { escape: true });
+  const opener = React.useRef<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    opener.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+  }, [open]);
+  React.useEffect(() => {
+    if (open) return;
+    const element = opener.current;
+    opener.current = null;
+    if (element?.isConnected) element.focus({ preventScroll: true });
+  }, [open]);
+  return null;
+}
+
 /** The cellar shelf's shape (F-277): no ref, a tile found by id, a link. */
-function ShelfList() {
+function ShelfList({ returning = false }: { returning?: boolean }) {
   const sel = useListSelection({
     items: ROWS,
     getId: (row) => row.id,
@@ -424,21 +452,34 @@ function ShelfList() {
       <div>
         {ROWS.map((row) => (
           <div key={row.id} id={`tile-${row.id}`}>
-            <a href={`/items/${row.id}`}>{row.name}</a>
+            {/* The shelf tile's link: a click peeks in the pane. */}
+            <a
+              href={`/items/${row.id}`}
+              onClick={(click) => {
+                click.preventDefault();
+                sel.openPane(row.id);
+              }}
+            >
+              {row.name}
+            </a>
           </div>
         ))}
       </div>
-      <Pane open={sel.paneOpen} onClose={sel.closePane} />
+      {returning ? (
+        <ReturningPane open={sel.paneOpen} onClose={sel.closePane} />
+      ) : (
+        <Pane open={sel.paneOpen} onClose={sel.closePane} />
+      )}
     </>
   );
 }
 
 const focusedText = () => document.activeElement?.textContent ?? null;
-const spaceOn = async (target: Element) => {
+const keyOn = async (target: Element, name: string) => {
   let prevented = false;
   await act(async () => {
     const key = new KeyboardEvent("keydown", {
-      key: " ",
+      key: name,
       bubbles: true,
       cancelable: true,
     });
@@ -447,6 +488,8 @@ const spaceOn = async (target: Element) => {
   });
   return prevented;
 };
+const enterOn = (target: Element) => keyOn(target, "Enter");
+const spaceOn = (target: Element) => keyOn(target, " ");
 
 describe("useListSelection: focus follows the ring (F-276, F-277)", () => {
   test("F-276: a row that is a wrapper: J and K move focus to its control", async () => {
@@ -492,5 +535,81 @@ describe("useListSelection: focus follows the ring (F-276, F-277)", () => {
     await press("Escape");
     assert.equal(state.paneOpen, false);
     assert.equal(focusedText(), "Bravo");
+  });
+
+  test("F-289: Escape lands on the tile the pane last showed, not its opener", async () => {
+    await act(async () => root.render(<ShelfList returning />));
+    const link = host.querySelector("a") as HTMLAnchorElement;
+    await act(async () => link.focus());
+    await press("j", document.activeElement);
+    assert.equal(await spaceOn(document.activeElement as Element), true);
+    assert.equal(state.paneOpen, true);
+    // The pane steps on; focus follows the ring onto the shown tile.
+    await press("j", document.activeElement);
+    assert.equal(state.selectedId, "c");
+    assert.equal(focusedText(), "Charlie");
+    await press("Escape", document.activeElement);
+    assert.equal(state.paneOpen, false);
+    assert.equal(state.selectedId, "c");
+    assert.equal(focusedText(), "Charlie");
+  });
+
+  test("F-289: closed with focus inside the pane, focus goes to the shown row", async () => {
+    await act(async () => root.render(<ShelfList returning />));
+    const link = host.querySelector("a") as HTMLAnchorElement;
+    await act(async () => link.focus());
+    assert.equal(await spaceOn(link), true);
+    await press("j", document.activeElement);
+    await press("j", document.activeElement);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(focusedText(), "Charlie");
+  });
+
+  test("F-288 (FR-2): Enter on a focused shelf link opens its page, not the pane", async () => {
+    await act(async () => root.render(<ShelfList />));
+    const link = host.querySelector("a") as HTMLAnchorElement;
+    await act(async () => link.focus());
+    await press("j", document.activeElement);
+    assert.equal(focusedText(), "Bravo");
+    assert.equal(await enterOn(document.activeElement as Element), true);
+    assert.deepEqual(pages, ["b"]);
+    assert.equal(state.paneOpen, false);
+    assert.deepEqual(opened, []);
+    // With the pane open on a tile, Enter is still the page.
+    assert.equal(await spaceOn(document.activeElement as Element), true);
+    assert.equal(state.paneOpen, true);
+    assert.equal(await enterOn(document.activeElement as Element), true);
+    assert.deepEqual(pages, ["b", "b"]);
+  });
+
+  test("F-276: from body, J puts focus on the ring's row, so Space presses it", async () => {
+    await act(async () => root.render(<WrapperList />));
+    assert.equal(document.activeElement, document.body);
+    await press("j");
+    assert.equal(state.selectedId, "a");
+    assert.equal(document.activeElement?.tagName, "BUTTON");
+    assert.equal(focusedText(), "Alpha");
+    await press("j", document.activeElement);
+    assert.equal(focusedText(), "Bravo");
+  });
+
+  test("F-276: from body on the shelf, J puts focus on the tile's link", async () => {
+    await act(async () => root.render(<ShelfList />));
+    await press("j");
+    await press("j");
+    assert.equal(state.selectedId, "b");
+    assert.equal(document.activeElement?.tagName, "A");
+    assert.equal(focusedText(), "Bravo");
+    assert.equal(await spaceOn(document.activeElement as Element), true);
+    assert.deepEqual(opened, ["b"]);
+  });
+
+  test("F-288: a default (pane) list leaves Enter on a row's control to the row", async () => {
+    await act(async () => root.render(<WrapperList />));
+    const first = host.querySelector("button") as HTMLButtonElement;
+    await act(async () => first.focus());
+    assert.equal(await enterOn(first), false);
+    assert.deepEqual(pages, []);
   });
 });

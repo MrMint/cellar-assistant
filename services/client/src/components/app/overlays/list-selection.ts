@@ -195,14 +195,23 @@ export function useListSelection<T>({
 
   // F-208: a pane that closes takes the focus inside it along; when that
   // leaves focus on nothing (body), it goes back to the selected row, so
-  // J/K and Tab carry on from where the list was.
+  // J/K and Tab carry on from where the list was. F-289: the pane hands
+  // focus back to the row that opened it (DesktopPane, a child, so its
+  // effect runs first); the row the pane last showed takes it instead.
   const wasOpen = useRef(false);
   useEffect(() => {
     const closed = wasOpen.current && !paneOpen;
     wasOpen.current = paneOpen;
     if (!closed || selectedId === null) return;
     const active = document.activeElement;
-    if (active !== null && active !== document.body && active.isConnected)
+    const holder = helpers.current.rowHolding(active);
+    const onOtherRow = holder !== null && holder !== selectedId;
+    if (
+      !onOtherRow &&
+      active !== null &&
+      active !== document.body &&
+      active.isConnected
+    )
       return;
     helpers.current.focusRow(selectedId);
   }, [paneOpen, selectedId]);
@@ -210,13 +219,16 @@ export function useListSelection<T>({
   const move = (step: 1 | -1) => {
     // F-252, F-276: with focus on a row (tabbed to, or as F-208 leaves it),
     // that row is where J and K step from, and focus moves with the ring, or
-    // Space would press the old, focused row. Focus anywhere else stays.
-    const focused = rowHolding(document.activeElement);
+    // Space would press the old, focused row. From body focus joins the
+    // ring too; focus anywhere else (a field, the pane) stays.
+    const active = document.activeElement;
+    const focused = rowHolding(active);
+    const onBody = active === null || active === document.body;
     const from = focused === null ? index : ids.indexOf(focused);
     const to = stepIndex(from, ids.length, step);
     const id = ids[to];
     if (id === undefined) return;
-    if (focused !== null && focused !== id) focusRow(id);
+    if ((focused !== null && focused !== id) || onBody) focusRow(id);
     if (id === selectedId) return;
     setSelectedId(id);
     reveal(id);
@@ -293,22 +305,35 @@ export function useListSelection<T>({
   // F-277: under `enter: "page"` a row's control is its link, and Space on a
   // focused link is the browser's (it scrolls; `pressesControl` leaves it
   // there). Space is the pane's key on this list, so it takes it.
-  const onSpace = useRef<(event: KeyboardEvent) => void>(() => {});
-  onSpace.current = (event) => {
-    if (event.key !== " " || event.defaultPrevented) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+  // F-288 (FR-2): Enter on that link is the browser's too, and the shelf's
+  // link click peeks in the pane; Enter is the page's key, so it takes it.
+  const onLinkKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  onLinkKey.current = (event) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    if (event.defaultPrevented) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+      return;
     const target = event.target;
     if (!(target instanceof Element) || target.closest("a[href]") === null)
       return;
     const id = rowHolding(target);
     if (id === null || !live()) return;
+    if (event.key === "Enter") {
+      const item = itemById(id);
+      const { onOpenPage: open } = latest.current;
+      if (item === undefined || open === undefined) return;
+      event.preventDefault();
+      setSelectedId(id);
+      open(item);
+      return;
+    }
     event.preventDefault();
     if (paneOpen && id === selectedId) setPaneOpen(false);
     else openPane(id);
   };
   useEffect(() => {
     if (!enabled || enter !== "page") return;
-    const onKeyDown = (event: KeyboardEvent) => onSpace.current(event);
+    const onKeyDown = (event: KeyboardEvent) => onLinkKey.current(event);
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [enabled, enter]);
