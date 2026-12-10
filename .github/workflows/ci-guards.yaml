@@ -1,0 +1,102 @@
+# Checks for breakage that otherwise shows up only in production, each one a
+# December 2026 escape:
+#
+#   vercel-node  The root `preinstall` (scripts/check-node-version.mjs) refused
+#                Vercel's Node 26.13.1 and the v1.6.0 deploy failed (#935). CI
+#                runs the pinned .nvmrc Node, so it never saw Vercel's.
+#   workflows    release-please failed silently for days on its token and
+#                permissions; it runs only on a push to main, so nothing on a
+#                PR exercised it. actionlint over every workflow, plus a check
+#                that release-please passes the GitHub App token.
+#
+# The third escape, the edge route missing for the api's map tiles, is caught by
+# stack-ci's `compose` job (scripts/deploy/check-edge-routes.mjs, run by
+# scripts/deploy/prod-config-selftest.sh), which already runs on every PR that
+# touches infra/, services/ or scripts/deploy/.
+#
+# ci-gate.yaml aggregates this like every other `pull_request` workflow: when a
+# path below changes it waits for this run and requires success; when none does,
+# this workflow never starts and the gate has nothing of it to wait for.
+#
+# No secret and no token beyond the read-only default: nothing here calls the
+# GitHub API. Actions are pinned by SHA, as in deploy-loki.yaml.
+#
+# The two `paths` lists are identical on purpose; edit both together.
+name: ci-guards
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "scripts/ci/check-release-please.mjs"
+      - "scripts/check-node-version.mjs"
+      - ".nvmrc"
+      - "package.json"
+      - "services/client/package.json"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/**"
+      - "scripts/ci/check-release-please.mjs"
+      - "scripts/check-node-version.mjs"
+      - ".nvmrc"
+      - "package.json"
+      - "services/client/package.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-guards-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The Node guard as Vercel runs it: VERCEL=1, on a Node 26 older than the
+  # .nvmrc pin. On Vercel only the major must match (#935), so the guard must
+  # pass on any 26.x there.
+  #   26.13.1  the Node Vercel's build image ran for the failed v1.6.0 deploy:
+  #            the newest 26.x it offered then. Bump it only when Vercel's
+  #            oldest offered 26 minor moves past it.
+  #   26.0.0   the floor of "major only": a Vercel image on any 26 must pass.
+  vercel-node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["26.13.1", "26.0.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: The preinstall guard passes Vercel's Node
+        env:
+          VERCEL: "1"
+        run: node scripts/check-node-version.mjs
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # actionlint 1.7.12, by its multi-arch index digest. The image bundles
+      # shellcheck, so every `run:` script is linted too.
+      - name: actionlint
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" --workdir /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
+            -color
+
+      # The runner image's Node is enough: the check has no imports and uses
+      # nothing newer than Node 18.
+      - name: release-please passes the GitHub App token
+        run: node scripts/ci/check-release-please.mjs

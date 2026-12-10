@@ -32,6 +32,11 @@
 #      overlay's default when .env.prod omits it. The guard refuses
 #      `enabled`, a missing or misspelled mode, and `disabled` with no OAuth
 #      pair, and accepts `disabled` with one.
+#   8. Edge-route parity (scripts/deploy/check-edge-routes.mjs): the api's
+#      VIRTUAL_PATH forwards exactly the routes in services/api/src/routes.ts,
+#      and actors' exactly better-auth's mount — and the checker refuses a
+#      render that leaves a route off the edge or forwards a path no route
+#      serves.
 #
 # Needs docker (compose v2.24+) and node. Prints variable names, never values —
 # though every value here is a throwaway anyway.
@@ -247,6 +252,47 @@ n=$((n + 1))
 # shellcheck disable=SC2016  # JS, for node — not the shell
 guard_mutated '(p) => { p.services.actors.environment.AUTH_PASSWORD_MODE = "disabled"; }' >/dev/null
 echo "ok 7.$n - accepts AUTH_PASSWORD_MODE=disabled when an OAuth pair is set"
+
+# 8 — the edge forwards exactly the routes the code serves. The api's come from
+# services/api/src/routes.ts, actors' from better-auth's AUTH_BASE_PATH, so a
+# route added in code without its VIRTUAL_PATH (the empty production map of
+# phase 5A) fails here. Then each way the parity can break is fed in, and the
+# checker must refuse it.
+EDGE_ROUTES="$ROOT/scripts/deploy/check-edge-routes.mjs"
+render_prod "$GOOD" | node "$EDGE_ROUTES" >/dev/null
+echo "ok 8.1 - the production edge forwards exactly the api's routes and actors' auth prefix"
+# shellcheck disable=SC2016  # JS, for node — not the shell
+parity_breaks=(
+  'leaves the places tiles off the api edge (phase 5A)|(p) => { p.services.api.environment.VIRTUAL_PATH = "~ ^/(graphql|healthz)$$"; }'
+  'forwards an api path no route serves|(p) => { p.services.api.environment.VIRTUAL_PATH = "~ ^/(graphql|healthz|metrics|tiles/places/[0-9]+/[0-9]+/[0-9]+[.]mvt)$$"; }'
+  'widens the api tiles path|(p) => { p.services.api.environment.VIRTUAL_PATH = "~ ^/(graphql|healthz|tiles/.*)$$"; }'
+  'serves the api at /|(p) => { p.services.api.environment.VIRTUAL_PATH = "/"; }'
+  'moves the actors prefix off the auth mount|(p) => { p.services.actors.environment.VIRTUAL_PATH = "^~ /auth/"; }'
+  'widens actors to /api/|(p) => { p.services.actors.environment.VIRTUAL_PATH = "^~ /api/"; }'
+  'drops actors VIRTUAL_PATH|(p) => { delete p.services.actors.environment.VIRTUAL_PATH; }'
+)
+n=1
+for entry in "${parity_breaks[@]}"; do
+  what="${entry%%|*}"
+  js="${entry#*|}"
+  n=$((n + 1))
+  set +e
+  # shellcheck disable=SC2016  # JS, for node — not the shell
+  out="$(render_prod "$GOOD" | node -e '
+      let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+        const p = JSON.parse(s);
+        ('"$js"')(p);
+        process.stdout.write(JSON.stringify(p));
+      });' | node "$EDGE_ROUTES" 2>&1)"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 1 ] || ! grep -q '::error::edge-routes:' <<<"$out"; then
+    echo "not ok 8.$n - check-edge-routes accepted a render that $what (rc=$rc)" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+  echo "ok 8.$n - check-edge-routes refuses a render that $what"
+done
 
 # 6 — the vhost snippets are valid nginx, in a digest-pinned nginx-proxy build.
 # Keep it in step with the image the host's edge stack runs; override with
