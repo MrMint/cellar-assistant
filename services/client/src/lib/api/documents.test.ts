@@ -133,6 +133,9 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/capture/place/queries.ts": capturePlaceQueries,
   "components/capture/queries.ts": captureQueries,
   "components/capture/where.ts": captureWhere,
+  "components/cellar/CellarForm.tsx": await import(
+    "@/components/cellar/CellarForm"
+  ),
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,
   "components/common/OnboardingWizard/queries.ts": onboardingQueries,

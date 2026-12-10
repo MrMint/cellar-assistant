@@ -103,7 +103,11 @@ describe("the route shells", () => {
     assert.ok(soon > 0);
     assert.equal(out.match(/min-h-16 items-center/g)?.length, 3);
     const cards = out.match(/grid h-\[184px\] grid-cols-4/g)?.length;
-    assert.equal(cards, 2);
+    // Two on a phone; from md the board's eight (Cellars-desktop
+    // `index-loading`), four to a row.
+    assert.equal(cards, 8);
+    assert.equal(out.match(/hidden md:flex/g)?.length, 6);
+    assert.match(out, /lg:grid-cols-4/);
     assert.ok(soon < out.indexOf("h-[184px]"));
     // No outline on a card skeleton: containers lose theirs.
     assert.doesNotMatch(out, /rounded-lg border/);

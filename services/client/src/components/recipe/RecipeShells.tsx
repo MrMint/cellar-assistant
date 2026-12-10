@@ -1,7 +1,10 @@
 import { Add, Back, More } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
-import { CellarSegments } from "@/components/cellar/CellarSegments";
+import {
+  CellarSegments,
+  CellarsDesktopHeader,
+} from "@/components/cellar/CellarSegments";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -15,21 +18,28 @@ const CARDS = [1, 2, 3, 4];
  * recipe's own page too; it sits in the `(index)` group now so it wraps
  * `/recipes` alone.
  */
+/** Inert until the page arrives: the sheet lives on the page. */
+function InertNewRecipe() {
+  return (
+    <Button variant="outline" className="shrink-0" disabled>
+      <Add aria-hidden />
+      New recipe
+    </Button>
+  );
+}
+
 export function RecipesShell() {
   return (
     <LoadingShell label="recipes">
       <Page wide>
-        <div className="flex min-h-11 items-center justify-between gap-3">
+        <CellarsDesktopHeader current="bar" actions={<InertNewRecipe />} />
+        <div className="flex min-h-11 items-center justify-between gap-3 md:hidden">
           <p className="t-title m-0 truncate text-ink">Recipes</p>
-          {/* Inert until the page arrives: the sheet lives on the page. */}
-          <Button variant="outline" className="shrink-0" disabled>
-            <Add aria-hidden />
-            New recipe
-          </Button>
+          <InertNewRecipe />
         </div>
         {/* The Cellars · Recipes pair, real from the first frame, as on the
             page and on the Cellars shell (RA-18 (3), H5-119). */}
-        <CellarSegments current="bar" />
+        <CellarSegments current="bar" className="md:hidden" />
         <ShellBlocks className="flex flex-col gap-6">
           <Skeleton className="h-11 w-full rounded-full" />
           <Skeleton className="h-16 w-full rounded-lg" />
