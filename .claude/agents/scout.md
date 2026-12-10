@@ -23,6 +23,11 @@ gives the question, the worktree to search, and sometimes what it already knows.
 - Read only what you need to be sure. You may read whole files; the agent you report to must not
   have to.
 - Change nothing: no edits, no git writes, no installs, no dev servers.
+- If you run with worktree isolation, Claude Code refuses a Bash call whose git it cannot verify
+  stays in your worktree. Keep each git call literal and on its own: `git -C <worktree> grep -n foo`
+  or `cd <worktree> && git log -3` pass; `git show $(…)`, `… | xargs git …`, `bash -c 'git …'`,
+  `{ git …; }`, `cd "$PWD" && git …` and a PATH prefix before git are refused, as was a `for` loop
+  whose grep pattern held the word `git`. Split a refused call; don't rephrase it to hide the git.
 
 ## What you report
 

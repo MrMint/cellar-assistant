@@ -187,6 +187,56 @@ describe("stream-search-limit", () => {
         assert.equal(searchLimit.kindOf("Edit", {}), "other");
     });
 
+    it("does not count a stream checking its own work", () => {
+        const neutral = [
+            "git diff --stat",
+            "git diff --stat origin/main...HEAD",
+            "git diff --name-only HEAD~1",
+            "git diff origin/main HEAD -- .claude/hooks/stream-search-limit.mjs",
+            "git log --oneline -5",
+            "git log -n 3 --stat",
+            "git log --oneline origin/main..HEAD",
+            "git show --stat HEAD",
+            "git show HEAD~1 | head -40",
+            "git show",
+            "cat PROGRESS.md",
+            "cat /wt/.builds/phase5/briefs/fix-home.md",
+            "head -60 .builds/ux-c/RESUME.md",
+            "cat /work/phase5/briefs/fix-home.md",
+            "sed -n '1,80p' .review/pre-pr.md",
+            "cat docs/design/2026-12/areas/home.design.md | head -80",
+            "tail -n 40 docs/design/boards/IA.md",
+            "cd /wt && git diff --stat 2>&1 | tail -3",
+        ];
+        for (const command of neutral) assert.equal(searchLimit.kindOf("Bash", { command }), "neutral", command);
+    });
+
+    it("still counts real searching, and reads of source", () => {
+        const search = [
+            "grep -rn foo services/",
+            "rg -l useThing packages",
+            "find . -name '*.ts'",
+            "git grep -n reorderBandAction",
+            "git log -S reorderBandAction --oneline",
+            "git log --grep=tier -5",
+            "git log -5 -- services/client",
+            "git log --all --oneline -20",
+            "git show abc1234",
+            "git show HEAD:services/client/x.ts",
+            "git diff origin/main",
+            "cat services/client/src/app/page.tsx",
+            "sed -n '1,80p' services/api/src/x.ts",
+            "cat PROGRESS.md services/api/src/x.ts",
+            "cat PROGRESS.md && rg foo",
+        ];
+        for (const command of search) assert.equal(searchLimit.kindOf("Bash", { command }), "search", command);
+        assert.equal(searchLimit.kindOf("Bash", { command: "bun test x | tail -5" }), "other");
+    });
+
+    it("points a refused stream at the scout agent", () => {
+        assert.match(searchLimit.refusalText(3), /subagent_type\s+`scout`/);
+    });
+
     it("refuses the fourth search turn in a row, counts parallel calls once, and resets on work", () => {
         let state = { run: 0, last: 0 };
         let t = 0;
