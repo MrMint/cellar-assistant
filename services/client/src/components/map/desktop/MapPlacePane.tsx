@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import {
   ChevronLeft,
@@ -96,18 +96,18 @@ export function MapPlacePane({
   const placeId = placeIdProp ?? place?.id ?? "";
   useOverlayLayer(open, onClose, { escape: true });
 
-  const opener = useRef<HTMLElement | null>(null);
+  // F-194: focus goes back to what opened the pane, whether the pane is
+  // hidden (`open` false) or unmounted (the map's pane goes as its
+  // selection clears, so the hide never runs): the cleanup answers both.
+  // A step to the next place keeps the pane open and the opener with it.
   useLayoutEffect(() => {
     if (!open) return;
     const active = document.activeElement;
-    opener.current =
+    const opener =
       active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [open]);
-  useEffect(() => {
-    if (open) return;
-    const element = opener.current;
-    opener.current = null;
-    if (element?.isConnected) element.focus({ preventScroll: true });
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   if (!open || placeId === "") return null;
