@@ -129,7 +129,13 @@ export const SETUP_VERBS = [
   "network",
   "storage",
   "cookie",
+  "hover",
+  "pick",
+  "drag",
 ] as const;
+
+/** `drag <n>` or `drag <n> onto <name>`: n image files held over the window, or over one zone. */
+export const DRAG_PATTERN = /^([1-9]\d*)(?:\s+onto\s+(\S.*))?$/s;
 
 /** Fettle's health-only verbs: an entry using one is an error naming it (L13). */
 export const DROPPED_VERBS = [
@@ -214,6 +220,8 @@ export function setupProblem(action: unknown): string | null {
     case "scroll":
     case "until":
     case "press":
+    case "hover":
+    case "pick":
       return rest.trim() === ""
         ? `setup "${action}": ${verb} names nothing`
         : null;
@@ -222,6 +230,10 @@ export function setupProblem(action: unknown): string | null {
       return value === undefined
         ? `setup "${action}": write ${verb} <label> = <${verb === "fill" ? "text" : "option"}>`
         : null;
+    case "drag":
+      return DRAG_PATTERN.test(rest.trim())
+        ? null
+        : `setup "${action}": drag takes a count of files, and onto <name> for one zone`;
     case "wait":
       return /^\d+$/.test(rest.trim())
         ? null

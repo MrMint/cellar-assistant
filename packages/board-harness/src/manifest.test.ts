@@ -242,6 +242,13 @@ describe("parseManifest", () => {
       setupProblem("goto /x/{compound:Zinc}") ?? "",
       /cannot read placeholder/,
     );
+    assert.equal(setupProblem("hover ~Lakeside"), null);
+    assert.equal(setupProblem("pick /^Lakeside/"), null);
+    assert.equal(setupProblem("drag 3"), null);
+    assert.equal(setupProblem("drag 2 onto ~Drop label photos"), null);
+    assert.match(setupProblem("hover") ?? "", /hover names nothing/);
+    assert.match(setupProblem("drag some") ?? "", /drag takes a count/);
+    assert.match(setupProblem("drag 0") ?? "", /drag takes a count/);
     assert.match(
       setupProblem("swipe left") ?? "",
       /swipe is not a setup action/,

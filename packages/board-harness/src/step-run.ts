@@ -23,7 +23,7 @@ import {
   settle,
   waitForMotion,
 } from "./lib.ts";
-import { parseAction } from "./manifest.ts";
+import { DRAG_PATTERN, parseAction } from "./manifest.ts";
 import {
   API_MODES,
   type ApiMode,
@@ -140,6 +140,19 @@ async function holdTarget(page: Page, rest: string) {
   };
 }
 
+/** The drop zone `drag <n> onto <rest>` means: a group or region by that name, else what a tap would hit. */
+async function dropTarget(page: Page, rest: string) {
+  const want = parseTap(rest);
+  const name = want.kind === "regex" ? want.re : want.text;
+  const exact = want.kind === "exact";
+  const zone = page
+    .getByRole("group", { name, exact })
+    .or(page.getByRole("region", { name, exact }))
+    .filter({ visible: true });
+  if ((await zone.count()) > 0) return { el: zone.first() };
+  return holdTarget(page, rest);
+}
+
 /**
  * One setup action on `page`. A target that is not there throws a StepError naming the step, the
  * action and (for a tap or hold) the closest name on the page.
@@ -177,6 +190,54 @@ export async function act(
       await page.waitForTimeout(HOLD_MS);
       // `down` keeps the pointer pressed for the shot (CEL-56, CEL-79: a hold never commits a tap).
       if (verb === "hold") await page.mouse.up();
+      return;
+    }
+    case "hover": {
+      const target = await holdTarget(page, rest);
+      if ("missed" in target)
+        return failWith("no element named that", target.closest);
+      await bringToTap(target.el);
+      await target.el.hover();
+      return;
+    }
+    case "pick": {
+      // A ⌘-click on macOS, Ctrl elsewhere: the multi-select lists and the map read either.
+      await page.keyboard.down("ControlOrMeta");
+      try {
+        await tapOn(page, rest, ctx.press);
+        return;
+      } catch (error) {
+        if (error instanceof TapMissed) failWith(error.message, error.closest);
+        throw error;
+      } finally {
+        await page.keyboard.up("ControlOrMeta");
+      }
+    }
+    case "drag": {
+      const [, count = "1", onto] = DRAG_PATTERN.exec(rest.trim()) ?? [];
+      let zone = page.locator("body");
+      if (onto !== undefined) {
+        const target = await dropTarget(page, onto);
+        if ("missed" in target)
+          return failWith("no element named that", target.closest);
+        zone = target.el;
+      }
+      // Files held over the page and not let go: dragenter and dragover, never drop (no write).
+      await zone.evaluate((el, n) => {
+        const data = new DataTransfer();
+        for (let i = 0; i < n; i++)
+          data.items.add(
+            new File([""], `photo-${i + 1}.jpg`, { type: "image/jpeg" }),
+          );
+        for (const type of ["dragenter", "dragover"])
+          el.dispatchEvent(
+            new DragEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: data,
+            }),
+          );
+      }, Number(count));
       return;
     }
     case "fill":
@@ -286,7 +347,7 @@ export async function act(
     }
     default:
       return failWith(
-        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, api, network, storage, cookie, down)",
+        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, api, network, storage, cookie, down, hover, pick, drag)",
       );
   }
 }

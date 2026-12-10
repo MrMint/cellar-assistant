@@ -41,6 +41,18 @@ put('net', navigator.onLine ? 'net online' : 'net offline');
 addEventListener('offline', () => put('net', 'net offline'));
 </script></body></html>`;
 
+// hover, pick (a ⌘/Ctrl click) and drag (files held over the window or over one zone), phase 5C.
+const VERBS = `<!doctype html><html><body>
+<button id="hov" onmouseenter="this.textContent='Hovered'">Hover me</button>
+<button id="pk" onclick="this.textContent=(event.metaKey||event.ctrlKey)?'Picked':'Plain'">Pick me</button>
+<p id="win">win none</p>
+<div id="zone" role="group" aria-label="Drop photos here" style="width:200px;height:80px">zone none</div>
+<script>
+addEventListener('dragenter', (e) => { if (e.dataTransfer.types.includes('Files')) document.getElementById('win').textContent = 'win ' + e.dataTransfer.items.length + ' ' + e.dataTransfer.items[0].type; });
+document.getElementById('zone').addEventListener('dragenter', (e) => { e.preventDefault(); e.currentTarget.textContent = 'zone ' + e.dataTransfer.items.length; });
+for (const el of document.querySelectorAll('*')) el.__reactProps$t = {};
+</script></body></html>`;
+
 let server: Server;
 let base = "";
 let browser: Browser;
@@ -67,6 +79,10 @@ before(async () => {
           .writeHead(200, { "content-type": "application/json" })
           .end('{"data":{}}');
       });
+      return;
+    }
+    if (req.url?.startsWith("/verbs")) {
+      res.writeHead(200, { "content-type": "text/html" }).end(VERBS);
       return;
     }
     if (req.url?.startsWith("/api-probe")) {
@@ -405,6 +421,69 @@ describe("down (press without release)", () => {
     );
     await at.page.mouse.up();
     assert.equal(await at.page.locator("#held").textContent(), "Held");
+    await context.close();
+  });
+});
+
+describe("hover, pick and drag (phase 5C manifest)", () => {
+  it("hovers a named element without clicking it", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["hover Hover me"]), {
+      base,
+      route: "/verbs",
+    });
+    assert.equal(await at.page.locator("#hov").textContent(), "Hovered");
+    await context.close();
+  });
+
+  it("picks with the platform's multi-select modifier held, and a tap stays plain", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["pick Pick me"]), {
+      base,
+      route: "/verbs",
+    });
+    assert.equal(await at.page.locator("#pk").textContent(), "Picked");
+    await act(at.page, "tap Picked", {
+      step: { label: "x" },
+      visit: async () => {},
+    });
+    assert.equal(await at.page.locator("#pk").textContent(), "Plain");
+    await context.close();
+  });
+
+  it("holds n image files over the window, or over the zone it names", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["drag 3"]), {
+      base,
+      route: "/verbs",
+    });
+    assert.equal(
+      await at.page.locator("#win").textContent(),
+      "win 3 image/jpeg",
+    );
+    assert.equal(await at.page.locator("#zone").textContent(), "zone none");
+    await act(at.page, "drag 2 onto Drop photos here", {
+      step: { label: "x" },
+      visit: async () => {},
+    });
+    assert.equal(await at.page.locator("#zone").textContent(), "zone 2");
+    await context.close();
+  });
+
+  it("names the closest name when a hover, pick or drag target is missing", async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${base}/verbs`);
+    for (const action of [
+      "hover Hover you",
+      "pick Pick you",
+      "drag 1 onto Drop photo here",
+    ]) {
+      await assert.rejects(
+        act(page, action, { step: { label: "x" }, visit: async () => {} }),
+        (e: unknown) => e instanceof StepError && /closest/i.test(e.message),
+      );
+    }
     await context.close();
   });
 });
