@@ -130,7 +130,8 @@ export function AddDialog({
   const [run, setRun] = useState(0);
   const chooser = useRef<HTMLInputElement | null>(null);
 
-  usePageKeys(open ? ADD_DIALOG_KEYS : null);
+  // Listed whenever Add is reachable (the board's `keys` draws "In Add" over To finish).
+  usePageKeys(ADD_DIALOG_KEYS);
 
   // Each opening reads the cellars afresh (one may have been made since).
   useEffect(() => {
