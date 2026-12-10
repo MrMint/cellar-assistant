@@ -884,3 +884,37 @@ describe("rewriteTierListInsights (F-86)", () => {
     });
   });
 });
+
+describe("removeTierListItem returns its edit's seq (H5-187)", () => {
+  const ENTRY = "44444444-4444-4444-8444-444444444444";
+  const doc = `mutation {
+    removeTierListItem(tierListId: "${tierListDto.id}", tierListItemId: "${ENTRY}") {
+      __typename
+      ... on RemovedTierListItem { id seq }
+    } }`;
+
+  it("hands back the REMOVE edit's seq beside the id", async () => {
+    const { invoke } = stubSidecar({
+      "TierListActor.removeItem": () => ({ id: ENTRY, seq: 7 }),
+    });
+    const result = await run(doc, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.removeTierListItem).toEqual({
+      __typename: "RemovedTierListItem",
+      id: ENTRY,
+      seq: 7,
+    });
+  });
+
+  it("another user's list answers Forbidden, with no seq to undo", async () => {
+    const { invoke } = stubSidecar({
+      "TierListActor.removeItem": () => {
+        throw new ForbiddenError(`tier list ${tierListDto.id} is not yours`);
+      },
+    });
+    const result = await run(doc, testContext(invoke, viewer));
+    expect(result.data?.removeTierListItem).toEqual({
+      __typename: "ForbiddenError",
+    });
+  });
+});

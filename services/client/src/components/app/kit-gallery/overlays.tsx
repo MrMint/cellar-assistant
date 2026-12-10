@@ -9,7 +9,6 @@ import { ConfirmSheet } from "../ConfirmSheet";
 import { Back, More } from "../icons";
 import { notify } from "../notify";
 import { AnchoredSheet } from "../overlays/AnchoredSheet";
-import { DesktopPane } from "../overlays/DesktopPane";
 import { GlassDisc } from "../overlays/GlassDisc";
 import { KeyTooltip } from "../overlays/Kbd";
 import { KeysList } from "../overlays/KeysDialog";
@@ -19,6 +18,7 @@ import { PullIndicator } from "../overlays/PullIndicator";
 import { QuickLook, type QuickLookItem } from "../overlays/QuickLook";
 import { ShareSheet, ShareSheetBody } from "../overlays/ShareSheet";
 import { ResponsiveDialog } from "../ResponsiveDialog";
+import { DropZoneGallery, ListSelectionGallery } from "./desktop-seams";
 
 // Demo-seed names (services/actors/scripts/demo-seed-data.ts), never real data.
 const ITEMS: readonly QuickLookItem[] = [
@@ -199,24 +199,12 @@ export function OverlaysGallery() {
           </Frame>
         </div>
 
-        <Frame label="Desktop pane · 440">
-          <div className="flex h-[640px] justify-end overflow-hidden rounded-md bg-background">
-            <DesktopPane
-              open
-              onClose={() => {}}
-              title={ITEMS[0]?.title ?? ""}
-              onNext={() => {}}
-              onExpand={() => {}}
-              more={
-                <GlassDisc aria-label="More actions">
-                  <More aria-hidden />
-                </GlassDisc>
-              }
-            >
-              <p className="t-title">{ITEMS[0]?.title}</p>
-              <p className="t-body text-ink-2">{ITEMS[0]?.meta}</p>
-            </DesktopPane>
-          </div>
+        <Frame label="Desktop pane · 440, on a list with J/K (useListSelection)">
+          <ListSelectionGallery />
+        </Frame>
+
+        <Frame label="Drop zone · at rest, lit (add-drag)">
+          <DropZoneGallery />
         </Frame>
 
         <BottomSheet

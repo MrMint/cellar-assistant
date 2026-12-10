@@ -41,14 +41,14 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
       assert.equal(hasDesktopHeader(path), false, path);
     }
   });
-  test("its scopes are A96's kinds that /search has, All first (F-28)", () => {
+  test("its scopes are A96's kinds in order, All first (F-28, L4)", () => {
     assert.deepEqual(
       HEADER_SEARCH_SCOPES.map((s) => s.scope),
-      [null, "items", "places", "recipes", "brands", "bottles"],
+      [null, "items", "places", "lists", "recipes", "brands", "bottles"],
     );
     assert.deepEqual(
       HEADER_SEARCH_SCOPES.map((s) => s.label),
-      ["All", "Items", "Places", "Recipes", "Makers", "Cellars"],
+      ["All", "Items", "Places", "Lists", "Recipes", "Makers", "Cellars"],
     );
   });
   test("a search goes to the top of Recent, once, five at most", () => {

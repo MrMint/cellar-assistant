@@ -1,6 +1,6 @@
 /**
  * Render tests for `HeaderBar`, which now renders `app/AppBar` (N26): the
- * breadcrumb trail (desktop) and the page title, then a row with the
+ * page title (no breadcrumb trail since A113), then a row with the
  * debounced search input and the caller's end component. Asserted through
  * landmarks, list items, headings, `href` and `aria-*`.
  */
@@ -36,33 +36,17 @@ const crumbs = (html: string): string[] =>
     });
 
 describe("HeaderBar", () => {
-  test("breadcrumbs: links for ancestors, plain text for the current page", () => {
+  test("A113: Back, never a breadcrumb trail, at any width", () => {
+    // The trail drew from `md` up (N26); the desktop boards show Back only
+    // (L5). `generateBreadcrumbs` still names the title (breadcrumbs.test.ts).
     pathname = "/cellars/0b9a1c52-6a0e-4d33-9a43-7f1e2c3d4e5f/items";
     const html = render(
       <HeaderBar serverBreadcrumbs={{ cellarName: "Home bar" }} />,
     );
-    assert.match(html, /<nav[^>]*aria-label="breadcrumb"[^>]*>\s*<ol\b/);
-    assert.deepEqual(crumbs(html), [
-      "Cellars -> /cellars",
-      "Home bar -> /cellars/0b9a1c52-6a0e-4d33-9a43-7f1e2c3d4e5f/items",
-      "Items",
-    ]);
-    // The current page is plain text, and says it is the current page.
-    assert.match(html, /aria-current="page"[^>]*>Items</);
-  });
-
-  test("an ancestor crumb without a page is plain text; only the last crumb is current", () => {
-    // generateBreadcrumbs' type label ("Teas") has no href. It used to render
-    // as BreadcrumbPage, so the trail announced two current pages.
-    pathname = "/teas/4f7e2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6";
-    const html = render(
-      <HeaderBar serverBreadcrumbs={{ itemName: "Sencha" }} />,
-    );
-    const trail = crumbs(html);
-    assert.equal(trail.at(-1), "Sencha");
-    assert.ok(trail.includes("Teas"), trail.join(" | "));
-    assert.equal(html.match(/aria-current="page"/g)?.length, 1);
-    assert.match(html, /aria-current="page"[^>]*>Sencha</);
+    assert.doesNotMatch(html, /aria-label="breadcrumb"/);
+    assert.deepEqual(crumbs(html), []);
+    assert.doesNotMatch(html, /aria-current="page"/);
+    assert.match(html, /<button\b[^>]*aria-label="Back"/);
   });
 
   test("the bar: the page's title, and a Back off a tab root (cold open: the parent)", () => {

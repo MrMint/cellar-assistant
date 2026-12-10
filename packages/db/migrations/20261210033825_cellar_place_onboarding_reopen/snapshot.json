@@ -1,0 +1,167 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c1116758-2a3e-4ad1-94c5-57a1f17bc3cb",
+  "prevIds": [
+    "ea8e07b6-2fcd-4bdb-8395-a20e93d77151"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "cellars",
+        "place_id"
+      ],
+      "writes": [
+        "s|col|public.cellars.place_id",
+        "n|col|public.cellars.place_id",
+        "e|col|public.cellars.place_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellars",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "item_onboardings",
+        "reopen_count"
+      ],
+      "writes": [
+        "s|col|public.item_onboardings.reopen_count",
+        "n|col|public.item_onboardings.reopen_count",
+        "e|col|public.item_onboardings.reopen_count"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellars",
+        "idx_cellars_place_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellars_place_id",
+        "n|idx|public.idx_cellars_place_id",
+        "e|idx|public.idx_cellars_place_id",
+        "n|rel|public.idx_cellars_place_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellars",
+        "n|sch|public",
+        "n|col|public.cellars.place_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "cellars"
+      ],
+      "writes": [
+        "s|fk|public.cellars.cellars_place_id_places_id_fkey",
+        "n|fk|public.cellars.cellars_place_id_places_id_fkey",
+        "e|fk|public.cellars.cellars_place_id_places_id_fkey",
+        "n|con|public.cellars.cellars_place_id_places_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.cellars",
+        "n|sch|public",
+        "n|tbl|public.places",
+        "n|sch|public",
+        "n|col|public.cellars.place_id",
+        "n|col|public.places.id",
+        "e|uniqueness|public.places.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellars",
+        "name": "place_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "reopen_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellars",
+        "name": "idx_cellars_place_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "place_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "(place_id IS NOT NULL)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellars",
+        "name": "cellars_place_id_places_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "place_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "places",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "RESTRICT",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}
