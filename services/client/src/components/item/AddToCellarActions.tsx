@@ -489,7 +489,12 @@ export const AddToCellarSheet = ({
               options={[
                 { value: "this", label: vintage, disabled: pending },
                 { value: "other", label: "Other vintage", disabled: pending },
-                { value: "nv", label: "NV", disabled: pending },
+                {
+                  value: "nv",
+                  label: "NV",
+                  ariaLabel: "NV, non-vintage",
+                  disabled: pending,
+                },
               ]}
             />
           </div>

@@ -6,7 +6,7 @@
  * keeps what is still waiting; `resume()` goes on from there.
  *
  * Framework-free: the dialog's run list (`CaptureRun`), Home's drop
- * (`HomeDropZone`) and To finish read it through `useCaptures`. The words
+ * (`HomeDrop`) and To finish read it through `useCaptures`. The words
  * and the order are the phone strip's (`which-one/strip.ts`, Capture-Camera
  * § The rule for a read): Which one?, What is it?, New, Failed, Reading,
  * Added; Add-desktop `add-run` adds "Undone".

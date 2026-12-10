@@ -451,6 +451,10 @@ export function TypeTable({
                             names.current[index] = el;
                           }}
                           role="combobox"
+                          // F-253: Type it opens on the first Name cell, so
+                          // typing straight away fills it (desktop only: a
+                          // phone sheet never focuses a text field).
+                          data-opening-focus={index === 0 ? "" : undefined}
                           aria-label={`Name, row ${n}`}
                           aria-expanded={open === index && options.length > 0}
                           aria-controls={listId}

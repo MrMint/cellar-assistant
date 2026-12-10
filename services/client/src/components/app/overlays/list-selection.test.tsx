@@ -204,6 +204,31 @@ describe("useListSelection", () => {
     assert.equal(document.activeElement?.textContent, "Bravo");
   });
 
+  test("F-252: with focus on a row, J and K carry focus with the ring", async () => {
+    await act(async () => root.render(<List />));
+    await press("j");
+    await press("j");
+    await press("Enter");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(document.activeElement?.textContent, "Bravo");
+    await press("j", document.activeElement);
+    assert.equal(state.selectedId, "c");
+    assert.equal(document.activeElement?.textContent, "Charlie");
+    await press("k", document.activeElement);
+    assert.equal(document.activeElement?.textContent, "Bravo");
+  });
+
+  test("F-252: with focus off the list, J moves the ring and leaves focus", async () => {
+    const field = document.createElement("button");
+    document.body.appendChild(field);
+    await act(async () => root.render(<List />));
+    field.focus();
+    await press("j");
+    assert.equal(state.selectedId, "a");
+    assert.equal(document.activeElement, field);
+  });
+
   test("F-208: closing the pane leaves focus alone when it is somewhere live", async () => {
     const field = document.createElement("input");
     document.body.appendChild(field);

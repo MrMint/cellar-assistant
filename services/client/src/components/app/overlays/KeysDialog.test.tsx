@@ -9,9 +9,25 @@ import { describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+// A desktop: the keys sheet is ResponsiveDialog's dialog.
+window.matchMedia = ((query: string) => ({
+  matches: true,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia;
 
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { KeysList } = await import("./KeysDialog");
+const { KeysDialog, KeysList } = await import("./KeysDialog");
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
 const { sheetGroups } = await import("./app-keys");
 
 const IN_THE_LIST = {
@@ -80,5 +96,40 @@ describe("the keys sheet (F-226)", () => {
       sheetGroups([IN_THE_LIST, untitled]).map((g) => g.title),
       ["", "In the list"],
     );
+  });
+});
+
+describe("the keys dialog's close (F-255)", () => {
+  test("one Close, which closes it and hands focus back", async () => {
+    const opener = document.createElement("button");
+    opener.textContent = "Keys";
+    document.body.append(opener);
+    opener.focus();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    let open = true;
+    const render = () =>
+      act(async () =>
+        root.render(
+          <KeysDialog
+            open={open}
+            onOpenChange={(next) => {
+              open = next;
+            }}
+          />,
+        ),
+      );
+    await render();
+    const closes = [
+      ...document.querySelectorAll<HTMLElement>('[role="dialog"] button'),
+    ].filter((b) => b.getAttribute("aria-label") === "Close");
+    assert.equal(closes.length, 1, "one Close, at the title's end");
+    await act(async () => closes[0]?.click());
+    assert.equal(open, false);
+    await render();
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    assert.equal(document.activeElement, opener);
+    await act(async () => root.unmount());
   });
 });
