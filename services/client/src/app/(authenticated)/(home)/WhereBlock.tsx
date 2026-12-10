@@ -273,7 +273,7 @@ export function WhereBlock() {
           <h2 className={cn(NAME, "m-0")}>Where are you?</h2>
           <div
             className={cn(
-              "mt-2 grid gap-2",
+              "mt-2 grid gap-2 md:flex md:flex-wrap",
               state.fallback === null ? "grid-cols-1" : "grid-cols-2",
             )}
           >
@@ -284,6 +284,11 @@ export function WhereBlock() {
                   if (state.fallback !== null) pickCellar(state.fallback);
                 }}
               >
+                <Home
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className="max-md:hidden"
+                />
                 <span className="truncate">At {state.fallback.name}</span>
               </Button>
             )}
@@ -292,6 +297,11 @@ export function WhereBlock() {
               aria-haspopup="dialog"
               onClick={openSheet}
             >
+              <Place
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="max-md:hidden"
+              />
               Pick a place
             </Button>
           </div>
