@@ -41,7 +41,9 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
-const { handleAppKey } = await import("@/components/app/overlays/app-keys");
+const { handleAppKey, usePageKeyGroups } = await import(
+  "@/components/app/overlays/app-keys"
+);
 const { resetLayers } = await import("@/components/app/overlays/layers");
 const { ActivityFeed, FriendsFeed, saveSelectedRow, stepChip } = await import(
   "./FriendsFeed"
@@ -358,6 +360,34 @@ describe("Home from md: J/K and the keys (home-select)", () => {
     assert.equal(pane(), null);
     assert.equal(pushed.length, 1);
     assert.match(pushed[0] ?? "", /^\/activity\?person=v&day=/);
+  });
+
+  test("F-264, FR-2: the keys sheet says Enter opens the page, no pane", async () => {
+    let groups: readonly {
+      title: string;
+      rows: readonly { keys: string; does: string }[];
+    }[] = [];
+    const Probe = () => {
+      groups = usePageKeyGroups();
+      return null;
+    };
+    await mount(
+      <>
+        {home()}
+        <Probe />
+      </>,
+    );
+    const rows = groups.flatMap((group) => group.rows);
+    const enter = rows.filter((row) => row.keys === "Enter");
+    assert.deepEqual(
+      enter.map((row) => row.does),
+      ["Open the page"],
+    );
+    assert.equal(
+      rows.some((row) => /pane/i.test(row.does)),
+      false,
+      "Home has no pane, so no row names one",
+    );
   });
 
   test("A goes to all activity; See all activity sits under the rows", async () => {

@@ -32,8 +32,10 @@ export type ListFilterPanelProps = {
   listType: string;
   filter: ListFilter;
   onFilterChange: (filter: ListFilter) => void;
-  /** Your point, for Near me; without it the group is not drawn. */
+  /** Your point, for Near me's counts; without it the chips carry none. */
   origin?: UserLocation | null;
+  /** A Near me chip turned on before your point is known: ask for it. */
+  onNeedLocation?: () => void;
   /** Close the panel (X, or its close button); the side column goes back to Insights. */
   onClose: () => void;
   className?: string;
@@ -52,6 +54,7 @@ export function ListFilterPanel({
   filter,
   onFilterChange,
   origin = null,
+  onNeedLocation,
   onClose,
   className,
 }: ListFilterPanelProps) {
@@ -141,7 +144,7 @@ export function ListFilterPanel({
                     key={chip.value}
                     selected={chip.on}
                     count={chip.count}
-                    aria-label={`${chip.label}, ${chip.count} ${chip.count === 1 ? "entry" : "entries"}${chip.on ? ", on" : ""}`}
+                    aria-label={`${chip.label}${chip.count === undefined ? "" : `, ${chip.count} ${chip.count === 1 ? "entry" : "entries"}`}${chip.on ? ", on" : ""}`}
                     icon={
                       group.key === "band" ? (
                         <BandMarker
@@ -154,13 +157,17 @@ export function ListFilterPanel({
                       "h-9",
                       chip.count === 0 && !chip.on && "text-ink-3",
                     )}
-                    onClick={() =>
+                    onClick={() => {
                       onFilterChange(
                         group.key === "near"
                           ? toggleNear(filter, Number(chip.value) as NearRadius)
                           : toggleFacet(filter, group.key, chip.value),
-                      )
-                    }
+                      );
+                      // F-266: Near me before your point is known asks for
+                      // it; the radius applies once it arrives.
+                      if (group.key === "near" && origin === null && !chip.on)
+                        onNeedLocation?.();
+                    }}
                   >
                     {chip.label}
                   </FilterChip>

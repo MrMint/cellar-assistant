@@ -301,7 +301,8 @@ describe("ListFilterPanel (filter)", () => {
     assert.ok(byLabel("Filter").matches("aside"));
     assert.deepEqual(
       all('[role="group"]').map((g) => g.getAttribute("aria-label")),
-      ["Place type", "City", "State", "Band"],
+      // F-266 (FR-22): Near me is drawn before a location is known.
+      ["Near me", "Place type", "City", "State", "Band"],
     );
     assert.equal(one("output").textContent, "3 of 3");
     assert.equal(
@@ -591,6 +592,28 @@ describe("AddPlacesDialog (add-place)", () => {
       confirmed.map((picks) => picks.map((p) => p.id)),
       [["p3", "p1"]],
     );
+  });
+
+  test("F-268: the rows scroll in their own region, never under the footer", async () => {
+    await draw([], new Set());
+    const rows = one('[data-slot="add-places-rows"]');
+    assert.match(rows.className, /\boverflow-y-auto\b/);
+    assert.match(rows.className, /\bmin-h-0\b/);
+    assert.ok(rows.contains(one('[role="listbox"]')), "the rows are in it");
+    assert.equal(
+      rows.contains(one('input[aria-label="Search places"]')),
+      false,
+      "the search stays put above them",
+    );
+    // The body fills its grid row and clips, so the footer row is its own.
+    const column = rows.parentElement;
+    assert.ok(column);
+    assert.match(column.className, /\bh-full\b/);
+    const footer = byText("button", "Cancel").closest(
+      '[data-slot="dialog-footer"]',
+    );
+    assert.ok(footer, "the footer is the dialog's own row");
+    assert.equal(rows.contains(footer), false);
   });
 
   test("Cancel adds nothing", async () => {

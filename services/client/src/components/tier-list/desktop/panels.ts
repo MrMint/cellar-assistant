@@ -49,7 +49,8 @@ export const listOrderLabel = (order: ListOrder): string =>
 export type FilterChipModel = {
   value: string;
   label: string;
-  count: number;
+  /** Rows with this value; undefined for Near me before your point is known. */
+  count: number | undefined;
   on: boolean;
 };
 
@@ -77,17 +78,22 @@ export function filterGroups(
   radii: readonly NearRadius[] = NEAR_RADII,
 ): FilterGroupModel[] {
   const groups: FilterGroupModel[] = [];
-  if (listType === "place" && origin !== null) {
+  // F-266 (FR-22): Near me is drawn on a place list before your point is
+  // known, as the board has it; its chips are counted once it is.
+  if (listType === "place") {
     groups.push({
       key: "near",
       title: "Near me",
       chips: radii.map((radius) => ({
         value: String(radius),
         label: nearLabel(radius, inUnits),
-        count: items.filter((item) => {
-          const meters = distanceFrom(item, origin);
-          return meters !== null && meters <= radius;
-        }).length,
+        count:
+          origin === null
+            ? undefined
+            : items.filter((item) => {
+                const meters = distanceFrom(item, origin);
+                return meters !== null && meters <= radius;
+              }).length,
         on: filter.near === radius,
       })),
     });

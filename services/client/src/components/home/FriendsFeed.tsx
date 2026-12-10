@@ -113,6 +113,20 @@ export const HOME_ACTIVITY_KEYS: KeyGroup = {
   ],
 };
 
+/**
+ * Home's list keys (F-264, FR-2): Home has no pane, so Enter and O both go
+ * to the row's page, as the board's sheet says ("Go to its page").
+ */
+export const HOME_LIST_KEYS: KeyGroup = {
+  title: "In the list",
+  rows: [
+    { keys: "J K", does: "Next, previous" },
+    { keys: "Enter", does: "Open the page" },
+    { keys: "O", does: "Open the page" },
+    { keys: "Esc", does: "Clear the selection" },
+  ],
+};
+
 /** `/activity`'s own keys beside the list's (Home-desktop § Keys). */
 export const ACTIVITY_PAGE_KEYS: KeyGroup = {
   title: "On Activity",
@@ -323,6 +337,7 @@ export function FriendsFeed({
       go(row);
     },
     onOpenPage: go,
+    keys: HOME_LIST_KEYS,
   });
   closePane.current = selection.closePane;
   const list = useRef<HTMLDivElement>(null);
