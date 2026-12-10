@@ -4,6 +4,7 @@
  * back only what moved. Every guard refuses before any call, so a refused
  * write sends nothing.
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -162,6 +163,35 @@ describe("bottleIdsOf (F-210, V2-a-3)", () => {
   test("a ×2 tile counts 2: the Move head says what will move", () => {
     assert.deepEqual(bottleIdsOf(tiles), ["a1", "a2", "b1"]);
     assert.equal(bottleIdsOf([tiles[0] ?? tiles[1]]).length, 2);
+  });
+});
+
+describe("the bar's counts (F-259, V3-fid-9)", () => {
+  test("Select all and N selected count bottles, as the shelf's head does", async () => {
+    mock.module("next/navigation", () => ({
+      useRouter: () => ({ push() {}, replace() {}, refresh() {} }),
+      usePathname: () => "/cellars/c1/items",
+      useSearchParams: () => new URLSearchParams(),
+    }));
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Client, Provider } = await import("urql");
+    const { SelectBar } = await import("./SelectBar");
+    const client = new Client({ url: "http://test.invalid", exchanges: [] });
+    // Two tiles, three bottles: the x2 tile is two.
+    const html = renderToStaticMarkup(
+      <Provider value={client}>
+        <SelectBar
+          cellarId="c1"
+          canEdit
+          picked={tiles}
+          all={tiles}
+          onSelectAll={() => {}}
+          onClear={() => {}}
+        />
+      </Provider>,
+    );
+    assert.match(html, /Select all (<!-- -->)?3</);
+    assert.match(html, /aria-label="3 selected"/);
   });
 });
 

@@ -184,6 +184,18 @@ describe("a search on the shelf", () => {
   });
 });
 
+describe("F-261: before the page hydrates at a desk", () => {
+  test("the phone's toolbar search is hidden from md by CSS, not only by JS", () => {
+    // The server renders with `desktop` false (no matchMedia), so until the
+    // page hydrates the phone field would sit in a desk's toolbar beside the
+    // header's (walk-b N4). From `md` it is display:none in the markup.
+    const html = render(<CellarList {...props({ search: "red" })} />);
+    const field = html.match(/<div[^>]*data-slot="search-field"[^>]*>/)?.[0];
+    assert.ok(field, "the phone field is in the server markup");
+    assert.match(field, /class="[^"]*\bmd:hidden\b/);
+  });
+});
+
 describe("Finished", () => {
   test("F-159: no To finish row and no view toggle on the diary", () => {
     const html = render(
