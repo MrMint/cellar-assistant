@@ -318,6 +318,58 @@ function drawPlace(
   return done(canvas, ctx);
 }
 
+/** The lit ring's stroke and its gap from the mark, CSS px. */
+const LIT_RING = 2.5;
+const LIT_MARGIN = 5;
+
+/**
+ * A mark lit (Map-desktop `pin-hover`, `plan-select`): the mark as drawn,
+ * in an ink ring that follows its shape: a rounded rect round a rank chip, a
+ * circle round a disc or a photo. The lit layer draws it a size up.
+ */
+function drawLit(
+  image: Extract<PinImage, { kind: "lit" }>,
+  palette: MapPalette,
+  photo: CanvasImageSource | null,
+): Drawn {
+  const mark = drawPin(image.mark, palette, photo);
+  const markW = mark.width / PIN_PIXEL_RATIO;
+  const markH = mark.height / PIN_PIXEL_RATIO;
+  const { canvas, ctx } = canvasOf(
+    markW + LIT_MARGIN * 2,
+    markH + LIT_MARGIN * 2,
+  );
+  ctx.putImageData(
+    new ImageData(new Uint8ClampedArray(mark.data), mark.width, mark.height),
+    LIT_MARGIN * PIN_PIXEL_RATIO,
+    LIT_MARGIN * PIN_PIXEL_RATIO,
+  );
+  ctx.strokeStyle = palette.selected;
+  ctx.lineWidth = LIT_RING;
+  // The ring's centre line, out from the mark's edge.
+  const gap = 1 + LIT_RING / 2;
+  if (image.mark.kind === "rank") {
+    // The chip sits 3 px in from its sprite's edge (`drawRank`).
+    const pad = 3;
+    roundRect(
+      ctx,
+      LIT_MARGIN + pad - gap,
+      LIT_MARGIN + pad - gap,
+      markW - pad * 2 + gap * 2,
+      markH - pad * 2 + gap * 2,
+      4 + gap,
+    );
+    ctx.stroke();
+  } else {
+    const r =
+      (image.mark.kind === "photo" ? PIN_SIZE.photo : PIN_SIZE.disc) / 2 + gap;
+    ctx.beginPath();
+    ctx.arc(LIT_MARGIN + markW / 2, LIT_MARGIN + markH / 2, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  return done(canvas, ctx);
+}
+
 /** Draws `image` in `palette`; a photo pin with its photo once it is here. */
 export function drawPin(
   image: PinImage,
@@ -325,6 +377,8 @@ export function drawPin(
   photo: CanvasImageSource | null = null,
 ): Drawn {
   switch (image.kind) {
+    case "lit":
+      return drawLit(image, palette, photo);
     case "place":
       return drawPlace(image, palette);
     case "rank":

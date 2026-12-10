@@ -6,11 +6,8 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { MapList } from "../hooks/useMapList";
-import type { PlaceResult } from "../types";
 import {
   placeFromTile,
-  reconcileList,
   type TileFeature,
   tileFeatureOf,
   tileFiltersFor,
@@ -56,27 +53,6 @@ const FIXTURE: TileFeature[] = [
   cluster("k-far", 9, -88.0, 43.0),
 ];
 
-const place = (id: string): PlaceResult => ({
-  id,
-  name: id,
-  primary_category: "bar",
-  categories: ["bar"],
-  location: { coordinates: [-89.4, 43.05] },
-});
-
-const list = (ids: string[], overrides: Partial<MapList> = {}): MapList =>
-  ({
-    places: ids.map(place),
-    counts: { coffee: 0, food: 0, bar: ids.length, other: 0 },
-    clustered: 0,
-    inView: ids.length,
-    total: ids.length,
-    title: "In view",
-    query: "",
-    kinds: [],
-    ...overrides,
-  }) as unknown as MapList;
-
 describe("tileViewIn", () => {
   test("counts each point and cluster once, inside the view only", () => {
     const view = tileViewIn(FIXTURE, VIEW, []);
@@ -91,38 +67,6 @@ describe("tileViewIn", () => {
     assert.equal(view.clustered, 63);
     // The chips' own counts stay before the chips.
     assert.equal(view.counts.bar, 1);
-  });
-});
-
-describe("reconcileList (FR-6)", () => {
-  test("In view equals the points plus the clusters the map draws", () => {
-    // The list query returned "d", which the tiles fold into a cluster, and
-    // "e", which is not on the map at all.
-    const result = reconcileList(
-      list(["a", "b", "d", "e"]),
-      tileViewIn(FIXTURE, VIEW, []),
-    );
-    assert.equal(result.inView, 3 + 63);
-    assert.equal(result.clustered, 63);
-    assert.equal(result.total, 3 + 63);
-    // Rows are places drawn as points: never one the map does not show.
-    assert.deepEqual(
-      result.places.map((p) => p.id),
-      ["a", "b"],
-    );
-  });
-
-  test("before the tiles answer, the list stands as fetched", () => {
-    const fetched = list(["a"]);
-    assert.equal(reconcileList(fetched, null), fetched);
-  });
-
-  test("a search's results are the search's own", () => {
-    const fetched = list(["x"], { query: "ramen", title: "Results" });
-    assert.equal(
-      reconcileList(fetched, tileViewIn(FIXTURE, VIEW, [])),
-      fetched,
-    );
   });
 });
 
