@@ -19,7 +19,7 @@ import {
   type FreshnessBottle,
   type FreshnessDraft,
   type FreshnessItem,
-  freshnessDayText,
+  freshnessFieldText,
   freshnessPatch,
 } from "./freshness";
 
@@ -94,7 +94,8 @@ const fieldsFor = (
 };
 
 /**
- * A date as the board writes it (FI2-26): "Oct 9, 2025", or a quiet
+ * A date as the board writes it (FI2-26): "Oct 9, 2025", always with its
+ * year (F-84: "Dec 2" beside "Oct 9, 2025" read as ambiguous), or a quiet
  * "Choose" when unset — never the browser's mm/dd/yyyy. The day picker is
  * the platform's, opened by a tap anywhere on the field (a transparent date
  * input over the text), so the field stays one 44 px target.
@@ -108,7 +109,7 @@ function DayField({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const text = freshnessDayText(value, new Date());
+  const text = freshnessFieldText(value);
   return (
     <div
       data-slot="day-field"
