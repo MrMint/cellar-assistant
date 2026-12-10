@@ -13,6 +13,27 @@ import { MapOptions } from "./MapOptions";
 export const MAP_SEARCH_DEBOUNCE_MS = 600;
 
 /**
+ * F-192: Esc in the empty search field leaves it (blurs), as the list
+ * page's field does, so J/K and the screen keys reach the list again. With
+ * text, Esc stays the field's own (a search input empties itself).
+ */
+export function leaveEmptySearchOnEscape(event: {
+  key: string;
+  target: unknown;
+  preventDefault: () => void;
+}): void {
+  if (event.key !== "Escape") return;
+  const target = event.target as {
+    tagName?: string;
+    value?: string;
+    blur?: () => void;
+  } | null;
+  if (target?.tagName !== "INPUT" || target.value !== "") return;
+  event.preventDefault();
+  target.blur?.();
+}
+
+/**
  * The map's search row (Map board; desktop/Places): the kit's search field
  * and Map options (⋯). On desktop the field alone (Map-desktop `places`):
  * Map options sit in the panel's head, and a search looks past the view by
@@ -56,7 +77,11 @@ export function MapSearchRow({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only hears the search input's own Esc as it bubbles (F-192); the row is not a control.
+    <div
+      className={cn("flex items-center gap-2", className)}
+      onKeyDown={leaveEmptySearchOnEscape}
+    >
       {onBack !== undefined && (
         <IconButton
           aria-label="Back"
