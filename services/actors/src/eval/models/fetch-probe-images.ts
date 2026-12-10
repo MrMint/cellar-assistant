@@ -52,6 +52,8 @@ const LICENSE_OK = /^(CC0|Public domain|PD|CC BY(-SA)? \d(\.\d)?)/i;
 const stripHtml = (value: string): string =>
   value
     .replace(/<[^>]*>/g, "")
+    // A nested tag (`<scr<script>ipt>`) survives one pass; drop any bracket left over.
+    .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
