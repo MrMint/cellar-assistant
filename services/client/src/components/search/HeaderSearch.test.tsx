@@ -44,6 +44,20 @@ mock.module("@/lib/api/auth-client", () => ({
   }),
 }));
 
+// F-275 (N07/D25): Photo is offered only where the deployment can search by
+// image or read a label. Each test starts with both on; null is "not yet known".
+type Capabilities = import("@/lib/ai/capabilities").AiCapabilities;
+const ALL_ON = {
+  imageSearch: true,
+  labelRead: true,
+} as Partial<Capabilities> as Capabilities;
+let capabilities: Capabilities | null = ALL_ON;
+const realCapabilities = await import("@/lib/ai/capabilities");
+mock.module("@/lib/ai/capabilities", () => ({
+  ...realCapabilities,
+  useAiCapabilities: () => capabilities,
+}));
+
 const OPENED = [
   {
     key: "places:p1",
@@ -81,6 +95,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   params = new URLSearchParams();
+  capabilities = ALL_ON;
   await act(async () => root.unmount());
   document.body.innerHTML = "";
 });
@@ -288,6 +303,55 @@ describe("the header search", () => {
     await key("Enter");
     assert.deepEqual(pushes, ["/search?with=scan"]);
     window.localStorage.clear();
+  });
+
+  const footLabels = () =>
+    [
+      ...host.querySelectorAll<HTMLAnchorElement>(
+        '[data-slot="header-search-popover"] a[href^="/search?with="]',
+      ),
+    ].map((link) => link.textContent);
+
+  const caps = (imageSearch: boolean, labelRead: boolean) =>
+    ({ ...ALL_ON, imageSearch, labelRead }) as Capabilities;
+
+  for (const [name, value, expected] of [
+    ["both features off", caps(false, false), ["Scan"]],
+    ["image search alone", caps(true, false), ["Photo", "Scan"]],
+    ["label reading alone", caps(false, true), ["Photo", "Scan"]],
+    ["capabilities not yet known", null, ["Scan"]],
+  ] as const) {
+    test(`F-275: the foot with ${name} offers ${expected.join(" and ")}`, async () => {
+      capabilities = value;
+      await act(async () => root.render(<Shell lists={false} />));
+      await act(async () => field()?.focus());
+      assert.deepEqual(footLabels(), expected);
+    });
+  }
+
+  test("F-275: ↓ skips a hidden Photo, from the field straight to Scan", async () => {
+    capabilities = caps(false, false);
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    const input = field();
+    assert.ok(input);
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+    });
+    const active = input.getAttribute("aria-activedescendant");
+    assert.ok(active);
+    assert.equal(
+      host.querySelector(`#${CSS.escape(active)}`)?.textContent,
+      "Scan",
+    );
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    assert.deepEqual(pushes, ["/search?with=scan"]);
   });
 
   test("F-48: focus leaving the search closes the popover", async () => {
