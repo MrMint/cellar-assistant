@@ -6,6 +6,7 @@ import { Link } from "@/components/app/Link";
 import { MeAvatar } from "@/components/app/TabBar";
 import { greetingText } from "@/components/search/Greeting";
 import { useHasMounted } from "@/components/search/useHasMounted";
+import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -25,27 +26,54 @@ import { SEARCH_LABEL, SEARCH_PLACEHOLDER } from "./search-placeholder";
 export function TodayHeader({
   displayName,
   collectionLine,
+  desktopLine,
   still = false,
 }: {
   displayName?: string;
+  /** The count as the desktop header's meta line: inline, no block of its own. */
+  desktopLine?: ReactNode;
   /** The loading shell's header: the field drawn but not yet a link. */
   still?: boolean;
   /** "240 items" or "No items yet" — streamed in by the page. */
   collectionLine?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 pt-2 md:flex-row md:items-start md:justify-between md:gap-6 md:pt-4">
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <GreetingHeading displayName={displayName} />
-          <div className="flex min-h-5 items-center">{collectionLine}</div>
+    <>
+      <header className="flex flex-col gap-4 pt-2 md:hidden">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <GreetingHeading displayName={displayName} />
+            <div className="flex min-h-5 items-center">{collectionLine}</div>
+          </div>
+          {/* Me on a phone (RA-18 (1), L41): the header's right end. The
+              desktop rail carries it from `md` up. */}
+          <MeAvatar className="-mr-1.5 mt-0.5 md:hidden" />
         </div>
-        {/* Me on a phone (RA-18 (1), L41): the header's right end. The
-            desktop rail carries it from `md` up. */}
-        <MeAvatar className="-mr-1.5 mt-0.5 md:hidden" />
-      </div>
-      <SearchPill still={still} className="md:w-80 md:shrink-0" />
-    </header>
+        <SearchPill still={still} />
+      </header>
+      {/* From `md` the shell's header carries the greeting and the count
+          (Home-desktop `home`, L4, WALK-34), and its own search field
+          replaces the pill. */}
+      <DesktopHeaderContent
+        title={<GreetingWords displayName={displayName} />}
+        meta={desktopLine ?? undefined}
+      />
+    </>
+  );
+}
+
+/**
+ * The greeting's words alone, for the desktop header's `h1`: "Today" for
+ * screen readers on the server, the viewer's time of day once mounted.
+ */
+export function GreetingWords({ displayName }: { displayName?: string }) {
+  const mounted = useHasMounted();
+  return mounted ? (
+    <span className="animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
+      {greetingText(new Date(now()), displayName)}
+    </span>
+  ) : (
+    <span className="sr-only">Today</span>
   );
 }
 
