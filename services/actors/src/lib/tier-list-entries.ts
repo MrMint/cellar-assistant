@@ -9,7 +9,7 @@
  *
  * ```
  * 1. [Outstanding, #1 in tier] place
- * 2. [Very Good, #1 in tier] place
+ * 2. [Very good, #1 in tier] place
  * ```
  *
  * and told the model, in the prompt, *"do not invent names, places or cuisines

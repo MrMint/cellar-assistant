@@ -11,9 +11,10 @@ import {
   Share,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { notify } from "@/components/app/notify";
+import { type NotifyOptions, notify } from "@/components/app/notify";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { bandName } from "@/components/app/parts/Rank";
+import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
@@ -118,6 +119,28 @@ function usePlanListActions(): PlanListActions {
   };
 }
 
+/**
+ * F-169 (F-121, F-150): "Saved as “Night out”" with Undo, and Open list
+ * beside it, so the list just made is one tap away from the toast too.
+ */
+export function savedNotice(
+  list: PlanList,
+  on: { undo: () => void; open: () => void },
+): [string, NotifyOptions] {
+  return [
+    `Saved as “${list.name}”`,
+    {
+      actionAriaLabel: `Undo saving “${list.name}”`,
+      undo: on.undo,
+      secondAction: {
+        label: "Open list",
+        ariaLabel: `Open “${list.name}”`,
+        onClick: on.open,
+      },
+    },
+  ];
+}
+
 export type PlanPanelProps = {
   /** The picks, in pick order. */
   stops: readonly PlaceResult[];
@@ -149,6 +172,7 @@ export function PlanPanel({
   const { legs, total } = planLegs(stops);
   const directions = planDirectionsHref(stops);
   const actions = usePlanListActions();
+  const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   // F-119: a list made whose stops did not go on; the retry fills it.
   const unfilled = useRef<PlanList | null>(null);
@@ -201,17 +225,19 @@ export function PlanPanel({
     unfilled.current = null;
     const list: PlanList = { listId: result.listId, name: result.name };
     setSaved(list);
-    notify(`Saved as “${list.name}”`, {
-      actionAriaLabel: `Undo saving “${list.name}”`,
-      undo: () => {
-        setSaved((now) => (now?.listId === list.listId ? null : now));
-        void undoPlanList(list, actions).then((error) => {
-          if (error === null) return;
-          setSaved(list);
-          notify(error, { tone: "error" });
-        });
-      },
-    });
+    notify(
+      ...savedNotice(list, {
+        open: () => navigate.push(listHref(list.listId)),
+        undo: () => {
+          setSaved((now) => (now?.listId === list.listId ? null : now));
+          void undoPlanList(list, actions).then((error) => {
+            if (error === null) return;
+            setSaved(list);
+            notify(error, { tone: "error" });
+          });
+        },
+      }),
+    );
   };
 
   return (

@@ -2,13 +2,12 @@
 
 import { useRef } from "react";
 import type { AppBarOverflowItem } from "@/components/app/AppBar";
-import { IconButton } from "@/components/app/IconButton";
-import { ChevronLeft, ICON_STROKE, More } from "@/components/app/icons";
+import { ChevronLeft } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { HEADER_CONTROL, ItemMoreButton } from "@/components/item/ItemAppBar";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { useScrolledPast } from "@/components/shell/scrolled-past";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,12 +57,16 @@ export function PlaceDesktopHeader({
       // Map-desktop `page`: the header searches places from a place.
       search={PLACE_SEARCH}
       back={
-        <Button variant="ghost" asChild className="-ml-2 gap-1 px-2">
-          <Link href={backHref} aria-label={`Back to ${backLabel}`}>
-            <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
-            <span className="t-body">{backLabel}</span>
-          </Link>
-        </Button>
+        // F-168 (F-128): the item page's outlined, worded "‹ Back" pill,
+        // worded for where it goes ("‹ Map").
+        <Link
+          href={backHref}
+          aria-label={`Back to ${backLabel}`}
+          className={cn(HEADER_CONTROL, "-ml-1 gap-1 pr-3 pl-2")}
+        >
+          <ChevronLeft aria-hidden className="size-5" />
+          {backLabel}
+        </Link>
       }
       title={
         // The page's own heading is the name under the hero; this is its
@@ -83,9 +86,7 @@ export function PlaceDesktopHeader({
         overflow.length > 0 && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <IconButton aria-label={overflowLabel}>
-                <More aria-hidden strokeWidth={ICON_STROKE} />
-              </IconButton>
+              <ItemMoreButton aria-label={overflowLabel} />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"

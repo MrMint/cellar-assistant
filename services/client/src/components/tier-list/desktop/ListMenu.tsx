@@ -1,14 +1,8 @@
 "use client";
 
-import {
-  Delete,
-  ICON_STROKE,
-  Info,
-  MapIcon,
-  More,
-} from "@/components/app/icons";
+import { Delete, ICON_STROKE, Info, MapIcon } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { Button } from "@/components/ui/button";
+import { ItemMoreButton } from "@/components/item/ItemAppBar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,9 +54,8 @@ export function ListMenu({
       onOpenChange={onOpenChange}
     >
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="More for this list">
-          <More aria-hidden strokeWidth={ICON_STROKE} />
-        </Button>
+        {/* F-164 (F-128): the item and place pages' worded, outlined More. */}
+        <ItemMoreButton aria-label="More for this list" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

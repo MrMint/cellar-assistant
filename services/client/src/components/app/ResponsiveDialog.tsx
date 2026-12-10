@@ -63,6 +63,29 @@ export function openingFocus(dialog: HTMLElement): HTMLElement {
 }
 
 /**
+ * `holdHeight`: from the first measure on, the dialog's min-height follows
+ * its tallest layout height (capped at 85dvh), so it grows and never shrinks.
+ * It reads `offsetHeight`, the layout box, and never `getBoundingClientRect()`:
+ * the open animation scales the dialog to 95%, so a rect read mid-open is the
+ * shrunken box, and the hold came out short (F-167: Add still jumped 538 to
+ * 511 on Label to Menu). Returns the observer's disconnect.
+ */
+export function holdTallest(node: HTMLElement): (() => void) | undefined {
+  if (typeof ResizeObserver === "undefined") return undefined;
+  let tallest = 0;
+  const observer = new ResizeObserver(() => {
+    // A node with no layout box (a DOM without layout) reports 0: read
+    // its rect then, as nothing scales it there.
+    const height = node.offsetHeight || node.getBoundingClientRect().height;
+    if (height <= tallest) return;
+    tallest = height;
+    node.style.minHeight = `min(${height}px, 85dvh)`;
+  });
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+
+/**
  * One API for every modal (the 13 Joy `Modal` sites): a `BottomSheet` below
  * `md`, a centred `ui/dialog` from `md` up. Before hydration it renders the
  * sheet, which is what a phone — the first target — wants anyway.
@@ -93,16 +116,7 @@ export function ResponsiveDialog({
     (node: HTMLDivElement | null) => {
       dialogNode.current = node;
       if (!holdHeight || node === null) return;
-      if (typeof ResizeObserver === "undefined") return;
-      let tallest = 0;
-      const observer = new ResizeObserver(() => {
-        const height = node.getBoundingClientRect().height;
-        if (height <= tallest) return;
-        tallest = height;
-        node.style.minHeight = `min(${height}px, 85dvh)`;
-      });
-      observer.observe(node);
-      return () => observer.disconnect();
+      return holdTallest(node);
     },
     [holdHeight],
   );
