@@ -100,7 +100,7 @@ const vpath = (svc) =>
 // One nginx `location` modifier + argument, evaluated against a request path
 // (nginx matches the normalised URI, query string excluded).
 const locationMatches = (location, path) => {
-  const m = /^(=|\^~|~\*|~)?\s*(.+)$/.exec(location);
+  const m = /^(=|\^~|~\*|~)?\s*(\S.*)$/.exec(location);
   const [, mod = "", arg] = m;
   if (mod === "=") return path === arg;
   if (mod === "~") return new RegExp(arg).test(path);
