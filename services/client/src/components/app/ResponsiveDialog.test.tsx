@@ -6,7 +6,11 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { holdTallest } from "./ResponsiveDialog";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register();
+
+const { holdTallest, openingFocus } = await import("./ResponsiveDialog");
 
 type Callback = () => void;
 const observers: { cb: Callback; disconnected: boolean }[] = [];
@@ -80,6 +84,52 @@ describe("ResponsiveDialog holdHeight (F-167)", () => {
     const stop = holdTallest(dialog(100, 1) as unknown as HTMLElement);
     stop?.();
     assert.ok(observers.every((o) => o.disconnected));
+  });
+});
+
+/**
+ * F-233 (F-223, #1011): a chip group keeps one stop in the tab order and
+ * gives the rest `tabindex="-1"`. The opening focus must land where Tab
+ * would, the first tabbable control, never a skipped chip.
+ */
+describe("ResponsiveDialog opening focus (F-233)", () => {
+  const mount = (html: string) => {
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    document.body.replaceChildren(root);
+    return root;
+  };
+
+  test("skips a button taken out of the tab order", () => {
+    const root = mount(`
+      <div data-slot="dialog-body">
+        <button tabindex="-1" id="skipped">Wine</button>
+        <button tabindex="0" id="chip">Beer</button>
+      </div>`);
+    assert.equal(openingFocus(root).id, "chip");
+  });
+
+  test("skips an input taken out of the tab order", () => {
+    const root = mount(`
+      <div data-slot="dialog-body">
+        <input tabindex="-1" id="skipped" />
+        <textarea id="notes"></textarea>
+      </div>`);
+    assert.equal(openingFocus(root).id, "notes");
+  });
+
+  test("falls through to the footer when the body has only skipped controls", () => {
+    const root = mount(`
+      <div data-slot="dialog-body"><button tabindex="-1">Wine</button></div>
+      <div data-slot="dialog-footer"><button id="done">Done</button></div>`);
+    assert.equal(openingFocus(root).id, "done");
+  });
+
+  test("lands on the dialog when nothing is tabbable", () => {
+    const root = mount(
+      `<div data-slot="dialog-body"><button disabled>Wine</button></div>`,
+    );
+    assert.equal(openingFocus(root), root);
   });
 });
 
