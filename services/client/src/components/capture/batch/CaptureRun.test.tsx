@@ -139,11 +139,11 @@ describe("CaptureRun", () => {
     ).map((li) => li.getAttribute("aria-label"));
     assert.deepEqual(rows, [
       "Tequila Corralejo, Which one?",
-      "2.jpg, Too blurry to read",
-      "Norton Reserva Malbec, Added to Home Cellar",
-      "Boon Geuze, Added to Home Cellar",
-      "5.jpg, Reading the label",
-      "6.jpg, Reading the label",
+      "Too blurry to read, Failed",
+      "Reading the label",
+      "Reading the label",
+      "Norton Reserva Malbec, Added",
+      "Boon Geuze, Added",
     ]);
     button("Finish Tequila Corralejo");
     button("Replace photo, too blurry to read");

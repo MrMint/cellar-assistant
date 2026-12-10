@@ -37,29 +37,83 @@ export const pastedImages = (data: DataTransfer | null): File[] =>
     file.type.startsWith("image/"),
   );
 
-/** The row's status line, in the strip's words (`which-one/strip.ts`). */
-export const statusLine = (row: CaptureRow, cellarName: string): string => {
+const kindLabel = (row: CaptureRow): string | undefined =>
+  row.itemType === undefined ? undefined : itemTypeLabel(row.itemType);
+
+const joined = (...parts: (string | undefined)[]): string | undefined => {
+  const text = parts.filter((part) => part !== undefined && part !== "");
+  return text.length === 0 ? undefined : text.join(" · ");
+};
+
+export type RowLines = {
+  /** The first line: the name read, else what the row is doing. */
+  title: string;
+  /** Kind · maker, when known. */
+  meta?: string;
+  /** The status word (the strip's vocabulary), when the row has one. */
+  status?: string;
+};
+
+/**
+ * A row's three lines as Add-desktop `add-run` draws them: name, kind ·
+ * maker, then the status word (`which-one/strip.ts`'s vocabulary). A photo
+ * still reading, or failed, has no name: its title says what happened.
+ */
+export const rowLines = (row: CaptureRow): RowLines => {
+  const name = row.name ?? row.maker;
+  const meta = joined(
+    kindLabel(row),
+    row.name === undefined ? undefined : row.maker,
+  );
+  const withMeta = (lines: RowLines): RowLines =>
+    meta === undefined ? lines : { ...lines, meta };
   switch (row.status) {
     case "which":
-      return "Which one?";
+      return withMeta({ title: name ?? row.fileName, status: "Which one?" });
     case "what":
-      return "What is it?";
+      return withMeta({ title: name ?? row.fileName, status: "What is it?" });
     case "new":
-      return ["New", row.itemType && itemTypeLabel(row.itemType), row.maker]
-        .filter(Boolean)
-        .join(" · ");
+      return withMeta({ title: name ?? row.fileName, status: "New" });
     case "failed":
-      return row.reason ?? "Too blurry to read";
+      return { title: row.reason ?? "Too blurry to read", status: "Failed" };
     case "reading":
-      return "Reading the label";
+      return { title: "Reading the label" };
     case "waiting":
-      return row.reason === undefined ? "Waiting" : `Waiting · ${row.reason}`;
+      return row.reason === undefined
+        ? { title: "Waiting to send" }
+        : { title: "Waiting to send", meta: row.reason };
     case "added":
-      return `Added to ${cellarName}`;
+      return withMeta({ title: name ?? row.fileName, status: "Added" });
     case "undone":
-      return "Undone";
+      return withMeta({ title: name ?? row.fileName, status: "Undone" });
   }
 };
+
+/** The row's accessible name: "Tequila Corralejo, Which one?". */
+export const rowLabel = (row: CaptureRow): string => {
+  const { title, meta, status } = rowLines(row);
+  return [title, status ?? meta].filter(Boolean).join(", ");
+};
+
+/** Asks first, then reading, then added: the strip and To finish agree. */
+const RANK: Record<CaptureRow["status"], number> = {
+  which: 0,
+  what: 0,
+  new: 0,
+  failed: 0,
+  reading: 1,
+  waiting: 1,
+  added: 2,
+  undone: 2,
+};
+
+export const runOrder = (rows: readonly CaptureRow[]): CaptureRow[] =>
+  rows
+    .map((row, index) => ({ row, index }))
+    .sort(
+      (a, b) => RANK[a.row.status] - RANK[b.row.status] || a.index - b.index,
+    )
+    .map(({ row }) => row);
 
 const rowName = (row: CaptureRow): string =>
   row.name ?? row.maker ?? row.fileName;
@@ -244,7 +298,7 @@ export function CaptureRun({
         return (
           <Button
             variant="outline"
-            aria-label={`Replace photo, ${statusLine(row, cellarName).toLowerCase()}`}
+            aria-label={`Replace photo, ${rowLines(row).title.toLowerCase()}`}
             onClick={() => {
               replacing.current = row.id;
               picker.current?.click();
@@ -318,21 +372,36 @@ export function CaptureRun({
         onFiles={(files) => queue.add(files)}
         label={(n) => `Drop ${n} ${n === 1 ? "photo" : "photos"}`}
         name="Drop more photos, or paste"
-        className="min-h-14 flex-row gap-2 p-3"
+        className="min-h-14 flex-row justify-start gap-2 p-3"
       >
-        <span className="t-body text-ink-2">Drop more, or paste</span>
+        <span className="t-body flex-1 text-left text-ink-2">
+          Drop more, or paste
+        </span>
+        <Button
+          variant="outline"
+          onClick={() => {
+            replacing.current = null;
+            picker.current?.click();
+          }}
+        >
+          Choose photos
+        </Button>
       </DropZone>
       <input
         ref={picker}
         type="file"
         accept="image/*"
+        multiple
         hidden
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = Array.from(event.target.files ?? []);
           const id = replacing.current;
           replacing.current = null;
           event.target.value = "";
-          if (file !== undefined && id !== null) queue.replace(id, file);
+          const [first] = files;
+          if (id !== null) {
+            if (first !== undefined) queue.replace(id, first);
+          } else if (files.length > 0) queue.add(files);
         }}
       />
       {snapshot?.stopped != null && (
@@ -362,30 +431,44 @@ export function CaptureRun({
         aria-label="Photos"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg bg-card"
       >
-        {rows.map((row, index) => (
-          <li
-            key={row.id}
-            aria-label={`${rowName(row)}, ${statusLine(row, cellarName)}`}
-            className={cn(
-              "flex min-h-16 items-center gap-3 py-2 pr-2 pl-2",
-              index > 0 && "border-rule border-t",
-            )}
-          >
-            <Thumb row={row} />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="t-body truncate text-ink">{rowName(row)}</span>
-              <span
-                className={cn(
-                  "t-cap truncate",
-                  row.status === "failed" ? "text-danger" : "text-ink-2",
+        {runOrder(rows).map((row, index) => {
+          const lines = rowLines(row);
+          return (
+            <li
+              key={row.id}
+              aria-label={rowLabel(row)}
+              className={cn(
+                "flex min-h-16 items-center gap-3 py-2 pr-2 pl-2",
+                index > 0 && "border-rule border-t",
+              )}
+            >
+              <Thumb row={row} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="t-body truncate text-ink">{lines.title}</span>
+                {lines.meta !== undefined && (
+                  <span className="t-cap truncate text-ink-2">
+                    {lines.meta}
+                  </span>
                 )}
-              >
-                {statusLine(row, cellarName)}
+                {lines.status !== undefined && (
+                  <span
+                    className={cn(
+                      "t-cap truncate",
+                      row.status === "failed"
+                        ? "text-danger"
+                        : isToFinish(row)
+                          ? "font-semibold text-ink"
+                          : "text-ink-2",
+                    )}
+                  >
+                    {lines.status}
+                  </span>
+                )}
               </span>
-            </span>
-            {verb(row)}
-          </li>
-        ))}
+              {verb(row)}
+            </li>
+          );
+        })}
       </ul>
       <div className="flex items-center justify-between gap-3">
         {footerLink !== null ? (
