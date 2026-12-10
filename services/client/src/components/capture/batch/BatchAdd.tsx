@@ -5,8 +5,11 @@ import { DropZone } from "@/components/app/DropZone";
 import { Button } from "@/components/ui/button";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { CaptureRun, PHOTO_ACCEPT, pastedImages } from "./CaptureRun";
-import { dropLabel } from "./HomeDropZone";
 import { useCaptures, useStartCaptures } from "./useCaptures";
+
+/** "Drop 6 photos": the lit heading counts the drag. */
+export const dropLabel = (count: number): string =>
+  `Drop ${count} ${count === 1 ? "photo" : "photos"}`;
 
 /**
  * A cellar's own add page from `md` up (Add-desktop: "on a laptop the webcam

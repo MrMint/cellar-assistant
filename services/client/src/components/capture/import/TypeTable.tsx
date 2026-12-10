@@ -320,19 +320,26 @@ export function TypeTable({
           ? `Escape again discards ${typedCount} ${typedCount === 1 ? "row" : "rows"}`
           : ""}
       </span>
+      {/* F-237: a phone has no Tab or Return keys to hint at, and the hints
+          crushed the footer at 390. */}
       {!armed && (
-        <>
+        <span
+          data-slot="type-keys"
+          className="flex items-center gap-2 max-sm:hidden"
+        >
           <Kbd keys="Tab" />
           next cell
           <Kbd keys="↵" className="ml-2" />
           next row
-        </>
+        </span>
       )}
       {plan.drafts > 0 && (
-        <span className="ml-3 tabular">{plan.drafts} go to To finish</span>
+        <span className="tabular whitespace-nowrap sm:ml-3">
+          {plan.drafts} go to To finish
+        </span>
       )}
       {kindless > 0 && (
-        <span className="ml-3 tabular">
+        <span className="tabular whitespace-nowrap sm:ml-3">
           {kindless} {kindless === 1 ? "needs" : "need"} a kind
         </span>
       )}
@@ -343,20 +350,23 @@ export function TypeTable({
     <>
       <div
         ref={rootRef}
-        className="flex min-h-0 flex-col overflow-y-auto px-6 pt-4 pb-5"
+        className="flex min-h-0 flex-col overflow-y-auto px-6 pt-4 pb-5 max-sm:px-4"
       >
+        {/* F-237: from sm a fixed table; on a phone each entry stacks, its
+            Name (and the line under it) across the row, then Kind, Year
+            and Bottles side by side, so nothing crushes at 390. */}
         <table
           aria-label="Type it"
-          className="w-full table-fixed border-separate border-spacing-x-2 border-spacing-y-1"
+          className="w-full table-fixed border-separate border-spacing-x-2 border-spacing-y-1 max-sm:block"
         >
-          <colgroup>
+          <colgroup className="max-sm:hidden">
             <col className="w-7" />
             <col />
             <col className="w-32" />
             <col className="w-22" />
             <col className="w-22" />
           </colgroup>
-          <thead>
+          <thead className="max-sm:sr-only">
             <tr>
               <th scope="col">
                 <span className="sr-only">Row</span>
@@ -372,7 +382,7 @@ export function TypeTable({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:flex max-sm:flex-col max-sm:gap-3">
             {rows.map((row, index) => {
               const match = answered(
                 importRows.find((r) => r.rowIndex === index) ?? {
@@ -418,14 +428,17 @@ export function TypeTable({
               const n = index + 1;
               const rowNeedsKind = needsKind?.rowIndex === index;
               return (
-                <tr key={row.key} className="align-top">
+                <tr
+                  key={row.key}
+                  className="align-top max-sm:grid max-sm:grid-cols-[1.75rem_minmax(0,1fr)_4.5rem_4.5rem] max-sm:gap-x-2 max-sm:gap-y-1"
+                >
                   <th
                     scope="row"
-                    className="t-cap tabular h-11 text-right font-normal text-ink-3"
+                    className="t-cap tabular h-11 text-right font-normal text-ink-3 max-sm:row-span-2 max-sm:pt-3.5 max-sm:leading-none"
                   >
                     {n}
                   </th>
-                  <td className="relative">
+                  <td className="relative max-sm:col-span-3">
                     <Popover
                       open={open === index && options.length > 0}
                       onOpenChange={(next) => {
@@ -496,7 +509,7 @@ export function TypeTable({
                       )}
                       <PopoverContent
                         align="start"
-                        className="w-105 p-1.5"
+                        className="w-105 p-1.5 max-sm:w-(--radix-popover-trigger-width)"
                         // Focus stays in the name cell: the list follows it.
                         onOpenAutoFocus={(event) => event.preventDefault()}
                         onCloseAutoFocus={(event) => event.preventDefault()}
@@ -561,7 +574,7 @@ export function TypeTable({
                       </PopoverContent>
                     </Popover>
                   </td>
-                  <td className="relative">
+                  <td className="relative max-sm:col-start-2">
                     <select
                       aria-label={`Kind, row ${n}`}
                       aria-invalid={rowNeedsKind || undefined}

@@ -14,6 +14,7 @@ import {
   type ListFilter,
   type NearRadius,
   NO_FILTER,
+  nearRadiiFor,
   toggleFacet,
 } from "../adapter";
 import type { TierListItemDisplay } from "../types";
@@ -64,7 +65,16 @@ export function ListFilterPanel({
         : (metres: number) => formatDistanceIn(metres, units),
     [units],
   );
-  const groups = filterGroups(items, listType, filter, origin, inUnits);
+  // F-232 (FR-13): in miles the chips are the clean 1 mi and 5 mi, each
+  // filtering at the distance it names.
+  const groups = filterGroups(
+    items,
+    listType,
+    filter,
+    origin,
+    inUnits,
+    nearRadiiFor(units),
+  );
   const tally = filterTally(items, filter, origin);
   const active = filterCount(filter) > 0;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
