@@ -268,6 +268,9 @@ export function AddDialog({
       onOpenChange={onOpenChange}
       title={title}
       hideTitle
+      // F-133 (F-42): switching Label · Menu · Recipe keeps the box's
+      // tallest height instead of jumping by the body's difference.
+      holdHeight
       className="gap-0 p-0 sm:max-w-[560px]"
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the dialog hears ⌘ V, ⌘ O and T from anywhere inside it (Add-desktop § Keys). */}
@@ -498,7 +501,12 @@ function DropBody({
         </div>
       </DropZone>
       {tab === "label" && (
-        <div className="-mx-2 -mb-2 flex flex-wrap items-center justify-between gap-2">
+        // A88 / O-4: ink navigation, outlined (the worded ghost's 3:1
+        // edge), aligned with the zone's edges rather than hung past them.
+        <div
+          data-slot="add-dialog-links"
+          className="flex flex-wrap items-center justify-between gap-2"
+        >
           <Button variant="ghost" onClick={onWebcam}>
             Use the webcam
             <ChevronRight aria-hidden className="size-4" />
