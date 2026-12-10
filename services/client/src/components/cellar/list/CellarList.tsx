@@ -6,6 +6,7 @@ import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -513,6 +514,20 @@ export function CellarList({
     setPicking(null);
     pickAnchor.current = null;
   };
+  // F-262 (FR-24): leaving select mode unmounts the bar. If focus was in it
+  // (Esc, Clear, a bulk write), it lands on Select, the toolbar's button
+  // that put the bar there, never on <body>. In the commit, not a frame.
+  const selectRef = useRef<HTMLButtonElement | null>(null);
+  const wasPicking = useRef(false);
+  useLayoutEffect(() => {
+    const left = wasPicking.current && picking === null;
+    wasPicking.current = picking !== null;
+    if (!left) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      selectRef.current?.focus();
+    }
+  }, [picking]);
   const pickedTiles = useMemo(
     () => (picking === null ? [] : order.filter((b) => picking.has(b.key))),
     [picking, order],
@@ -653,6 +668,16 @@ export function CellarList({
   }, []);
   const clearSearch = () => {
     feedback("tick");
+    // F-262 (FR-24, walk-b N5): the no-match state's Clear search goes with
+    // the words, so focus moves first to the shelf's field: the header's on
+    // a desk (F-211), the toolbar's on a phone.
+    document
+      .querySelector<HTMLElement>(
+        desktop
+          ? '[data-slot="header-search"] [role="combobox"]'
+          : '[data-slot="cellar-list-toolbar"] input[type="search"]',
+      )
+      ?.focus();
     void setSearch(null);
   };
   // F-211 (V2-fid-18): on desktop the header field is the shelf's one search
@@ -788,7 +813,7 @@ export function CellarList({
                     cellarId={cellarId}
                     canEdit={canEdit}
                     picked={pickedTiles}
-                    total={order.length}
+                    all={order}
                     onSelectAll={pickAll}
                     onClear={clearPicks}
                   />
@@ -818,6 +843,7 @@ export function CellarList({
                         )}
                         {canPick && !finishedView && (
                           <Button
+                            ref={selectRef}
                             variant="outline"
                             data-slot="cellar-select"
                             onClick={() => {
