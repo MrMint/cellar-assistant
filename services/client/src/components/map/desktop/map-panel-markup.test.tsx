@@ -196,7 +196,7 @@ describe("PlaceTable", () => {
     expect(byRank).toEqual(["a", "b"]);
   });
 
-  it("names its columns without Added (H5C-mapa-1)", () => {
+  it("names its columns, Added last (F-190)", () => {
     const html = renderToStaticMarkup(
       <PlaceTable
         places={two}
@@ -211,10 +211,10 @@ describe("PlaceTable", () => {
         onHover={noop}
       />,
     );
-    for (const col of ["#", "Name", "Kind", "Band", "Distance"]) {
+    for (const col of ["#", "Name", "Kind", "Band", "Distance", "Added"]) {
       expect(html).toContain(`>${col}`);
     }
-    expect(html).not.toContain("Added");
+    expect(html.indexOf(">Distance")).toBeLessThan(html.indexOf(">Added"));
     expect(html).toContain('aria-current="true"');
   });
 });
