@@ -470,6 +470,21 @@ describe("hover, pick and drag (phase 5C manifest)", () => {
     await context.close();
   });
 
+  it("api hold writes leaves a mutation unanswered, so the page stays busy and nothing is written", async () => {
+    const context = await browser.newContext();
+    const before = mutations;
+    const at = await reachStep(
+      context,
+      step(["api hold writes", "tap Save", "wait 300"]),
+      { base, route: "/" },
+    );
+    assert.equal(await at.page.getByText("Saved").count(), 0);
+    assert.equal(await at.page.getByText("Offline").count(), 0);
+    assert.equal(at.writes(), 0);
+    assert.equal(mutations, before);
+    await context.close();
+  });
+
   it("names the closest name when a hover, pick or drag target is missing", async () => {
     const context = await browser.newContext();
     const page = await context.newPage();

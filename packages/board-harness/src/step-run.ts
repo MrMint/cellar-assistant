@@ -23,7 +23,7 @@ import {
   settle,
   waitForMotion,
 } from "./lib.ts";
-import { DRAG_PATTERN, parseAction } from "./manifest.ts";
+import { DRAG_PATTERN, HOLD_WRITES, parseAction } from "./manifest.ts";
 import {
   API_MODES,
   type ApiMode,
@@ -314,8 +314,18 @@ export async function act(
     }
     case "api": {
       const mode = rest.trim();
+      if (mode === HOLD_WRITES) {
+        // Never answered, so never counted as a write; queries pass. No reload: the page stands.
+        await page.route("**/*", async (route) => {
+          if (isMutation(route.request())) return;
+          await route.fallback().catch(() => {});
+        });
+        return;
+      }
       if (!(API_MODES as readonly string[]).includes(mode))
-        return failWith(`names no api mode (${API_MODES.join(", ")})`);
+        return failWith(
+          `names no api mode (${[...API_MODES, HOLD_WRITES].join(", ")})`,
+        );
       await stubApi(page, mode as ApiMode);
       return ctx.visit(pathOf(page));
     }

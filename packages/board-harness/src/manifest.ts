@@ -134,6 +134,9 @@ export const SETUP_VERBS = [
   "drag",
 ] as const;
 
+/** `api hold writes`: every mutation waits unanswered, so a save shows its busy state and writes nothing. */
+export const HOLD_WRITES = "hold writes";
+
 /** `drag <n>` or `drag <n> onto <name>`: n image files held over the window, or over one zone. */
 export const DRAG_PATTERN = /^([1-9]\d*)(?:\s+onto\s+(\S.*))?$/s;
 
@@ -270,9 +273,9 @@ export function setupProblem(action: unknown): string | null {
       return `setup "${action}": ai takes off, or scenario <name>`;
     }
     case "api":
-      return (API_MODES as readonly string[]).includes(rest.trim())
+      return [...API_MODES, HOLD_WRITES].includes(rest.trim())
         ? null
-        : `setup "${action}": api takes ${API_MODES.join(", ")}`;
+        : `setup "${action}": api takes ${[...API_MODES, HOLD_WRITES].join(", ")}`;
     case "network":
       return rest.trim() === "offline"
         ? null
