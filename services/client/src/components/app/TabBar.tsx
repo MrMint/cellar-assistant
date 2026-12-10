@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { type MouseEvent, useEffect, useState } from "react";
 import { captureHrefFor, useWhere } from "@/components/capture/where";
 import { feedback, HapticOverlay } from "@/lib/feedback";
@@ -71,9 +71,12 @@ export function useOptimisticTab(): [
   (key: TabKey) => void,
 ] {
   const pathname = usePathname() ?? "/";
+  // DSB-21: a query change is a route change too (`/map?list=` lights Lists,
+  // not the Map a moment ago tapped), so the tapped tab resets on either.
+  const search = useSearchParams()?.toString() ?? "";
   const [pending, setPending] = useState<TabKey | undefined>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every route change, which is what pathname signals.
-  useEffect(() => setPending(undefined), [pathname]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every route change, which is what pathname and the query signal.
+  useEffect(() => setPending(undefined), [pathname, search]);
   const lit = useLitTab(pathname);
   return [pending ?? lit, setPending];
 }

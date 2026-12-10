@@ -119,6 +119,7 @@ export {
   TriangleAlert as Warning,
   Trophy,
   Unlink,
+  Upload,
   User as Person,
   UserPlus as PersonAdd,
   UserRound as Me,
