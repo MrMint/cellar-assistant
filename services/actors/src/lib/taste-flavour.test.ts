@@ -101,22 +101,52 @@ describe("flavourLeanOf — properties over random people", () => {
     }
   });
 
-  it("a type appears exactly when ≥ 8 of its rated items have profiles", () => {
+  it("every rated type appears, with its rated and profiled counts; axes only at ≥ 8 profiled", () => {
     for (const seed of SEEDS) {
       const { ratings, profiles } = randomCase(seed);
       const lean = flavourLeanOf(ratings, profiles);
+      const anyProfiled = ratings.some((r) =>
+        profiles.has(`${r.type}:${r.itemId}`),
+      );
+      expect(lean === null, `seed ${seed}`).toBe(!anyProfiled);
+      if (lean === null) continue;
       for (const type of ITEM_TYPES) {
+        const rated = ratings.filter((r) => r.type === type).length;
         const profiled = ratings.filter(
           (r) => r.type === type && profiles.has(`${type}:${r.itemId}`),
         ).length;
-        const entry = lean?.byType.find((e) => e.type === type);
-        if (profiled >= FLAVOUR_LEAN_MIN_ITEMS) {
-          expect(entry?.items, `seed ${seed} ${type}`).toBe(profiled);
-        } else {
+        const entry = lean.byType.find((e) => e.type === type);
+        if (rated === 0) {
           expect(entry, `seed ${seed} ${type}`).toBeUndefined();
+          continue;
+        }
+        expect(entry?.rated, `seed ${seed} ${type}`).toBe(rated);
+        expect(entry?.items, `seed ${seed} ${type}`).toBe(profiled);
+        if (profiled < FLAVOUR_LEAN_MIN_ITEMS) {
+          expect(entry?.axes, `seed ${seed} ${type}`).toEqual([]);
         }
       }
-      if (lean !== null) expect(lean.byType.length).toBeGreaterThan(0);
+      expect(lean.byType.map((e) => e.type)).toEqual(
+        ITEM_TYPES.filter((t) => lean.byType.some((e) => e.type === t)),
+      );
+    }
+  });
+
+  it("an axis shows only when ≥ 8 profiled items have it non-null (L48)", () => {
+    for (const seed of SEEDS) {
+      const { ratings, profiles } = randomCase(seed);
+      for (const entry of flavourLeanOf(ratings, profiles)?.byType ?? []) {
+        for (const { axis } of entry.axes) {
+          const known = ratings.filter((r) => {
+            if (r.type !== entry.type) return false;
+            const level = profiles.get(`${r.type}:${r.itemId}`)?.[axis];
+            return level !== null && level !== undefined;
+          }).length;
+          expect(known, `seed ${seed} ${entry.type} ${axis}`).toBeGreaterThanOrEqual(
+            FLAVOUR_LEAN_MIN_ITEMS,
+          );
+        }
+      }
     }
   });
 
@@ -170,10 +200,17 @@ describe("flavourLeanOf — properties over random people", () => {
 });
 
 describe("flavourLeanOf — worked cases", () => {
-  it("is null with no ratings, and null below 8 profiled items", () => {
+  it("is null with no ratings, and null when no rated item has a profile", () => {
     expect(flavourLeanOf([], new Map())).toBeNull();
+    const eight = beers(FLAVOUR_LEAN_MIN_ITEMS, 5, 4, "eight");
+    expect(flavourLeanOf(eight.ratings, new Map())).toBeNull();
+  });
+
+  it("below 8 profiled items, the type is listed with no axes", () => {
     const seven = beers(FLAVOUR_LEAN_MIN_ITEMS - 1, 5, 4, "seven");
-    expect(flavourLeanOf(seven.ratings, seven.profiles)).toBeNull();
+    expect(flavourLeanOf(seven.ratings, seven.profiles)?.byType).toEqual([
+      { type: "BEER", axes: [], items: 7, rated: 7 },
+    ]);
   });
 
   it("does not count rated items without a profile toward the gate", () => {
@@ -185,8 +222,35 @@ describe("flavourLeanOf — worked cases", () => {
       style: null,
     }));
     expect(
-      flavourLeanOf([...seven.ratings, ...unprofiled], seven.profiles),
-    ).toBeNull();
+      flavourLeanOf([...seven.ratings, ...unprofiled], seven.profiles)?.byType,
+    ).toEqual([{ type: "BEER", axes: [], items: 7, rated: 12 }]);
+  });
+
+  it("lists a rated type with no profiles beside one that has them", () => {
+    const c = beers(8, 5, 4, "b");
+    const wine: TasteRating = {
+      type: "WINE",
+      itemId: "w",
+      score: 4,
+      style: null,
+    };
+    const lean = flavourLeanOf([...c.ratings, wine], c.profiles);
+    expect(lean?.byType.map((e) => [e.type, e.items, e.rated])).toEqual([
+      ["WINE", 0, 1],
+      ["BEER", 8, 8],
+    ]);
+  });
+
+  it("drops an axis only 7 of 8 profiled items know (L48)", () => {
+    const c = merge(beers(4, 5, 4, "love"), beers(4, 1, 0, "hate"));
+    const [first] = c.ratings;
+    const key = `BEER:${first?.itemId}`;
+    const levels = c.profiles.get(key) ?? {};
+    c.profiles.set(key, { ...levels, body: null });
+    const axes = flavourLeanOf(c.ratings, c.profiles)?.byType[0]?.axes ?? [];
+    expect(axes.map((a) => a.axis)).toEqual(
+      FLAVOUR_AXES.BEER.map((a) => a.id).filter((id) => id !== "body"),
+    );
   });
 
   it("loves high and dislikes low → leans fully high", () => {

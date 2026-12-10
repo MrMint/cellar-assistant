@@ -136,8 +136,8 @@ const TasteProfileType = builder
         nullable: true,
         description:
           "Decisions part F: your flavour lean per type. Null while " +
-          "`viewer.aiCapabilities.flavourProfiles` is false, and when no " +
-          "type has enough rated items with flavour profiles.",
+          "`viewer.aiCapabilities.flavourProfiles` is false, and when none " +
+          "of your rated items has a flavour profile yet.",
         resolve: async (p, _args, context) =>
           (await flavourProfilesOn(context)) ? (p.flavour ?? null) : null,
       }),

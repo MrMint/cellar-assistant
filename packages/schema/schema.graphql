@@ -5248,9 +5248,7 @@ enum PermissionType {
   PUBLIC
 }
 
-"""
-A person's flavour lean, per type with enough rated items that have flavour profiles.
-"""
+"""A person's flavour lean, one entry per item type they have rated."""
 type PersonFlavourProfile {
   byType(
     """
@@ -9194,7 +9192,7 @@ type TasteProfile {
   archetype: TasteArchetype
 
   """
-  Decisions part F: your flavour lean per type. Null while `viewer.aiCapabilities.flavourProfiles` is false, and when no type has enough rated items with flavour profiles.
+  Decisions part F: your flavour lean per type. Null while `viewer.aiCapabilities.flavourProfiles` is false, and when none of your rated items has a flavour profile yet.
   """
   flavour: PersonFlavourProfile
 
@@ -10097,7 +10095,9 @@ enum ToFinishReason {
   WHICH_ONE
 }
 
-"""A person's flavour lean for one item type."""
+"""
+A person's flavour lean for one item type they have rated. `axes` is empty below the floor (8 rated items with a flavour profile), and holds only axes at least 8 of those items have a level for.
+"""
 type TypeFlavourLean {
   axes(
     """
@@ -10121,6 +10121,11 @@ type TypeFlavourLean {
 
   """Rated items of this type that have a flavour profile."""
   items: Int!
+
+  """
+  Rated items of this type, with a flavour profile or not. Beside `items` it tells the two floors apart: rate more, or wait for reads.
+  """
+  rated: Int!
   type: ItemType!
 }
 

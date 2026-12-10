@@ -28,11 +28,23 @@ export type ItemFlavourProfileDto = {
 };
 
 export type PersonFlavourProfileDto = {
+  /**
+   * One entry per type the person has rated, in `ITEM_TYPES` order, so a
+   * client can tell a type below the floor from one never rated (H-5).
+   */
   readonly byType: readonly {
     readonly type: ItemType;
-    /** `lean` runs from −1 (toward the axis's low end) to 1 (toward its high end). */
+    /**
+     * `lean` runs from −1 (toward the axis's low end) to 1 (toward its high
+     * end). Empty below the floor (`items` < `FLAVOUR_LEAN_MIN_ITEMS`), and
+     * an axis shows only when at least that many of the profiled items have
+     * it non-null (L48's sparse-axis rule).
+     */
     readonly axes: readonly { readonly axis: string; readonly lean: number }[];
+    /** Rated items of this type that have a current-lexicon profile. */
     readonly items: number;
+    /** Rated items of this type, profiled or not. */
+    readonly rated: number;
   }[];
 };
 
