@@ -542,8 +542,8 @@ describe("ItemForm (restored {T}Form, edit mode)", () => {
       "Style",
       "Variety",
       "Region",
-      "Vineyard Designation",
-      "Special Designation",
+      "Vineyard designation",
+      "Special designation",
       "Country",
     ]);
     assert.match(html, /value="2019"/);
@@ -565,7 +565,7 @@ describe("ItemForm (restored {T}Form, edit mode)", () => {
       />,
     );
     assert.match(html, />Organic</);
-    assert.match(html, />Fair Trade</);
+    assert.match(html, />Fair trade</);
     assert.match(html, /checked=""/);
   });
 });
