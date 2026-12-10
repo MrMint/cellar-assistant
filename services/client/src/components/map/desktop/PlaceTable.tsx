@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, ICON_STROKE } from "@/components/app/icons";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { bandName, RankChip } from "@/components/app/parts/Rank";
+import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
@@ -110,6 +111,7 @@ export function PlaceTable({
   className?: string;
 }) {
   const [sort, setSort] = useState<TableSort>(initialSort);
+  const [units] = useUnits();
   const rows = sortTable(places, sort, origin, ranks);
 
   const sortBy = (column: TableColumn) => {
@@ -220,7 +222,7 @@ export function PlaceTable({
                   data-slot="map-table-open"
                   aria-controls="place-pane"
                   aria-current={open ? "true" : undefined}
-                  aria-label={placeRowLabel(place, origin, rank)}
+                  aria-label={placeRowLabel(place, origin, rank, units)}
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey) onPick(place);
                     else onOpen(place);
@@ -238,7 +240,7 @@ export function PlaceTable({
                 {rank?.band ? bandName(rank.band) : ""}
               </td>
               <td className="t-cap tabular px-2 py-2 text-right text-ink-2">
-                {meters === null ? "" : distanceWords(meters)}
+                {meters === null ? "" : distanceWords(meters, units)}
               </td>
             </tr>
           );

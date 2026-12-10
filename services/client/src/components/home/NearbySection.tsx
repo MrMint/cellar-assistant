@@ -18,6 +18,7 @@ import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
+import { useUnits } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
@@ -296,7 +297,8 @@ function NearList({
  * "kind · distance · band", or "· Not ranked".
  */
 function NearRow({ place }: { place: NearPlace }) {
-  const { meta, label } = nearRowWords(place);
+  const [units] = useUnits();
+  const { meta, label } = nearRowWords(place, units);
   return (
     <div className="relative flex items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised">
       {place.rank !== null && place.band !== null ? (

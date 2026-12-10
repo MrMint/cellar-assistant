@@ -15,6 +15,7 @@ import { notify } from "@/components/app/notify";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
+import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { useTierListActions } from "../../tier-list/actions";
@@ -143,6 +144,7 @@ export function PlanPanel({
   onClose,
   className,
 }: PlanPanelProps) {
+  const [units] = useUnits();
   const stops = planStops(picked);
   const { legs, total } = planLegs(stops);
   const directions = planDirectionsHref(stops);
@@ -238,7 +240,7 @@ export function PlanPanel({
           </h3>
           {legs.length > 0 && (
             <span className="t-cap tabular text-ink-2">
-              {distanceWords(total)} in all
+              {distanceWords(total, units)} in all
             </span>
           )}
         </div>
@@ -281,7 +283,7 @@ export function PlanPanel({
                     />
                     <span className="t-cap tabular ml-3 text-ink-2">
                       <span className="sr-only">Then </span>
-                      {distanceWords(leg)}
+                      {distanceWords(leg, units)}
                     </span>
                   </div>
                 )}

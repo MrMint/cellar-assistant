@@ -14,12 +14,16 @@ import {
   type PlaceKind,
   placeKind,
 } from "@/components/map/core/map-places";
+import type { Units } from "@/components/user/distance";
 
 /** "Here" within 25 m, else "63 m from you"; empty when unknown. */
-export const distanceFromYou = (meters: number | null | undefined): string => {
+export const distanceFromYou = (
+  meters: number | null | undefined,
+  units: Units = "km",
+): string => {
   if (meters === null || meters === undefined) return "";
   if (!Number.isFinite(meters) || meters < 0) return "";
-  const words = distanceWords(meters);
+  const words = distanceWords(meters, units);
   return words === "Here" ? words : `${words} from you`;
 };
 
@@ -31,8 +35,12 @@ export const kindOf = (category: string | null | undefined): PlaceKind =>
 export const nearbyLine = (
   category: string | null | undefined,
   meters: number | null | undefined,
+  units: Units = "km",
 ): string =>
-  [category ? categoryWords(category) : null, distanceFromYou(meters) || null]
+  [
+    category ? categoryWords(category) : null,
+    distanceFromYou(meters, units) || null,
+  ]
     .filter((part): part is string => part !== null)
     .join(" · ");
 

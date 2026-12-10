@@ -1,5 +1,7 @@
 "use client";
 
+import { type Units, useUnits } from "@/components/user/units";
+
 /**
  * The tier list's board (screens/Tier-list "Rows and scrubber", DECISIONS 37,
  * 38, 40b, 41; LST-2..5, LST-39, O-3): rows only, five bands that never
@@ -299,11 +301,12 @@ export function rowMeta(
   item: TierListItemDisplay,
   viewerIsOwner: boolean,
   meters: number | null,
+  units: Units = "km",
 ): string {
   const where =
     meters === null
       ? item.subtitle
-      : [item.facets?.kind ?? null, distanceWords(meters)]
+      : [item.facets?.kind ?? null, distanceWords(meters, units)]
           .filter((part): part is string => part !== null && part !== "")
           .join(" · ");
   const mine =
@@ -1027,6 +1030,7 @@ function QuickLook({
   onChangeBand: (id: string) => void;
 }) {
   const at = id === null ? -1 : rows.findIndex((row) => row.item.id === id);
+  const [units] = useUnits();
   const row = at < 0 ? null : (rows[at] ?? null);
   const open = row !== null;
   const Glyph = glyph;
@@ -1205,7 +1209,7 @@ function QuickLook({
                 <div className="flex items-center gap-3">
                   {meters !== null && (
                     <span className="t-body tabular min-w-0 flex-1 truncate text-ink-2">
-                      {distanceWords(meters)} away
+                      {distanceWords(meters, units)} away
                     </span>
                   )}
                   {point !== null && (
@@ -1664,10 +1668,16 @@ export function TierListView({
   // a Near me filter (the filtered board's "Cocktail bar · 1.6 km").
   const showDistance =
     origin !== null && !canEdit && (order === "near" || filter.near !== null);
+  const [units] = useUnits();
   const metaOf = useCallback(
     (item: TierListItemDisplay) =>
-      rowMeta(item, isOwner, showDistance ? distanceFrom(item, origin) : null),
-    [isOwner, origin, showDistance],
+      rowMeta(
+        item,
+        isOwner,
+        showDistance ? distanceFrom(item, origin) : null,
+        units,
+      ),
+    [isOwner, origin, showDistance, units],
   );
 
   const sections = useMemo(() => {
