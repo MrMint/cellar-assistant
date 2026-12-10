@@ -89,16 +89,17 @@ export function ListPins({
                     className="hidden h-2.5 w-5.5 md:block"
                   />
                 )}
-                {count !== null && (
+                {count !== null && count > 0 && (
+                  <span className="t-cap tabular text-ink-3">{count}</span>
+                )}
+                {count === 0 && (
+                  // A phone leaves a 0 off (LST-48: it is not in the text at
+                  // all); Lists-desktop draws it, as decoration, from md.
                   <span
-                    className={cn(
-                      "t-cap tabular text-ink-3",
-                      // A phone leaves a 0 off; Lists-desktop reads it.
-                      count === 0 && "hidden md:inline",
-                    )}
-                  >
-                    {count}
-                  </span>
+                    aria-hidden
+                    data-slot="pin-count-zero"
+                    className="t-cap tabular hidden text-ink-3 md:inline md:before:content-['0']"
+                  />
                 )}
                 <ChevronRight
                   aria-hidden

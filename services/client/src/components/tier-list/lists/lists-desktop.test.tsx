@@ -194,14 +194,16 @@ describe("Lists-desktop index (J-49)", () => {
       />,
     );
     assert.match(textOf(html), /No lists yet/);
-    assert.equal(
-      [
-        ...html.matchAll(
-          /<span class="t-cap tabular text-ink-3 hidden md:inline">0<\/span>/g,
-        ),
-      ].length,
-      3,
-    );
+    // Three 0s from md, drawn by CSS so a phone's text never holds them (LST-48).
+    const zeros = [...html.matchAll(/data-slot="pin-count-zero"[^>]*>/g)];
+    assert.equal(zeros.length, 3);
+    for (const [zero] of zeros) {
+      assert.match(
+        zero,
+        /md:inline md:before:content-\[(?:'|&#x27;)0(?:'|&#x27;)\]/,
+      );
+    }
+    assert.doesNotMatch(textOf(html.slice(0, html.indexOf("</nav>"))), /\b0\b/);
     assert.doesNotMatch(html, /Sections on this page/);
   });
 
