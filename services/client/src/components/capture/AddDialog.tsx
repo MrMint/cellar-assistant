@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit,
+  ICON_STROKE,
   Offline,
   Paste,
   Photo,
@@ -22,6 +23,7 @@ import {
 import type { OpenAddOptions } from "@/components/app/overlays/app-keys";
 import { isTyping, usePageKeys } from "@/components/app/overlays/app-keys";
 import { Kbd } from "@/components/app/overlays/Kbd";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
@@ -31,6 +33,7 @@ import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
+import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
@@ -69,15 +72,7 @@ export const defaultAddCellar = (
   cellars[0]?.id ??
   null;
 
-/** Where "Type it" and "Import a spreadsheet" go (imports' screen, J-44). */
-export const importHref = (
-  mode: "type" | "import",
-  cellarId: string | null,
-): string => {
-  const params = new URLSearchParams({ mode });
-  if (cellarId !== null) params.set("cellar", cellarId);
-  return `/add/import?${params.toString()}`;
-};
+export { importHref } from "./add/cold-add";
 
 /** The dialog's keys, listed in the keys dialog (Add-desktop `keys`, "In Add"). */
 export const ADD_DIALOG_KEYS = {
@@ -98,6 +93,11 @@ export type AddDialogProps = {
   start?: OpenAddOptions;
   /** The cellars, when the caller has them (tests); else read on open. */
   cellars?: readonly AddableCellar[];
+  /**
+   * A cellar carried in by URL (`/add?cellar=`, To finish's "Add an item"),
+   * preferred over the page's own; only ever one of `cellars` (F-10).
+   */
+  cellar?: string;
 };
 
 /**
@@ -117,6 +117,7 @@ export function AddDialog({
   onOpenChange,
   start,
   cellars: given,
+  cellar: carried,
 }: AddDialogProps) {
   const where = useWhere();
   const navigate = useNavigate();
@@ -140,12 +141,15 @@ export function AddDialog({
 
   useEffect(() => {
     if (cellars === null) return;
+    const mine = cellars.find((cellar) => cellar.id === carried)?.id;
     setCellarId((current) =>
-      current !== null && cellars.some((cellar) => cellar.id === current)
-        ? current
-        : defaultAddCellar(cellars, where.cellarId),
+      mine !== undefined
+        ? mine
+        : current !== null && cellars.some((cellar) => cellar.id === current)
+          ? current
+          : defaultAddCellar(cellars, where.cellarId),
     );
-  }, [cellars, where.cellarId]);
+  }, [cellars, carried, where.cellarId]);
 
   // H5C-adda-1 · Add-desktop `add-run`: label photos are addb's batch run
   // (MC-captures) into the title's cellar, drawn inline in the dialog.
@@ -182,8 +186,7 @@ export function AddDialog({
     setView("drop");
     setPhoto(null);
     if (start?.mode === "type" || start?.mode === "import") {
-      onOpenChange(false);
-      navigate.push(importHref(start.mode, cellarId));
+      goImport(start.mode);
       return;
     }
     setPending(
@@ -198,9 +201,12 @@ export function AddDialog({
     void takeFiles(pending);
   }, [pending, cellarId]);
 
+  // W-a-1: the dialog's history entry has to come off before the push, or
+  // the push lands on it (made a replace) and the dialog's Back pops it.
   const goImport = (mode: "type" | "import") => {
+    const href = importHref(mode, cellarId);
     onOpenChange(false);
-    navigate.push(importHref(mode, cellarId));
+    afterHistorySettles(() => navigate.push(href));
   };
   const choose = () => chooser.current?.click();
   const pickTab = (next: AddTab) => {
@@ -223,6 +229,14 @@ export function AddDialog({
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (view !== "drop" || isTyping(event.target)) return;
+    // C-add-9: a popover (the title's cellar list) portals out of the
+    // dialog, and React still bubbles its keys here; they are its own.
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return;
+    }
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === "o") {
       event.preventDefault();
@@ -424,19 +438,25 @@ function DropBody({
       name: "Drop label photos here, or paste",
       head: "Drop label photos",
       what: "them",
-      glyph: <Upload aria-hidden className="size-12" strokeWidth={1.75} />,
+      glyph: (
+        <Upload aria-hidden className="size-12" strokeWidth={ICON_STROKE} />
+      ),
     },
     menu: {
       name: "Drop a menu page here, or paste",
       head: "Drop a menu page",
       what: "it",
-      glyph: <Upload aria-hidden className="size-12" strokeWidth={1.75} />,
+      glyph: (
+        <Upload aria-hidden className="size-12" strokeWidth={ICON_STROKE} />
+      ),
     },
     recipe: {
       name: "Drop a recipe photo here, or paste",
       head: "Drop a recipe photo",
       what: "it",
-      glyph: <Recipe aria-hidden className="size-12" strokeWidth={1.75} />,
+      glyph: (
+        <Recipe aria-hidden className="size-12" strokeWidth={ICON_STROKE} />
+      ),
     },
   };
   const w = words[tab];
