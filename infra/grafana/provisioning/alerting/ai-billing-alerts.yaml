@@ -56,7 +56,7 @@ groups:
           team: actors
           urgency: page
         annotations:
-          summary: "The decider's AI Studio key answers 402: the prepaid balance is at $0. Every decision-backed feature (photo routing, flavour profiles, the duplicate check, label fields, menu match, place review, flavour tags) fails until it is topped up."
+          summary: "The decider's AI Studio key answers 402: the prepaid balance is at $0. Every decision-backed feature (photo routing, flavour profiles, the duplicate check, label fields, recipe reads, flavour tags) fails until it is topped up."
           description: >-
             Top up the AI Studio Prepay balance, or turn on auto-reload, at
             https://aistudio.google.com/billing — GCP credits do not pay for
