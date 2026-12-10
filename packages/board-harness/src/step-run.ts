@@ -202,7 +202,10 @@ export async function act(
       if ("missed" in target)
         return failWith("no element named that", target.closest);
       await bringToTap(target.el);
-      await target.el.hover();
+      // A map row under a moving canvas can stay "not stable" for ever: then hover where it is.
+      await target.el
+        .hover({ timeout: FIELD_WAIT_MS })
+        .catch(() => target.el.hover({ force: true }));
       return;
     }
     case "pick": {
