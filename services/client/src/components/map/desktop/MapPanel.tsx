@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronLeft,
-  ChevronRight,
   ICON_STROKE,
   Place as PlaceGlyph,
   Search,
@@ -337,7 +336,7 @@ export function MapPanel({
               action={
                 <div className="flex flex-col items-center gap-2">
                   <Button onClick={onAddPlace}>Add a place</Button>
-                  <Button variant="outline" asChild className="gap-1">
+                  <Button variant="link" asChild>
                     <a
                       data-slot="map-search-google"
                       href={googleMapsSearchHref(list.query)}
@@ -345,11 +344,6 @@ export function MapPanel({
                       rel="noopener noreferrer"
                     >
                       Search Google Maps
-                      <ChevronRight
-                        aria-hidden
-                        strokeWidth={ICON_STROKE}
-                        className="text-ink-3"
-                      />
                     </a>
                   </Button>
                 </div>

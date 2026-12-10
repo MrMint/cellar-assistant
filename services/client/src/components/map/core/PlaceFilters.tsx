@@ -48,6 +48,7 @@ export function PlaceFilters({
   onKindsChange,
   onMineChange,
   listName = null,
+  variant = "phone",
   className,
 }: {
   kinds: readonly FilterKind[];
@@ -78,7 +79,7 @@ export function PlaceFilters({
     <fieldset
       aria-label="Filter places"
       data-slot="map-filters"
-      className={cn(ROW, className)}
+      className={cn(variant === "desktop" ? WRAP : ROW, className)}
     >
       {listName !== null ? (
         <FilterChip
