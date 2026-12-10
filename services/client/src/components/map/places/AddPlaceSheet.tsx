@@ -5,6 +5,7 @@ import { IconButton } from "@/components/app/IconButton";
 import { Close } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { openingFocus } from "@/components/app/ResponsiveDialog";
+import { useReturnFocus } from "@/components/app/useReturnFocus";
 import {
   Dialog,
   DialogContent,
@@ -144,11 +145,15 @@ function AddPlaceDialog({
   onOpenPlace: (placeId: string) => void;
 }) {
   const [spot, setSpot] = useState<StripPoint>({ latitude, longitude });
+  // F-251 (FR-24): a raw ui/dialog, so the shared return is wired here; Esc
+  // or Cancel hands focus back to what opened it (Map options).
+  const returnFocus = useReturnFocus(true);
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent
         data-slot="add-place-dialog"
         showCloseButton={false}
+        onCloseAutoFocus={returnFocus}
         // F-248 (F-233's rule): focus opens on the body's first control,
         // the Name field, never on Close.
         onOpenAutoFocus={(event) => {

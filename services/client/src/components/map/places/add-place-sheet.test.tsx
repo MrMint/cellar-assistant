@@ -158,6 +158,11 @@ describe("desktop Add a place: focus, close, a pinned foot (F-248)", () => {
     assert.match(dialog, /data-slot="dialog-body"/);
   });
 
+  test("closing hands focus back to what opened it (F-251, FR-24)", () => {
+    assert.match(dialog, /useReturnFocus\(true\)/);
+    assert.match(dialog, /onCloseAutoFocus=\{returnFocus\}/);
+  });
+
   test("its header's close is Close, not a second Cancel", () => {
     assert.match(dialog, /aria-label="Close"/);
     assert.doesNotMatch(dialog, /aria-label="Cancel"/);
