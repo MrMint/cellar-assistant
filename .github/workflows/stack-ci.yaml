@@ -461,6 +461,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The pinned Node, not the runner image's: the self-test's edge-route
+      # parity step (scripts/deploy/check-edge-routes.mjs) imports
+      # services/api/src/routes.ts through Node's type stripping and
+      # `module.registerHooks`, which the image's Node may predate. No install.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
       - name: Validate compose file
         run: docker compose -f infra/docker-compose.yml config --quiet
 
@@ -474,8 +482,10 @@ jobs:
       # each required secret left blank fails the render. It also proves the guard's
       # edge half refuses every way the nginx-proxy surface could widen, and
       # that infra/nginx-proxy/vhost.d/*.conf pass `nginx -t` in the image Loki
-      # runs. No secret involved: every value is generated. `node` is the
-      # runner image's own; the checker has no imports.
+      # runs, and that the edge forwards exactly the api's routes
+      # (services/api/src/routes.ts) and actors' auth mount — the parity whose
+      # absence left the production map empty after phase 5A. No secret
+      # involved: every value is generated. Neither checker needs an install.
       - name: Validate the production overlay and the deploy's secret guard
         run: scripts/deploy/prod-config-selftest.sh
 
