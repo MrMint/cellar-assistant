@@ -400,4 +400,100 @@ describe("lifecycle hooks", () => {
         const r = spawnSync("sh", [join(HERE, "dev-prune.sh")], { encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
         assert.equal(r.status, 0, r.stderr);
     });
+
+    describe("checkout-freshness", () => {
+        const git = (cwd, ...args) => {
+            const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
+            assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+            return r.stdout.trim();
+        };
+        const commit = (cwd, file, body) => {
+            mkdirSync(join(cwd, file, ".."), { recursive: true });
+            writeFileSync(join(cwd, file), body);
+            git(cwd, "add", "--", file);
+            git(cwd, "commit", "-q", "-m", file);
+        };
+        // An origin, a primary clone on main, and an upstream clone that moves origin's main ahead.
+        const setup = () => {
+            const dir = scratch();
+            const origin = join(dir, "origin.git");
+            git(dir, "init", "-q", "--bare", "-b", "main", origin);
+            const up = join(dir, "up");
+            git(dir, "clone", "-q", origin, up);
+            commit(up, "a.txt", "1\n");
+            git(up, "push", "-q", "origin", "main");
+            const primary = join(dir, "primary");
+            git(dir, "clone", "-q", origin, primary);
+            const ahead = (file = "a.txt", body = "2\n") => {
+                commit(up, file, body);
+                git(up, "push", "-q", "origin", "main");
+                return git(up, "rev-parse", "HEAD");
+            };
+            return { dir, up, primary, ahead };
+        };
+        const run = (projectDir, env = {}) => {
+            const r = spawnSync("sh", [join(HERE, "checkout-freshness.sh")], {
+                encoding: "utf8",
+                env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, CLAUDE_FRESHNESS_NO_FF: "", ...env },
+            });
+            assert.equal(r.status, 0, r.stderr);
+            return r.stdout;
+        };
+
+        it("fast-forwards a clean primary on main, fetching first", () => {
+            const { primary, ahead } = setup();
+            const tip = ahead();
+            const out = run(primary);
+            assert.equal(git(primary, "rev-parse", "HEAD"), tip);
+            assert.match(out, /Fast-forwarded the primary checkout .* 1 commits/);
+            assert.doesNotMatch(out, /start a new session/);
+        });
+
+        it("says the session's roles are old when .claude/ moved", () => {
+            const { primary, ahead } = setup();
+            ahead(".claude/agents/new-role.md", "x\n");
+            assert.match(run(primary), /start a new session/);
+        });
+
+        it("fast-forwards the primary when the session runs in a linked worktree", () => {
+            const { dir, primary, ahead } = setup();
+            const wt = join(dir, "wt");
+            git(primary, "worktree", "add", "-q", "-b", "side", wt);
+            const tip = ahead();
+            run(wt);
+            assert.equal(git(primary, "rev-parse", "HEAD"), tip);
+        });
+
+        it("refuses, and leaves the edit, when a local edit would be overwritten", () => {
+            const { primary, ahead } = setup();
+            const before = git(primary, "rev-parse", "HEAD");
+            ahead();
+            writeFileSync(join(primary, "a.txt"), "mine\n");
+            const out = run(primary);
+            assert.equal(git(primary, "rev-parse", "HEAD"), before);
+            assert.equal(git(primary, "diff", "--name-only"), "a.txt");
+            assert.match(out, /fast-forward was refused/);
+        });
+
+        it("leaves a primary that is not on main alone", () => {
+            const { primary, ahead } = setup();
+            git(primary, "switch", "-q", "-c", "other");
+            const before = git(primary, "rev-parse", "HEAD");
+            ahead();
+            run(primary);
+            assert.equal(git(primary, "rev-parse", "HEAD"), before);
+        });
+
+        it("does nothing with CLAUDE_FRESHNESS_NO_FF=1", () => {
+            const { primary, ahead } = setup();
+            const before = git(primary, "rev-parse", "HEAD");
+            ahead();
+            assert.equal(run(primary, { CLAUDE_FRESHNESS_NO_FF: "1" }), "");
+            assert.equal(git(primary, "rev-parse", "HEAD"), before);
+        });
+
+        it("is silent and exits 0 outside a git repository", () => {
+            assert.equal(run(scratch()), "");
+        });
+    });
 });

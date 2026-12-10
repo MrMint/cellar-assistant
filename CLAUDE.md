@@ -29,8 +29,10 @@ every agent needs are below. The first four are enforced by hooks in `.claude/ho
   single short task none of them fits passes with a description starting `one-off:`.
 - **Never pass `model: opus` to `scout`, `Explore`, `surveyor` or `sweeper`.** The spawn guard
   refuses it. Give `Explore` `model: sonnet`, or `haiku` for a plain "where is X".
-- **A session loads its roles and hooks from its own checkout, once.** Start a lead from a worktree
-  cut from `origin/main`; the SessionStart hook says so when a checkout is far behind.
+- **A session loads its roles and hooks once, at start, from the primary checkout** (the desktop app
+  moves a worktree session into its worktree only after that). The SessionStart hook fetches and
+  fast-forwards the primary when it is clean and on `main`, and says when it could not; after a
+  fast-forward that touched `.claude/`, start a new session to get the current roles.
 - **The shell guard refuses** a host `bun run dev`/`build` (AGENTS.md § HARD), a bare `git stash` or
   `git stash pop`, `git branch -D`, `pkill`/`killall` by name, and a subagent's git writes in the
   primary checkout.
