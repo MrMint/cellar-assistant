@@ -27,6 +27,7 @@ import {
   SaveDraftMutation,
 } from "@/components/common/OnboardingWizard/queries";
 import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
+import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -117,6 +118,15 @@ export function settleDepsFor(client: Client): SettleDeps {
   };
 }
 
+/** Throw out a batch session a new read replaces, here and on the server. */
+export function discardSession(client: Client, onboardingId: string): void {
+  captureDrafts.release(onboardingId);
+  void client
+    .mutation(DiscardNeedsDetailsDraftMutation, { onboardingId })
+    .toPromise()
+    .catch(() => undefined);
+}
+
 /**
  * The live `CaptureDeps`: `itemType` is the kind a photo is first read as
  * (the last used); the read moves it when the label says otherwise (F-227).
@@ -127,8 +137,12 @@ export function captureDepsFor(
 ): CaptureDeps {
   const settle = settleDepsFor(client);
   return {
-    capture: async (file, { cellarId, photo }) => {
+    capture: async (file, { cellarId, photo, replaces }) => {
       const fileId = await uploadFile(client, file, "label-front");
+      // F-178 (F-17, F-18): the session this photo replaces goes once it is
+      // sent, as the phone's Retake does; a refused discard leaves it in To
+      // finish, where it can still be thrown out.
+      if (replaces !== undefined) discardSession(client, replaces);
       const id = crypto.randomUUID();
       let read: Awaited<ReturnType<typeof readDefaults>>;
       try {
@@ -149,10 +163,12 @@ export function captureDepsFor(
         );
       } catch {
         // L24: no answer from the reader at all stops the queue.
+        // The session it started is replaced when this photo is resent.
         return {
           kind: "stop",
           title: "The label reader isn't answering",
           detail: "The rest wait here. Try again in a moment.",
+          onboardingId: id,
         };
       }
       const outcome = await settleRead(read, { cellarId, itemType }, settle);

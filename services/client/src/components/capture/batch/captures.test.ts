@@ -13,13 +13,17 @@ const photo = (name: string, type = "image/jpeg") =>
 
 /** A `capture` whose reads the test settles by hand, in any order. */
 const manual = () => {
-  const started: { name: string; cellarId: string }[] = [];
+  const started: { name: string; cellarId: string; replaces?: string }[] = [];
   const pending = new Map<string, (outcome: CaptureOutcome) => void>();
   const undos: { cellarId: string; cellarItemId: string }[] = [];
   let n = 0;
   const deps: CaptureDeps = {
-    capture: (file, { cellarId }) => {
-      started.push({ name: file.name, cellarId });
+    capture: (file, { cellarId, replaces }) => {
+      started.push({
+        name: file.name,
+        cellarId,
+        ...(replaces === undefined ? {} : { replaces }),
+      });
       return new Promise((resolve) => pending.set(file.name, resolve));
     },
     undo: async (bottle) => {
@@ -192,5 +196,44 @@ describe("runCountLine", () => {
     expect(runCountLine(rows)).toBe(
       "6 photos · 2 to finish · 2 reading · 2 added",
     );
+  });
+});
+
+describe("a row's earlier session goes when it is read again (F-17, F-18)", () => {
+  test("Replace photo on a failed row passes its session as replaces", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", {
+      kind: "failed",
+      onboardingId: "ob-a",
+      reason: "Too blurry to read",
+    });
+    queue.replace(queue.snapshot().rows[0]?.id ?? "", photo("a2"));
+    expect(started.at(-1)).toEqual({
+      name: "a2",
+      cellarId: "cellar-1",
+      replaces: "ob-a",
+    });
+    await answer("a2", added("a2"));
+    // Read once: the replaced session is not passed again.
+    expect(queue.snapshot().rows[0]?.replaces).toBeUndefined();
+  });
+
+  test("resume after a stop passes the started session as replaces", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", {
+      kind: "stop",
+      onboardingId: "ob-a-1",
+      title: "The label reader isn't answering",
+      detail: "Try again in a moment.",
+    });
+    queue.resume();
+    expect(started).toEqual([
+      { name: "a", cellarId: "cellar-1" },
+      { name: "a", cellarId: "cellar-1", replaces: "ob-a-1" },
+    ]);
   });
 });

@@ -71,7 +71,10 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
   const navigate = useNavigate();
   return useCallback(
     (queue) => {
-      const { href, toast } = landing(queue.cellarId, queue.snapshot().rows);
+      const { rows, stopped } = queue.snapshot();
+      const { href, toast } = landing(queue.cellarId, rows, {
+        stopped: stopped !== null,
+      });
       endCaptures(queue);
       navigate.push(href);
       if (toast?.kind === "kept") {
@@ -80,6 +83,8 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
           actionLabel: "View",
           undo: () => navigate.push(to),
         });
+      } else if (toast?.kind === "unsent") {
+        notify(toast.message);
       } else if (toast?.kind === "added") {
         notify(toast.message, {
           actionAriaLabel: toast.undoLabel,
