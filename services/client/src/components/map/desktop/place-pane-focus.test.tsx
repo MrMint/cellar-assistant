@@ -25,7 +25,13 @@ const { MapPlacePane } = await import("./MapPlacePane");
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
-function Map({ selected, open = true }: { selected: boolean; open?: boolean }) {
+function MapStub({
+  selected,
+  open = true,
+}: {
+  selected: boolean;
+  open?: boolean;
+}) {
   return (
     <>
       <button type="button" id="row">
@@ -53,23 +59,23 @@ describe("closing the place pane returns focus to its row (F-194)", () => {
   });
 
   test("when the pane unmounts as the selection clears", () => {
-    act(() => root.render(<Map selected={false} />));
+    act(() => root.render(<MapStub selected={false} />));
     const row = document.getElementById("row");
     row?.focus();
-    act(() => root.render(<Map selected />));
+    act(() => root.render(<MapStub selected />));
     // Focus moves into the pane, as a click on its controls would.
     (container.querySelector("[aria-label=Close]") as HTMLElement).focus();
-    act(() => root.render(<Map selected={false} />));
+    act(() => root.render(<MapStub selected={false} />));
     assert.equal(document.activeElement, row);
   });
 
   test("when the pane is kept mounted and only hidden", () => {
-    act(() => root.render(<Map selected open={false} />));
+    act(() => root.render(<MapStub selected open={false} />));
     const row = document.getElementById("row");
     row?.focus();
-    act(() => root.render(<Map selected open />));
+    act(() => root.render(<MapStub selected open />));
     (container.querySelector("[aria-label=Close]") as HTMLElement).focus();
-    act(() => root.render(<Map selected open={false} />));
+    act(() => root.render(<MapStub selected open={false} />));
     assert.equal(document.activeElement, row);
   });
 });

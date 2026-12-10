@@ -70,6 +70,7 @@ import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
+import { locateCamera } from "./locate-view";
 import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
 import {
@@ -80,7 +81,6 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
-import { locateCamera } from "./locate-view";
 import { paneMoveFor, paneZoomFor } from "./pane-camera";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";

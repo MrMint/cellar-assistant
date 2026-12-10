@@ -8,9 +8,9 @@ import {
 } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
 import { usePlaceActions } from "../actions";
+import { deepLinkZoom } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
 import type { PlaceResult } from "../types";
-import { deepLinkZoom } from "../maplibre/pane-camera";
 import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
 import { useMapActions } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
