@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 /**
  * Sign out, an outlined button at the foot of the Me hub (Shell-Home Me,
  * scrolled; HOM-38, A42). No confirm (RA-20): signing out loses nothing.
+ * While it goes it reads "Signing out" beside a spinner (Home-desktop
+ * `me-signout`).
  *
  * Sign out of **better-auth**, which is the system `/sign-in` signs viewers
  * into. It has to be a browser `fetch` rather than a server action, for the
@@ -83,8 +85,8 @@ export function SignOutButton({ className }: { className?: string }) {
       onClick={() => void handleSignOut()}
       className={cn("w-full", className)}
     >
-      Sign out
       {pending && <Spinner aria-hidden className="text-ink-3" />}
+      {pending ? "Signing out" : "Sign out"}
     </Button>
   );
 }

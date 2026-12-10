@@ -16,6 +16,8 @@ GlobalRegistrator.register({ url: "http://localhost/me" });
 const calls: string[] = [];
 let signOutError: { message: string } | null = null;
 let completeRejects = false;
+/** While set, better-auth's sign-out waits on it (the "Signing out" state). */
+let hold: Promise<void> | null = null;
 
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -28,6 +30,7 @@ mock.module("@/lib/api/auth-client", () => ({
   authClient: {
     signOut: async () => {
       calls.push("signOut");
+      if (hold !== null) await hold;
       return { error: signOutError };
     },
   },
@@ -61,6 +64,7 @@ beforeEach(() => {
   calls.length = 0;
   signOutError = null;
   completeRejects = false;
+  hold = null;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -105,6 +109,26 @@ describe("SignOutButton", () => {
       "replace /sign-in",
       "refresh",
     ]);
+  });
+
+  test("me-signout: one press signs out, no confirm; it reads Signing out, busy, while it goes", async () => {
+    let release = () => {};
+    hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await signOut();
+    const button = container.querySelector("button");
+    assert.ok(button);
+    assert.deepEqual(calls, ["signOut"]);
+    assert.equal(container.querySelector('[role="dialog"]'), null);
+    assert.equal(button.textContent?.trim(), "Signing out");
+    assert.equal(button.getAttribute("aria-busy"), "true");
+    assert.equal(button.disabled, true);
+    await act(async () => {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.equal(calls.at(-2), "replace /sign-in");
   });
 
   test("a failed better-auth sign-out stays put, says so and keeps the cache", async () => {
