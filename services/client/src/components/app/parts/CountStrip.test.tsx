@@ -39,10 +39,11 @@ describe("CountFilters: segments keep an intrinsic width (F-136)", () => {
   test("each label holds one line and at least the 44 target with its padding", () => {
     for (const segment of segments) {
       assert.ok(segment.cls.includes("px-1.5"), segment.body);
-      const label = /<span class="([^"]*t-micro[^"]*)"/.exec(segment.body);
-      assert.ok(label, "no label");
-      assert.ok(words(label[1]).includes("whitespace-nowrap"));
-      assert.ok(words(label[1]).includes("min-w-8"));
+      assert.ok(segment.cls.includes("whitespace-nowrap"), segment.body);
+      // The count line is at least 32: 32 + 2 × 6 padding = the 44 target.
+      const count = /^<span class="([^"]*)"/.exec(segment.body);
+      assert.ok(count, "no count line");
+      assert.ok(words(count[1]).includes("min-w-8"));
     }
   });
 
