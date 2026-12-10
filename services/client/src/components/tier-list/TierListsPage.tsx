@@ -423,7 +423,7 @@ export function TierListsPage({
       <div className="flex flex-col gap-6 md:flex-row md:items-start md:gap-8">
         <aside
           aria-label="Pinned"
-          className="flex flex-col gap-3 md:sticky md:top-24 md:w-[280px] md:flex-none"
+          className="flex flex-col gap-3 md:w-[280px] md:flex-none"
         >
           {/* Q-41: a failed index keeps the pins, without counts. */}
           <ListPins counts={failed ? null : pins} />
