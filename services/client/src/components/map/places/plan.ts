@@ -73,12 +73,25 @@ export function planDirectionsHref(
 
 /** A saved plan's list name: "Night out · Dec 10". */
 export function planListName(on: Date = new Date()): string {
-  const day = on.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-  return `Night out · ${day}`;
+  // The viewer's own day, written out by hand: no toLocale* in rendered
+  // client modules (hydration-safety.test.ts).
+  return `Night out · ${MONTHS[on.getMonth()] ?? ""} ${on.getDate()}`;
 }
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 /** A saved plan is the owner's alone until they share it. */
 export const PLAN_LIST_PRIVACY = "PRIVATE" as const;
