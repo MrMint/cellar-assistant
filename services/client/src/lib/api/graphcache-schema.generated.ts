@@ -5463,6 +5463,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
         kind: "OBJECT",
         name: "MapPlaceRank",
         fields: [
+          { name: "addedAt", type: { kind: "SCALAR", name: "DateTime" } },
           {
             name: "band",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
@@ -13131,6 +13132,77 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "TierListAlsoOn",
+        fields: [
+          {
+            name: "band",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "listId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "listName",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "TierListAlsoOnConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "TierListAlsoOnEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "TierListAlsoOnEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "TierListAlsoOn" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "TierListConnection",
         fields: [
           {
@@ -13267,6 +13339,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
         kind: "OBJECT",
         name: "TierListItem",
         fields: [
+          {
+            name: "alsoOn",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "TierListAlsoOnConnection" },
+            },
+          },
           {
             name: "band",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },

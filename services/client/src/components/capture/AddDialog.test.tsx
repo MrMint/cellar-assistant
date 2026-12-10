@@ -17,6 +17,9 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const pushed: string[] = [];
+/** Whether an overlay's history entry was current at each push (W-a-1). */
+const overlayAtPush: boolean[] = [];
+let onOverlayEntry: () => boolean = () => false;
 let readCalls = 0;
 type Seen = { name: string; props: Record<string, unknown> };
 const seen: Seen[] = [];
@@ -32,7 +35,10 @@ mock.module("next/navigation", () => ({
 }));
 mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({
-    push: (href: string) => pushed.push(href),
+    push: (href: string) => {
+      overlayAtPush.push(onOverlayEntry());
+      pushed.push(href);
+    },
     replace() {},
     back() {},
   }),
@@ -78,6 +84,15 @@ const { AddDialog, defaultAddCellar, imageFiles, importHref } = await import(
   "./AddDialog"
 );
 
+({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
+const { resetLayers } = await import("@/components/app/overlays/layers");
+
+/** Waits out the overlay's Back (popstate) and its settle fallback. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  });
+
 const MINE = [
   { id: "basement", name: "Basement Racks" },
   { id: "home", name: "Home Cellar", home: true },
@@ -122,6 +137,8 @@ describe("AddDialog", () => {
   let root: ReturnType<typeof createRoot>;
   beforeEach(() => {
     pushed.length = 0;
+    overlayAtPush.length = 0;
+    resetLayers();
     seen.length = 0;
     readCalls = 0;
     started.length = 0;
@@ -268,7 +285,86 @@ describe("AddDialog", () => {
         new KeyboardEvent("keydown", { key: "t", bubbles: true }),
       );
     });
+    await settle();
     assert.deepEqual(pushed, ["/add/import?mode=type&cellar=home"]);
+  });
+
+  /** The dialog as the shell holds it: closing really closes it. */
+  function Held(props: Partial<Parameters<typeof AddDialog>[0]>) {
+    const [open, setOpen] = React.useState(true);
+    return (
+      <AddDialog open={open} onOpenChange={setOpen} cellars={MINE} {...props} />
+    );
+  }
+
+  for (const words of ["Type it", "Import a spreadsheet"]) {
+    test(`W-a-1: "${words}" goes once the dialog's history entry is gone`, async () => {
+      await act(async () => {
+        root.render(<Held />);
+      });
+      await settle();
+      assert.equal(onOverlayEntry(), true, "the open dialog holds an entry");
+      await act(async () => {
+        button(words)?.click();
+      });
+      await settle();
+      assert.equal(pushed.length, 1);
+      assert.match(
+        pushed[0] ?? "",
+        /^\/add\/import\?mode=(type|import)&cellar=home$/,
+      );
+      // Pushed over the dialog's own entry, the push was turned into a
+      // replace and the dialog's Back then popped it (W-a-1).
+      assert.deepEqual(overlayAtPush, [false]);
+    });
+  }
+
+  test("a carried cellar of the viewer's own is the title's (F-10)", async () => {
+    await render({ cellar: "basement" });
+    assert.match(text(), /Add to Basement Racks/);
+  });
+
+  test("a carried cellar that is not the viewer's is never the target", async () => {
+    await render({ cellar: "friends-cellar" });
+    assert.match(text(), /Add to Home Cellar/);
+  });
+
+  test("C-add-9: T and Cmd O from a popover outside the dialog do nothing", async () => {
+    await render({});
+    // The cellar popover portals out of the dialog; React still bubbles its
+    // keys to the dialog's handler.
+    const trigger = [...document.querySelectorAll("button")].find((b) =>
+      /Home Cellar/.test(b.textContent ?? ""),
+    );
+    await act(async () => {
+      trigger?.click();
+    });
+    const inside = dialog();
+    const popover = document.querySelector(
+      "[role=listbox][aria-label=Cellar] [role=option]",
+    ) as HTMLElement | null;
+    assert.ok(popover, "the cellar popover is open");
+    assert.equal(inside?.contains(popover), false, "outside the dialog");
+    let chose = 0;
+    const input = inside?.querySelector("input[type=file]") as HTMLInputElement;
+    input.click = () => {
+      chose += 1;
+    };
+    await act(async () => {
+      popover.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "t", bubbles: true }),
+      );
+      popover.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "o",
+          metaKey: true,
+          bubbles: true,
+        }),
+      );
+    });
+    await settle();
+    assert.deepEqual(pushed, []);
+    assert.equal(chose, 0);
   });
 
   test("opened with files, it goes straight to the run", async () => {

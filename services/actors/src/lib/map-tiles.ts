@@ -242,9 +242,9 @@ const ranksSql = (viewerId: string | null, fromListId: string | null): SQL => {
   return sql`(
     select picked.place_id, picked.rank,
            case when picked.is_from then picked.band else picked.best_band end as band,
-           picked.list_id, picked.size
+           picked.list_id, picked.size, picked.added_at
     from (
-      select r.place_id, r.rank, r.band, r.list_id, vl.size,
+      select r.place_id, r.rank, r.band, r.list_id, vl.size, r.added_at,
              coalesce(r.list_id = ${from}, false) as is_from,
              max(r.band) over (partition by r.place_id)::int as best_band,
              row_number() over (
@@ -262,6 +262,7 @@ const ranksSql = (viewerId: string | null, fromListId: string | null): SQL => {
       ) vl
       join (
         select tli.tier_list_id as list_id, tli.place_id, tli.band::int as band,
+               tli.created_at as added_at,
                row_number() over (
                  partition by tli.tier_list_id
                  order by tli.band desc, tli.position asc, tli.id asc
@@ -303,9 +304,11 @@ export const placeRanksFor = async (
     list_id: string;
     list_name: string;
     size: number;
+    added_at: string | Date | null;
   }>(sql`
     with pts as (select unnest(array[${ids}]) as id)
-    select rk.place_id, rk.rank, rk.band, rk.list_id, tl.name as list_name, rk.size
+    select rk.place_id, rk.rank, rk.band, rk.list_id, tl.name as list_name, rk.size,
+           rk.added_at
     from ${ranksSql(ctx.viewerId, fromListId)} rk
     join public.tier_lists tl on tl.id = rk.list_id
     order by rk.place_id
@@ -317,6 +320,8 @@ export const placeRanksFor = async (
     listId: row.list_id,
     listName: row.list_name,
     of: Number(row.size),
+    addedAt:
+      row.added_at === null ? null : new Date(row.added_at).toISOString(),
   }));
 };
 

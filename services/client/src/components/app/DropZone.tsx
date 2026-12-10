@@ -158,8 +158,32 @@ function useDrop(accept: readonly string[], onFiles: (files: File[]) => void) {
     );
     if (files.length > 0) latest.current.onFiles(files);
   };
-  return { count, enter, over, leave, drop };
+  /** Forget a drag the scope stood down for. */
+  const reset = () => {
+    depth.current = 0;
+    setCount(0);
+  };
+  return { count, enter, over, leave, drop, reset };
 }
+
+/** A self-scope zone, which takes its own drops. */
+const SELF_ZONE = '[data-slot="drop-zone"][data-scope="self"]';
+/** An open dialog (the Add dialog, a sheet, a popover): it owns the drag. */
+const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"]';
+
+const inSelfZone = (event: Event): boolean =>
+  event.target instanceof Element && event.target.closest(SELF_ZONE) !== null;
+
+/**
+ * F-16 (C-add-1): the window zone stands down for a drag over a zone of
+ * its own (the Add dialog's, "Drop more"), or while a dialog is open, so a
+ * drop is read once, by the zone it landed on, and the window's overlay
+ * never covers the dialog.
+ */
+const windowStandsDown = (event: Event): boolean =>
+  inSelfZone(event) ||
+  (typeof document !== "undefined" &&
+    document.querySelector(OPEN_DIALOG) !== null);
 
 const labelFor = (label: DropZoneProps["label"], count: number): string =>
   typeof label === "function" ? label(count) : label;
@@ -197,10 +221,36 @@ export function DropZone({
 
   useEffect(() => {
     if (scope !== "window") return;
-    const enter = (e: DragEvent) => drop.enter(e);
-    const over = (e: DragEvent) => drop.over(e);
-    const leave = () => drop.leave();
-    const land = (e: DragEvent) => drop.drop(e);
+    const enter = (e: DragEvent) => {
+      if (windowStandsDown(e)) drop.reset();
+      else drop.enter(e);
+    };
+    const over = (e: DragEvent) => {
+      if (inSelfZone(e)) return;
+      if (!windowStandsDown(e)) {
+        drop.over(e);
+        return;
+      }
+      // Over a dialog but off its zone: no drop here, and the browser must
+      // not open the file in place of the app.
+      if (acceptedDragCount(e.dataTransfer, accept) === 0) return;
+      e.preventDefault();
+      if (e.dataTransfer !== null) e.dataTransfer.dropEffect = "none";
+    };
+    // Leaving a zone of its own was never counted (its enter stood down).
+    const leave = (e: DragEvent) => {
+      if (!inSelfZone(e)) drop.leave();
+    };
+    const land = (e: DragEvent) => {
+      if (!windowStandsDown(e)) {
+        drop.drop(e);
+        return;
+      }
+      drop.reset();
+      if (!inSelfZone(e) && acceptedDragCount(e.dataTransfer, accept) > 0) {
+        e.preventDefault();
+      }
+    };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);

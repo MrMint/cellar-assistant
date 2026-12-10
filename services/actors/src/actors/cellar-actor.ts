@@ -1058,11 +1058,30 @@ export class CellarActor
     });
     if (plan.bottles.length > 0) {
       await this.reload();
-      const held = new Set(this.requireAggregate().items.map((row) => row.id));
-      // An id held by a bottle in another cellar was skipped above. It cannot
-      // be, short of a hash collision (each id names this cellar), but a
-      // silent skip would report a bottle that is not here.
-      const stray = plan.bottles.find((bottle) => !held.has(bottle.id));
+      const here = new Set(this.requireAggregate().items.map((row) => row.id));
+      // An id held by a bottle in another cellar was skipped above. Each id
+      // names this cellar, so that bottle is this import's, moved since (a
+      // move keeps the id): it was written, and a replay must go on to open
+      // the drafts a failed try left (F-3). An id held nowhere is a bottle
+      // the insert did not write, and is refused rather than reported.
+      const away = plan.bottles
+        .map((bottle) => bottle.id)
+        .filter((id) => !here.has(id));
+      const elsewhere =
+        away.length === 0
+          ? new Set<string>()
+          : new Set(
+              (
+                await this.db
+                  .select({ id: cellarItems.id })
+                  .from(cellarItems)
+                  .where(inArray(cellarItems.id, away))
+              ).map((row) => String(row.id).toLowerCase()),
+            );
+      const stray = plan.bottles.find(
+        (bottle) =>
+          !here.has(bottle.id) && !elsewhere.has(bottle.id.toLowerCase()),
+      );
       if (stray !== undefined) {
         throw new ConflictError(
           `cellar item ${stray.id} is not in cellar ${this.key}`,

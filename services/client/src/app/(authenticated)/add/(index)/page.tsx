@@ -3,6 +3,7 @@ import {
   NotYoursOverCellar,
   notYoursSheetFor,
 } from "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view";
+import { addCarriesWork } from "@/components/capture/add/cold-add";
 import {
   foreignCellarParam,
   loadAddableCellars,
@@ -81,9 +82,10 @@ export default async function AddPage({
       return <NotYoursOverCellar cellarId={foreign} sheet={sheet} />;
     }
   }
-  // L22: from `md` up the shell opens the Add dialog over the page instead.
+  // L22: from `md` up the shell opens the Add dialog over the page instead,
+  // unless the URL carries work only this surface resumes (F-10).
   return (
-    <PhoneOnly>
+    <PhoneOnly everyWidth={addCarriesWork((name) => one(params[name]))}>
       <CaptureSurface
         type={explicit ? (type as ApiItemType) : "WINE"}
         typeExplicit={explicit}

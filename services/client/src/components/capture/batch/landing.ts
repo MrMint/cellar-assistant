@@ -46,13 +46,22 @@ export type Landing = {
   toast:
     | { kind: "added"; message: string; undoLabel: string; rowIds: string[] }
     | { kind: "kept"; message: string; href: string }
+    /** F-17: a stopped run's photos that were never sent, and nothing kept. */
+    | { kind: "unsent"; message: string }
     | null;
 };
 
-/** What Done does with this run's rows. */
+const photos = (n: number): string => `${n} ${n === 1 ? "photo" : "photos"}`;
+
+/**
+ * What Done does with this run's rows. A run still going sends what waits
+ * (it ends in To finish); a stopped run never will (F-17), so its waiting
+ * photos are said as "not sent", never counted as kept.
+ */
 export function landing(
   cellarId: string,
   rows: readonly CaptureRow[],
+  { stopped = false }: { stopped?: boolean } = {},
 ): Landing {
   const added = rows.filter(
     (row) => row.status === "added" && row.cellarItemId !== undefined,
@@ -62,19 +71,27 @@ export function landing(
     added.map((row) => row.cellarItemId ?? ""),
   );
   // Waiting on the person, or still reading: both end up in To finish.
-  const kept = rows.filter(
-    (row) => row.status !== "added" && row.status !== "undone",
-  ).length;
+  const unsent = stopped
+    ? rows.filter((row) => row.status === "waiting").length
+    : 0;
+  const kept =
+    rows.filter((row) => row.status !== "added" && row.status !== "undone")
+      .length - unsent;
+  const notSent = unsent > 0 ? `${photos(unsent)} not sent` : null;
   if (kept > 0) {
     return {
       href,
       toast: {
         kind: "kept",
-        message: `${kept} kept in To finish`,
+        message: [`${kept} kept in To finish`, notSent]
+          .filter((part) => part !== null)
+          .join(" · "),
         href: TO_FINISH_HREF,
       },
     };
   }
+  if (notSent !== null)
+    return { href, toast: { kind: "unsent", message: notSent } };
   if (added.length === 0) return { href, toast: null };
   const [only] = added;
   const name = added.length === 1 ? only?.name : undefined;

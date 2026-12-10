@@ -1,7 +1,10 @@
 /**
- * The app's one current batch (module scope, like `captureDrafts`), so a run
- * outlives the dialog that showed it: Home's drop starts it, the dialog shows
- * it, Done ends it. A drop into the same cellar while it runs joins it.
+ * The app's batches (module scope, like `captureDrafts`), so a run outlives
+ * the dialog that showed it: Home's drop starts it, the dialog shows it, Done
+ * ends it. A drop into the same cellar while it runs joins it. One run per
+ * cellar (F-19): a drop for another cellar makes that run the current one,
+ * and the first comes back when its cellar is dropped into again or the
+ * current one is done, so nothing it holds files out of sight.
  */
 import {
   type CaptureDeps,
@@ -9,6 +12,8 @@ import {
   createCaptureQueue,
 } from "./captures";
 
+/** Unended runs by cellar, the current one last. */
+const runs = new Map<string, CaptureQueue>();
 let current: CaptureQueue | null = null;
 const listeners = new Set<() => void>();
 
@@ -26,12 +31,16 @@ export function startCaptures(
   cellarId: string,
   deps: CaptureDeps,
 ): CaptureQueue {
-  if (current === null || current.cellarId !== cellarId) {
-    current = createCaptureQueue(cellarId, deps);
+  const run = runs.get(cellarId) ?? createCaptureQueue(cellarId, deps);
+  // Last in the map is the current run.
+  runs.delete(cellarId);
+  runs.set(cellarId, run);
+  if (current !== run) {
+    current = run;
     changed();
   }
-  current.add(files);
-  return current;
+  run.add(files);
+  return run;
 }
 
 /** The run going now, if any. */
@@ -39,8 +48,12 @@ export const currentCaptures = (): CaptureQueue | null => current;
 
 /** Done: the run is over here; reads still going finish into To finish. */
 export function endCaptures(queue?: CaptureQueue): void {
-  if (current === null || (queue !== undefined && queue !== current)) return;
-  current = null;
+  const ended = queue ?? current;
+  if (ended === null || runs.get(ended.cellarId) !== ended) return;
+  runs.delete(ended.cellarId);
+  const latest = Array.from(runs.values()).at(-1) ?? null;
+  if (latest === current) return;
+  current = latest;
   changed();
 }
 

@@ -63,3 +63,31 @@ describe("landing", () => {
     expect(result).toEqual({ href: "/cellars/c1/items", toast: null });
   });
 });
+
+describe("landing after a stop (F-17)", () => {
+  test("photos never sent are not counted as kept; the toast says so", () => {
+    const rows = [
+      row("r1", "which"),
+      row("r2", "waiting"),
+      row("r3", "waiting"),
+    ];
+    expect(landing("c1", rows, { stopped: true }).toast).toEqual({
+      kind: "kept",
+      message: "1 kept in To finish · 2 photos not sent",
+      href: "/to-finish",
+    });
+  });
+
+  test("nothing kept, only unsent photos: no View, just what was left", () => {
+    expect(
+      landing("c1", [row("r1", "waiting")], { stopped: true }).toast,
+    ).toEqual({ kind: "unsent", message: "1 photo not sent" });
+  });
+
+  test("a run still going sends its waiting photos: they are kept", () => {
+    expect(landing("c1", [row("r1", "waiting")]).toast).toMatchObject({
+      kind: "kept",
+      message: "1 kept in To finish",
+    });
+  });
+});

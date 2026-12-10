@@ -45,12 +45,12 @@ describe("the tab bar", () => {
 });
 
 describe("the desktop header (DSA-5, DSB-1)", () => {
-  test("sits over every routed page, the map and search included", () => {
+  test("sits over every routed page, search and the map's pages included", () => {
     for (const path of [
       "/",
       "/cellars",
       "/tier-lists",
-      "/map",
+      "/map/scans",
       "/search",
       "/me",
     ]) {
@@ -61,6 +61,10 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
     for (const path of ["/add", "/recap", "/recipes/r1/make"]) {
       assert.equal(hasDesktopHeader(path), false, path);
     }
+  });
+  test("is not over the map canvas, whose search is its panel's (H5C-mapa-4)", () => {
+    // Map-desktop.design.md: "Map has no 76 header across the content".
+    assert.equal(hasDesktopHeader("/map"), false);
   });
   test("its scopes are A96's kinds in order, All first (F-28, L4)", () => {
     assert.deepEqual(

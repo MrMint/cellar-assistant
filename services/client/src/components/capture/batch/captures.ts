@@ -52,6 +52,12 @@ export type CaptureRow = {
   readonly reason?: string;
   /** Undo or Add new is in flight. */
   readonly busy?: boolean;
+  /**
+   * F-178: the session this row's next read replaces (a failed read's, or
+   * one a stop cut short), discarded once the new photo is sent, as the
+   * phone's Retake does. Cleared when that read settles.
+   */
+  readonly replaces?: string;
 };
 
 /** What one photo's read came to (`settleRead`). */
@@ -77,14 +83,28 @@ export type CaptureOutcome =
       readonly onboardingId?: string;
       readonly reason: string;
     }
-  /** The quota, or no reader: stop the queue; this photo waits again. */
-  | { readonly kind: "stop"; readonly title: string; readonly detail: string };
+  /**
+   * The quota, or no reader: stop the queue; this photo waits again. A
+   * session the read had started is `onboardingId`; resend replaces it.
+   */
+  | {
+      readonly kind: "stop";
+      readonly title: string;
+      readonly detail: string;
+      readonly onboardingId?: string;
+    };
 
 export type CaptureDeps = {
   /** Send one photo and settle its read into `cellarId`. */
   capture: (
     file: File,
-    context: { cellarId: string; rowId: string; photo?: string },
+    context: {
+      cellarId: string;
+      rowId: string;
+      photo?: string;
+      /** A session of this row's to discard once the photo is sent. */
+      replaces?: string;
+    },
   ) => Promise<CaptureOutcome>;
   /** Take back the bottle an added row filed, from the batch's cellar. */
   undo: (bottle: { cellarId: string; cellarItemId: string }) => Promise<void>;
@@ -172,6 +192,7 @@ export function createCaptureQueue(
         cellarId,
         rowId: row.id,
         ...(row.photo === undefined ? {} : { photo: row.photo }),
+        ...(row.replaces === undefined ? {} : { replaces: row.replaces }),
       });
     } catch {
       outcome = { kind: "failed", reason: "Couldn't send this photo" };
@@ -183,13 +204,21 @@ export function createCaptureQueue(
         ...snapshot,
         stopped: { title: outcome.title, detail: outcome.detail },
       };
-      patchRow(row.id, { status: "waiting", reason: outcome.title });
+      // A session it started is replaced when it is sent again (F-17).
+      const replaces = outcome.onboardingId ?? row.replaces;
+      patchRow(row.id, {
+        status: "waiting",
+        reason: outcome.title,
+        ...(replaces === undefined ? {} : { replaces }),
+      });
       return;
     }
+    // The send discarded the session it replaced: `replaces` clears.
     if (outcome.kind === "failed") {
       patchRow(row.id, {
         status: "failed",
         reason: outcome.reason,
+        replaces: undefined,
         ...(outcome.onboardingId === undefined
           ? {}
           : { onboardingId: outcome.onboardingId }),
@@ -198,6 +227,7 @@ export function createCaptureQueue(
       files.delete(row.id);
       patchRow(row.id, {
         status: "added",
+        replaces: undefined,
         onboardingId: outcome.onboardingId,
         itemId: outcome.itemId,
         itemType: outcome.itemType,
@@ -207,7 +237,7 @@ export function createCaptureQueue(
     } else {
       files.delete(row.id);
       const { kind, ...rest } = outcome;
-      patchRow(row.id, { status: kind, ...rest });
+      patchRow(row.id, { status: kind, replaces: undefined, ...rest });
     }
     pump();
   };
@@ -290,6 +320,8 @@ export function createCaptureQueue(
       }
       files.set(rowId, file);
       const photo = deps.preview?.(file);
+      // F-18: the failed read's session goes once the new photo is sent.
+      const replaces = row.onboardingId ?? row.replaces;
       emit({
         rows: snapshot.rows.map((one) =>
           one.id === rowId
@@ -298,6 +330,7 @@ export function createCaptureQueue(
                 status: "waiting",
                 fileName: file.name,
                 ...(photo === undefined ? {} : { photo }),
+                ...(replaces === undefined ? {} : { replaces }),
               }
             : one,
         ),
