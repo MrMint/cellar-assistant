@@ -17,7 +17,8 @@
 //   @include <file> § <heading> [› <part>; <part>…]   copy that section, or only the named parts
 //   @tests  <path>…                                   repo-relative test files the pre-PR check runs
 //   @owns   <path>…                                   repo-relative files or dirs the stream owns;
-//                                                      the pre-PR check fails a change outside them
+//                                                      the pre-PR check fails a change outside them.
+//                                                      Write `new:<path>` for a file the stream creates
 //   @map    <path>…                                   a code map of these repo files or directories:
 //                                                      package, exports, line numbers, importers, tests
 //   @size   large <reason>                            lets the brief run past BRIEF_MAX_LINES
@@ -43,15 +44,102 @@
 // `@size large` and why. In Fettle's R4 (2026-10-22) seven of thirteen briefs ran past 400 lines;
 // the streams that hit the 300-turn cap or came near it were all among them.
 //
+// `@owns` is checked against the BASE, the tree streams branch from: `--base <ref>`, else
+// `origin/claude/<build dir name>` when that ref exists, else HEAD. A path that is neither a file
+// nor a directory there is refused unless it is written `new:<path>` or lies inside a directory
+// the same brief owns. Each owned `x.ts`/`x.tsx` also grants its sibling tests: every
+// `x.test.ts`/`x.test.tsx` on the base, or, when there is none, the one a stream would create
+// (`x.test.ts` beside `x.ts`). WHY: phase 5B's briefs carried about 31 `@owns` paths that didn't
+// exist, and about 35 grants of a test file beside an owned file went into check.json by hand.
+//
 // Every export is a pure function over strings; only the main-guard touches the disk.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { loadPackages, loadSources, ROOT, renderMap } from "./code-map.ts";
 
 export const BRIEF_MAX_LINES = 400;
-export const USAGE = "usage: node tools/slice-briefs.ts <build dir> [<id>…]";
+export const USAGE =
+  "usage: node tools/slice-briefs.ts <build dir> [<id>…] [--base <ref>]";
+export const NEW = "new:";
+
+/** The files and directories of a git tree, for `@owns` checks. */
+export interface Tree {
+  files: Set<string>;
+  dirs: Set<string>;
+}
+
+/** A Tree from `git ls-tree -r --name-only` lines. */
+export function treeOf(paths: readonly string[]): Tree {
+  const files = new Set<string>();
+  const dirs = new Set<string>();
+  for (const p of paths) {
+    if (!p) continue;
+    files.add(p);
+    const parts = p.split("/");
+    for (let i = 1; i < parts.length; i++)
+      dirs.add(parts.slice(0, i).join("/"));
+  }
+  return { files, dirs };
+}
+
+/** "file", "dir" or null; a trailing `/` is ignored. */
+export function pathKind(tree: Tree, path: string): "file" | "dir" | null {
+  const p = path.replace(/\/+$/, "");
+  if (tree.files.has(p)) return "file";
+  if (tree.dirs.has(p)) return "dir";
+  return null;
+}
+
+/** The sibling tests an owned file grants: those on the base, else the one a stream would add.
+ *  Nothing for a test file, a declaration file, or a path that isn't .ts/.tsx. */
+export function siblingTests(path: string, tree: Tree): string[] {
+  const m = /^(.*)\.(tsx?)$/.exec(path);
+  if (!m || /\.(test|spec)$/.test(m[1]) || m[1].endsWith(".d")) return [];
+  const found = ["ts", "tsx"]
+    .map((ext) => `${m[1]}.test.${ext}`)
+    .filter((t) => tree.files.has(t));
+  return found.length > 0 ? found : [`${m[1]}.test.${m[2]}`];
+}
+
+/** Whether `path` lies inside one of `dirs` (each without a trailing `/`). */
+function under(path: string, dirs: readonly string[]): boolean {
+  return dirs.some((d) => path.startsWith(`${d}/`));
+}
+
+/** Resolves a brief's `@owns` words against the base tree: strips `new:`, refuses paths that
+ *  don't exist (unless new, or inside an owned directory), and adds sibling tests. */
+export function resolveOwns(
+  words: readonly string[],
+  tree: Tree,
+  base: string,
+): string[] {
+  const owns: string[] = [];
+  const add = (p: string) => {
+    if (!owns.includes(p)) owns.push(p);
+  };
+  const paths = words.map((w) => ({
+    path: w.startsWith(NEW) ? w.slice(NEW.length) : w,
+    isNew: w.startsWith(NEW),
+  }));
+  const dirs = paths
+    .filter((p) => pathKind(tree, p.path) === "dir")
+    .map((p) => p.path.replace(/\/+$/, ""));
+  const missing = paths.filter(
+    (p) => !p.isNew && !pathKind(tree, p.path) && !under(p.path, dirs),
+  );
+  if (missing.length > 0)
+    throw new Error(
+      `@owns names ${missing.length} path(s) not on ${base}: ${missing.map((p) => p.path).join(", ")}. Fix the path, or write \`${NEW}<path>\` for a file the stream creates.`,
+    );
+  for (const { path } of paths) {
+    add(path);
+    if (pathKind(tree, path) === "dir") continue;
+    for (const t of siblingTests(path, tree)) if (!under(t, dirs)) add(t);
+  }
+  return owns;
+}
 
 /** What the pre-PR check reads from `<id>.check.json`. */
 export interface Check {
@@ -307,12 +395,14 @@ export function findPart(
 }
 
 /** Turns one brief source into the brief and its check file. `read` returns a plan file's text,
- *  given its path relative to the build dir; `map` renders the code map for a `@map` line. */
+ *  given its path relative to the build dir; `map` renders the code map for a `@map` line; `base`
+ *  checks `@owns` against a tree and adds sibling tests (without it, `new:` is only stripped). */
 export function sliceBrief(
   source: string,
   sourceName: string,
   read: (file: string) => string,
   map?: (paths: string[]) => string,
+  base?: { tree: Tree; ref: string },
 ): Sliced {
   const check: Check = { tests: [], owns: [], map: [] };
   const out = [
@@ -393,6 +483,19 @@ export function sliceBrief(
     const named = `\`${file}\` § ${heading}${partList ? ` › ${partList}` : ""}`;
     out.push(`> From ${named} (lines ${lineList.join(", ")}):`, "", body, "");
   }
+  try {
+    check.owns = base
+      ? resolveOwns(check.owns, base.tree, base.ref)
+      : [
+          ...new Set(
+            check.owns.map((w) =>
+              w.startsWith(NEW) ? w.slice(NEW.length) : w,
+            ),
+          ),
+        ];
+  } catch (error) {
+    throw new Error(`${sourceName}: ${(error as Error).message}`);
+  }
   const text = out.join("\n");
   const size = text.split("\n").length - mapLines;
   if (size > BRIEF_MAX_LINES && !large) {
@@ -403,13 +506,60 @@ export function sliceBrief(
   return { text, check };
 }
 
+/** The ref a build's streams branch from: `origin/claude/<build dir name>` when it exists. */
+export function defaultBase(
+  build: string,
+  refExists: (ref: string) => boolean,
+): string {
+  const ref = `origin/claude/${basename(resolve(build))}`;
+  return refExists(ref) ? ref : "HEAD";
+}
+
+/** Whether `ref` names a commit in the repo. Touches git. */
+export function gitRefExists(ref: string): boolean {
+  try {
+    execFileSync(
+      "git",
+      ["-C", ROOT, "rev-parse", "--verify", "-q", `${ref}^{commit}`],
+      {
+        stdio: "ignore",
+      },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The tree at `ref`. Touches git. */
+export function gitTree(ref: string): Tree {
+  const out = execFileSync(
+    "git",
+    ["-C", ROOT, "ls-tree", "-r", "--name-only", ref],
+    { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+  );
+  return treeOf(out.split("\n"));
+}
+
 function main(): void {
-  const [build, ...ids] = process.argv.slice(2);
-  if (!build || build === "--help" || build === "-h") {
+  const argv = process.argv.slice(2);
+  const b = argv.indexOf("--base");
+  const baseFlag = b === -1 ? undefined : argv[b + 1];
+  if (b !== -1) argv.splice(b, 2);
+  const [build, ...ids] = argv;
+  if (
+    !build ||
+    build === "--help" ||
+    build === "-h" ||
+    (b !== -1 && !baseFlag)
+  ) {
     console.error(USAGE);
-    process.exitCode = build ? 0 : 2;
+    process.exitCode = build === "--help" || build === "-h" ? 0 : 2;
     return;
   }
+  const baseRef = baseFlag ?? defaultBase(build, gitRefExists);
+  const base = { tree: gitTree(baseRef), ref: baseRef };
+  console.log(`@owns checked against ${baseRef}`);
   const srcDir = join(build, "briefs", "src");
   let sources: Map<string, string> | undefined;
   let packages: ReturnType<typeof loadPackages> | undefined;
@@ -438,6 +588,7 @@ function main(): void {
         name,
         (file) => readFileSync(join(build, file), "utf8"),
         (paths) => `${map(paths)}\n\n_Mapped from ${head}._`,
+        base,
       );
       writeFileSync(join(build, "briefs", name), sliced.text);
       writeFileSync(
