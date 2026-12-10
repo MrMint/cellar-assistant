@@ -52,7 +52,10 @@ export function PlaceRow({
           data-slot="rank-tile"
           data-band={rank.band}
           className={cn(
-            "t-head tabular relative flex size-10 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset",
+            "tabular relative flex size-10 shrink-0 items-center justify-center whitespace-nowrap rounded-sm text-on-band ring-1 ring-band-edge ring-inset",
+            // F-141 (W-b-10): from 100 up the rank takes the 12 px numeral
+            // type, so "#104" stays inside the 40 tile.
+            rank.rank >= 100 ? "t-pin" : "t-head",
             BAND_FILL[rank.band],
           )}
         >

@@ -91,3 +91,57 @@ describe("notify: an action's accessible name (F-195)", () => {
     assert.equal(actionButton()?.textContent, "Redo");
   });
 });
+
+/**
+ * F-150 (F-121, W-b-19): a toast can offer a second action beside Undo —
+ * "Saved as “Friday”" with Open list and Undo. It is outlined like the first
+ * (O-4), runs its own handler, and a later update without it drops it.
+ */
+describe("notify: a second action (F-150)", () => {
+  const secondButton = () =>
+    document.querySelector<HTMLButtonElement>("button[data-cancel]");
+
+  test("shows beside Undo, outlined, and runs its own handler", async () => {
+    let opened = 0;
+    let undone = 0;
+    notify("Saved as “Friday”", {
+      id: "saved",
+      undo: () => {
+        undone += 1;
+      },
+      secondAction: {
+        label: "Open list",
+        onClick: () => {
+          opened += 1;
+        },
+      },
+    });
+    await wait(20);
+    const second = secondButton();
+    assert.ok(second, "no second action");
+    assert.equal(second.textContent, "Open list");
+    assert.match(second.className, /border-toast-act/);
+    assert.equal(actionButton()?.textContent, "Undo");
+    await act(async () => second.click());
+    assert.equal(opened, 1);
+    assert.equal(undone, 0);
+  });
+
+  test("its outline is the Toaster's action outline", async () => {
+    const { SECOND_ACTION_CLASS } = await import("./notify");
+    const { TOAST_ACTION_CLASS } = await import("./Toaster");
+    assert.equal(SECOND_ACTION_CLASS, TOAST_ACTION_CLASS);
+  });
+
+  test("an update without it drops it", async () => {
+    notify("Saved as “Friday”", {
+      id: "saved",
+      undo: () => {},
+      secondAction: { label: "Open list", onClick: () => {} },
+    });
+    await wait(20);
+    notify("Saved", { id: "saved", undo: () => {} });
+    await wait(20);
+    assert.equal(secondButton(), null);
+  });
+});

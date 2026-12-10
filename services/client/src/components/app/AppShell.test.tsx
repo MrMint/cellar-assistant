@@ -5,10 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  HEADER_SEARCH_SCOPES,
-  withRecent,
-} from "@/components/shell/DesktopHeader";
+import * as desktopHeader from "@/components/shell/DesktopHeader";
+import { HEADER_SEARCH_SCOPES } from "@/components/shell/DesktopHeader";
 import {
   addModeOf,
   contentLayout,
@@ -76,14 +74,9 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
       ["All", "Items", "Places", "Lists", "Recipes", "Makers", "Cellars"],
     );
   });
-  test("a search goes to the top of Recent, once, five at most", () => {
-    assert.deepEqual(withRecent(["a", "b"], "b"), ["b", "a"]);
-    assert.deepEqual(withRecent(["1", "2", "3", "4", "5"], "6"), [
-      "6",
-      "1",
-      "2",
-      "3",
-      "4",
-    ]);
+  test("the header keeps no query-string recents (F-149, C-core-9)", () => {
+    // Recents live in search/search-recents.ts (entries, per viewer); the
+    // header's deprecated string list is gone.
+    assert.equal("withRecent" in desktopHeader, false);
   });
 });

@@ -16,6 +16,26 @@ GlobalRegistrator.register({ url: "http://localhost/" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** A ResizeObserver the test drives by hand (F-133: the held height). */
+const observers: { callback: ResizeObserverCallback; targets: Element[] }[] =
+  [];
+class FakeResizeObserver {
+  entry: { callback: ResizeObserverCallback; targets: Element[] };
+  constructor(callback: ResizeObserverCallback) {
+    this.entry = { callback, targets: [] };
+    observers.push(this.entry);
+  }
+  observe(target: Element) {
+    this.entry.targets.push(target);
+  }
+  unobserve() {}
+  disconnect() {
+    this.entry.targets.length = 0;
+  }
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver =
+  FakeResizeObserver;
+
 const pushed: string[] = [];
 /** Whether an overlay's history entry was current at each push (W-a-1). */
 const overlayAtPush: boolean[] = [];
@@ -188,6 +208,51 @@ describe("AddDialog", () => {
     assert.doesNotMatch(text(), /this device|leaves your phone/i);
     // The cellars came with the props (the hook still runs, unused).
     assert.ok(readCalls > 0);
+  });
+
+  test("F-133: the dialog holds its tallest height, so Label · Menu · Recipe never jump", async () => {
+    await render({});
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-content"]',
+    );
+    assert.ok(box, "no dialog content");
+    const resize = async (height: number) => {
+      box.getBoundingClientRect = () =>
+        ({
+          height,
+          width: 560,
+          top: 0,
+          left: 0,
+          right: 560,
+          bottom: height,
+        }) as DOMRect;
+      await act(async () => {
+        for (const o of observers) {
+          if (o.targets.includes(box))
+            o.callback([] as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      });
+    };
+    await resize(520);
+    assert.match(box.style.minHeight, /\b520px/);
+    await resize(494);
+    assert.match(box.style.minHeight, /\b520px/, "shrank on a tab switch");
+  });
+
+  test("F-133 (A88, O-4): webcam and import are ink navigation with a 3:1 outline", async () => {
+    await render({});
+    for (const name of ["Use the webcam", "Import a spreadsheet"]) {
+      const link = button(name);
+      assert.ok(link, name);
+      const cls = link.className.split(/\s+/);
+      assert.ok(cls.includes("border-edge-2"), `${name}: no 3:1 outline`);
+      assert.ok(cls.includes("text-ink"), `${name}: not ink`);
+      assert.ok(!cls.includes("text-act-ink"), `${name}: teal`);
+    }
+    // Outlined, they line up with the zone instead of hanging 8 px past it.
+    const row = document.querySelector("[data-slot=add-dialog-links]");
+    assert.ok(row, "no links row");
+    assert.doesNotMatch(row.className, /(^|\s)-m[xb]-/);
   });
 
   const choose = async (files: File[]) => {

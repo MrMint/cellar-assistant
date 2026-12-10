@@ -25,16 +25,6 @@ export {
   HEADER_SEARCH_SCOPES,
 } from "@/components/search/HeaderSearch";
 
-/**
- * @deprecated The old query-string recents (C-core-9): nothing keeps them.
- * Kept only for `app/AppShell.test.tsx`, which is not this stream's
- * (hand-off: drop its "a search goes to the top of Recent" test, then this).
- */
-export const withRecent = (
-  recents: readonly string[],
-  query: string,
-): string[] => [query, ...recents.filter((q) => q !== query)].slice(0, 5);
-
 /*
  * The desktop header (KIT § 3 Desktop, every desktop board; DSA-5, DSB-1):
  * 76 tall over the content column, beside the rail. On the left the page's
