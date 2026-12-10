@@ -1125,10 +1125,7 @@ export class TierListActor
     const owner = aggregate.tierList.createdById;
     if (!isOwner(ctx, owner) || aggregate.items.length === 0) return [];
     const entryKey = (alias: string) =>
-      sql.raw(
-        `coalesce(${alias}.place_id, ${alias}.wine_id, ${alias}.beer_id, ` +
-          `${alias}.spirit_id, ${alias}.coffee_id, ${alias}.sake_id, ${alias}.tea_id)`,
-      );
+      sql`coalesce(${sql.identifier(alias)}.place_id, ${ITEMS.idExpr(alias)})`;
     const { rows } = await this.db.execute<{
       row_id: string;
       list_id: string;
