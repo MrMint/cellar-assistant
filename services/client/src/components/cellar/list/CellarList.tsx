@@ -45,6 +45,7 @@ import {
   ItemPaneMenu,
   useItemPaneSource,
 } from "@/components/item/ItemPane";
+import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
@@ -99,6 +100,7 @@ import {
   sortSections,
   type TableSort,
   tableSortOf,
+  useTableRatingClear,
 } from "./ShelfTable";
 import { Shelves } from "./Shelves";
 
@@ -152,6 +154,12 @@ const VIEWS = [
 /** From `md` the second view is the table (Cellars-desktop `table`). */
 const DESK_VIEWS = [VIEWS[0], { ...VIEWS[1], label: "Table" }] as const;
 
+/** The header search on a shelf: the Cellars scope (MC-header, F-73). */
+const HEADER_SEARCH = {
+  scope: "cellars",
+  placeholder: "Search cellars",
+} as const satisfies HeaderSearchConfig;
+
 /** The selection's id for a tile (MC-sel). */
 const keyOfBottle = (bottle: ListBottle): string => bottle.key;
 
@@ -162,6 +170,7 @@ const keyOfBottle = (bottle: ListBottle): string => bottle.key;
 const SHELF_KEYS: KeyGroup = {
   title: "On this page",
   rows: [
+    { keys: "Enter", does: "Open the page" },
     { keys: "Space", does: "Peek in the pane" },
     { keys: "⌘ Enter", does: "In a new tab" },
     { keys: "X", does: "Select" },
@@ -175,6 +184,7 @@ const SHELF_KEYS: KeyGroup = {
 const FRIEND_SHELF_KEYS: KeyGroup = {
   title: "On this page",
   rows: [
+    { keys: "Enter", does: "Open the page" },
     { keys: "Space", does: "Peek in the pane" },
     { keys: "⌘ Enter", does: "In a new tab" },
     { keys: "T", does: "Tiles or table" },
@@ -432,6 +442,14 @@ export function CellarList({
   });
   const selected = sel.selectedId;
   const paneBottle = sel.selected;
+  // FR-2 (F-74): on the shelf, Enter opens the selected bottle's page, as
+  // the board draws; Space peeks in the pane (ShelfKeys). Registered after
+  // MC-sel's own Enter, so this one is the newest and wins.
+  useAppKey("Enter", () => {
+    if (!desktop || paneBottle === undefined) return false;
+    if (openLayers() > (sel.paneOpen ? 1 : 0)) return false;
+    navigate.push(linkOf(paneBottle.href));
+  });
   const keyWrites = useBottleKeyWrites(paneBottle, overlay);
   // The keys move the selection: keep its tile or row in view.
   useEffect(() => {
@@ -481,6 +499,7 @@ export function CellarList({
   // The table's Rating cell reads the row's own review before it writes.
   const [rateTarget, setRateTarget] = useState<ListBottle | undefined>();
   const tableWrites = useBottleKeyWrites(rateTarget, overlay);
+  const clearRating = useTableRatingClear(rateTarget, overlay);
   const [arrangeOpen, setArrangeOpen] = useState(false);
 
   const onPeek = useCallback(
@@ -637,6 +656,9 @@ export function CellarList({
                   }
                   title={cellarName}
                   meta={countLine ?? undefined}
+                  // F-73 (MC-header): the header search opens on Cellars
+                  // here; "Search <cellar>" in the toolbar searches this one.
+                  search={HEADER_SEARCH}
                   actions={
                     canEdit ? (
                       <Button
@@ -798,7 +820,10 @@ export function CellarList({
                           cells={counts.kinds}
                           value={filter}
                           onValueChange={setFilter}
-                          className="md:order-1 md:shrink-0"
+                          // F-66 (W-b-1): at a desk the strip sits in a row
+                          // beside the search; each cell keeps its words and
+                          // a 44 px target rather than sharing what is left.
+                          className="md:order-1 md:shrink-0 md:[&_button]:min-w-16 md:[&_button]:px-2"
                         />
                       )}
                     </div>
@@ -885,6 +910,7 @@ export function CellarList({
                       : undefined
                   }
                   onEdit={canEdit ? setRateTarget : undefined}
+                  onClear={canEdit ? clearRating : undefined}
                   onRate={
                     canEdit
                       ? (bottle, score) => {

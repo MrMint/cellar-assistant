@@ -4,7 +4,6 @@ import { ArrowRightToLine } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { Add, Close, Success } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +27,7 @@ import {
 } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
+import { NewCellarSheet } from "../CellarForm";
 import { CellarCardFragment, GetCellarsQuery } from "../fragments";
 import { formatCount } from "./model";
 
@@ -80,6 +80,10 @@ export function SelectBar({
   const count = picked.length;
   const none = count === 0 || busy;
 
+  // F-70: New cellar… opens the New cellar dialog in place, then moves the
+  // selection into the cellar it makes (L22: the URL does not change).
+  const [creating, setCreating] = useState(false);
+
   const move = async (to: MoveTarget) => {
     setBusy(true);
     const result = await moveBottles(update, {
@@ -87,7 +91,7 @@ export function SelectBar({
       canEdit,
       bottles: picked,
       to: to.id,
-      targets,
+      targets: targets.some((t) => t.id === to.id) ? targets : [...targets, to],
     });
     setBusy(false);
     if (!result.ok) {
@@ -190,11 +194,13 @@ export function SelectBar({
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem asChild className="min-h-11">
-            <Link href="/cellars/add" underline="none">
-              <Add aria-hidden />
-              New cellar…
-            </Link>
+          <DropdownMenuItem
+            onSelect={() => setCreating(true)}
+            className="min-h-11"
+            data-slot="cellar-select-new-cellar"
+          >
+            <Add aria-hidden />
+            New cellar…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -230,6 +236,14 @@ export function SelectBar({
         <Close aria-hidden />
         Clear
       </Button>
+      <NewCellarSheet
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(id) => {
+          setCreating(false);
+          void move({ id, name: "your new cellar" });
+        }}
+      />
     </div>
   );
 }

@@ -247,3 +247,26 @@ describe("a friend's shelf", () => {
     assert.doesNotMatch(textOf(friend), /Viewer words/);
   });
 });
+
+describe("the kind strip at a desk", () => {
+  test("F-66 (W-b-1): each kind cell keeps a 44 px target and its words", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [
+            bottle({ type: "WINE" }),
+            bottle({ type: "BEER" }),
+            bottle({ type: "SPIRIT" }),
+            bottle({ type: "TEA" }),
+          ],
+        })}
+      />,
+    );
+    const strip =
+      html.match(/<div[^>]*data-slot="count-filters"[^>]*>/)?.[0] ?? "";
+    assert.ok(strip, "the strip renders");
+    // A row beside the search: never shrunk below a cell's words.
+    assert.match(strip, /md:shrink-0/);
+    assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
+  });
+});
