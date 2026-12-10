@@ -47,6 +47,8 @@ const ranks = (id: string) => ({
  * F-198's Undo names. Null: the removal failed with a NotFoundError.
  */
 let removedSeq: number | null = 9;
+/** F-81: the removal never reached the server. */
+let removeTransportDown = false;
 /** The list's top edit, which the page must no longer read (H5-187). */
 let topEditReads = 0;
 mock.module("urql", () => ({
@@ -78,7 +80,9 @@ mock.module("urql", () => ({
   useMutation: () => [
     { fetching: false },
     async (variables: { tierListId: string; id: string }) => {
-      actions.push(`remove ${variables.id} ${variables.tierListId}`);
+      // F-81 (C-core-5): the page removes through the shared action, so a
+      // raw mutation from it is a duplicate write path.
+      actions.push(`raw remove ${variables.id} ${variables.tierListId}`);
       return {
         data: {
           removeTierListItem:
@@ -110,9 +114,16 @@ const actions: string[] = [];
 mock.module("@/components/tier-list/actions", () => ({
   useTierListActions: () => ({
     reorderBandAction: async () => ({ success: true }),
+    // As `useTierListActions` returns it: the removal's own edit seq, the
+    // server's refusal as its message, a transport failure as its line.
     removeItemFromTierListAction: async (id: string, listId: string) => {
-      actions.push(`old remove ${id} ${listId}`);
-      return { success: true };
+      actions.push(`remove ${id} ${listId}`);
+      if (removeTransportDown) {
+        return { success: false, error: "Couldn't reach Cellar. Try again." };
+      }
+      return removedSeq === null
+        ? { success: false, error: "Not on this list" }
+        : { success: true, editSeq: removedSeq };
     },
     undoAction: async (listId: string, seq: number) => {
       actions.push(`undo ${listId} #${seq}`);
@@ -264,5 +275,14 @@ describe("F-198: Remove from list's toast carries Undo (band-removed)", () => {
     assert.equal(toasts.at(-1)?.message, "Not on this list");
     assert.equal(toasts.at(-1)?.options?.undo, undefined);
     removedSeq = 9;
+  });
+
+  test("F-81: a removal that never reached the server says so in words, with no Undo", async () => {
+    removeTransportDown = true;
+    await removeFromList();
+    removeTransportDown = false;
+    assert.deepEqual(actions, ["remove e-small l-small"]);
+    assert.equal(toasts.at(-1)?.message, "Couldn't reach Cellar. Try again.");
+    assert.equal(toasts.at(-1)?.options?.undo, undefined);
   });
 });

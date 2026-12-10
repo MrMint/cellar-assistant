@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useQuery } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -83,27 +83,6 @@ export const MyRankListsQuery = graphql(
     }
   }
 `,
-  [ActorErrorFieldsFragment],
-);
-
-/**
- * H5-187 (H5C-be-read-1): Your rank's removal, with the `seq` of the edit it
- * made, so the toast's Undo names this removal without reading the list's
- * history after it (where a concurrent edit could have landed on top).
- */
-export const RemoveRankMutation = graphql(
-  `
-    mutation RemoveRank($tierListId: ID!, $id: ID!) {
-      removeTierListItem(tierListId: $tierListId, tierListItemId: $id) {
-        __typename
-        ... on RemovedTierListItem {
-          id
-          seq
-        }
-        ...ActorErrorFields
-      }
-    }
-  `,
   [ActorErrorFieldsFragment],
 );
 
@@ -266,8 +245,11 @@ function RankRow({
     query: ListRanksQuery,
     variables: { id: list.id },
   });
-  const { reorderBandAction, undoAction } = useTierListActions();
-  const [, removeRank] = useMutation(RemoveRankMutation);
+  // F-81 (C-core-5): removal goes through the shared action, which turns a
+  // transport failure into words (`transportError`) and returns the
+  // removal's own edit seq for Undo (H5-187).
+  const { reorderBandAction, removeItemFromTierListAction, undoAction } =
+    useTierListActions();
   const desktop = useMediaQuery(breakpointUp("md"));
 
   const read = unwrapResult(data?.tierList, "TierList");
@@ -301,17 +283,10 @@ function RankRow({
     const plan = planRemove(own, entry.id);
     if (plan === null) return;
     setRemoving(true);
-    const response = await removeRank({
-      tierListId: plan.tierListId,
-      id: plan.id,
-    });
+    const result = await removeItemFromTierListAction(plan.id, plan.tierListId);
     setRemoving(false);
-    const result = unwrapResult(
-      response.data?.removeTierListItem ?? undefined,
-      "RemovedTierListItem",
-    );
-    if (!result.ok) {
-      notify(response.error?.message ?? result.error.message, {
+    if (!result.success) {
+      notify(result.error ?? "Couldn't remove it. Try again.", {
         tone: "error",
       });
       return;
@@ -319,9 +294,9 @@ function RankRow({
     setMode(null);
     // F-198 (Cellars-Pour `band-removed`): "Removed from Wine shelf · Undo",
     // by the seq the removal itself returned (H5-187).
-    const { seq } = result.data;
+    const seq = result.editSeq;
     notify(`Removed from ${list.name}`, {
-      undo: () => void undoRemoval(seq),
+      undo: seq == null ? undefined : () => void undoRemoval(seq),
       actionAriaLabel: `Undo removing ${subject} from ${list.name}`,
     });
     refreshAfterWrite();
