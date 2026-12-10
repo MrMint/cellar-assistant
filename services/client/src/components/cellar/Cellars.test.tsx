@@ -9,7 +9,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars" });
 
-const { CELLARS_INDEX_KEYS, stepCard } = await import("./Cellars");
+const { CELLARS_INDEX_KEYS, deskOnly, stepCard } = await import("./Cellars");
 
 const links = () =>
   ["a", "b", "c"].map((id) => {
@@ -46,5 +46,17 @@ describe("index keys: J / K and the arrows (Cellars-desktop)", () => {
       CELLARS_INDEX_KEYS.rows.map((row) => row.keys),
       ["J K", "Enter", "Shift N", "R", "D"],
     );
+  });
+
+  test("F-77 (C-core-8): below md the index keys decline, so R never jumps to Recipes on a narrow iPad", () => {
+    let ran = 0;
+    const handler = () => {
+      ran += 1;
+      return true;
+    };
+    assert.equal(deskOnly(false, handler)({ key: "r" } as never), false);
+    assert.equal(ran, 0, "a phone or narrow tablet never runs the key");
+    assert.equal(deskOnly(true, handler)({ key: "r" } as never), true);
+    assert.equal(ran, 1);
   });
 });

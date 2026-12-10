@@ -25,6 +25,7 @@ import type { ApiFailure } from "@/lib/api/result";
 import { unwrapResult } from "@/lib/api/result";
 import { type Page, pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { NewCellarSheet } from "./CellarForm";
 import { CellarSegments, CellarsDesktopHeader } from "./CellarSegments";
 import { type CellarIndexCardFragment, GetCellarIndexQuery } from "./fragments";
@@ -186,7 +187,8 @@ function CellarSectionList({
   if (cards.length === 0 && failed && section === "MINE") {
     return <LoadError what={what} onRetry={retry} />;
   }
-  const title = SECTION_TITLES[section];
+  // F-78 (FR-3): the board's "Your cellars"; the other two as the lists'.
+  const title = section === "MINE" ? "Your cellars" : SECTION_TITLES[section];
   const count = Math.max(list.totalCount ?? 0, cards.length);
   return (
     <section
@@ -273,9 +275,20 @@ export const stepCard = (
   return links[Math.min(links.length - 1, Math.max(0, at + by))] ?? null;
 };
 
+/**
+ * F-77 (C-core-8, L15): the index's keys are the desktop's. Below `md` (a
+ * phone, a narrow iPad with a keyboard) each declines, so R never jumps to
+ * Recipes and J never takes a card on a layout that draws no keys.
+ */
+export const deskOnly =
+  (desktop: boolean, handler: AppKeyHandler): AppKeyHandler =>
+  (event) =>
+    desktop ? handler(event) : false;
+
 function useIndexKeys(onNew: () => void) {
   const navigate = useNavigate();
-  usePageKeys(CELLARS_INDEX_KEYS);
+  const desktop = useMediaQuery(breakpointUp("md"));
+  usePageKeys(desktop ? CELLARS_INDEX_KEYS : null);
   const step =
     (by: 1 | -1, arrow: boolean): AppKeyHandler =>
     () => {
@@ -288,29 +301,38 @@ function useIndexKeys(onNew: () => void) {
       next.scrollIntoView({ block: "nearest" });
       return true;
     };
-  useAppKey("j", step(1, false));
-  useAppKey("k", step(-1, false));
-  useAppKey("ArrowDown", step(1, true));
-  useAppKey("ArrowRight", step(1, true));
-  useAppKey("ArrowUp", step(-1, true));
-  useAppKey("ArrowLeft", step(-1, true));
+  useAppKey("j", deskOnly(desktop, step(1, false)));
+  useAppKey("k", deskOnly(desktop, step(-1, false)));
+  useAppKey("ArrowDown", deskOnly(desktop, step(1, true)));
+  useAppKey("ArrowRight", deskOnly(desktop, step(1, true)));
+  useAppKey("ArrowUp", deskOnly(desktop, step(-1, true)));
+  useAppKey("ArrowLeft", deskOnly(desktop, step(-1, true)));
   // Shift N is New cellar; a plain N goes on to Add (the shell's).
-  useAppKey("n", (event) => {
-    if (!("shiftKey" in event) || !event.shiftKey) return false;
-    onNew();
-    return true;
-  });
-  useAppKey("r", () => {
-    navigate.push("/recipes");
-    return true;
-  });
-  useAppKey("d", () => {
-    if (document.querySelector('[data-slot="drink-soon"]') === null) {
-      return false;
-    }
-    navigate.push("/cellars/drink-soon");
-    return true;
-  });
+  useAppKey(
+    "n",
+    deskOnly(desktop, (event) => {
+      if (!("shiftKey" in event) || !event.shiftKey) return false;
+      onNew();
+      return true;
+    }),
+  );
+  useAppKey(
+    "r",
+    deskOnly(desktop, () => {
+      navigate.push("/recipes");
+      return true;
+    }),
+  );
+  useAppKey(
+    "d",
+    deskOnly(desktop, () => {
+      if (document.querySelector('[data-slot="drink-soon"]') === null) {
+        return false;
+      }
+      navigate.push("/cellars/drink-soon");
+      return true;
+    }),
+  );
 }
 
 /**

@@ -126,6 +126,20 @@ export const cellarCountLine = (
   types: readonly ApiItemType[] = [],
 ): string => bottlesLabel(Math.max(0, itemCount), false, cellarNoun(types));
 
+/**
+ * F-76 (H5C-cellara-3): the form's face, as Cellars-Shelves `add` draws it
+ * (`t-title`, 24/28 at the light weight) and Cellars-desktop `index-new`
+ * (`h-s`, the same 24/28 300).
+ */
+export const CELLAR_FORM_TITLE =
+  "t-title m-0 min-w-0 flex-1 wrap-break-word font-light tracking-[-0.015em] text-ink";
+
+/**
+ * F-76: a field's label. `t-head` on a phone (Cellars-Shelves `add`); from
+ * `md` the dialog's `meta`, 13 px ink-2 (Cellars-desktop `index-new`).
+ */
+export const CELLAR_FIELD_LABEL = "t-head text-ink md:t-cap md:text-ink-2";
+
 /** The primary's words (D20): busy keeps its fill and reads "Saving". */
 export const cellarPrimaryLabel = (editing: boolean, busy: boolean): string =>
   busy ? "Saving" : editing ? "Save" : "Make cellar";
@@ -266,7 +280,7 @@ export const CellarForm = ({
           {head !== undefined && (
             <div className="flex min-w-0 items-baseline gap-3 pt-2">
               {/* The dialog's own (sr-only) title is the heading; this is its face. */}
-              <p className="t-large m-0 min-w-0 flex-1 wrap-break-word text-ink">
+              <p className={CELLAR_FORM_TITLE}>
                 {head.title}
               </p>
               {head.count !== undefined && (
@@ -277,7 +291,7 @@ export const CellarForm = ({
             </div>
           )}
           <Field>
-            <FieldLabel htmlFor={nameId} className="t-head">
+            <FieldLabel htmlFor={nameId} className={CELLAR_FIELD_LABEL}>
               Name
             </FieldLabel>
             <Controller
@@ -317,7 +331,7 @@ export const CellarForm = ({
             control={control}
             render={({ field }) => (
               <div className="flex flex-col gap-2">
-                <p aria-hidden className="t-head m-0 text-ink">
+                <p aria-hidden className={cn("m-0", CELLAR_FIELD_LABEL)}>
                   Who sees it
                 </p>
                 <SegmentedControl
@@ -333,7 +347,7 @@ export const CellarForm = ({
             )}
           />
           <Field>
-            <FieldLabel htmlFor={coOwnersId} className="t-head">
+            <FieldLabel htmlFor={coOwnersId} className={CELLAR_FIELD_LABEL}>
               Co-owners
             </FieldLabel>
             <Controller

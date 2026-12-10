@@ -112,7 +112,7 @@ export function CellarIndexCard({ card }: { card: IndexCard }) {
           underline="none"
           href={`/cellars/${card.id}/items`}
           onClick={() => feedback("press")}
-          className="min-w-0 truncate text-[24px] leading-[28px] font-light tracking-[-0.015em] text-ink outline-none md:text-[22px] md:leading-[26px]"
+          className="t-title min-w-0 truncate font-light tracking-[-0.015em] text-ink outline-none md:text-[22px] md:leading-[26px]"
         >
           {card.name}
         </Link>

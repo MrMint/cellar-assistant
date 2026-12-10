@@ -325,6 +325,29 @@ describe("desktop cellar keys (MC-sel)", () => {
     );
     await press("t");
   });
+  test("F-143 (H5C-sel-1, FR-2): the keys dialog says Enter opens the page and Space the pane, never Enter the pane", async () => {
+    const { usePageKeyGroups } = await import(
+      "@/components/app/overlays/app-keys"
+    );
+    let groups: readonly { title: string; rows: readonly { keys: string; does: string }[] }[] = [];
+    function Probe() {
+      groups = usePageKeyGroups();
+      return null;
+    }
+    const probe = document.createElement("div");
+    const probeRoot = createRoot(probe);
+    await act(async () => probeRoot.render(<Probe />));
+    const enter = groups.flatMap((g) =>
+      g.rows.filter((row) => row.keys === "Enter").map((row) => row.does),
+    );
+    await act(async () => probeRoot.unmount());
+    assert.ok(enter.length > 0, "Enter is listed");
+    assert.ok(
+      enter.every((does) => does === "Open the page"),
+      `Enter is listed as: ${enter.join(" / ")}`,
+    );
+  });
+
   test("F-73: the header search opens on Cellars on a shelf", () => {
     assert.deepEqual(headerSearch, {
       scope: "cellars",
