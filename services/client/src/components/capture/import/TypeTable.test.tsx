@@ -240,6 +240,35 @@ describe("TypeTable", () => {
     assert.equal(leaves, 1);
   });
 
+  test("F-237: below sm each entry stacks; Name and its line span the row", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render();
+    await type(nameCell(1), "Alpha");
+    await settle(300);
+    const cls = (el: Element | null | undefined) =>
+      (el?.getAttribute("class") ?? "").split(/\s+/);
+    const table = document.body.querySelector('table[aria-label="Type it"]');
+    assert.ok(table);
+    // Desktop keeps its fixed table; phones drop table layout for blocks.
+    assert.ok(cls(table).includes("table-fixed"));
+    assert.ok(cls(table).includes("max-sm:block"));
+    assert.ok(cls(table.querySelector("thead")).includes("max-sm:sr-only"));
+    const row = nameCell(1).closest("tr");
+    assert.ok(cls(row).includes("max-sm:grid"), "a phone row is a grid");
+    assert.ok(
+      cls(nameCell(1).closest("td")).includes("max-sm:col-span-3"),
+      "Name spans the phone row, so it and its status never crush",
+    );
+    // Kind, Year and Bottles share the line under it.
+    for (const word of ["Kind", "Year", "Bottles"]) {
+      const td = document.body
+        .querySelector(`[aria-label="${word}, row 1"]`)
+        ?.closest("td");
+      assert.ok(td, `no ${word} cell`);
+      assert.ok(!cls(td).includes("max-sm:col-span-3"));
+    }
+  });
+
   test("F-25: a row's line describes its own name cell", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render();
