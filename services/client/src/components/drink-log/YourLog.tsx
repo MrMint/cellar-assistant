@@ -277,7 +277,12 @@ export function YourLog({
         >
           Your log
           {wide && rows.length > 0 && (
-            <span className="t-cap tabular ml-2 hidden align-middle text-ink-2 md:inline">
+            // The count is read out by "All N check-ins"; the heading keeps
+            // its name for the outline.
+            <span
+              aria-hidden
+              className="t-cap tabular ml-2 hidden align-middle text-ink-2 md:inline"
+            >
               {rows.length}
             </span>
           )}
