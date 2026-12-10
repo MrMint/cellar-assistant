@@ -338,17 +338,17 @@ describe("CellarPicker rows (ADD-58: kit row-pick)", () => {
     const wine = countsOf({
       itemCount: 27,
       itemCounts: { ...zero, wine: 27 },
-      dashboard: { openCount: 5 },
+      openCount: 5,
     });
     const mixed = countsOf({
       itemCount: 1,
       itemCounts: { ...zero, beer: 1, wine: 0 },
-      dashboard: { openCount: 0 },
+      openCount: 0,
     });
     const bags = countsOf({
       itemCount: 3,
       itemCounts: { ...zero, coffee: 2, tea: 1 },
-      dashboard: { openCount: 1 },
+      openCount: 1,
     });
     const rows = withCounts(
       [

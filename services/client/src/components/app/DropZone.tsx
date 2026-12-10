@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { cn } from "@/lib/utils";
-import { ShareOut as DropGlyph, ICON_STROKE } from "./icons";
+import { ICON_STROKE, Upload as DropGlyph } from "./icons";
 
 /**
  * MC-drop (L3): the board's drop target (Add-desktop `add-drag`,
