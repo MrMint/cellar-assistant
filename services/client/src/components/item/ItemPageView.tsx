@@ -400,6 +400,7 @@ export function ItemPageView({
           total={bottlesTotal ?? null}
           selectedId={owned ? selected.id : null}
           hideCheckIn={lead}
+          cellarsFirst={lead}
         />
       )}
     </>
