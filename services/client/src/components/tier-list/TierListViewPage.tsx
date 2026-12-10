@@ -187,14 +187,30 @@ export function updatedWords(
     if (!Number.isNaN(at) && (latest === null || at > latest)) latest = at;
   }
   if (latest === null) return null;
+  // From UTC parts by hand, never `Intl`/`toLocale*`: the server and the
+  // browser must write the same text (React #418, `hydration-safety.test`).
   const when = new Date(latest);
-  const words = when.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(when.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
-  return `Updated ${words}`;
+  const day = `${MONTHS[when.getUTCMonth()] ?? ""} ${when.getUTCDate()}`;
+  const year = when.getUTCFullYear();
+  return year === now.getUTCFullYear()
+    ? `Updated ${day}`
+    : `Updated ${day}, ${year}`;
 }
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 /**
  * Map's place pane (MC-placepane, L12), loaded when a desktop row opens it:
