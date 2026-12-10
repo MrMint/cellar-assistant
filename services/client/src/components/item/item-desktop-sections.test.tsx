@@ -41,7 +41,10 @@ describe("desktop item sections", () => {
       />,
     );
     assert.match(page, /md:grid-cols-5/);
-    assert.match(page, /data-slot="fact-maker"[^>]*>.*?Maker<\/dt><dd[^>]*>Some Maker</);
+    assert.match(
+      page,
+      /data-slot="fact-maker"[^>]*>.*?Maker<\/dt><dd[^>]*>Some Maker</,
+    );
     // The Maker and Edit rows are the phone's.
     assert.match(page, /md:hidden[^"]*"><a[^>]*href="\/makers\/b1"/);
 

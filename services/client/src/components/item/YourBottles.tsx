@@ -498,12 +498,14 @@ export function YourBottles({
           variant="outline"
           className="relative z-10 shrink-0"
           aria-haspopup="dialog"
-          onClick={() =>
+          onClick={(event) =>
             actions?.pour({
               cellarId: first.cellarId,
               cellarItemId: first.id,
               openAt: first.openAt,
               percentageRemaining: first.percentageRemaining,
+              // From md the pour is a popover under this button (DSA-93).
+              anchor: event.currentTarget,
             })
           }
         >
