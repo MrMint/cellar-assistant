@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { type AddEntryCandidate, entryNoun } from "../add-entry";
 import { PairwisePlacement } from "../pairwise/PairwisePlacement";
+import { takePairReturn } from "./pair-return-focus";
 
 export type PairwiseDialogProps = {
   open: boolean;
@@ -57,6 +58,16 @@ export function PairwiseDialog({
     observer.observe(holder, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [open, holder, candidateId]);
+
+  // F-222 (V2-b-7): on closing (Esc, Close, or the last Done), focus goes
+  // back to what opened Add a place, not to `<body>`.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      takePairReturn()?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open]);
 
   if (candidate === undefined) return null;
   const many = candidates.length > 1;

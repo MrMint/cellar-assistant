@@ -88,6 +88,10 @@ describe("fromRatingsLine", () => {
     assert.equal(fromRatingsLine("wine", 12), "Your 12 wines");
     assert.equal(fromRatingsLine("place", 1), "Your 1 place");
   });
+  test("F-218: none rated says so", () => {
+    assert.equal(fromRatingsLine("place", 0), "No places rated yet");
+    assert.equal(fromRatingsLine("beer", 0), "No beers rated yet");
+  });
 });
 
 describe("privacyLine", () => {

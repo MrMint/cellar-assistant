@@ -301,6 +301,36 @@ export function usePageKeyGroups(): readonly KeyGroup[] {
 
 const EMPTY_GROUPS: readonly KeyGroup[] = [];
 
+/** A screen's own group: "On Home", "On this list", or untitled ("On this page"). */
+const isPageGroup = (group: KeyGroup) =>
+  group.title === "" || group.title.startsWith("On ");
+
+/**
+ * The groups the keys sheet draws beside Anywhere (F-226, FR-15): the
+ * screen's own groups first, then a helper's ("In the list") with only the
+ * keys nothing before it lists, Anywhere included. A helper left with no
+ * rows is not drawn. The first group keeps every row, its own Esc too
+ * ("In Edit order": Done).
+ */
+export function sheetGroups(groups: readonly KeyGroup[]): readonly KeyGroup[] {
+  const ordered = [
+    ...groups.filter(isPageGroup),
+    ...groups.filter((group) => !isPageGroup(group)),
+  ];
+  const listed = new Set(ANYWHERE_KEYS.rows.map((row) => row.keys));
+  const out: KeyGroup[] = [];
+  ordered.forEach((group, index) => {
+    const rows: readonly KeyRow[] =
+      index === 0
+        ? group.rows
+        : group.rows.filter((row) => !listed.has(row.keys));
+    for (const row of group.rows) listed.add(row.keys);
+    if (rows.length === 0) return;
+    out.push(rows === group.rows ? group : { ...group, rows });
+  });
+  return out;
+}
+
 /**
  * The cellar list's own keys (KIT § 3 Desktop, `kit-desktop-09-keys`), kept
  * here until that screen lists them itself with `usePageKeys` (5B; its

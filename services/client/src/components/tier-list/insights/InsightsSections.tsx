@@ -342,19 +342,64 @@ export function TasteProfileRow() {
 }
 
 /**
- * LST-32 / LST-94: too few entries. The disc, "Insights start at 3 places",
- * a three-step meter of how far there is to go, and the solid add where the
- * page offers it. No charts, and no sentence explaining why (the meter does).
+ * LST-32 / LST-94: too few entries. On the page (the phone's Insights tab):
+ * the disc, "Insights start at 3 places", a three-step meter of how far there
+ * is to go, and the outlined add where the page offers it (FR-20 / F-174: the
+ * page's teal belongs to its own primary). In the desktop column (F-217,
+ * Lists-desktop `empty`): the board's card, its title, a three-step progress
+ * bar and "1 of 3", with no glyph and no second add (the list beside it has
+ * one). No charts, and no sentence explaining why (the meter does).
  */
 export function InsightsEmpty({
   count,
   noun,
   add,
+  layout = "page",
 }: {
   count: number;
   noun: string;
   add: { label: string; onAdd: () => void } | null;
+  layout?: "page" | "column";
 }) {
+  const reached = Math.min(count, MIN_INSIGHT_ENTRIES);
+  const steps = Array.from({ length: MIN_INSIGHT_ENTRIES }, (_, i) => (
+    <span
+      // biome-ignore lint/suspicious/noArrayIndexKey: the meter's fixed steps
+      key={i}
+      className={cn(
+        "block h-1.5 rounded-full",
+        layout === "column" ? "flex-1" : "w-9",
+        i < count ? "bg-ink" : "bg-edge",
+      )}
+    />
+  ));
+  if (layout === "column") {
+    return (
+      <div
+        data-slot="insights-empty"
+        className="flex flex-col gap-3 rounded-lg bg-card p-4"
+      >
+        <p className={cn(HEAD, "m-0 text-ink")}>
+          Insights start at {MIN_INSIGHT_ENTRIES} {noun}
+        </p>
+        <div
+          role="progressbar"
+          aria-label={`Insights start at ${MIN_INSIGHT_ENTRIES} ${noun}`}
+          aria-valuemin={0}
+          aria-valuemax={MIN_INSIGHT_ENTRIES}
+          aria-valuenow={reached}
+          aria-valuetext={`${reached} of ${MIN_INSIGHT_ENTRIES} ${noun}`}
+          data-slot="meter"
+          className="flex gap-1"
+        >
+          {steps}
+        </div>
+        <p aria-hidden className="t-cap m-0 text-ink-2 tabular">
+          {reached} of {MIN_INSIGHT_ENTRIES}
+        </p>
+      </div>
+    );
+  }
   return (
     <div
       data-slot="insights-empty"
@@ -370,22 +415,18 @@ export function InsightsEmpty({
         Insights start at {MIN_INSIGHT_ENTRIES} {noun}
       </p>
       <p className="sr-only">
-        {Math.min(count, MIN_INSIGHT_ENTRIES)} of {MIN_INSIGHT_ENTRIES} {noun}
+        {reached} of {MIN_INSIGHT_ENTRIES} {noun}
       </p>
       <div aria-hidden data-slot="meter" className="flex gap-1">
-        {Array.from({ length: MIN_INSIGHT_ENTRIES }, (_, i) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: the meter's fixed steps
-            key={i}
-            className={cn(
-              "block h-1.5 w-9 rounded-full",
-              i < count ? "bg-ink" : "bg-edge",
-            )}
-          />
-        ))}
+        {steps}
       </div>
       {add !== null && (
-        <Button type="button" className="mt-1" onClick={add.onAdd}>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-1"
+          onClick={add.onAdd}
+        >
           {add.label}
         </Button>
       )}

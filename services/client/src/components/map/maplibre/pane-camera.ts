@@ -8,11 +8,13 @@
  * - `pan`: it is in view but under the pane or at an edge; centre it beside
  *   the pane at the same zoom.
  * - `fly`: it is off the map (a search hit beyond the view, a pin from a
- *   link); go to it at street zoom.
+ *   link); go to it at the neighbourhood zoom (FR-19).
  *
  * The renderer keeps the camera it left for `pan` and `fly`, and puts it back
  * when the pane closes, unless the person moved the map meanwhile.
  */
+import { LOCATE_ZOOM } from "./locate-view";
+
 export type PaneMove = "stay" | "pan" | "fly";
 
 /** A place's point on the map's canvas, in CSS pixels from its top left. */
@@ -47,7 +49,23 @@ export function paneMoveFor(
   return inSight ? "stay" : "pan";
 }
 
-/** The zoom a move ends at: a pan keeps the person's own. */
+/**
+ * The zoom a move ends at: a pan keeps the person's own; a fly comes in to
+ * the neighbourhood the boards frame (FR-19), not the street.
+ */
 export function paneZoomFor(move: PaneMove, zoom: number): number {
-  return move === "fly" ? Math.max(zoom, 15) : zoom;
+  return move === "fly" ? Math.max(zoom, LOCATE_ZOOM) : zoom;
+}
+
+/**
+ * F-181: a place the URL opens on desktop (a link, Back/Forward) moves the
+ * map by the pane's rule too. Null: no move; else the zoom to fly at.
+ */
+export function deepLinkZoom(
+  point: CanvasPoint,
+  view: PaneView,
+  zoom: number,
+): number | null {
+  const move = paneMoveFor(point, view);
+  return move === "stay" ? null : paneZoomFor(move, zoom);
 }

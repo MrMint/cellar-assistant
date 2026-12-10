@@ -331,13 +331,14 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls.slice(4), [`redo tl-1 #${edit.seq}`, "refresh"]);
   });
 
-  test("F-154 (FI3-22): Filter's primary is an outlined Done until a pick, then a solid Show n", async () => {
+  test("F-220 (V2-fid-30): Filter ends in a solid Show n, before a pick and after", async () => {
     await render();
     await click(button("Filter"));
     const sheet = document.querySelector('[role="dialog"]');
     assert.ok(sheet, "the Filter sheet opens");
-    const done = button("Done");
-    assert.equal(done.getAttribute("data-variant"), "outline");
+    const before = button(/^Show \d+ /);
+    assert.equal(before.getAttribute("data-variant"), "default");
+    assert.throws(() => button("Done"), "no outlined Done");
     const chip = sheet.querySelector<HTMLButtonElement>(
       'fieldset button[aria-pressed="false"]',
     );

@@ -6,7 +6,7 @@ import {
   type MouseEvent,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -482,12 +482,23 @@ function RatingCell({
   const editing = draft !== undefined;
   const slider = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (editing) slider.current?.focus();
+  // F-209: Esc and Enter hand focus back to this row's rating button in the
+  // commit that closes the editor, not on a later frame (a background tab
+  // paints none, and focus fell to <body>). A blur closes without it.
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (editing) {
+      slider.current?.focus();
+      return;
+    }
+    if (refocus.current) {
+      refocus.current = false;
+      button.current?.focus();
+    }
   }, [editing]);
-  const close = (refocus: boolean) => {
+  const close = (andRefocus: boolean) => {
+    if (andRefocus) refocus.current = true;
     setDraft(undefined);
-    if (refocus) requestAnimationFrame(() => button.current?.focus());
   };
   const save = (value: number | null) => {
     close(true);

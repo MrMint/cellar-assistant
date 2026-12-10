@@ -204,6 +204,19 @@ mock.module("@/components/tier-list/actions", () => ({
   }),
 }));
 
+/** F-221: the location permission the page sees (no fix in these tests). */
+let geoPermission = "unknown";
+mock.module("@/components/map/hooks/useGeolocation", () => ({
+  useGeolocation: () => ({
+    location: null,
+    loading: false,
+    error: null,
+    permission: geoPermission,
+    request: () => calls.push("geo request"),
+    dismiss: () => {},
+  }),
+}));
+
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
@@ -248,11 +261,34 @@ const tasted = {
     },
   },
 };
+/** F-221: "Pick a place instead" finds a place with a point. */
+const wherePick = {
+  placeSearch: {
+    __typename: "PlaceSearchConnection",
+    edges: [
+      {
+        cursor: "w1",
+        node: {
+          id: "ps-1",
+          name: "Hotel Lobby",
+          place: {
+            id: "p-40",
+            name: "Hotel Lobby",
+            displayName: null,
+            locality: "Brooklyn",
+            countryCode: "US",
+            location: { lat: 40.001, lng: -74 },
+          },
+        },
+      },
+    ],
+  },
+};
 /**
  * The API, as far as these tests ask it: Add places' suggestions answer;
  * anything else never does (loading, as on a slow line).
  */
-const answer = async (_url: unknown, init?: { body?: unknown }) => {
+const answer = async (url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     operationName?: string;
     query?: string;
@@ -260,6 +296,11 @@ const answer = async (_url: unknown, init?: { body?: unknown }) => {
   const isSuggestions =
     body.operationName === "TierListAddSuggestions" ||
     (body.query ?? "").includes("query TierListAddSuggestions");
+  // A short query goes as a GET, its document in the URL.
+  if (String(url).includes("TierListWherePick"))
+    return new Response(JSON.stringify({ data: wherePick }), {
+      headers: { "content-type": "application/json" },
+    });
   if (!isSuggestions) return new Promise<Response>(() => {});
   return new Response(JSON.stringify({ data: tasted }), {
     headers: { "content-type": "application/json" },
@@ -802,5 +843,156 @@ describe("fix-polish-b (F-105, F-142, F-144, F-148, F-157)", () => {
       "addedAt" in withPanePlace(placeItems[1] as never, "p-1"),
       false,
     );
+  });
+});
+
+const pressKey = (name: string) =>
+  act(async () => {
+    const { handleAppKey } = await import("@/components/app/overlays/app-keys");
+    handleAppKey(
+      {
+        key: name,
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        target: document.body,
+        preventDefault: () => {},
+      },
+      { navigate: () => {}, openKeys: () => {}, focusSearch: () => false },
+      { armed: false },
+    );
+    await settle();
+  });
+const toolbar = () =>
+  document.querySelector<HTMLElement>(
+    '[role="toolbar"][aria-label="List actions"]',
+  );
+const pickedRows = () => document.querySelectorAll("[data-compare]").length;
+const typeInto = async (field: HTMLInputElement, text: string) =>
+  act(async () => {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    set?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
+  test("F-214: with two picked, the toolbar reads 2 selected with Clear", async () => {
+    await render(places);
+    assert.ok(hasButton("Filter"));
+    await click(rowLink("Bar Zero"), { metaKey: true });
+    await click(rowLink("Bar One"), { metaKey: true });
+    assert.match(toolbar()?.textContent ?? "", /2 selected/);
+    assert.equal(hasButton("Filter"), false, "no Filter while picking");
+    assert.equal(hasButton("Near me"), false, "no Near me while picking");
+    assert.ok(hasButton("Add a place"), "Add keeps its job");
+    await click(button("Clear"));
+    assert.equal(pickedRows(), 0);
+    assert.equal(
+      document.querySelector('section[aria-label^="Compare 2"]'),
+      null,
+    );
+    assert.ok(hasButton("Filter"), "the tools come back");
+  });
+
+  test("F-215: applied filters sit under the toolbar as removable chips, with the count", async () => {
+    await render();
+    await click(button("Filter"));
+    const panel = document.querySelector('[data-slot="list-filter-panel"]');
+    const chip = panel?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="false"]',
+    );
+    assert.ok(chip, "the panel offers a chip");
+    await click(chip);
+    const row = document.querySelector('[data-slot="applied-filters"]');
+    assert.ok(row, "the applied row is drawn");
+    assert.match(row.textContent ?? "", /\d+ of 3/);
+    const remove = row.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Remove the filter"]',
+    );
+    assert.ok(remove);
+    await click(remove);
+    assert.equal(document.querySelector('[data-slot="applied-filters"]'), null);
+  });
+
+  test("F-216: an empty list has one solid Add a place, and the tasted way in", async () => {
+    await render(emptyPlaces);
+    const solids = [...document.querySelectorAll("button")].filter(
+      (el) =>
+        (el.textContent ?? "").trim() === "Add a place" &&
+        el.getAttribute("data-variant") === "default",
+    );
+    assert.equal(solids.length, 1, "one solid Add a place");
+    assert.equal(
+      button("Add from what you’ve tasted").getAttribute("data-variant"),
+      "outline",
+    );
+  });
+
+  test("F-224: Escape out of Compare clears the picks, and Space opens the pane", async () => {
+    await render(places);
+    await click(rowLink("Bar Zero"), { metaKey: true });
+    await click(rowLink("Bar One"), { metaKey: true });
+    // A browser's ⌘-click leaves focus on the row's link.
+    rowLink("Bar One").focus();
+    assert.ok(document.querySelector('section[aria-label^="Compare 2"]'));
+    await pressKey("Escape");
+    await wait(20);
+    assert.equal(
+      document.querySelector('section[aria-label^="Compare 2"]'),
+      null,
+    );
+    assert.equal(pickedRows(), 0, "no row stays picked");
+    // The row that keeps focus is the selection, not a stray ring.
+    const selected = [...document.querySelectorAll("[data-selected]")];
+    assert.equal(selected.length, 1);
+    assert.ok(selected[0]?.contains(rowLink("Bar One")));
+    // Space on the focused row is the list's, not the link's (a scroll).
+    await key(rowLink("Bar One"), { key: " " });
+    await wait(500);
+    assert.ok(
+      document.querySelector('[data-slot="list-place-pane"]'),
+      "Space opens the pane",
+    );
+  });
+
+  test("F-221: location off, Pick a place instead opens the where pick and sorts near it", async () => {
+    geoPermission = "denied";
+    try {
+      await render(places);
+      await click(button("Near me"));
+      await click(button("Pick a place instead"));
+      const field = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search places"]',
+      );
+      assert.ok(field, "the where pick opens with a search field");
+      await typeInto(field, "hotel");
+      await wait(400);
+      await click(button(/^Hotel Lobby/));
+      await wait(20);
+      assert.equal(
+        button("Near me").getAttribute("aria-pressed"),
+        "true",
+        "Nearest is on, from the picked place",
+      );
+    } finally {
+      geoPermission = "unknown";
+    }
+  });
+
+  test("F-221: location off, the quiet button explains how to turn it on", async () => {
+    geoPermission = "denied";
+    try {
+      await render(places);
+      await click(button("Near me"));
+      await click(button(/How to turn it on|Open Settings/));
+      const help = document.querySelector('[data-slot="location-help"]');
+      assert.ok(help, "the steps are shown, not just a close");
+      assert.match(help.textContent ?? "", /Location/);
+    } finally {
+      geoPermission = "unknown";
+    }
   });
 });
