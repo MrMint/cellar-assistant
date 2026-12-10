@@ -6,6 +6,7 @@ import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -249,6 +250,8 @@ export function BottlePane({
   onPrevious,
   onNext,
   onExpand,
+  position,
+  pageHref,
 }: {
   bottle: ListBottle;
   cellarId: string;
@@ -257,6 +260,10 @@ export function BottlePane({
   onPrevious?: () => void;
   onNext?: () => void;
   onExpand: () => void;
+  /** F-256: "n of m" in the head, the tile's place on the shelf. */
+  position?: string;
+  /** F-256: the bottle's page, for the body's "Open the page" row. */
+  pageHref?: string;
 }) {
   const source = useItemPaneSource(bottle.itemId, bottle.type);
   return (
@@ -281,6 +288,7 @@ export function BottlePane({
       onPrevious={onPrevious}
       onNext={onNext}
       onExpand={onExpand}
+      position={position}
       // H5-151: the menu's add opens on the cellar the pane opened from.
       more={<ItemPaneMenu source={source} cellarId={cellarId} />}
     >
@@ -289,6 +297,7 @@ export function BottlePane({
         itemType={bottle.type}
         cellarId={cellarId}
         source={source}
+        pageHref={pageHref}
       />
     </DesktopPane>
   );
@@ -513,6 +522,20 @@ export function CellarList({
     setPicking(null);
     pickAnchor.current = null;
   };
+  // F-262 (FR-24): leaving select mode unmounts the bar. If focus was in it
+  // (Esc, Clear, a bulk write), it lands on Select, the toolbar's button
+  // that put the bar there, never on <body>. In the commit, not a frame.
+  const selectRef = useRef<HTMLButtonElement | null>(null);
+  const wasPicking = useRef(false);
+  useLayoutEffect(() => {
+    const left = wasPicking.current && picking === null;
+    wasPicking.current = picking !== null;
+    if (!left) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      selectRef.current?.focus();
+    }
+  }, [picking]);
   const pickedTiles = useMemo(
     () => (picking === null ? [] : order.filter((b) => picking.has(b.key))),
     [picking, order],
@@ -653,6 +676,16 @@ export function CellarList({
   }, []);
   const clearSearch = () => {
     feedback("tick");
+    // F-262 (FR-24, walk-b N5): the no-match state's Clear search goes with
+    // the words, so focus moves first to the shelf's field: the header's on
+    // a desk (F-211), the toolbar's on a phone.
+    document
+      .querySelector<HTMLElement>(
+        desktop
+          ? '[data-slot="header-search"] [role="combobox"]'
+          : '[data-slot="cellar-list-toolbar"] input[type="search"]',
+      )
+      ?.focus();
     void setSearch(null);
   };
   // F-211 (V2-fid-18): on desktop the header field is the shelf's one search
@@ -788,7 +821,7 @@ export function CellarList({
                     cellarId={cellarId}
                     canEdit={canEdit}
                     picked={pickedTiles}
-                    total={order.length}
+                    all={order}
                     onSelectAll={pickAll}
                     onClear={clearPicks}
                   />
@@ -811,11 +844,14 @@ export function CellarList({
                             onDebounced={(value) =>
                               void setSearch(value.trim() === "" ? null : value)
                             }
-                            className="min-w-0 flex-1"
+                            // F-261: the server renders with `desktop`
+                            // false, so CSS hides it from md until then.
+                            className="min-w-0 flex-1 md:hidden"
                           />
                         )}
                         {canPick && !finishedView && (
                           <Button
+                            ref={selectRef}
                             variant="outline"
                             data-slot="cellar-select"
                             onClick={() => {
@@ -1044,6 +1080,10 @@ export function CellarList({
                       : undefined
                   }
                   onExpand={() => navigate.push(linkOf(paneBottle.href))}
+                  // F-256 (V3-fid-2): where it is on the shelf, by tile, as
+                  // J and K step; and the page row at the body's end.
+                  position={`${(byKey.get(paneBottle.key)?.index ?? 0) + 1} of ${order.length}`}
+                  pageHref={linkOf(paneBottle.href)}
                 />
               </div>
             )}

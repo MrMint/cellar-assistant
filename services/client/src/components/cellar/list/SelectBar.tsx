@@ -52,7 +52,7 @@ export function SelectBar({
   cellarId,
   canEdit,
   picked,
-  total,
+  all,
   onSelectAll,
   onClear,
 }: {
@@ -60,8 +60,11 @@ export function SelectBar({
   canEdit: boolean;
   /** The ticked tiles, in shelf order. */
   picked: readonly BulkTile[];
-  /** Tiles on show: "Select all N". */
-  total: number;
+  /**
+   * Every tile on show. "Select all N" and "N selected" count their
+   * bottles, a xN tile's N (F-259: tiles undercounted a shelf with a x2).
+   */
+  all: readonly BulkTile[];
   onSelectAll: () => void;
   onClear: () => void;
 }) {
@@ -86,7 +89,8 @@ export function SelectBar({
         count: cellar.itemCounts.total,
       }));
   }, [cellars.data, cellarId]);
-  const count = picked.length;
+  const count = bottleIdsOf(picked).length;
+  const total = bottleIdsOf(all).length;
   const none = count === 0 || busy;
 
   // F-70: New cellar… opens the New cellar dialog in place, then moves the
@@ -241,7 +245,7 @@ export function SelectBar({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-70">
           <DropdownMenuLabel className="t-cap text-ink-2">
-            Move {formatCount(bottleIdsOf(picked).length)} to
+            Move {formatCount(count)} to
           </DropdownMenuLabel>
           {targets.map((target) => (
             <DropdownMenuItem

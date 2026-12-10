@@ -21,6 +21,12 @@ export type DesktopPaneProps = {
    * 68 row (Lists-desktop `.paneh`). `null` still draws the photo head.
    */
   photo?: ReactNode;
+  /**
+   * Where a stepping pane is in its list, "1 of 27" (F-256, Cellars-desktop
+   * `shelf-pane`): the slim head's words in place of the title, a glass
+   * count beside Next over a photo. Optional; absent, no count.
+   */
+  position?: string;
   onPrevious?: () => void;
   onNext?: () => void;
   /** Expand to the full page. */
@@ -55,6 +61,7 @@ export function DesktopPane({
   onClose,
   title,
   photo,
+  position,
   onPrevious,
   onNext,
   onExpand,
@@ -101,9 +108,18 @@ export function DesktopPane({
           data-slot="pane-head"
           className="flex h-17 shrink-0 items-center gap-1 border-b border-hair pr-3.5 pl-6"
         >
-          <span className="t-head min-w-0 flex-1 truncate text-ink-2">
-            {title}
-          </span>
+          {position !== undefined ? (
+            <span
+              data-slot="pane-position"
+              className="t-cap tabular min-w-0 flex-1 truncate text-ink-2"
+            >
+              {position}
+            </span>
+          ) : (
+            <span className="t-head min-w-0 flex-1 truncate text-ink-2">
+              {title}
+            </span>
+          )}
           {(onPrevious !== undefined || onNext !== undefined) && (
             <>
               <IconButton
@@ -194,6 +210,14 @@ export function DesktopPane({
             >
               <ChevronRight aria-hidden />
             </GlassDisc>
+            {position !== undefined && (
+              <span
+                data-slot="pane-position"
+                className="t-cap tabular rounded-disc bg-glass px-3 py-1.5 text-on-glass backdrop-blur-md"
+              >
+                {position}
+              </span>
+            )}
             <span className="flex-1" />
             {onExpand !== undefined && (
               <GlassDisc aria-label="Open page" onClick={onExpand}>
