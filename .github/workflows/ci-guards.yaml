@@ -7,7 +7,8 @@
 #   workflows    release-please failed silently for days on its token and
 #                permissions; it runs only on a push to main, so nothing on a
 #                PR exercised it. actionlint over every workflow, plus a check
-#                that release-please passes the GitHub App token.
+#                that release-please passes the GitHub App token, and
+#                author-gate's decision step under test.
 #
 # The third escape, the edge route missing for the api's map tiles, is caught by
 # stack-ci's `compose` job (scripts/deploy/check-edge-routes.mjs, run by
@@ -30,6 +31,7 @@ on:
     paths:
       - ".github/workflows/**"
       - "scripts/ci/check-release-please.mjs"
+      - "scripts/ci/author-gate.test.mjs"
       - "scripts/check-node-version.mjs"
       - ".nvmrc"
       - "package.json"
@@ -39,6 +41,7 @@ on:
     paths:
       - ".github/workflows/**"
       - "scripts/ci/check-release-please.mjs"
+      - "scripts/ci/author-gate.test.mjs"
       - "scripts/check-node-version.mjs"
       - ".nvmrc"
       - "package.json"
@@ -100,3 +103,8 @@ jobs:
       # nothing newer than Node 18.
       - name: release-please passes the GitHub App token
         run: node scripts/ci/check-release-please.mjs
+
+      # author-gate.yaml's decision step, lifted out of the workflow and run
+      # against fixed PRs and reviews.
+      - name: author-gate decides as documented
+        run: node --test scripts/ci/author-gate.test.mjs
