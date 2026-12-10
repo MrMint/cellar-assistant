@@ -35,7 +35,8 @@ describe("item page keys", () => {
           <button data-item-key="p" data-name="open-2">Open one</button></li>
       </ul>
       <div data-slot="item-heart"><button data-name="heart">♥</button></div>
-      <section id="your-review"><button data-name="stars">Rate it</button></section>
+      <section id="your-review"><button data-item-key="r" data-name="stars">Rate it</button>
+        <button data-name="note">Add a note</button></section>
     `);
     for (const key of ["c", "p", "b", "h", "r"]) {
       assert.equal(pressItemKey(document, key), true, key);
@@ -57,6 +58,26 @@ describe("item page keys", () => {
     assert.equal(pressItemKey(document, "c"), false);
     assert.equal(pressItemKey(document, "x"), false);
     assert.deepEqual(clicked, []);
+  });
+
+  test("F-80: R with the rating editor open focuses the stars, never Save", () => {
+    const clicked = page(`
+      <section id="your-review">
+        <div data-item-key="r" data-item-key-action="focus" role="radiogroup">
+          <input type="radio" name="s" value="1" data-name="star-1" />
+          <input type="radio" name="s" value="2" data-name="star-2" checked />
+        </div>
+        <textarea></textarea>
+        <button data-name="save">Save</button>
+        <button data-name="cancel">Cancel</button>
+      </section>
+    `);
+    assert.equal(pressItemKey(document, "r"), true);
+    assert.deepEqual(clicked, []);
+    assert.equal(
+      (document.activeElement as HTMLElement | null)?.dataset.name,
+      "star-2",
+    );
   });
 
   test("the keys dialog lists them", () => {
