@@ -164,6 +164,8 @@ mutations=(
   'drops actors VIRTUAL_PATH|(p) => { delete p.services.actors.environment.VIRTUAL_PATH; }'
   'widens actors VIRTUAL_PATH to /|(p) => { p.services.actors.environment.VIRTUAL_PATH = "/"; }'
   'widens api VIRTUAL_PATH|(p) => { p.services.api.environment.VIRTUAL_PATH = "~ ^/"; }'
+  'reverts api VIRTUAL_PATH to the pre-tiles value|(p) => { p.services.api.environment.VIRTUAL_PATH = "~ ^/(graphql|healthz)$$"; }'
+  'widens api tiles path|(p) => { p.services.api.environment.VIRTUAL_PATH = "~ ^/(graphql|healthz|tiles/.*)$$"; }'
   'gives postgres a VIRTUAL_HOST|(p) => { p.services.postgres.environment.VIRTUAL_HOST = "db.example.com"; }'
   'drops minio VIRTUAL_HOST|(p) => { delete p.services.minio.environment.VIRTUAL_HOST; }'
   'puts minio on the edge hostname|(p) => { p.services.minio.environment.VIRTUAL_HOST = p.services.api.environment.VIRTUAL_HOST; }'

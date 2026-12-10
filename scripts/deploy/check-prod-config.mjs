@@ -114,7 +114,7 @@ for (const { service, name } of hits) {
 // Changing one of these on purpose means changing it here too, in review.
 const EDGE_PROXIED = { api: "edge", actors: "edge", minio: "files" };
 const EDGE_PATHS = {
-  api: "~ ^/(graphql|healthz)$",
+  api: "~ ^/(graphql|healthz|tiles/places/[0-9]+/[0-9]+/[0-9]+[.]mvt)$",
   actors: "^~ /api/auth/",
   minio: undefined,
 };
