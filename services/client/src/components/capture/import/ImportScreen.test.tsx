@@ -11,7 +11,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-GlobalRegistrator.register({ url: "http://localhost/" });
+if (typeof document === "undefined") {
+  GlobalRegistrator.register({ url: "http://localhost/" });
+}
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,6 +34,15 @@ mock.module("@/components/app/useNavigate", () => ({
     },
   }),
 }));
+type Toast = { title: string; opts: Record<string, unknown> };
+const toasts: Toast[] = [];
+const realNotify = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...realNotify,
+  notify: (title: string, opts: Record<string, unknown> = {}) => {
+    toasts.push({ title, opts });
+  },
+}));
 mock.module("@/hooks/useMediaQuery", () => ({
   useMediaQuery: () => true,
   breakpointUp: () => "(min-width: 900px)",
@@ -40,6 +51,8 @@ mock.module("@/hooks/useMediaQuery", () => ({
 type Vars = Record<string, unknown>;
 const queries: Vars[] = [];
 const mutations: Vars[] = [];
+/** How many import sends to refuse before answering. */
+let refuseImports = 0;
 type Row = { rowIndex: number; name: string };
 let answer: (row: Row) => { status: string; ids: string[] } = () => ({
   status: "NEW",
@@ -85,14 +98,32 @@ const handlers = {
   },
   mutation: async (vars: Vars): Promise<unknown> => {
     mutations.push(vars);
+    if (refuseImports > 0 && vars.input !== undefined) {
+      refuseImports -= 1;
+      return { data: null, errors: [{ message: "The cellar is busy" }] };
+    }
+    if (typeof vars.cellarItemId === "string") {
+      return {
+        data: {
+          removeItemFromCellar: {
+            __typename: "RemovedCellarItem",
+            id: vars.cellarItemId,
+          },
+        },
+      };
+    }
     const input = vars.input as {
-      rows: { rowIndex: number; itemId?: string }[];
+      rows: { rowIndex: number; itemId?: string; quantity: number }[];
     };
+    // As the actor answers: `added` counts bottles (a row's quantity), and
+    // each row names only its first bottle (cellar-import.ts).
     return {
       data: {
         importCellarItems: {
           __typename: "ImportCellarItemsPayload",
-          added: input.rows.filter((r) => r.itemId !== undefined).length,
+          added: input.rows
+            .filter((r) => r.itemId !== undefined)
+            .reduce((sum, r) => sum + r.quantity, 0),
           toFinish: 0,
           rows: {
             edges: input.rows.map((r) => ({
@@ -164,6 +195,8 @@ describe("ImportScreen", () => {
     backs = 0;
     queries.length = 0;
     mutations.length = 0;
+    toasts.length = 0;
+    refuseImports = 0;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -342,5 +375,299 @@ describe("ImportScreen", () => {
     assert.ok(document.body.contains(first));
     assert.equal(backs, 0);
     assert.equal(replaced.length, 0);
+  });
+
+  const typeInto = async (input: HTMLInputElement, text: string) => {
+    await act(async () => {
+      input.focus();
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(300);
+  };
+  const nameCell = (row: number) => {
+    const found = document.body.querySelector<HTMLInputElement>(
+      `input[aria-label="Name, row ${row}"]`,
+    );
+    assert.ok(found, `no name cell ${row}`);
+    return found;
+  };
+  const press = async (target: Element, key: string) => {
+    await act(async () => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+  };
+  const importIds = () =>
+    mutations
+      .map((m) => (m.input as { importId?: string } | undefined)?.importId)
+      .filter((id) => id !== undefined);
+
+  test("F-28: a new cellar after a refused send starts a new import", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name\nAlpha\n");
+    refuseImports = 1;
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+    assert.match(
+      document.body.textContent ?? "",
+      /The cellar is busy|Try again|couldn/i,
+    );
+
+    const picker = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label$="change cellar"]',
+    );
+    assert.ok(picker);
+    await act(async () => {
+      picker.click();
+    });
+    await settle();
+    const basement = [
+      ...document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((o) => /Basement Racks/.test(o.textContent ?? ""));
+    assert.ok(basement);
+    await act(async () => {
+      basement.click();
+    });
+    await settle(10);
+    await act(async () => {
+      button(/^Add 1 to Basement Racks$/).click();
+    });
+    await settle();
+    const ids = importIds();
+    assert.equal(ids.length, 2);
+    assert.notEqual(ids[0], ids[1], "the second cellar gets its own import");
+  });
+
+  test("F-28: a new column map after a refused send starts a new import", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name,Notes\nAlpha,x\n");
+    refuseImports = 1;
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+    const notes = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Column 2"]',
+    );
+    assert.ok(notes);
+    await press(notes, "Enter");
+    const year = [
+      ...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+    ].find((o) => /^Year/.test(o.textContent ?? ""));
+    assert.ok(year, "the column menu opened");
+    await act(async () => {
+      year.click();
+    });
+    await settle(10);
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+    const ids = importIds();
+    assert.equal(ids.length, 2);
+    assert.notEqual(ids[0], ids[1], "the new map gets its own import");
+  });
+
+  test("F-29: every column menu is a 44 px target", async () => {
+    render("import", "home");
+    await load("Name,Notes\nAlpha,x\n");
+    const heads = [
+      ...document.body.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label^="Column "]',
+      ),
+    ];
+    assert.equal(heads.length, 2);
+    for (const head of heads) {
+      assert.match(head.className, /\bh-11\b/);
+      assert.doesNotMatch(head.className, /\bh-10\b/);
+    }
+  });
+
+  test("F-30: the toast counts what the button counted, and offers Undo", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name,Qty\nAlpha,1\nBeta,1\n");
+    await act(async () => {
+      button(/^Add 2 to Home Cellar$/).click();
+    });
+    await settle();
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
+    const undo = toasts[0]?.opts.undo as (() => void) | undefined;
+    assert.ok(undo, "the toast offers Undo");
+    assert.equal(toasts[0]?.opts.actionLabel ?? "Undo", "Undo");
+    mutations.length = 0;
+    await act(async () => {
+      undo();
+    });
+    await settle(10);
+    assert.deepEqual(mutations.map((m) => m.cellarItemId).sort(), [
+      "ci-0",
+      "ci-1",
+    ]);
+  });
+
+  test("F-30: with more bottles than rows, the toast still counts rows and says the bottles", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name,Qty\nAlpha,2\nBeta,1\n");
+    await act(async () => {
+      button(/^Add 2 to Home Cellar$/).click();
+    });
+    await settle();
+    assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
+    assert.match(String(toasts[0]?.opts.description), /3 bottles/);
+  });
+
+  test("F-33: the file chip draws the board's document glyph", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name\nAlpha\n");
+    assert.ok(
+      document.body.querySelector("svg.lucide-file-text"),
+      "the file chip draws the document glyph",
+    );
+  });
+
+  test("FR-12: with adds the commit counts them, as the board draws it", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    render("import", "home");
+    await load("Name,Type\nAlpha,Red\nGamma,Red\n");
+    button(/^Add 1 to Home Cellar$/);
+    assert.match(document.body.textContent ?? "", /1 go to To finish/);
+  });
+
+  test("FR-12: with nothing to add the commit says where the rows go", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("import", "home");
+    await load("Name,Type\nGamma,Red\nDelta,Red\n");
+    button(/^Send 2 to To finish$/);
+    assert.equal(
+      [...document.body.querySelectorAll("button")].some((b) =>
+        /^Add 0\b/.test(b.textContent ?? ""),
+      ),
+      false,
+    );
+  });
+
+  test("F-134: Back with rows typed warns first, then leaves", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("type", "basement");
+    await typeInto(nameCell(1), "Alpha");
+    const back = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Add"]',
+    );
+    assert.ok(back);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs, 0);
+    assert.equal(replaced.length, 0);
+    assert.match(
+      document.body.textContent ?? "",
+      /Back again discards 1 row(?!s)/,
+    );
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs + replaced.length, 1);
+  });
+
+  test("F-134: an outside click with rows typed warns first, then leaves", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("type", "basement");
+    await typeInto(nameCell(1), "Alpha");
+    // A press and its click on the scrim: Radix dismisses on the click.
+    const outside = () =>
+      act(async () => {
+        const scrim =
+          document.body.querySelector('[data-slot="dialog-overlay"]') ??
+          document.body;
+        scrim.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+        );
+        scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    // The match list is the top layer; close it first, so the press below
+    // lands on the dialog's outside.
+    if (document.body.querySelector('[role="listbox"]') !== null) {
+      await press(nameCell(1), "Escape");
+      assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    }
+    await outside();
+    await settle();
+    assert.equal(backs + replaced.length, 0);
+    assert.match(
+      document.body.textContent ?? "",
+      /Close again discards 1 row(?!s)/,
+    );
+    await outside();
+    await settle();
+    assert.equal(backs + replaced.length, 1);
+  });
+
+  test("F-134: typing after the warning takes it back; Escape keeps its own two steps", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("type", "basement");
+    await typeInto(nameCell(1), "Alpha");
+    const back = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Add"]',
+    );
+    assert.ok(back);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    await press(nameCell(1), "a");
+    assert.doesNotMatch(document.body.textContent ?? "", /Back again/);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs + replaced.length, 0, "warned again, not left");
+
+    // The match list is open: Escape closes it, then the table's own two
+    // steps (F-24) run unchanged, with no third step added here.
+    if (document.body.querySelector('[role="listbox"]') !== null) {
+      await press(nameCell(1), "Escape");
+      assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    }
+    await press(nameCell(1), "Escape");
+    assert.equal(backs + replaced.length, 0);
+    assert.match(
+      document.body.textContent ?? "",
+      /Escape again discards 1 row/,
+    );
+    await press(nameCell(1), "Escape");
+    assert.equal(backs + replaced.length, 1, "two Escapes leave, not three");
+  });
+
+  test("F-134: with nothing typed, Back leaves at once", async () => {
+    render("type", "basement");
+    const back = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Add"]',
+    );
+    assert.ok(back);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs + replaced.length, 1);
   });
 });

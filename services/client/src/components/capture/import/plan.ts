@@ -61,23 +61,6 @@ export function outcomeOf(
     : { kind: "draft", itemType };
 }
 
-/**
- * The file's cellar (Q-30, FR-27): the carried one when the viewer may add
- * to it, else their home cellar, else the first. Only a cellar in
- * `writable` (the viewer's own or co-owned) is ever chosen, so a carried id
- * naming a friend's cellar never becomes the target. The Add dialog's
- * `defaultAddCellar` rule, kept here so the import route does not load the
- * dialog's module graph.
- */
-export const targetCellarOf = (
-  writable: readonly { id: string; home?: boolean }[],
-  carried: string | undefined,
-): string | null =>
-  writable.find((cellar) => cellar.id === carried)?.id ??
-  writable.find((cellar) => cellar.home === true)?.id ??
-  writable[0]?.id ??
-  null;
-
 /** `ImportWriteRow`, as the mutation takes it. */
 export type WriteRow = {
   rowIndex: number;

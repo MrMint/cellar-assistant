@@ -57,6 +57,7 @@ export {
   Download,
   Ellipsis as More,
   Eye as Visible,
+  FileText as Document,
   Filter,
   Flame as Popular,
   Flashlight,

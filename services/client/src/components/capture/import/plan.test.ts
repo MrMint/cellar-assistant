@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import type { ImportRow } from "./columns";
+import * as plan from "./plan";
 import {
   chunk,
   type ImportSend,
@@ -15,7 +16,6 @@ import {
   type RowMatch,
   runImport,
   tallyOf,
-  targetCellarOf,
 } from "./plan";
 
 const row = (rowIndex: number, over: Partial<ImportRow> = {}): ImportRow => ({
@@ -129,18 +129,11 @@ describe("planOf", () => {
   });
 });
 
-describe("targetCellarOf", () => {
-  const mine = [{ id: "basement" }, { id: "home", home: true }];
-  it("never takes a carried id that is not one of the viewer's cellars", () => {
-    expect(targetCellarOf(mine, "friends-cellar")).toBe("home");
-  });
-  it("takes the carried cellar when it is the viewer's", () => {
-    expect(targetCellarOf(mine, "basement")).toBe("basement");
-  });
-  it("home, else the first, else none", () => {
-    expect(targetCellarOf(mine, undefined)).toBe("home");
-    expect(targetCellarOf([{ id: "a" }], undefined)).toBe("a");
-    expect(targetCellarOf([], "friends-cellar")).toBeNull();
+describe("the import's cellar rule", () => {
+  // F-32: one rule for Add and import. The route takes the Add dialog's
+  // `defaultAddCellar` (covered in AddDialog.test.tsx), so plan keeps no copy.
+  it("is not a second copy here", () => {
+    expect("targetCellarOf" in plan).toBe(false);
   });
 });
 
