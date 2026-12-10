@@ -19,9 +19,9 @@ import {
 export type MapRank = PlaceRank & { readonly addedAt: string | null };
 
 /**
- * `myPlaceRanks` with the added date (F-118). It is `MapPlaceRanksQuery`
- * (`queries.ts`) and `addedAt`: one ask answers the pins, the rows and the
- * pane.
+ * `myPlaceRanks` with the added date (F-118): the map's one ranks query,
+ * whose one ask answers the pins, the rows and the pane. It replaced the
+ * rank-only query `queries.ts` held (F-140).
  */
 export const MapPlaceRanksAddedQuery = graphql(
   `
