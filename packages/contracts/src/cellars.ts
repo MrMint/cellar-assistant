@@ -93,6 +93,11 @@ export type CellarDto = {
    * (decision D13).
    */
   readonly finishedCount: number;
+  /**
+   * H5-186: where the cellar is, a `places.id`; the point is read from the
+   * place. `null` when unset, and when the viewer may not see that place.
+   */
+  readonly placeId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 };
@@ -200,6 +205,8 @@ export type CreateCellarInput = {
   readonly privacy?: PermissionType;
   /** Co-owners besides the creator. The creator is filtered out if present. */
   readonly coOwnerIds?: readonly string[];
+  /** H5-186: the cellar's place; one the creator may see, else NotFound. */
+  readonly placeId?: string;
 };
 
 /**
@@ -213,6 +220,11 @@ export type UpdateCellarInput = {
   readonly name?: string;
   readonly privacy?: PermissionType;
   readonly coOwnerIds?: readonly string[];
+  /**
+   * H5-186: the cellar's place; `null` clears it. Any owner may set it, and
+   * only to a place they may see (NotFound otherwise).
+   */
+  readonly placeId?: string | null;
 };
 
 export type AddCellarItemInput = {

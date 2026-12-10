@@ -45,9 +45,12 @@ const cellar = {
     total: 1,
     byType: { WINE: 1, BEER: 0, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
   },
+  placeId: null as string | null,
   createdAt: "2026-09-09T00:00:00.000Z",
   updatedAt: "2026-09-09T00:00:00.000Z",
 };
+
+const PLACE_ID = "44444444-4444-4444-8444-444444444444";
 
 const cellarItem = {
   id: "44444444-4444-4444-8444-444444444444",
@@ -303,6 +306,61 @@ describe("cellar mutations (§8.3)", () => {
       testContext(invoke, viewer),
     );
     expect(calls[1]?.args[1]).toEqual({ coOwnerIds: [] });
+  });
+
+  it("H5-186: Cellar.place reads the place id; null when there is none", async () => {
+    const { invoke } = stubSidecar({
+      "CellarActor.get": () => ({ ...cellar, placeId: PLACE_ID }),
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar { place { id } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(JSON.stringify(result.data)).toContain(`"place":{"id":"${PLACE_ID}"}`);
+
+    const none = stubSidecar({ "CellarActor.get": () => cellar });
+    const empty = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar { place { id } } } }`,
+      testContext(none.invoke, viewer),
+    );
+    expect(JSON.stringify(empty.data)).toContain(`"place":null`);
+  });
+
+  it("H5-186: placeId goes through create and update; null clears it, absent leaves it", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.create": () => cellar,
+      "CellarActor.update": () => cellar,
+    });
+    await run(
+      `mutation { createCellar(input: { name: "R", placeId: "${PLACE_ID}" }) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[0]?.args[1]).toEqual({ name: "R", placeId: PLACE_ID });
+    await run(
+      `mutation { updateCellar(cellarId: "${CELLAR_ID}", input: { placeId: "${PLACE_ID}" }) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[1]?.args[1]).toEqual({ placeId: PLACE_ID });
+    await run(
+      `mutation { updateCellar(cellarId: "${CELLAR_ID}", input: { placeId: null }) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[2]?.args[1]).toEqual({ placeId: null });
+  });
+
+  it("H5-186: a non-owner's place write comes back as the actor's ForbiddenError, typed", async () => {
+    const { invoke } = stubSidecar({
+      "CellarActor.update": () => {
+        throw new ForbiddenError("only an owner can change a cellar");
+      },
+    });
+    const result = await run(
+      `mutation { updateCellar(cellarId: "${CELLAR_ID}", input: { placeId: "${PLACE_ID}" }) {
+         __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.data?.updateCellar).toEqual({ __typename: "ForbiddenError" });
   });
 
   it("addItemToCellar collapses the polymorphic FK into an ItemRef", async () => {

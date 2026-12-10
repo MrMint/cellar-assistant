@@ -85,6 +85,7 @@ import {
   toPageArgs,
 } from "./pagination.ts";
 import { type PatchPolicy, patch, present } from "./patch.ts";
+import { PlaceStubType } from "./tier-list.ts";
 import { Viewer } from "./viewer.ts";
 
 /* -------------------------------------------------------------------------- */
@@ -589,6 +590,15 @@ export const CellarType = CellarLoadable.implement({
         "distinct items: two bottles of one wine count 2.",
       resolve: (cellar) => cellar.itemCounts,
     }),
+    place: t.field({
+      type: PlaceStubType,
+      nullable: true,
+      description:
+        "H5-186: where the cellar is; its point is the place's. Null when " +
+        "unset, or when it is somebody's unshared place you may not see.",
+      resolve: (cellar) =>
+        cellar.placeId === null ? null : { id: cellar.placeId },
+    }),
     createdAt: t.expose("createdAt", { type: "DateTime" }),
     updatedAt: t.expose("updatedAt", { type: "DateTime" }),
 
@@ -854,6 +864,11 @@ const CreateCellarInput = builder.inputType("CreateCellarInput", {
       required: false,
       description: "Co-owners besides you. You are filtered out if listed.",
     }),
+    placeId: t.id({
+      required: false,
+      description:
+        "H5-186: where the cellar is. A place you may see, else NotFoundError.",
+    }),
   }),
 });
 
@@ -867,6 +882,12 @@ const UpdateCellarInput = builder.inputType("UpdateCellarInput", {
     name: t.string({ required: false }),
     privacy: t.field({ type: PermissionTypeEnum, required: false }),
     coOwnerIds: t.idList({ required: false }),
+    placeId: t.id({
+      required: false,
+      description:
+        "H5-186: where the cellar is; null clears it. Any owner may set it, " +
+        "to a place they may see (NotFoundError otherwise).",
+    }),
   }),
 });
 
@@ -950,12 +971,14 @@ const toCreateInput = (input: {
   name: string;
   privacy?: PermissionType | null;
   coOwnerIds?: readonly string[] | null;
+  placeId?: string | number | null;
 }): CreateCellarInputType => ({
   name: input.name,
   ...(present(input.privacy) ? { privacy: input.privacy } : {}),
   ...(present(input.coOwnerIds)
     ? { coOwnerIds: input.coOwnerIds.map(String) }
     : {}),
+  ...(present(input.placeId) ? { placeId: String(input.placeId) } : {}),
 });
 
 const UPDATE_CELLAR = {
@@ -966,6 +989,8 @@ const UPDATE_CELLAR = {
   // absent, but the actor has no meaning for it (`normaliseOwners` expects a
   // list), so it is refused rather than silently read as "leave it".
   coOwnerIds: { policy: "reject", map: (ids) => ids.map(String) },
+  // H5-186: `null` clears where the cellar is.
+  placeId: { policy: "clearable", map: String },
 } satisfies PatchPolicy<typeof UpdateCellarInput.$inferInput>;
 
 const toAddItemInput = (input: {
