@@ -285,6 +285,13 @@ export function AppBar({
             )}
           </div>
         </div>
+        {/* F-23 (FD-D7): a long title truncates short of the actions,
+            with a gap, rather than running up to the ⋯. */}
+        <span
+          aria-hidden
+          data-slot="app-bar-title-gap"
+          className="w-1 shrink-0"
+        />
         {trailing.map(({ label, icon: Icon, href, onSelect }) =>
           href !== undefined ? (
             <BarButton photo={photo} key={label} aria-label={label} asChild>

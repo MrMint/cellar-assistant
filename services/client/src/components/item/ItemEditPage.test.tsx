@@ -31,8 +31,8 @@ describe("Edit details, the page (F-103, Cellars-Pour edit)", () => {
       ["Style"],
       ["Variety"],
       ["Region"],
-      ["Vineyard Designation"],
-      ["Special Designation"],
+      ["Vineyard designation"],
+      ["Special designation"],
       ["Country"],
       ["Maker"],
     ]);

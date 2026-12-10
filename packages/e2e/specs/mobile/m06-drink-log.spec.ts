@@ -120,12 +120,12 @@ test("log a drink from the item page, undo it, log again, delete it", async ({
     // textbox rather than the label.
     .getByRole("textbox", { name: "Tasting note" })
     .fill("Grassy, a little smoky, long finish");
-  // ITM-71: flavours are chips; "Add flavour" opens the field.
-  await sheet.getByRole("button", { name: "Add flavour" }).click();
-  await sheet.getByRole("textbox", { name: "Add flavour" }).fill("Grassy");
+  // ITM-71: flavours are chips; "Add flavor" opens the field.
+  await sheet.getByRole("button", { name: "Add flavor" }).click();
+  await sheet.getByRole("textbox", { name: "Add flavor" }).fill("Grassy");
   await page.keyboard.press("Enter");
   await expect(
-    sheet.getByRole("group", { name: "Your flavours" }).getByText("grassy"),
+    sheet.getByRole("group", { name: "Your flavors" }).getByText("grassy"),
   ).toBeVisible();
   await logIt.click();
 

@@ -567,7 +567,7 @@ function NoteAndTags({
       setAiNote(
         outcome.kind === "unavailable"
           ? null
-          : `Flavour suggestions: ${outcome.message}`,
+          : `Flavor suggestions: ${outcome.message}`,
       );
       return;
     }
@@ -600,7 +600,7 @@ function NoteAndTags({
   };
 
   // ITM-71: no labels and no hint: the note's placeholder asks, and the
-  // flavours are chips with "Add flavour" as the last one.
+  // flavours are chips with "Add flavor" as the last one.
   return (
     <section className="flex flex-col gap-3">
       <Textarea
@@ -616,7 +616,7 @@ function NoteAndTags({
       {suggestState.fetching && (
         <p className="t-cap flex items-center gap-2 text-ai" role="status">
           <Spinner aria-hidden className="size-3.5" />
-          Finding the flavours in your note…
+          Finding the flavors in your note…
         </p>
       )}
 
@@ -674,7 +674,7 @@ function NoteAndTags({
       {aiNote !== null && <p className="t-cap text-ink-3">{aiNote}</p>}
 
       <fieldset
-        aria-label="Your flavours"
+        aria-label="Your flavors"
         className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
       >
         {draft.tags.map((tag) => (
@@ -706,7 +706,7 @@ function NoteAndTags({
             }}
           >
             <Input
-              aria-label="Add flavour"
+              aria-label="Add flavor"
               autoFocus
               value={tagText}
               onChange={(event) => setTagText(event.target.value)}
@@ -721,7 +721,7 @@ function NoteAndTags({
                   setAdding(false);
                 }
               }}
-              placeholder="A flavour"
+              placeholder="A flavor"
               autoComplete="off"
               enterKeyHint="done"
               className="h-11 w-40"
@@ -737,7 +737,7 @@ function NoteAndTags({
             }}
           >
             <Add aria-hidden />
-            Add flavour
+            Add flavor
           </Button>
         )}
       </fieldset>
