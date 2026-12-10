@@ -79,8 +79,8 @@ export function CellarSegments({
 /**
  * The desktop header's part (MC-header, DSA-62): "Cellars", the Cellars ·
  * Recipes segment beside it, the outlined New cellar, and the header search
- * on Cellars ("Search your cellars"). The segment goes in the lead after the
- * title (`order-last`): `DesktopHeaderContent` has no slot after the title.
+ * on Cellars ("Search your cellars"). The segment sits right after the
+ * title, in the header's `beside` slot (F-147, F-45).
  */
 export function CellarsDesktopHeader({
   current,
@@ -92,10 +92,10 @@ export function CellarsDesktopHeader({
   return (
     <DesktopHeaderContent
       title={current === "cellars" ? "Cellars" : "Recipes"}
-      back={
+      beside={
         <CellarSegments
           current={current}
-          className="order-last w-auto shrink-0 sm:max-w-none [&>a]:flex-none [&>a]:px-5"
+          className="w-auto shrink-0 sm:max-w-none [&>a]:flex-none [&>a]:px-5"
         />
       }
       actions={actions}

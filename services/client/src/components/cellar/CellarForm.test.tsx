@@ -23,10 +23,15 @@ const { cellarCountLine, cellarWriteInput, openAfterClose } = await import(
   "./CellarForm"
 );
 
-/** A history whose Back pops a tick later, as a browser's does. */
+/**
+ * A history whose Back pops later, as a browser's does. F-153: the pop waits
+ * for the test's `popBack()` rather than a timer, so a slow runner can never
+ * land it (and the push after it) before the test looks.
+ */
 const fakeHistory = () => {
   const entries: { state: unknown }[] = [{ state: null }];
   let index = 0;
+  let backs = 0;
   const h = window.history;
   const define = (name: string, value: unknown) =>
     Object.defineProperty(h, name, {
@@ -47,15 +52,23 @@ const fakeHistory = () => {
     entries[index] = { state };
   });
   define("back", () => {
-    setTimeout(() => {
-      if (index === 0) return;
-      index -= 1;
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    }, 1);
+    backs += 1;
   });
   return {
     get index() {
       return index;
+    },
+    /** How many Backs wait to pop. */
+    get pendingBacks() {
+      return backs;
+    },
+    /** Pops every Back asked for so far, as the browser would. */
+    popBack() {
+      for (; backs > 0; backs -= 1) {
+        if (index === 0) continue;
+        index -= 1;
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
     },
   };
 };
@@ -78,6 +91,12 @@ afterEach(async () => {
 const settle = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 30));
+  });
+
+/** Lets zero-delay timers run; never long enough for a fallback timer. */
+const nextTask = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
   });
 
 /** An overlay as New cellar's sheet is one, with its Make cellar. */
@@ -104,9 +123,28 @@ describe("New cellar (H5-125)", () => {
     await settle();
     assert.equal(history.index, 1, "the open sheet has its entry");
     await act(async () => document.querySelector("button")?.click());
+    // The close's Back and the deferred push each wait a zero timer.
+    await nextTask();
+    assert.equal(history.pendingBacks, 1, "closing asks for Back");
     assert.deepEqual(pushedAt, [], "nothing is pushed onto the sheet's entry");
-    await settle();
+    await act(async () => history.popBack());
+    await nextTask();
     assert.deepEqual(pushedAt, [0], "the push lands on the page's own entry");
+  });
+});
+
+describe("New cellar's type (F-76, H5C-cellara-3)", () => {
+  test("the title at the board's 24/28 light; labels t-head on a phone, the dialog's 13 px ink-2 from md", async () => {
+    const { CELLAR_FORM_TITLE, CELLAR_FIELD_LABEL } = await import(
+      "./CellarForm"
+    );
+    const title = CELLAR_FORM_TITLE.split(" ");
+    assert.ok(title.includes("t-title") && title.includes("font-light"));
+    assert.ok(!title.includes("t-large"), "not the page's large title");
+    const label = CELLAR_FIELD_LABEL.split(" ");
+    for (const cls of ["t-head", "md:t-cap", "md:text-ink-2"]) {
+      assert.ok(label.includes(cls), cls);
+    }
   });
 });
 

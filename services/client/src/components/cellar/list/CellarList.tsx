@@ -462,17 +462,13 @@ export function CellarList({
     getId: keyOfBottle,
     enabled: desktop && order.length > 0,
     onOpenPage: (bottle) => navigate.push(linkOf(bottle.href)),
+    // FR-2 (F-74, F-143): Enter opens the selected bottle's page, as the
+    // board draws, and Space peeks in the pane (ShelfKeys toggles it); the
+    // keys dialog lists the same.
+    enter: "page",
   });
   const selected = sel.selectedId;
   const paneBottle = sel.selected;
-  // FR-2 (F-74): on the shelf, Enter opens the selected bottle's page, as
-  // the board draws; Space peeks in the pane (ShelfKeys). Registered after
-  // MC-sel's own Enter, so this one is the newest and wins.
-  useAppKey("Enter", () => {
-    if (!desktop || paneBottle === undefined) return false;
-    if (openLayers() > (sel.paneOpen ? 1 : 0)) return false;
-    navigate.push(linkOf(paneBottle.href));
-  });
   const keyWrites = useBottleKeyWrites(paneBottle, overlay);
   // The keys move the selection: keep its tile or row in view.
   useEffect(() => {
