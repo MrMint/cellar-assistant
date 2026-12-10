@@ -373,7 +373,17 @@ export const FriendsClient = () => {
               {incoming.map((row) => (
                 <li key={row.id}>
                   <PersonRow
-                    name={row.user.displayName}
+                    // F-225: the name opens their profile, as a friend's does.
+                    name={
+                      <Link
+                        href={`/users/${row.user.id}`}
+                        overlay
+                        underline="none"
+                        className="text-ink"
+                      >
+                        {row.user.displayName}
+                      </Link>
+                    }
                     displayName={row.user.displayName}
                     avatarUrl={row.user.avatarUrl}
                     status="Wants to be friends"

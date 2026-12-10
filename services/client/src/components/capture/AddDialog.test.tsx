@@ -106,6 +106,7 @@ const { AddDialog, defaultAddCellar, imageFiles, importHref } = await import(
 
 ({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
 const { resetLayers } = await import("@/components/app/overlays/layers");
+const { usePageKeyGroups } = await import("@/components/app/overlays/app-keys");
 
 /** Waits out the overlay's Back (popstate) and its settle fallback. */
 const settle = () =>
@@ -465,5 +466,27 @@ describe("AddDialog", () => {
       seen.findLast((s) => s.name === "recipe")?.props.initialPhoto,
       "data:image/jpeg;r.jpg",
     );
+  });
+
+  test("F-226 (FR-15): the keys sheet lists In Add only while Add is open", async () => {
+    let titles: string[] = [];
+    const Probe = () => {
+      titles = usePageKeyGroups().map((group) => group.title);
+      return null;
+    };
+    const draw = async (open: boolean) => {
+      await act(async () => {
+        root.render(
+          <>
+            <AddDialog open={open} onOpenChange={() => {}} cellars={MINE} />
+            <Probe />
+          </>,
+        );
+      });
+    };
+    await draw(false);
+    assert.deepEqual(titles, []);
+    await draw(true);
+    assert.deepEqual(titles, ["In Add"]);
   });
 });

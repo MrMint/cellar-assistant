@@ -20,6 +20,7 @@ import {
   type KeyGroup,
   type KeyRow,
   type ShellKeyActions,
+  sheetGroups,
   usePageKeyGroups,
 } from "./app-keys";
 import { Kbd } from "./Kbd";
@@ -97,7 +98,7 @@ export function KeysList({
   groups?: readonly KeyGroup[];
 }) {
   const listed = usePageKeyGroups();
-  const groups = given ?? listed;
+  const groups = sheetGroups(given ?? listed);
   return (
     <div
       data-slot="keys-list"
