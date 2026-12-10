@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { type ClipboardEvent, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { DropZone } from "@/components/app/DropZone";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
