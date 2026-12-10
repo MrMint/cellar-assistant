@@ -202,6 +202,75 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
       });
     });
 
+    it("F-1: a row with no vintage is CHECK, never MATCH, against a dated wine", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const dated = await seedWine(
+          db,
+          owner,
+          "Ashcombe Lone Vineyard",
+          "2018-01-01",
+        );
+        const actor = await activate(newCellarActor(cellarId, db));
+
+        const matches = await actor.importMatches(userCtx(owner, "f1"), [
+          { rowIndex: 0, name: "Ashcombe Lone Vineyard", itemType: "WINE" },
+          { rowIndex: 1, name: "Ashcombe Lone Vineyard" },
+          {
+            rowIndex: 2,
+            name: "Ashcombe Lone Vineyard",
+            itemType: "WINE",
+            vintage: 2018,
+          },
+        ]);
+
+        expect(matches.map((m) => [m.rowIndex, m.status])).toEqual([
+          [0, "CHECK"],
+          [1, "CHECK"],
+          [2, "MATCH"],
+        ]);
+        expect(matches[0]?.candidates[0]?.itemId).toBe(dated);
+      });
+    });
+
+    it("F-4: finds the asked vintage among more same-name vintages than it reads", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const seeded: { id: string; year: number }[] = [];
+        for (let year = 1980; year < 2010; year++) {
+          seeded.push({
+            id: await seedWine(
+              db,
+              owner,
+              "Brackenfold Estate Merlot",
+              `${year}-01-01`,
+            ),
+            year,
+          });
+        }
+        // Equal scores tie-break on the id, so the greatest id reads last.
+        const last = [...seeded].sort((a, b) => b.id.localeCompare(a.id))[0];
+        const actor = await activate(newCellarActor(cellarId, db));
+
+        const [match] = await actor.importMatches(userCtx(owner, "f4"), [
+          {
+            rowIndex: 0,
+            name: "Brackenfold Estate Merlot",
+            itemType: "WINE",
+            vintage: last?.year ?? 0,
+          },
+        ]);
+
+        expect(match?.status).toBe("MATCH");
+        expect(match?.candidates[0]).toMatchObject({
+          itemId: last?.id,
+          vintage: last?.year,
+        });
+      });
+    });
+
     it("refuses a stranger, a cellar they may only see, and over 500 rows", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
@@ -418,6 +487,75 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           rows,
         });
         expect(await written(db, cellarId)).toEqual({ bottles: 4, drafts: 2 });
+      });
+    });
+
+    it("F-2: opens the draft under the name the cellar checked, spacing collapsed", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const name = `Wide${" ".repeat(600)}Spaced Porter`;
+
+        const result = await importAsTheApiDoes(
+          db,
+          actor,
+          userCtx(owner, "f2"),
+          {
+            importId: randomUUID(),
+            rows: [{ rowIndex: 0, itemType: "BEER", name, quantity: 1 }],
+          },
+        );
+
+        const { rows } = await db.execute<{ display_name: string }>(sql`
+          select display_name from public.item_onboardings
+          where id = ${result.rows[0]?.draftId ?? randomUUID()}::uuid
+        `);
+        expect(rows).toEqual([{ display_name: "Wide Spaced Porter" }]);
+      });
+    });
+
+    it("F-3: a replay counts a bottle moved to another cellar as held, and opens the drafts", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const elsewhere = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f3");
+        const importId = randomUUID();
+        const rows: ImportWriteRow[] = [
+          {
+            rowIndex: 0,
+            itemId: wine,
+            itemType: "WINE",
+            name: "Q",
+            quantity: 1,
+          },
+          { rowIndex: 1, itemType: "BEER", name: "Fresh Porter", quantity: 1 },
+        ];
+        // The first try wrote the bottle, then failed before its draft.
+        await actor.importItems(ctx, { importId, rows });
+        await db.execute(sql`
+          update public.cellar_items set cellar_id = ${elsewhere}::uuid
+          where id = ${importCellarItemId(cellarId, importId, 0, 0)}::uuid
+        `);
+
+        const again = await importAsTheApiDoes(
+          db,
+          await activate(newCellarActor(cellarId, db)),
+          ctx,
+          { importId, rows },
+        );
+
+        expect(again.rows.map((r) => r.rowIndex)).toEqual([0, 1]);
+        expect(await written(db, cellarId)).toEqual({ bottles: 0, drafts: 1 });
+        expect(await written(db, elsewhere)).toEqual({ bottles: 1, drafts: 1 });
       });
     });
 

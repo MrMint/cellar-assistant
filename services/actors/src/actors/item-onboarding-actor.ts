@@ -916,7 +916,15 @@ export class ItemOnboardingActor
     if (!isItemType(input.itemType)) {
       throw new ValidationError(`"${input.itemType}" is not an item type`);
     }
-    const name = draftText(input.name, "name");
+    // The cellar checked the row's name with its spacing collapsed
+    // (`cellar-import.ts`'s `nameOf`), so the draft keeps that name: raw, a
+    // name the cellar passed could fail here on every retry (F-2).
+    const name = draftText(
+      typeof input.name === "string"
+        ? input.name.replace(/\s+/g, " ")
+        : input.name,
+      "name",
+    );
     if (name === null) {
       throw new ValidationError("an imported draft needs a name");
     }
