@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useClient, useQuery } from "urql";
 import { IconButton } from "@/components/app/IconButton";
-import { More } from "@/components/app/icons";
+import { ChevronRight, More } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { blockNoun } from "@/components/cellar/bottle-state";
@@ -27,6 +27,12 @@ export type ItemPaneProps = {
    * the pane reads for itself and draws its own `⋯` row above the body.
    */
   source?: ItemPaneSource;
+  /**
+   * F-256 (Cellars-desktop `shelf-pane`): the page the pane stands for.
+   * Given, the body ends with an "Open the page" row to it, as the shelf's
+   * pane draws; search's quick look has its own page link and passes none.
+   */
+  pageHref?: string;
 };
 
 /** What the pane reads: its state, and the re-run a write calls. */
@@ -108,6 +114,7 @@ export function ItemPane({
   itemType,
   cellarId,
   source,
+  pageHref,
 }: ItemPaneProps) {
   const own = useItemPaneSource(itemId, itemType, source !== undefined);
   const { state, refresh } = source ?? own;
@@ -133,6 +140,17 @@ export function ItemPane({
             // bottle block's order (Cellars-desktop `shelf-pane`).
             paneLead={source === undefined}
           />
+          {pageHref !== undefined && (
+            <Link
+              href={pageHref}
+              underline="none"
+              data-slot="pane-page-row"
+              className="t-body flex min-h-11 items-center justify-between gap-2 px-4 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            >
+              Open the page
+              <ChevronRight aria-hidden className="size-5 text-ink-2" />
+            </Link>
+          )}
         </div>
       </PaneRefreshProvider>
     );

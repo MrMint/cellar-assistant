@@ -298,6 +298,66 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.equal(bar(), null);
   });
 
+  test("F-262 (FR-24, walk-b N6): Esc out of select mode returns focus to Select, never <body>", async () => {
+    await press("j");
+    await press("x");
+    const all = container.querySelector<HTMLButtonElement>(
+      '[data-slot="cellar-select-all"]',
+    );
+    assert.ok(all);
+    all.focus();
+    assert.equal(document.activeElement, all);
+    await press("Escape");
+    assert.equal(
+      container.querySelector('[data-slot="cellar-select-bar"]'),
+      null,
+    );
+    const select = container.querySelector('[data-slot="cellar-select"]');
+    assert.ok(select);
+    assert.equal(document.activeElement, select, "focus is on Select");
+  });
+
+  test("F-262 (FR-24, walk-b N5): the no-match Clear search sends focus to the header's field", async () => {
+    // The header is the shell's (stubbed here): its field, as it is drawn.
+    const header = document.createElement("div");
+    header.setAttribute("data-slot", "header-search");
+    const field = document.createElement("input");
+    field.setAttribute("role", "combobox");
+    header.append(field);
+    document.body.append(header);
+    try {
+      await act(async () =>
+        root.render(
+          <TooltipProvider>
+            <NuqsTestingAdapter hasMemory searchParams="?search=zzz">
+              <CellarList
+                cellarId="c1"
+                cellarName="Home"
+                bottles={[]}
+                bottleCount={0}
+                capped={false}
+                search="zzz"
+                status="in-cellar"
+                statusCounts={{ "in-cellar": 3, finished: 0, all: 3 }}
+                needsDetails={0}
+                canEdit
+              />
+            </NuqsTestingAdapter>
+          </TooltipProvider>,
+        ),
+      );
+      const clear = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent === "Clear search",
+      );
+      assert.ok(clear, "the no-match state offers Clear search");
+      clear.focus();
+      await act(async () => clear.click());
+      assert.equal(document.activeElement, field, "focus is on the field");
+    } finally {
+      header.remove();
+    }
+  });
+
   test("F-212 (V2-fid-19): the selection bar runs Move to, Finish, Add to a list", async () => {
     await press("j");
     await press("x");

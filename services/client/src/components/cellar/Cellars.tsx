@@ -187,8 +187,8 @@ function CellarSectionList({
   if (cards.length === 0 && failed && section === "MINE") {
     return <LoadError what={what} onRetry={retry} />;
   }
-  // F-78 (FR-3): the board's "Your cellars"; the other two as the lists'.
-  const title = section === "MINE" ? "Your cellars" : SECTION_TITLES[section];
+  // F-260 (FR-25): the board's one-word "Yours", as the lists' sections.
+  const title = SECTION_TITLES[section];
   const count = Math.max(list.totalCount ?? 0, cards.length);
   return (
     <section

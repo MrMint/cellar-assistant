@@ -146,6 +146,22 @@ describe("New cellar's type (F-76, H5C-cellara-3)", () => {
       assert.ok(label.includes(cls), cls);
     }
   });
+
+  test("F-263 (walk-b N7): Where it is wears the same label style as Name", async () => {
+    const { CELLAR_FIELD_LABEL, LocationField } = await import("./CellarForm");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Client, Provider } = await import("urql");
+    const client = new Client({ url: "http://test.invalid", exchanges: [] });
+    const html = renderToStaticMarkup(
+      <Provider value={client}>
+        <LocationField place={null} onChange={() => {}} disabled={false} />
+      </Provider>,
+    );
+    const legend = html.match(/<legend[^>]*class="([^"]*)"/)?.[1] ?? "";
+    for (const cls of CELLAR_FIELD_LABEL.split(" ")) {
+      assert.ok(legend.split(" ").includes(cls), cls);
+    }
+  });
 });
 
 describe("Edit cellar's count (F-161)", () => {
