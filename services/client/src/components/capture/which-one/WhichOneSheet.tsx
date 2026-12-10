@@ -1,70 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
-import { notify } from "@/components/app/notify";
-import { TypeGlyph } from "@/components/app/TypeChip";
-import { useNavigate } from "@/components/app/useNavigate";
-import {
-  type ApiItemType,
-  itemTypeLabel,
-} from "@/components/cellar-api/itemTypes";
-import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
-import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
-import { unwrapResult } from "@/lib/api/result";
-import { feedback } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
-import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
-import { AskHead, whichOneSub } from "./AskHead";
-import {
-  type AddBottle,
-  answerNone,
-  type CandidateItem,
-  type FiledCandidate,
-  fileCandidate,
-  type ResolveCandidate,
-} from "./file-candidate";
-import { candidateRows } from "./which-one-rows";
+import { useWhichOne, WhichOneBody, type WhichOneOptions } from "./useWhichOne";
 
-export type WhichOneSheetProps = {
-  /** The session whose read matched several catalogue items. */
-  onboardingId: string;
+export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /**
-   * Where the bottle goes: the camera title's cellar. Absent, the cellar
-   * the session was aimed at; with neither, the item is picked with no
-   * bottle filed.
-   */
-  cellarId?: string | null;
-  /** That cellar's name, for `In Home Cellar already` on a single hit. */
-  cellarName?: string;
-  /** The photo as taken, when the page still has it. */
-  photo?: string;
-  /**
-   * F-27: what the strip already says of the read (its kind, maker and
-   * name), for the head while the server's read has none or is loading.
-   */
-  read?: { itemType?: ApiItemType; maker?: string; name?: string };
-  /**
-   * Added: the camera puts it on its strip. Absent, a toast says so, with
-   * View to the item.
-   */
-  onAdded?: (filed: FiledCandidate) => void;
-  /**
-   * None of these: the candidates are cleared and the draft is finished by
-   * hand. Absent, the draft opens on the capture page (`/add?draft=`).
-   */
-  onNoneOfThese?: () => void;
-  /**
-   * Either answer saved (added or None of these), beside the defaults: To
-   * finish takes the row off its list.
-   */
-  onAnswered?: () => void;
 };
 
 /**
@@ -79,130 +21,20 @@ export type WhichOneSheetProps = {
  * `In Home Cellar already` when it is there) or four.
  */
 export function WhichOneSheet({
-  onboardingId,
   open,
   onOpenChange,
-  cellarId,
-  cellarName,
-  photo,
-  read,
-  onAdded,
-  onNoneOfThese,
-  onAnswered,
+  ...options
 }: WhichOneSheetProps) {
-  const navigate = useNavigate();
-  const [{ data, fetching, error }, refetch] = useQuery({
-    query: WhichOneQuery,
-    variables: { onboardingId },
-    pause: !open,
-    requestPolicy: "cache-and-network",
+  const state = useWhichOne({
+    ...options,
+    active: open,
+    close: () => onOpenChange(false),
   });
-  const [, addBottle] = useMutation(AddItemToCellarFromItemMutation);
-  const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  // One bottle id per sheet: a retried Add after a refused answer files the
-  // same bottle again, not a second one.
-  const bottleId = useMemo(() => crypto.randomUUID(), []);
-
-  const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
-  const onboarding = session.ok ? session.data : null;
-  const target =
-    cellarId === undefined ? (onboarding?.cellarId ?? null) : cellarId;
-  const rows = onboarding === null ? [] : candidateRows(onboarding, target);
-  const candidates: CandidateItem[] = rows.map((row) => row.item);
-  const single = rows.length === 1 ? rows[0] : undefined;
-  const title =
-    single?.inCellar === true && cellarName !== undefined
-      ? `In ${cellarName} already`
-      : "Which one?";
-  const shownPhoto = photo ?? onboarding?.imageUrl ?? undefined;
-  const readKind = (onboarding?.itemType ?? read?.itemType) as
-    | ApiItemType
-    | null
-    | undefined;
-  const sub = whichOneSub({
-    kind: readKind == null ? undefined : itemTypeLabel(readKind),
-    maker: onboarding?.displayMaker || read?.maker,
-    name: onboarding?.displayName || read?.name,
-  });
-
-  const add: AddBottle = (variables) => addBottle(variables);
-  const resolve: ResolveCandidate = (variables) => resolveCandidate(variables);
-
-  const choose = async (item: CandidateItem) => {
-    if (busy !== null) return;
-    setBusy(item.id);
-    setProblem(null);
-    try {
-      const filed = await fileCandidate({
-        add,
-        resolve,
-        onboardingId,
-        cellarId: target,
-        item,
-        candidates,
-        mintId: () => bottleId,
-      });
-      feedback("success");
-      onAnswered?.();
-      // The answer first, then the close: a caller can tell a close that
-      // answered from Finish later.
-      if (onAdded !== undefined) onAdded(filed);
-      else {
-        const href = finishedHref({
-          type: item.type,
-          itemId: item.id,
-          ...(target === null || filed.cellarItemId === undefined
-            ? {}
-            : { cellarId: target, cellarItemId: filed.cellarItemId }),
-        });
-        notify(`Added ${item.name}`, {
-          actionLabel: "View",
-          undo: () => navigate.push(href),
-        });
-      }
-      onOpenChange(false);
-    } catch (failure) {
-      feedback("refuse");
-      setProblem(
-        failure instanceof Error
-          ? failure.message
-          : "That bottle wasn't added.",
-      );
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const none = async () => {
-    if (busy !== null) return;
-    setBusy("none");
-    setProblem(null);
-    try {
-      await answerNone({ resolve, onboardingId });
-      feedback("press");
-      onAnswered?.();
-      if (onNoneOfThese !== undefined) onNoneOfThese();
-      else navigate.push(`/add?draft=${onboardingId}`);
-      onOpenChange(false);
-    } catch (failure) {
-      feedback("refuse");
-      setProblem(
-        failure instanceof Error
-          ? failure.message
-          : "That answer wasn't saved.",
-      );
-    } finally {
-      setBusy(null);
-    }
-  };
-
   return (
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={title}
+      title={state.title}
       hideTitle
       footer={
         <div className="grid grid-cols-2 gap-2">
@@ -211,103 +43,15 @@ export function WhichOneSheet({
           </Button>
           <Button
             variant="outline"
-            aria-busy={busy === "none" || undefined}
-            onClick={() => void none()}
+            aria-busy={state.busy === "none" || undefined}
+            onClick={() => void state.none()}
           >
             None of these
           </Button>
         </div>
       }
     >
-      <div data-slot="which-one" className="flex flex-col gap-3 pb-2">
-        <AskHead
-          photo={shownPhoto}
-          title={title}
-          sub={sub}
-          from="Read from the label"
-        />
-        {problem !== null && (
-          <p role="alert" className="t-cap text-danger">
-            {problem}
-          </p>
-        )}
-        {onboarding === null ? (
-          fetching ? (
-            <Skeleton className="h-32 w-full rounded-lg" />
-          ) : (
-            <div className="flex flex-col items-start gap-2">
-              <p role="alert" className="t-body text-ink-2">
-                {session.ok === false && !error
-                  ? session.error.message
-                  : "Couldn’t load the look-alikes."}
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => refetch({ requestPolicy: "network-only" })}
-              >
-                Try again
-              </Button>
-            </div>
-          )
-        ) : rows.length === 0 ? (
-          <p className="t-body text-ink-2">
-            Nothing in the catalog looks like it any more. None of these
-            finishes it by hand.
-          </p>
-        ) : (
-          <ul
-            aria-label="Look-alikes"
-            className="flex flex-col overflow-hidden rounded-lg bg-card"
-          >
-            {rows.map((row, index) => (
-              <li
-                key={row.item.id}
-                className={cn(
-                  "flex min-h-14 items-center gap-3 py-2 pr-2 pl-3",
-                  index > 0 && "border-rule border-t",
-                )}
-              >
-                <span
-                  aria-hidden
-                  className="flex size-10 shrink-0 items-center justify-center rounded-[4px] bg-raised text-ink-2"
-                >
-                  <TypeGlyph
-                    type={row.item.type as ApiItemType}
-                    className="size-5"
-                  />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="line-clamp-2 text-[16.5px] leading-[22px] text-ink">
-                    {row.item.name}
-                  </span>
-                  {row.meta !== "" && (
-                    <span className="t-cap truncate text-ink-2">
-                      {row.meta}
-                    </span>
-                  )}
-                </span>
-                <Button
-                  variant="outline"
-                  aria-busy={busy === row.item.id || undefined}
-                  aria-label={`${row.inCellar ? "Add one more" : "Add"}, ${row.item.name}`}
-                  onClick={() => void choose(row.item)}
-                  className="relative h-11 shrink-0 px-3.5"
-                >
-                  <span className={cn(busy === row.item.id && "invisible")}>
-                    {row.inCellar ? "Add one more" : "Add"}
-                  </span>
-                  {busy === row.item.id && (
-                    <Spinner
-                      aria-hidden
-                      className="absolute inset-0 m-auto size-4"
-                    />
-                  )}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <WhichOneBody state={state} />
     </BottomSheet>
   );
 }
