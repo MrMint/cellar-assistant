@@ -11,7 +11,8 @@ import {
 } from "react-hook-form";
 import { useMutation, useQuery } from "urql";
 import { CellarEditQuery } from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
-import { ChevronLeft } from "@/components/app/icons";
+import { IconButton } from "@/components/app/IconButton";
+import { ChevronLeft, Close, Place } from "@/components/app/icons";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
@@ -25,6 +26,7 @@ import {
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { DeleteCellarButton } from "@/components/cellar-api/DeleteCellarButton";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { DrinkLogPlacePickerQuery } from "@/components/drink-log/queries";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -35,8 +37,10 @@ import {
   CreateCellarMutation,
   UpdateCellarMutation,
 } from "@/lib/api/cellars";
-import { readFragment } from "@/lib/api/graphql";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
+import { graphql, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
+import { feedback } from "@/lib/feedback";
 import { canAddToCellar, editCoOwnerOptions, userFromProfile } from "./adapter";
 import { CoOwnerList, CoOwnerRow } from "./CoOwnerPicker";
 import { useAllFriends } from "./useAllFriends";
@@ -44,11 +48,39 @@ import { useAllFriends } from "./useAllFriends";
 /** SDL `PermissionType` — the old `Permission_Type_Enum`. */
 export type Permission_Type_Enum = "FRIENDS" | "PRIVATE" | "PUBLIC";
 
+/** A cellar's location (L29, H5-186): a place, by id, with its name. */
+export type CellarPlace = { id: string; name: string };
+
 interface IFormInput {
   name: string;
   privacy: Permission_Type_Enum;
   co_owners: string[];
+  /** The place, none (`null`), or not read (`undefined`: Edit's read failed). */
+  place?: CellarPlace | null;
 }
+
+/**
+ * What `createCellar` / `updateCellar` get (L29). The location goes only
+ * when the person chose it: a new cellar with none sends no `placeId`, and
+ * Edit sends it only when the field changed (a removed place is `null`), so
+ * a rename never clears or overwrites a place, and a place the form could
+ * not read is never written.
+ */
+export const cellarWriteInput = (
+  { name, privacy, co_owners, place }: IFormInput,
+  { editing, placeChanged }: { editing: boolean; placeChanged: boolean },
+): {
+  name: string;
+  privacy: Permission_Type_Enum;
+  coOwnerIds: string[];
+  placeId?: string | null;
+} => {
+  const input = { name: name.trim(), privacy, coOwnerIds: co_owners };
+  if (place === undefined) return input;
+  if (!editing) return place === null ? input : { ...input, placeId: place.id };
+  if (!placeChanged) return input;
+  return { ...input, placeId: place?.id ?? null };
+};
 
 export type CellarFormProps = {
   onSubmitted: (id: string) => void;
@@ -57,6 +89,8 @@ export type CellarFormProps = {
     name?: string;
     privacy?: Permission_Type_Enum;
     co_owners?: string[];
+    /** Edit's current place; `undefined` when it could not be read. */
+    place?: CellarPlace | null;
   };
   friends: { id: string; displayName: string; avatarUrl: string }[];
   /** Cancel, beside the submit (lot-cellars-shelves-03): back where you were. */
@@ -123,12 +157,14 @@ export const CellarForm = ({
     name: "",
     privacy: "FRIENDS" as Permission_Type_Enum,
     co_owners: [],
+    place: null,
   },
 }: CellarFormProps) => {
   const {
     control,
     handleSubmit,
     setError,
+    getFieldState,
     formState: { isSubmitting, errors, isSubmitSuccessful },
   } = useForm<IFormInput>({ defaultValues: defaults });
 
@@ -143,12 +179,11 @@ export const CellarForm = ({
   const [, createCellar] = useMutation(CreateCellarMutation);
   const [, updateCellar] = useMutation(UpdateCellarMutation);
 
-  const onSubmit: SubmitHandler<IFormInput> = async ({
-    name,
-    privacy,
-    co_owners,
-  }) => {
-    const input = { name: name.trim(), privacy, coOwnerIds: co_owners };
+  const onSubmit: SubmitHandler<IFormInput> = async (values) => {
+    const input = cellarWriteInput(values, {
+      editing: !isNil(id),
+      placeChanged: getFieldState("place").isDirty,
+    });
     const result = isNil(id)
       ? unwrapResult(
           (await createCellar({ input })).data?.createCellar ?? undefined,
@@ -176,6 +211,7 @@ export const CellarForm = ({
   return (
     <form
       className="flex max-w-150 flex-col gap-5"
+      data-slot="cellar-form"
       onSubmit={(event) => {
         // Unnamed or already saving: the primary is off, so is Return.
         if (!named || busy) {
@@ -309,6 +345,24 @@ export const CellarForm = ({
               )}
             />
           </Field>
+          <Controller
+            name="place"
+            control={control}
+            render={({ field }) =>
+              field.value === undefined ? (
+                <p className="t-cap m-0 text-ink-2">
+                  Couldn’t read where this cellar is. Saving leaves it as it
+                  was.
+                </p>
+              ) : (
+                <LocationField
+                  place={field.value}
+                  onChange={field.onChange}
+                  disabled={isSubmitting}
+                />
+              )
+            }
+          />
           {errors.root !== undefined && (
             <p role="alert" className="t-body m-0 text-danger">
               {errors.root.message}
@@ -351,6 +405,188 @@ export const CellarForm = ({
     </form>
   );
 };
+
+/** How long the place search waits after the last key (as Log a drink's). */
+const PLACE_SEARCH_AFTER_MS = 400;
+
+/**
+ * Where the cellar is (L29, H5-186; Home reads it for "Near <cellar>"):
+ * optional. A search over places by name; the chosen one shows as a row
+ * with Remove. No location is a supported answer, so there is no prompt.
+ */
+function LocationField({
+  place,
+  onChange,
+  disabled,
+}: {
+  place: CellarPlace | null;
+  onChange: (place: CellarPlace | null) => void;
+  disabled: boolean;
+}) {
+  const ids = useId();
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setQuery(text.trim()),
+      PLACE_SEARCH_AFTER_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [text]);
+  const [{ data, fetching, error }] = useQuery({
+    query: DrinkLogPlacePickerQuery,
+    variables: { query, first: 5 },
+    pause: place !== null || query.length < 2,
+  });
+  const result = unwrapResult(data?.placeSearch, "PlaceSearchConnection");
+  const hits = result.ok
+    ? result.data.edges.map((edge) => ({
+        id: edge.node.place.id,
+        name: edge.node.place.displayName ?? edge.node.place.name,
+        locality: edge.node.place.locality,
+      }))
+    : [];
+  const searching = place === null && query.length >= 2;
+
+  return (
+    <div data-slot="cellar-location" className="flex flex-col gap-2">
+      <label htmlFor={`${ids}-input`} id={`${ids}-label`} className="t-head">
+        Where it is
+      </label>
+      {place !== null ? (
+        <div className="flex min-h-11 items-center gap-3 rounded-md bg-raised pr-1 pl-3">
+          <Place aria-hidden className="size-4 shrink-0 text-ink-2" />
+          <span className="t-body min-w-0 flex-1 truncate text-ink">
+            {place.name}
+          </span>
+          <IconButton
+            aria-label={`Remove ${place.name}`}
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => onChange(null)}
+          >
+            <Close aria-hidden />
+          </IconButton>
+        </div>
+      ) : (
+        <>
+          <Input
+            id={`${ids}-input`}
+            type="search"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="A place, if it has one"
+            autoComplete="off"
+            disabled={disabled}
+          />
+          {searching && fetching && (
+            <p role="status" className="t-cap m-0 text-ink-3">
+              Searching places…
+            </p>
+          )}
+          {searching &&
+            !fetching &&
+            (error !== undefined || (data !== undefined && !result.ok)) && (
+              <p className="t-cap m-0 text-ink-3">
+                Place search isn’t available right now. You can make the cellar
+                without one.
+              </p>
+            )}
+          {searching && !fetching && result.ok && hits.length === 0 && (
+            <p className="t-cap m-0 text-ink-3">No places match “{query}”.</p>
+          )}
+          {hits.length > 0 && (
+            <ul
+              aria-labelledby={`${ids}-label`}
+              className="m-0 flex list-none flex-col divide-y divide-edge overflow-hidden rounded-md bg-raised p-0"
+            >
+              {hits.map((hit) => (
+                <li key={hit.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feedback("tick");
+                      onChange({ id: hit.id, name: hit.name });
+                      setText("");
+                    }}
+                    className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-sel"
+                  >
+                    <Place aria-hidden className="size-4 shrink-0 text-ink-3" />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="t-body truncate text-ink">
+                        {hit.name}
+                      </span>
+                      {hit.locality !== null && (
+                        <span className="t-cap truncate text-ink-3">
+                          {hit.locality}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Edit cellar's read of where the cellar is (L29). Its own read beside
+ * `CellarEditQuery` (route-owned): when it fails, the form leaves the place
+ * alone rather than clearing it.
+ */
+export const CellarLocationQuery = graphql(
+  `
+  query CellarLocation($cellarId: ID!) {
+    cellar(id: $cellarId) {
+      __typename
+      ... on Cellar {
+        id
+        place {
+          __typename
+          id
+          name
+          displayName
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * Where the cellar is, for Edit: what the caller read, else its own read
+ * (`CellarEditQuery` is the route's and has no place). A failed read is
+ * `undefined`, and the form then never writes a place.
+ */
+function useCellarLocation(
+  cellarId: string,
+  known: CellarPlace | null | undefined,
+): { loading: boolean; place: CellarPlace | null | undefined } {
+  const [read] = useQuery({
+    query: CellarLocationQuery,
+    variables: { cellarId },
+    requestPolicy: "network-only",
+    pause: known !== undefined,
+  });
+  if (known !== undefined) return { loading: false, place: known };
+  if (read.fetching) return { loading: true, place: undefined };
+  const result = unwrapResult(read.data?.cellar, "Cellar");
+  if (!result.ok) return { loading: false, place: undefined };
+  const place = result.data.place;
+  return {
+    loading: false,
+    place:
+      place === null
+        ? null
+        : { id: place.id, name: place.displayName ?? place.name },
+  };
+}
 
 /**
  * Close a route-opened sheet: back where you came from, or to `fallback` on
@@ -489,6 +725,11 @@ export type CellarEditData = {
   finishedCount: number;
   /** Bottles per kind, for the count's noun (F-161). */
   itemCounts?: KindCounts | null;
+  /**
+   * Where it is (L29): the place, none (`null`), or not read (absent), in
+   * which case Edit never writes one.
+   */
+  place?: CellarPlace | null;
 };
 
 /**
@@ -512,6 +753,7 @@ export function EditCellarBody({
   onCancel: () => void;
 }) {
   const friends = useAllFriends();
+  const location = useCellarLocation(cellar.id, cellar.place);
 
   if (!canAddToCellar(cellar, viewerId)) {
     return (
@@ -520,7 +762,7 @@ export function EditCellarBody({
       </p>
     );
   }
-  if (friends.loading) return <SheetLoading />;
+  if (friends.loading || location.loading) return <SheetLoading />;
 
   const isCreator = viewerId === cellar.createdById;
   return (
@@ -539,6 +781,7 @@ export function EditCellarBody({
           name: cellar.name,
           privacy: cellar.privacy,
           co_owners: [...cellar.coOwnerIds],
+          place: location.place,
         }}
         friends={editCoOwnerOptions({
           friends: friends.rows,
