@@ -23,7 +23,12 @@ import {
   settle,
   waitForMotion,
 } from "./lib.ts";
-import { DRAG_PATTERN, HOLD_WRITES, parseAction } from "./manifest.ts";
+import {
+  DRAG_PATTERN,
+  GEO_POINT,
+  HOLD_WRITES,
+  parseAction,
+} from "./manifest.ts";
 import {
   API_MODES,
   type ApiMode,
@@ -295,8 +300,18 @@ export async function act(
       return ctx.visit(pathOf(page));
     }
     case "geolocation": {
+      const point = GEO_POINT.exec(rest.trim());
+      if (point) {
+        // The list page's Near you, Add a place's candidates: they ask the browser, not the cookie.
+        await page.context().grantPermissions(["geolocation"]);
+        await page.context().setGeolocation({
+          latitude: Number(point[1]),
+          longitude: Number(point[2]),
+        });
+        return ctx.visit(pathOf(page));
+      }
       if (rest.trim() !== "deny")
-        return failWith("names no geolocation (deny)");
+        return failWith("names no geolocation (deny, or <lat>,<lng>)");
       await stubGeolocationDeny(page);
       return ctx.visit(pathOf(page));
     }

@@ -134,6 +134,9 @@ export const SETUP_VERBS = [
   "drag",
 ] as const;
 
+/** `geolocation <lat>,<lng>`: the browser is allowed a position, and is there. */
+export const GEO_POINT = /^(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/;
+
 /** `api hold writes`: every mutation waits unanswered, so a save shows its busy state and writes nothing. */
 export const HOLD_WRITES = "hold writes";
 
@@ -258,9 +261,9 @@ export function setupProblem(action: unknown): string | null {
         ? null
         : `setup "${action}": camera takes ${CAMERA_MODES.join(", ")}`;
     case "geolocation":
-      return rest.trim() === "deny"
+      return rest.trim() === "deny" || GEO_POINT.test(rest.trim())
         ? null
-        : `setup "${action}": geolocation takes deny`;
+        : `setup "${action}": geolocation takes deny, or <lat>,<lng>`;
     case "ai": {
       const words = rest.trim().split(/\s+/);
       if (words.length === 1 && words[0] === "off") return null;

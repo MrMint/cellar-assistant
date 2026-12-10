@@ -25,7 +25,7 @@ const PROBE = `<!doctype html><html><body><p id="cam">cam ?</p><p id="geo">geo ?
 const put = (id, t) => { document.getElementById(id).textContent = t; };
 put('now', new Date(Date.now()).toISOString() + ' ' + document.cookie);
 navigator.mediaDevices.getUserMedia({ video: true }).then((s) => put('cam', 'cam stream ' + s.getVideoTracks().length), (e) => put('cam', 'cam ' + e.name));
-if (location.search.includes('geo')) navigator.geolocation.getCurrentPosition(() => put('geo', 'geo here'), (e) => put('geo', 'geo ' + e.code));
+if (location.search.includes('geo')) navigator.geolocation.getCurrentPosition((p) => put('geo', location.search.includes('geo') && p.coords.latitude !== 0 ? 'geo at ' + p.coords.latitude + ',' + p.coords.longitude : 'geo here'), (e) => put('geo', 'geo ' + e.code));
 fetch('/api/graphql', { method: 'POST', body: JSON.stringify({ query: 'query AiCapabilities { me { aiCapabilities { recipePhoto menuScan } } }' }) })
   .then((r) => r.json()).then((j) => put('ai', 'ai ' + j.data.me.aiCapabilities.recipePhoto + ' ' + j.data.me.aiCapabilities.menuScan));
 </script></body></html>`;
@@ -467,6 +467,20 @@ describe("hover, pick and drag (phase 5C manifest)", () => {
       visit: async () => {},
     });
     assert.equal(await at.page.locator("#zone").textContent(), "zone 2");
+    await context.close();
+  });
+
+  it("geolocation <lat>,<lng> grants the permission and puts the browser there, over a reload", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["geolocation 43.0747,-89.387", "until ~geo at"]),
+      { base, route: "/probe?geo" },
+    );
+    assert.equal(
+      await at.page.locator("#geo").textContent(),
+      "geo at 43.0747,-89.387",
+    );
     await context.close();
   });
 

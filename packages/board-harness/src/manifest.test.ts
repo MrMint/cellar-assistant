@@ -246,6 +246,8 @@ describe("parseManifest", () => {
     assert.equal(setupProblem("pick /^Lakeside/"), null);
     assert.equal(setupProblem("drag 3"), null);
     assert.equal(setupProblem("api hold writes"), null);
+    assert.equal(setupProblem("geolocation 43.0747,-89.387"), null);
+    assert.match(setupProblem("geolocation here") ?? "", /geolocation takes/);
     assert.match(setupProblem("api hold reads") ?? "", /api takes/);
     assert.equal(setupProblem("drag 2 onto ~Drop label photos"), null);
     assert.match(setupProblem("hover") ?? "", /hover names nothing/);
