@@ -91,7 +91,7 @@ export default async function ActivityPage({
 
   if (dayView !== null) {
     return (
-      <Page>
+      <Page className="md:mx-0">
         <ActivityDesktopHeader />
         <div className="contents md:hidden">
           <ActivityBar parent="/activity" backLabel="Back to Activity" />
@@ -107,7 +107,7 @@ export default async function ActivityPage({
   }
 
   return (
-    <Page>
+    <Page className="md:mx-0">
       {/* Shell-Home "Feed" (F-137): Back on its own row, the large title
           under it; scrolled, the Back row pins as "‹ Activity" (F-184).
           From `md` the desktop header says it (Home-desktop `activity`). */}
