@@ -1,6 +1,12 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQuery } from "urql";
 import {
   Cellar,
@@ -8,18 +14,19 @@ import {
   Home,
   ICON_STROKE,
   Place,
-  Search,
 } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
+import { foundLine, noMatchLine } from "@/components/capture/place/place-words";
+import { CapturePlaceSearchQuery } from "@/components/capture/queries";
 import { nearPlacesFromNodes, nearRowWords } from "@/components/home/near";
 import { HomeNearbyPlacesQuery } from "@/components/home/queries";
+import { SearchField } from "@/components/shell/SearchField";
 import {
   Popover,
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
 import {
   cellarCountLine,
   cellarsAtoZ,
@@ -39,6 +46,17 @@ export const whereCellarLine = (cellar: WhereCellar): string =>
 
 const ROW =
   "flex min-h-13 w-full min-w-0 items-center gap-3 px-2 py-1.5 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised";
+
+/**
+ * The block's own trigger (You're at <cellar> ⌄) is a control, so it keeps
+ * an outline at 3:1 like every other (F-61, W-a-9): the anchor dresses its
+ * direct button child, which is that trigger and nothing else.
+ */
+const TRIGGER_OUTLINE =
+  "[&>button]:border [&>button]:border-edge-2 [&>button]:mx-0 [&>button]:px-3";
+
+/** Where focus goes back to on close: the block's trigger ("Not here?" at a place). */
+const TRIGGER = "button[aria-haspopup=dialog]";
 
 /** The radio: an ink-3 ring, or the teal disc with a check (as the sheet). */
 function Radio({ on }: { on: boolean }) {
@@ -84,14 +102,29 @@ const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {
   event.preventDefault();
 };
 
+/** From the field at the foot, ↑ goes to the last option and ↓ to the first. */
+const intoList = (event: KeyboardEvent<HTMLDivElement>) => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const options = Array.from(
+    event.currentTarget
+      .closest("[data-slot=where-popover]")
+      ?.querySelectorAll<HTMLElement>("[role=option]") ?? [],
+  );
+  const target = event.key === "ArrowDown" ? options[0] : options.at(-1);
+  if (target === undefined) return;
+  target.focus();
+  event.preventDefault();
+};
+
 /**
  * Home-desktop `home-where` (DSA-14): from `md` "You're at" opens a 340
  * popover under the block, not the phone's sheet. "Where are you?", then
  * one listbox: your cellars A to Z, then the places nearest you with their
  * kind, distance and standing ("Cocktail bar · 35 m · Outstanding"), from
- * the location the map already holds (this never asks for it); Search
- * places at the foot. Picking a row closes it; Esc closes it and focus goes
- * back to the block.
+ * the location the map already holds (this never asks for it); the Search
+ * places field at the foot, whose results take the listbox's place in the
+ * popover (FR-6). Picking a row closes it; Esc closes it; either way focus
+ * goes back to the block's trigger (F-60).
  */
 export function WherePopover({
   open,
@@ -113,6 +146,14 @@ export function WherePopover({
   onPickCellar: (cellar: WhereCellar) => void;
   onPickPlace: (place: WherePlace) => void;
 }) {
+  const anchorRef = useRef<HTMLDivElement>(null);
+  // An outside click keeps its own focus; Escape and a pick come home.
+  const closedOutside = useRef(false);
+  const [query, setQuery] = useState("");
+  // The field unmounts with the popover, so its words go with it.
+  if (!open && query !== "") setQuery("");
+  const searching = query.length >= 2;
+
   // The same read as Near, so a Home with Near drawn already holds it.
   const [{ data }] = useQuery({
     query: HomeNearbyPlacesQuery,
@@ -133,6 +174,19 @@ export function WherePopover({
       : nearPlacesFromNodes(
           data.me.nearbyPlaces.edges.map((edge) => edge.node),
         ).slice(0, WHERE_POPOVER_PLACES);
+  // FR-6: the place picker's search by name, answered in the popover.
+  const [search] = useQuery({
+    query: CapturePlaceSearchQuery,
+    variables: { query, first: WHERE_POPOVER_PLACES },
+    pause: !open || !searching,
+  });
+  const found = useMemo(() => {
+    const result = unwrapResult(
+      search.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    return result.ok ? result.data.edges.map(({ node }) => node) : [];
+  }, [search.data]);
   const pick = (run: () => void) => {
     feedback("tick");
     run();
@@ -140,7 +194,9 @@ export function WherePopover({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverAnchor asChild>{anchor}</PopoverAnchor>
+      <PopoverAnchor asChild ref={anchorRef} className={TRIGGER_OUTLINE}>
+        {anchor}
+      </PopoverAnchor>
       <PopoverContent
         align="start"
         sideOffset={6}
@@ -148,6 +204,21 @@ export function WherePopover({
         role="dialog"
         data-slot="where-popover"
         className="flex w-[340px] flex-col gap-2 rounded-md border-edge bg-card p-3"
+        onOpenAutoFocus={() => {
+          closedOutside.current = false;
+        }}
+        onInteractOutside={() => {
+          closedOutside.current = true;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (closedOutside.current) return;
+          event.preventDefault();
+          // After the pick has redrawn the block: its trigger may be new.
+          const block = anchorRef.current;
+          requestAnimationFrame(() => {
+            block?.querySelector<HTMLElement>(TRIGGER)?.focus();
+          });
+        }}
       >
         <p id="where-popover-title" className="t-cap m-0 px-1 text-ink-2">
           Where are you?
@@ -159,69 +230,101 @@ export function WherePopover({
           onKeyDown={moveFocus}
           className="flex flex-col divide-y divide-rule"
         >
-          {cellarsAtoZ(cellars).map((cellar) => {
-            const on = cellar.id === selected;
-            return (
-              <button
-                key={cellar.id}
-                type="button"
-                role="option"
-                aria-selected={on}
-                className={ROW}
-                onClick={() => pick(() => onPickCellar(cellar))}
-              >
-                <Well icon={cellar.home ? Home : Cellar} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="t-body truncate text-ink">
-                    {cellar.name}
+          {searching
+            ? found.map((place) => (
+                <button
+                  key={place.id}
+                  type="button"
+                  role="option"
+                  aria-selected={place.id === selected}
+                  className={ROW}
+                  onClick={() =>
+                    pick(() => onPickPlace({ id: place.id, name: place.name }))
+                  }
+                >
+                  <Well icon={Place} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-body truncate text-ink">
+                      {place.name}
+                    </span>
+                    <span className="t-cap truncate text-ink-2">
+                      {foundLine(place.primaryCategory, place.locality)}
+                    </span>
                   </span>
-                  <span className="t-cap tabular truncate text-ink-2">
-                    {whereCellarLine(cellar)}
+                  <Radio on={place.id === selected} />
+                </button>
+              ))
+            : null}
+          {!searching &&
+            cellarsAtoZ(cellars).map((cellar) => {
+              const on = cellar.id === selected;
+              return (
+                <button
+                  key={cellar.id}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  className={ROW}
+                  onClick={() => pick(() => onPickCellar(cellar))}
+                >
+                  <Well icon={cellar.home ? Home : Cellar} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-body truncate text-ink">
+                      {cellar.name}
+                    </span>
+                    <span className="t-cap tabular truncate text-ink-2">
+                      {whereCellarLine(cellar)}
+                    </span>
                   </span>
-                </span>
-                <Radio on={on} />
-              </button>
-            );
-          })}
-          {places.map((place) => {
-            const on = place.id === selected;
-            return (
-              <button
-                key={place.id}
-                type="button"
-                role="option"
-                aria-selected={on}
-                className={ROW}
-                onClick={() =>
-                  pick(() => onPickPlace({ id: place.id, name: place.name }))
-                }
-              >
-                <Well icon={Place} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="t-body truncate text-ink">{place.name}</span>
-                  <span className="t-cap tabular truncate text-ink-2">
-                    {nearRowWords(place).meta}
+                  <Radio on={on} />
+                </button>
+              );
+            })}
+          {!searching &&
+            places.map((place) => {
+              const on = place.id === selected;
+              return (
+                <button
+                  key={place.id}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  className={ROW}
+                  onClick={() =>
+                    pick(() => onPickPlace({ id: place.id, name: place.name }))
+                  }
+                >
+                  <Well icon={Place} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-body truncate text-ink">
+                      {place.name}
+                    </span>
+                    <span className="t-cap tabular truncate text-ink-2">
+                      {nearRowWords(place).meta}
+                    </span>
                   </span>
-                </span>
-                <Radio on={on} />
-              </button>
-            );
-          })}
+                  <Radio on={on} />
+                </button>
+              );
+            })}
         </div>
-        <Link
-          href="/search?in=places"
-          underline="none"
-          className={cn(
-            "t-body flex h-11 items-center gap-3 rounded-md border border-edge-2 px-3 text-ink-3 outline-none focus-visible:outline-2 focus-visible:outline-act-ink [@media(hover:hover)]:hover:bg-raised",
-          )}
-        >
-          <Search
-            aria-hidden
-            strokeWidth={ICON_STROKE}
-            className="size-5 shrink-0 text-glyph"
+        {searching && !search.fetching && found.length === 0 && (
+          <p role="status" className="t-body m-0 px-1 py-2 text-ink-2">
+            {noMatchLine(query)}
+          </p>
+        )}
+        {searching && found.length > 0 && (
+          <p className="t-cap m-0 px-1 text-ink-3">Place details from Google</p>
+        )}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: ↑/↓ from the field into the listbox */}
+        <div onKeyDown={intoList}>
+          <SearchField
+            onDebounced={(value) => setQuery(value.trim())}
+            debounceTimeout={300}
+            placeholder="Search places"
+            searching={searching && search.fetching}
           />
-          Search places
-        </Link>
+        </div>
       </PopoverContent>
     </Popover>
   );

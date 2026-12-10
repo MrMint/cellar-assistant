@@ -8,7 +8,8 @@
  * chip), the day and where ("Today · Hollow Oak Brewing"). Several check-ins
  * by one person on one day are one row at the newest of them ("You checked
  * in 2"), naming the items; ratings, adds and rankings are never grouped
- * (lead rulings, 2026-12-06). Grouping runs over everything loaded, so a day
+ * (lead rulings, 2026-12-06), except that copies of one item added to one
+ * cellar that day are one row, "You added 2" (F-65). Grouping runs over everything loaded, so a day
  * a page boundary cut in two joins up when the next page lands.
  *
  * Pure — `feed.test.ts`.
@@ -18,7 +19,7 @@ import { type Band, bandName } from "@/components/app/parts/Rank";
 import { dateFactOptions } from "@/components/common/Timestamp";
 import type { ActivityEntry, ActivitySave } from "@/components/search/adapter";
 import { activityEntryFromNode } from "@/components/search/adapter";
-import type { ResultOf, VariablesOf } from "@/lib/api/graphql";
+import type { ResultOf } from "@/lib/api/graphql";
 import type { HomeFriendsFeedQuery } from "./queries";
 
 /** L44: what a Made-it log whose recipe was deleted names. */
@@ -27,8 +28,6 @@ export { DELETED_RECIPE_NAME } from "@/components/search/adapter";
 export type FeedNode = NonNullable<
   ResultOf<typeof HomeFriendsFeedQuery>["me"]
 >["friendsFeed"]["edges"][number]["node"];
-
-import type { FeedAuthors, FeedKind } from "./activity-chips";
 
 export {
   ACTIVITY_CHIPS,
@@ -285,7 +284,9 @@ const rowOf = (
   const { entry } = first;
   const own = first.own === true;
   const who = own ? "You" : entry.userName || "A friend";
-  const many = group.length > 1;
+  // F-65: copies of one item added together are one thing, not a day.
+  const copies = entry.kind === "added" && group.length > 1;
+  const many = group.length > 1 && !copies;
   return {
     id: entry.id,
     kind: entry.kind,
@@ -293,9 +294,9 @@ const rowOf = (
     userId: entry.userId,
     own,
     timestamp: entry.timestamp,
-    entries: group.map((e) => e.entry),
+    entries: copies ? [entry] : group.map((e) => e.entry),
     who,
-    eyebrow: `${who} ${verbWord(first)}${many ? ` ${group.length}` : ""}`,
+    eyebrow: `${who} ${verbWord(first)}${group.length > 1 ? ` ${group.length}` : ""}`,
     title: distinctNames(group).join(", "),
     verdict: many ? null : verdictOf(first),
     where: whereOf(group),
@@ -321,11 +322,19 @@ export const groupRows = (
   const groups: FeedEntry[][] = [];
   const days = new Map<string, FeedEntry[]>();
   for (const entry of entries) {
-    if (entry.entry.kind !== "drank") {
+    const { kind } = entry.entry;
+    if (kind !== "drank" && kind !== "added") {
       groups.push([entry]);
       continue;
     }
-    const key = `${entry.entry.userId}|${dayOf(entry.entry.timestamp)}`;
+    const day = `${entry.entry.userId}|${dayOf(entry.entry.timestamp)}`;
+    // F-65 (W-a-14): an add of quantity 2 is two events, one per bottle;
+    // they fold when they are the same item into the same cellar that day.
+    // Different items stay rows of their own (lead rulings, 2026-12-06).
+    const key =
+      kind === "drank"
+        ? day
+        : `${day}|added|${entry.entry.itemHref}|${entry.target?.id ?? ""}`;
     const group = days.get(key);
     if (group === undefined) {
       const fresh = [entry];

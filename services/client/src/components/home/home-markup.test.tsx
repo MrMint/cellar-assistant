@@ -250,6 +250,21 @@ describe("ContinueSection", () => {
     assert.match(html, /href="\/cellars\/c1\/wines\/old"/);
   });
 
+  test("a rated tile under the board's 171 keeps its heart: the score gives way, the stars stay (F-62, W-a-10)", () => {
+    const html = render(
+      <ContinueSection
+        bottles={[{ ...bottle("rated", "RED", 0), rating: 4.5 }]}
+        serverNow={NOW}
+      />,
+    );
+    // The tile is the container the foot measures against.
+    assert.match(html, /data-slot="cellar-tile" class="[^"]*@container/);
+    const foot = /data-slot="cellar-tile-foot"[^>]*>(.*?)<\/div>/s.exec(html);
+    assert.ok(foot, "a foot");
+    assert.match(foot[1] ?? "", /@max-\[10\.5rem\]:hidden[^>]*>4\.5</);
+    assert.match(foot[1] ?? "", /aria-label="[^"]*[Ff]avorites"/);
+  });
+
   test("from lg: three tiles a page, paged with ‹ ›; ‹ disabled on the first (Home-desktop home)", () => {
     const html = render(
       <ContinueSection
@@ -814,6 +829,35 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
       /data-slot="home-slot-activity" class="[^"]*\border-7\b/,
     );
     assert.match(html, /data-slot="home-main" class="contents lg:flex/);
+  });
+
+  test("at a bar the right column draws no Open, only You're at and Near <bar> (F-57, FR-5, home-bar)", () => {
+    const html = render(
+      <HomeColumns
+        left={<HomeSlot at="chips">chips</HomeSlot>}
+        right={
+          <>
+            <HomeSlot at="nearAtPlace">
+              <section data-near-slot="at-place">near</section>
+            </HomeSlot>
+            <HomeSlot at="open">open</HomeSlot>
+          </>
+        }
+      />,
+    );
+    // From lg the right column hides the Open slot while the at-place Near
+    // is drawn; a phone keeps Open under Near (F-182).
+    const side = (/data-slot="home-side" class="([^"]*)"/.exec(html)?.[1] ?? "")
+      .replaceAll("&amp;", "&")
+      .replaceAll("&gt;", ">");
+    assert.ok(
+      side
+        .split(" ")
+        .includes(
+          "lg:[&:has([data-near-slot=at-place])>[data-slot=home-slot-open]]:hidden",
+        ),
+      side,
+    );
   });
 
   test("the header is the shell's from md: the phone header and its pill are md:hidden (WALK-34, L4)", () => {

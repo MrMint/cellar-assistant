@@ -198,6 +198,36 @@ describe("/activity from md: list and preview (DSA-13)", () => {
     assert.equal(selected().length, 0);
   });
 
+  test("a day's pane takes the slim head: no 320 photo, the day in the head (F-63, H5C-homeb-1)", async () => {
+    await mount(activity());
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null, "the pane opened");
+    const head = open.querySelector('[data-slot="pane-head"]');
+    assert.ok(head !== null, "the slim head");
+    assert.match(head.textContent ?? "", /Today · You/);
+    assert.equal(open.querySelector(".h-80"), null, "no photo head");
+  });
+
+  test("a single row's pane offers Want to try and a link to its page (F-64, W-a-13)", async () => {
+    await mount(activity());
+    await press("j");
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null, "the pane opened");
+    const body = open.querySelector('[data-slot="activity-pane-actions"]');
+    assert.ok(body !== null, "the pane's actions");
+    const save = Array.from(body.querySelectorAll("button")).find((b) =>
+      /Want to try/.test(b.textContent ?? ""),
+    );
+    assert.ok(save, "Want to try, in words");
+    const link = body.querySelector<HTMLAnchorElement>("a[href]");
+    assert.equal(link?.getAttribute("href"), "/beers/i-Charlie");
+    assert.match(link?.textContent ?? "", /Open page/);
+  });
+
   test("O goes to the selected row's page", async () => {
     await mount(activity());
     await press("j");

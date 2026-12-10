@@ -299,6 +299,29 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     assert.equal(out.length, 6);
   });
 
+  test("one add of quantity 2 is one row: the same item into the same cellar that day (F-65, W-a-14)", () => {
+    const [pair, other, elsewhere, ana, yesterday, ...rest] = rows([
+      added(SAM, 1, "Barolo"),
+      added(SAM, 2, "Barolo"),
+      added(SAM, 3, "Pliny"),
+      added(SAM, 4, "Barolo", { id: "c2", name: "Cabin" }),
+      added(ANA, 5, "Barolo"),
+      added(SAM, DAY, "Barolo"),
+    ]);
+    assert.equal(rest.length, 0);
+    assert.equal(pair?.eyebrow, "Sam Lee added 2");
+    assert.equal(pair?.title, "Barolo");
+    assert.equal(pair?.where, "Weekend Wines");
+    assert.equal(pair?.href, "/beers/w-Barolo", "the item, not a day view");
+    assert.equal(pair?.entries.length, 1, "one thing: no day pane");
+    assert.equal(pair?.sources.length, 2);
+    assert.notEqual(pair?.save, null, "a friend's add keeps the bookmark");
+    assert.deepEqual(
+      [other?.title, elsewhere?.where, ana?.eyebrow, yesterday?.eyebrow],
+      ["Pliny", "Cabin", "Ana added", "Sam Lee added"],
+    );
+  });
+
   test("a day a page boundary cut in two joins up when the next page lands", () => {
     const first = [drank(SAM, 1, "A"), reviewed(ANA, 2, "B", 4)];
     const second = [drank(SAM, 3, "C")];

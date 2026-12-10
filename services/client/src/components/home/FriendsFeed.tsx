@@ -799,15 +799,20 @@ function ActivityPane({
         : single.kind === "reviewed"
           ? single.reviewText
           : null;
+  const save = !day && single !== undefined ? row.save : null;
   return (
     <DesktopPane
       open={open}
       onClose={onClose}
-      title={head?.title ?? row.title}
+      // A day's pane takes the slim head (FR-8, F-63): "Today · You" in
+      // the head, no photo; one thing keeps its photo.
+      title={head?.eyebrow ?? row.title}
       photo={
-        <span className="absolute inset-0 flex items-center justify-center [&>svg]:size-16">
-          <Thumb row={row} />
-        </span>
+        day ? undefined : (
+          <span className="absolute inset-0 flex items-center justify-center [&>svg]:size-16">
+            <Thumb row={row} />
+          </span>
+        )
       }
       onPrevious={onPrevious}
       onNext={onNext}
@@ -817,7 +822,6 @@ function ActivityPane({
       {day ? (
         <>
           <div className="flex flex-col gap-1">
-            <p className="t-cap m-0 text-ink-2">{head?.eyebrow}</p>
             <h2 className="t-screen m-0 text-ink">{head?.title}</h2>
             {head !== null && head.places !== "" && (
               <p className="t-cap m-0 text-ink-2">{head.places}</p>
@@ -843,6 +847,31 @@ function ActivityPane({
           </p>
           {note !== null && note !== "" && (
             <p className="t-quote m-0 text-ink">“{note}”</p>
+          )}
+          {/* W-a-13 (F-64): more than the row — Want to try, in words, and
+              the page as a link, not only the head's expand. */}
+          {(save !== null || row.href !== "") && (
+            <div
+              data-slot="activity-pane-actions"
+              className="mt-3 flex flex-wrap gap-2"
+            >
+              {save !== null && single !== undefined && (
+                <WantToTryButton
+                  variant="button"
+                  target={save.target}
+                  saved={save.saved}
+                  name={single.itemName}
+                />
+              )}
+              {row.href !== "" && (
+                <Button asChild variant="outline">
+                  <Link href={row.href} underline="none">
+                    Open page
+                    <ChevronRight aria-hidden strokeWidth={ICON_STROKE} />
+                  </Link>
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}

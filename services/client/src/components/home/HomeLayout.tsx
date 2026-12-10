@@ -84,9 +84,11 @@ export function HomeColumns({
       >
         {left}
       </div>
+      {/* Home-desktop `home-bar` (F-57, FR-5): at a bar the right column is
+          You're at and Near <bar>, no Open. A phone keeps Open (F-182). */}
       <div
         data-slot="home-side"
-        className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8"
+        className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8 lg:[&:has([data-near-slot=at-place])>[data-slot=home-slot-open]]:hidden"
       >
         {right}
       </div>
