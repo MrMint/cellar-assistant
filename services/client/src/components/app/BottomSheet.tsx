@@ -53,6 +53,57 @@ export function vaulSnapPoint(snap: SheetSnap): number {
   return Math.round(fraction * 1000) / 1000;
 }
 
+const CONTROL =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Where typing goes: a phone opens its keyboard when one takes focus. */
+const TEXT_ENTRY =
+  'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
+
+/** The slots `openingFocus` looks in, in order: the desktop dialog's. */
+export const DIALOG_FOCUS_SLOTS = ["dialog-body", "dialog-footer"] as const;
+/** The sheet's: its scrolling body, then its footer (never its head). */
+export const SHEET_FOCUS_SLOTS = ["sheet-body", "drawer-footer"] as const;
+
+/**
+ * Where focus lands when a modal opens (F-39): a control marked
+ * `data-opening-focus` (Type it's first Name cell, F-253), else the first
+ * control in the body, then in the footer, else the modal itself. Never the
+ * title (Add's title is its cellar picker) and never Close. A control a chip
+ * group took out of the tab order (`tabindex="-1"`) is skipped: focus lands
+ * where Tab would (F-233).
+ *
+ * `keyboardless` (the phone sheet, F-254): a text field is never focused on
+ * open, since that raises the phone's keyboard over a sheet that may have
+ * opened from a gesture. When the first control is one, the sheet itself
+ * takes focus, so the next Tab reaches the field.
+ */
+export function openingFocus(
+  dialog: HTMLElement,
+  {
+    slots = DIALOG_FOCUS_SLOTS,
+    keyboardless = false,
+  }: { slots?: readonly string[]; keyboardless?: boolean } = {},
+): HTMLElement {
+  const usable = (control: HTMLElement | null): control is HTMLElement =>
+    control?.matches(CONTROL) === true &&
+    control.getAttribute("tabindex") !== "-1" &&
+    !(keyboardless && control.matches(TEXT_ENTRY));
+  const marked = dialog.querySelector<HTMLElement>("[data-opening-focus]");
+  if (usable(marked)) return marked;
+  for (const slot of slots) {
+    const controls = dialog
+      .querySelector(`[data-slot="${slot}"]`)
+      ?.querySelectorAll<HTMLElement>(CONTROL);
+    const first = Array.from(controls ?? []).find(
+      (control) => control.getAttribute("tabindex") !== "-1",
+    );
+    if (first === undefined) continue;
+    return usable(first) ? first : dialog;
+  }
+  return dialog;
+}
+
 /*
  * The open-sheet signal (ux-c M5, plan L39). While at least one sheet is
  * open, `<html>` carries `data-sheet-open` and `--sheet-inset`: the px from
@@ -439,6 +490,21 @@ export function BottomSheet({
         {...(description === undefined
           ? { "aria-describedby": undefined }
           : {})}
+        // F-254: vaul opens with `autoFocus` off, so focus stayed behind
+        // the sheet and the focus trap never engaged (Shift+Tab reached Skip
+        // to content). Take the desktop dialog's opening focus (F-233),
+        // keyboardless: never a text field, which would raise the keyboard.
+        // A child that focused itself on mount keeps it (Radix skips this
+        // then).
+        onOpenAutoFocus={(event) => {
+          const node = contentRef.current;
+          if (node === null) return;
+          event.preventDefault();
+          openingFocus(node, {
+            slots: SHEET_FOCUS_SLOTS,
+            keyboardless: true,
+          }).focus({ preventScroll: true });
+        }}
         onCloseAutoFocus={returnFocus}
         onInteractOutside={keepOpenForToasts}
         className={cn(
@@ -499,7 +565,12 @@ export function BottomSheet({
               </DrawerDescription>
             )}
           </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4">{children}</div>
+          <div
+            data-slot="sheet-body"
+            className="min-h-0 flex-1 overflow-y-auto px-4"
+          >
+            {children}
+          </div>
           {footer !== undefined && (
             <DrawerFooter className="px-4 pt-3 pb-0">{footer}</DrawerFooter>
           )}

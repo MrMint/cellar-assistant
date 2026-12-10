@@ -175,6 +175,12 @@ describe("TypeTable", () => {
       ),
     );
 
+  test("F-253: Type it opens with focus on the first Name cell", async () => {
+    await render();
+    await settle(20);
+    assert.equal(document.activeElement, nameCell(1));
+  });
+
   test("F-23: Return right after retyping does not write the old name's match", async () => {
     answer = (row) =>
       row.name === "Alpha"
