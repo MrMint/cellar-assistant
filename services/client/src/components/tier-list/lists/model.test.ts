@@ -85,8 +85,8 @@ describe("shortDate", () => {
 describe("fromRatingsLine", () => {
   test("past the cap names the best of the whole count", () => {
     assert.equal(fromRatingsLine("beer", 165), "Best 100 of 165 beers");
-    assert.equal(fromRatingsLine("wine", 12), "12 wines");
-    assert.equal(fromRatingsLine("place", 1), "1 place");
+    assert.equal(fromRatingsLine("wine", 12), "Your 12 wines");
+    assert.equal(fromRatingsLine("place", 1), "Your 1 place");
   });
 });
 
