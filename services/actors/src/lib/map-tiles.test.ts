@@ -309,6 +309,46 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
+    it("DSB-3: at a regional camera, In view counts every place the pins stand for", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        // Two dense groups (the "28" and "37" the old count missed) and a
+        // spread, half of them at a low confidence the old browse dropped.
+        const groups = [
+          { n: 28, fx: 0.3, fy: 0.3 },
+          { n: 37, fx: 0.7, fy: 0.6 },
+          { n: 9, fx: 0.5, fy: 0.5 },
+        ];
+        let seeded = 0;
+        for (const { n, fx, fy } of groups) {
+          for (let i = 0; i < n; i += 1) {
+            const spread = n === 9 ? 0.08 : 0.004;
+            await seedPlace(db, {
+              name: `Regional ${seeded}`,
+              ...at(
+                BOX,
+                fx + ((i % 5) - 2) * spread,
+                fy + (Math.floor(i / 5) - 2) * spread,
+              ),
+              confidence: seeded % 2 === 0 ? 0.1 : 0.9,
+            });
+            seeded += 1;
+          }
+        }
+        // A regional zoom: the tile four levels up that holds BOX.
+        const tile = await tileOf(db, viewer, {
+          z: Z - 4,
+          x: TX >> 4,
+          y: TY >> 4,
+        });
+        const view = await inViewOf(db, viewer, BOX, {}, 10);
+        expect(tile.drawn).toBe(seeded);
+        expect(view.total).toBe(seeded);
+        expect(view.entries).toHaveLength(10);
+        expect(view.hasNextPage).toBe(true);
+      });
+    });
+
     it("the four child tiles add up to their parent", async () => {
       await withTestDb(async (db) => {
         const { viewer, ids } = await seedTile(db);
