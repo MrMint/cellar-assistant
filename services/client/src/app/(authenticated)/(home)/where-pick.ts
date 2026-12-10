@@ -2,7 +2,6 @@ import type {
   WhereCellar as KeptCellar,
   WherePick,
 } from "@/components/capture/where";
-import { formatDistanceIn, type Units } from "@/components/user/distance";
 
 /**
  * Home's where-block (HOM-3) as data: what "You're at" says, from MC-where
@@ -127,14 +126,6 @@ export const placeFactsLine = (facts: {
   ]
     .filter((part): part is string => part !== null && part !== "")
     .join(" · ");
-
-/** A place's distance in the sheet: "35 m", "1.2 km", or "0.4 mi" (F-158). */
-export const distanceLine = (metres: number, units: Units = "km"): string => {
-  if (units === "mi") return formatDistanceIn(Math.max(0, metres), units);
-  return metres < 1000
-    ? `${Math.max(0, Math.round(metres))} m`
-    : `${(metres / 1000).toFixed(1)} km`;
-};
 
 /** Add's href for "Rate a drink here" and "Scan menu" at a place. */
 export const placeAddHref = (placeId: string, mode: "bottle" | "menu") =>
