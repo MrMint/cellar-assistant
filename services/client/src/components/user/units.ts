@@ -2,12 +2,17 @@
 
 import { useSyncExternalStore } from "react";
 
+import type { Units } from "./distance";
+
 /**
- * Units (FR-1, Settings): how this device writes a distance. Kilometers
- * until chosen (RA-3: the boards draw m/km); Miles for a person who reads
- * them. Kept on the device, like Sounds and Haptics.
+ * Units (FR-1, Settings): the device's choice of how a distance is written,
+ * kept on the device like Sounds and Haptics. The type and the formatter
+ * live in `./distance` (no "use client"), so server-importable formatters
+ * can call them; they are re-exported here for the client's callers.
  */
-export type Units = "km" | "mi";
+import { formatDistanceIn } from "./distance";
+
+export { formatDistanceIn, type Units } from "./distance";
 
 export const UNITS_KEY = "ca-units";
 
@@ -46,28 +51,24 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+/**
+ * A distance in this device's units, as text, for a row a server component
+ * builds (search's places, F-158): "Here" inside `hereWithin` metres.
+ */
+export function DistanceText({
+  metres,
+  hereWithin,
+}: {
+  metres: number;
+  hereWithin?: number;
+}): string {
+  const [units] = useUnits();
+  if (hereWithin !== undefined && metres < hereWithin) return "Here";
+  return formatDistanceIn(metres, units);
+}
+
 /** This device's units; the server draws kilometers. */
 export const useUnits = (): [Units, (units: Units) => void] => [
   useSyncExternalStore(subscribe, readUnits, () => "km" as const),
   writeUnits,
 ];
-
-const NNBSP = " ";
-const METRES_PER_MILE = 1609.344;
-
-/**
- * A distance in the chosen units: "350 m" / "1.2 km" / "12 km", or
- * "0.2 mi" / "3.4 mi" / "12 mi". One place for every screen's distance,
- * so a choice here reaches them all.
- */
-export const formatDistanceIn = (metres: number, units: Units): string => {
-  if (units === "mi") {
-    const miles = metres / METRES_PER_MILE;
-    return miles < 10
-      ? `${miles.toFixed(1)}${NNBSP}mi`
-      : `${Math.round(miles)}${NNBSP}mi`;
-  }
-  if (metres < 1000) return `${Math.round(metres)}${NNBSP}m`;
-  const km = metres / 1000;
-  return km < 10 ? `${km.toFixed(1)}${NNBSP}km` : `${Math.round(km)}${NNBSP}km`;
-};

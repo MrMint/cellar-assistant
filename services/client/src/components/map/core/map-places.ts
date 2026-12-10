@@ -1,4 +1,5 @@
 import { type Band, bandName } from "@/components/app/parts/Rank";
+import { formatDistanceIn, type Units } from "@/components/user/distance";
 import type {
   MapBounds,
   MapDataItem,
@@ -175,8 +176,9 @@ const NNBSP = " ";
  * "Here" within 25 m (CROSS-LOT "Distance under 25 m"), metres to the
  * nearest 10 under a kilometre, then km to one place under 10 km.
  */
-export function distanceWords(meters: number): string {
+export function distanceWords(meters: number, units: Units = "km"): string {
   if (meters < 25) return "Here";
+  if (units === "mi") return formatDistanceIn(meters, units);
   if (meters < 1000) return `${Math.round(meters / 10) * 10}${NNBSP}m`;
   const km = meters / 1000;
   return km < 10 ? `${km.toFixed(1)}${NNBSP}km` : `${Math.round(km)}${NNBSP}km`;
@@ -193,10 +195,11 @@ export function categoryWords(category: string | undefined): string {
 export function placeWhere(
   place: PlaceResult,
   origin: UserLocation | null | undefined,
+  units: Units = "km",
 ): string {
   const kind = categoryWords(place.primary_category);
   const meters = distanceTo(place, origin);
-  return meters === null ? kind : `${kind} · ${distanceWords(meters)}`;
+  return meters === null ? kind : `${kind} · ${distanceWords(meters, units)}`;
 }
 
 const inside = (place: PlaceResult, bounds: MapBounds): boolean => {
@@ -331,9 +334,10 @@ export function placeMeta(
   place: PlaceResult,
   origin: UserLocation | null | undefined,
   rank?: RowRank | null,
+  units: Units = "km",
 ): string {
   const band = rank?.band ? bandName(rank.band) : null;
-  return [band, placeWhere(place, origin)]
+  return [band, placeWhere(place, origin, units)]
     .filter((part): part is string => part !== null)
     .join(" · ");
 }
@@ -346,6 +350,7 @@ export function placeRowLabel(
   place: PlaceResult,
   origin: UserLocation | null | undefined,
   rank?: RowRank | null,
+  units: Units = "km",
 ): string {
   const meters = distanceTo(place, origin);
   return [
@@ -353,7 +358,7 @@ export function placeRowLabel(
     rank?.band ? bandName(rank.band) : null,
     rank ? `#${rank.rank}` : null,
     categoryWords(place.primary_category),
-    meters === null ? null : distanceWords(meters),
+    meters === null ? null : distanceWords(meters, units),
   ]
     .filter((part): part is string => part !== null)
     .join(", ");

@@ -23,6 +23,7 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { MapOptions } from "../core/MapOptions";
@@ -97,6 +98,7 @@ export function MapPanel({
   onAddPlace,
   selectedId = null,
 }: MapPanelProps) {
+  const [units] = useUnits();
   const desk = useMapDesk();
   const navigate = useNavigate();
   const listMap = list.bar !== null;
@@ -218,7 +220,7 @@ export function MapPanel({
     const isSelected = place.id === selection.selectedId;
     const picked = desk.isPicked(place.id);
     const lit = place.id === desk.hoveredId || isSelected || picked;
-    const label = placeRowLabel(place, origin, rank);
+    const label = placeRowLabel(place, origin, rank, units);
     return (
       <li
         key={place.id}
@@ -243,7 +245,7 @@ export function MapPanel({
         <PlaceRow
           className="min-w-0 flex-1"
           glyph={placeGlyph(place)}
-          where={placeMeta(place, origin, rank)}
+          where={placeMeta(place, origin, rank, units)}
           rank={
             rank?.band
               ? { rank: rank.rank, band: rank.band, crown: rank.rank === 1 }

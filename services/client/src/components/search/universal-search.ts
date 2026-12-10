@@ -30,6 +30,7 @@ import {
 } from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { itemHref } from "@/components/item-api/itemTypes";
+import { formatDistanceIn, type Units } from "@/components/user/distance";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import {
   type FragmentOf,
@@ -447,10 +448,19 @@ export type SearchLook =
     }
   | { readonly kind: "place"; readonly placeId: string };
 
+/**
+ * One part of a row's line: words, or a distance the client writes in the
+ * device's units (F-158; the server cannot read the Units setting).
+ */
+export type LinePart = string | { readonly metres: number };
+
 export type SearchRow = {
   readonly key: string;
   readonly title: string;
+  /** The line as words, kilometers for a distance (recents, the server). */
   readonly description?: string;
+  /** The same line in parts, when it carries a distance (F-158). */
+  readonly lineParts?: readonly LinePart[];
   /** Where the row goes; absent for a person you are not connected to. */
   readonly href?: string;
   readonly thumb: RowThumb;
@@ -697,8 +707,9 @@ export const metresBetween = (
 };
 
 /** "Here", "142 m", "1.4 km" — a narrow no-break space before the unit. */
-export const distanceLabel = (metres: number): string => {
+export const distanceLabel = (metres: number, units: Units = "km"): string => {
   if (metres < HERE_METRES) return "Here";
+  if (units === "mi") return formatDistanceIn(metres, units);
   if (metres < 1000) return `${Math.round(metres)}${NNBSP}m`;
   return `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)}${NNBSP}km`;
 };
@@ -781,6 +792,8 @@ export const placeRows = (
       readonly latitude: number;
       readonly longitude: number;
     } | null;
+    /** This device's units for a place's distance (F-158). */
+    readonly units?: Units;
   },
 ): SectionRows => {
   const hits = data?.placeSearch;
@@ -805,18 +818,31 @@ export const placeRows = (
         (a.rank?.rank ?? Number.POSITIVE_INFINITY) -
           (b.rank?.rank ?? Number.POSITIVE_INFINITY) || a.order - b.order,
     );
-  const rows = ranked.map(
-    ({ node, rank }): SearchRow => ({
+  const rows = ranked.map(({ node, rank }): SearchRow => {
+    const metres =
+      origin !== null && node.location != null
+        ? metresBetween(origin, node.location)
+        : null;
+    const parts: (LinePart | null | undefined)[] = [
+      sentenceCase(formatPlaceCategory(node.primaryCategory)),
+      metres !== null ? { metres } : (node.locality ?? node.region),
+      rank === null ? null : bandName(rank.band),
+      node.reviewStatus === "APPROVED" ? null : "Under review",
+    ];
+    const lineParts = parts.filter(
+      (part): part is LinePart => part != null && part !== "",
+    );
+    return {
       key: node.id,
       title: node.name,
-      description: joinLine([
-        sentenceCase(formatPlaceCategory(node.primaryCategory)),
-        origin !== null && node.location != null
-          ? distanceLabel(metresBetween(origin, node.location))
-          : (node.locality ?? node.region),
-        rank === null ? null : bandName(rank.band),
-        node.reviewStatus === "APPROVED" ? null : "Under review",
-      ]),
+      description: joinLine(
+        lineParts.map((part) =>
+          typeof part === "string"
+            ? part
+            : distanceLabel(part.metres, options.units),
+        ),
+      ),
+      ...(metres !== null && { lineParts }),
       href: `/places/${node.id}`,
       look: { kind: "place", placeId: node.id },
       thumb:
@@ -825,8 +851,8 @@ export const placeRows = (
           : { kind: "rank", rank: rank.rank, band: rank.band },
       rating: node.rating ?? null,
       placeCategory: node.primaryCategory ?? null,
-    }),
-  );
+    };
+  });
   // Name-only filtering drops rows the API counted, so its count would
   // overstate: without a position the count is the rows shown.
   const counted = options.bounded
@@ -1103,6 +1129,8 @@ export const buildSections = (
     } | null;
     /** The words, for the kinds matched here (lists, cellars). */
     readonly term?: string;
+    /** This device's units for a place's distance (F-158). */
+    readonly units?: Units;
   },
 ): SectionModel[] => {
   const term = options.term ?? "";

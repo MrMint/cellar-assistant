@@ -8,6 +8,7 @@ import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { KIND_GLYPH } from "@/components/map/core/place-glyph";
 import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
+import { useUnits } from "@/components/user/units";
 import { unwrapResult } from "@/lib/api/result";
 import type { KnownPlace } from "@/lib/capture/menu-place";
 import { feedback } from "@/lib/feedback";
@@ -94,6 +95,7 @@ export function PlacePickerSheet({
   onAdd?: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [units] = useUnits();
   const searchingByName = query.length >= 2;
   const [{ data, fetching }] = useQuery({
     query: CapturePlaceSearchQuery,
@@ -185,7 +187,7 @@ export function PlacePickerSheet({
                   key={place.id}
                   place={place}
                   category={place.category}
-                  line={nearbyLine(place.category, place.distanceMeters)}
+                  line={nearbyLine(place.category, place.distanceMeters, units)}
                   onChoose={onChoose}
                 />
               ))}

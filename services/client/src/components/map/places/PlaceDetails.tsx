@@ -1,5 +1,7 @@
 "use client";
 
+import { useUnits } from "@/components/user/units";
+
 /**
  * The place page (Places-Place, J-36) and, at pane width, its body in the
  * map's desktop pane (`PlacePane`).
@@ -163,6 +165,7 @@ export function PlaceDetails({
   userId = "",
   variant = "page",
 }: PlaceDetailsProps) {
+  const [units] = useUnits();
   const pane = variant === "pane";
   // From md the page is two columns; the pane stays one at any width.
   const desktop = useMediaQuery(breakpointUp("md")) && !pane;
@@ -279,7 +282,7 @@ export function PlaceDetails({
     review,
   });
   const distance =
-    distanceMeters === null ? null : formatDistance(distanceMeters);
+    distanceMeters === null ? null : formatDistance(distanceMeters, units);
 
   const placeUrl =
     typeof window === "undefined"

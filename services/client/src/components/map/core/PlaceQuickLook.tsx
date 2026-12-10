@@ -22,6 +22,7 @@ import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { counterLabel, stepLabels } from "@/components/app/overlays/QuickLook";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
+import { type Units, useUnits } from "@/components/user/units";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -45,9 +46,12 @@ import {
 import type { PlaceRank } from "./place-ranks";
 
 /** "120 m from you", or "Here" within 25 m (CROSS-LOT distance origin). */
-export function fromYouWords(meters: number | null): string | null {
+export function fromYouWords(
+  meters: number | null,
+  units: Units = "km",
+): string | null {
   if (meters === null) return null;
-  const words = distanceWords(meters);
+  const words = distanceWords(meters, units);
   return words === "Here" ? words : `${words} from you`;
 }
 
@@ -432,12 +436,13 @@ export const PlaceQuickCard = forwardRef<
   ref,
 ) {
   const labels = stepLabels("place");
+  const [units] = useUnits();
   const away = distanceTo(place, origin);
   // "Cocktail bar · 118 King St · 502 m"
   const meta = [
     categoryWords(place.primary_category),
     place.street_address,
-    away === null ? null : distanceWords(away),
+    away === null ? null : distanceWords(away, units),
   ]
     .filter(Boolean)
     .join(" · ");
