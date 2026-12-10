@@ -513,12 +513,7 @@ export const FriendsClient = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <AppBar
-          title="Friends"
-          parent="/me"
-          breadcrumbs={[{ label: "Me", href: "/me" }, { label: "Friends" }]}
-          className="min-w-0 flex-1"
-        />
+        <AppBar title="Friends" parent="/me" className="min-w-0 flex-1" />
         <InviteFriendButton variant="outline" className="shrink-0" />
       </div>
       {/* One tree on both sides of the breakpoint: `desktop` is false on the

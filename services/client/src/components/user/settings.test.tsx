@@ -46,6 +46,7 @@ const { Client, Provider } = await import("urql");
 const { fetchExchange } = await import("@urql/core");
 const { SettingsView } = await import("./SettingsView");
 const { feedbackSettings } = await import("@/lib/feedback/settings");
+const { readUnits } = await import("./units");
 
 /** Every operation the page sent: its name and variables. */
 let sent: { name: string; variables: Record<string, unknown> }[] = [];
@@ -242,12 +243,26 @@ describe("Sound and haptics (MC-feedback)", () => {
   });
 });
 
+describe("Units (FR-1)", () => {
+  test("distances in kilometers until chosen; Miles writes this device's units", async () => {
+    assert.equal(
+      radio("Units", "Kilometers").getAttribute("aria-checked"),
+      "true",
+    );
+    await press(radio("Units", "Miles"));
+    assert.equal(readUnits(), "mi");
+    assert.equal(radio("Units", "Miles").getAttribute("aria-checked"), "true");
+    await press(radio("Units", "Kilometers"));
+    assert.equal(readUnits(), "km");
+  });
+});
+
 describe("rows", () => {
   test("Edit profile and Use my location are there; Install stays, with how-to words, where the browser cannot install", () => {
     const text = container.textContent ?? "";
     for (const label of [
       "Edit profile",
-      "Name and picture",
+      "Name, photo, email",
       "Use my location",
     ]) {
       assert.ok(text.includes(label), label);

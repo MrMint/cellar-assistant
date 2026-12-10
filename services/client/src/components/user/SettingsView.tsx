@@ -34,6 +34,7 @@ import {
   usageLine,
 } from "./me-hub-data";
 import type { EditableProfile } from "./ProfileEditor";
+import { type Units, useUnits } from "./units";
 
 const APPEARANCE = [
   { value: "dark", label: "Dark" },
@@ -53,6 +54,11 @@ const APPEARANCE_DESKTOP = [
 
 /** Sounds' line on a phone; a computer has no silent switch (DSA-27). */
 export const SOUNDS_PHONE_LINE = "Follow the iPhone's silent switch";
+
+const UNITS = [
+  { value: "km", label: "Kilometers" },
+  { value: "mi", label: "Miles" },
+] as const satisfies readonly { value: Units; label: string }[];
 
 const HAPTICS = [
   { value: "on", label: "On" },
@@ -358,6 +364,7 @@ function UsageRow({
 export function SettingsView({ profile }: { profile: EditableProfile | null }) {
   const [theme, setTheme] = useThemeChoice();
   const sound = useFeedbackSettings();
+  const [units, setUnits] = useUnits();
   const install = useInstallOffer();
   const [editing, setEditing] = useState(false);
   // From `md` the copy is a computer's (DSA-27); the server draws the phone's.
@@ -417,6 +424,19 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             options={HAPTICS}
             value={sound.haptics ? "on" : "off"}
             onValueChange={(value) => sound.set({ haptics: value === "on" })}
+          />
+        </Block>
+        <Block>
+          <span className="flex flex-col">
+            <span className="t-body text-ink">Units</span>
+            <span className="t-cap text-ink-2">For distances to places</span>
+          </span>
+          <SegmentedControl
+            aria-label="Units"
+            options={UNITS}
+            value={units}
+            cue="detent"
+            onValueChange={setUnits}
           />
         </Block>
         <div className="flex flex-col">
