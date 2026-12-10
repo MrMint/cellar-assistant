@@ -86,7 +86,10 @@ export function AddPlaceMapStrip({
       style={{ background: MAP_CANVAS_BACKGROUND }}
       className="relative h-40 shrink-0 overflow-hidden"
     >
-      <div ref={container} aria-hidden className="absolute inset-0" />
+      {/* MapLibre sets `position: relative` on its container, which undoes
+          `absolute inset-0` and leaves it 0 tall: it fills the strip by size
+          instead (as PlaceHero's snippet does). */}
+      <div ref={container} aria-hidden className="size-full" />
       <CenterPinOverlay padding={NO_PADDING} />
       <p className="t-cap pointer-events-none absolute inset-x-0 bottom-2 m-0 text-center">
         <span className="rounded-full bg-surface-1/90 px-2.5 py-1 text-ink">
