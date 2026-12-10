@@ -48,6 +48,7 @@ import { daysAgo, fixtureId, gql, MIDDAY_UTC, run } from "../lib/api.ts";
 import { blankPng } from "../lib/blank-png.ts";
 import {
   befriend,
+  OPENED_BOTTLE,
   seedPlaceBrands,
   seedToFinish,
   seedUnvisitedPlace,
@@ -160,6 +161,13 @@ export const RECAST = {
         "VALIDATION: the menu photo could not be read: the text is too blurred to make out",
     },
   ],
+  /**
+   * FD-D6 (FR-9): Ridge's onboarding keeps a front label photograph, so its edit page offers
+   * Re-read label (`correction.canRereadLabel`: an onboarding with a front or back label).
+   * The demo seed confirms Ridge from a draft with no photo, which already gives it the
+   * onboarding Suggest details needs; only the label was missing.
+   */
+  ridgeLabel: { key: "file:ridge-label", wine: OPENED_BOTTLE.wine },
 } as const;
 
 const RESOLVE_BRAND = gql`
@@ -320,6 +328,56 @@ async function stepTierList(me: string): Promise<void> {
   console.log(`[recast] list “${t.name}”`);
 }
 
+/** A blank PNG uploaded as `ME` through the API under `key`, once; returns the file id. */
+async function uploadBlank(key: string, kind: string): Promise<string> {
+  const fileId = fixtureId(key);
+  if (
+    await exists(
+      sql`select 1 from files where id = ${fileId}::uuid and verified_at is not null`,
+    )
+  )
+    return fileId;
+  const target = await run(
+    ME,
+    CREATE_UPLOAD_TARGET,
+    { fileId, input: { kind, contentType: "image/png" } },
+    "UploadTarget",
+  );
+  const put = await fetch(String(target?.uploadUrl), {
+    method: "PUT",
+    headers: { "content-type": "image/png" },
+    body: new Uint8Array(blankPng()),
+  });
+  if (!put.ok)
+    throw new Error(`${key} image PUT: ${put.status} ${await put.text()}`);
+  await run(ME, VERIFY_UPLOAD, { fileId }, "File");
+  return fileId;
+}
+
+/**
+ * Direct write (5), like `seedAiGuess`: only `ItemOnboardingActor` writes an onboarding's
+ * photos, so the API has no way to add one after the fact. The row is Ridge's own onboarding,
+ * which must be `me`'s, and only its front label is set.
+ */
+async function stepRidgeLabel(me: string): Promise<void> {
+  const { wine, key } = RECAST.ridgeLabel;
+  const row = await one<{ id: string; userId: string }>(sql`
+    select o.id, o.user_id as "userId"
+      from wines w join item_onboardings o on o.id = w.item_onboarding_id
+     where w.name = ${wine} and w.created_by_id = ${me}::uuid
+     order by w.created_at limit 1
+  `);
+  if (row === undefined)
+    throw new Error(`no ${wine} of ${ME}'s with an onboarding: run demo first`);
+  if (row.userId !== me) throw new Error(`${wine}'s onboarding is not ${ME}'s`);
+  const fileId = await uploadBlank(key, "label-front");
+  await db().execute(sql`
+    update item_onboardings set front_label_image_id = ${fileId}::uuid
+     where id = ${row.id}::uuid
+  `);
+  console.log(`[recast] ${wine}: a front label photo on its onboarding`);
+}
+
 /** Direct write (3); each scan's image is uploaded through the API first. */
 async function stepScans(me: string): Promise<void> {
   // The place `demo`'s completed scan is of; a scan that names its own place sits there instead.
@@ -336,27 +394,7 @@ async function stepScans(me: string): Promise<void> {
       console.log(`[recast] scan ${s.key} already there`);
       continue;
     }
-    const fileId = fixtureId(`file:${s.key}`);
-    if (
-      !(await exists(
-        sql`select 1 from files where id = ${fileId}::uuid and verified_at is not null`,
-      ))
-    ) {
-      const target = await run(
-        ME,
-        CREATE_UPLOAD_TARGET,
-        { fileId, input: { kind: "menu-scan", contentType: "image/png" } },
-        "UploadTarget",
-      );
-      const put = await fetch(String(target?.uploadUrl), {
-        method: "PUT",
-        headers: { "content-type": "image/png" },
-        body: new Uint8Array(blankPng()),
-      });
-      if (!put.ok)
-        throw new Error(`scan image PUT: ${put.status} ${await put.text()}`);
-      await run(ME, VERIFY_UPLOAD, { fileId }, "File");
-    }
+    const fileId = await uploadBlank(`file:${s.key}`, "menu-scan");
     const when = daysAgo(s.daysAgo, MIDDAY_UTC + 1).toISOString();
     const failed = s.status === "failed";
     await db().execute(sql`
@@ -400,7 +438,8 @@ async function placeNamed(name: string): Promise<{ placeId: string }> {
  * friend activity" (A39) on top of first-run. With no flag, the recast states and the phase 5A
  * additions (To finish rows, makers with places) and the fix round's (visited-unranked places)
  * and 5B's (review notes the client reads, four photos on the place list's top four). Ridge stays
- * as the boards draw it, two sealed bottles and no AI guess (FR-2); `--only ridge-open`,
+ * as the boards draw it, two sealed bottles and no AI guess (FR-2), with a front label photo on its
+ * onboarding so its edit page offers Re-read label (FD-D6); `--only ridge-open`,
  * `ridge-empty`, `ridge-sealed` and `ridge-guess` give a step that needs more its own fixture;
  * `recipe-draft` and `recipe-private` turn the Espresso Martini into that state (F-168).
  */
@@ -450,6 +489,7 @@ async function main(): Promise<void> {
   await stepTierList(me);
   await stepScans(me);
   await stepSuggestions(me);
+  await stepRidgeLabel(me);
   await seedToFinish(ME);
   console.log(`[recast] makers linked to places: ${await seedPlaceBrands(ME)}`);
   console.log(
