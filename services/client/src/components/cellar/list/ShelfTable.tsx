@@ -4,11 +4,13 @@ import Image from "next/image";
 import {
   type KeyboardEvent,
   type MouseEvent,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { useMutation, useQuery } from "urql";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,13 +18,22 @@ import {
   ChevronRight,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { notify } from "@/components/app/notify";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
+import { removeMyRating } from "@/components/item/parts/item-writes";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
+import {
+  AddItemReviewMutation,
+  DeleteItemReviewMutation,
+} from "@/lib/api/items";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { ShelfHrefContext, ShelfVisitorContext } from "./ListTile";
 import type { Arrangement, ListBottle, ListSection } from "./model";
+import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
 /**
  * The shelf as a table (Cellars-desktop `table`, `table-edit`; DSA-83):
@@ -30,7 +41,7 @@ import type { Arrangement, ListBottle, ListSection } from "./model";
  * full content width. Each column head is a sort button and the sorted one
  * carries `aria-sort`. On your own shelf the Rating cell edits in place
  * (FR-9: half stars 0.5–5): Enter or a click opens a five-star editor, ←/→
- * move half a star, Enter saves, Esc cancels. A row's name is the page link
+ * move half a star, Backspace clears (F-72), Enter saves, Esc cancels. A row's name is the page link
  * over the row; a plain click opens the 440 pane instead, as a tile does.
  */
 
@@ -164,6 +175,7 @@ export function ShelfTable({
   onPickAll,
   onEdit,
   onRate,
+  onClear,
 }: {
   sections: readonly ListSection[];
   sort: TableSort | null;
@@ -182,6 +194,8 @@ export function ShelfTable({
   onEdit?: (bottle: ListBottle) => void;
   /** Your rating, in place; absent on a friend's shelf (read-only). */
   onRate?: (bottle: ListBottle, score: number) => void;
+  /** Your rating cleared (Backspace, then Enter); absent on a friend's shelf. */
+  onClear?: (bottle: ListBottle) => void;
 }) {
   const rows = sections.flatMap((section) => section.bottles);
   const all = picked !== null && rows.every((b) => picked.has(b.key));
@@ -280,6 +294,7 @@ export function ShelfTable({
                 onPick={onPick}
                 onEdit={onEdit}
                 onRate={onRate}
+                onClear={onClear}
               />
             ))}
           </tbody>
@@ -297,6 +312,7 @@ function TableRow({
   onPick,
   onEdit,
   onRate,
+  onClear,
 }: {
   bottle: ListBottle;
   onOpen?: (key: string) => void;
@@ -305,6 +321,7 @@ function TableRow({
   onPick?: (key: string, range: boolean) => void;
   onEdit?: (bottle: ListBottle) => void;
   onRate?: (bottle: ListBottle, score: number) => void;
+  onClear?: (bottle: ListBottle) => void;
 }) {
   const shelfHref = useContext(ShelfHrefContext);
   const visitor = useContext(ShelfVisitorContext);
@@ -379,7 +396,12 @@ function TableRow({
       <td className="t-body truncate pr-3">{bottle.maker ?? "–"}</td>
       <td className="relative z-10">
         {visitor === null && onRate !== undefined ? (
-          <RatingCell bottle={bottle} onEdit={onEdit} onRate={onRate} />
+          <RatingCell
+            bottle={bottle}
+            onEdit={onEdit}
+            onRate={onRate}
+            onClear={onClear}
+          />
         ) : (
           <RatingRead
             value={shown}
@@ -440,7 +462,8 @@ export const stepRating = (value: number | null, step: 1 | -1): number =>
 
 /**
  * The Rating cell on your own shelf: your stars as a button; Enter or a
- * click opens the editor (`table-edit`), a slider 0–5 by halves. Enter
+ * click opens the editor (`table-edit`), a slider 0–5 by halves. Backspace
+ * (or Delete) clears it to "not rated" (F-72, Cellars-desktop keys). Enter
  * saves, Esc cancels (and is spent, so the pane beneath stays), and
  * leaving the cell cancels.
  */
@@ -448,10 +471,12 @@ function RatingCell({
   bottle,
   onEdit,
   onRate,
+  onClear,
 }: {
   bottle: ListBottle;
   onEdit?: (bottle: ListBottle) => void;
   onRate: (bottle: ListBottle, score: number) => void;
+  onClear?: (bottle: ListBottle) => void;
 }) {
   const [draft, setDraft] = useState<number | null | undefined>(undefined);
   const editing = draft !== undefined;
@@ -466,8 +491,9 @@ function RatingCell({
   };
   const save = (value: number | null) => {
     close(true);
-    if (value === null || value === bottle.rating) return;
-    onRate(bottle, value);
+    if (value === bottle.rating) return;
+    if (value === null) onClear?.(bottle);
+    else onRate(bottle, value);
   };
   if (!editing) {
     return (
@@ -503,6 +529,16 @@ function RatingCell({
       event.stopPropagation();
       feedback("tick");
       setDraft((value) => stepRating(value ?? null, step));
+      return;
+    }
+    if (
+      (event.key === "Backspace" || event.key === "Delete") &&
+      onClear !== undefined
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      feedback("tick");
+      setDraft(null);
       return;
     }
     if (event.key === "Enter") {
@@ -598,5 +634,90 @@ function Checkbox({
         {checked && <Check aria-hidden className="size-3.5 stroke-[2.5]" />}
       </span>
     </label>
+  );
+}
+
+/**
+ * F-72: the table's clear. A review always has a score, so clearing the
+ * rating removes the review (`removeMyRating`), and its Undo puts the same
+ * review back. A review with a note is never removed from here: the note
+ * would go with it, so the toast sends you to the bottle's page instead.
+ * The board's table clears with Backspace on your own shelf (Cellars-desktop
+ * keys), so this is offered on bottles you own, unlike the item menu's
+ * Remove my rating (L7).
+ */
+export function useTableRatingClear(
+  target: ListBottle | undefined,
+  overlay: Pick<ListOverlay, "set" | "settle" | "drop">,
+): (bottle: ListBottle) => void {
+  const refresh = useBackgroundRefresh();
+  const [mine] = useQuery({
+    query: CellarListMyReviewQuery,
+    variables: { type: target?.type ?? "WINE", itemId: target?.itemId ?? "" },
+    pause: target === undefined,
+    requestPolicy: "cache-and-network",
+  });
+  const [, deleteReview] = useMutation(DeleteItemReviewMutation);
+  const [, addReview] = useMutation(AddItemReviewMutation);
+  const { set, settle, drop } = overlay;
+  return useCallback(
+    (bottle: ListBottle) => {
+      const item = unwrapResult(mine.data?.item, "QueryItemSuccess");
+      if (!item.ok || item.data.data.id !== bottle.itemId) {
+        notify("Reading your rating, try again");
+        return;
+      }
+      const review = item.data.data.myReview;
+      if (review === null || review === undefined) return;
+      if (bottle.note !== null) {
+        notify("This rating has a note", {
+          description: "Clear it on the bottle's page, so the note stays yours",
+        });
+        return;
+      }
+      const before = bottle.rating;
+      const token = set(bottle.itemId, "rating", null);
+      void removeMyRating(
+        { deleteReview, addReview },
+        {
+          itemId: bottle.itemId,
+          type: bottle.type,
+          myReview: {
+            id: review.id,
+            score: review.score,
+            text: null,
+          },
+          ownsBottle: false,
+        },
+      ).then((result) => {
+        if (!result.ok) {
+          drop(bottle.itemId, "rating", token);
+          notify("Couldn't clear your rating", {
+            tone: "error",
+            description: result.message,
+          });
+          return;
+        }
+        settle(bottle.itemId, "rating", token);
+        refresh();
+        notify(`Rating cleared · ${bottle.name}`, {
+          undo: () => {
+            const back = set(bottle.itemId, "rating", before);
+            void result.undo().then((undone) => {
+              if (undone.ok) settle(bottle.itemId, "rating", back);
+              else {
+                drop(bottle.itemId, "rating", back);
+                notify("Couldn't bring your rating back", {
+                  tone: "error",
+                  description: undone.message,
+                });
+              }
+              refresh();
+            });
+          },
+        });
+      });
+    },
+    [mine.data, deleteReview, addReview, set, settle, drop, refresh],
   );
 }

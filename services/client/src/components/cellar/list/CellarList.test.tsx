@@ -38,7 +38,7 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { BottlePane, CellarList } = await import("./CellarList");
+const { BottlePane, CellarList, shareCellar } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -245,5 +245,49 @@ describe("a friend's shelf", () => {
       />,
     );
     assert.doesNotMatch(textOf(friend), /Viewer words/);
+  });
+});
+
+describe("the kind strip at a desk", () => {
+  test("F-66 (W-b-1): each kind cell keeps a 44 px target and its words", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [
+            bottle({ type: "WINE" }),
+            bottle({ type: "BEER" }),
+            bottle({ type: "SPIRIT" }),
+            bottle({ type: "TEA" }),
+          ],
+        })}
+      />,
+    );
+    const strip =
+      html.match(/<div[^>]*data-slot="count-filters"[^>]*>/)?.[0] ?? "";
+    assert.ok(strip, "the strip renders");
+    // A row beside the search: never shrunk below a cell's words.
+    assert.match(strip, /md:shrink-0/);
+    assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
+  });
+});
+
+describe("Share (F-71)", () => {
+  test("hands the shelf's link to the share sheet", async () => {
+    const shared: ShareData[] = [];
+    const g = globalThis as { window?: unknown };
+    const had = g.window;
+    g.window = { location: { origin: "https://cellar.test" } };
+    try {
+      await shareCellar("c1", "Home", {
+        share: async (data) => {
+          shared.push(data);
+        },
+      });
+    } finally {
+      g.window = had;
+    }
+    assert.deepEqual(shared, [
+      { url: "https://cellar.test/cellars/c1/items", title: "Home" },
+    ]);
   });
 });
