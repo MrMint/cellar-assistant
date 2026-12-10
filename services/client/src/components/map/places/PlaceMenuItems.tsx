@@ -81,6 +81,31 @@ export function PlaceMenuItems({
         onChanged={onChanged}
         compact={compact}
       />
+      <MenuLoadMore
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        loadMoreError={loadMoreError}
+        onLoadMore={onLoadMore}
+      />
+    </div>
+  );
+}
+
+/**
+ * The menu's tail: why more did not load, and Load more. One part, so the
+ * desktop's by-section menu (DSB-34) says what the list does (F-120).
+ */
+function MenuLoadMore({
+  hasMore,
+  loadingMore,
+  loadMoreError,
+  onLoadMore,
+}: Pick<
+  PlaceMenuItemsProps,
+  "hasMore" | "loadingMore" | "loadMoreError" | "onLoadMore"
+>) {
+  return (
+    <>
       {loadMoreError && (
         <Alert variant="destructive">
           <AlertDescription>{loadMoreError}</AlertDescription>
@@ -97,7 +122,7 @@ export function PlaceMenuItems({
           Load more
         </Button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -248,17 +273,12 @@ export function PlaceMenuSection({
             />
           </section>
         ))}
-        {hasMore && onLoadMore && (
-          <Button
-            variant="outline"
-            disabled={loadingMore}
-            aria-busy={loadingMore || undefined}
-            onClick={onLoadMore}
-          >
-            {loadingMore && <Spinner />}
-            Load more
-          </Button>
-        )}
+        <MenuLoadMore
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={onLoadMore}
+        />
       </div>
     ) : (
       hasMenu && (

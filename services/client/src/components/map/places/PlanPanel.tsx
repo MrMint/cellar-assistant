@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import {
   ChevronLeft,
@@ -11,21 +11,25 @@ import {
   Share,
 } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { Link } from "@/components/app/Link";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { useTierListActions } from "../../tier-list/actions";
+import { listHref } from "../core/MapPlaces";
 import { categoryWords, distanceWords } from "../core/map-places";
 import type { PlaceRank } from "../core/place-ranks";
 import type { PlaceResult } from "../types";
 import {
+  type PlanList,
   type PlanListActions,
   planDirectionsHref,
   planLegs,
   planStops,
   savePlanAsList,
+  undoPlanList,
 } from "./plan";
 
 /** "#10 Outstanding · Cocktail bar" (Map-desktop `plan`). */
@@ -43,9 +47,49 @@ export function stopMeta(
     .join(" · ");
 }
 
-/** The two writes Save as list makes, from the lists' own actions. */
+/**
+ * Save as list, and once saved (F-121) the way to the list it made: the
+ * button becomes "Open the list".
+ */
+export function PlanSaveButton({
+  saved,
+  saving,
+  disabled,
+  onSave,
+}: {
+  saved: PlanList | null;
+  saving: boolean;
+  disabled: boolean;
+  onSave: () => void;
+}) {
+  if (saved !== null) {
+    return (
+      <Button asChild variant="outline" size="lg">
+        <Link href={listHref(saved.listId)} aria-label={`Open “${saved.name}”`}>
+          <Ranked aria-hidden strokeWidth={ICON_STROKE} />
+          Open the list
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      size="lg"
+      disabled={disabled || saving}
+      aria-busy={saving || undefined}
+      onClick={onSave}
+    >
+      <Ranked aria-hidden strokeWidth={ICON_STROKE} />
+      {saving ? "Saving" : "Save as list"}
+    </Button>
+  );
+}
+
+/** The writes Save as list makes, from the lists' own actions. */
 function usePlanListActions(): PlanListActions {
-  const { addTierListAction, addItemsToTierListAction } = useTierListActions();
+  const { addTierListAction, addItemsToTierListAction, deleteTierListAction } =
+    useTierListActions();
   return {
     createList: async (name, privacy, listType) => {
       const result = await addTierListAction(
@@ -63,6 +107,12 @@ function usePlanListActions(): PlanListActions {
       return result.success
         ? { success: true }
         : { success: false, error: result.error };
+    },
+    deleteList: async (listId) => {
+      const result = await deleteTierListAction(listId);
+      return result.success
+        ? { success: true }
+        : { success: false, error: result.error ?? "The list wasn't removed." };
     },
   };
 }
@@ -98,6 +148,17 @@ export function PlanPanel({
   const directions = planDirectionsHref(stops);
   const actions = usePlanListActions();
   const [saving, setSaving] = useState(false);
+  // F-119: a list made whose stops did not go on; the retry fills it.
+  const unfilled = useRef<PlanList | null>(null);
+  // F-121: the list these stops were saved as, opened from the panel.
+  const [saved, setSaved] = useState<PlanList | null>(null);
+  const stopKey = stops.map((stop) => stop.id).join(",");
+  // Other stops are another plan: save them as their own list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the stops
+  useEffect(() => {
+    setSaved(null);
+    unfilled.current = null;
+  }, [stopKey]);
 
   const share = async () => {
     if (directions === null) return;
@@ -123,10 +184,32 @@ export function PlanPanel({
     if (saving) return;
     feedback("primary");
     setSaving(true);
-    const result = await savePlanAsList(stops, actions);
+    const result = await savePlanAsList(
+      stops,
+      actions,
+      undefined,
+      unfilled.current,
+    );
     setSaving(false);
-    if (result.ok) notify(`Saved as “${result.name}”`);
-    else notify(result.error, { tone: "error" });
+    if (!result.ok) {
+      unfilled.current = result.made ?? unfilled.current;
+      notify(result.error, { tone: "error" });
+      return;
+    }
+    unfilled.current = null;
+    const list: PlanList = { listId: result.listId, name: result.name };
+    setSaved(list);
+    notify(`Saved as “${list.name}”`, {
+      actionAriaLabel: `Undo saving “${list.name}”`,
+      undo: () => {
+        setSaved((now) => (now?.listId === list.listId ? null : now));
+        void undoPlanList(list, actions).then((error) => {
+          if (error === null) return;
+          setSaved(list);
+          notify(error, { tone: "error" });
+        });
+      },
+    });
   };
 
   return (
@@ -239,16 +322,12 @@ export function PlanPanel({
               <Share aria-hidden strokeWidth={ICON_STROKE} />
               Share
             </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={stops.length === 0 || saving}
-              aria-busy={saving || undefined}
-              onClick={() => void save()}
-            >
-              <Ranked aria-hidden strokeWidth={ICON_STROKE} />
-              {saving ? "Saving" : "Save as list"}
-            </Button>
+            <PlanSaveButton
+              saved={saved}
+              saving={saving}
+              disabled={stops.length === 0}
+              onSave={() => void save()}
+            />
           </div>
         </div>
       </div>
