@@ -81,24 +81,15 @@ export const nounOf = (counts: KindCounts): CellarCounts["noun"] => {
   return kinds.length === 1 ? "bottles" : "items";
 };
 
-/**
- * One count node as the picker's row needs it. H5-181: the node carries
- * `Cellar.openCount`; the `dashboard` shape is still read for
- * `capture-ui.test.tsx`, which this stream does not own (hand-off
- * H5C-be-read-3 drops it).
- */
-export const countsOf = (
-  node: {
-    readonly itemCount: number;
-    readonly itemCounts: KindCounts;
-  } & (
-    | { readonly openCount: number }
-    | { readonly dashboard: { readonly openCount: number } }
-  ),
-): CellarCounts => ({
+/** One count node as the picker's row needs it (H5-181: `Cellar.openCount`). */
+export const countsOf = (node: {
+  readonly itemCount: number;
+  readonly itemCounts: KindCounts;
+  readonly openCount: number;
+}): CellarCounts => ({
   itemCount: node.itemCount,
   noun: nounOf(node.itemCounts),
-  openCount: "openCount" in node ? node.openCount : node.dashboard.openCount,
+  openCount: node.openCount,
 });
 
 /**

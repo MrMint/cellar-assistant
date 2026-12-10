@@ -9,7 +9,28 @@ import {
   HEADER_SEARCH_SCOPES,
   withRecent,
 } from "@/components/shell/DesktopHeader";
-import { contentLayout, hasDesktopHeader } from "./AppShell";
+import {
+  addModeOf,
+  contentLayout,
+  hasDesktopHeader,
+  isAddIndexRoute,
+} from "./AppShell";
+
+describe("L22: a cold /add at desktop width is the Add dialog", () => {
+  test("only /add itself, not its children", () => {
+    assert.equal(isAddIndexRoute("/add"), true);
+    assert.equal(isAddIndexRoute("/add/"), true);
+    assert.equal(isAddIndexRoute("/add/import"), false);
+    assert.equal(isAddIndexRoute("/add/wine"), false);
+    assert.equal(isAddIndexRoute("/cellars/a/items/add"), false);
+  });
+  test("?mode= carries Type it and Import, nothing else", () => {
+    assert.equal(addModeOf("type"), "type");
+    assert.equal(addModeOf("import"), "import");
+    assert.equal(addModeOf("menu"), undefined);
+    assert.equal(addModeOf(null), undefined);
+  });
+});
 
 describe("the tab bar", () => {
   test("shows on /search (the board wins)", () => {
