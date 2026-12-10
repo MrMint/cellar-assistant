@@ -564,6 +564,22 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
   });
 });
 
+describe("Keys on the desktop list (F-94)", () => {
+  test('"/" is left to the header search, not swallowed by the phone search', async () => {
+    await render();
+    const slash = new KeyboardEvent("keydown", {
+      key: "/",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      document.body.dispatchEvent(slash);
+      await settle();
+    });
+    assert.equal(slash.defaultPrevented, false);
+  });
+});
+
 describe("Swap them across bands (F-89)", () => {
   const banded = {
     ...data,

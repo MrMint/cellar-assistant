@@ -786,7 +786,10 @@ export function TierListViewPage({
   // ---------------------------------------------------------------------------
 
   const pageRef = useRef<HTMLDivElement>(null);
-  const search = usePullToSearch(pageRef, !isEmpty, query);
+  // F-94: the phone's pulled-down search. From md the page draws no such
+  // field, and its capture-phase "/" swallowed the header search's key
+  // (dead on the whole page, pane open or not): "/" is the header's there.
+  const search = usePullToSearch(pageRef, !isEmpty && !desktop, query);
   const showSearch = !isEmpty && (search.open || query !== "");
 
   // ---------------------------------------------------------------------------
