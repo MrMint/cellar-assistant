@@ -715,7 +715,11 @@ describe("ImportScreen", () => {
       await settle();
       assert.deepEqual(leaves, [true]);
       assert.equal(backs + replaced.length, 0);
-      assert.equal(takeAddReturn(), null, "the shell, not the URL, reopens Add");
+      assert.equal(
+        takeAddReturn(),
+        null,
+        "the shell, not the URL, reopens Add",
+      );
     });
 
     test("Type it takes the carried name into row 1", async () => {

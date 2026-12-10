@@ -32,9 +32,9 @@ import { mainContentProps } from "./main-content";
 import { isCaptureRoute } from "./nav";
 import { canGoBack, useNavHistoryTracker } from "./nav-history";
 import { type OpenAddOptions, useProvideAddAction } from "./overlays/app-keys";
-import { afterHistorySettles } from "./overlays/layers";
 import { useEdgeSwipeBack, usePullToRefresh } from "./overlays/gestures";
 import { KeysDialog, useShellKeys } from "./overlays/KeysDialog";
+import { afterHistorySettles } from "./overlays/layers";
 import { OfflineStrip } from "./overlays/OfflineStrip";
 import { PullIndicator } from "./overlays/PullIndicator";
 import { usePointerDownPrefetch } from "./prefetch";
@@ -459,9 +459,7 @@ function DesktopAdd() {
         start={state.start}
         cellar={state.cellar}
         onOpenChange={(open) =>
-          setState((s) =>
-            open ? { ...s, open } : { open: false, path: null },
-          )
+          setState((s) => (open ? { ...s, open } : { open: false, path: null }))
         }
         onImport={(start) => setImports({ start, path: here.current })}
       />
