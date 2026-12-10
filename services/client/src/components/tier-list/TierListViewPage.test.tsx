@@ -1061,6 +1061,60 @@ describe("fix-final2-lists (F-266, F-269)", () => {
     assert.ok(toolbar(), "the toolbar stays over the empty state");
   });
 
+  const focusLost = () =>
+    document.activeElement === null || document.activeElement === document.body;
+
+  test("F-269: removing an applied chip keeps focus off <body>", async () => {
+    await render();
+    await click(button("Filter"));
+    const chip = document.querySelector<HTMLButtonElement>(
+      '[data-slot="list-filter-panel"] button[aria-pressed="false"]',
+    );
+    assert.ok(chip);
+    await click(chip);
+    const remove = document.querySelector<HTMLButtonElement>(
+      '[data-slot="applied-filters"] button[aria-label^="Remove the filter"]',
+    );
+    assert.ok(remove);
+    remove.focus();
+    await click(remove);
+    await wait(20);
+    assert.equal(document.querySelector('[data-slot="applied-filters"]'), null);
+    assert.equal(focusLost(), false, "focus moved to a neighbour");
+    assert.match(document.activeElement?.textContent ?? "", /^Filter/);
+  });
+
+  test("F-269: the empty state's Clear search keeps focus off <body>", async () => {
+    await render();
+    await typeInHeader("zzz");
+    const clear = button("Clear search");
+    clear.focus();
+    await click(clear);
+    await wait(20);
+    assert.deepEqual(rowNames(), ["Barolo", "Rioja", "Chianti"]);
+    assert.equal(focusLost(), false, "focus moved to a neighbour");
+  });
+
+  test("F-269: Esc on Turn on location returns focus to Near me", async () => {
+    geoPermission = "denied";
+    try {
+      await render(places);
+      const near = button("Near me");
+      near.focus();
+      await click(near);
+      const how = button(/How to turn it on/);
+      how.focus();
+      await click(how);
+      assert.ok(document.querySelector('[data-slot="location-help"]'));
+      await key(document.activeElement ?? document.body, { key: "Escape" });
+      await wait(150);
+      assert.equal(document.querySelector('[data-slot="location-help"]'), null);
+      assert.ok(document.activeElement === near, "back on Near me");
+    } finally {
+      geoPermission = "unknown";
+    }
+  });
+
   test("F-266: the filter panel draws Near me before a location is known", async () => {
     await render(places);
     await click(button("Filter"));

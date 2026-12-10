@@ -443,6 +443,47 @@ export function withPanePlace(
   };
 }
 
+/** Focus nowhere: `<body>`, or an element the last render took away. */
+const focusLost = (): boolean => {
+  const active = document.activeElement;
+  return active === null || active === document.body || !active.isConnected;
+};
+
+/**
+ * F-269 (FR-24): once a run of dialogs closes (`open` goes false) and the
+ * dialog layer has let go of focus, put it back on `opener` if it fell to
+ * `<body>`. The dialog's own return lands on its opener when that is still
+ * there; this covers the dialog opened from inside another that has gone.
+ * It waits out the close (an exit animation, Radix's deferred focus) for a
+ * few frames, and never takes focus from wherever it has already landed.
+ */
+function useFocusBackAfter(
+  open: boolean,
+  opener: { readonly current: HTMLElement | null },
+): void {
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    let ticks = 0;
+    let settled = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      const dialogGone =
+        document.querySelector('[role="dialog"],[role="alertdialog"]') === null;
+      if (dialogGone) {
+        const target = opener.current;
+        if (focusLost() && target?.isConnected)
+          target.focus({ preventScroll: true });
+        settled += 1;
+      }
+      if (settled >= 3 || ticks > 90) clearInterval(timer);
+    }, 16);
+    return () => clearInterval(timer);
+  }, [open, opener]);
+}
+
 export function TierListViewPage({
   data,
   insightsData,
@@ -807,6 +848,13 @@ export function TierListViewPage({
     setPendingNear(false);
     setOrder("near");
   }, [origin, pendingNear]);
+  /**
+   * F-269 (FR-24): what asked for your location (Near me, a Near me chip).
+   * The ask can hand on to "Turn on location" or the where pick, whose own
+   * opener (a button inside the ask) is gone by the time they close; focus
+   * then comes back here rather than to `<body>`.
+   */
+  const locationOpener = useRef<HTMLElement | null>(null);
   /** Asks for your location: the phone's prompt behind the kit's ask. */
   const askForLocation = useCallback(
     (thenNear: boolean) => {
@@ -815,9 +863,18 @@ export function TierListViewPage({
         geo.request();
         return;
       }
+      const active = document.activeElement;
+      locationOpener.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
       setLocationAskOpen(true);
     },
     [geo],
+  );
+  useFocusBackAfter(
+    locationAskOpen || locationHelpOpen || whereOpen,
+    locationOpener,
   );
   const toggleNear = () => {
     feedback("press");
@@ -851,6 +908,28 @@ export function TierListViewPage({
     setFilter(NO_FILTER);
     setQuery("");
   }, []);
+  /**
+   * F-269 (FR-24): where focus goes after a control it sat on unmounts (an
+   * applied chip removed, the empty state's Clear): a stable neighbour,
+   * never `<body>`. Read once, after the render that took the control away.
+   */
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  useEffect(() => {
+    const pick = focusNext.current;
+    if (pick === null) return;
+    focusNext.current = null;
+    if (focusLost()) pick()?.focus({ preventScroll: true });
+  });
+  const filterButton = () =>
+    document.querySelector<HTMLElement>("[data-filter-button]");
+  /** The rows came back: the first one, else Filter. */
+  const firstRowOrFilter = () =>
+    document.querySelector<HTMLElement>('[data-slot="tier-board"] a[href]') ??
+    filterButton();
+  const clearFromEmpty = (clear: () => void) => () => {
+    focusNext.current = firstRowOrFilter;
+    clear();
+  };
   const facetKeys = facetKeysFor(data.listType);
   const groups = useMemo(
     () =>
@@ -970,8 +1049,8 @@ export function TierListViewPage({
       origin={origin}
       originName={originName}
       order={order}
-      onClearSearch={() => setQuery("")}
-      onClearFilters={clearFilters}
+      onClearSearch={clearFromEmpty(() => setQuery(""))}
+      onClearFilters={clearFromEmpty(clearFilters)}
       onEdited={handleEdited}
       onUndo={handleUndo}
       onAdd={openAdd}
@@ -1006,9 +1085,31 @@ export function TierListViewPage({
             key={`${chip.key}:${chip.value}`}
             selected
             aria-label={`Remove the filter ${chip.label}`}
-            onClick={() =>
-              setFilter((current) => withoutChip(current, chip.key, chip.value))
-            }
+            data-chip={`${chip.key}:${chip.value}`}
+            onClick={(event) => {
+              // F-269: focus goes to the next chip, else the one before,
+              // else Filter; never `<body>`.
+              const here = event.currentTarget;
+              const chipsIn = (root: ParentNode | null): HTMLElement[] =>
+                root === null
+                  ? []
+                  : Array.from(
+                      root.querySelectorAll<HTMLElement>(
+                        '[data-slot="applied-filters"] [data-chip]',
+                      ),
+                    );
+              const all = chipsIn(
+                here.closest('[data-slot="applied-filters"]'),
+              );
+              const at = all.indexOf(here);
+              const neighbour = (all[at + 1] ?? all[at - 1])?.dataset.chip;
+              focusNext.current = () =>
+                chipsIn(document).find((el) => el.dataset.chip === neighbour) ??
+                filterButton();
+              setFilter((current) =>
+                withoutChip(current, chip.key, chip.value),
+              );
+            }}
           >
             <span className="inline-flex items-center gap-1.5">
               {chip.label}
@@ -1659,6 +1760,7 @@ export function TierListViewPage({
                     className={cn(TOOL, filterOpen && "border-ink bg-sel")}
                     aria-pressed={filterOpen}
                     aria-keyshortcuts="X"
+                    data-filter-button=""
                     onClick={() => setFilterOpen((open) => !open)}
                   >
                     <Filter aria-hidden strokeWidth={ICON_STROKE} />
@@ -1749,8 +1851,8 @@ export function TierListViewPage({
         origin={origin}
         originName={originName}
         order={order}
-        onClearSearch={() => setQuery("")}
-        onClearFilters={clearFilters}
+        onClearSearch={clearFromEmpty(() => setQuery(""))}
+        onClearFilters={clearFromEmpty(clearFilters)}
         onEdited={handleEdited}
         onUndo={handleUndo}
         onAdd={openAdd}
@@ -1764,7 +1866,7 @@ export function TierListViewPage({
                 noMatch: (
                   <ListFilterNoMatch
                     noun={noun(2)}
-                    onClearFilters={clearFilters}
+                    onClearFilters={clearFromEmpty(clearFilters)}
                   />
                 ),
               }
@@ -2101,6 +2203,7 @@ export function TierListViewPage({
             variant="outline"
             aria-label={filters > 0 ? `Filter, ${filters} on` : "Filter"}
             aria-pressed={filters > 0}
+            data-filter-button=""
             className={cn(
               "flex-none!",
               filters > 0 && "border-ink bg-sel text-ink",
