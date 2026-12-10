@@ -42,9 +42,12 @@ const newImportId = (): string =>
  * the button does (FR-12).
  */
 export const commitWords = (plan: Plan, cellarName: string): string =>
-  plan.adds > 0 || plan.drafts === 0
+  plan.adds > 0
     ? `Add ${plan.adds} to ${cellarName}`
-    : `Send ${plan.drafts} to To finish`;
+    : plan.drafts > 0
+      ? `Send ${plan.drafts} to To finish`
+      : // Nothing typed or read yet: never "Add 0" (FR-12).
+        `Add to ${cellarName}`;
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;

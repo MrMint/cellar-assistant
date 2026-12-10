@@ -293,7 +293,7 @@ describe("ImportScreen", () => {
     try {
       await load("Name\nAlpha\n");
       await act(async () => {
-        button(/^Add 0 to Basement Racks$/).click();
+        button(/^Add to Basement Racks$/).click();
       });
       assert.equal(mutations.length, 0);
     } finally {
@@ -559,6 +559,20 @@ describe("ImportScreen", () => {
     await load("Name,Type\nAlpha,Red\nGamma,Red\n");
     button(/^Add 1 to Home Cellar$/);
     assert.match(document.body.textContent ?? "", /1 go to To finish/);
+  });
+
+  test("FR-12: an empty type table never says Add 0", async () => {
+    render("type", "home");
+    await settle();
+    const words = [...document.body.querySelectorAll("button")].map(
+      (b) => b.textContent ?? "",
+    );
+    assert.equal(
+      words.some((w) => /^Add 0\b/.test(w)),
+      false,
+      words.join(" | "),
+    );
+    assert.ok(words.some((w) => /^Add to Home Cellar$/.test(w)));
   });
 
   test("FR-12: with nothing to add the commit says where the rows go", async () => {
