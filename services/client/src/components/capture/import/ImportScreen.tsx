@@ -1,7 +1,6 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { useClient } from "urql";
 import { ChevronLeft } from "@/components/app/icons";
 import { canGoBack } from "@/components/app/nav-history";
 import { notify } from "@/components/app/notify";
@@ -10,16 +9,11 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
 import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
-import { importSender } from "./api";
+import { useImportSender } from "./api";
+import type { ImportMode } from "./mode";
 import { type Plan, runImport, targetCellarOf } from "./plan";
 import { SheetImport } from "./SheetImport";
 import { TypeTable } from "./TypeTable";
-
-export type ImportMode = "type" | "import";
-
-/** `?mode=type` is the table; anything else is the spreadsheet import. */
-export const importModeOf = (mode: string | undefined): ImportMode =>
-  mode === "type" ? "type" : "import";
 
 /** What the footer's commit does, and what it says. */
 export type Commit = {
@@ -42,7 +36,7 @@ export const commitWords = (plan: Plan, cellarName: string): string =>
     : `Send ${plan.drafts} to To finish`;
 
 /**
- * J-44 · Add-desktop `type-table` and `import-map`: the 880 dialog Add's
+ * J-44 · Add-desktop's type table and `import-map`: the 880 dialog Add's
  * "Type it" and "Import a spreadsheet" open (`/add/import?mode=`). One
  * cellar per file (Q-30), the carried one by default, else the home cellar
  * (FR-27), and only ever one the viewer may add to. A finished import goes
@@ -58,7 +52,7 @@ export function ImportScreen({
   carriedCellarId: string | undefined;
 }) {
   const navigate = useNavigate();
-  const client = useClient();
+  const send = useImportSender();
   const [cellarId, setCellarId] = useState<string | null>(() =>
     targetCellarOf(cellars, carriedCellarId),
   );
@@ -82,7 +76,7 @@ export function ImportScreen({
       cellarId: cellar.id,
       importId,
       rows: plan.rows,
-      send: importSender(client),
+      send,
     });
     setBusy(false);
     if (!outcome.ok) {

@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { loadAddableCellars } from "@/components/capture/addable-cellars";
-import {
-  ImportScreen,
-  importModeOf,
-} from "@/components/capture/import/ImportScreen";
+import { ImportScreen } from "@/components/capture/import/ImportScreen";
+import { importModeOf } from "@/components/capture/import/mode";
 
 export const metadata: Metadata = { title: "Import" };
 

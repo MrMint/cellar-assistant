@@ -1,7 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useClient } from "urql";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { DropZone } from "@/components/app/DropZone";
 import { Check, ChevronDown, ListView } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,7 @@ import {
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import type { AddableCellar } from "../CellarPicker";
-import { fetchMatches } from "./api";
+import { useImportMatches } from "./api";
 import {
   assignField,
   FIELD_WORDS,
@@ -67,33 +66,18 @@ export function SheetImport({
   onNewFile: () => void;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
 }) {
-  const client = useClient();
   const chooser = useRef<HTMLInputElement | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [map, setMap] = useState<Field[]>([]);
-  const [matches, setMatches] = useState<Map<number, RowMatch> | null>(null);
-  const [matchError, setMatchError] = useState<string | null>(null);
 
   const rows = useMemo(
     () => (loaded === null ? [] : rowsOf(loaded.sheet, map)),
     [loaded, map],
   );
-
-  useEffect(() => {
-    setMatches(null);
-    setMatchError(null);
-    if (cellarId === null || rows.length === 0) return;
-    let live = true;
-    void fetchMatches(client, cellarId, rows).then((outcome) => {
-      if (!live) return;
-      if (outcome.ok) setMatches(outcome.matches);
-      else setMatchError(outcome.message);
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, cellarId, rows]);
+  const asked = useImportMatches(cellarId, rows);
+  const matches = asked.state === "done" ? asked.matches : null;
+  const matchError = asked.state === "error" ? asked.message : null;
 
   const take = async (files: readonly File[]) => {
     const file = files[0];

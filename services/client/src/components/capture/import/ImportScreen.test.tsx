@@ -1,5 +1,5 @@
 /**
- * J-44 · Add-desktop `import-map` and `type-table`, rendered: the file's
+ * J-44 · Add-desktop `import-map` and the type table, rendered: the file's
  * rows are checked against the catalogue, a matched row adds its item, an
  * unsure one goes to To finish as a draft (no item guessed), and the write
  * goes only into the picked cellar — never a carried id naming someone
@@ -46,71 +46,90 @@ let answer: (row: Row) => { status: string; ids: string[] } = () => ({
   ids: [],
 });
 
-const client = {
-  query: (_doc: unknown, vars: Vars) => ({
-    toPromise: async () => {
-      queries.push(vars);
-      const rows = vars.rows as Row[];
-      return {
-        data: {
-          importMatches: {
-            __typename: "ImportMatches",
-            totalCount: rows.length,
-            matches: {
-              edges: rows.map((row) => {
-                const { status, ids } = answer(row);
-                return {
-                  node: {
-                    rowIndex: row.rowIndex,
-                    status,
-                    candidates: {
-                      edges: ids.map((id) => ({
-                        node: {
-                          itemId: id,
-                          name: `Item ${id}`,
-                          itemType: "WINE",
-                          vintage: null,
-                          score: 1,
-                        },
-                      })),
-                    },
-                  },
-                };
-              }),
-            },
-          },
-        },
-      };
-    },
-  }),
-  mutation: (_doc: unknown, vars: Vars) => ({
-    toPromise: async () => {
-      mutations.push(vars);
-      const input = vars.input as {
-        rows: { rowIndex: number; itemId?: string }[];
-      };
-      return {
-        data: {
-          importCellarItems: {
-            __typename: "ImportCellarItemsPayload",
-            added: input.rows.filter((r) => r.itemId !== undefined).length,
-            toFinish: 0,
-            rows: {
-              edges: input.rows.map((r) => ({
+// What the API answers, by operation kind. A test swaps `handlers.query` to
+// hold the catalogue's answer back.
+const handlers = {
+  query: async (vars: Vars): Promise<unknown> => {
+    queries.push(vars);
+    const rows = vars.rows as Row[];
+    return {
+      data: {
+        importMatches: {
+          __typename: "ImportMatches",
+          totalCount: rows.length,
+          matches: {
+            edges: rows.map((row) => {
+              const { status, ids } = answer(row);
+              return {
                 node: {
-                  rowIndex: r.rowIndex,
-                  cellarItemId:
-                    r.itemId === undefined ? null : `ci-${r.rowIndex}`,
-                  draftId: r.itemId === undefined ? `d-${r.rowIndex}` : null,
+                  rowIndex: row.rowIndex,
+                  status,
+                  candidates: {
+                    edges: ids.map((id) => ({
+                      node: {
+                        itemId: id,
+                        name: `Item ${id}`,
+                        itemType: "WINE",
+                        vintage: null,
+                        score: 1,
+                      },
+                    })),
+                  },
                 },
-              })),
-            },
+              };
+            }),
           },
         },
-      };
-    },
-  }),
+      },
+    };
+  },
+  mutation: async (vars: Vars): Promise<unknown> => {
+    mutations.push(vars);
+    const input = vars.input as {
+      rows: { rowIndex: number; itemId?: string }[];
+    };
+    return {
+      data: {
+        importCellarItems: {
+          __typename: "ImportCellarItemsPayload",
+          added: input.rows.filter((r) => r.itemId !== undefined).length,
+          toFinish: 0,
+          rows: {
+            edges: input.rows.map((r) => ({
+              node: {
+                rowIndex: r.rowIndex,
+                cellarItemId:
+                  r.itemId === undefined ? null : `ci-${r.rowIndex}`,
+                draftId: r.itemId === undefined ? `d-${r.rowIndex}` : null,
+              },
+            })),
+          },
+        },
+      },
+    };
+  },
 };
+
+const { Client, fetchExchange } = await import("@urql/core");
+// A real urql client whose fetch is the handlers above, so the screen's
+// `useQuery`/`useMutation` run exactly as they do in the app.
+const client = new Client({
+  url: "http://test.invalid/graphql",
+  preferGetMethod: false,
+  exchanges: [fetchExchange],
+  fetch: async (_url, init) => {
+    const body = JSON.parse(String(init?.body)) as {
+      query: string;
+      variables: Vars;
+    };
+    const handle = /^\s*mutation\b/.test(body.query)
+      ? handlers.mutation
+      : handlers.query;
+    return new Response(JSON.stringify(await handle(body.variables)), {
+      headers: { "content-type": "application/json" },
+    });
+  },
+});
 
 const React = await import("react");
 const { act } = React;
@@ -222,14 +241,12 @@ describe("ImportScreen", () => {
   test("nothing is written while the catalogue has not answered", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render("import", "basement");
-    const original = client.query;
+    const original = handlers.query;
     let release: () => void = () => {};
-    client.query = (doc, vars) => ({
-      toPromise: () =>
-        new Promise((resolve) => {
-          release = () => resolve(original(doc, vars).toPromise());
-        }) as never,
-    });
+    handlers.query = (vars) =>
+      new Promise((resolve) => {
+        release = () => resolve(original(vars));
+      });
     try {
       await load("Name\nAlpha\n");
       await act(async () => {
@@ -237,7 +254,7 @@ describe("ImportScreen", () => {
       });
       assert.equal(mutations.length, 0);
     } finally {
-      client.query = original;
+      handlers.query = original;
       release();
       await settle();
     }

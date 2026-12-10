@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useClient } from "urql";
 import { Add, Check, ChevronDown } from "@/components/app/icons";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -23,7 +22,7 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { fetchMatches } from "./api";
+import { useImportMatches } from "./api";
 import { bottlesOf, type ImportRow, yearOf } from "./columns";
 import type { Commit } from "./ImportScreen";
 import {
@@ -93,11 +92,14 @@ const candidateMeta = (candidate: Candidate) =>
 
 const DEBOUNCE_MS = 250;
 
+/** What a row asked the catalogue: an answer is only its row's while this holds. */
+const askKey = (row: ImportRow) => `${row.name}|${row.itemType}|${row.vintage}`;
+
 const cellClass =
   "h-11 w-full min-w-0 rounded-md border border-edge-2 bg-transparent px-2.5 text-ink outline-none placeholder:text-ink-3 focus:border-act-ink focus:ring-1 focus:ring-act-ink";
 
 /**
- * DSA-55 · Add-desktop `type-table`: Name, Kind, Year, Bottles. Each name is
+ * DSA-55 · Add-desktop's type table state: Name, Kind, Year, Bottles. Each name is
  * matched against the catalogue as it is typed (a combobox of at most three
  * matches and "Add as new"); Tab moves across cells and Return to the next
  * row. A matched row adds straight away; an unmatched one goes to To finish.
@@ -109,7 +111,6 @@ export function TypeTable({
   cellarId: string | null;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
 }) {
-  const client = useClient();
   const keys = useRef(0);
   const nextKey = () => {
     keys.current += 1;
@@ -118,6 +119,7 @@ export function TypeTable({
   const [rows, setRows] = useState<TypedRow[]>(() => [blankRow(0)]);
   const [matches, setMatches] = useState<Map<number, RowMatch>>(new Map());
   const [asked, setAsked] = useState<Map<number, string>>(new Map());
+  const [sent, setSent] = useState<ImportRow[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [hi, setHi] = useState(0);
   const names = useRef<(HTMLInputElement | null)[]>([]);
@@ -125,43 +127,23 @@ export function TypeTable({
 
   const importRows = useMemo(() => importRowsOf(rows), [rows]);
 
-  // Ask the catalogue about each row whose name, kind or year changed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: asked is read, not a trigger.
+  // Ask the catalogue once typing pauses. The bottle count is not part of
+  // the question, so changing it asks nothing.
   useEffect(() => {
-    if (cellarId === null) return;
-    const stale = importRows.filter(
-      (row) =>
-        asked.get(row.rowIndex) !==
-        `${row.name}|${row.itemType}|${row.vintage}`,
+    const timer = setTimeout(
+      () => setSent(importRows.map((row) => ({ ...row, quantity: 1 }))),
+      DEBOUNCE_MS,
     );
-    if (stale.length === 0) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void fetchMatches(client, cellarId, stale).then((outcome) => {
-        if (!live || !outcome.ok) return;
-        setMatches((current) => {
-          const next = new Map(current);
-          outcome.matches.forEach((match, rowIndex) => {
-            next.set(rowIndex, match);
-          });
-          return next;
-        });
-        setAsked((current) => {
-          const next = new Map(current);
-          for (const row of stale)
-            next.set(
-              row.rowIndex,
-              `${row.name}|${row.itemType}|${row.vintage}`,
-            );
-          return next;
-        });
-      });
-    }, DEBOUNCE_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [importRows, cellarId, client]);
+    return () => clearTimeout(timer);
+  }, [importRows]);
+  const answer = useImportMatches(cellarId, sent);
+  // Keep the last answers while a new question is out, so match lines
+  // don't blink as the next row is typed.
+  useEffect(() => {
+    if (answer.state !== "done") return;
+    setMatches(answer.matches);
+    setAsked(new Map(sent.map((row) => [row.rowIndex, askKey(row)])));
+  }, [answer, sent]);
 
   useEffect(() => {
     if (focusRow.current === null) return;
@@ -170,7 +152,7 @@ export function TypeTable({
   });
 
   const answered = (row: ImportRow) =>
-    asked.get(row.rowIndex) === `${row.name}|${row.itemType}|${row.vintage}`
+    asked.get(row.rowIndex) === askKey(row)
       ? matches.get(row.rowIndex)
       : undefined;
   const current = new Map(
@@ -330,7 +312,7 @@ export function TypeTable({
                   ? (match.candidates[0] ?? null)
                   : null;
               const line = chosen ?? auto;
-              const listId = `type-table-matches-${row.key}`;
+              const listId = `typed-matches-${row.key}`;
               const n = index + 1;
               const rowNeedsKind = needsKind?.rowIndex === index;
               return (
