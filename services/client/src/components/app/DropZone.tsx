@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { cn } from "@/lib/utils";
-import { Upload as DropGlyph, ICON_STROKE } from "./icons";
+import { type AppIcon, Upload as DropGlyph, ICON_STROKE } from "./icons";
 
 /**
  * MC-drop (L3): the board's drop target (Add-desktop `add-drag`,
@@ -39,6 +39,8 @@ export type DropZoneProps = {
   name?: string;
   /** Draws the zone lit for this many files with no drag (the kit gallery). */
   lit?: number;
+  /** The disc's glyph: upload by default; `home-drop` draws the camera. */
+  glyph?: AppIcon;
 };
 
 /** Whether a MIME type is one `accept` names (`image/*` covers `image/png`). */
@@ -189,7 +191,13 @@ const labelFor = (label: DropZoneProps["label"], count: number): string =>
   typeof label === "function" ? label(count) : label;
 
 /** The 96 disc with the drop glyph (`.edisc`). */
-function DropDisc({ lit }: { lit: boolean }) {
+function DropDisc({
+  lit,
+  glyph: Glyph = DropGlyph,
+}: {
+  lit: boolean;
+  glyph?: AppIcon;
+}) {
   return (
     <span
       aria-hidden
@@ -199,7 +207,7 @@ function DropDisc({ lit }: { lit: boolean }) {
         lit ? "bg-sel text-act-ink" : "bg-card text-glyph",
       )}
     >
-      <DropGlyph className="size-12" strokeWidth={ICON_STROKE} />
+      <Glyph className="size-12" strokeWidth={ICON_STROKE} />
     </span>
   );
 }
@@ -214,6 +222,7 @@ export function DropZone({
   className,
   lit: shownLit,
   name,
+  glyph,
 }: DropZoneProps) {
   const drop = useDrop(accept, onFiles);
   const count = shownLit ?? drop.count;
@@ -279,7 +288,7 @@ export function DropZone({
           role="status"
           className="flex h-full flex-col items-center justify-center rounded-2xl border-2 border-dash border-dashed bg-background/90 text-center"
         >
-          <DropDisc lit={false} />
+          <DropDisc lit={false} glyph={glyph} />
           <p className="t-title mt-5 font-light text-ink">
             {labelFor(label, count)}
           </p>
@@ -317,7 +326,7 @@ export function DropZone({
     >
       {lit ? (
         <>
-          <DropDisc lit />
+          <DropDisc lit glyph={glyph} />
           <p className="t-quote text-ink" aria-live="polite">
             {labelFor(label, count)}
           </p>

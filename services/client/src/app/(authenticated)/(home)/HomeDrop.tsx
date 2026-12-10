@@ -1,6 +1,11 @@
 "use client";
 
-import { HomeDropZone } from "@/components/capture/batch/HomeDropZone";
+import { DropZone } from "@/components/app/DropZone";
+import { Camera, Home, ICON_STROKE } from "@/components/app/icons";
+import { useOpenAdd } from "@/components/app/overlays/app-keys";
+import { useNavigate } from "@/components/app/useNavigate";
+import { PHOTO_ACCEPT } from "@/components/capture/batch/CaptureRun";
+import { useStartCaptures } from "@/components/capture/batch/useCaptures";
 import {
   useWhere,
   useWhereCellars,
@@ -53,6 +58,47 @@ export const shownDropCellar = ({
   );
 };
 
+/** The board's lit heading (Home-desktop `home-drop`), whatever the drag counts. */
+export const HOME_DROP_LABEL = "Drop to read the label";
+
+/**
+ * F-200 (V2-fid-32): the window-wide zone as the board draws it: the camera
+ * glyph, "Drop to read the label", and "Into <cellar>" under its home glyph.
+ * A drop starts reading the photos into `cellarId`, then opens Add, where
+ * the run shows; without the shell's Add dialog, the cellar's own add page.
+ */
+export function HomeDropOverlay({
+  cellarId,
+  cellarName,
+}: {
+  cellarId: string;
+  cellarName: string;
+}) {
+  const start = useStartCaptures();
+  const openAdd = useOpenAdd();
+  const navigate = useNavigate();
+  return (
+    <DropZone
+      scope="window"
+      accept={PHOTO_ACCEPT}
+      glyph={Camera}
+      label={HOME_DROP_LABEL}
+      detail={
+        <>
+          <Home aria-hidden className="size-4" strokeWidth={ICON_STROKE} />
+          {`Into ${cellarName}`}
+        </>
+      }
+      onFiles={(files) => {
+        start(files, cellarId);
+        if (openAdd !== null) openAdd();
+        else
+          navigate.push(`/cellars/${encodeURIComponent(cellarId)}/items/add`);
+      }}
+    />
+  );
+}
+
 /**
  * Home-desktop `home-drop` (H5C-addb-3, MC-captures): from `lg`, a drag of
  * label photos anywhere over the window turns the content into addb's drop
@@ -66,5 +112,5 @@ export function HomeDrop() {
   const cellars = useWhereCellars();
   const into = shownDropCellar({ where, pick, cellars: cellars ?? [] });
   if (!desktop || into === null) return null;
-  return <HomeDropZone cellarId={into.id} cellarName={into.name} />;
+  return <HomeDropOverlay cellarId={into.id} cellarName={into.name} />;
 }
