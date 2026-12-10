@@ -136,6 +136,26 @@ describe("stage recast", () => {
     expect(WHICH_ONE.candidates).toHaveLength(2);
   });
 
+  it("gives Ridge's onboarding a front label in full, so its edit page offers Re-read label (FD-D6)", () => {
+    expect(RECAST.ridgeLabel.wine).toBe("Ridge Lytton Springs");
+    const keys = [
+      RECAST.ridgeLabel.key,
+      ...RECAST.scans.map((s) => `file:${s.key}`),
+    ];
+    expect(new Set(keys.map(fixtureId)).size).toBe(keys.length);
+    // `main`'s full run, not an `--only` mode, sets it: read the source the stage runs.
+    const src = readFileSync(
+      fileURLToPath(new URL("./recast.ts", import.meta.url)),
+      "utf8",
+    );
+    const full = src.slice(src.indexOf("async function main"));
+    const afterOnly = full.slice(full.indexOf('if (mode !== "all")'));
+    expect(afterOnly).toMatch(/await stepRidgeLabel\(me\);/);
+    const step = src.slice(src.indexOf("async function stepRidgeLabel"));
+    expect(step).toMatch(/uploadBlank\(key, "label-front"\)/);
+    expect(step).toMatch(/set front_label_image_id/);
+  });
+
   it("names the empty list the manifest expects", () => {
     expect(RECAST.tierList.name).toBe("Empty list");
   });

@@ -35,6 +35,8 @@ export const VARIANTS: Readonly<Record<string, Variant>> = {
   prod: { model: "gemini-3.5-flash-lite", thinkingLevel: "LOW" },
   /** The same again: the run-to-run noise floor, about ±4 points. */
   "prod-repeat": { model: "gemini-3.5-flash-lite", thinkingLevel: "LOW" },
+  /** `prod` with `--hints`: the decision model's choices in the prompt. */
+  "prod-hinted": { model: "gemini-3.5-flash-lite", thinkingLevel: "LOW" },
   "lite35-default": { model: "gemini-3.5-flash-lite" },
   "flash35-low": { model: "gemini-3.5-flash", thinkingLevel: "LOW" },
   "flash38-low": { model: "gemini-3.8-flash", thinkingLevel: "LOW" },
@@ -57,7 +59,7 @@ const TYPE_BY_PREFIX: Readonly<Record<string, ItemType>> = {
   t: "TEA",
 };
 
-const vocabulary = (): ItemVocabulary => {
+export const vocabulary = (): ItemVocabulary => {
   const raw = JSON.parse(
     readFileSync(join(ROOT, "scripts/reference-data.json"), "utf8"),
   ) as Record<string, { value: string }[]>;
@@ -98,6 +100,50 @@ const arg = (name: string): string | undefined => {
   return i === -1 ? undefined : process.argv[i + 1];
 };
 
+/**
+ * `--hints <decisions.jsonl>`: a `decision-bakeoff.ts` output whose `c_`
+ * choices are added to the prompt, so the read starts from the decision
+ * model's closed-vocabulary answers (two-stage: choose, then write). Only
+ * choices at `--hint-floor` confidence or above, and never NOT_DETERMINABLE.
+ */
+const hintsFrom = (file: string | undefined, floor: number) => {
+  const out = new Map<string, string>();
+  if (file === undefined) return out;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (line === "") continue;
+    const row = JSON.parse(line) as {
+      key: string;
+      answers?: Record<
+        string,
+        { type: string; choice?: string; confidence: number }
+      >;
+    };
+    const lines = Object.entries(row.answers ?? {})
+      .filter(
+        ([q, a]) =>
+          q.startsWith("c_") &&
+          a.type === "choice" &&
+          a.choice !== undefined &&
+          a.choice !== "NOT_DETERMINABLE" &&
+          a.confidence >= floor,
+      )
+      .map(
+        ([q, a]) =>
+          `- ${q.slice(2)}: ${a.choice} (confidence ${a.confidence.toFixed(2)})`,
+      );
+    if (lines.length === 0) continue;
+    out.set(
+      row.key,
+      "\n\nA separate classifier that can only pick from the fixed lists has " +
+        "already read these fields from the same photo:\n" +
+        `${lines.join("\n")}\n` +
+        "Use each one unless the label clearly shows something else; then " +
+        "follow the label.",
+    );
+  }
+  return out;
+};
+
 const main = async () => {
   const names = (arg("variants") ?? "prod").split(",");
   const limit = Number(arg("limit") ?? "1000");
@@ -105,6 +151,7 @@ const main = async () => {
   const out = arg("out") ?? "label-bakeoff.jsonl";
   const concurrency = Number(arg("concurrency") ?? "4");
   const vocab = vocabulary();
+  const hints = hintsFrom(arg("hints"), Number(arg("hint-floor") ?? "0.5"));
   const done = new Set<string>();
   let spent = 0;
   if (process.argv.includes("--resume") && existsSync(out)) {
@@ -147,13 +194,14 @@ const main = async () => {
       const job = jobs[next++];
       if (job === undefined) return;
       const image = new Uint8Array(readFileSync(join(PHOTOS, job.file)));
-      const prompt = buildItemDefaultsPrompt({
-        itemType: job.type,
-        hasFront: true,
-        hasBack: false,
-        barcode: null,
-        barcodeType: null,
-      });
+      const prompt =
+        buildItemDefaultsPrompt({
+          itemType: job.type,
+          hasFront: true,
+          hasBack: false,
+          barcode: null,
+          barcodeType: null,
+        }) + (hints.get(job.key) ?? "");
       let row: Record<string, unknown>;
       try {
         const r = await generate(job.variant, {

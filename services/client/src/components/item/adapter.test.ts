@@ -474,9 +474,9 @@ describe("itemFormLayout (the old forms' order and labels)", () => {
       "Variety",
       "Country",
       "Region",
-      "Alcohol Content",
-      "Vineyard Designation",
-      "Special Designation",
+      "Alcohol content",
+      "Vineyard designation",
+      "Special designation",
     ]);
   });
 

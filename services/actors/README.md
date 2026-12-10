@@ -14,14 +14,17 @@ endpoint per entry in `MODEL_SEAMS` (`src/actors/budget-actor.ts`):
 |---|---|---|
 | semantic search (`CellarActor.semanticQuery`, `recipeSearch(semanticQuery:)`, every `*SearchActor`) | `Embedder` | `src/lib/embeddings.ts` |
 | tier-list insights | `InsightsGenerator` | `src/actors/tier-list-actor.ts` |
-| item onboarding label defaults | `ItemDefaultsProvider` | `src/lib/item-defaults.ts` |
-| "Suggest details" on the item edit form (`suggestItemDetails`, X19) — text only, abstains rather than guess | `ItemSuggestionsProvider` | `src/lib/item-suggestions.ts` |
-| menu extraction, ambiguous-match verification | `MenuExtractionProvider`, `MenuMatchVerifier` | `src/lib/menu-ai.ts` |
-| recipe-photo vision | `RecipePhotoExtractor` | `src/lib/recipe-photo-ai.ts` |
-| review of a user-submitted place | `PlaceReviewer` | `src/actors/place-creation-actor.ts` |
-| flavour chips from a drink log's note (`suggestFlavourTags`, X02) — text only, Ollama is fine | `FlavourTagSuggester` | `src/lib/flavour-tags.ts` |
+| item onboarding label defaults; with `GOOGLE_AI_API_KEY` set, the type is read first (`photo_decision`) and the closed-vocabulary fields come from `gemini-decision-1` (`label_decision`) beside the generative reads, which keep the free fields and the readable/refused verdict | `ItemDefaultsProvider` | `src/lib/item-defaults.ts`, `src/lib/ai/decision/item-defaults.ts` |
+| "Suggest details" on the item edit form (`suggestItemDetails`, X19) — text only, abstains rather than guess; with `GOOGLE_AI_API_KEY` set, closed-vocabulary fields come from `gemini-decision-1` (`suggestion_decision`) and only free fields go to the generative call | `ItemSuggestionsProvider` | `src/lib/item-suggestions.ts`, `src/lib/ai/decision/item-suggestions.ts` |
+| menu extraction, ambiguous-match verification — generative in every state: the decision gate (P3) failed (L47), so `decision/menu-match.ts` returns `null` and the key does not touch it | `MenuExtractionProvider`, `MenuMatchVerifier` | `src/lib/menu-ai.ts` |
+| recipe-photo vision; with `GOOGLE_AI_API_KEY` set, the extraction runs unchanged and then `gemini-decision-1` (`recipe_decision`) answers the closed fields (type, category, each line's base spirit and role) | `RecipePhotoExtractor` | `src/lib/recipe-photo-ai.ts`, `src/lib/ai/decision/recipe-photo.ts` |
+| review of a user-submitted place — generative in every state: the decision gate (P6) failed (L47), so `decision/place-review.ts` returns `null` | `PlaceReviewer` | `src/actors/place-creation-actor.ts` |
+| flavour chips from a drink log's note (`suggestFlavourTags`, X02) — text only; with `GOOGLE_AI_API_KEY` set they come from `gemini-decision-1` (`flavour_tag_decision`, one yes/no per lexicon tag) and no generative call is made; without it, the generative version (Ollama is fine) | `FlavourTagSuggester` | `src/lib/flavour-tags.ts`, `src/lib/ai/decision/flavour-tags.ts` |
+| an item's flavour profile on its type's axes (`FlavourProfileActor.compute`, decisions F, from the outbox on item create and the backfill) — decision-only (`flavour_profile_decision`), needs `GOOGLE_AI_API_KEY`, `AI_UNCONFIGURED` without it | `MeteredDecider` (`flavour_profile_decision`) | `src/actors/flavour-profile-actor.ts` |
+| the duplicate check at onboarding (`ItemOnboardingActor`): one call reranks the name-closeness candidates; without `GOOGLE_AI_API_KEY` the name-closeness candidates stand and nothing throws | `MeteredDecider` (`duplicate_decision`) | `src/actors/item-onboarding-actor.ts` |
 | image search (`itemSearch(imageFileId:)`), stored-photo vectors | `ImageEmbedder` (query and document slots) | `src/lib/image-embeddings.ts` |
 | the taste profile's one sentence (`tasteProfile.line`, L03; budget entry `taste_phrase`) — text only, never on thin data, abstains rather than guess | `TastePhraser` | `src/actors/taste-actor.ts` |
+| the photo router (`classifyCapturePhoto`, decisions D.3): label, menu, recipe or other, and a label's kind of drink, below 0.9 `null` so the client asks — decision-only, needs `GOOGLE_AI_API_KEY`, `AI_UNCONFIGURED` without it | `MeteredDecider` (`photo_decision`) | `src/actors/capture-photo-actor.ts` |
 
 **Image search needs an embedding that takes images**: `gemini-embedding-2`
 (`AI_PROVIDER=vertex-ai` or `google-ai`) when deployed, or locally

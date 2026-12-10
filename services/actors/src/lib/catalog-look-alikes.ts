@@ -30,6 +30,34 @@ export type LookAlikeRow = {
   readonly score: number;
   /** The item's vintage column as text (`2015-01-01`, `2015`), or `null`. */
   readonly vintage?: string | null;
+  /** The item's primary brand's name, or `null` (the duplicate check's text). */
+  readonly brand?: string | null;
+  /** The kind's style columns joined (`STYLE_SQL`), or `null`. */
+  readonly style?: string | null;
+};
+
+/**
+ * Each kind's style columns, as one text for the duplicate check: what tells
+ * two items of the same house apart besides the name and vintage. No item
+ * table has a size column, so no size is sent.
+ */
+const STYLE_SQL: Readonly<Record<ItemType, ReturnType<typeof sql>>> = {
+  WINE: sql`nullif(concat_ws(', ', t.variety::text, t.style::text), '')`,
+  BEER: sql`t.style::text`,
+  SPIRIT: sql`nullif(concat_ws(', ', t.type::text, t.style::text), '')`,
+  SAKE: sql`nullif(concat_ws(', ', t.type::text, t.category::text), '')`,
+  COFFEE: sql`nullif(concat_ws(', ', t.roast_level::text, t.process::text), '')`,
+  TEA: sql`nullif(concat_ws(', ', t.category::text, t.form::text), '')`,
+};
+
+/** `item_brands`' column naming each kind's item. */
+const ITEM_BRAND_COLUMN: Readonly<Record<ItemType, ReturnType<typeof sql>>> = {
+  WINE: sql`ib.wine_id`,
+  BEER: sql`ib.beer_id`,
+  SPIRIT: sql`ib.spirit_id`,
+  COFFEE: sql`ib.coffee_id`,
+  SAKE: sql`ib.sake_id`,
+  TEA: sql`ib.tea_id`,
 };
 
 /**
@@ -118,6 +146,10 @@ export const lookAlikeRows = async (
       (type) => sql`
         select ${type}::text as item_type, t.id::text as item_id, t.name as name,
                ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
+               (select b.name from item_brands ib join brands b on b.id = ib.brand_id
+                where ${ITEM_BRAND_COLUMN[type]} = t.id
+                order by ib.is_primary desc, b.name asc limit 1) as brand,
+               ${STYLE_SQL[type]} as style,
                ((strict_word_similarity(${phrase}, t.name)
                  + similarity(${phrase}, t.name)) / 2)::float8 as score
         from ${ITEM_TABLES[type]} t
@@ -126,7 +158,8 @@ export const lookAlikeRows = async (
     sql` union all `,
   );
   const { rows } = await tx.execute<LookAlikeRow>(sql`
-    select item_type, item_id, name, vintage, score from (${arms}) look_alikes
+    select item_type, item_id, name, vintage, brand, style, score
+    from (${arms}) look_alikes
     order by ${year === null ? sql`` : sql`(left(vintage, 4) = ${year}) is true desc, `}score desc, name asc, item_id asc
     limit ${limit}
   `);

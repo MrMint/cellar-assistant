@@ -57,14 +57,14 @@ the Shape chart: how the list's own places fall across the five bands.
 3. Search and the sort button.
 4. Band sections. A heading is the band word, then its count and rank range as `t-cap` text right
    after it (`Outstanding 11 · #1–11`).
-5. Rows lead with the item's picture, with the rank as a "#n" badge on its corner (A154), then the
+5. Rows lead with the item's picture, with the rank as a "#n" badge on its corner (A157), then the
    name and one meta line (`Cocktail bar · Madison`; a distance replaces the city when the phone has
    a position).
 6. The dock, a 56 px bar of its own between the list and the tab bar.
 
 ## Components
 
-- **Row** (A154, owner override, PR #941): `.rpic` then `.rtx`. The row leads with the item's
+- **Row** (A157, owner override, PR #941): `.rpic` then `.rtx`. The row leads with the item's
   picture, a 48 px square well (`.rwell`, `r-s`, the photo `object-fit: cover`); with no photo, the
   kind's glyph (24 px, stroke 1.5, `glyph`) on `raised`. The rank is a "#n" badge (`.rbadge`) on the
   well's bottom-right corner, 6 px out: 20 px tall, `t-micro` tabular, the band fill with `on-band` ink
@@ -139,7 +139,7 @@ Insights loading, AI off and too-few are drawn on Social-Placing (`insights-load
 - Place meta is `type · city`, or `type · distance` with a position, and `Closed` last.
 - Place types are sentence case, from `label('place_type', ...)` (W-21).
 - A ranked row leads with the item's picture (or the kind's glyph), the rank a "#n" badge on its
-  corner (A154); a name line has no end mark. A heading's count follows the heading.
+  corner (A157); a name line has no end mark. A heading's count follows the heading.
 - The scrubber is left, low, and only above 20 rows.
 - The dock is a bar, never floating; one solid button in it.
 - The PLACES/NEARBY/INSIGHTS cast block and the `nx` block stay byte-identical with Social-Placing.
@@ -175,7 +175,7 @@ clear the home inset.
 
 - **Frame (§1).** 54 px status bar, 34 px home indicator, 64+34 tab bar. Skip links: "Skip to the
   list actions" (the dock) and "Skip to the tabs".
-- **Ranked rows (§2).** The 48 px picture well with its "#n" corner badge (A154; see Components), a two-line name, the meta line with the
+- **Ranked rows (§2).** The 48 px picture well with its "#n" corner badge (A157; see Components), a two-line name, the meta line with the
   band word, an ink-3 chevron; 1 px `edge` separators inset to the text column (72 px). Pressed is a
   full-row `raised` fill with the hairlines hidden (`ranked-pressed`). "Top of each kind" keeps the
   40 px rank tile of Insights. "Try this next" rows are links; the bookmark is their one trailing control.
@@ -214,7 +214,7 @@ The list becomes a two-pane layout at `md`: list on the left, the quick look on 
 - **Lit tab:** Lists, on every state (the list page is pushed from the Lists index). The tab bar sits outside the synced blocks; Social-Placing draws the same markup, and the bar's CSS sits inside `lp`, so the sync carries it.
 - **More is gone.** The old bar's More slot was this board's only More door; it is removed with the slot. Its rows now live where RA-18 (2) puts them (Friends, Taste profile, Your recap and Stamps under Me). The Me slot is gone too: Me is the avatar on tab roots.
 - **Me avatar.** Not drawn: the list page is pushed. Social-Lists draws it on the Lists index.
-- **Ranks are "#n" everywhere (R8 §2).** The rank badges on the list rows (A154) and the rank tiles on Insights' Best rows read "#12", not "12"; three digits keep the 13/16 size on the tiles.
+- **Ranks are "#n" everywhere (R8 §2).** The rank badges on the list rows (A157) and the rank tiles on Insights' Best rows read "#12", not "12"; three digits keep the 13/16 size on the tiles.
 - **Doors.** Home: Home. Cellars: Cellars. Lists: closes the page back to the Lists index. Map: the Map.
 
 ### Accessibility (tab bar)
@@ -228,7 +228,7 @@ The list becomes a two-pane layout at `md`: list on the left, the quick look on 
 
 - **`search-results` (new, Q-75).** The query "tap": 8 matches across their bands with list ranks kept
   (#9, #32, #55 ...); no scrubber at 8 rows or fewer. `search` stays the revealed, empty field.
-- **Crown (Q-108).** On the picture well's top edge (A154), never the meta line; see Components.
+- **Crown (Q-108).** On the picture well's top edge (A157), never the meta line; see Components.
 - **Large text (Q-79, L9).** Tab labels never drop: 16/18, centred, wrapping to two lines; the bar is
   76 + 34 px. A glyph is never a control's only label.
 - **Filter footer (Q-107).** `filter-off` draws "Done" (outline); a set filter makes it "Show N places".

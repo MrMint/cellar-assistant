@@ -45,8 +45,10 @@ import type { ModelReserveInput } from "./budget-actor.ts";
 import {
   AI_MODEL_SERVICE,
   BudgetActor,
+  DECISION_SEAM_NAMES,
   DEFAULT_GOOGLE_PLACES_MONTHLY_PAID_CENTS,
   DEFAULT_GOOGLE_PLACES_USER_MONTHLY_CALLS,
+  GENERATIVE_SEAMS,
   GOOGLE_PLACES_BUDGET_SERVICE,
   googlePlacesPoolRefusal,
   MODEL_RATES,
@@ -1740,6 +1742,18 @@ describe("per-user caps: parsing (W4 security F4)", () => {
     ).toThrow(ValidationError);
   });
 
+  it("L28: each decision seam's per-user cap mirrors the seam it backs", () => {
+    const cap = (seam: string) => USER_CAPS[`${AI_MODEL_SERVICE}/${seam}`];
+    expect(cap("menu_match_decision")).toEqual(cap("menu_match"));
+    expect(cap("label_decision")).toEqual(cap("item_defaults"));
+    expect(cap("photo_decision")).toEqual(cap("item_defaults"));
+    expect(cap("duplicate_decision")).toEqual(cap("item_defaults"));
+    expect(cap("suggestion_decision")).toEqual(cap("item_suggestions"));
+    expect(cap("place_review_decision")).toEqual(cap("place_review"));
+    expect(cap("flavour_tag_decision")).toEqual(cap("flavour_tags"));
+    expect(cap("recipe_decision")).toEqual(cap("recipe_photo"));
+  });
+
   it("names every model seam, so none falls to the catch-all by accident", () => {
     for (const seam of Object.keys(MODEL_SPENDERS)) {
       expect(USER_CAPS[`${AI_MODEL_SERVICE}/${seam}`], seam).toBeDefined();
@@ -2006,11 +2020,11 @@ describe.skipIf(skip)("per-user period cap and myQuota (SV-A)", () => {
       });
       expect((await quotaFor(actor, other))?.used).toBe(otherBefore + 1);
 
-      // Every model seam is listed, each with its own limit, then (F-230)
-      // Google Places' one allowance.
+      // Every generative seam is listed, each with its own limit, then
+      // (F-230) Google Places' one allowance. L29: no decision seam.
       const all = await actor.myQuota(user, pageArgs({ first: 50 }));
       expect(all.entries.map((e) => e.node.kind)).toEqual([
-        ...MODEL_SEAMS.map((seam) => `${AI_MODEL_SERVICE}/${seam}`),
+        ...GENERATIVE_SEAMS.map((seam) => `${AI_MODEL_SERVICE}/${seam}`),
         GOOGLE_PLACES_BUDGET_SERVICE,
       ]);
       expect(
@@ -2770,3 +2784,42 @@ describe.skipIf(skip)(
     });
   },
 );
+
+describe("the decision seams (decisions build A.4, L18, L28)", () => {
+  it("are exactly the nine in the model contract, metered apart from the generative ones", () => {
+    expect([...DECISION_SEAM_NAMES].sort()).toEqual(
+      [
+        "duplicate_decision",
+        "flavour_profile_decision",
+        "flavour_tag_decision",
+        "label_decision",
+        "menu_match_decision",
+        "photo_decision",
+        "place_review_decision",
+        "recipe_decision",
+        "suggestion_decision",
+      ].sort(),
+    );
+    expect([...MODEL_SEAMS].sort()).toEqual(
+      [...GENERATIVE_SEAMS, ...DECISION_SEAM_NAMES].sort(),
+    );
+    for (const seam of DECISION_SEAM_NAMES) {
+      expect(GENERATIVE_SEAMS as readonly string[]).not.toContain(seam);
+    }
+  });
+
+  it("each has a global monthly $ cap: $5, and $2 for flavour profiles", () => {
+    for (const seam of DECISION_SEAM_NAMES) {
+      expect(MODEL_SPENDERS[seam].defaultMonthlyBudgetCents, seam).toBe(
+        seam === "flavour_profile_decision" ? 200 : 500,
+      );
+    }
+  });
+
+  it("prices gemini-decision-1 at $0.10 per million input and nothing for output", () => {
+    expect(MODEL_RATES["gemini-decision-1"]).toEqual({
+      input: 10_000_000,
+      output: 0,
+    });
+  });
+});

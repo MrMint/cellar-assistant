@@ -56,7 +56,10 @@ export function CaptureStrip({
   if (last === undefined) return null;
   const line = leadLine(last);
   const failed = last.status === "failed";
-  const asks = last.status === "which" || last.status === "what";
+  const asks =
+    last.status === "which" ||
+    last.status === "what" ||
+    last.status === "isthis";
   const sum = stripSum(entries);
 
   return (
@@ -89,7 +92,7 @@ export function CaptureStrip({
               <Success />
             ) : failed ? (
               <ErrorIcon />
-            ) : last.status === "reading" ? (
+            ) : last.status === "reading" || last.status === "routing" ? (
               <AI />
             ) : last.status === "waiting" ? (
               <Offline />
@@ -109,8 +112,17 @@ export function CaptureStrip({
             >
               {line.name ?? line.status}
             </span>
-            <span className="t-cap truncate text-ink-2">
-              {line.name === null ? (failed ? FAILED_HINT : null) : line.status}
+            <span className="t-cap flex min-w-0 items-center gap-1 text-ink-2">
+              {line.fromAi === true && line.name !== null && (
+                <AI aria-hidden className="size-3.5 shrink-0" />
+              )}
+              <span className="truncate">
+                {line.name === null
+                  ? failed
+                    ? FAILED_HINT
+                    : null
+                  : line.status}
+              </span>
             </span>
           </span>
         </button>
@@ -145,6 +157,17 @@ export function CaptureStrip({
           </button>
         ) : null}
       </div>
+      {last.status === "routing" && (
+        // Capture-Scan `routing`: a thin bar while the router has the photo
+        // (no number: it shows where the photo went, not how sure).
+        <span
+          aria-hidden
+          data-slot="strip-routing-bar"
+          className="block h-0.5 w-full overflow-hidden rounded-full bg-raised"
+        >
+          <span className="block h-full w-2/5 animate-pulse rounded-full bg-ink-2" />
+        </span>
+      )}
       <button
         type="button"
         data-slot="strip-rail"
@@ -233,7 +256,7 @@ export function StripThumb({
               clock waits. */}
           {failed ? (
             <Bang />
-          ) : entry.status === "reading" ? (
+          ) : entry.status === "reading" || entry.status === "routing" ? (
             <AI />
           ) : entry.status === "waiting" ? (
             <Time />

@@ -460,6 +460,7 @@ services:
       # rechecks what it got.
       AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-768}
       AI_REQUEST_TIMEOUT_MS: ${AI_REQUEST_TIMEOUT_MS:-120000}
+      AI_DECISION_TIMEOUT_MS: ${AI_DECISION_TIMEOUT_MS:-15000}
       # BudgetActor's operator overrides (services/actors/src/actors/budget-actor.ts,
       # parseModelPrices / parseRequestCaps). Empty means "no overrides" — both
       # parsers return {} for a blank string — and a malformed value makes

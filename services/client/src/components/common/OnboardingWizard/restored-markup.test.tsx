@@ -127,9 +127,9 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
       "Variety",
       "Country",
       "Region",
-      "Alcohol Content",
-      "Vineyard Designation",
-      "Special Designation",
+      "Alcohol content",
+      "Vineyard designation",
+      "Special designation",
       "Barcode",
     ]);
     assert.match(html, /value="Château Margaux"/);

@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.7.0](https://github.com/MrMint/cellar-assistant/compare/v1.6.1...v1.7.0) (2026-12-10)
+
+
+### Features
+
+* **hooks:** SessionStart fast-forwards the primary checkout to origin/main ([#952](https://github.com/MrMint/cellar-assistant/issues/952)) ([4298859](https://github.com/MrMint/cellar-assistant/commit/4298859094616ec01454e1d4f68979263e733f28))
+* **tools:** lead tools for multi-agent builds (ci-wait, merge-stream, grant-owns) and skill updates ([#949](https://github.com/MrMint/cellar-assistant/issues/949)) ([cae547f](https://github.com/MrMint/cellar-assistant/commit/cae547f00827fff57f37a76686c9706a8da0724d))
+
+
+### Bug Fixes
+
+* **infra:** the edge forwards map tiles to the api ([#940](https://github.com/MrMint/cellar-assistant/issues/940)) ([15ee56c](https://github.com/MrMint/cellar-assistant/commit/15ee56c222f3e33952874edd4723833ac08b071a))
+* **tier-list:** no keyboard on pull-to-search; rows show item pictures again ([#941](https://github.com/MrMint/cellar-assistant/issues/941)) ([e4d9608](https://github.com/MrMint/cellar-assistant/commit/e4d96087e9859414cdd741a335d3dd05772d0829))
+
 ## [1.6.1](https://github.com/MrMint/cellar-assistant/compare/v1.6.0...v1.6.1) (2026-12-10)
 
 

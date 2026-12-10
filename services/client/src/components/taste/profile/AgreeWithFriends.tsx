@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { type AgreementCounts, agreementCells } from "../taste-lines";
+import { type AgreementCounts, agreementBar } from "../taste-lines";
 import { ProfileSection } from "./ProfileSections";
 
 export type FriendAgreement = {
@@ -76,7 +76,7 @@ export function AgreeWithFriends({
     );
   }
   return (
-    <ProfileSection title="Agree with friends" unit="within ½ star">
+    <ProfileSection title="Agree with friends" unit="Within ½ star">
       {friends.map((friend) => (
         <FriendRow key={friend.userId} friend={friend} />
       ))}
@@ -85,7 +85,7 @@ export function AgreeWithFriends({
 }
 
 function FriendRow({ friend }: { friend: FriendAgreement }) {
-  const grid = agreementCells(friend.counts);
+  const grid = agreementBar(friend.counts);
   const label =
     grid === null
       ? `Compare with ${friend.name}, not enough in common yet`
@@ -96,7 +96,7 @@ function FriendRow({ friend }: { friend: FriendAgreement }) {
       underline="none"
       aria-label={label}
       onClick={() => feedback("tick")}
-      className="flex min-h-16 items-center gap-3 px-4 py-2 text-ink-1 not-first:border-hair not-first:border-t active:bg-sel"
+      className="flex min-h-16 items-center gap-3 px-4 py-2 text-ink-1 not-first:border-hair not-first:border-t active:bg-raised"
     >
       <UserAvatar
         aria-hidden
@@ -111,17 +111,15 @@ function FriendRow({ friend }: { friend: FriendAgreement }) {
             {AGREEMENT_MIN_SHARED})
           </span>
         ) : (
-          <span aria-hidden className="flex flex-wrap gap-1">
-            {grid.cells.map((lit, k) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: cells are positions
-                key={k}
-                className={cn(
-                  "h-2 w-3.5 rounded-[2px]",
-                  lit ? "bg-ink-2" : "bg-raised",
-                )}
-              />
-            ))}
+          <span
+            aria-hidden
+            data-slot="agreement-bar"
+            className="relative block h-2 w-full rounded-[2px] border border-glyph"
+          >
+            <span
+              className="absolute inset-y-0 left-0 rounded-[2px] bg-ink-2"
+              style={{ width: `${Math.round(grid.fraction * 100)}%` }}
+            />
           </span>
         )}
       </span>

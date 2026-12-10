@@ -136,7 +136,7 @@ const button = (name: string | RegExp) =>
 const yourTags = () =>
   [
     ...container.querySelectorAll(
-      '[aria-label="Your flavours"] [data-slot="flavour-tag"]',
+      '[aria-label="Your flavors"] [data-slot="flavour-tag"]',
     ),
   ].map((chip) => chip.textContent?.trim());
 
@@ -209,16 +209,56 @@ describe("LogDrinkForm", () => {
     assert.equal(container.querySelector('[data-ai-draft="suggested"]'), null);
   });
 
-  test("no labels and no hint: a note that asks, and an Add flavour chip (ITM-71)", async () => {
+  test("a suggestion with no quote names no source (H-4)", async () => {
+    await mount(
+      answering([
+        { tag: "cherry", evidence: "" },
+        { tag: "smoky", evidence: "   " },
+      ]),
+    );
+    const note = container.querySelector("textarea");
+    assert.ok(note);
+    await typeInto(note, NOTE);
+    await flush(1300);
+    assert.equal(
+      button(/^Add cherry/)?.getAttribute("aria-label"),
+      "Add cherry",
+    );
+    assert.equal(button(/^Add smoky/)?.getAttribute("aria-label"), "Add smoky");
+    for (const chip of container.querySelectorAll(
+      '[data-slot="suggested-tag"]',
+    )) {
+      assert.doesNotMatch(chip.getAttribute("aria-label") ?? "", /\(from/);
+    }
+  });
+
+  test("the copy says flavor, the US spelling (N23)", async () => {
+    await mount(answering([]));
+    await act(async () => button("Add flavor")?.click());
+    const words = [
+      container.textContent ?? "",
+      ...[...container.querySelectorAll("[aria-label], [placeholder]")].flatMap(
+        (element) => [
+          element.getAttribute("aria-label") ?? "",
+          element.getAttribute("placeholder") ?? "",
+        ],
+      ),
+    ].join(" ");
+    assert.doesNotMatch(words, /flavour/i);
+    assert.ok(container.querySelector('[aria-label="Your flavors"]'));
+    assert.ok(container.querySelector('input[placeholder="A flavor"]'));
+  });
+
+  test("no labels and no hint: a note that asks, and an Add flavor chip (ITM-71)", async () => {
     await mount(answering([]));
     const text = container.textContent ?? "";
     assert.doesNotMatch(text, /Tasting note|Flavour tags|Tap or slide/);
     const note = container.querySelector("textarea");
     assert.equal(note?.getAttribute("aria-label"), "Tasting note");
     assert.equal(note?.getAttribute("placeholder"), "What did you notice?");
-    assert.ok(button("Add flavour"), "the chip that adds a flavour");
+    assert.ok(button("Add flavor"), "the chip that adds a flavour");
     assert.equal(
-      container.querySelector('input[aria-label="Add flavour"]'),
+      container.querySelector('input[aria-label="Add flavor"]'),
       null,
       "no text field until the chip is tapped",
     );
@@ -226,9 +266,9 @@ describe("LogDrinkForm", () => {
 
   test("tags typed by hand are normalised, and removable", async () => {
     await mount(answering([]));
-    await act(async () => button("Add flavour")?.click());
+    await act(async () => button("Add flavor")?.click());
     const input = container.querySelector<HTMLInputElement>(
-      'input[aria-label="Add flavour"]',
+      'input[aria-label="Add flavor"]',
     );
     assert.ok(input);
     await typeInto(input, "  Dry   Finish ");

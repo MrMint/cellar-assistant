@@ -40,6 +40,8 @@ mock.module("@/components/drink-log/YourLog", () => ({
 }));
 mock.module("./SeenAtSection", () => ({ SeenAtSection: marker("seen") }));
 mock.module("./ItemFacts", () => ({ ItemFacts: marker("facts") }));
+// Main's #963 flavour profile queries; it draws nothing in these orders.
+mock.module("./FlavorSection", () => ({ FlavorSection: () => null }));
 mock.module("@/components/bar/ItemCocktails", () => ({
   ItemCocktails: marker("cocktails"),
 }));

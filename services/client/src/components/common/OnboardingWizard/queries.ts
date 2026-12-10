@@ -199,10 +199,24 @@ export const OnboardingStartMutation = graphql(
         cellarId
         draftFields
         detectedItemType
+        duplicateChecked
         candidates(first: 4) {
           edges {
             node {
               confidence
+              item {
+                id
+                name
+                ... on Wine {
+                  vintage
+                }
+                ... on Beer {
+                  vintage
+                }
+                ... on Spirit {
+                  vintage
+                }
+              }
             }
           }
         }
@@ -212,4 +226,24 @@ export const OnboardingStartMutation = graphql(
   }
 `,
   [ItemOnboardingFragment, ActorErrorFieldsFragment],
+);
+
+/**
+ * F-9 (FR-2, CC-4): whether the duplicate check answered for this read —
+ * only then may Which one say `Sure` or `Likely` (`which-one/checked.ts`).
+ */
+export const DuplicateCheckedQuery = graphql(
+  `
+  query WhichOneChecked($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        duplicateChecked
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
 );

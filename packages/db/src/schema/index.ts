@@ -73,6 +73,7 @@ export const tables = {
   item_brands: t.itemBrands,
   item_brew_prefs: t.itemBrewPrefs,
   item_favorites: t.itemFavorites,
+  item_flavour_profiles: t.itemFlavourProfiles,
   item_image: t.itemImage,
   item_match_suggestions: t.itemMatchSuggestions,
   item_onboardings: t.itemOnboardings,

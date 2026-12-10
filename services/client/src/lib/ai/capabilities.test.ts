@@ -23,6 +23,9 @@ const caps = (over: Partial<AiCapabilities> = {}): AiCapabilities => ({
   recipePhoto: true,
   tierListInsights: true,
   detailSuggestions: true,
+  photoRouting: false,
+  flavourProfiles: false,
+  duplicateCheck: false,
   ...over,
 });
 

@@ -11,25 +11,41 @@ import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { styleLabel, typeBarWidths } from "../taste-lines";
 
-/** A section heading with its quiet unit at the right ("styles", "rated"). */
+/** The board's section head (t-sec, 20/24 light) and its row. */
+export const SECTION_TITLE = "t-quote font-light leading-6 text-ink";
+export const SECTION_HEAD = "flex items-baseline justify-between gap-3";
+
+/**
+ * A section heading with its quiet unit at the right ("Styles", "Rated"),
+ * over a tonal card (no outline: the kit's "today, refined"). `reading` is a
+ * card of 36 px rows with no hairlines, for what is read and not tapped.
+ */
 export function ProfileSection({
   title,
   unit,
+  reading = false,
   children,
 }: {
   title: string;
   unit?: string;
+  reading?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="t-head text-ink-1">{title}</h2>
+      <div className={SECTION_HEAD}>
+        <h2 className={SECTION_TITLE}>{title}</h2>
         {unit !== undefined && <span className="t-cap text-ink-2">{unit}</span>}
       </div>
-      <div className="flex flex-col overflow-hidden rounded-md border border-edge bg-card">
+      <div
+        className={cn(
+          "flex flex-col overflow-hidden rounded-md bg-card",
+          reading && "px-4 py-3",
+        )}
+      >
         {children}
       </div>
     </section>
@@ -37,7 +53,7 @@ export function ProfileSection({
 }
 
 const ROW =
-  "flex min-h-14 items-center gap-3 px-4 not-first:border-hair not-first:border-t";
+  "flex min-h-13 items-center gap-3 px-4 not-first:border-hair not-first:border-t";
 
 export function RatedHighest({
   styles,
@@ -49,12 +65,15 @@ export function RatedHighest({
   }[];
 }) {
   return (
-    <ProfileSection title="Rated highest" unit="styles">
+    <ProfileSection title="Rated highest" unit="Styles" reading>
       <ul aria-label="Styles you rate highest" className="contents">
         {styles.map((style) => {
           const Glyph = itemTypeTokens[style.itemType].glyph;
           return (
-            <li key={`${style.itemType}:${style.label}`} className={ROW}>
+            <li
+              key={`${style.itemType}:${style.label}`}
+              className="flex min-h-9 items-center gap-3"
+            >
               <Glyph
                 aria-hidden
                 strokeWidth={ICON_STROKE}
@@ -81,7 +100,7 @@ export function BuiltFrom({
   types: readonly { readonly itemType: ApiItemType; readonly count: number }[];
 }) {
   return (
-    <ProfileSection title="What it’s built from" unit="rated">
+    <ProfileSection title="What it’s built from" unit="Rated">
       {typeBarWidths(types).map((row) => {
         const label = itemTypeTokens[row.itemType].label;
         return (
@@ -91,16 +110,16 @@ export function BuiltFrom({
             underline="none"
             onClick={() => feedback("tick")}
             aria-label={`${label}, ${row.count} rated, see them ranked`}
-            className={`${ROW} text-ink-1 active:bg-sel`}
+            className={`${ROW} text-ink-1 active:bg-raised`}
           >
-            <span className="t-body w-20 shrink-0">{label}</span>
+            <span className="t-body w-18 shrink-0">{label}</span>
             <span aria-hidden className="relative h-3 flex-1">
               <span
-                className="absolute inset-y-0 left-0 rounded-sm bg-act"
+                className="absolute inset-y-0 left-0 rounded-[2px] bg-ink-2"
                 style={{ width: `${row.percent}%` }}
               />
             </span>
-            <span className="t-cap tabular w-10 text-right text-ink-2">
+            <span className="t-cap tabular w-9 text-right text-ink-2">
               {row.count}
             </span>
             <ChevronRight
@@ -122,7 +141,7 @@ export function InsightsDoor() {
       href="/tier-lists"
       underline="none"
       onClick={() => feedback("tick")}
-      className="t-body flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-4 text-ink-1 active:bg-sel"
+      className="t-body flex min-h-13 items-center gap-3 rounded-md bg-card px-4 text-ink-1 active:bg-raised"
     >
       <Lists
         aria-hidden

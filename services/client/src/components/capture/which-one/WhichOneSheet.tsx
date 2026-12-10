@@ -38,7 +38,7 @@ export function WhichOneSheet({
       hideTitle
       footer={
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Finish later
           </Button>
           <Button
