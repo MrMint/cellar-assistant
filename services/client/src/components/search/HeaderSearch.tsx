@@ -438,7 +438,7 @@ const CLEAR: Option = { kind: "clear" };
 
 /** The option ↑ ↓ picked: the focus ring, as the field keeps the focus. */
 const ACTIVE_RING =
-  "data-active:outline-2 data-active:outline-offset-2 data-active:outline-act-ink";
+  "data-active:outline-solid data-active:outline-2 data-active:outline-offset-2 data-active:outline-act-ink";
 
 /** The field at its size, while the route is unknown (Cache Components). */
 export function HeaderSearchFrame() {
