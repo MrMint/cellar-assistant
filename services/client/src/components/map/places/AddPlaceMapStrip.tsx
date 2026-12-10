@@ -57,6 +57,12 @@ export function AddPlaceMapStrip({
         instance.once("load", () => {
           if (live) setReady(true);
         });
+        // The dialog opens scaled in: the canvas sized itself mid-animation.
+        if (typeof ResizeObserver !== "undefined") {
+          const observer = new ResizeObserver(() => instance.resize());
+          observer.observe(node);
+          instance.once("remove", () => observer.disconnect());
+        }
         instance.on("moveend", () => {
           const c = instance.getCenter();
           first.current = { latitude: c.lat, longitude: c.lng };
