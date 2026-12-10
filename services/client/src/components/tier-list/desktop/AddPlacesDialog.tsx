@@ -132,7 +132,9 @@ export function AddPlacesDialog({
         if (!next) close();
       }}
       title="Add a place"
-      className="md:h-[756px] md:max-w-[560px]"
+      // F-101: the fixed height's spare room goes to the body (head, body,
+      // footer rows), so the search sits under the title, not mid-dialog.
+      className="md:h-[756px] md:max-w-[560px] md:grid-rows-[auto_minmax(0,1fr)_auto]"
       footer={
         <div className="flex w-full items-center gap-2">
           <output className="t-cap tabular flex-1 text-ink-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { type AddEntryCandidate, entryNoun } from "../add-entry";
 import { PairwisePlacement } from "../pairwise/PairwisePlacement";
@@ -32,6 +32,32 @@ export function PairwiseDialog({
 }: PairwiseDialogProps) {
   const [index, setIndex] = useState(0);
   const candidate = candidates[index];
+
+  // F-102: the placement reads the list before its band step draws, so the
+  // dialog's opening focus finds no control and lands on the dialog (or
+  // Close). When the band choices arrive and focus is not already inside
+  // the placement, it goes to the first of them. Once per pick.
+  const [holder, setHolder] = useState<HTMLDivElement | null>(null);
+  const candidateId = candidate?.id;
+  useEffect(() => {
+    if (!open || holder === null || candidateId === undefined) return;
+    const focusBand = (): boolean => {
+      const radio = holder.querySelector<HTMLElement>(
+        '[role="radiogroup"] [role="radio"]',
+      );
+      if (radio === null) return false;
+      if (!holder.contains(document.activeElement))
+        radio.focus({ preventScroll: true });
+      return true;
+    };
+    if (focusBand()) return;
+    const observer = new MutationObserver(() => {
+      if (focusBand()) observer.disconnect();
+    });
+    observer.observe(holder, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [open, holder, candidateId]);
+
   if (candidate === undefined) return null;
   const many = candidates.length > 1;
 
@@ -62,14 +88,16 @@ export function PairwiseDialog({
           {entryNoun(candidate.entityType, candidates.length)}
         </p>
       )}
-      <PairwisePlacement
-        // A fresh placement per pick: its board, band and answers start over.
-        key={candidate.id}
-        tierListId={tierListId}
-        candidate={candidate}
-        onDone={next}
-        keys
-      />
+      <div ref={setHolder} className="contents">
+        <PairwisePlacement
+          // A fresh placement per pick: its board, band and answers start over.
+          key={candidate.id}
+          tierListId={tierListId}
+          candidate={candidate}
+          onDone={next}
+          keys
+        />
+      </div>
     </ResponsiveDialog>
   );
 }

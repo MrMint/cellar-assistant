@@ -97,6 +97,8 @@ export function ListSortPopover({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        // F-100: Radix draws a dialog; it needs a name of its own.
+        aria-label="Order"
         align="start"
         className="w-70 p-1.5"
         onOpenAutoFocus={(event) => {
