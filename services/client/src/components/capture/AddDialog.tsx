@@ -37,6 +37,7 @@ import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
+import type { ImportStart } from "./import/ImportDialog";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
 import { WebcamCapture } from "./WebcamCapture";
@@ -98,6 +99,11 @@ export type AddDialogProps = {
    * preferred over the page's own; only ever one of `cellars` (F-10).
    */
   cellar?: string;
+  /**
+   * Type it and Import a spreadsheet as a dialog over this page (F-205);
+   * without it they go to the `/add/import` route.
+   */
+  onImport?: (start: ImportStart) => void;
 };
 
 /**
@@ -118,6 +124,7 @@ export function AddDialog({
   start,
   cellars: given,
   cellar: carried,
+  onImport,
 }: AddDialogProps) {
   const where = useWhere();
   const navigate = useNavigate();
@@ -135,8 +142,8 @@ export function AddDialog({
   const [pending, setPending] = useState<readonly File[] | null>(null);
   const chooser = useRef<HTMLInputElement | null>(null);
 
-  // Listed whenever Add is reachable (the board's `keys` draws "In Add"
-  // over To finish).
+  // Listed only while Add is open: a Keys sheet lists the keys its page
+  // handles, and Add's are handled only in the dialog (FR-15, F-231).
   usePageKeys(open ? ADD_DIALOG_KEYS : null);
 
   useEffect(() => {
@@ -203,10 +210,15 @@ export function AddDialog({
 
   // W-a-1: the dialog's history entry has to come off before the push, or
   // the push lands on it (made a replace) and the dialog's Back pops it.
+  // F-205: a shell that holds imports' dialog opens it over this page.
   const goImport = (mode: "type" | "import") => {
     const href = importHref(mode, cellarId);
     onOpenChange(false);
-    afterHistorySettles(() => navigate.push(href));
+    afterHistorySettles(() =>
+      onImport !== undefined
+        ? onImport({ mode, ...(cellarId === null ? {} : { cellar: cellarId }) })
+        : navigate.push(href),
+    );
   };
   const choose = () => chooser.current?.click();
   const pickTab = (next: AddTab) => {

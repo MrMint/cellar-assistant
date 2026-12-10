@@ -125,7 +125,10 @@ export function ToFinishPane({
       open={open}
       onClose={onClose}
       title={paneLabel(row)}
-      className="overflow-hidden bg-card"
+      // F-204 (V2-fid-17): the pane's content column fills under the head,
+      // so the body scrolls and the commit bar sits at the pane's foot on
+      // every kind, not under a short body.
+      className={cn("overflow-hidden bg-card", PANE_FILL)}
     >
       <PaneRemove.Provider
         value={
@@ -179,6 +182,14 @@ export function ToFinishPane({
  */
 const PaneRemove = createContext<ReactNode>(null);
 
+/**
+ * DesktopPane's content column (its last child), made to fill the pane
+ * below the head with no padding of its own: `PaneBody` pads and scrolls
+ * the body and pins the footer (F-204).
+ */
+export const PANE_FILL =
+  "[&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&>div:last-child]:gap-0 [&>div:last-child]:p-0";
+
 /** The pane's scrolling body and its footer bar. */
 function PaneBody({
   children,
@@ -198,7 +209,10 @@ function PaneBody({
         {remove}
       </div>
       {footer !== undefined && (
-        <div className="flex min-h-21 shrink-0 items-center gap-3 border-hair border-t px-6">
+        <div
+          data-slot="to-finish-foot"
+          className="flex min-h-21 shrink-0 items-center gap-3 border-hair border-t px-6"
+        >
           {footer}
         </div>
       )}
@@ -432,18 +446,19 @@ function DraftPane({
           className="h-12"
         />
       </div>
-      <div className="flex flex-wrap gap-3">
-        {read && (
-          <Button variant="outline" asChild>
-            <Link
-              href={backLabelHref(row)}
-              underline="none"
-              onClick={() => feedback("press")}
-            >
-              Back label
-            </Link>
-          </Button>
-        )}
+      {/* F-204: Back label and More fields under the name on every draft,
+          as the board draws them (a typed draft can still read its back
+          label: the resumed draft opens its back-label camera). */}
+      <div data-slot="to-finish-links" className="flex flex-wrap gap-3">
+        <Button variant="outline" asChild>
+          <Link
+            href={backLabelHref(row)}
+            underline="none"
+            onClick={() => feedback("press")}
+          >
+            Back label
+          </Link>
+        </Button>
         <Button variant="outline" asChild>
           <Link
             href={resumeHref(row)}

@@ -5,12 +5,15 @@ import { useMutation } from "urql";
 import { ChevronLeft } from "@/components/app/icons";
 import { canGoBack } from "@/components/app/nav-history";
 import { notify } from "@/components/app/notify";
+import { onOverlayEntry } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { expectPop } from "@/components/app/traverse-transition";
 import { useNavigate } from "@/components/app/useNavigate";
 import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
 import { Button } from "@/components/ui/button";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { defaultAddCellar } from "../AddDialog";
+import { reopenAddOnReturn } from "../add/cold-add";
 import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
@@ -39,9 +42,12 @@ const newImportId = (): string =>
  * the button does (FR-12).
  */
 export const commitWords = (plan: Plan, cellarName: string): string =>
-  plan.adds > 0 || plan.drafts === 0
+  plan.adds > 0
     ? `Add ${plan.adds} to ${cellarName}`
-    : `Send ${plan.drafts} to To finish`;
+    : plan.drafts > 0
+      ? `Send ${plan.drafts} to To finish`
+      : // Nothing typed or read yet: never "Add 0" (FR-12).
+        `Add to ${cellarName}`;
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
@@ -61,10 +67,20 @@ export function ImportScreen({
   mode,
   cellars,
   carriedCellarId,
+  carriedName,
+  onLeave,
 }: {
   mode: ImportMode;
   cellars: readonly AddableCellar[];
   carriedCellarId: string | undefined;
+  /** Type it's carried name (`?name=` on the route). */
+  carriedName?: string;
+  /**
+   * From `md` up the screen is a dialog over the page it was opened from,
+   * held by the shell (F-205): leaving closes it there (`toAdd`: Back to
+   * Add, which opens Add again) instead of stepping through history.
+   */
+  onLeave?: (toAdd: boolean) => void;
 }) {
   const navigate = useNavigate();
   const send = useImportSender();
@@ -86,10 +102,28 @@ export function ImportScreen({
     setFailed(null);
   };
 
-  const leave = () => {
-    if (canGoBack()) navigate.back();
-    else
+  // F-206 (V2-b-11): leaving is one step to the page Add was open over,
+  // taken once. Each popstate on the way closes this dialog's layer again,
+  // which would leave again: one more back per landing, past that page.
+  // From the dialog's own entry the step is two entries (that entry and
+  // this page's) in one traversal; after the browser's back has already
+  // popped the dialog's entry, it is one. Back to Add asks for Add again
+  // where it lands.
+  const left = useRef(false);
+  const leave = (toAdd: boolean) => {
+    if (left.current) return;
+    left.current = true;
+    if (onLeave !== undefined) {
+      onLeave(toAdd);
+      return;
+    }
+    if (toAdd) reopenAddOnReturn(cellar?.id);
+    if (!canGoBack()) {
       navigate.replace(cellar === undefined ? "/" : landedHref(cellar.id, []));
+    } else if (onOverlayEntry()) {
+      expectPop("back");
+      window.history.go(-2);
+    } else navigate.back();
   };
 
   // F-134: with rows typed, Back, an outside click or Close only warns, and
@@ -118,7 +152,7 @@ export function ImportScreen({
   }, []);
   const close = (by: Discard) => {
     if (passThrough.current || typed.current === 0 || discard !== null) {
-      leave();
+      leave(by === "Back");
       return;
     }
     setDiscard(by);
@@ -271,7 +305,11 @@ export function ImportScreen({
           <h2 className="t-title line-clamp-1 text-ink">{title}</h2>
         </header>
         {mode === "type" ? (
-          <TypeTable cellarId={cellar?.id ?? null} renderFooter={footer} />
+          <TypeTable
+            cellarId={cellar?.id ?? null}
+            renderFooter={footer}
+            {...(carriedName === undefined ? {} : { name: carriedName })}
+          />
         ) : (
           <SheetImport
             cellars={cellars}
