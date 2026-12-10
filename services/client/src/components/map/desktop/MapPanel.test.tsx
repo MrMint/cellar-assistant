@@ -156,6 +156,29 @@ describe("before the first answer (F-180)", () => {
     assert.doesNotMatch(text(), /In view0/);
   });
 
+  test("before your places frame the first view, an empty answer is still loading", async () => {
+    // The default view answers before the map fits your places (measured
+    // at 1280: "In view 0" for ~300 ms, then 25 rows).
+    await mount(listOf({ own: { points: [], loaded: false } }));
+    assert.ok(container.querySelector('[aria-busy="true"]'));
+    assert.doesNotMatch(text(), /No places in view/);
+  });
+
+  test("while the map flies to your places, an empty answer is still loading", async () => {
+    const own = {
+      points: [{ id: "a", lat: 5, lng: 5, count: 1 }],
+      loaded: true,
+    } as unknown as MapList["own"];
+    await mount(listOf({ own }));
+    assert.ok(container.querySelector('[aria-busy="true"]'));
+    assert.doesNotMatch(text(), /No places in view/);
+    // Then the framed view answers: rows, and the opening is over.
+    await mount(listOf({ own, places: two }));
+    assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
+    await mount(listOf({ own }));
+    assert.match(text(), /No places in view/);
+  });
+
   test("once the view has answered with nothing, the empty state shows", async () => {
     await mount(listOf());
     assert.match(text(), /No places in view/);

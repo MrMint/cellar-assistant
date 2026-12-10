@@ -80,6 +80,13 @@ const VIEWS = [
   { value: "table", label: "Table" },
 ] as const satisfies readonly { value: MapView; label: string }[];
 
+/**
+ * F-180: the longest the opening flight to your places may leave the list
+ * empty before an empty view is believed (the flight is 600 ms; its answer
+ * follows).
+ */
+const OPENING_MS = 4000;
+
 /** Where an empty list's Add a place goes (Q-98): the list's add sheet. */
 const listAddHref = (listId: string) => `/tier-lists/${listId}?add=1`;
 
@@ -136,11 +143,31 @@ export function MapPanel({
   const fromCache =
     offline && !searching && sorted.length === 0 && kept.current.length > 0;
   const rows = fromCache ? kept.current : sorted;
-  // F-180: until the map has a view the in-view ask has not gone out, and
-  // nothing has answered: that is loading, never "No places in view".
+  // F-180: until the map has opened on its first view, nothing about this
+  // view has answered: that is loading, never "No places in view". The map
+  // opens on a default view, then, once your places are known, flies to
+  // them (the renderer's O-6 fit); an empty answer for the default view or
+  // mid-flight is not this view's (measured: "In view 0" for ~300 ms at
+  // 1 s, then 25 rows). Opened: a view and your places known, and then
+  // rows, or no places of yours to fly to, or OPENING_MS without rows (a
+  // view of yours that really is empty still says so).
+  const ready = list.bounds !== null && list.own.loaded;
+  const ownCount = list.own.points.length;
+  const [opened, setOpened] = useState(false);
+  const anyRows = sorted.length > 0;
+  useEffect(() => {
+    if (opened || !ready) return;
+    if (ownCount === 0 || anyRows) {
+      setOpened(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setOpened(true), OPENING_MS);
+    return () => window.clearTimeout(timer);
+  }, [opened, ready, ownCount, anyRows]);
   const loading =
     !fromCache &&
-    (list.loading || (!searching && list.bounds === null && rows.length === 0));
+    (list.loading ||
+      (!searching && !opened && !(ready && ownCount === 0) && !anyRows));
   // F-186: an empty list's map draws only its head and the empty state.
   const emptyList =
     listMap && list.bar !== null && list.bar.count === 0 && !searching;
