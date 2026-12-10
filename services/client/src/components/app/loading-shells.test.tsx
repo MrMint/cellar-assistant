@@ -85,6 +85,19 @@ describe("the route shells", () => {
     }
   });
 
+  test("To finish (Add-desktop to-finish-loading): the rows' shell, and the pane's skeleton from md up", async () => {
+    const { default: ToFinishLoading } = await import(
+      "@/app/(authenticated)/to-finish/loading"
+    );
+    const out = html(<ToFinishLoading />);
+    assert.match(out, /data-loading-shell=""/);
+    assert.doesNotMatch(out, SPINNER);
+    assert.match(
+      out,
+      /data-slot="to-finish-pane-skeleton"[^>]*class="[^"]*hidden[^"]*md:flex/,
+    );
+  });
+
   test("Capture (X06): a live Close over the camera and mode-row frames", () => {
     const out = html(<CaptureShell />);
     assert.match(out, /<button[^>]*aria-label="Close"/);
