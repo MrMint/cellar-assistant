@@ -35,6 +35,15 @@ type Exemption = { readonly calls: number; readonly reason: string };
  * or an effect's `cancelled` flag — and the reason says which.
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
+  "capture/batch/capture-deps.ts": {
+    calls: 4,
+    reason:
+      "MC-captures' per-photo writes run from the batch queue, not a hook: " +
+      "the catalog match, addItemToCellar, the draft save and Undo's " +
+      "removeItemFromCellar. The queue is the gate: it runs at most 3 reads, " +
+      "settles each answer only onto its own row id, and Undo runs once per " +
+      "filed row.",
+  },
   "capture/where.ts": {
     calls: 3,
     reason:
