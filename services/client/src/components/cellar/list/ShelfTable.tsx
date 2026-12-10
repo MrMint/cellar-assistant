@@ -23,8 +23,6 @@ import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { removeMyRating } from "@/components/item/parts/item-writes";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { graphql } from "@/lib/api/graphql";
 import {
   AddItemReviewMutation,
   DeleteItemReviewMutation,
@@ -35,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { ShelfHrefContext, ShelfVisitorContext } from "./ListTile";
 import type { Arrangement, ListBottle, ListSection } from "./model";
-import type { ListOverlay } from "./rate";
+import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
 /**
  * The shelf as a table (Cellars-desktop `table`, `table-edit`; DSA-83):
@@ -639,37 +637,14 @@ function Checkbox({
   );
 }
 
-/** Your review of the row being rated: its note too, so Undo restores both. */
-const TableMyReviewQuery = graphql(
-  `
-  query CellarTableMyReview($type: ItemType!, $itemId: ID!) {
-    item(type: $type, id: $itemId) {
-      __typename
-      ... on QueryItemSuccess {
-        data {
-          __typename
-          id
-          myReview {
-            __typename
-            id
-            score
-            text
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
-);
-
 /**
  * F-72: the table's clear. A review always has a score, so clearing the
- * rating removes the review, note and all (`removeMyRating`); the toast says
- * so and its Undo puts the same review back. The board's table clears with
- * Backspace on your own shelf (Cellars-desktop keys), so this is offered on
- * bottles you own, unlike the item menu's Remove my rating (L7).
+ * rating removes the review (`removeMyRating`), and its Undo puts the same
+ * review back. A review with a note is never removed from here: the note
+ * would go with it, so the toast sends you to the bottle's page instead.
+ * The board's table clears with Backspace on your own shelf (Cellars-desktop
+ * keys), so this is offered on bottles you own, unlike the item menu's
+ * Remove my rating (L7).
  */
 export function useTableRatingClear(
   target: ListBottle | undefined,
@@ -677,7 +652,7 @@ export function useTableRatingClear(
 ): (bottle: ListBottle) => void {
   const refresh = useBackgroundRefresh();
   const [mine] = useQuery({
-    query: TableMyReviewQuery,
+    query: CellarListMyReviewQuery,
     variables: { type: target?.type ?? "WINE", itemId: target?.itemId ?? "" },
     pause: target === undefined,
     requestPolicy: "cache-and-network",
@@ -694,8 +669,13 @@ export function useTableRatingClear(
       }
       const review = item.data.data.myReview;
       if (review === null || review === undefined) return;
+      if (bottle.note !== null) {
+        notify("This rating has a note", {
+          description: "Clear it on the bottle's page, so the note stays yours",
+        });
+        return;
+      }
       const before = bottle.rating;
-      const withNote = review.text !== null && review.text !== undefined;
       const token = set(bottle.itemId, "rating", null);
       void removeMyRating(
         { deleteReview, addReview },
@@ -705,8 +685,7 @@ export function useTableRatingClear(
           myReview: {
             id: review.id,
             score: review.score,
-            // The JSON scalar, handed back to `addItemReview` as it came.
-            text: (review.text ?? null) as string | null,
+            text: null,
           },
           ownsBottle: false,
         },
@@ -721,27 +700,22 @@ export function useTableRatingClear(
         }
         settle(bottle.itemId, "rating", token);
         refresh();
-        notify(
-          withNote
-            ? `Rating and note removed · ${bottle.name}`
-            : `Rating cleared · ${bottle.name}`,
-          {
-            undo: () => {
-              const back = set(bottle.itemId, "rating", before);
-              void result.undo().then((undone) => {
-                if (undone.ok) settle(bottle.itemId, "rating", back);
-                else {
-                  drop(bottle.itemId, "rating", back);
-                  notify("Couldn't bring your rating back", {
-                    tone: "error",
-                    description: undone.message,
-                  });
-                }
-                refresh();
-              });
-            },
+        notify(`Rating cleared · ${bottle.name}`, {
+          undo: () => {
+            const back = set(bottle.itemId, "rating", before);
+            void result.undo().then((undone) => {
+              if (undone.ok) settle(bottle.itemId, "rating", back);
+              else {
+                drop(bottle.itemId, "rating", back);
+                notify("Couldn't bring your rating back", {
+                  tone: "error",
+                  description: undone.message,
+                });
+              }
+              refresh();
+            });
           },
-        );
+        });
       });
     },
     [mine.data, deleteReview, addReview, set, settle, drop, refresh],
