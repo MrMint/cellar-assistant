@@ -32,7 +32,7 @@
  */
 
 import { useMemo } from "react";
-import { type Client, useClient } from "urql";
+import { type Client, type CombinedError, useClient } from "urql";
 import { uploadFile } from "@/lib/api/files";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import type { MenuPlaceHint } from "@/lib/capture/menu-place";
@@ -290,7 +290,29 @@ export interface CreatePlaceResult {
    */
   reviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
   error?: string;
+  /**
+   * F-291: the request never got an answer (no connection, or the server
+   * unreachable). The form words it; `error` is already a sentence.
+   */
+  unreachable?: true;
   duplicates?: DuplicatePlace[];
+}
+
+/**
+ * F-291: a create or resubmit that URQL failed, as a result the form can
+ * show. A network failure gets words, never the transport's own text
+ * ("[Network] Failed to fetch"); a resolver's error keeps its message.
+ */
+export function placeMutationFailure(error: CombinedError): CreatePlaceResult {
+  if (error.networkError && !error.graphQLErrors?.length) {
+    return {
+      success: false,
+      unreachable: true,
+      error:
+        "Couldn't reach Cellar Assistant. Check your connection and try again.",
+    };
+  }
+  return { success: false, error: failureFromTransport(error).message };
 }
 
 export type EnrichPlaceResult = {
@@ -602,12 +624,7 @@ export function usePlaceActions() {
           input: createPlaceMutationInput(input),
         })
         .toPromise();
-      if (response.error) {
-        return {
-          success: false,
-          error: failureFromTransport(response.error).message,
-        };
-      }
+      if (response.error) return placeMutationFailure(response.error);
       const result = unwrapResult(
         response.data?.createPlace,
         "CreatePlacePayload",
@@ -643,12 +660,7 @@ export function usePlaceActions() {
       const response = await client
         .mutation(ResubmitPlaceMutation, { placeId, input: fields })
         .toPromise();
-      if (response.error) {
-        return {
-          success: false,
-          error: failureFromTransport(response.error).message,
-        };
-      }
+      if (response.error) return placeMutationFailure(response.error);
       const result = unwrapResult(response.data?.resubmitPlace, "Place");
       if (!result.ok) return { success: false, error: result.error.message };
       return {

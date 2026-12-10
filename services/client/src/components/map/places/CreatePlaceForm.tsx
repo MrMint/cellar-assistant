@@ -51,6 +51,7 @@ import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
 import { NEW_PLACE_KINDS } from "@/components/capture/new-place";
+import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -256,6 +257,50 @@ export function addressBlockClass({
   return known && busy ? "hidden md:flex" : "hidden";
 }
 
+/**
+ * F-292: the pin line and More details row. While the pin's address is
+ * added the block above shows its fields from `md`, and the board's
+ * `add-busy` draws them with no toggle, so the row goes from `md`; the
+ * phone sheet keeps its line and toggle.
+ */
+export function detailsRowClass({
+  inlineAddress,
+}: {
+  inlineAddress: boolean;
+}): string {
+  return cn("flex min-h-11 items-center gap-2", inlineAddress && "md:hidden");
+}
+
+/**
+ * F-291: what a failed Add here (or resubmit) says. A request that got no
+ * answer is said in words — offline, that it needs a connection and that
+ * the details are kept; online, to check the connection — never the
+ * transport's text. Any other refusal keeps the action's own sentence.
+ */
+export function placeSaveFailureWords({
+  error,
+  unreachable,
+  offline,
+  editing,
+}: {
+  error?: string;
+  unreachable?: boolean;
+  offline: boolean;
+  editing: boolean;
+}): string {
+  if (unreachable && offline) {
+    return editing
+      ? "You're offline. Sending it for review needs a connection; your changes are kept."
+      : "You're offline. Adding a place needs a connection; what you typed is kept.";
+  }
+  if (unreachable) {
+    return editing
+      ? "Couldn't send it for review. Check your connection and try again."
+      : "Couldn't add the place. Check your connection and try again.";
+  }
+  return error ?? "Something went wrong.";
+}
+
 // =============================================================================
 // Component
 // =============================================================================
@@ -286,7 +331,12 @@ export function CreatePlaceForm({
     reverseGeocodeAction,
   } = usePlaceActions();
   const [isPending, startTransition] = useTransition();
-  const [serverError, setServerError] = useState<string | null>(null);
+  /** F-291: the last failed save, worded at render (offline or not). */
+  const [serverError, setServerError] = useState<{
+    error?: string;
+    unreachable?: boolean;
+  } | null>(null);
+  const offline = useConnectionLost();
   const [duplicates, setDuplicates] = useState<DuplicatePlace[]>([]);
   const [duplicatesConfirmed, setDuplicatesConfirmed] = useState(false);
   /** F-200: the debounced duplicate check is pending or in flight. */
@@ -572,7 +622,10 @@ export function CreatePlaceForm({
           });
           navigate.push(`/places/${edit.placeId}`);
         } else {
-          setServerError(result.error ?? "Something went wrong.");
+          setServerError({
+            error: result.error,
+            unreachable: result.unreachable,
+          });
         }
         return;
       }
@@ -590,7 +643,10 @@ export function CreatePlaceForm({
         });
         openPlace(result.placeId);
       } else {
-        setServerError(result.error ?? "Something went wrong.");
+        setServerError({
+          error: result.error,
+          unreachable: result.unreachable,
+        });
         if (result.duplicates?.length) {
           setDuplicates(result.duplicates);
           setDuplicatesConfirmed(false);
@@ -674,7 +730,13 @@ export function CreatePlaceForm({
         {/* Server error */}
         {serverError && (
           <Alert variant="destructive">
-            <AlertDescription>{serverError}</AlertDescription>
+            <AlertDescription>
+              {placeSaveFailureWords({
+                ...serverError,
+                offline,
+                editing,
+              })}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -802,27 +864,13 @@ export function CreatePlaceForm({
         </div>
 
         {/* The pin's address, and More details */}
-        <div
-          className={cn(
-            "flex min-h-11 items-center gap-2",
-            inlineAddress && "md:justify-end",
-          )}
-        >
-          <Place
-            aria-hidden
-            className={cn(
-              "size-5 shrink-0 text-glyph",
-              inlineAddress && "md:hidden",
-            )}
-          />
+        <div className={detailsRowClass({ inlineAddress })}>
+          <Place aria-hidden className="size-5 shrink-0 text-glyph" />
           {/* PLC-59: the whole address, up to two lines, never cut short.
               F-184: from md the address block says it, so the line goes. */}
           <span
             data-slot="pin-line"
-            className={cn(
-              "t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2",
-              inlineAddress && "md:hidden",
-            )}
+            className="t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2"
           >
             {pinLine}
           </span>
