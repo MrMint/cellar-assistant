@@ -29,6 +29,7 @@ import type {
   GenerativeSeam,
 } from "../../actors/budget-actor.ts";
 import {
+  DECISION_SEAM_NAMES,
   GENERATIVE_SEAMS,
   readModelBudgetPolicy,
 } from "../../actors/budget-actor.ts";
@@ -51,7 +52,7 @@ import { setRecipePhotoExtractor } from "../recipe-photo-ai.ts";
 import type { EmbeddingModelIdentity } from "../vectors.ts";
 import { embeddingModelKey, setEmbeddingModel } from "../vectors.ts";
 import type { ModelBudget, SeamModels } from "./budget.ts";
-import { meteredProviderFor } from "./budget.ts";
+import { meteredDeciderFor, meteredProviderFor } from "./budget.ts";
 import {
   capabilitiesForInstalledProvider,
   decisionCapabilities,
@@ -64,8 +65,14 @@ import {
   selectProvider,
 } from "./config.ts";
 import type { Decider, MeteredDecider } from "./decider-types.ts";
-import { DECISION_IMPLS, installDeciders } from "./decision-install.ts";
+import type { DecisionSeamSpec } from "./decision-install.ts";
+import {
+  DECISION_IMPLS,
+  DECISION_SEAMS,
+  installDeciders,
+} from "./decision-install.ts";
 import { createAIProvider } from "./factory.ts";
+import { createFixtureDecider } from "./fixture-decider.ts";
 import { isGeminiEmbedding2 } from "./gemini.ts";
 import { createGeminiDecider } from "./gemini-decisions.ts";
 import type { ImageLoader } from "./images.ts";
@@ -261,6 +268,13 @@ export const installSeams = (
   budget?: ModelBudget,
   embeddingInput: EmbeddingInputDialect = "openai",
   decider: DeciderFactory | null = null,
+  /**
+   * Whether the moved seams take their decision-backed implementations. The
+   * fixture decider (`./fixture-decider.ts`) backs only the decision-only
+   * features, so a fixture stack's moved seams keep the generative fixture's
+   * scripted answers (`installAI`).
+   */
+  moveSeams = true,
 ): void => {
   // Not a seam, but installed with the embedder and from the same answer:
   // which embedding every vector this process writes is recorded as, and what
@@ -289,6 +303,7 @@ export const installSeams = (
     const moved = DECISION_IMPLS[seam];
     if (
       decider !== null &&
+      moveSeams &&
       moved?.tryInstall({ decider, generative: metered, loadImages }) === true
     ) {
       continue;
@@ -314,6 +329,30 @@ const modelsFor = (provider: AIProvider): SeamModels => ({
   embedding: `${provider.name}:unknown`,
 });
 
+/**
+ * Put the scripted fixture decider behind every decision seam, one per seam
+ * (a request does not name its seam) and each behind its own meter, as
+ * `installDeciders` does for the real one. Returns the per-seam factory.
+ */
+const installFixtureDeciders = (budget?: ModelBudget): DeciderFactory => {
+  const bySeam = new Map<DecisionSeam, MeteredDecider>();
+  const metered: DeciderFactory = (seam) => {
+    const known = bySeam.get(seam);
+    if (known !== undefined) return known;
+    const spec: DecisionSeamSpec = DECISION_SEAMS[seam];
+    const made = meteredDeciderFor(createFixtureDecider(seam), seam, {
+      ...(budget === undefined ? {} : { budget }),
+      ...(spec.entityType === undefined ? {} : { entityType: spec.entityType }),
+    });
+    bySeam.set(seam, made);
+    return made;
+  };
+  for (const seam of DECISION_SEAM_NAMES) {
+    DECISION_SEAMS[seam].install(metered(seam));
+  }
+  return metered;
+};
+
 export const installAI = (options: InstallOptions = {}): InstallResult => {
   const env = options.env ?? process.env;
 
@@ -333,9 +372,23 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
     deciderConfig === null
       ? null
       : (options.decider ?? createGeminiDecider(deciderConfig));
-  const deciderFor = installDeciders(decider, options.budget);
+  // With no key, a fixture stack gets the scripted decider instead, so its
+  // decision-only features can be shot without one. `readAIProviderConfig`
+  // runs first because it is what refuses `AI_PROVIDER=fixture` in
+  // production: that refusal stops the boot before a fixture decider exists.
+  const fixture =
+    decider === null &&
+    selectProvider(env) === "fixture" &&
+    readAIProviderConfig(env).provider === "fixture";
+  const deciderFor = fixture
+    ? installFixtureDeciders(options.budget)
+    : installDeciders(decider, options.budget);
   if (decider !== null) {
     console.log("[ai] decider gemini-decision-1 installed (GOOGLE_AI_API_KEY)");
+  } else if (fixture) {
+    console.log(
+      "[ai] fixture decider installed (AI_PROVIDER=fixture, no decider key)",
+    );
   }
 
   // Throws on a value that is not one of the three — a typo is a
@@ -379,6 +432,7 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
     options.budget,
     config.provider === "openai-compatible" ? config.embeddingInput : "openai",
     deciderFor,
+    !fixture,
   );
 
   const models = [

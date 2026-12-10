@@ -20,6 +20,27 @@
           "style": "RED",
           "variety": "MALBEC"
         }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "WINE",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "value": "Norton Reserva Malbec",
+            "p": 0.95
+          }
+        }
       }
     },
     "add-new": {
@@ -37,6 +58,27 @@
           "name": "sure",
           "brandName": "sure"
         }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "BEER",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.95
+          }
+        }
       }
     },
     "needs-you": {
@@ -53,6 +95,29 @@
         "fieldConfidence": {
           "name": "check"
         }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "SPIRIT",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Los Arcos Blanco Tequila": 0.55,
+              "Los Arcos Reposado Tequila": 0.35
+            }
+          }
+        }
       }
     },
     "ask-kind": {
@@ -64,6 +129,20 @@
         "labelItemType": "NONE",
         "name": "House Reserve",
         "confidence": 0.4
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.94
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.9
+          }
+        }
       }
     },
     "bad-photo": {
@@ -73,6 +152,15 @@
         "labelIsLegible": false,
         "name": "",
         "confidence": 0
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.92
+          }
+        }
       }
     },
     "queue": {
@@ -175,7 +263,93 @@
             "variety": "MALBEC"
           }
         }
-      ]
+      ],
+      "decisions": {
+        "photo_decision": [
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "SPIRIT",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.94
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "NONE",
+              "p": 0.9
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          }
+        ],
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Norton Reserva Malbec": 0.95,
+              "Los Arcos Blanco Tequila": 0.55,
+              "Los Arcos Reposado Tequila": 0.35
+            }
+          }
+        }
+      }
     },
     "menu": {
       "note": "A legible drinks list of three lines; each match takes the first candidate offered.",
@@ -212,6 +386,20 @@
         "acceptedKey": "$first",
         "confidence": 0.9,
         "reasoning": "Fixture: the first candidate."
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "MENU",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.95
+          }
+        }
       }
     },
     "menu-no-reading": {
@@ -222,6 +410,20 @@
         "rawText": "",
         "confidence": 0,
         "items": []
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "MENU",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.95
+          }
+        }
       }
     },
     "recipe-no-reading": {
@@ -231,6 +433,20 @@
         "recipeIsLegible": false,
         "name": "",
         "confidence": 0
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "RECIPE",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.95
+          }
+        }
       }
     },
     "place-approved": {
@@ -254,6 +470,250 @@
           {
             "evidence": "cherry",
             "tag": "cherry"
+          }
+        ]
+      }
+    },
+    "route-label": {
+      "note": "Capture router: a label (LABEL, WINE at p 0.97/0.95), then the sure Norton read.",
+      "label": {
+        "imageDescription": "A red wine bottle, its front label square to the camera.",
+        "labelIsLegible": true,
+        "surfaceKind": "label",
+        "labelItemType": "WINE",
+        "name": "Norton Reserva Malbec",
+        "brandName": "Bodega Norton",
+        "country": "ARGENTINA",
+        "confidence": 0.95,
+        "fieldConfidence": {
+          "name": "sure",
+          "brandName": "sure"
+        },
+        "wine": {
+          "vintage": "2006-01-01",
+          "style": "RED",
+          "variety": "MALBEC"
+        }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.97
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "WINE",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "value": "Norton Reserva Malbec",
+            "p": 0.95
+          }
+        }
+      }
+    },
+    "route-menu": {
+      "note": "Capture router: a drinks list (MENU at p 0.96), then the three-line menu read.",
+      "menu": {
+        "imageDescription": "A printed drinks list on a table.",
+        "menuIsLegible": true,
+        "rawText": "WINE\nNorton Reserva Malbec 12\nBEER\nBoon Oude Geuze 9\nSPIRITS\nLos Arcos Tequila 11",
+        "confidence": 0.9,
+        "items": [
+          {
+            "name": "Norton Reserva Malbec",
+            "itemType": "wine",
+            "price": 12,
+            "searchName": "Norton Reserva Malbec",
+            "confidence": 0.9
+          },
+          {
+            "name": "Boon Oude Geuze",
+            "itemType": "beer",
+            "price": 9,
+            "searchName": "Boon Oude Geuze",
+            "confidence": 0.9
+          },
+          {
+            "name": "Los Arcos Tequila",
+            "itemType": "spirit",
+            "price": 11,
+            "searchName": "Los Arcos Tequila",
+            "confidence": 0.85
+          }
+        ]
+      },
+      "menuMatch": {
+        "acceptedKey": "$first",
+        "confidence": 0.9,
+        "reasoning": "Fixture: the first candidate."
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "MENU",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.95
+          }
+        }
+      }
+    },
+    "route-recipe": {
+      "note": "Capture router: a written recipe (RECIPE at p 0.95); no recipe is read from it (NOTHING_READ).",
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "RECIPE",
+            "p": 0.95
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.93
+          }
+        }
+      }
+    },
+    "route-other": {
+      "note": "Capture router: not a label, menu or recipe (OTHER at p 0.93), so the client asks.",
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "OTHER",
+            "p": 0.93
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "NONE",
+            "p": 0.95
+          }
+        }
+      }
+    },
+    "is-this": {
+      "note": "Duplicate check Is this?: the Los Arcos read; one non-exact candidate, Los Arcos Reposado Tequila, at p 0.93.",
+      "label": {
+        "imageDescription": "A tequila bottle, its front label square to the camera.",
+        "labelIsLegible": true,
+        "surfaceKind": "label",
+        "labelItemType": "SPIRIT",
+        "name": "Los Arcos Tequila",
+        "brandName": "Hacienda Los Arcos",
+        "country": "MEXICO",
+        "confidence": 0.7,
+        "fieldConfidence": {
+          "name": "check"
+        }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "SPIRIT",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Los Arcos Reposado Tequila": 0.93,
+              "Los Arcos Blanco Tequila": 0.04
+            }
+          }
+        }
+      }
+    },
+    "which-one": {
+      "note": "Duplicate check Which one?: the Los Arcos read; both catalogue tequilas, Blanco (0.55) before Reposado (0.35), neither sure.",
+      "label": {
+        "imageDescription": "A tequila bottle, its front label square to the camera.",
+        "labelIsLegible": true,
+        "surfaceKind": "label",
+        "labelItemType": "SPIRIT",
+        "name": "Los Arcos Tequila",
+        "brandName": "Hacienda Los Arcos",
+        "country": "MEXICO",
+        "confidence": 0.7,
+        "fieldConfidence": {
+          "name": "check"
+        }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "SPIRIT",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Los Arcos Blanco Tequila": 0.55,
+              "Los Arcos Reposado Tequila": 0.35
+            }
+          }
+        }
+      }
+    },
+    "flavour-profile": {
+      "note": "Flavour profiles: successive items profile bold (every axis 3, body 4), light (every axis 1) and middling (every axis 2, sweetness 0).",
+      "decisions": {
+        "flavour_profile_decision": [
+          {
+            "*": {
+              "type": "score",
+              "value": 3,
+              "p": 0.8
+            },
+            "body": {
+              "type": "score",
+              "value": 4,
+              "p": 0.85
+            }
+          },
+          {
+            "*": {
+              "type": "score",
+              "value": 1,
+              "p": 0.75
+            }
+          },
+          {
+            "*": {
+              "type": "score",
+              "value": 2,
+              "p": 0.7
+            },
+            "sweetness": {
+              "type": "score",
+              "value": 0,
+              "p": 0.9
+            }
           }
         ]
       }
