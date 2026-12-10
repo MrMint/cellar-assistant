@@ -298,6 +298,28 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.equal(bar(), null);
   });
 
+  test("F-212 (V2-fid-19): the selection bar runs Move to, Finish, Add to a list", async () => {
+    await press("j");
+    await press("x");
+    const order = [
+      ...container.querySelectorAll(
+        '[data-slot="cellar-select-bar"] [data-slot^="cellar-select-"]',
+      ),
+    ]
+      .map((el) => el.getAttribute("data-slot"))
+      .filter((slot) =>
+        ["move", "finish", "list"].some(
+          (name) => slot === `cellar-select-${name}`,
+        ),
+      );
+    assert.deepEqual(order, [
+      "cellar-select-move",
+      "cellar-select-finish",
+      "cellar-select-list",
+    ]);
+    await press("Escape");
+  });
+
   test("T shows the table, sortable by its heads", async () => {
     await press("t");
     const table = container.querySelector('[data-slot="cellar-table"]');
@@ -351,11 +373,24 @@ describe("desktop cellar keys (MC-sel)", () => {
     );
   });
 
-  test("F-73: the header search opens on Cellars on a shelf", () => {
-    assert.deepEqual(headerSearch, {
-      scope: "cellars",
-      placeholder: "Search cellars",
-    });
+  test("F-73 / F-211: one search field, the header's, keeps the Cellars scope and searches this cellar", async () => {
+    const config = headerSearch as {
+      scope?: string;
+      placeholder?: string;
+      onQuery?: (query: string) => void;
+    };
+    assert.equal(config.scope, "cellars");
+    assert.equal(config.placeholder, "Search Home", "the board's field");
+    assert.equal(
+      typeof config.onQuery,
+      "function",
+      "the header field searches the shelf itself",
+    );
+    assert.equal(
+      container.querySelector('[aria-label="Search this cellar"]'),
+      null,
+      "no second search field in the toolbar on desktop",
+    );
   });
 
   test("F-70: Move to → New cellar… opens the dialog in place, no link away", async () => {
@@ -474,5 +509,62 @@ describe("desktop cellar keys (MC-sel)", () => {
       vars: { itemId: "i3", type: "BEER", reviewId: "r3" },
     });
     await press("t");
+  });
+
+  test("F-209: closing the table's rating editor (Esc or Enter) returns focus to that row's rating button", async () => {
+    sent.length = 0;
+    await press("t");
+    const rate = () =>
+      container.querySelector<HTMLButtonElement>(
+        '[data-key="b1"] [data-slot="cellar-table-rate"]',
+      );
+    const editor = () =>
+      container.querySelector<HTMLElement>(
+        '[data-slot="cellar-table-rate-edit"]',
+      );
+    const key = async (target: HTMLElement, name: string) => {
+      await act(async () => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: name, bubbles: true }),
+        );
+      });
+    };
+    // A page in a background tab paints no frames, so a refocus deferred to
+    // the next animation frame never lands (V2-a-2). Focus must return with
+    // the commit that closes the editor.
+    // Frames are held back while the editor closes, then flushed.
+    const raf = window.requestAnimationFrame;
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => {
+      held.push(callback);
+      return held.length;
+    };
+    try {
+      for (const close of ["Escape", "Enter"]) {
+        await reopenAndClose(close);
+      }
+    } finally {
+      window.requestAnimationFrame = raf;
+      for (const callback of held.splice(0)) callback(0);
+    }
+    await press("t");
+    async function reopenAndClose(close: string) {
+      const open = rate();
+      assert.ok(open);
+      await act(async () => open.click());
+      const slider = editor();
+      assert.ok(slider, "the editor opens");
+      assert.equal(document.activeElement, slider, "the editor takes focus");
+      await key(slider, "ArrowRight");
+      await key(slider, close);
+      assert.equal(editor(), null, `${close} closes the editor`);
+      const back = rate();
+      assert.ok(back);
+      assert.equal(
+        document.activeElement,
+        back,
+        `after ${close}, focus is on the row's rating button, not <body>`,
+      );
+    }
   });
 });

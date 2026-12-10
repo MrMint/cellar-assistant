@@ -6,7 +6,13 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { finishBottles, listPicks, MAX_BULK, moveBottles } from "./SelectBar";
+import {
+  bottleIdsOf,
+  finishBottles,
+  listPicks,
+  MAX_BULK,
+  moveBottles,
+} from "./SelectBar";
 
 type Sent = { cellarId: string; cellarItemId: string; input: unknown };
 
@@ -149,6 +155,13 @@ describe("moveBottles", () => {
       sent.map((s) => s.cellarItemId),
       ["a1", "b1"],
     );
+  });
+});
+
+describe("bottleIdsOf (F-210, V2-a-3)", () => {
+  test("a ×2 tile counts 2: the Move head says what will move", () => {
+    assert.deepEqual(bottleIdsOf(tiles), ["a1", "a2", "b1"]);
+    assert.equal(bottleIdsOf([tiles[0] ?? tiles[1]]).length, 2);
   });
 });
 
