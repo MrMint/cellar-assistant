@@ -118,10 +118,17 @@ export function useMapList({
   bounds,
   origin,
   userId,
+  viewReady = true,
 }: {
   bounds: MapBounds | null;
   origin: UserLocation | null;
   userId: string;
+  /**
+   * F-281: the view is the opening one (the fit to your places landed).
+   * Until then the list asks nothing and stays loading, so it never shows
+   * the start view's few places, or every hit "Beyond this view".
+   */
+  viewReady?: boolean;
 }): MapList {
   const params = useMapSearchParams();
   const { semanticResults, semanticResultsQuery, isLoading, placesError } =
@@ -195,7 +202,7 @@ export function useMapList({
   const [inViewResult, refetchInView] = useQuery({
     query: MapInViewQuery,
     variables: { ...inViewVariables, after: null },
-    pause: bounds === null || query !== "",
+    pause: bounds === null || query !== "" || !viewReady,
   });
   const page2 = useInViewPage(inViewVariables, inViewResult, inViewResult);
   const page3 = useInViewPage(inViewVariables, page2, inViewResult);
@@ -248,12 +255,16 @@ export function useMapList({
 
   const base = useMemo(
     () =>
-      query !== ""
-        ? answered
-          ? [...(semanticResults ?? [])]
-          : []
-        : placesInView(inView?.places ?? [], bounds, origin),
-    [query, answered, semanticResults, inView, bounds, origin],
+      // F-281: a search's hits wait for the opening view too, or they show
+      // under "Beyond this view" and then regroup once the map lands.
+      !viewReady
+        ? []
+        : query !== ""
+          ? answered
+            ? [...(semanticResults ?? [])]
+            : []
+          : placesInView(inView?.places ?? [], bounds, origin),
+    [viewReady, query, answered, semanticResults, inView, bounds, origin],
   );
   const baseIds = useMemo(() => base.map((place) => place.id), [base]);
   const ranks = usePlaceRanks({
@@ -318,7 +329,7 @@ export function useMapList({
     bounds,
     title: query !== "" ? "Places" : "In view",
     query,
-    loading: status.loading,
+    loading: status.loading || !viewReady,
     // F-146: offline, the offline strip says so; the pill is for load errors.
     failed: status.failed && online,
     retry,

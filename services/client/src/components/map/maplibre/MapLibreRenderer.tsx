@@ -76,6 +76,9 @@ import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
 import {
   holdLocationFlight,
+  listViewReady,
+  OPENING_FIT_WAIT_MS,
+  type OpeningFit,
   OWN_PLACES_WAIT_MS,
   openingView,
 } from "./opening-view";
@@ -189,7 +192,19 @@ export function MapLibreRenderer({
   // The list the dock, the column, the quick look and the pins share.
   // H5C-mapa-2 (DSB-3): the list is `mapInView`'s, rows and count from one
   // query; the tiles no longer narrow it to the points they draw.
-  const list = useMapList({ bounds: bounds ?? null, origin, userId });
+  // F-281: until the opening fit has landed, the list holds its skeleton
+  // and asks nothing, so its first answer is the fitted view's.
+  const [openingFit, setOpeningFit] = useState<OpeningFit>({
+    kind: "deciding",
+  });
+  const boundsRef = useRef(bounds);
+  boundsRef.current = bounds;
+  const list = useMapList({
+    bounds: bounds ?? null,
+    origin,
+    userId,
+    viewReady: listViewReady(openingFit, bounds),
+  });
   // What the tiles draw in view (the selected pin's own layer reads it).
   const [tileView, setTileView] = useState<TileView | null>(null);
 
@@ -743,8 +758,33 @@ export function MapLibreRenderer({
       placeLink: openedOnPlace,
       ownCount: own.points.length,
     });
-    if (view === "own") showPoints(own.points);
+    const map = mapRef.current?.getMap();
+    if (view !== "own" || !map) {
+      setOpeningFit({ kind: "done" });
+      return;
+    }
+    // F-281: the list waits for the view this fit lands on (unless it has
+    // stopped waiting: a list showing rows never goes back to a skeleton).
+    const unlessDone = (next: OpeningFit) => (fit: OpeningFit) =>
+      fit.kind === "done" ? fit : next;
+    setOpeningFit(unlessDone({ kind: "flying" }));
+    showPoints(own.points);
+    // Listened for after the fit starts: a move it interrupts (the padding
+    // ease) ends synchronously inside it, and its view is not the fit's.
+    map.once("moveend", () =>
+      setOpeningFit(unlessDone({ kind: "landed", from: boundsRef.current })),
+    );
   }, [mapReady, own, openedOnPlace, showPoints]);
+  // F-281: never a skeleton for good: places that never come (offline, a
+  // failed read) or a fit whose move never ends lets the list ask anyway.
+  useEffect(() => {
+    if (openingFit.kind === "done") return;
+    const timer = window.setTimeout(
+      () => setOpeningFit({ kind: "done" }),
+      openingFit.kind === "deciding" ? OWN_PLACES_WAIT_MS : OPENING_FIT_WAIT_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [openingFit.kind]);
 
   // A list's link shows that list's places alone (DSB-21: the "Show nearby
   // places" pill is gone in list mode; the list's head has the way back).

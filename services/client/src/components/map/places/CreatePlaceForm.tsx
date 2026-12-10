@@ -237,21 +237,23 @@ export function pinLineWords({
 }
 
 /**
- * F-184 (Map-desktop add-busy): the address block's visibility. With More
- * details open it shows everywhere. Closed, a phone keeps it folded (the
- * pin line says the address); from `md` an address the pin found shows in
- * the form, as the board draws, and with none "the pin decides" (it stays
- * folded).
+ * F-184 / F-282: the address block's visibility. With More details open it
+ * shows everywhere. Closed, it stays folded and the pin line says the
+ * address (Map-desktop `add`: one line and More details), except while an
+ * address the pin found is being added: from `md` the fields show, as the
+ * board's `add-busy` draws.
  */
 export function addressBlockClass({
   detailsOpen,
   known,
+  busy,
 }: {
   detailsOpen: boolean;
   known: boolean;
+  busy: boolean;
 }): string {
   if (detailsOpen) return "";
-  return known ? "hidden md:flex" : "hidden";
+  return known && busy ? "hidden md:flex" : "hidden";
 }
 
 // =============================================================================
@@ -623,8 +625,8 @@ export function CreatePlaceForm({
     .join(", ");
   const pinLine = pinLineWords({ loading: addressLoading, editing, address });
   const detailsId = `${fieldId}-details`;
-  /** F-184: from md, the pin's address shows as fields, not as a line. */
-  const inlineAddress = !detailsOpen && address !== "";
+  /** F-184 / F-282: adding, from md the pin's address shows as fields. */
+  const inlineAddress = !detailsOpen && address !== "" && loading;
   // A field "More details" holds is wrong: open it so the error shows.
   const onInvalid = (invalid: Partial<Record<keyof FormFields, unknown>>) => {
     if (Object.keys(invalid).some((name) => name !== "name")) {
@@ -903,13 +905,17 @@ export function CreatePlaceForm({
           />
         </div>
 
-        {/* Address (F-184): its own block, so from md an address the pin
-            found shows in the form with More details closed. */}
+        {/* Address (F-184, F-282): its own block, so from md an address the pin
+            found shows as fields while it is added (add-busy). */}
         <div
           data-slot="place-address"
           className={cn(
             "flex flex-col gap-4",
-            addressBlockClass({ detailsOpen, known: address !== "" }),
+            addressBlockClass({
+              detailsOpen,
+              known: address !== "",
+              busy: loading,
+            }),
           )}
         >
           <h2 className="t-head m-0 text-ink">Address</h2>
