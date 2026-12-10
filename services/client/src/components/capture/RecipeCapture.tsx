@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorIcon, Info, Paste, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -29,6 +29,10 @@ export type RecipeCaptureProps = {
   modeRow?: ReactNode;
   /** A photo carried in from another surface: no new shot. */
   initialPhoto?: string;
+  /** Decisions I: the router sent `initialPhoto` here: read it at once. */
+  readNow?: boolean;
+  /** The router's claim (`✦ Looks like a recipe` · `Not a recipe?`). */
+  notice?: ReactNode;
 };
 
 /**
@@ -43,6 +47,8 @@ export function RecipeCapture({
   leading,
   modeRow,
   initialPhoto,
+  readNow = false,
+  notice,
 }: RecipeCaptureProps) {
   const navigate = useNavigate();
   const capabilities = useAiCapabilities();
@@ -72,6 +78,15 @@ export function RecipeCapture({
     setUnreadable(file === null);
     if (file !== null) void start(file);
   };
+
+  // Decisions I: a photo the router sent here is read as it arrives, once.
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once for the routed photo; `read` is recreated every render.
+  useEffect(() => {
+    if (started.current || !readNow || initialPhoto === undefined) return;
+    started.current = true;
+    read(initialPhoto);
+  }, []);
 
   if (!isOffered(capabilities, "recipePhoto") || blockers.length > 0) {
     // `recipe-no-reading` (ADD-36): the kit's frame in the viewfinder's
@@ -119,11 +134,13 @@ export function RecipeCapture({
             modeRow={modeRow}
             subject="page"
             leftAction={pasteIt}
+            overlay={notice}
           />
         </CaptureScope>
       ) : (
         <>
           <CaptureHeader leading={leading} title="Snap a recipe" />
+          {notice}
           <CapturePhotoPreview
             photo={photo}
             alt="Your recipe, as snapped"

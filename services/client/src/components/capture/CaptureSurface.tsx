@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAiCapabilities } from "@/lib/ai/capabilities";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { BackLabelIntent } from "@/lib/capture/back-label-intent";
 import {
@@ -18,6 +19,15 @@ import { CaptureClose, CaptureScope } from "./CaptureChrome";
 import type { AddableCellar } from "./CellarPicker";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
+import {
+  initialModes,
+  litTab,
+  type ModeEvent,
+  type ModeState,
+  modesReducer,
+} from "./route/modes";
+import { RoutedNotice } from "./route/RoutedNotice";
+import { KindSheet } from "./which-one/KindSheet";
 
 export type CaptureSurfaceProps = {
   /** The type a bottle is read as: the route's, or the first default. */
@@ -59,7 +69,14 @@ export type CaptureSurfaceProps = {
   closeHref?: string;
 };
 
-type Resolved = { mode: CaptureMode; photo?: string };
+type Resolved = {
+  modes: ModeState;
+  photo?: string;
+  /** Decisions I: `photo` arrived by the router (its claim shows). */
+  routedHere?: boolean;
+  /** A photo handed to the label read at once, in this kind if picked. */
+  readNow?: { photo: string; itemType?: ApiItemType };
+};
 
 /**
  * What ＋ opens (X06): **the camera**, full screen (the tab bar steps aside;
@@ -102,27 +119,78 @@ export function CaptureSurface({
   const [place, setPlace] = useState(contextPlace);
   // Each switch, and each carried photo, starts its mode fresh.
   const [run, setRun] = useState(0);
+  // Decisions I: the photo router, when this deployment has it. `/add`
+  // opens without waiting for the answer; a late one lights Auto (below).
+  const capabilities = useAiCapabilities();
+  const routing = capabilities?.photoRouting === true;
+  // `Not a menu?` / `Not a recipe?`: the kind sheet over that mode.
+  const [correcting, setCorrecting] = useState(false);
 
   useEffect(() => {
     if (resolved !== null) return;
     const photo =
       photoToken === undefined ? undefined : photoHandoff.take(photoToken);
+    // A draft to resume (or a label to read again) is a bottle's,
+    // whatever was used last.
+    const resuming = resumeId !== undefined || retryFileId !== undefined;
     setResolved({
-      // A draft to resume (or a label to read again) is a bottle's,
-      // whatever was used last.
-      mode:
-        resumeId !== undefined || retryFileId !== undefined
+      modes: initialModes({
+        routing,
+        mode: resuming
           ? "bottle"
           : defaultCaptureMode(explicitMode, readCapturePrefs()),
+        explicit: resuming || explicitMode !== undefined || photo !== undefined,
+      }),
       ...(photo === undefined ? {} : { photo }),
     });
-  }, [resolved, photoToken, resumeId, retryFileId, explicitMode]);
+  }, [resolved, routing, photoToken, resumeId, retryFileId, explicitMode]);
 
-  const switchTo = (mode: CaptureMode, photo?: string) => {
-    rememberCapturePrefs({ mode });
-    setResolved({ mode, ...(photo === undefined ? {} : { photo }) });
-    setRun((n) => n + 1);
+  // A late answer that turns the router on (or off) after `/add` opened,
+  // before the person touched the row: Auto leads, or goes.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (resolved === null || touched.current) return;
+    if (
+      routing &&
+      !resolved.modes.sorting &&
+      resolved.modes.mode === "bottle"
+    ) {
+      const explicit =
+        resumeId !== undefined ||
+        retryFileId !== undefined ||
+        explicitMode !== undefined ||
+        resolved.photo !== undefined;
+      if (!explicit) {
+        setResolved({
+          ...resolved,
+          modes: initialModes({ routing, mode: "bottle", explicit }),
+        });
+      }
+    }
+  }, [routing, resolved, resumeId, retryFileId, explicitMode]);
+
+  // The latest state, for moves that land later (the router's answer).
+  const current = useRef(resolved);
+  current.current = resolved;
+  const move = (event: ModeEvent, carry: Omit<Resolved, "modes"> = {}) => {
+    const before = current.current;
+    if (before === null) return;
+    if (event.type !== "routed") touched.current = true;
+    const modes = modesReducer(before.modes, event, routing);
+    // Only the person's own choice is remembered for next time.
+    if (event.type === "pick") rememberCapturePrefs({ mode: modes.mode });
+    const remount =
+      modes.mode !== before.modes.mode ||
+      carry.photo !== undefined ||
+      carry.readNow !== undefined;
+    const next = remount ? { modes, ...carry } : { ...before, modes };
+    current.current = next;
+    setResolved(next);
+    if (remount) setRun((n) => n + 1);
   };
+
+  const switchTo = (mode: CaptureMode, photo?: string) =>
+    move({ type: "pick", mode }, photo === undefined ? {} : { photo });
 
   const leading = <CaptureClose fallbackHref={closeHref} />;
 
@@ -141,9 +209,34 @@ export function CaptureSurface({
     );
   }
 
+  const { modes } = resolved;
+  const sorting = routing && modes.sorting;
   const modeRow = (
-    <ModeRow value={resolved.mode} onValueChange={(next) => switchTo(next)} />
+    <ModeRow
+      value={modes.mode}
+      onValueChange={(next) => switchTo(next)}
+      {...(routing
+        ? {
+            auto: {
+              lit: litTab(modes) === "auto",
+              onAuto: () => move({ type: "auto" }),
+            },
+            routed: modes.routed,
+          }
+        : {})}
+    />
   );
+  // The router's claim and its correction (`to-menu`, `to-recipe`).
+  const claim =
+    resolved.routedHere === true && modes.mode !== "bottle"
+      ? modes.mode === "menu"
+        ? { claim: "Looks like a menu", correction: "Not a menu?" }
+        : { claim: "Looks like a recipe", correction: "Not a recipe?" }
+      : null;
+  const notice =
+    claim === null ? undefined : (
+      <RoutedNotice {...claim} onCorrect={() => setCorrecting(true)} />
+    );
 
   return (
     <CaptureScope
@@ -157,7 +250,7 @@ export function CaptureSurface({
           screen, and its camera takes the stream the last one parked. */}
       <CameraStreamPool>
         <div className="mx-auto w-full max-w-[600px]">
-          {resolved.mode === "bottle" ? (
+          {modes.mode === "bottle" ? (
             <BackLabelIntent.Provider
               value={openBackLabel && run === 0 && resumeId !== undefined}
             >
@@ -180,6 +273,19 @@ export function CaptureSurface({
                 modeRow={modeRow}
                 initialPhoto={resolved.photo}
                 onScanAsMenu={(photo) => switchTo("menu", photo)}
+                routing={sorting}
+                onMove={(to, photo, by) =>
+                  move(
+                    by === "router"
+                      ? { type: "routed", mode: to }
+                      : { type: "corrected", mode: to },
+                    { photo, routedHere: by === "router" },
+                  )
+                }
+                onRoutedLabel={() => move({ type: "routed", mode: "bottle" })}
+                {...(resolved.readNow === undefined
+                  ? {}
+                  : { readNow: resolved.readNow })}
                 {...(place === undefined
                   ? {}
                   : {
@@ -188,7 +294,7 @@ export function CaptureSurface({
                     })}
               />
             </BackLabelIntent.Provider>
-          ) : resolved.mode === "menu" ? (
+          ) : modes.mode === "menu" ? (
             <MenuCapture
               key={run}
               // H5-79: ＋ pressed at a place carries it into Menu too.
@@ -198,6 +304,7 @@ export function CaptureSurface({
               initialPhoto={resolved.photo}
               // `menu-no-reading`'s Add an item: the label mode, in place.
               onAddItem={() => switchTo("bottle")}
+              notice={notice}
             />
           ) : (
             <RecipeCapture
@@ -205,6 +312,44 @@ export function CaptureSurface({
               leading={leading}
               modeRow={modeRow}
               initialPhoto={resolved.photo}
+              readNow={resolved.routedHere === true}
+              notice={notice}
+            />
+          )}
+          {/* `not-menu`: the kind sheet for a photo the router moved. A kind
+              reads it as that label; the other mode takes it there; the
+              footer keeps it where it is. */}
+          {claim !== null && resolved.photo !== undefined && (
+            <KindSheet
+              open={correcting}
+              onOpenChange={setCorrecting}
+              photo={resolved.photo}
+              from={claim.claim}
+              modes={modes.mode === "menu" ? ["recipe"] : ["menu"]}
+              onPickMode={(mode) => {
+                setCorrecting(false);
+                move(
+                  { type: "corrected", mode },
+                  {
+                    ...(resolved.photo === undefined
+                      ? {}
+                      : { photo: resolved.photo }),
+                  },
+                );
+              }}
+              onPick={(kind) => {
+                setCorrecting(false);
+                const { photo } = resolved;
+                if (photo === undefined) return;
+                move(
+                  { type: "corrected", mode: "bottle" },
+                  { readNow: { photo, itemType: kind } },
+                );
+              }}
+              later={{
+                label: modes.mode === "menu" ? "It’s a menu" : "It’s a recipe",
+                onClick: () => setCorrecting(false),
+              }}
             />
           )}
         </div>
