@@ -175,7 +175,7 @@ describe("F-77 · itemDefaultsSchema's label kind", () => {
 });
 
 describe("F-171 · the insights prompt names the bands in sentence case", () => {
-  it("says \"Very good\", never \"Very Good\", so the insight cannot echo it", () => {
+  it('says "Very good", never "Very Good", so the insight cannot echo it', () => {
     const prompt = prompts.buildInsightsPrompt({
       name: "Bars",
       description: null,

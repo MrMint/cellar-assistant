@@ -74,7 +74,9 @@ export function holdTallest(node: HTMLElement): (() => void) | undefined {
   if (typeof ResizeObserver === "undefined") return undefined;
   let tallest = 0;
   const observer = new ResizeObserver(() => {
-    const height = node.offsetHeight;
+    // A node with no layout box (a DOM without layout) reports 0: read
+    // its rect then, as nothing scales it there.
+    const height = node.offsetHeight || node.getBoundingClientRect().height;
     if (height <= tallest) return;
     tallest = height;
     node.style.minHeight = `min(${height}px, 85dvh)`;
