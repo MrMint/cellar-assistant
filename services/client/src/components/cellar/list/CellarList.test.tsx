@@ -38,7 +38,7 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { BottlePane, CellarList } = await import("./CellarList");
+const { BottlePane, CellarList, shareCellar } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -268,5 +268,26 @@ describe("the kind strip at a desk", () => {
     // A row beside the search: never shrunk below a cell's words.
     assert.match(strip, /md:shrink-0/);
     assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
+  });
+});
+
+describe("Share (F-71)", () => {
+  test("hands the shelf's link to the share sheet", async () => {
+    const shared: ShareData[] = [];
+    const g = globalThis as { window?: unknown };
+    const had = g.window;
+    g.window = { location: { origin: "https://cellar.test" } };
+    try {
+      await shareCellar("c1", "Home", {
+        share: async (data) => {
+          shared.push(data);
+        },
+      });
+    } finally {
+      g.window = had;
+    }
+    assert.deepEqual(shared, [
+      { url: "https://cellar.test/cellars/c1/items", title: "Home" },
+    ]);
   });
 });

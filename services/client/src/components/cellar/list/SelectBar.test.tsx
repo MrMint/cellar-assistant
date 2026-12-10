@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { finishBottles, MAX_BULK, moveBottles } from "./SelectBar";
+import { finishBottles, listPicks, MAX_BULK, moveBottles } from "./SelectBar";
 
 type Sent = { cellarId: string; cellarItemId: string; input: unknown };
 
@@ -230,5 +230,38 @@ describe("finishBottles", () => {
     );
     assert.equal(result.ok, false);
     assert.deepEqual(sent, []);
+  });
+});
+
+describe("listPicks (F-71, bulk Add to a list)", () => {
+  test("each rated item once, in its rating's band; unrated left out", () => {
+    const plan = listPicks([
+      { key: "a1", name: "A", itemId: "i1", type: "WINE", rating: 4.5 },
+      { key: "a2", name: "A again", itemId: "i1", type: "WINE", rating: 4.5 },
+      { key: "b1", name: "B", itemId: "i2", type: "WINE", rating: 2 },
+      { key: "c1", name: "C", itemId: "i3", type: "WINE", rating: null },
+    ]);
+    assert.equal(plan.kind, "wine");
+    assert.deepEqual(
+      plan.picks.map((p) => [p.id, p.entityType]),
+      [
+        ["i1", "wine"],
+        ["i2", "wine"],
+      ],
+    );
+    assert.ok(
+      plan.picks[0].band > plan.picks[1].band,
+      "higher rating, higher band",
+    );
+    assert.equal(plan.unrated, 1);
+  });
+
+  test("a mixed selection has no kind and sends nothing", () => {
+    const plan = listPicks([
+      { key: "a1", name: "A", itemId: "i1", type: "WINE", rating: 4 },
+      { key: "b1", name: "B", itemId: "i2", type: "BEER", rating: 4 },
+    ]);
+    assert.equal(plan.kind, null);
+    assert.deepEqual(plan.picks, []);
   });
 });

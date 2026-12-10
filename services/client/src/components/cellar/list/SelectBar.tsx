@@ -3,8 +3,17 @@
 import { ArrowRightToLine } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "urql";
-import { Add, Close, Success } from "@/components/app/icons";
+import { Add, Close, Lists, Success } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import {
+  type TierListPick,
+  useTierListActions,
+} from "@/components/tier-list/actions";
+import { tierListOptionsFor } from "@/components/tier-list/adapter";
+import type { TierListEntityType } from "@/components/tier-list/constants";
+import { bandForScore } from "@/components/tier-list/history";
+import { useAllMyTierLists } from "@/components/tier-list/useAllMyTierLists";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,7 +43,8 @@ import { formatCount } from "./model";
 /**
  * The shelf's bulk bar (Cellars-desktop `select`, DSA-81): it takes the
  * filter bar's place while selecting. "N selected", Move to… (your other
- * cellars with their counts, then New cellar…), Finish; Select all and
+ * cellars with their counts, then New cellar…), Add to a list… (F-71),
+ * Finish; Select all and
  * Clear at the end. Move and Finish are client loops over the selection
  * (L30), at most {@link MAX_BULK} bottles, and each answers with a toast
  * whose Undo puts back what changed.
@@ -157,6 +167,59 @@ export function SelectBar({
     });
   };
 
+  // F-71: Add to a list — your lists of the selection's kind; each bottle
+  // lands in its rating's band, and an unrated one is left out (Social-Lists
+  // ruling 2: nothing lands unranked).
+  const [listsOpen, setListsOpen] = useState(false);
+  const { addItemsToTierListAction, undoAction } = useTierListActions();
+  const myLists = useAllMyTierLists({ active: listsOpen, fresh: true });
+  const plan = listPicks(picked);
+  const listOptions =
+    plan.kind === null
+      ? []
+      : tierListOptionsFor(myLists.lists, [], myLists.viewerId, plan.kind);
+
+  const addToList = async (list: { id: string; name: string }) => {
+    if (plan.picks.length === 0) {
+      notify("Rate them first", {
+        tone: "error",
+        description: "A list ranks what you have rated",
+      });
+      return;
+    }
+    feedback("press");
+    setBusy(true);
+    const result = await addItemsToTierListAction(list.id, plan.picks);
+    setBusy(false);
+    if (!result.success) {
+      notify("Couldn't add them", {
+        tone: "error",
+        description: result.error,
+      });
+      return;
+    }
+    onClear();
+    const left = [
+      result.skipped > 0
+        ? `${formatCount(result.skipped)} already there`
+        : null,
+      plan.unrated > 0 ? `${formatCount(plan.unrated)} not rated` : null,
+    ].filter((part): part is string => part !== null);
+    const seq = result.editSeq;
+    notify(`Added ${formatCount(result.added)} to ${list.name}`, {
+      description: left.length > 0 ? left.join(" · ") : undefined,
+      undo:
+        seq === null
+          ? undefined
+          : () =>
+              void undoAction(list.id, seq).then((undone) => {
+                if (!undone.success) {
+                  notify("Couldn't undo that", { tone: "error" });
+                }
+              }),
+    });
+  };
+
   return (
     <div
       role="toolbar"
@@ -202,6 +265,45 @@ export function SelectBar({
             <Add aria-hidden />
             New cellar…
           </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu open={listsOpen} onOpenChange={setListsOpen}>
+        <DropdownMenuTrigger asChild disabled={none}>
+          <Button variant="outline" data-slot="cellar-select-list">
+            <Lists aria-hidden />
+            Add to a list…
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-70">
+          <DropdownMenuLabel className="t-cap text-ink-2">
+            {plan.kind === null
+              ? "Pick one kind to add to a list"
+              : `Add ${formatCount(plan.picks.length)} to`}
+          </DropdownMenuLabel>
+          {plan.kind !== null &&
+            myLists.loading &&
+            listOptions.length === 0 && (
+              <DropdownMenuItem disabled className="min-h-11">
+                Loading your lists…
+              </DropdownMenuItem>
+            )}
+          {plan.kind !== null &&
+            !myLists.loading &&
+            listOptions.length === 0 && (
+              <DropdownMenuItem disabled className="min-h-11">
+                No lists of this kind yet
+              </DropdownMenuItem>
+            )}
+          {listOptions.map((list) => (
+            <DropdownMenuItem
+              key={list.id}
+              onSelect={() => void addToList(list)}
+              className="min-h-11"
+              data-slot="cellar-select-list-target"
+            >
+              <span className="truncate">{list.name}</span>
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
       <Button
@@ -258,7 +360,44 @@ export type BulkTile = {
   key: string;
   name: string;
   bottleIds?: readonly string[];
+  /** For Add to a list: the catalog item, its kind and your rating. */
+  itemId?: string;
+  type?: ApiItemType;
+  rating?: number | null;
 };
+
+/**
+ * F-71: what Add to a list sends for a selection. A list ranks one kind, so
+ * a mixed selection has no `kind`; each rated item lands in its rating's
+ * band, once however many bottles stand for it; an unrated one is counted
+ * and left out (Social-Lists ruling 2).
+ */
+export function listPicks(bottles: readonly BulkTile[]): {
+  kind: TierListEntityType | null;
+  picks: TierListPick[];
+  unrated: number;
+} {
+  const kinds = new Set(bottles.map((b) => b.type));
+  const only = kinds.size === 1 ? [...kinds][0] : undefined;
+  const kind =
+    only === undefined ? null : (only.toLowerCase() as TierListEntityType);
+  if (kind === null) return { kind, picks: [], unrated: 0 };
+  const seen = new Set<string>();
+  const picks: TierListPick[] = [];
+  let unrated = 0;
+  for (const bottle of bottles) {
+    const id = bottle.itemId;
+    if (id === undefined || seen.has(id)) continue;
+    seen.add(id);
+    const rating = bottle.rating ?? null;
+    if (rating === null) {
+      unrated += 1;
+      continue;
+    }
+    picks.push({ id, entityType: kind, band: bandForScore(rating) });
+  }
+  return { kind, picks, unrated };
+}
 export type MoveTarget = { id: string; name: string };
 type Refused = { ok: false; message: string };
 export type BulkResult =

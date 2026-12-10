@@ -17,6 +17,7 @@ import {
   Close,
   Edit,
   ListView,
+  ShareOut,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -52,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
+import { type ShareCapabilities, shareLink } from "@/lib/share/share-link";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { EditCellarSheet } from "../CellarForm";
@@ -159,6 +161,27 @@ const HEADER_SEARCH = {
   scope: "cellars",
   placeholder: "Search cellars",
 } as const satisfies HeaderSearchConfig;
+
+/**
+ * F-71: Share on your shelf hands its link to the share sheet, or copies it.
+ * Who can open it is the cellar's privacy, so the toast says so.
+ */
+export async function shareCellar(
+  cellarId: string,
+  cellarName: string,
+  nav: ShareCapabilities = navigator,
+): Promise<void> {
+  feedback("press");
+  const url = `${window.location.origin}/cellars/${cellarId}/items`;
+  const outcome = await shareLink({ url, title: cellarName }, nav);
+  if (outcome === "copied") {
+    notify("Link copied", {
+      description: "Who can open it follows the cellar's privacy",
+    });
+  } else if (outcome === "failed") {
+    notify("Couldn't share it", { tone: "error", description: url });
+  }
+}
 
 /** The selection's id for a tile (MC-sel). */
 const keyOfBottle = (bottle: ListBottle): string => bottle.key;
@@ -661,17 +684,28 @@ export function CellarList({
                   search={HEADER_SEARCH}
                   actions={
                     canEdit ? (
-                      <Button
-                        variant="outline"
-                        data-slot="cellar-edit"
-                        onClick={() => {
-                          feedback("press");
-                          setEditOpen(true);
-                        }}
-                      >
-                        <Edit aria-hidden />
-                        Edit
-                      </Button>
+                      <>
+                        {/* F-71: the board's outlined Share, beside Edit. */}
+                        <Button
+                          variant="outline"
+                          data-slot="cellar-share"
+                          onClick={() => void shareCellar(cellarId, cellarName)}
+                        >
+                          <ShareOut aria-hidden />
+                          Share
+                        </Button>
+                        <Button
+                          variant="outline"
+                          data-slot="cellar-edit"
+                          onClick={() => {
+                            feedback("press");
+                            setEditOpen(true);
+                          }}
+                        >
+                          <Edit aria-hidden />
+                          Edit
+                        </Button>
+                      </>
                     ) : undefined
                   }
                 />
