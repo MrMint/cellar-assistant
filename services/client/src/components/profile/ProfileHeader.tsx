@@ -31,11 +31,3 @@ export function ProfileHeader({
     </header>
   );
 }
-
-/** The crumbs every person page shares (desktop only). */
-export const personCrumbs = (name: string) =>
-  [
-    { label: "Me", href: "/me" },
-    { label: "Friends", href: "/friends" },
-    { label: name },
-  ] as const;
